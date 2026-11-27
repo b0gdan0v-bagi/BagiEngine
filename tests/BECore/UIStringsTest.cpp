@@ -136,6 +136,16 @@ namespace BECore::Tests {
         EXPECT_EQ(strings.GetVersion(), 0u);
     }
 
+    TEST(UIStringsTest, TheLanguageViewNamesTheFirstLanguageThatIsSet) {
+        UIStrings strings;
+
+        strings.Set("en"_intern, "k", "one");
+        strings.Set("ru"_intern, "k", "ru");
+
+        EXPECT_EQ(strings.GetLanguageView().language, "en"_intern);
+        EXPECT_EQ(strings.GetLanguageView().defaultLanguage, "en"_intern);
+    }
+
     TEST(UIStringsTest, TheVersionGrowsOnAChangeOnly) {
         UIStrings strings;
         EXPECT_EQ(strings.GetVersion(), 0u);

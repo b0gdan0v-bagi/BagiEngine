@@ -2,7 +2,7 @@
 
 #include <BECore/Input/UIInput.h>
 #include <BECore/Scene/IComponent.h>
-#include <BECore/UI/UICanvasScaler.h>
+#include <BECore/UI/UICanvasSeam.h>
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/EventListener.h>
 #include <RmlUiHost/RmlUiFileInterface.h>
@@ -108,7 +108,7 @@ namespace BECore {
         }
 
         [[nodiscard]] int GetInputOrder() const {
-            return _inputOrder;
+            return _input.GetOrder();
         }
 
     protected:
@@ -123,9 +123,6 @@ namespace BECore {
             Vector<PoolString> pending;
         };
 
-        [[nodiscard]] UILayoutContext MakeContext(float outputWidth, float outputHeight) const;
-        [[nodiscard]] UICanvasScaleParams MakeParams();
-        void RefreshInputOrder();
         [[nodiscard]] bool TakesInput() const;
         bool CreateContext();
         void DestroyContext();
@@ -161,9 +158,7 @@ namespace BECore {
         int _width = 0;
         int _height = 0;
 
-        int _inputOrder = 0;
-        bool _registered = false;
-        uint32_t _consumedButtons = 0;
+        UICanvasInput _input;
     };
 
 }  // namespace BECore

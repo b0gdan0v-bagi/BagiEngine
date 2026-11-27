@@ -2,6 +2,7 @@
 #include <Common/JsonDoc.h>
 #include <Stress/RampController.h>
 #include <gtest/gtest.h>
+#include <tests/StressJsonKeys.h>
 
 /// The frame times are synthetic: a function of the count shown.
 namespace BECore::Stress::Tests {
@@ -419,14 +420,7 @@ namespace BECore::Stress::Tests {
         // The keys are in byte order, one object on one line starting with a brace
         EXPECT_EQ(line.front(), '{');
         EXPECT_EQ(line.find('\n'), String::npos);
-        Vector<String> keys;
-        for (size_t at = line.find('"'); at != String::npos;) {
-            const size_t end = line.find('"', at + 1);
-            if (end != String::npos && end + 1 < line.size() && line[end + 1] == ':') {
-                keys.push_back(line.substr(at + 1, end - at - 1));
-            }
-            at = line.find('"', end + 1);
-        }
+        const Vector<String> keys = KeysInOrder(line);
         const Vector<String> expected = {"aborted",      "allocTracking", "atlases", "budgetMs",      "capped",   "churn",    "drawMs",         "frames",    "gpuMs",
                                          "interleave",   "manualClock",   "measure", "measureFrames", "mix",      "mode",     "objectsAt60fps", "presentMs", "scene",
                                          "settleFrames", "spriteSize",    "steps",   "submitMs",      "updateMs", "verified", "waitMs",         "world"};

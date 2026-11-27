@@ -29,23 +29,8 @@ namespace BECore {
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
         constexpr unsigned char kUtf8ContinuationBits = 0x80;
 
-        // The members of the "viewportPreview" object
-        constexpr StringView kPreviewAspectKey = "aspect";
+        // The one member of the "viewportPreview" object that is not in VisitPreviewMembers: the file names the device, the settings hold its index
         constexpr StringView kPreviewDeviceKey = "device";
-        constexpr StringView kPreviewCustomKey = "custom";
-        constexpr StringView kPreviewCustomWidthKey = "customWidth";
-        constexpr StringView kPreviewCustomHeightKey = "customHeight";
-        constexpr StringView kPreviewRotatedKey = "rotated";
-        constexpr StringView kPreviewSafeAreaKey = "safeArea";
-        constexpr StringView kOverlaySafeAreaKey = "overlaySafeArea";
-        constexpr StringView kOverlayViewBoundsKey = "overlayViewBounds";
-        constexpr StringView kOverlayCanvasBoundsKey = "overlayCanvasBounds";
-        constexpr StringView kOverlayTouchTargetsKey = "overlayTouchTargets";
-        constexpr StringView kOverlayRegionsKey = "overlayRegions";
-        constexpr StringView kOverlayElementRectsKey = "overlayElementRects";
-        constexpr StringView kOverlayAnchorsKey = "overlayAnchors";
-        constexpr StringView kOverlayDesignRectKey = "overlayDesignRect";
-        constexpr StringView kOverlayFindingsKey = "overlayFindings";
 
         void WarnWrongType(StringView file, StringView key, StringView expected) {
             LOG_WARNING("Editor settings: '{}' in {} is not {}; using the default", key, file, expected);
@@ -101,27 +86,41 @@ namespace BECore {
             }
         }
 
+        // Key and member of every "viewportPreview" member but the device: the read, the write and the known keys all walk this list
+        template <typename TPreview, typename TVisitor>
+        void VisitPreviewMembers(TPreview& preview, TVisitor&& visit) {
+            visit("aspect", preview.shape.aspect);
+            visit("custom", preview.shape.custom);
+            visit("customWidth", preview.shape.customWidth);
+            visit("customHeight", preview.shape.customHeight);
+            visit("rotated", preview.shape.rotated);
+            visit("safeArea", preview.safeArea);
+            visit("overlaySafeArea", preview.overlays.safeArea);
+            visit("overlayViewBounds", preview.overlays.viewBounds);
+            visit("overlayCanvasBounds", preview.overlays.canvasBounds);
+            visit("overlayTouchTargets", preview.overlays.touchTargets);
+            visit("overlayRegions", preview.overlays.regions);
+            visit("overlayElementRects", preview.overlays.elementRects);
+            visit("overlayAnchors", preview.overlays.anchors);
+            visit("overlayDesignRect", preview.overlays.designRect);
+            visit("overlayFindings", preview.overlays.findings);
+        }
+
         // Reads the "viewportPreview" object into @p preview and gives the members it does not know to @p extra
         void ReadViewportPreview(JsonView object, PreviewSettings& preview, JsonMemberMap& extra) {
-            extra.Assign(object, {kPreviewAspectKey, kPreviewDeviceKey, kPreviewCustomKey, kPreviewCustomWidthKey, kPreviewCustomHeightKey, kPreviewRotatedKey, kPreviewSafeAreaKey,
-                                  kOverlaySafeAreaKey, kOverlayViewBoundsKey, kOverlayCanvasBoundsKey, kOverlayTouchTargetsKey, kOverlayRegionsKey, kOverlayElementRectsKey, kOverlayAnchorsKey,
-                                  kOverlayDesignRectKey, kOverlayFindingsKey});
+            extra.Assign(object, {kPreviewDeviceKey});
+            VisitPreviewMembers(preview, [&](StringView key, auto& value) {
+                using TValue = std::remove_reference_t<decltype(value)>;
+                extra.Erase(key);
+                if constexpr (std::is_same_v<TValue, bool>) {
+                    ReadBool(object, key, value);
+                } else if constexpr (std::is_same_v<TValue, uint32_t>) {
+                    ReadSide(object, key, value);
+                } else {
+                    ReadEnum(object, key, value);
+                }
+            });
             PreviewShape& shape = preview.shape;
-            ReadEnum(object, kPreviewAspectKey, shape.aspect);
-            ReadBool(object, kPreviewCustomKey, shape.custom);
-            ReadSide(object, kPreviewCustomWidthKey, shape.customWidth);
-            ReadSide(object, kPreviewCustomHeightKey, shape.customHeight);
-            ReadBool(object, kPreviewRotatedKey, shape.rotated);
-            ReadEnum(object, kPreviewSafeAreaKey, preview.safeArea);
-            ReadBool(object, kOverlaySafeAreaKey, preview.overlays.safeArea);
-            ReadBool(object, kOverlayViewBoundsKey, preview.overlays.viewBounds);
-            ReadBool(object, kOverlayCanvasBoundsKey, preview.overlays.canvasBounds);
-            ReadBool(object, kOverlayTouchTargetsKey, preview.overlays.touchTargets);
-            ReadBool(object, kOverlayRegionsKey, preview.overlays.regions);
-            ReadBool(object, kOverlayElementRectsKey, preview.overlays.elementRects);
-            ReadBool(object, kOverlayAnchorsKey, preview.overlays.anchors);
-            ReadBool(object, kOverlayDesignRectKey, preview.overlays.designRect);
-            ReadBool(object, kOverlayFindingsKey, preview.overlays.findings);
 
             // The device is stored by name, so a table that changed between builds never gives another device
             if (FindParam(object, kPreviewDeviceKey)) {
@@ -231,22 +230,15 @@ namespace BECore {
             const PreviewShape& shape = preview.shape;
             const auto devices = UIPreview::GetDevices();
             const bool hasDevice = shape.device >= 0 && static_cast<size_t>(shape.device) < devices.size();
-            SetValue(object, kPreviewAspectKey, EnumUtils<ViewportAspect>::ToString(shape.aspect));
             SetValue(object, kPreviewDeviceKey, hasDevice ? StringView(devices[static_cast<size_t>(shape.device)].name) : StringView());
-            SetValue(object, kPreviewCustomKey, shape.custom);
-            SetValue(object, kPreviewCustomWidthKey, shape.customWidth);
-            SetValue(object, kPreviewCustomHeightKey, shape.customHeight);
-            SetValue(object, kPreviewRotatedKey, shape.rotated);
-            SetValue(object, kPreviewSafeAreaKey, EnumUtils<SafeAreaSimulation>::ToString(preview.safeArea));
-            SetValue(object, kOverlaySafeAreaKey, preview.overlays.safeArea);
-            SetValue(object, kOverlayViewBoundsKey, preview.overlays.viewBounds);
-            SetValue(object, kOverlayCanvasBoundsKey, preview.overlays.canvasBounds);
-            SetValue(object, kOverlayTouchTargetsKey, preview.overlays.touchTargets);
-            SetValue(object, kOverlayRegionsKey, preview.overlays.regions);
-            SetValue(object, kOverlayElementRectsKey, preview.overlays.elementRects);
-            SetValue(object, kOverlayAnchorsKey, preview.overlays.anchors);
-            SetValue(object, kOverlayDesignRectKey, preview.overlays.designRect);
-            SetValue(object, kOverlayFindingsKey, preview.overlays.findings);
+            VisitPreviewMembers(preview, [&](StringView key, const auto& value) {
+                using TValue = std::remove_cvref_t<decltype(value)>;
+                if constexpr (std::is_enum_v<TValue>) {
+                    SetValue(object, key, EnumUtils<TValue>::ToString(value));
+                } else {
+                    SetValue(object, key, value);
+                }
+            });
             return object;
         }
 

@@ -21,24 +21,6 @@ namespace BECore::Stress {
             return std::max<uint32_t>(1, static_cast<uint32_t>(static_cast<double>(lo) * kRampPrecision));
         }
 
-        void AddBool(String& line, StringView key, bool value) {
-            line += '"';
-            line.append(key.data(), key.size());
-            line += value ? "\":true," : "\":false,";
-        }
-
-        void AddInteger(String& line, StringView key, uint32_t value) {
-            line += Format("\"{}\":{},", key, value);
-        }
-
-        void AddText(String& line, StringView key, StringView value) {
-            line += Format("\"{}\":\"{}\",", key, value);
-        }
-
-        void AddNumber(String& line, StringView key, double value) {
-            line += Format("\"{}\":{},", key, FormatNumber(value));
-        }
-
     }  // namespace
 
     RampController::RampController(StressMeasure measure, double budgetMs, uint32_t maxFrames) : _measure(measure), _budgetMs(budgetMs), _maxFrames(maxFrames) {}
@@ -145,38 +127,35 @@ namespace BECore::Stress {
     }
 
     String FormatRampLine(const RampResult& result, StressMeasure measure, const RampRunContext& context) {
-        String line;
-        line.reserve(kLineReserve);
+        JsonLineWriter line(kLineReserve);
         // Sorted by key, byte order, as the fixed run's line is
-        AddBool(line, "aborted", result.aborted);
-        AddBool(line, "allocTracking", context.allocTracking);
-        AddInteger(line, "atlases", context.atlases);
-        AddNumber(line, "budgetMs", context.budgetMs);
-        AddBool(line, "capped", result.capped);
-        AddInteger(line, "churn", context.load.churn);
-        AddNumber(line, "drawMs", result.stages.drawMs);
-        AddInteger(line, "frames", result.frames);
-        AddNumber(line, "gpuMs", result.stages.gpuMs);
-        AddBool(line, "interleave", context.interleave);
-        AddBool(line, "manualClock", context.manualClock);
-        AddText(line, "measure", ToFlagValue(measure));
-        AddInteger(line, "measureFrames", kMeasureFrames);
-        AddBool(line, "mix", context.load.mix);
-        AddText(line, "mode", "ramp");
-        AddInteger(line, "objectsAt60fps", result.objectsAt60fps);
-        AddNumber(line, "presentMs", result.stages.presentMs);
-        AddText(line, "scene", ToFlagValue(context.scene));
-        AddInteger(line, "settleFrames", kSettleFrames);
-        AddInteger(line, "spriteSize", context.load.spriteSize);
-        AddInteger(line, "steps", result.steps);
-        AddNumber(line, "submitMs", result.stages.submitMs);
-        AddNumber(line, "updateMs", result.stages.updateMs);
-        AddBool(line, "verified", result.verified);
-        AddNumber(line, "waitMs", result.stages.waitMs);
-        AddInteger(line, "world", context.load.world);
-        line.back() = '}';  // the comma of the last member
-        line.insert(size_t{0}, 1, '{');
-        return line;
+        line.AddBool("aborted", result.aborted);
+        line.AddBool("allocTracking", context.allocTracking);
+        line.AddInteger("atlases", context.atlases);
+        line.AddNumber("budgetMs", context.budgetMs);
+        line.AddBool("capped", result.capped);
+        line.AddInteger("churn", context.load.churn);
+        line.AddNumber("drawMs", result.stages.drawMs);
+        line.AddInteger("frames", result.frames);
+        line.AddNumber("gpuMs", result.stages.gpuMs);
+        line.AddBool("interleave", context.interleave);
+        line.AddBool("manualClock", context.manualClock);
+        line.AddText("measure", ToFlagValue(measure));
+        line.AddInteger("measureFrames", kMeasureFrames);
+        line.AddBool("mix", context.load.mix);
+        line.AddText("mode", "ramp");
+        line.AddInteger("objectsAt60fps", result.objectsAt60fps);
+        line.AddNumber("presentMs", result.stages.presentMs);
+        line.AddText("scene", ToFlagValue(context.scene));
+        line.AddInteger("settleFrames", kSettleFrames);
+        line.AddInteger("spriteSize", context.load.spriteSize);
+        line.AddInteger("steps", result.steps);
+        line.AddNumber("submitMs", result.stages.submitMs);
+        line.AddNumber("updateMs", result.stages.updateMs);
+        line.AddBool("verified", result.verified);
+        line.AddNumber("waitMs", result.stages.waitMs);
+        line.AddInteger("world", context.load.world);
+        return line.Finish();
     }
 
 }  // namespace BECore::Stress

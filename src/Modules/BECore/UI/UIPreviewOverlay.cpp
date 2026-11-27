@@ -1,22 +1,19 @@
 #include "UIPreviewOverlay.h"
 
 #include <BECore/UI/UILayout.h>
+#include <BECore/UI/UILayoutValidator.h>
 
 namespace BECore {
 
     namespace {
-
-        // The tolerance and the lower limit of the density of UILayoutValidator's touch rule: the two must agree
-        constexpr float kTouchTolerance = 0.01f;
-        constexpr float kMinPixelDensity = 1e-3f;
 
         void CollectTouchTargets(const UIElement& element, const UICanvasResolved& resolved, float minTouchSize, float pixelDensity, Vector<TouchMark>& marks) {
             if (!element.active.visible) {
                 return;
             }
             if (element.IsInteractive() && !element.rect.IsEmpty()) {
-                const float size = std::min(element.rect.w, element.rect.h) * resolved.scale / std::max(pixelDensity, kMinPixelDensity);
-                marks.push_back({resolved.transform.ToOutput(element.rect.x, element.rect.y, element.rect.w, element.rect.h), element.name, size < minTouchSize - kTouchTolerance});
+                const bool tooSmall = UILayoutValidator::IsTouchTargetTooSmall(element.rect, resolved.scale, pixelDensity, minTouchSize);
+                marks.push_back({resolved.transform.ToOutput(element.rect.x, element.rect.y, element.rect.w, element.rect.h), element.name, tooSmall});
             }
             if (element.HasPopupChildren() && !element.IsPopupOpen()) {
                 return;

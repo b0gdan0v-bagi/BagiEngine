@@ -5,6 +5,7 @@
 #include <Common/MountedFolderTest.h>
 #include <Common/Printers.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
+#include <Widgets/AssetBrowser/TextureAssetList.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanelModel.h>
 #include <gtest/gtest.h>
@@ -221,6 +222,17 @@ namespace BECore::Tests {
         EXPECT_EQ(View().textures.size(), 2U);
 
         EXPECT_TRUE(Run(EditorCommandIds::kSpriteLibraryRescan));
+        ASSERT_EQ(View().textures.size(), 3U);
+        EXPECT_EQ(View().textures[2], VirtualPath("knight.png"));
+        // The sprite inspector reads the same list
+        EXPECT_EQ(TextureAssetList::GetInstance().Read(PoolString::Intern(kMount)).paths.size(), 2U);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, ARescanMadeThroughTheSharedListShowsTheNewFile) {
+        WriteFile(_dir / "knight.png", "png");
+        TextureAssetList::GetInstance().Rescan(PoolString::Intern(kMount));
+        _model->Update();
+
         ASSERT_EQ(View().textures.size(), 3U);
         EXPECT_EQ(View().textures[2], VirtualPath("knight.png"));
     }

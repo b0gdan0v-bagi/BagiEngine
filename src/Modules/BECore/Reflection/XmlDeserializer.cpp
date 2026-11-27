@@ -106,6 +106,28 @@ namespace BECore {
             return node;
         }
 
+        /// What pugixml makes of a text that need not be a value of T (a bool only of "true" and "1"); a type narrower than the call keeps
+        /// the low bits
+        template <typename T, typename TSource>
+        T ConvertLenient(const TSource& source) {
+            if constexpr (std::is_same_v<T, bool>) {
+                const StringView text = source.as_string();
+                return text == "true" || text == "1";
+            } else if constexpr (std::is_same_v<T, float>) {
+                return source.as_float();
+            } else if constexpr (std::is_same_v<T, double>) {
+                return source.as_double();
+            } else if constexpr (std::is_signed_v<T> && sizeof(T) > sizeof(int)) {
+                return static_cast<T>(source.as_llong());
+            } else if constexpr (std::is_signed_v<T>) {
+                return static_cast<T>(source.as_int());
+            } else if constexpr (sizeof(T) > sizeof(unsigned int)) {
+                return static_cast<T>(source.as_ullong());
+            } else {
+                return static_cast<T>(source.as_uint());
+            }
+        }
+
     }  // namespace
 
     pugi::xml_node XmlDeserializer::GetChild(StringView name) const {
@@ -330,23 +352,31 @@ namespace BECore {
     }
 
     template <typename T>
-    bool XmlDeserializer::ReadStrictAttribute(StringView name, T& outValue) {
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            // As in the lenient read: a missing attribute is no error
-            return false;
-        }
-        return ApplyStrictText(name, attr.as_string(), outValue);
-    }
-
-    template <typename T>
-    bool XmlDeserializer::ReadStrictElement(StringView name, T& outValue) {
+    bool XmlDeserializer::ReadElementValue(StringView name, T& outValue) {
         pugi::xml_node node = GetChild(name);
         if (!node) {
             ReportError(name, "Element not found");
             return false;
         }
-        return ApplyStrictText(name, node.text().as_string(), outValue);
+        if (_strictValues) {
+            return ApplyStrictText(name, node.text().as_string(), outValue);
+        }
+        outValue = ConvertLenient<T>(node.text());
+        return true;
+    }
+
+    template <typename T>
+    bool XmlDeserializer::ReadAttributeValue(StringView name, T& outValue) {
+        pugi::xml_attribute attr = GetAttribute(name);
+        if (!attr) {
+            // No error: an attribute may be optional
+            return false;
+        }
+        if (_strictValues) {
+            return ApplyStrictText(name, attr.as_string(), outValue);
+        }
+        outValue = ConvertLenient<T>(attr);
+        return true;
     }
 
     // =============================================================================
@@ -354,169 +384,47 @@ namespace BECore {
     // =============================================================================
 
     bool XmlDeserializer::Read(StringView name, bool& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        StringView text = node.text().as_string();
-        outValue = (text == "true" || text == "1");
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, int8_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = static_cast<int8_t>(node.text().as_int());
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, uint8_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = static_cast<uint8_t>(node.text().as_uint());
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, int16_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = static_cast<int16_t>(node.text().as_int());
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, uint16_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = static_cast<uint16_t>(node.text().as_uint());
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, int32_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = node.text().as_int();
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, uint32_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = node.text().as_uint();
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, int64_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = static_cast<int64_t>(node.text().as_llong());
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, uint64_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = static_cast<uint64_t>(node.text().as_ullong());
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, float& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = node.text().as_float();
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, double& outValue) {
-        if (_strictValues) {
-            return ReadStrictElement(name, outValue);
-        }
-
-        pugi::xml_node node = GetChild(name);
-        if (!node) {
-            ReportError(name, "Element not found");
-            return false;
-        }
-
-        outValue = node.text().as_double();
-        return true;
+        return ReadElementValue(name, outValue);
     }
 
     bool XmlDeserializer::Read(StringView name, String& outValue) {
@@ -551,159 +459,47 @@ namespace BECore {
     // =============================================================================
 
     bool XmlDeserializer::ReadAttribute(StringView name, bool& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            // Don't add error for missing attributes (they might be optional)
-            return false;
-        }
-
-        StringView text = attr.as_string();
-        outValue = (text == "true" || text == "1");
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, int8_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = static_cast<int8_t>(attr.as_int());
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, uint8_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = static_cast<uint8_t>(attr.as_uint());
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, int16_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = static_cast<int16_t>(attr.as_int());
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, uint16_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = static_cast<uint16_t>(attr.as_uint());
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, int32_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = attr.as_int();
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, uint32_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = attr.as_uint();
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, int64_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = static_cast<int64_t>(attr.as_llong());
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, uint64_t& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = static_cast<uint64_t>(attr.as_ullong());
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, float& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = attr.as_float();
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, double& outValue) {
-        if (_strictValues) {
-            return ReadStrictAttribute(name, outValue);
-        }
-
-        pugi::xml_attribute attr = GetAttribute(name);
-        if (!attr) {
-            return false;
-        }
-
-        outValue = attr.as_double();
-        return true;
+        return ReadAttributeValue(name, outValue);
     }
 
     bool XmlDeserializer::ReadAttribute(StringView name, String& outValue) {

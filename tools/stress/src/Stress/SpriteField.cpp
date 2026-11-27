@@ -1,6 +1,7 @@
 #include "SpriteField.h"
 
-#include <Stress/StressHash.h>
+#include <BECore/Random/Rng.h>
+#include <Stress/StressRandom.h>
 #include <cmath>
 
 namespace BECore::Stress {
@@ -15,7 +16,7 @@ namespace BECore::Stress {
         constexpr uint32_t kMarkerMargin = 10;  // the marker of a cell is the square that starts this far from the cell's edge
         constexpr uint32_t kFullColor = 255;
 
-        /// The salts of the hash (StressHash.h): one per property of a sprite
+        /// The salts of the hash (StressRandom.h): one per property of a sprite
         constexpr uint64_t kSaltX = 1;
         constexpr uint64_t kSaltY = 2;
         constexpr uint64_t kSaltSize = 3;
@@ -27,8 +28,8 @@ namespace BECore::Stress {
         /// A colour channel of cell @p cell of atlas @p atlas: spread over 40..255 so that no two cells of one atlas look alike
         uint8_t Channel(uint32_t atlas, uint32_t cell, uint64_t channel) {
             constexpr uint32_t kLowest = 40;
-            const uint64_t mixed = Mix((static_cast<uint64_t>(atlas) << 32) ^ (static_cast<uint64_t>(cell) << 8) ^ channel);
-            return static_cast<uint8_t>(kLowest + mixed % (kFullColor - kLowest + 1));
+            const uint64_t key = (static_cast<uint64_t>(atlas) << 32) ^ (static_cast<uint64_t>(cell) << 8) ^ channel;
+            return static_cast<uint8_t>(kLowest + Rng(key).At(1) % (kFullColor - kLowest + 1));
         }
 
         /// A coordinate that goes from 0 to @p range and back at @p speed for ever

@@ -27,6 +27,9 @@ namespace BECore {
     /// The mount points the browser shows
     [[nodiscard]] Span<const PoolString> GetAssetMounts();
 
+    /// The extensions, with the dot, of the files `AssetKindOfName` calls a texture
+    [[nodiscard]] Span<const StringView> GetTextureExtensions();
+
     /**
      * @brief The kind the name of a file says, or `None` for a file the browser does not list
      *

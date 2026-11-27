@@ -24,7 +24,7 @@ namespace BECore::Stress {
         float seconds = 0.0f;  // one turn, the duration of the node's looping tween
     };
 
-    /// The orbit of node @p index, the same on every machine (StressHash.h); the whole circle is inside @p view
+    /// The orbit of node @p index, the same on every machine (StressRandom.h); the whole circle is inside @p view
     EntityOrbit OrbitOf(uint32_t index, const FieldView& view);
 
     /// The point of @p orbit after @p turn of a full turn (0..1): the node's position

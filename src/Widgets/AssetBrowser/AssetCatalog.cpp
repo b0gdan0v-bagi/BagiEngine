@@ -30,6 +30,27 @@ namespace BECore {
             {".css", AssetKind::Other},   {".rcss", AssetKind::Other},  {".rml", AssetKind::Other},    {".json", AssetKind::Other},  {".xml", AssetKind::Other},
         };
 
+        constexpr size_t CountTextureExtensions() {
+            size_t count = 0;
+            for (const AssetExtension& listed : kAssetExtensions) {
+                count += listed.kind == AssetKind::Texture ? 1 : 0;
+            }
+            return count;
+        }
+
+        constexpr Array<StringView, CountTextureExtensions()> MakeTextureExtensions() {
+            Array<StringView, CountTextureExtensions()> extensions{};
+            size_t at = 0;
+            for (const AssetExtension& listed : kAssetExtensions) {
+                if (listed.kind == AssetKind::Texture) {
+                    extensions[at++] = listed.extension;
+                }
+            }
+            return extensions;
+        }
+
+        constexpr auto kTextureExtensions = MakeTextureExtensions();
+
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kUiXmlSuffix = ".ui.xml";
         constexpr StringView kSidecarSuffix = ".artgen.json";
@@ -74,6 +95,10 @@ namespace BECore {
 
     bool IsAssetSidecar(StringView virtualPath) {
         return EndsWithIgnoreCase(PathFilename(virtualPath), kSidecarSuffix);
+    }
+
+    Span<const StringView> GetTextureExtensions() {
+        return {kTextureExtensions.data(), kTextureExtensions.size()};
     }
 
     AssetKind AssetKindOfName(StringView virtualPath) {

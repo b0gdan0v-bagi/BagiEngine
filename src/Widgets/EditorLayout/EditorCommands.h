@@ -241,41 +241,18 @@ namespace BECore {
         BE_EVENT(EditorPreferencesChangedEvent)
         BE_REFLECT_FIELD bool viewportGrid = false;
         BE_REFLECT_FIELD int32_t viewportGridStep = 0;
-        // The viewport preview choice (PreviewSettings, flat); the device is its index in UIPreview::GetDevices()
-        BE_REFLECT_FIELD ViewportAspect previewAspect = ViewportAspect::Free;
-        BE_REFLECT_FIELD int32_t previewDevice = -1;
-        BE_REFLECT_FIELD bool previewCustom = false;
-        BE_REFLECT_FIELD uint32_t previewWidth = PreviewShape{}.customWidth;
-        BE_REFLECT_FIELD uint32_t previewHeight = PreviewShape{}.customHeight;
-        BE_REFLECT_FIELD bool previewRotated = false;
-        BE_REFLECT_FIELD SafeAreaSimulation previewSafeArea = SafeAreaSimulation::None;
-        BE_REFLECT_FIELD bool overlaySafeArea = true;
-        BE_REFLECT_FIELD bool overlayViewBounds = false;
-        BE_REFLECT_FIELD bool overlayCanvasBounds = false;
-        BE_REFLECT_FIELD bool overlayTouchTargets = false;
-        BE_REFLECT_FIELD bool overlayRegions = false;
-        BE_REFLECT_FIELD bool overlayElementRects = false;
-        BE_REFLECT_FIELD bool overlayAnchors = false;
-        BE_REFLECT_FIELD bool overlayDesignRect = false;
-        BE_REFLECT_FIELD bool overlayFindings = false;
+        BE_REFLECT_FIELD PreviewSettings preview;
         BE_REFLECT_FIELD ViewportInputMode viewportInputMode = ViewportInputMode::Play;
         BE_REFLECT_FIELD String externalEditor;
         BE_REFLECT_FIELD Vector<String> consoleHistory;
 
         EditorPreferencesChangedEvent() = default;
-        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& preview, ViewportInputMode inputMode, String editor, Vector<String> history)
-            : viewportGrid(grid), viewportGridStep(step), previewAspect(preview.shape.aspect), previewDevice(preview.shape.device), previewCustom(preview.shape.custom),
-              previewWidth(preview.shape.customWidth), previewHeight(preview.shape.customHeight), previewRotated(preview.shape.rotated), previewSafeArea(preview.safeArea),
-              overlaySafeArea(preview.overlays.safeArea), overlayViewBounds(preview.overlays.viewBounds), overlayCanvasBounds(preview.overlays.canvasBounds),
-              overlayTouchTargets(preview.overlays.touchTargets), overlayRegions(preview.overlays.regions), overlayElementRects(preview.overlays.elementRects),
-              overlayAnchors(preview.overlays.anchors), overlayDesignRect(preview.overlays.designRect), overlayFindings(preview.overlays.findings), viewportInputMode(inputMode),
-              externalEditor(std::move(editor)), consoleHistory(std::move(history)) {}
+        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& previewSettings, ViewportInputMode inputMode, String editor, Vector<String> history)
+            : viewportGrid(grid), viewportGridStep(step), preview(previewSettings), viewportInputMode(inputMode), externalEditor(std::move(editor)), consoleHistory(std::move(history)) {}
 
         /// The viewport preview choice carried by the event
         [[nodiscard]] PreviewSettings GetPreview() const {
-            return {{previewAspect, previewDevice, previewCustom, previewWidth, previewHeight, previewRotated},
-                    previewSafeArea,
-                    {overlaySafeArea, overlayViewBounds, overlayCanvasBounds, overlayTouchTargets, overlayRegions, overlayElementRects, overlayAnchors, overlayDesignRect, overlayFindings}};
+            return preview;
         }
     };
 
@@ -284,35 +261,13 @@ namespace BECore {
     /// answer with another EditorPreferencesChangedEvent.
     struct ViewportPreviewChangedEvent : public EventBase<ViewportPreviewChangedEvent> {
         BE_EVENT(ViewportPreviewChangedEvent)
-        BE_REFLECT_FIELD ViewportAspect previewAspect = ViewportAspect::Free;
-        BE_REFLECT_FIELD int32_t previewDevice = -1;
-        BE_REFLECT_FIELD bool previewCustom = false;
-        BE_REFLECT_FIELD uint32_t previewWidth = PreviewShape{}.customWidth;
-        BE_REFLECT_FIELD uint32_t previewHeight = PreviewShape{}.customHeight;
-        BE_REFLECT_FIELD bool previewRotated = false;
-        BE_REFLECT_FIELD SafeAreaSimulation previewSafeArea = SafeAreaSimulation::None;
-        BE_REFLECT_FIELD bool overlaySafeArea = true;
-        BE_REFLECT_FIELD bool overlayViewBounds = false;
-        BE_REFLECT_FIELD bool overlayCanvasBounds = false;
-        BE_REFLECT_FIELD bool overlayTouchTargets = false;
-        BE_REFLECT_FIELD bool overlayRegions = false;
-        BE_REFLECT_FIELD bool overlayElementRects = false;
-        BE_REFLECT_FIELD bool overlayAnchors = false;
-        BE_REFLECT_FIELD bool overlayDesignRect = false;
-        BE_REFLECT_FIELD bool overlayFindings = false;
+        BE_REFLECT_FIELD PreviewSettings preview;
 
         ViewportPreviewChangedEvent() = default;
-        explicit ViewportPreviewChangedEvent(const PreviewSettings& preview)
-            : previewAspect(preview.shape.aspect), previewDevice(preview.shape.device), previewCustom(preview.shape.custom), previewWidth(preview.shape.customWidth),
-              previewHeight(preview.shape.customHeight), previewRotated(preview.shape.rotated), previewSafeArea(preview.safeArea), overlaySafeArea(preview.overlays.safeArea),
-              overlayViewBounds(preview.overlays.viewBounds), overlayCanvasBounds(preview.overlays.canvasBounds), overlayTouchTargets(preview.overlays.touchTargets),
-              overlayRegions(preview.overlays.regions), overlayElementRects(preview.overlays.elementRects), overlayAnchors(preview.overlays.anchors), overlayDesignRect(preview.overlays.designRect),
-              overlayFindings(preview.overlays.findings) {}
+        explicit ViewportPreviewChangedEvent(const PreviewSettings& previewSettings) : preview(previewSettings) {}
 
         [[nodiscard]] PreviewSettings GetPreview() const {
-            return {{previewAspect, previewDevice, previewCustom, previewWidth, previewHeight, previewRotated},
-                    previewSafeArea,
-                    {overlaySafeArea, overlayViewBounds, overlayCanvasBounds, overlayTouchTargets, overlayRegions, overlayElementRects, overlayAnchors, overlayDesignRect, overlayFindings}};
+            return preview;
         }
     };
 

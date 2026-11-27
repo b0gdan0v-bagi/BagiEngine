@@ -445,6 +445,15 @@ namespace BECore::Tests {
         EXPECT_EQ(CountOf(canvas.Validate(options), UILayoutIssueKind::TouchTargetTooSmall), 1u);
     }
 
+    TEST(UILayoutValidatorTest, TheTouchRuleLetsFloatNoiseThroughAndSurvivesADensityOfZero) {
+        const auto tooSmall = [](float side, float density) { return UILayoutValidator::IsTouchTargetTooSmall({0.0f, 0.0f, 100.0f, side}, 1.0f, density, 32.0f); };
+        EXPECT_FALSE(tooSmall(32.0f, 1.0f));
+        EXPECT_FALSE(tooSmall(31.995f, 1.0f));
+        EXPECT_TRUE(tooSmall(31.9f, 1.0f));
+        EXPECT_FALSE(tooSmall(1.0f, 0.0f));
+        EXPECT_TRUE(tooSmall(0.0f, 0.0f));
+    }
+
     TEST(UILayoutValidatorTest, AContentThatDoesNotFitAndCannotShrinkIsReported) {
         UICanvasLayout canvas = MakeCanvas();
         auto stuck = New<ContentElement>();
