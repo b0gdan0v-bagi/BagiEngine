@@ -26,6 +26,21 @@ namespace BECore {
 
     }  // namespace
 
+    UITransitionSpec UITransitionSpec::Of(bool fade, float scaleFrom, float slideX, float slideY, float duration, float hideDuration, EaseType ease, bool inputDuringTransition) {
+        UITransitionSpec spec;
+        // The binding has to name every member, so one added to the struct stops the build here until it is passed in
+        auto& [specFade, specScaleFrom, specSlideX, specSlideY, specDuration, specHideDuration, specEase, specInput] = spec;
+        specFade = fade;
+        specScaleFrom = scaleFrom;
+        specSlideX = slideX;
+        specSlideY = slideY;
+        specDuration = duration;
+        specHideDuration = hideDuration;
+        specEase = ease;
+        specInput = inputDuringTransition;
+        return spec;
+    }
+
     UITransitionSpec UITransitionSpec::Bounded() const {
         UITransitionSpec result = *this;
         result.scaleFrom = BoundScale(scaleFrom);

@@ -357,16 +357,7 @@ namespace BECore {
     }
 
     UITransitionSpec UICanvasComponent::MakeTransitionSpec() const {
-        UITransitionSpec spec;
-        spec.fade = _transitionFade;
-        spec.scaleFrom = _transitionScaleFrom;
-        spec.slideX = _transitionSlideX;
-        spec.slideY = _transitionSlideY;
-        spec.duration = _transitionDuration;
-        spec.hideDuration = _transitionHideDuration;
-        spec.ease = _transitionEase;
-        spec.inputDuringTransition = _transitionInput;
-        return spec;
+        return UITransitionSpec::Of(_transitionFade, _transitionScaleFrom, _transitionSlideX, _transitionSlideY, _transitionDuration, _transitionHideDuration, _transitionEase, _transitionInput);
     }
 
     bool UICanvasComponent::IsLeavingWithInput() const {
