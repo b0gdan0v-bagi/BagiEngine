@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Rect.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
@@ -29,27 +30,29 @@ namespace BECore {
 
     /// What shape the viewport image has. Which source wins: `custom`, else `device >= 0`, else `aspect`.
     struct PreviewShape {
-        ViewportAspect aspect = ViewportAspect::Free;
-        int32_t device = -1;  ///< the index in UIPreview::GetDevices(), -1 for none
-        bool custom = false;  ///< a size of its own (customWidth x customHeight)
-        uint32_t customWidth = 390;
-        uint32_t customHeight = 844;
-        bool rotated = false;  ///< swaps width and height of a device or custom size, turns the ratio of an aspect preset (ignored for Free)
+        BE_EVENT(PreviewShape)
+        BE_REFLECT_FIELD ViewportAspect aspect = ViewportAspect::Free;
+        BE_REFLECT_FIELD int32_t device = -1;  ///< the index in UIPreview::GetDevices(), -1 for none
+        BE_REFLECT_FIELD bool custom = false;  ///< a size of its own (customWidth x customHeight)
+        BE_REFLECT_FIELD uint32_t customWidth = 390;
+        BE_REFLECT_FIELD uint32_t customHeight = 844;
+        BE_REFLECT_FIELD bool rotated = false;  ///< swaps width and height of a device or custom size, turns the ratio of an aspect preset (ignored for Free)
 
         bool operator==(const PreviewShape&) const = default;
     };
 
     /// Which overlays the viewport draws over the image (the editor's choice, not the scene's)
     struct PreviewOverlays {
-        bool safeArea = true;       ///< the outline of the simulated safe area (when a simulation is on)
-        bool viewBounds = false;    ///< the fitted view of the scene inside the target, the bars tinted
-        bool canvasBounds = false;  ///< the bounds (and the content bounds, when they differ) of every visible canvas
-        bool touchTargets = false;  ///< every visible interactive element, red where it is under UISettings::minTouchSize
-        bool regions = false;       ///< the rects a game published for each visible canvas, with their names
-        bool elementRects = false;  ///< the rect of every visible UI element, tinted by depth
-        bool anchors = false;       ///< the anchor box, anchor corners and pivot of every element (strong for the one under the pointer)
-        bool designRect = false;    ///< the design rectangle of a Screen canvas in ScaleWithScreen (referenceWidth x referenceHeight)
-        bool findings = false;      ///< the findings of the layout validator drawn in place, and the "UI Findings" window
+        BE_EVENT(PreviewOverlays)
+        BE_REFLECT_FIELD bool safeArea = true;       ///< the outline of the simulated safe area (when a simulation is on)
+        BE_REFLECT_FIELD bool viewBounds = false;    ///< the fitted view of the scene inside the target, the bars tinted
+        BE_REFLECT_FIELD bool canvasBounds = false;  ///< the bounds (and the content bounds, when they differ) of every visible canvas
+        BE_REFLECT_FIELD bool touchTargets = false;  ///< every visible interactive element, red where it is under UISettings::minTouchSize
+        BE_REFLECT_FIELD bool regions = false;       ///< the rects a game published for each visible canvas, with their names
+        BE_REFLECT_FIELD bool elementRects = false;  ///< the rect of every visible UI element, tinted by depth
+        BE_REFLECT_FIELD bool anchors = false;       ///< the anchor box, anchor corners and pivot of every element (strong for the one under the pointer)
+        BE_REFLECT_FIELD bool designRect = false;    ///< the design rectangle of a Screen canvas in ScaleWithScreen (referenceWidth x referenceHeight)
+        BE_REFLECT_FIELD bool findings = false;      ///< the findings of the layout validator drawn in place, and the "UI Findings" window
 
         bool operator==(const PreviewOverlays&) const = default;
     };
@@ -57,9 +60,10 @@ namespace BECore {
     /// Everything the viewport lets the user choose about the preview, so it can be stored and restored as one value (an editor setting, never in a scene).
     /// The forced view variant is not part of it: it is an index into one scene's variants.
     struct PreviewSettings {
-        PreviewShape shape;
-        SafeAreaSimulation safeArea = SafeAreaSimulation::None;
-        PreviewOverlays overlays;
+        BE_EVENT(PreviewSettings)
+        BE_REFLECT_FIELD PreviewShape shape;
+        BE_REFLECT_FIELD SafeAreaSimulation safeArea = SafeAreaSimulation::None;
+        BE_REFLECT_FIELD PreviewOverlays overlays;
 
         bool operator==(const PreviewSettings&) const = default;
     };
