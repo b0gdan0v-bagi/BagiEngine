@@ -12,6 +12,7 @@ Knobs (the number is the 1-based count of `perform_action` calls):
   QA_FAKE_LATE_WARNING=1     the first action's Warning is logged only when the game quits (a block-buffered stdout)
   QA_FAKE_UI_ISSUE=1         `ui_tree` has a canvas with a layout issue
   QA_FAKE_UI_NOT_LAID_OUT=1  `ui_tree` has a canvas that is not laid out
+  QA_FAKE_UI_HIDDEN=1        `ui_tree` answers its canvas with `visible: false`
   QA_FAKE_VERSION_BACK_AT=N  the Nth action answers a version lower than before
   QA_FAKE_REFUSE_LISTED=1    `noop`, which is listed, answers `illegal_action`
   QA_FAKE_QUIT_AT=N          the Nth action makes the game quit (answers, then drops the connection)
@@ -212,6 +213,8 @@ def main() -> int:
                 canvas["issues"] = [{"kind": "Overlap", "element": "Play", "other": "Quit", "rect": {}}]
             if os.environ.get("QA_FAKE_UI_NOT_LAID_OUT"):
                 canvas["laidOut"] = False
+            if os.environ.get("QA_FAKE_UI_HIDDEN"):
+                canvas["visible"] = False
             return {"scene": "Main", "canvases": [canvas]}
         if method == "ui_click":
             return ui_click(params)

@@ -47,7 +47,7 @@ USER_MARK = "<user>"
 
 EXPECTED = {
     checks.KIND_LOG: "no Warning, Error or Fatal line in the game's log",
-    checks.KIND_UI_ISSUE: "every canvas laid out and without a layout issue",
+    checks.KIND_UI_ISSUE: "every shown canvas laid out and no canvas with a layout issue",
     checks.KIND_VERSION_BACK: "the version of the state never goes back",
     checks.KIND_ACTION_REFUSED: "an action that `list_actions` offers is accepted",
     checks.KIND_INVARIANT: "the game's invariant holds",

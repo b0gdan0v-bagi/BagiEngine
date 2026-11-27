@@ -93,6 +93,14 @@ def test_canvas_that_is_not_laid_out_is_found(qa_game_exe, out_dir, monkeypatch)
     assert names(session) == ["generic.ui_not_laid_out"]
 
 
+def test_hidden_canvas_that_is_not_laid_out_is_not_found(qa_game_exe, out_dir, monkeypatch):
+    monkeypatch.setenv("QA_FAKE_UI_NOT_LAID_OUT", "1")
+    monkeypatch.setenv("QA_FAKE_UI_HIDDEN", "1")
+    session = make(qa_game_exe, out_dir)
+    session.finish()
+    assert names(session) == []
+
+
 def test_ui_tree_runs_every_ui_every_steps(qa_game_exe, out_dir):
     session = make(qa_game_exe, out_dir, ui_every=10)
     for _ in range(25):

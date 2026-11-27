@@ -36,12 +36,26 @@ def test_ui_tree_without_canvases_is_quiet():
     assert checks.check_ui_tree({"scene": "Main"}) == []
 
 
-def test_ui_tree_canvas_not_laid_out():
+def test_ui_tree_canvas_without_visible_counts_as_shown():
     tree = {"canvases": [laid_out_canvas(), {"node": "Hud", "laidOut": False, "issues": []}]}
     (finding,) = checks.check_ui_tree(tree)
     assert (finding.kind, finding.name) == ("ui_issue", "generic.ui_not_laid_out")
     assert "Hud" in finding.message
     assert finding.expect == {"pointers": {"/canvases/1/laidOut": True}}
+
+
+def test_ui_tree_shown_canvas_not_laid_out():
+    (finding,) = checks.check_ui_tree({"canvases": [{"node": "Hud", "visible": True, "laidOut": False, "issues": []}]})
+    assert finding.name == "generic.ui_not_laid_out"
+
+
+def test_ui_tree_hidden_canvas_needs_no_layout():
+    assert checks.check_ui_tree({"canvases": [{"node": "Menu", "visible": False, "laidOut": False, "issues": []}]}) == []
+
+
+def test_ui_tree_hidden_canvas_keeps_its_issues():
+    canvas = {"node": "Menu", "visible": False, "laidOut": False, "issues": [{"kind": "TooSmall", "element": "Close"}]}
+    assert [f.name for f in checks.check_ui_tree({"canvases": [canvas]})] == ["generic.ui_issues"]
 
 
 def test_ui_tree_one_finding_per_canvas_with_the_issue_text():
