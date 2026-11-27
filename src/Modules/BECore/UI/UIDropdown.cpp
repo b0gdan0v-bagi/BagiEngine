@@ -147,25 +147,17 @@ namespace BECore {
     }
 
     UIStateLook::Look UIDropdown::GetCurrentBox() const {
-        UIStateLook::Look look{box, color, box.gradientColor};
-        if (disabled) {
-            look.fill = WithAlpha(look.fill, kDisabledAlpha);
-            look.gradientEnd = WithAlpha(look.gradientEnd, kDisabledAlpha);
-            if (box.HasEffect()) {
-                look.box.borderColor = WithAlpha(look.box.borderColor, kDisabledAlpha);
-                look.box.highlight = WithAlpha(look.box.highlight, kDisabledAlpha);
-                look.box.shadow = {};
-                look.box.glow = {};
+        UIStateLook::State state;
+        state.disabled = disabled;
+        state.hovered = hovered;
+        state.pressed = pressed && hovered;
+        UIStateLook::Look look = UIStateLook::ResolveBox(box, color, {}, state, {});
+        if (!disabled) {
+            // Only the fill of a header answers the pointer: the border, highlight, shadow and glow stay as authored
+            look.box = box;
+            if (look.box.gradientDirection != UIGradientDirection::None) {
+                look.box.gradientColor = look.gradientEnd;  // the look says the far end twice, as a button's does
             }
-        } else if (pressed && hovered) {
-            look.fill = ShiftColor(look.fill, -kPressDarken);
-            look.gradientEnd = ShiftColor(look.gradientEnd, -kPressDarken);
-        } else if (hovered) {
-            look.fill = ShiftColor(look.fill, kHoverBrighten);
-            look.gradientEnd = ShiftColor(look.gradientEnd, kHoverBrighten);
-        }
-        if (look.box.gradientDirection != UIGradientDirection::None) {
-            look.box.gradientColor = look.gradientEnd;  // the look says the far end twice, as a button's does
         }
         return look;
     }

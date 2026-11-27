@@ -3,7 +3,9 @@
 #include <BECore/Config/StringXmlWriter.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
+#include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITextPainter.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebText.h>
 #include <EASTL/hash_set.h>
@@ -16,7 +18,6 @@ namespace BECore {
         constexpr StringView CssSource = "css";
         constexpr StringView WidgetAttribute = "data-widget";
         constexpr char LineBreakMarker = '\x01';  // a `<br>` while the text of a label is gathered; the white space of the source is never this
-        constexpr float DefaultFontSizeForLineHeight = 24.0f;
         constexpr size_t BoxValueMax = 4;
         constexpr int FontWeightNormal = 400;
         constexpr int FontWeightBold = 700;
@@ -29,8 +30,8 @@ namespace BECore {
         constexpr float MillisecondsToSeconds = 0.001f;
         constexpr float PercentToFraction = 0.01f;
 
-        // The composed button (`ui-controls.md`, "Components"): the attributes that live on its components, the forms of an icon (`UIImageComponent::kIconOnlyShare`, `kIconWithTextShare`,
-        // `kIconPadding`, `kIconGap`, which the tests hold these to) and the name suffixes of its children. A plain text element carries the same text component, a picture the image one
+        // The composed button (`ui-controls.md`, "Components"): the attributes that live on its components and the name suffixes of the children of an icon button. A plain text element
+        // carries the same text component, a picture the image one
         constexpr StringView TextComponentKeys[] = {"text",     "font", "fontFamily",  "fontWeight",  "textColor",   "align",     "verticalAlign",
                                                     "overflow", "wrap", "lineSpacing", "minFontSize", "textOutline", "textShadow"};
         constexpr StringView ClickerKeys[] = {"action", "value", "disabled"};
@@ -45,10 +46,6 @@ namespace BECore {
             StringView value;
         };
         constexpr ButtonTextDefault ButtonTextDefaults[] = {{"align", "Center"}, {"verticalAlign", "Center"}, {"wrap", "false"}};
-        constexpr const char* IconOnlySide = "60%";     ///< width and height of the icon of a button with no caption
-        constexpr const char* IconCaptionSide = "50%";  ///< height of the icon of a button with a caption
-        constexpr const char* IconPadding = "8,0,0,0";
-        constexpr const char* IconGap = "6";
         constexpr StringView IconSuffix = "Icon";
         constexpr StringView CaptionSuffix = "Caption";
 
@@ -59,7 +56,6 @@ namespace BECore {
         constexpr ButtonTextDefault ToggleTextDefaults[] = {{"verticalAlign", "Center"}, {"wrap", "false"}};  // what the caption of a toggle does with its text
         constexpr StringView SwitchSuffix = "Switch";
         constexpr const char* FadeWhenDisabledKey = "fadeWhenDisabled";  ///< the caption of a toggle fades while it is disabled
-        constexpr const char* ToggleGap = "8";                           ///< the air between the caption and the switch (`UISwitchComponent::kCaptionGap`)
         constexpr Color CaptionWhite{255, 255, 255, 255};                ///< the caption colour the switch component's own fallbacks assume
 
         template <size_t N>
@@ -1142,6 +1138,11 @@ namespace BECore {
             return Format("{}", value + 0.0f);  // + 0 turns -0 into 0
         }
 
+        // A share of the parent as a percent length. Rounded to a hundredth of a percent: the float product of a share and 100 is not exact (0.6 would be written 60.000004%)
+        String Percent(float share) {
+            return Format("{}%", std::round(share * 10000.0f) / 100.0f);
+        }
+
         // What a variant can change, and the value an absent attribute stands for
         struct OverridableKey {
             StringView name;
@@ -1302,8 +1303,8 @@ namespace BECore {
                 }
                 const bool hasVar = UIWebText::ToLower(declaration.value).find("var(") != String::npos;
                 const String message = result == ApplyResult::UnknownProperty ? Format("property '{}' is not supported", UIText::Excerpt(declaration.property).c_str())
-                                       : hasVar ? Format("'{}: {}': var() is read only as var(--name) of a theme token, with no fallback value, where a color is read",
-                                                         UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str())
+                                       : hasVar                               ? Format("'{}: {}': var() is read only as var(--name) of a theme token, with no fallback value, where a color is read",
+                                                                                       UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str())
                                                 : Format("'{}: {}' is not understood or not supported", UIText::Excerpt(declaration.property).c_str(), UIText::Excerpt(declaration.value).c_str());
                 if (_report.AddOnce(SourceOf(declaration), declaration.line, message)) {
                     ++_report.declarationsUnsupported;
@@ -2179,7 +2180,7 @@ namespace BECore {
                 if (r.lineHeightRatio) {
                     attrs.Set("lineSpacing", Number(*r.lineHeightRatio));
                 } else if (r.lineHeightPixels) {
-                    attrs.Set("lineSpacing", Number(*r.lineHeightPixels / r.fontSize.value_or(DefaultFontSizeForLineHeight)));
+                    attrs.Set("lineSpacing", Number(*r.lineHeightPixels / r.fontSize.value_or(UITextPainter::kDefaultFontSize)));
                 }
                 if (node.kind == WebKind::Button) {
                     AddAction(attrs, html);
@@ -2421,8 +2422,8 @@ namespace BECore {
                 if (iconLeft) {
                     element.append_attribute("layout") = "Stack";
                     element.append_attribute("direction") = "Horizontal";
-                    element.append_attribute("padding") = IconPadding;
-                    element.append_attribute("spacing") = IconGap;
+                    element.append_attribute("padding") = Format("{},0,0,0", UIImageComponent::kIconPadding).c_str();
+                    element.append_attribute("spacing") = Number(UIImageComponent::kIconGap).c_str();
                     element.append_attribute("crossAlign") = "Center";
                 }
                 ++_report.elements;
@@ -2453,11 +2454,12 @@ namespace BECore {
                 pugi::xml_node children = element.append_child("children");
                 pugi::xml_node icon = AppendPartChild(children, node, IconSuffix);
                 if (iconLeft) {
-                    icon.append_attribute("height") = IconCaptionSide;
+                    icon.append_attribute("height") = Percent(UIImageComponent::kIconWithTextShare).c_str();
                 } else {
                     icon.append_attribute("anchor") = "Center";
-                    icon.append_attribute("width") = IconOnlySide;
-                    icon.append_attribute("height") = IconOnlySide;
+                    const String side = Percent(UIImageComponent::kIconOnlyShare);
+                    icon.append_attribute("width") = side.c_str();
+                    icon.append_attribute("height") = side.c_str();
                 }
                 icon.append_attribute("aspectRatio") = "1";
                 pugi::xml_node image = icon.append_child("components").append_child("component");
@@ -2504,7 +2506,7 @@ namespace BECore {
                 }
                 element.append_attribute("layout") = "Stack";
                 element.append_attribute("direction") = "Horizontal";
-                element.append_attribute("spacing") = ToggleGap;
+                element.append_attribute("spacing") = Number(UISwitchComponent::kCaptionGap).c_str();
                 element.append_attribute("crossAlign") = "Center";
                 ++_report.elements;
 

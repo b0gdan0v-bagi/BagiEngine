@@ -5,6 +5,7 @@ namespace BECore {
     namespace {
 
         constexpr float kTolerance = 0.01f;
+        constexpr float kMinPixelDensity = 1e-3f;
 
         bool IsInside(const Rect& inner, const Rect& outer) {
             return inner.x >= outer.x - kTolerance && inner.y >= outer.y - kTolerance && inner.x + inner.w <= outer.x + outer.w + kTolerance && inner.y + inner.h <= outer.y + outer.h + kTolerance;
@@ -53,11 +54,8 @@ namespace BECore {
                     }
                 }
 
-                if (element.IsInteractive()) {
-                    const float size = std::min(element.rect.w, element.rect.h) * _resolved.scale / std::max(_options.pixelDensity, 1e-3f);
-                    if (size < _options.minTouchSize - kTolerance) {
-                        Report(UILayoutIssueKind::TouchTargetTooSmall, element);
-                    }
+                if (element.IsInteractive() && UILayoutValidator::IsTouchTargetTooSmall(element.rect, _resolved.scale, _options.pixelDensity, _options.minTouchSize)) {
+                    Report(UILayoutIssueKind::TouchTargetTooSmall, element);
                 }
 
                 const UIContentFit fit = element.CheckContent(element.rect.w, element.rect.h, _resolved.scale);
@@ -130,6 +128,11 @@ namespace BECore {
         Vector<UILayoutIssue> issues;
         Walker(resolved, options, regions, issues).VisitRoot(root);
         return issues;
+    }
+
+    bool UILayoutValidator::IsTouchTargetTooSmall(const Rect& rect, float scale, float pixelDensity, float minTouchSize) {
+        const float size = std::min(rect.w, rect.h) * scale / std::max(pixelDensity, kMinPixelDensity);
+        return size < minTouchSize - kTolerance;
     }
 
 }  // namespace BECore
