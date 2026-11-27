@@ -37,36 +37,6 @@ namespace BECore::Stress {
             return Span<const double>(sorted.data(), sorted.size()).subspan(static_cast<size_t>(first - sorted.begin()));
         }
 
-        /// A `"key":value` member (a number written by FormatNumber); the keys are added in sorted order by the caller
-        void AddMember(String& line, StringView key, const String& value) {
-            if (!line.empty()) {
-                line += ',';
-            }
-            line += '"';
-            line.append(key.data(), key.size());
-            line += "\":";
-            line += value;
-        }
-
-        void AddNumber(String& line, StringView key, double value) {
-            AddMember(line, key, FormatNumber(value));
-        }
-
-        void AddInteger(String& line, StringView key, uint32_t value) {
-            AddMember(line, key, Format("{}", value));
-        }
-
-        void AddBool(String& line, StringView key, bool value) {
-            AddMember(line, key, value ? "true" : "false");
-        }
-
-        void AddText(String& line, StringView key, StringView value) {
-            String quoted("\"");
-            quoted.append(value.data(), value.size());
-            quoted += '"';
-            AddMember(line, key, quoted);
-        }
-
     }  // namespace
 
     StressSample SampleOf(const FrameStats& stats) {
@@ -214,61 +184,99 @@ namespace BECore::Stress {
         return std::isfinite(value) ? Format("{:.{}f}", value, kDecimals) : String("0");
     }
 
+    JsonLineWriter::JsonLineWriter(size_t capacity) {
+        _line.reserve(capacity);
+        _line += '{';
+    }
+
+    void JsonLineWriter::AddKey(StringView key) {
+        if (_line.size() > 1) {
+            _line += ',';
+        }
+        _line += '"';
+        _line.append(key.data(), key.size());
+        _line += "\":";
+    }
+
+    void JsonLineWriter::AddNumber(StringView key, double value) {
+        AddKey(key);
+        _line += FormatNumber(value);
+    }
+
+    void JsonLineWriter::AddInteger(StringView key, uint32_t value) {
+        AddKey(key);
+        _line += Format("{}", value);
+    }
+
+    void JsonLineWriter::AddBool(StringView key, bool value) {
+        AddKey(key);
+        _line += value ? "true" : "false";
+    }
+
+    void JsonLineWriter::AddText(StringView key, StringView value) {
+        AddKey(key);
+        _line += '"';
+        _line.append(value.data(), value.size());
+        _line += '"';
+    }
+
+    String JsonLineWriter::Finish() {
+        _line += '}';
+        return std::move(_line);
+    }
+
     String FormatJsonLine(const StressSummary& summary, const StressRunContext& context) {
-        String line;
-        line.reserve(kLineReserve);
+        JsonLineWriter line(kLineReserve);
         // Sorted by key (byte order, so `allocBytesPerFrame` < `allocTracking` < `allocsPerFrame`): a reader can diff two lines
-        AddNumber(line, "allocBytesPerFrame", summary.allocBytesPerFrame);
-        AddBool(line, "allocTracking", context.allocTracking);
-        AddNumber(line, "allocsPerFrame", summary.allocsPerFrame);
-        AddInteger(line, "atlases", context.atlases);
-        AddNumber(line, "batchBreakBlend", summary.batchBreaks[+BatchBreak::Blend]);
-        AddNumber(line, "batchBreakBoundary", summary.batchBreaks[+BatchBreak::Boundary]);
-        AddNumber(line, "batchBreakClip", summary.batchBreaks[+BatchBreak::Clip]);
-        AddNumber(line, "batchBreakFull", summary.batchBreaks[+BatchBreak::Full]);
-        AddNumber(line, "batchBreakTexture", summary.batchBreaks[+BatchBreak::Texture]);
-        AddNumber(line, "batchBreakUnbatched", summary.batchBreaks[+BatchBreak::Unbatched]);
-        AddInteger(line, "batching", context.batching ? 1 : 0);
-        AddInteger(line, "churn", context.load.churn);
-        AddInteger(line, "count", context.count);
-        AddNumber(line, "cpuMs", summary.cpuMs);
-        AddNumber(line, "cpuMsP50", summary.cpuMsP50);
-        AddNumber(line, "cpuMsP99", summary.cpuMsP99);
-        AddNumber(line, "drawCalls", summary.drawCalls);
-        AddNumber(line, "drawMs", summary.stages.drawMs);
-        AddNumber(line, "drawMsP50", summary.stagesP50.drawMs);
-        AddNumber(line, "frameMsP50", summary.frameMsP50);
-        AddNumber(line, "frameMsP99", summary.frameMsP99);
-        AddInteger(line, "frames", summary.frames);
-        AddNumber(line, "geometryUploadBytes", summary.geometryUploadBytes);
-        AddNumber(line, "gpuMs", summary.stages.gpuMs);
-        AddNumber(line, "gpuMsP50", summary.stagesP50.gpuMs);
-        AddNumber(line, "gpuMsP99", summary.gpuMsP99);
-        AddBool(line, "interleave", context.interleave);
-        AddBool(line, "manualClock", context.manualClock);
-        AddBool(line, "mix", context.load.mix);
-        AddNumber(line, "presentMs", summary.stages.presentMs);
-        AddNumber(line, "presentMsP50", summary.stagesP50.presentMs);
-        AddNumber(line, "primitives", summary.primitives);
-        AddText(line, "scene", ToFlagValue(context.scene));
-        AddInteger(line, "spriteSize", context.load.spriteSize);
-        AddNumber(line, "submitMs", summary.stages.submitMs);
-        AddNumber(line, "submitMsP50", summary.stagesP50.submitMs);
-        AddNumber(line, "textureSwitches", summary.textureSwitches);
-        AddNumber(line, "textureUploadBytes", summary.textureUploadBytes);
-        AddNumber(line, "triangles", summary.triangles);
-        AddNumber(line, "updateMs", summary.stages.updateMs);
-        AddNumber(line, "updateMsP50", summary.stagesP50.updateMs);
-        AddNumber(line, "waitMs", summary.stages.waitMs);
-        AddNumber(line, "waitMsP50", summary.stagesP50.waitMs);
-        AddInteger(line, "warmup", context.warmup);
-        AddNumber(line, "workMs", summary.workMs);
-        AddNumber(line, "workMsP50", summary.workMsP50);
-        AddNumber(line, "workMsP99", summary.workMsP99);
-        AddInteger(line, "world", context.load.world);
-        line.insert(size_t{0}, 1, '{');
-        line += '}';
-        return line;
+        line.AddNumber("allocBytesPerFrame", summary.allocBytesPerFrame);
+        line.AddBool("allocTracking", context.allocTracking);
+        line.AddNumber("allocsPerFrame", summary.allocsPerFrame);
+        line.AddInteger("atlases", context.atlases);
+        line.AddNumber("batchBreakBlend", summary.batchBreaks[+BatchBreak::Blend]);
+        line.AddNumber("batchBreakBoundary", summary.batchBreaks[+BatchBreak::Boundary]);
+        line.AddNumber("batchBreakClip", summary.batchBreaks[+BatchBreak::Clip]);
+        line.AddNumber("batchBreakFull", summary.batchBreaks[+BatchBreak::Full]);
+        line.AddNumber("batchBreakTexture", summary.batchBreaks[+BatchBreak::Texture]);
+        line.AddNumber("batchBreakUnbatched", summary.batchBreaks[+BatchBreak::Unbatched]);
+        line.AddInteger("batching", context.batching ? 1 : 0);
+        line.AddInteger("churn", context.load.churn);
+        line.AddInteger("count", context.count);
+        line.AddNumber("cpuMs", summary.cpuMs);
+        line.AddNumber("cpuMsP50", summary.cpuMsP50);
+        line.AddNumber("cpuMsP99", summary.cpuMsP99);
+        line.AddNumber("drawCalls", summary.drawCalls);
+        line.AddNumber("drawMs", summary.stages.drawMs);
+        line.AddNumber("drawMsP50", summary.stagesP50.drawMs);
+        line.AddNumber("frameMsP50", summary.frameMsP50);
+        line.AddNumber("frameMsP99", summary.frameMsP99);
+        line.AddInteger("frames", summary.frames);
+        line.AddNumber("geometryUploadBytes", summary.geometryUploadBytes);
+        line.AddNumber("gpuMs", summary.stages.gpuMs);
+        line.AddNumber("gpuMsP50", summary.stagesP50.gpuMs);
+        line.AddNumber("gpuMsP99", summary.gpuMsP99);
+        line.AddBool("interleave", context.interleave);
+        line.AddBool("manualClock", context.manualClock);
+        line.AddBool("mix", context.load.mix);
+        line.AddNumber("presentMs", summary.stages.presentMs);
+        line.AddNumber("presentMsP50", summary.stagesP50.presentMs);
+        line.AddNumber("primitives", summary.primitives);
+        line.AddText("scene", ToFlagValue(context.scene));
+        line.AddInteger("spriteSize", context.load.spriteSize);
+        line.AddNumber("submitMs", summary.stages.submitMs);
+        line.AddNumber("submitMsP50", summary.stagesP50.submitMs);
+        line.AddNumber("textureSwitches", summary.textureSwitches);
+        line.AddNumber("textureUploadBytes", summary.textureUploadBytes);
+        line.AddNumber("triangles", summary.triangles);
+        line.AddNumber("updateMs", summary.stages.updateMs);
+        line.AddNumber("updateMsP50", summary.stagesP50.updateMs);
+        line.AddNumber("waitMs", summary.stages.waitMs);
+        line.AddNumber("waitMsP50", summary.stagesP50.waitMs);
+        line.AddInteger("warmup", context.warmup);
+        line.AddNumber("workMs", summary.workMs);
+        line.AddNumber("workMsP50", summary.workMsP50);
+        line.AddNumber("workMsP99", summary.workMsP99);
+        line.AddInteger("world", context.load.world);
+        return line.Finish();
     }
 
 }  // namespace BECore::Stress

@@ -2,7 +2,7 @@
 #include <Common/JsonDoc.h>
 #include <Stress/StressRecorder.h>
 #include <gtest/gtest.h>
-#include <regex>
+#include <tests/StressJsonKeys.h>
 
 namespace BECore::Stress::Tests {
 
@@ -85,16 +85,6 @@ namespace BECore::Stress::Tests {
             context.load.churn = 12;
             context.load.mix = true;
             return context;
-        }
-
-        /// The keys of a one-level JSON line in the order they are written
-        Vector<String> KeysInOrder(const String& line) {
-            Vector<String> keys;
-            const std::regex key("\"([A-Za-z0-9]+)\":");
-            for (auto it = std::cregex_iterator(line.data(), line.data() + line.size(), key); it != std::cregex_iterator(); ++it) {
-                keys.emplace_back((*it)[1].first, (*it)[1].second);
-            }
-            return keys;
         }
 
     }  // namespace
@@ -328,6 +318,15 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(FormatNumber(2.0), "2.0000");
         EXPECT_EQ(FormatNumber(std::numeric_limits<double>::quiet_NaN()), "0");
         EXPECT_EQ(FormatNumber(std::numeric_limits<double>::infinity()), "0");
+    }
+
+    TEST(StressRecorderTest, TheWriterWritesEveryKindOfMemberAndNoTrailingComma) {
+        JsonLineWriter writer(64);
+        writer.AddBool("a", false);
+        writer.AddInteger("b", 7);
+        writer.AddNumber("c", 1.5);
+        writer.AddText("d", "ramp");
+        EXPECT_EQ(writer.Finish(), R"({"a":false,"b":7,"c":1.5000,"d":"ramp"})");
     }
 
     TEST(StressRecorderTest, TheLineIsOneJsonObjectWithEveryKeyInSortedOrder) {
