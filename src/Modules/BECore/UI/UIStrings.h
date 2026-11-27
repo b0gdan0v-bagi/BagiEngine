@@ -1,14 +1,12 @@
 #pragma once
 
 #include <BECore/PoolString/PoolString.h>
-#include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIAmbient.h>
+#include <BECore/UI/UIKeyedTables.h>
 #include <cstdint>
 
 namespace BECore {
-
-    class XmlNode;
 
     /**
      * @brief The string table of the in-game UI: languages, keys and texts. `CoreManager::GetUIStrings()`.
@@ -49,7 +47,7 @@ namespace BECore {
         /// The language a key falls back to. Any id: a default with no strings is a table with no fallback
         void SetDefaultLanguage(PoolString language);
         [[nodiscard]] PoolString GetDefaultLanguage() const {
-            return _default;
+            return _tables.GetDefault();
         }
 
         /// @return false and nothing changed when the language has no strings. Until it is called the current language is the default one
@@ -58,7 +56,7 @@ namespace BECore {
 
         /// The languages that have strings, in the order they were first set
         [[nodiscard]] const Vector<PoolString>& GetLanguages() const {
-            return _languageIds;
+            return _tables.GetIds();
         }
         [[nodiscard]] bool HasLanguage(PoolString language) const;
 
@@ -87,7 +85,7 @@ namespace BECore {
         /// Grows when a string changes, the effective language or the default language changes, and on Clear(); never goes back. A label that resolved its text at an older
         /// version resolves it again
         [[nodiscard]] uint64_t GetVersion() const {
-            return _version;
+            return _tables.GetVersion();
         }
 
         /// The effective and the default language as the `language` level of a `Context` (`UIAmbient`); kept in step with GetLanguage() and GetDefaultLanguage()
@@ -97,7 +95,7 @@ namespace BECore {
 
         /// The address of the counter behind GetVersion(), for `Context::Set` and `DerivedReads::AddSource`; valid as long as the table
         [[nodiscard]] const uint64_t* GetVersionCounter() const {
-            return &_version;
+            return _tables.GetVersionCounter();
         }
 
         /**
@@ -109,25 +107,14 @@ namespace BECore {
         Vector<String> LoadFromXml(const XmlNode& node);
 
     private:
-        struct Language {
-            PoolString id;
-            UnorderedPoolMap<String> strings;
-        };
-
-        [[nodiscard]] const Language* FindLanguage(PoolString language) const;
-        [[nodiscard]] const String* FindString(const Language* language, StringView key) const;
         void RecordMissing(StringView key);
         template <typename TString>
         void ResolveInto(StringView text, TString& result);
         void SyncLanguageView();
 
-        Vector<Language> _languages;
-        Vector<PoolString> _languageIds;
+        UIKeyedTables<String> _tables{0};
         Vector<MissingString> _missing;
-        PoolString _default;
-        PoolString _current;
         UILanguageView _languageView;
-        uint64_t _version = 0;
     };
 
 }  // namespace BECore
