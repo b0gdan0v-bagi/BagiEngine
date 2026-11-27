@@ -1,6 +1,5 @@
 #include "ComponentInspectors.h"
 
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
@@ -11,6 +10,7 @@
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <EASTL/unordered_map.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
+#include <Widgets/AssetBrowser/TextureAssetList.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -131,18 +131,11 @@ namespace BECore {
                 ImGui::BeginDisabled();
             }
 
-            static Vector<PoolString> cachedAssets;
-            static bool assetsLoaded = false;
-
-            if (!assetsLoaded) {
-                static const StringView extensions[] = {".png", ".jpg", ".jpeg", ".bmp"};
-                cachedAssets = CoreManager::GetFileSystem().EnumerateFiles(MountPoints::assets, Span<const StringView>(extensions));
-                assetsLoaded = true;
-            }
+            const Vector<PoolString>& textures = TextureAssetList::GetInstance().Read(MountPoints::assets).paths;
 
             int currentIndex = -1;
-            for (int i = 0; i < static_cast<int>(cachedAssets.size()); ++i) {
-                if (cachedAssets[i] == s._texturePath) {
+            for (int i = 0; i < static_cast<int>(textures.size()); ++i) {
+                if (textures[i] == s._texturePath) {
                     currentIndex = i;
                     break;
                 }
@@ -150,10 +143,10 @@ namespace BECore {
 
             // The path itself: a dropped file may be one the cached list does not have
             if (ImGui::BeginCombo("Texture##sprite_texture", s._texturePath.Empty() ? "(none)" : s._texturePath.CStr())) {
-                for (int i = 0; i < static_cast<int>(cachedAssets.size()); ++i) {
+                for (int i = 0; i < static_cast<int>(textures.size()); ++i) {
                     const bool isSelected = (currentIndex == i);
-                    if (ImGui::Selectable(cachedAssets[i].CStr(), isSelected)) {
-                        s._texturePath = cachedAssets[i];
+                    if (ImGui::Selectable(textures[i].CStr(), isSelected)) {
+                        s._texturePath = textures[i];
                         s.ReloadTexture();
                         changed = true;
                         currentIndex = i;
@@ -173,7 +166,7 @@ namespace BECore {
 
             ImGui::SameLine();
             if (IconButton(ICON_LC_REFRESH_CW, "Rescan the assets folder for textures", "tex_refresh")) {
-                assetsLoaded = false;
+                TextureAssetList::GetInstance().Rescan(MountPoints::assets);
             }
 
             ImGui::TextUnformatted("Source Rect:");

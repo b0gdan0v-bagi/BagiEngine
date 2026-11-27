@@ -14,6 +14,10 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 - **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order). The empty path is the root above the mounts.
 - **Shown files** (`CollectShown`): with no search and the filter `All`, the files directly in the folder; otherwise every match at any depth below it. The search is a substring of the file name, never of the folders, with ASCII case ignored.
 
+## The texture list
+
+`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list of textures a panel offers to pick from: the Sprite Library's texture rows and the sprite renderer's inspector. Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and from the file watch: a mount is listed at its first read and then only on a rescan, asked in either panel and seen by both through the list's version. A new Sprite Library model lists the files again.
+
 ## Model and refresh
 
 `AssetBrowserPanelModel` (no ImGui; `AssetBrowserPanelModelTest`) holds the `AssetBrowserView` the panel binds to, the catalog, the shown files and the selection. Its seams (`SetFileSystem`, `SetWatcher`, `SetEviction`) are set before `Initialize`.
