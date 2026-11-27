@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Config/XmlNode.h>
+#include <BECore/Format/Format.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Types/Types.h>
