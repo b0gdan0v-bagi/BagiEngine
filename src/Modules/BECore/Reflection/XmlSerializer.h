@@ -92,6 +92,14 @@ namespace BECore {
 
         pugi::xml_attribute GetOrCreateAttribute(StringView name);
 
+        /// Sets the text of the child element @p name, made when it is missing; defined in the .cpp, which alone calls it
+        template <typename T>
+        void WriteValue(StringView name, const T& value);
+
+        /// WriteValue for an attribute
+        template <typename T>
+        void WriteAttributeValue(StringView name, const T& value);
+
         pugi::xml_document _document;
         Vector<pugi::xml_node> _nodeStack;
 

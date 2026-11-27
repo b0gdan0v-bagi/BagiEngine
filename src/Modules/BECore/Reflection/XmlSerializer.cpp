@@ -44,6 +44,29 @@ namespace BECore {
             return element;
         }
 
+        /// Calls @p set with the arguments of the pugixml setter that spells @p value, the same for an element's text and an attribute
+        template <typename T, typename TSet>
+        void SetXmlText(const T& value, TSet set) {
+            if constexpr (std::is_same_v<T, bool>) {
+                set(value ? "true" : "false");
+            } else if constexpr (std::is_floating_point_v<T>) {
+                set(ShortestText(value).c_str());
+            } else if constexpr (std::is_same_v<T, StringView>) {
+                set(value.data(), value.size());
+            } else if constexpr (std::is_same_v<T, PoolString>) {
+                const StringView text = value.ToStringView();
+                set(text.data(), text.size());
+            } else if constexpr (std::is_signed_v<T> && sizeof(T) > sizeof(int)) {
+                set(static_cast<long long>(value));
+            } else if constexpr (std::is_signed_v<T>) {
+                set(static_cast<int>(value));
+            } else if constexpr (sizeof(T) > sizeof(unsigned int)) {
+                set(static_cast<unsigned long long>(value));
+            } else {
+                set(static_cast<unsigned int>(value));
+            }
+        }
+
     }  // namespace
 
     XmlSerializer::XmlSerializer() {
@@ -94,74 +117,72 @@ namespace BECore {
         return attr;
     }
 
+    template <typename T>
+    void XmlSerializer::WriteValue(StringView name, const T& value) {
+        pugi::xml_node node = GetOrCreateChild(name);
+        SetXmlText(value, [&node](auto... args) { node.text().set(args...); });
+    }
+
+    template <typename T>
+    void XmlSerializer::WriteAttributeValue(StringView name, const T& value) {
+        pugi::xml_attribute attr = GetOrCreateAttribute(name);
+        SetXmlText(value, [&attr](auto... args) { attr.set_value(args...); });
+    }
+
     // =============================================================================
     // Write methods (child elements)
     // =============================================================================
 
     void XmlSerializer::Write(StringView name, bool value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(value ? "true" : "false");
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, int8_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(static_cast<int32_t>(value));
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, uint8_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(static_cast<unsigned int>(value));
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, int16_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(static_cast<int>(value));
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, uint16_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(static_cast<unsigned int>(value));
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, int32_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(value);
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, uint32_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(value);
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, int64_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(static_cast<long long>(value));
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, uint64_t value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(static_cast<unsigned long long>(value));
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, float value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(ShortestText(value).c_str());
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, double value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(ShortestText(value).c_str());
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, StringView value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        node.text().set(value.data(), value.size());
+        WriteValue(name, value);
     }
 
     void XmlSerializer::Write(StringView name, const PoolString& value) {
-        pugi::xml_node node = GetOrCreateChild(name);
-        const StringView text = value.ToStringView();
-        node.text().set(text.data(), text.size());
+        WriteValue(name, value);
     }
 
     // =============================================================================
@@ -169,69 +190,55 @@ namespace BECore {
     // =============================================================================
 
     void XmlSerializer::WriteAttribute(StringView name, bool value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(value ? "true" : "false");
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, int8_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(static_cast<int>(value));
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, uint8_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(static_cast<unsigned int>(value));
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, int16_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(static_cast<int>(value));
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, uint16_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(static_cast<unsigned int>(value));
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, int32_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(value);
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, uint32_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(value);
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, int64_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(static_cast<long long>(value));
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, uint64_t value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(static_cast<unsigned long long>(value));
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, float value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(ShortestText(value).c_str());
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, double value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(ShortestText(value).c_str());
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, StringView value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        attr.set_value(value.data(), value.size());
+        WriteAttributeValue(name, value);
     }
 
     void XmlSerializer::WriteAttribute(StringView name, const PoolString& value) {
-        pugi::xml_attribute attr = GetOrCreateAttribute(name);
-        const StringView text = value.ToStringView();
-        attr.set_value(text.data(), text.size());
+        WriteAttributeValue(name, value);
     }
 
     // =============================================================================
