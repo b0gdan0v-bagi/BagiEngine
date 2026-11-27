@@ -48,7 +48,7 @@ Fields the `qa` and `qa-loop` skills read. A game fills every row.
 
 ## Invariants
 
-The generic ones (no new Warning / Error / Fatal line, every `ui_tree` canvas laid out with no `issues`, a version that never goes back, a listed action that is accepted) hold for every game and are in `tools/qa/CLAUDE.md`. The game's are in `<invariants>`; this section says them in words, the module is the truth.
+The generic ones (no new Warning / Error / Fatal line, every shown `ui_tree` canvas laid out, no canvas with `issues`, a version that never goes back, a listed action that is accepted) hold for every game and are in `tools/qa/CLAUDE.md`. The game's are in `<invariants>`; this section says them in words, the module is the truth.
 
 Engine, `BagiStress` (the rules of `tools/stress/CLAUDE.md`, "Control API"):
 

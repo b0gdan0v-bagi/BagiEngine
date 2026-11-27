@@ -26,7 +26,7 @@ The library behind the skill `/qa` (`.claude/skills/qa/SKILL.md`): a charter scr
 | Check | Finding name | Expectation |
 |-------|--------------|-------------|
 | `check_log(problem_lines, seen)`: log lines after the first `seen` of `GameSession.log_problems()` (the log only grows; the caller keeps `seen`) | `generic.log_<level>` | `logClean` |
-| `check_ui_tree(tree)`: a canvas not `laidOut`, or with `issues` (one finding per canvas, the issue text in the message) | `generic.ui_not_laid_out`, `generic.ui_issues` | a `pointers` on the canvas |
+| `check_ui_tree(tree)`: a shown canvas not `laidOut` (`visible: false` is skipped, as a screen never shown has no layout; no member counts as shown), or any canvas with `issues` (one finding per canvas, the issue text in the message) | `generic.ui_not_laid_out`, `generic.ui_issues` | a `pointers` on the canvas |
 | `check_version(previous, current)`: the version of `get_state`, `list_actions` and action answers never goes back (equal is fine) | `generic.version_back` | none |
 | `check_action_accepted(action, listed, error_code)`: an action `list_actions` offered is never refused, with any code | `generic.action_refused` | `{}` |
 
@@ -65,9 +65,9 @@ A `Violation` is `(name, message)` (a plain pair does too); `bagi_qa_checks.Viol
 
 ## The editor
 
-`bagi_qa_editor.py` is the engine editor's vocabulary, used by a game's charter as is; `tools/stress/qa/editor_charter.py` is the example (`.claude/rules/qa-project.md`, "The editor"). Taught by the real editor: no control method opens or reloads a scene (a scene is opened by the game's `reset`, "reload" is a new launch), but its nodes are read, written and saved by path (`control-scene-api.md`); a component's card is headed by `<glyph> <type>##card` and takes a press only after the pointer was over it in an earlier frame, so a click is a move first; a number in the inspector is a field `##<index>` and then its name, so a number is found by component and index and set by Ctrl+click, select all, text, Enter; the default dock leaves the inspector clipped until `widen_left_dock`; `dirty` is the `scene` document of `editor_state` (the flag of the Save button), `any_dirty` its `anyDirty`, `scene_document` the row whose `file` Save writes; a node under a collapsed one is reached through the hierarchy's search.
+`bagi_qa_editor.py` is the engine editor's vocabulary, used by a game's charter as is; `tools/stress/qa/editor_charter.py` is the example (`.claude/rules/qa-project.md`, "The editor"). No control method opens or reloads a scene (a scene is opened by the game's `reset`, "reload" is a new launch), but its nodes are read, written and saved by path (`control-scene-api.md`); a component's card is headed by `<glyph> <type>##card` and takes a press only after the pointer was over it in an earlier frame, so a click is a move first; a number in the inspector is a field `##<index>` and then its name, so a number is found by component and index and set by Ctrl+click, select all, text, Enter; the default dock leaves the inspector clipped until `widen_left_dock`; `dirty` is the `scene` document of `editor_state` (the flag of the Save button), `any_dirty` its `anyDirty`, `scene_document` the row whose `file` Save writes; a node under a collapsed one is reached through the hierarchy's search.
 
-- **Findings** `editor.*`: `compare_scene_files(before, after, scene, edits, ignore_children_of, added_defaults)` (`bagi_qa_scene_file.py`; comments are cut out first, the shipped file has a `--` in one) names the findings (its docstring lists them); the session adds `content_file_written`.
+- **Findings** `editor.*`: `compare_scene_files(before, after, scene, edits, ignore_children_of, added_defaults)` (`bagi_qa_scene_file.py`; comments are cut out first) names the findings (its docstring lists them); the session adds `content_file_written`.
 - **The saved bytes** are the overlay's file, `Path(scene_document(session)["file"])`.
 
 ## Reproducing a finding
@@ -80,7 +80,7 @@ A `Violation` is `(name, message)` (a plain pair does too); `bagi_qa_checks.Viol
 
 A **flagged** finding is not replayed or shrunk: its draft names the recording and says so, until the script writes `repro/<finding name>.jsonl` (the calls to the state, the last one with the finding's `expect`) and `bagi_qa.py drafts` picks it up; `bagi_play.py` then fails on it.
 
-**What a run costs:** a big state is the slow case (tens of seconds per call in BagiStress): a script keeps a time budget and stops any game process it started.
+**Cost:** a big state is slow, so a script keeps a time budget and stops any game process it started.
 
 ## Report and drafts
 

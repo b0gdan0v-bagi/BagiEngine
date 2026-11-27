@@ -140,6 +140,7 @@ def check_log(problem_lines: Sequence[str], seen: int) -> list[Finding]:
 def check_ui_tree(tree: Any) -> list[Finding]:
     """One finding per canvas of a `ui_tree` answer that is not laid out or has validator issues; the issue text is in the message.
 
+    A hidden canvas (`visible: false`) needs no layout, since a screen never shown has none; a canvas without the member counts as shown.
     A tree of another shape is not a finding here: the control answers are the game's contract, and a missing member would only hide the rest.
     """
     canvases = tree.get("canvases") if isinstance(tree, dict) else None
@@ -150,7 +151,7 @@ def check_ui_tree(tree: Any) -> list[Finding]:
         if not isinstance(canvas, dict):
             continue
         node = canvas.get("node", f"#{index}")
-        if not canvas.get("laidOut"):
+        if canvas.get("visible") is not False and not canvas.get("laidOut"):
             findings.append(
                 Finding(
                     KIND_UI_ISSUE,
