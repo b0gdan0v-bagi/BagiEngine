@@ -10,6 +10,8 @@ Content is layered. A **content root** is a directory with `config/` and/or `ass
 
 `main.cpp` adds the roots (`AddContentRoot`, engine first, game, then `BAGI_WEB_ROOT` when it is defined) before `Application::Initialize()`. On the desktop the roots are the paths of the checkouts, defined in one generated source per target (`be_link_content_roots`; a `-D` define would put the checkout path into every object's cache key). On the web (`be_web_configure_target`, `cmake/BagiWeb.cmake`) the macros `BAGI_ENGINE_ROOT` / `BAGI_GAME_ROOT` / `BAGI_WEB_ROOT` are virtual paths inside the preloaded package (`/bagi/engine`, `/bagi/game`, `/bagi/web`), where the `config/` and `assets/` folders of each root are packed. The gtest environment adds the engine root only.
 
+**On a phone** (`BundledContent.h`, Android): the content is a bundle in the APK that the app may open but not list, so `main.cpp` unpacks it into the app's storage first (once per build, by its index) and takes the unpacked package's roots, its `content/platform` (the `mobile/config` overlay) on top (`mobile/CLAUDE.md`). `FindPackagedContentRoots` gives `platform` only when the package has that folder; a desktop export has none.
+
 **Packaged executable** (`PackagedContent.h`, written by `tools/export/`): a desktop executable whose own folder holds the file `bagi-package.txt` takes `content/engine` and then `content/game` beside itself as its two roots and none of the checkout paths, so a package runs without the sources and a machine that has them cannot mix them in. The marker decides, not a `content/` folder: that is an ordinary name that may sit beside a developer's build, and an executable that took it would silently stop reading the checkouts.
 
 ## Content overlay

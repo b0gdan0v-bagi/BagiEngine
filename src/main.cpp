@@ -6,6 +6,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <cstdio>
 
+#ifdef PLATFORM_ANDROID
+#include <BECore/FileSystem/BundledContent.h>
+#include <SDL3/SDL_log.h>
+// Renames main() below to SDL_main, which SDL's Java activity calls once the libraries are loaded
+#include <SDL3/SDL_main.h>
+#include <unistd.h>
+#endif
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #if BE_WITH_EDITOR
@@ -13,7 +21,7 @@
 #endif
 #endif
 
-#ifndef BAGI_WEB_ROOT
+#if !defined(BAGI_WEB_ROOT) && !defined(PLATFORM_ANDROID)
 // Defined by the generated source of the target (be_link_content_roots): the only source that names this checkout's paths
 namespace BagiContentRoots {
     extern const char* const kEngine;
@@ -29,6 +37,30 @@ int RunApplication(int argc, const char* const* argv) {
     BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_ENGINE_ROOT);
     BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_GAME_ROOT);
     BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_WEB_ROOT);
+#elif defined(PLATFORM_ANDROID)
+    // The APK's content can be opened but not listed, so it is unpacked into the app's storage (once per build) and read from there.
+    // The storage is also the working directory: what the engine writes by a relative name (the log, imgui.ini) lands in the app's
+    // own folder, the only one it may write to. The loggers are not up yet, so a failure goes to logcat through SDL
+    const BECore::Path storage = BECore::MobileAppStorage();
+    if (storage.Empty() || chdir(storage.CStr()) != 0) {
+        SDL_Log("The app's storage folder is not available: '%s'", storage.CStr());
+        return -1;
+    }
+    const BECore::Path unpacked = storage / BECore::BundleLayout::kFolder;
+    if (auto result = BECore::UnpackBundle(BECore::Path(BECore::BundleLayout::kFolder), unpacked); !result) {
+        SDL_Log("The app's content cannot be unpacked: %s", result.error().c_str());
+        return -1;
+    }
+    const auto packaged = BECore::FindPackagedContentRoots(unpacked);
+    if (!packaged) {
+        SDL_Log("The app's content has no package marker: '%s'", unpacked.CStr());
+        return -1;
+    }
+    BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
+    BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
+    if (!packaged->platform.Empty()) {
+        BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->platform);
+    }
 #else
     // An exported package runs without the checkouts: its own content replaces the compiled-in paths, never adds to them
     if (const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory())) {
@@ -49,7 +81,7 @@ int RunApplication(int argc, const char* const* argv) {
     BECore::Application::GetInstance().SetArguments(argc, argv);
 #endif
 
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
     // The cook is a mode of this executable (its types decide the layout hash): it runs before anything of the window or the GPU exists
     const auto cook = BECore::ParseCookArguments(BECore::CoreManager::GetCommandLine().GetArguments());
     if (!cook) {

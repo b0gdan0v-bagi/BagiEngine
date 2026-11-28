@@ -59,4 +59,20 @@ namespace BECore::Tests {
         EXPECT_FALSE(FindPackagedContentRoots(Path()).has_value());
     }
 
+    TEST(PackagedContentTest, PlatformFolderIsTheTopRootOnlyWhenThePackageHasOne) {
+        const TestTempFolder folder("PackagedContentPlatform");
+        const Path package(folder.PathOf("package"));
+        WriteContent(package);
+        WriteFile(package / "bagi-package.txt", "Game\n");
+
+        const auto withoutPlatform = FindPackagedContentRoots(package);
+        ASSERT_TRUE(withoutPlatform.has_value());
+        EXPECT_TRUE(withoutPlatform->platform.Empty());
+
+        WriteFile(package / "content/platform/config/A.xml", "<platform/>");
+        const auto withPlatform = FindPackagedContentRoots(package);
+        ASSERT_TRUE(withPlatform.has_value());
+        EXPECT_EQ(withPlatform->platform, package / "content/platform");
+    }
+
 }  // namespace BECore::Tests

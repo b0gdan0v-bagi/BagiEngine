@@ -15,7 +15,12 @@ namespace BECore {
             return {};
         }
         const Path content = folder / PackageLayout::kContentFolder;
-        return PackagedContentRoots{content / PackageLayout::kEngineFolder, content / PackageLayout::kGameFolder};
+        PackagedContentRoots roots{content / PackageLayout::kEngineFolder, content / PackageLayout::kGameFolder, Path()};
+        Path platform = content / PackageLayout::kPlatformFolder;
+        if (const Optional<FileInfo> info = GetFileInfo(platform.View()); info && info->kind == FileKind::Directory) {
+            roots.platform = std::move(platform);
+        }
+        return roots;
     }
 
     Path ExecutableDirectory() {
