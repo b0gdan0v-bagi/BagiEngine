@@ -137,9 +137,10 @@ class Step(NamedTuple):
 def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
     """Fills game, preset and service: from the target of --target (refusing the free options), else from the options and defaults."""
     args.target_info = None
-    args.site = args.page = None
-    # The project that runs the script owns the .env with the upload token, not the fetched checkout
-    args.env_dir = source_dir
+    args.site = args.page = args.access = None
+    # The project that runs the script owns the .env with the upload token, not the fetched checkout; from a worktree of it (a build of
+    # BagiTodo) the main checkout's
+    args.env_dir = site_upload.main_checkout(source_dir)
     # The default service is the page the testers play, so an editor page goes only to a service somebody named
     args.service_named = bool(args.service) or args.target is not None
     if args.target is None:
@@ -157,8 +158,8 @@ def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
     args.fetch = True
     args.target_info = target
     if target.kind == deploy_targets.KIND_SITE:
-        args.site, args.page = target.site, target.page
-        print(f"target {target.name}: {target.game}, {target.preset}, site {target.site}, page {target.page}", flush=True)
+        args.site, args.page, args.access = target.site, target.page, target.access
+        print(f"target {target.name}: {target.game}, {target.preset}, site {target.site}, page {target.page} ({target.access})", flush=True)
         return
     print(f"target {target.name}: {target.game}, {target.preset}, {target.service}, {target.address}", flush=True)
 
@@ -340,7 +341,7 @@ def deploy_site(args: argparse.Namespace, dist: Path, status: deploy_status.Stat
     status.enter("deploy")
     endpoint = f"https://{args.site}{site_upload.BUILDS_PATH}{args.page}"
     if args.dry_run:
-        print(f"deploy: the files of {dist} would be written as one tar and sent: PUT {endpoint} (the count, bytes and sha256 are known after the build)", flush=True)
+        print(f"deploy: the files of {dist} would be written as one tar and sent: PUT {endpoint}, access {args.access} (the count, bytes and sha256 are known after the build)", flush=True)
         print(f"deploy: the token would be read from {site_upload.ENV_VARIABLE} of the environment or of {args.env_dir / site_upload.ENV_FILE}; nothing is sent", flush=True)
         return None
     with tempfile.TemporaryDirectory(prefix="bagi-site-upload-") as folder:
@@ -351,7 +352,7 @@ def deploy_site(args: argparse.Namespace, dist: Path, status: deploy_status.Stat
             sha256 = site_upload.file_sha256(tar_path)
             print(f"package: {count} files, {size} bytes, sha256 {sha256}", flush=True)
             print(f"PUT {endpoint}", flush=True)
-            answer = upload(args.site, args.page, tar_path, sha256, site_upload.read_token(args.env_dir))
+            answer = upload(args.site, args.page, tar_path, sha256, site_upload.read_token(args.env_dir), access=args.access)
         except (site_upload.UploadError, OSError) as error:
             return fail(status, str(error), 2)
     shown = {key: answer[key] for key in ANSWER_KEYS if key in answer}

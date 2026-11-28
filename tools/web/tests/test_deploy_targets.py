@@ -73,6 +73,16 @@ class LoadTest(TargetsFileTestCase):
         target = deploy_targets.load(self.project)["mahjong-editor"]
         self.assertEqual((target.base, target.area), ("release/1.2", "mahjong"))
 
+    def test_a_site_page_takes_an_access_rule_and_defaults_to_open(self):
+        self.write(site_document(access="approved"))
+        self.assertEqual(deploy_targets.load(self.project)["engine-demo"].access, "approved")
+        self.write(site_document())
+        self.assertEqual(deploy_targets.load(self.project)["engine-demo"].access, "open")
+
+    def test_an_access_rule_is_refused_on_a_service_or_when_unknown(self):
+        self.assertRefused(document(access="approved"), "'access'", "Railway service")
+        self.assertRefused(site_document(access="closed"), "'access'")
+
     def test_a_single_thread_preset_and_a_host_without_dots_are_accepted(self):
         self.write(document(preset="web-editor-single-thread", address="localhost"))
         self.assertEqual(deploy_targets.load(self.project)["mahjong-editor"].address, "localhost")

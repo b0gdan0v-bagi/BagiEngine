@@ -1,6 +1,6 @@
 # tools/mobile — APKs and runs on a phone
 
-`android_apk.py` (standard library only) packs the APK of a game from an `android-*` build and runs it on a device or an emulator. The build side, the bundle and the overlay are in `mobile/CLAUDE.md`.
+`apk_target.py` is the command of an APK build target (below, "Build targets"). `android_apk.py` (standard library only) packs the APK of a game from an `android-*` build and runs it on a device or an emulator. The build side, the bundle and the overlay are in `mobile/CLAUDE.md`.
 
 ```bash
 cmake --preset android-debug && cmake --build --preset android-debug --target BagiDemo
@@ -18,10 +18,19 @@ python3 tools/mobile/android_apk.py run --apk build/android-debug/apk/BagiDemo.a
 
 `-d` lets a check of an older version code go over a newer one. Exit codes of all three: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, JDK, tool or device. The SDK is `--sdk`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the usual folder; the newest `build-tools` and `platforms` are used.
 
+## Build targets
+
+`apk_target.py --target <Game> [--publish <page>]` is the command of an APK row of `## Build targets` (BagiTodo's page Builds, the owner's decisions of 2026-11-28): the private target leaves the APK with BagiTodo (Install for the owner), the `-publish` one also puts it on an app page of engine.bagiz.dev (`PUT /api/v1/apps/<page>`, `tools/web/site_upload.py`), where every account the owner approved downloads it; the site keeps the newest and the two before it. It runs in the root of the game's repository: `cmake --preset android-release`, the build of the target, then `android_apk.py`'s packing, stripped and signed with the game's own key; the APK is `build/android-release/apk/<Game>.apk`.
+
+- **Secrets** come from the environment or the `.env` of the repository's main checkout, found through git, since BagiTodo builds in a worktree it cleans each time: `BAGI_APK_KEYSTORE` (relative to that checkout or absolute), `BAGI_APK_KEY_ALIAS`, `BAGI_APK_STORE_PASSWORD`, `BAGI_APK_KEY_PASSWORD` (default the store's), and for a publish `ENGINE_SITE_UPLOAD_TOKEN`. One key per game: the same key must sign every later version, or a phone refuses the update. Nothing of them is printed.
+- **Version code** is `git rev-list --count HEAD` (grows with the base branch, no store to ask); the version name `<code>-<short sha>`; `BUILD_VERSION=<code>` is the last line.
+- **Publish** refuses a `todo/` branch and a commit without a green full test run (`tools/alltests`, the gate of the web deploy) before it builds; the site refuses a version code that is not above its newest. An APK over 64 MB (the store's limit) fails.
+- A game adds its rows the same way with `python3 engine/tools/mobile/apk_target.py ...` (`NEW_GAME.md`).
+
 ## Emulator
 
 Once per machine (arm64 image on Apple silicon): `sdkmanager "emulator" "system-images;android-36;google_apis;arm64-v8a"`, `avdmanager create avd -n bagi-arm64 -k "system-images;android-36;google_apis;arm64-v8a" -d pixel_7`. Start it without a window: `emulator -avd bagi-arm64 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot` (in the background; `adb shell getprop sys.boot_completed` is `1` when it is up, about 40 s). The first start of an app shows Android's "Viewing full screen" hint over the game until it is dismissed.
 
 ## Tests
 
-`.venv/bin/python -m pytest tools/mobile/tests`: the bundle (layers, the overlay order, the skip rules of the desktop export, the index and its stamp), the manifest, the log judge and the lifecycle verdict, the key's passwords, the presets and the NDK search of the toolchain file (`cmake -P` on a fake SDK). Nothing needs the SDK or a device; a run on the emulator is by hand, not a ctest.
+`.venv/bin/python -m pytest tools/mobile/tests`: the bundle (layers, the overlay order, the skip rules of the desktop export, the index and its stamp), the manifest, the log judge and the lifecycle verdict, the key's passwords, the presets and the NDK search of the toolchain file (`cmake -P` on a fake SDK). `test_apk_target.py`: the secrets, the version code, the main checkout of a worktree, the publish refusals. Nothing needs the SDK or a device; a run on the emulator is by hand, not a ctest.

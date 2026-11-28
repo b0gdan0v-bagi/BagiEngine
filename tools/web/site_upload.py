@@ -5,6 +5,7 @@ site's `docs/builds.md`). `build_and_deploy.py` calls it for a target that names
     build_tar(dist, tar_path) -> int          the files of the package folder at the root of an uncompressed tar; returns their count
     file_sha256(path) -> str
     upload(site, page, tar_path, sha256, token) -> dict    the site's answer on 200; UploadError on anything else
+    upload(..., kind=APP) sends an APK to `/api/v1/apps/<page>` instead (`tools/mobile/apk_target.py`)
 
 The token is a parameter of `upload` and goes into one header, never into a message, a `repr` or a printed command: every error text is
 built here from fixed words, the status, the site's one-line `detail` (cleaned, with the token cut out of it) and the type and `strerror`
@@ -16,6 +17,7 @@ import http.client
 import json
 import os
 import re
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -26,6 +28,19 @@ TOKEN_PATTERN = re.compile(r"[!-~]{1,512}")
 PAGE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 BUILDS_PATH = "/api/v1/builds/"
+
+
+class Kind:
+    """What is uploaded: the path under the site and the body's type."""
+
+    def __init__(self, path: str, content_type: str, what: str):
+        self.path, self.content_type, self.what = path, content_type, what
+
+
+EXPECTED_ACCESS_HEADER = "X-Expected-Access"
+ACCESS_VALUES = ("open", "approved")
+WEB = Kind(BUILDS_PATH, "application/x-tar", "package")
+APP = Kind("/api/v1/apps/", "application/vnd.android.package-archive", "APK")
 # A timeout of each socket operation, not of the whole upload: ~180 MB on a slow line must not be cut while it moves, and the site itself
 # gives up on a body that stops for 60 s (408), so a wait of this length after the last byte is the site's validation and switch
 UPLOAD_TIMEOUT_SECONDS = 120
@@ -51,12 +66,12 @@ def _clean_line(text: str, token: str | None = None) -> str:
     return " ".join("".join(char if char.isprintable() else " " for char in text).split())
 
 
-def _env_value(path: Path) -> str | None:
-    """The value of ENV_VARIABLE in the `.env` file (the last one when it is repeated); None when the name is absent."""
+def env_value(path: Path, variable: str = ENV_VARIABLE) -> str | None:
+    """The value of `variable` in the `.env` file (the last one when it is repeated); None when the name is absent."""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
-        raise UploadError(f"{path} is not UTF-8 text, so {ENV_VARIABLE} cannot be read from it") from None
+        raise UploadError(f"{path} is not UTF-8 text, so {variable} cannot be read from it") from None
     except OSError as error:
         raise UploadError(f"cannot read {path}: {type(error).__name__}") from None
     value = None
@@ -65,18 +80,27 @@ def _env_value(path: Path) -> str | None:
         if line.startswith("export "):
             line = line[len("export "):].lstrip()
         name, separator, raw = line.partition("=")
-        if not separator or name.strip() != ENV_VARIABLE:
+        if not separator or name.strip() != variable:
             continue
         raw = raw.strip()
         if raw[:1] in ("'", '"'):
             closing = raw.find(raw[0], 1)
             rest = raw[closing + 1:].strip() if closing > 0 else "-"
             if closing < 0 or (rest and not rest.startswith("#")):
-                raise UploadError(f"line {number} of {path} is malformed: the quote of {ENV_VARIABLE} does not close cleanly")
+                raise UploadError(f"line {number} of {path} is malformed: the quote of {variable} does not close cleanly")
             value = raw[1:closing]
         else:
             value = re.split(r"\s#", raw, maxsplit=1)[0].strip()
     return value
+
+
+def main_checkout(folder: Path) -> Path:
+    """The folder whose `.env` holds the secrets of `folder`: the main checkout when `folder` is a linked worktree of a repository (BagiTodo
+    builds a target in a worktree it cleans each time, so no `.env` survives there), else `folder` itself (no git, a submodule)."""
+    completed = subprocess.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                               capture_output=True, text=True, check=False)
+    common = Path(completed.stdout.strip()) if completed.returncode == 0 and completed.stdout.strip() else None
+    return common.parent if common is not None and common.name == ".git" else Path(folder)
 
 
 def read_token(env_dir: Path, environ=os.environ) -> str:
@@ -87,7 +111,7 @@ def read_token(env_dir: Path, environ=os.environ) -> str:
     if not value:
         if not env_file.is_file():
             raise UploadError(f"{ENV_VARIABLE} is not set in the environment and {env_file} does not exist")
-        value, where = _env_value(env_file), str(env_file)
+        value, where = env_value(env_file), str(env_file)
     if not value:
         raise UploadError(f"{ENV_VARIABLE} is missing or empty in the environment and in {env_file}")
     if not TOKEN_PATTERN.fullmatch(value):
@@ -178,11 +202,15 @@ def _answer(connection: http.client.HTTPConnection, site: str, token: str, timeo
 
 
 def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, connect=http.client.HTTPSConnection,
-           timeout: float = UPLOAD_TIMEOUT_SECONDS) -> dict:
-    """Sends `tar_path` to `<site>/api/v1/builds/<page>` and returns the site's JSON answer of a 200. `connect(site, timeout=timeout)`
+           timeout: float = UPLOAD_TIMEOUT_SECONDS, kind: Kind = WEB, access: str | None = None) -> dict:
+    """Sends `tar_path` to `<site>/api/v1/builds/<page>` (an APK, `kind=APP`, to `/api/v1/apps/<page>`) and returns the site's JSON
+    answer of a 200. `connect(site, timeout=timeout)`
     makes the connection (a test hands a plain one to a local server). The body is streamed from the file with a known Content-Length,
     never chunked; a redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and
-    the site's `detail`."""
+    the site's `detail`. `access` (`open` or `approved`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
+    closed game never lands on an open page by a mistake of either side."""
+    if access is not None and access not in ACCESS_VALUES:
+        raise UploadError(f"{access!r} is not an access rule ({', '.join(ACCESS_VALUES)})")
     if not PAGE_PATTERN.fullmatch(page):
         raise UploadError(f"{page!r} is not a page name")
     if not SHA256_PATTERN.fullmatch(sha256):
@@ -199,11 +227,13 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
     try:
         sent_all = False
         try:
-            connection.putrequest("PUT", BUILDS_PATH + page)
+            connection.putrequest("PUT", kind.path + page)
             connection.putheader("Authorization", f"Bearer {token}")
-            connection.putheader("Content-Type", "application/x-tar")
+            connection.putheader("Content-Type", kind.content_type)
             connection.putheader("Content-Length", str(size))
             connection.putheader("X-Content-Sha256", sha256)
+            if access is not None:
+                connection.putheader(EXPECTED_ACCESS_HEADER, access)
             connection.endheaders()
             sent = 0
             with tar_path.open("rb") as handle:
@@ -231,7 +261,7 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
         if status != 200:
             raise UploadError(f"the site refused the upload ({status}): {_detail(body, token)}")
         if not sent_all:
-            raise UploadError(f"the site answered 200 before the whole package was sent: {_detail(body, token)}")
+            raise UploadError(f"the site answered 200 before the whole {kind.what} was sent: {_detail(body, token)}")
         try:
             answer = json.loads(body)
         except ValueError:

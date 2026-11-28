@@ -7,7 +7,8 @@
 Two kinds. A Railway service: `service` (the Railway service) and `address` (the host name it answers on). A page of a site: `site` (the
 host name of the site that takes the build) and `page` (the name of the page it switches). A target has the pair of one kind and no key of
 the other. Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
-default main), `area` (the todo area `alltests.py --area` gets, default engine). Unknown keys are refused so that a typo cannot pass. Every
+default main), `area` (the todo area `alltests.py --area` gets, default engine), and for a page of a site `access` (`open`, the default, or
+`approved`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`). Unknown keys are refused so that a typo cannot pass. Every
 value ends up as one argument of a command or a part of a URL, never in a shell, and none can start with `-`, so the patterns below are
 strict on purpose. Standard library only.
 """
@@ -37,10 +38,13 @@ AREA_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
 REQUIRED_KEYS = ("game", "preset")
 SERVICE_KEYS = ("service", "address")
 SITE_KEYS = ("site", "page")
-OPTIONAL_KEYS = ("base", "area")
+OPTIONAL_KEYS = ("base", "area", "access")
+ACCESS_OPEN = "open"
+ACCESS_APPROVED = "approved"
 PATTERNS = {
     "game": GAME_PATTERN, "preset": PRESET_PATTERN, "service": SERVICE_PATTERN, "address": ADDRESS_PATTERN,
     "site": SITE_PATTERN, "page": PAGE_PATTERN, "base": BASE_PATTERN, "area": AREA_PATTERN,
+    "access": re.compile(f"{ACCESS_OPEN}|{ACCESS_APPROVED}"),
 }
 KIND_SERVICE = "service"
 KIND_SITE = "site"
@@ -60,6 +64,7 @@ class Target(NamedTuple):
     area: str = DEFAULT_AREA
     site: str | None = None
     page: str | None = None
+    access: str = ACCESS_OPEN
 
     @property
     def kind(self) -> str:
@@ -127,6 +132,8 @@ def _parse_target(path: Path, name: str, entry: object) -> Target:
         pattern = PATTERNS[key]
         if not isinstance(value, str) or not pattern.fullmatch(value):
             raise TargetsError(f"{path}: {where}: {key!r} must match {pattern.pattern}, not {value!r}")
+        if key == "access" and "site" not in entry:
+            raise TargetsError(f"{path}: {where}: 'access' belongs to a page of a site ('site' and 'page'), not to a Railway service")
         if key == "base" and ".." in value:
             raise TargetsError(f"{path}: {where}: 'base' must not contain '..': {value!r}")
         values[key] = value

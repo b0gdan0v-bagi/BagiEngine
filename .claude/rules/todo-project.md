@@ -103,6 +103,15 @@ The vendored code: `src/Modules/EABase/`, `fmt/`, `imgui/`, `pugixml/`, `RmlUi/`
 - Case to hold to: `chess-escape-key-closes-panels` (2026-11-18) was called `eligible`, but the engine had no binding of a key to an action; the architect answered `BLOCKED` before the first commit. The right verdict was `skip: needs engine change`.
 - Example answer lines: `{"area": "engine", "id": "no-ci", "verdict": "eligible", "size": "M", "level": "normal", "touches": ["CMakeLists.txt", "cmake/BagiEngine.cmake"], "reason": "one line"}`, `{"area": "engine", "id": "audio-binarization", "verdict": "skip", "size": null, "reason": "owner decision: the binary form of sound assets is to be decided with the owner"}`.
 
+## Build targets
+
+What BagiTodo's page Builds may build on the owner's Mac (the BagiTodo docs, `machines.md`, "Builds": a clean worktree of its own, the first code span of each cell). The key and the site's token come from the `.env` of the main checkout (`tools/mobile/CLAUDE.md`, "Build targets").
+
+| Target | Repository | Command | Artifact |
+|--------|------------|---------|----------|
+| `engine-demo-apk` | `.` | `python3 tools/mobile/apk_target.py --target BagiDemo` | `build/android-release/apk/BagiDemo.apk` |
+| `engine-demo-apk-publish` | `.` | `python3 tools/mobile/apk_target.py --target BagiDemo --publish demo-android` | `build/android-release/apk/BagiDemo.apk` |
+
 ## Outside the contract (other rules files of the engine)
 
 - `.claude/rules/qa-project.md` gets the replay commands the agents no longer name: a reproduction `<engine>/tools/control/bagi_play.py <exe> <scenario>` fails before the fix and passes after; when the plan says `bagi_play` passes, `<engine>/tools/qa/bagi_qa.py replay --exe <exe> --invariants <module> <scenario>` finds the finding before and exits 0 after; an uncut recording is cut with `bagi_qa.py shrink`; the ctests are `<Exe>Scenario.<short>` and `<Exe>QaReplay.<short>` when the product registers them.

@@ -1126,11 +1126,11 @@ class FakeUpload:
         self.failure = failure
         self.calls: list[dict] = []
 
-    def __call__(self, site, page, tar_path, sha256, token):
+    def __call__(self, site, page, tar_path, sha256, token, access=None):
         self.events.append("upload")
         with tarfile.open(tar_path) as tar:
             names = sorted(tar.getnames())
-        self.calls.append({"site": site, "page": page, "tar_path": Path(tar_path), "sha256": sha256, "token": token, "names": names,
+        self.calls.append({"site": site, "page": page, "tar_path": Path(tar_path), "sha256": sha256, "token": token, "access": access, "names": names,
                            "tar_sha256": hashlib.sha256(Path(tar_path).read_bytes()).hexdigest()})
         if self.failure:
             raise site_upload.UploadError(self.failure)
@@ -1193,6 +1193,7 @@ class SitePageTest(DeployTestCase):
         self.assertEqual(self.events, ["fetch", "gate", "upload"])
         (call,) = self.upload.calls
         self.assertEqual((call["site"], call["page"], call["token"]), ("engine.example.dev", "demo", SITE_TOKEN))
+        self.assertEqual(call["access"], "open", "a target without 'access' expects an open page")
         self.assertEqual(call["names"], ["icons", "icons/icon.png", "index.html", "manifest.json"])
         self.assertEqual(call["sha256"], call["tar_sha256"])
         self.assertIn(f"sha256 {call['sha256']}", out)
