@@ -10,7 +10,7 @@
 namespace BECore {
 
     /// What the cook did to one file
-    CORE_ENUM(CookOutcome, uint8_t, Cooked, Copied, Failed)
+    CORE_ENUM(CookOutcome, uint8_t, Cooked, Copied, Skipped, Failed)
 
     /// One file of a source layer and what became of it
     struct CookRow {
@@ -33,13 +33,17 @@ namespace BECore {
 
         [[nodiscard]] size_t Count(CookOutcome outcome) const;
 
-        /// The report for the console: one line per cooked or copied file, one per finding of a failed file, and a summary line
+        /// The report for the console: one line per file that did not fail, one per finding of a failed file, and a summary line
         [[nodiscard]] String ToText() const;
     };
 
     /// The files of @p layer relative to it, sorted by the bytes of their generic text (not by `Path` order: the report order is part of the output); dot files (`.DS_Store`) and the editor's
-    /// `imgui.ini` are not content. The reason goes to @p error when the folder cannot be listed. What the cook and its check (`VerifyCooked`) both walk, so they cannot disagree on which files exist
+    /// `imgui.ini` are not content. The reason goes to @p error when the folder cannot be listed. What the cook and its check (`VerifyCooked`) both walk, so they cannot disagree on which files exist;
+    /// the files `IsSkippedByCook` names are listed too, so that both can report them
     Vector<Path> ListContentFiles(const Path& layer, String& error);
+
+    /// True for a file of a layer that a release never reads (Markdown, the notes a developer keeps beside the configs): the cook writes nothing for it and `VerifyCooked` refuses it in a cooked layer
+    bool IsSkippedByCook(const Path& file);
 
     /**
      * @brief Cooks the `config` folders of @p fs into `<outDir>/layer<k>/config/`, one output folder per source layer (k = 0 for the lowest)
@@ -57,6 +61,7 @@ namespace BECore {
      *   cooker asks) and written as `<stem>.bin` with a content stamp. Any finding, a file that does not parse or a cooker that wrote
      *   nothing makes the file `Failed` and no `.bin` is left for it; its `.xml` is never copied (a `.xml` beside a `.bin` of one stem
      *   is an error of `ConfigManager`).
+     * - A file `IsSkippedByCook` names is not written and is listed as `Skipped`.
      * - Every other file is copied byte for byte and listed as `Copied`: a config no cooker claims (a by-hand reader, a game's own),
      *   other file types. Files whose name starts with a dot are left out.
      * - A `.xml` and a `.bin` of one stem in one source layer is `Failed`, as `ConfigManager` refuses it.
