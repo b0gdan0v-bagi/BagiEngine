@@ -5,6 +5,7 @@
 #include <BECore/Audio/NullAudioBackend.h>
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Device/Device.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
@@ -12,6 +13,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <CoreSDL/SDLAudioBackend.h>
 #include <CoreSDL/SDLClipboard.h>
+#include <CoreSDL/SDLDeviceBackend.h>
 #include <CoreSDL/SDLEventsProvider.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLScreenshot.h>
@@ -108,6 +110,9 @@ namespace BECore {
         CoreManager::GetEventsProviderManager().RegisterProvider(sdlEventsProvider);
         // A headless run (the dummy driver) keeps the clipboard in the memory of SDL, so a control smoke does not touch the system one
         CoreManager::GetClipboard().SetBackend(MakePlatformClipboardBackend());
+        if (!options.headless) {
+            CoreManager::GetDevice().SetBackend(New<SDLDeviceBackend>());  // a headless run has no screen and vibrates nothing
+        }
 
         return true;
     }
