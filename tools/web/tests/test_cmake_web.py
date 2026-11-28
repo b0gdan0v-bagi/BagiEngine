@@ -265,7 +265,7 @@ class WebFlagsTextTest(unittest.TestCase):
     def test_the_web_build_has_no_editor_and_no_warning_about_it_in_debug(self):
         # web-debug sets BE_WITH_EDITOR=OFF; the "ignored in a Debug build" warning must not fire there
         text = (ENGINE_DIR / "cmake" / "BagiEngine.cmake").read_text(encoding="utf-8")
-        self.assertRegex(text, r"if\(NOT BE_IS_MULTI_CONFIG AND NOT ENGINE_TARGET_WEB AND CMAKE_BUILD_TYPE STREQUAL \"Debug\"\)\s+message\(WARNING \"BE_WITH_EDITOR=OFF")
+        self.assertRegex(text, r"if\(NOT BE_IS_MULTI_CONFIG AND NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE AND CMAKE_BUILD_TYPE STREQUAL \"Debug\"\)\s+message\(WARNING \"BE_WITH_EDITOR=OFF")
 
     def test_only_an_explicit_on_gives_a_web_build_the_editor(self):
         # AUTO is ON in Debug, so the force has to look at the value and not only at the result

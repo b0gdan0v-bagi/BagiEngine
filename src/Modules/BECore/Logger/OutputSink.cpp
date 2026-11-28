@@ -12,9 +12,33 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(PLATFORM_ANDROID)
+#include <android/log.h>
 #endif
 
 namespace BECore {
+
+#if defined(PLATFORM_ANDROID)
+    namespace {
+        constexpr const char* kAndroidLogTag = "Bagi";
+
+        int AndroidPriority(LogLevel level) {
+            switch (level) {
+                case LogLevel::Debug:
+                    return ANDROID_LOG_DEBUG;
+                case LogLevel::Info:
+                    return ANDROID_LOG_INFO;
+                case LogLevel::Warning:
+                    return ANDROID_LOG_WARN;
+                case LogLevel::Error:
+                    return ANDROID_LOG_ERROR;
+                case LogLevel::Fatal:
+                    return ANDROID_LOG_FATAL;
+            }
+            return ANDROID_LOG_FATAL;
+        }
+    }  // namespace
+#endif
 
     StringView FormatOutputLine(char (&buffer)[kOutputLineSize], LogLevel level, StringView time, StringView message) {
         // The last byte is kept for the terminator
@@ -47,6 +71,9 @@ namespace BECore {
 #elif defined(PLATFORM_MACOS)
         std::fwrite(line.data(), 1, line.size(), stderr);
         std::fflush(stderr);
+#elif defined(PLATFORM_ANDROID)
+        // An app's stdout and stderr go nowhere on Android: logcat is where `adb logcat -s Bagi` reads it, at its own priority per level
+        __android_log_write(AndroidPriority(level), kAndroidLogTag, line.data());
 #endif
     }
 

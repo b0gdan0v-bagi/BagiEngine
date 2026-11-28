@@ -102,6 +102,11 @@ target_link_libraries(BECoreModule PUBLIC
 # ImGuiItemIndex is armed); the sources of imgui stay untouched, so the define is set here, where the hooks are defined
 target_compile_definitions(imgui PRIVATE IMGUI_ENABLE_TEST_ENGINE)
 
+# The NDK's logcat writer, which the output sink calls on Android (Logger/OutputSink.cpp)
+if(ENGINE_TARGET_ANDROID)
+    target_link_libraries(BECoreModule PUBLIC log)
+endif()
+
 # DbgHelp for stack trace capture (Windows only)
 if(WIN32)
     target_link_libraries(BECoreModule PUBLIC dbghelp)
