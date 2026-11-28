@@ -97,12 +97,11 @@ The vendored code: `src/Modules/EABase/`, `fmt/`, `imgui/`, `pugixml/`, `RmlUi/`
 
 ## Build targets
 
-What BagiTodo's page Builds may build on the owner's Mac (the BagiTodo docs, `machines.md`, "Builds": a clean worktree of its own, the first code span of each cell). The key and the site's token come from the `.env` of the main checkout (`tools/mobile/CLAUDE.md`, "Build targets").
+What BagiTodo's page Builds may build on the owner's Mac (the BagiTodo docs, `machines.md`, "Builds": a clean worktree of its own, the first code span of each cell). `Publish` is the command its Publish button runs on a finished build, in a clean worktree at the build's commit with the APK in `TODO_PUBLISH_FILE`: the tested file goes to the site, never rebuilt (`-` or no cell: no button). The key and the site's token come from the `.env` of the main checkout (`tools/mobile/CLAUDE.md`, "Build targets").
 
-| Target | Repository | Command | Artifact |
-|--------|------------|---------|----------|
-| `engine-demo-apk` | `.` | `python3 tools/mobile/apk_target.py --target BagiDemo` | `build/android-release/apk/BagiDemo.apk` |
-| `engine-demo-apk-publish` | `.` | `python3 tools/mobile/apk_target.py --target BagiDemo --publish demo-android` | `build/android-release/apk/BagiDemo.apk` |
+| Target | Repository | Command | Artifact | Publish |
+|--------|------------|---------|----------|---------|
+| `engine-demo-apk` | `.` | `python3 tools/mobile/apk_target.py --target BagiDemo` | `build/android-release/apk/BagiDemo.apk` | `python3 tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file` |
 
 ## Outside the contract (other rules files of the engine)
 

@@ -82,8 +82,8 @@ def test_the_venv_linked_into_a_worktree_leaves_its_tree_clean_for_the_gate(repo
 
 
 class Verdict:
-    def __init__(self, green: bool, message: str):
-        self.green, self.message = green, message
+    def __init__(self, green: bool, message: str, commit: str = ""):
+        self.green, self.message, self.commit = green, message, commit
 
 
 def test_publish_refuses_a_branch_under_review_before_the_gate(repo: Path) -> None:
@@ -112,3 +112,131 @@ def test_publish_sends_the_apk_as_an_app_with_the_token(tmp_path: Path) -> None:
     assert sent["access"] == "approved"
     with pytest.raises(apk_target.TargetError, match="ENGINE_SITE_UPLOAD_TOKEN"):
         apk_target.publish(apk, "site.test", "game-android", tmp_path / "nowhere", environ={}, upload=upload)
+
+
+class Gate:
+    """A fake alltests gate whose result turns green once the fake test run has recorded one."""
+
+    def __init__(self, commit: str, result: str | None):
+        self.commit, self.result, self.runs = commit, result, []
+
+    def check(self, root, ignored=()):
+        return Verdict(self.result == "green", f"alltests is {self.result or 'missing'}", self.commit)
+
+    def recorded(self, root, commit):
+        return None if self.result is None else {"status": self.result}
+
+    def tests(self, root, commit, area, outcome="green"):
+        self.runs.append((commit, area))
+        self.result = outcome
+        return ""
+
+
+def ready_apk(tmp_path: Path) -> Path:
+    apk = tmp_path / "outside" / "BagiDemo.apk"
+    apk.parent.mkdir()
+    apk.write_bytes(b"PK signed elsewhere")
+    write_env(tmp_path, ["ENGINE_SITE_UPLOAD_TOKEN=tok"])
+    return apk
+
+
+def no_build(*args, **kwargs):
+    raise AssertionError("the ready APK must not be built or signed again")
+
+
+def publish_ready(repo: Path, tmp_path: Path, gate: Gate, environ: dict, monkeypatch, tests=None) -> tuple[str, dict]:
+    monkeypatch.setattr(apk_target, "run_cmake", no_build)
+    monkeypatch.setattr(apk_target, "build_signed_apk", no_build)
+    sent = {}
+
+    def upload(site, page, path, sha, token, kind, access):
+        sent.update(path=path, bytes=path.read_bytes(), sha=sha)
+        return {"versionName": "3-abc"}
+
+    line = apk_target.publish_file(repo, ready_apk(tmp_path), "site.test", "demo-android", tmp_path, "engine", environ=environ,
+                                   gate=gate.check, tests=tests or gate.tests, recorded=gate.recorded, upload=upload)
+    return line, sent
+
+
+def test_publish_file_uploads_the_same_bytes_without_a_build(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    gate = Gate(git(repo, "rev-parse", "HEAD"), "green")
+    line, sent = publish_ready(repo, tmp_path, gate, {}, monkeypatch)
+    assert line == "published: https://site.test/demo-android/ (3-abc)"
+    assert sent["bytes"] == b"PK signed elsewhere" and sent["sha"] == apk_target.site_upload.file_sha256(sent["path"])
+    assert gate.runs == []
+
+
+def test_publish_file_refuses_a_branch_under_review(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    gate = Gate(git(repo, "rev-parse", "HEAD"), None)
+    with pytest.raises(apk_target.TargetError, match="todo/x"):
+        publish_ready(repo, tmp_path, gate, {"TODO_BUILD_BRANCH": "todo/x"}, monkeypatch)
+    assert gate.runs == []
+
+
+def test_publish_file_starts_the_missing_test_run_and_publishes_on_green(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    head = git(repo, "rev-parse", "HEAD")
+    gate = Gate(head, None)
+    line, _ = publish_ready(repo, tmp_path, gate, {"TODO_BUILD_SHA": head}, monkeypatch)
+    assert gate.runs == [(head, "engine")] and line.startswith("published: ")
+
+
+def test_publish_file_refuses_when_the_started_run_is_red(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    gate = Gate(git(repo, "rev-parse", "HEAD"), None)
+    with pytest.raises(apk_target.TargetError, match="not published: alltests is red"):
+        publish_ready(repo, tmp_path, gate, {}, monkeypatch, tests=lambda root, commit, area: gate.tests(root, commit, area, "red"))
+    assert len(gate.runs) == 1
+
+
+def test_publish_file_never_runs_an_old_red_result_again(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    gate = Gate(git(repo, "rev-parse", "HEAD"), "red")
+    with pytest.raises(apk_target.TargetError, match="not published: alltests is red"):
+        publish_ready(repo, tmp_path, gate, {}, monkeypatch)
+    assert gate.runs == []
+
+
+def test_publish_file_refuses_a_worktree_at_another_commit(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    gate = Gate(git(repo, "rev-parse", "HEAD"), "green")
+    with pytest.raises(apk_target.TargetError, match="the build was made at"):
+        publish_ready(repo, tmp_path, gate, {"TODO_BUILD_SHA": git(repo, "rev-parse", "HEAD~1")}, monkeypatch)
+
+
+def test_the_started_test_run_is_the_engines_alltests_on_that_commit(repo: Path) -> None:
+    seen = []
+    runner = lambda command, **kwargs: (seen.append(command), subprocess.CompletedProcess(command, 3))[1]
+    assert apk_target.start_alltests(repo, "abc123", "mahjong", runner) == ""
+    assert seen[0][1:] == [str(apk_target.ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", "abc123", "--area", "mahjong"]
+    failed = lambda command, **kwargs: subprocess.CompletedProcess(command, 1)
+    assert "recorded nothing" in apk_target.start_alltests(repo, "abc123", "engine", failed)
+
+
+def test_publish_file_takes_the_apk_from_the_environment(tmp_path: Path, monkeypatch, capsys) -> None:
+    seen = {}
+    monkeypatch.setattr(apk_target, "owner_checkout", lambda root: tmp_path)
+    monkeypatch.setattr(apk_target, "publish_file", lambda root, apk, site, page, env_dir, area: seen.update(apk=apk, page=page) or "published: x")
+    monkeypatch.setenv("TODO_PUBLISH_FILE", str(tmp_path / "ready.apk"))
+    assert apk_target.main(["--target", "BagiDemo", "--publish", "demo-android", "--publish-file", "--root", str(tmp_path)]) == 0
+    assert seen == {"apk": (tmp_path / "ready.apk").resolve(), "page": "demo-android"}
+    assert capsys.readouterr().out.splitlines()[-1] == "published: x"
+    with pytest.raises(SystemExit):
+        apk_target.main(["--target", "BagiDemo", "--publish-file"])
+
+
+def test_the_engines_target_table_names_a_publish_command_for_the_apk() -> None:
+    """The row as BagiTodo reads it (`layout.build_target_table` of the command line the loader keeps in its cache)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "todo"))
+    import bagitodo_cli
+
+    cache = bagitodo_cli.cache_root()
+    version = bagitodo_cli.current(cache)
+    if version is None:
+        pytest.skip("no BagiTodo command line in the cache: run python3 tools/todo/todo.py ping once")
+    sys.path.insert(0, str(cache / version))
+    from todo_worker import layout
+
+    rows = {row["name"]: row for row in layout.build_target_table(Path(__file__).resolve().parents[3])}
+    if "publish" not in rows.get("engine-demo-apk", {}):
+        pytest.skip("the cached BagiTodo command line predates the Publish column")
+    assert "engine-demo-apk-publish" not in rows
+    publish = rows["engine-demo-apk"]["publish"]
+    assert publish[:2] == ["python3", "tools/mobile/apk_target.py"] and "--publish-file" in publish
+    assert publish[publish.index("--publish") + 1] == "demo-android"

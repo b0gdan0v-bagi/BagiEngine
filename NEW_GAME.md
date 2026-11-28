@@ -158,12 +158,11 @@ The editor can change everything, so deploy it to a Railway service of its own (
 
 ### An APK from BagiTodo Builds (optional)
 
-Ask the owner first (a key is the owner's). Make the game's own key once (`keytool -genkeypair -keystore <name>.jks -alias <game> ...`, outside git; keep a copy: a lost key means no update reaches the phones), put `BAGI_APK_KEYSTORE`, `BAGI_APK_KEY_ALIAS`, `BAGI_APK_STORE_PASSWORD` (and for a publish `ENGINE_SITE_UPLOAD_TOKEN`) into the game's git-ignored `.env`, and add the rows to `## Build targets` of the game's rules file:
+Ask the owner first (a key is the owner's). Make the game's own key once (`keytool -genkeypair -keystore <name>.jks -alias <game> ...`, outside git; keep a copy: a lost key means no update reaches the phones), put `BAGI_APK_KEYSTORE`, `BAGI_APK_KEY_ALIAS`, `BAGI_APK_STORE_PASSWORD` (and for a publish `ENGINE_SITE_UPLOAD_TOKEN`) into the game's git-ignored `.env`, and add the row to `## Build targets` of the game's rules file (its `Publish` cell is what BagiTodo's Publish button runs on a build the owner has tried on a phone):
 
-| Target | Repository | Command | Artifact |
-|--------|------------|---------|----------|
-| `<name>-apk` | `.` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name>` | `build/android-release/apk/Bagi<Name>.apk` |
-| `<name>-apk-publish` | `.` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --publish <name>-android` | `build/android-release/apk/Bagi<Name>.apk` |
+| Target | Repository | Command | Artifact | Publish |
+|--------|------------|---------|----------|---------|
+| `<name>-apk` | `.` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name>` | `build/android-release/apk/Bagi<Name>.apk` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --publish <name>-android --publish-file --area <area>` |
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 
