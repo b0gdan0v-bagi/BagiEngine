@@ -23,12 +23,14 @@ or network to ask, and Android installs an update only over a lower one. The APK
 Artifact of the build target); the last line `BUILD_VERSION=<code>` is the version BagiTodo shows.
 
 --publish refuses a `todo/` branch and a commit without a green full test run (tools/alltests, the gate of the web deploy) before it
-builds anything.
+builds anything. A build without --publish whose commit has no alltests result starts that full run in the background once the APK
+is ready and does not wait for it: the tests run while the owner tries the APK, so Publish finds the result.
 
 --publish-file [APK] publishes an APK that is already built and signed (the Publish button of BagiTodo's page Builds runs it in a clean
 worktree at the build's commit, the file in TODO_PUBLISH_FILE): nothing is built or signed, so the phone that tested the file gets the
-same bytes. A commit with no alltests result gets the full run started here (the owner presses Publish away from the Mac), and the
-file goes up only when it is green; a red result, old or new, refuses. The last line is `published: <url> (<versionName>)`.
+same bytes. A commit with no alltests result gets the full run here (the owner presses Publish away from the Mac): it waits for the
+run the build started, or starts one, and the file goes up only when it is green; a red result, old or new, refuses. The last line is
+`published: <url> (<versionName>)`.
 
 Exit codes: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, NDK, JDK or tool.
 """
@@ -70,6 +72,7 @@ BUILD_VERSION_VARIABLE = "TODO_BUILD_VERSION"
 ALLTESTS_SCRIPT = TOOLS_DIR / "alltests" / "alltests.py"
 # alltests.py: 0 green, 3 red (both record a result), 1 an error (nothing is recorded)
 ALLTESTS_RECORDED = (0, 3)
+BACKGROUND_LOG = "background.log"
 
 
 class TargetError(Exception):
@@ -139,16 +142,51 @@ def recorded_result(root: Path, commit: str) -> dict | None:
         return None
 
 
+def alltests_command(root: Path, commit: str, area: str) -> list[str]:
+    """The full test run of `commit`, with --wait: a run that holds the work folder (the build's in the background, a hand run) is
+    waited for and its result taken. The repository is the main checkout, whose `.env` the run's todo CLI reads and which outlives
+    BagiTodo's worktree."""
+    repo = owner_checkout(root)
+    return [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, "--wait"]
+
+
 def start_alltests(root: Path, commit: str, area: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> str:
     """Run the full test run of `commit` (it records the result the gate reads); "" when it recorded one, else why not."""
-    command = [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(root), "--commit", commit, "--area", area]
-    print(f"alltests gate: commit {commit[:12]} has no alltests result: starting the full test run", flush=True)
+    command = alltests_command(root, commit, area)
+    print(f"alltests gate: commit {commit[:12]} has no alltests result: running the full test run (or waiting for the one that runs)", flush=True)
     print("$ " + " ".join(command), flush=True)
     try:
         code = runner(command, cwd=root, check=False).returncode
     except OSError as error:
         return f"cannot start {command[0]}: {error}"
     return "" if code in ALLTESTS_RECORDED else f"alltests.py failed with exit code {code} and recorded nothing (the lines above)"
+
+
+def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = os.environ,
+                           recorded: Callable[[Path, str], dict | None] = recorded_result, running=alltests.running_commit,
+                           spawn: Callable[..., subprocess.Popen] = subprocess.Popen) -> str:
+    """After a build: start the full test run of HEAD as a process of its own that this command does not wait for, unless the commit
+    has a result, its run is going already, or the branch is never published. The line that says which."""
+    branch = current_branch(root, environ)
+    head = alltests_results.git(root, "rev-parse", "HEAD")
+    if branch.startswith(PRIVATE_BRANCH_PREFIX):
+        return f"alltests: not started for {branch}, which is never published"
+    if recorded(root, head) is not None:
+        return f"alltests: commit {head[:12]} has a result already"
+    work = alltests_results.default_work_dir(root)
+    if running(work) == head:
+        return f"alltests: the run of commit {head[:12]} is going already"
+    log = work / BACKGROUND_LOG
+    log.parent.mkdir(parents=True, exist_ok=True)
+    command = alltests_command(root, head, area)
+    try:
+        with log.open("w", encoding="utf-8") as stream:
+            # A session of its own, so it outlives this command and BagiTodo, which ends when the APK is handed over
+            process = spawn(command, cwd=command[command.index("--repo") + 1], stdin=subprocess.DEVNULL, stdout=stream,
+                            stderr=subprocess.STDOUT, start_new_session=True)
+    except OSError as error:
+        return f"alltests: could not start the full test run ({error}); Publish runs it"
+    return f"alltests: started the full test run of {head[:12]} in the background (pid {process.pid}, log {log})"
 
 
 def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
@@ -232,7 +270,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--publish", metavar="PAGE", help="also upload the APK to this app page of the site (alltests-gated)")
     parser.add_argument("--publish-file", nargs="?", const="", metavar="APK",
                         help=f"publish this ready APK (no path: ${PUBLISH_FILE_VARIABLE}) instead of building one; needs --publish")
-    parser.add_argument("--area", default="engine", help="the todo area of a test run --publish-file starts (a game names its own)")
+    parser.add_argument("--area", default="engine", help="the todo area of the full test run a build or --publish-file starts (a game names its own)")
     parser.add_argument("--site", default=DEFAULT_SITE)
     parser.add_argument("--package", help="the Android package name (default dev.bagi.<game>)")
     parser.add_argument("--label", help="the name under the icon (default the target)")
@@ -270,6 +308,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.publish:
             answer = publish(apk, args.site, args.publish, env_dir)
             print(f"published: https://{args.site}/{args.publish}/ ({answer.get('versionName', code)})")
+        else:
+            print(start_background_tests(root, args.area), flush=True)
     except android_apk.MissingTool as error:
         print(f"skip: {error}", file=sys.stderr)
         return android_apk.EXIT_SKIP
