@@ -208,3 +208,11 @@ def test_a_game_flag_is_given_in_the_equals_form(monkeypatch):
     monkeypatch.setattr(editor_frames, "run", lambda args: seen.setdefault("args", args) and 0)
     editor_frames.main(["--exe", "x", "--reset", "{}", "--game-flag=--lang=en", "--game-flag=--hidpi"])
     assert seen["args"].game_flag == ["--lang=en", "--hidpi"] and seen["args"].count is None
+
+
+def test_on_windows_a_name_without_a_suffix_is_its_exe(tmp_path):
+    (tmp_path / "Game.exe").write_text("", encoding="utf-8")
+    assert editor_frames.resolve_exe(str(tmp_path / "Game"), "win32") == (tmp_path / "Game.exe").resolve()
+    assert editor_frames.resolve_exe(str(tmp_path / "Game"), "darwin") == (tmp_path / "Game").resolve()
+    (tmp_path / "Tool").write_text("", encoding="utf-8")
+    assert editor_frames.resolve_exe(str(tmp_path / "Tool"), "win32") == (tmp_path / "Tool").resolve()  # a file as named stays
