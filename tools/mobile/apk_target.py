@@ -142,6 +142,14 @@ def recorded_result(root: Path, commit: str) -> dict | None:
         return None
 
 
+def report_recorded(root: Path, commit: str, record: dict) -> str:
+    """Tell the store the recorded result of `commit`, so BagiTodo's page Builds shows it beside a build of a commit tested before (a
+    run reports its own); the line for the log. A store that does not take it costs the badge only."""
+    state = alltests.TESTS_GREEN if record.get("status") == alltests_results.GREEN else alltests.TESTS_RED
+    why = alltests.report_tests(owner_checkout(root), [sys.executable, str(alltests.TODO_SCRIPT)], commit, state, alltests.tests_detail(record)).why
+    return f"alltests: tests {state} of {commit[:12]} reported to the store" if not why else f"alltests: the result of {commit[:12]} was not reported to the store: {why}"
+
+
 def alltests_command(root: Path, commit: str, area: str) -> list[str]:
     """The full test run of `commit`, with --wait: a run that holds the work folder (the build's in the background, a hand run) is
     waited for and its result taken. The repository is the main checkout, whose `.env` the run's todo CLI reads and which outlives
@@ -171,8 +179,9 @@ def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = o
     head = alltests_results.git(root, "rev-parse", "HEAD")
     if branch.startswith(PRIVATE_BRANCH_PREFIX):
         return f"alltests: not started for {branch}, which is never published"
-    if recorded(root, head) is not None:
-        return f"alltests: commit {head[:12]} has a result already"
+    record = recorded(root, head)
+    if record is not None:
+        return f"alltests: commit {head[:12]} has a result already\n{report_recorded(root, head, record)}"
     work = alltests_results.default_work_dir(root)
     if running(work) == head:
         return f"alltests: the run of commit {head[:12]} is going already"
@@ -224,6 +233,10 @@ def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, are
     expected = environ.get(BUILD_SHA_VARIABLE)
     if expected and expected != head:
         raise TargetError(f"not published: {root} is at {head[:12]}, the build was made at {expected[:12]}")
+    record = recorded(root, head)
+    if record is not None:
+        # A missing result is reported by the run the gate starts or waits for
+        print(report_recorded(root, head, record), flush=True)
     refused = check_publish(root, environ, gate, tests=lambda commit: tests(root, commit, area), recorded=recorded)
     if refused:
         raise TargetError(f"not published: {refused}")
