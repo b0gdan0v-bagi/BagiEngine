@@ -42,6 +42,15 @@ namespace BECore {
         _cache.clear();
     }
 
+    void ResourceCache::ForEach(FunctionRef<void(PoolString path, IResource& resource)> visit) const {
+        SharedLock lock(_mutex);
+        for (const auto& [path, resource] : _cache) {
+            if (resource) {
+                visit(path, *resource);
+            }
+        }
+    }
+
     size_t ResourceCache::RemoveUnused() {
         UniqueLock lock(_mutex);
         size_t removed = 0;

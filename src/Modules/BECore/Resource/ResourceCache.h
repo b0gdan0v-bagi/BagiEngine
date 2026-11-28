@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Resource/IResource.h>
 #include <BECore/Threading/SharedMutex.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -44,6 +45,9 @@ namespace BECore {
         bool Remove(PoolString path);
 
         void Clear();
+
+        /// Calls @p visit for every cached resource under the shared lock: @p visit must not call into the cache
+        void ForEach(FunctionRef<void(PoolString path, IResource& resource)> visit) const;
 
         /// Drops every resource that only the cache holds (its count is 1 under the exclusive lock, so no reader can take it meanwhile)
         /// @return How many were dropped

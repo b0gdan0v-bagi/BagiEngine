@@ -4,9 +4,13 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/UI/UIBoxTextureCache.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRenderTarget.h>
 #include <CoreSDL/SDLTexture.h>
+#include <CoreSDL/SDLTextureLoader.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/SDLRendererBackend.gen.hpp>
@@ -95,6 +99,7 @@ namespace BECore {
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &SDLRendererBackend::OnImGuiNewFrame>(this);
         Subscribe<RenderEvents::ImGuiRenderEvent, &SDLRendererBackend::OnImGuiRender>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SDLRendererBackend::Destroy>(this);
+        Subscribe<RenderEvents::DeviceResetEvent, &SDLRendererBackend::OnDeviceReset>(this);
 
         return true;
     }
@@ -113,6 +118,62 @@ namespace BECore {
             target->OnRendererDestroyed();
         }
         _targets.clear();
+    }
+
+    void SDLRendererBackend::OnDeviceReset(const RenderEvents::DeviceResetEvent& event) {
+        if (!_renderer) {
+            return;
+        }
+        if (event.targetsOnly) {
+            // Only the pictures are gone: every target the engine keeps is drawn again each frame
+            LOG_INFO("SDLRendererBackend: the render targets were reset");
+            return;
+        }
+        // Every old handle goes before a new one is made: the new context reuses the names, and a late SDL_DestroyTexture of a dead
+        // texture would free a live one
+        DiscardBatch();
+        UnsetRenderTarget();
+        CoreManager::GetFontAtlasLibrary().Clear();
+        CoreManager::GetUIBoxTextureCache().Clear();
+        const bool imgui = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().BackendRendererUserData != nullptr;
+        if (imgui) {
+            ImGui_ImplSDLRenderer3_DestroyDeviceObjects();
+        }
+        Vector<SDLTexture*> files;
+        CoreManager::GetResourceManager().GetCache().ForEach([&files](PoolString /*path*/, IResource& resource) {
+            auto* texture = dynamic_cast<SDLTexture*>(&resource);
+            if (texture != nullptr && texture->_texture != nullptr) {
+                files.push_back(texture);
+            }
+        });
+        for (SDLTexture* texture : files) {
+            SDL_DestroyTexture(texture->_texture);
+            texture->_texture = nullptr;
+        }
+        for (SDLRenderTarget* target : _targets) {
+            SDL_DestroyTexture(target->_texture);
+            target->_texture = nullptr;
+        }
+
+        size_t failed = 0;
+        for (SDLTexture* texture : files) {
+            const std::expected<SDL_Texture*, String> uploaded = SDLTextureLoader::UploadFile(*this, texture->_path);
+            if (uploaded) {
+                texture->_texture = *uploaded;
+            } else {
+                ++failed;  // the texture draws nothing from now on (CanDrawTexture)
+                LOG_ERROR("SDLRendererBackend: after a device reset, {}", uploaded.error());
+            }
+        }
+        for (SDLRenderTarget* target : _targets) {
+            target->_texture = MakeTargetTexture(target->_width, target->_height);
+        }
+        if (imgui) {
+            ImGui_ImplSDLRenderer3_CreateDeviceObjects();
+        }
+        // A texture made from pixels (IRenderer::CreateTexture) has no source to read again: the atlases and box textures above are made
+        // again at their next draw, anything else is its owner's (RenderEvents::DeviceResetEvent)
+        LOG_WARNING("SDLRendererBackend: device reset, made {} file textures and {} render targets again ({} failed)", files.size() - failed, _targets.size(), failed);
     }
 
     void SDLRendererBackend::Destroy() {
@@ -394,20 +455,27 @@ namespace BECore {
         SDL_SetRenderClipRect(_renderer, &rect);
     }
 
+    SDL_Texture* SDLRendererBackend::MakeTargetTexture(uint32_t width, uint32_t height) {
+        SDL_Texture* handle = SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, static_cast<int>(width), static_cast<int>(height));
+        if (!handle) {
+            LOG_ERROR("SDLRendererBackend: cannot create a {}x{} render target: {}", width, height, SDL_GetError());
+            return nullptr;
+        }
+        // ImGui draws the target as an image with alpha; the explicit mode does not depend on SDL's default for a target texture
+        SDL_SetTextureBlendMode(handle, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(handle, SDL_SCALEMODE_LINEAR);
+        return handle;
+    }
+
     IntrusivePtr<IRenderTarget> SDLRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
         BE_PROFILE_SCOPE("SDLRenderer::CreateRenderTarget");
         if (!_renderer || width == 0 || height == 0) {
             return {};
         }
-        SDL_Texture* handle = SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, static_cast<int>(width), static_cast<int>(height));
+        SDL_Texture* handle = MakeTargetTexture(width, height);
         if (!handle) {
-            LOG_ERROR("SDLRendererBackend: cannot create a {}x{} render target: {}", width, height, SDL_GetError());
             return {};
         }
-        // ImGui draws the target as an image with alpha; the explicit mode does not depend on SDL's default for a target texture
-        SDL_SetTextureBlendMode(handle, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(handle, SDL_SCALEMODE_LINEAR);
-
         auto target = New<SDLRenderTarget>(*this, handle, width, height);
         _targets.push_back(target.Get());
         return target;

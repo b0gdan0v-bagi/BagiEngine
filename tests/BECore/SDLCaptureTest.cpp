@@ -1,16 +1,19 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UIEnvironment.h>
-#include <BECore/Utils/FunctionRef.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/DestroyTally.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRendererBackend.h>
 #include <CoreSDL/SDLScreenshot.h>
@@ -1520,6 +1523,33 @@ namespace BECore::Tests {
         EXPECT_EQ(counters.primitives, 5u);
         EXPECT_EQ(counters.drawCalls, 1u);
         EXPECT_EQ(counters.textureSwitches, 1u);
+    }
+
+    TEST_F(SDLCaptureTest, ADeviceResetMakesTheFileTexturesAndTheTargetsAgain) {
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        const Path file = TestTempPath("device_reset") / "texture.png";
+        const std::expected<PngImage, String> png = EncodePng(MakeImage(8, 8, kRed), 0);
+        ASSERT_TRUE(png) << png.error().c_str();
+        WriteFile(file, StringView(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
+        ResourceManager& resources = CoreManager::GetResourceManager();
+        const ResourceHandle<ITexture> texture = resources.Load<ITexture>(file.CStr());
+        ASSERT_TRUE(texture);
+        const void* before = texture->GetNativeHandle();
+        const IntrusivePtr<IRenderTarget> target = renderer->CreateRenderTarget(16, 16);
+        ASSERT_TRUE(target);
+
+        RenderEvents::DeviceResetEvent::Emit(false);
+        EXPECT_NE(texture->GetNativeHandle(), nullptr);
+        EXPECT_NE(target->GetImGuiTextureId(), nullptr) << "a target keeps its size and gets a new texture";
+
+        renderer->Clear(kBackground);
+        renderer->DrawTexture(*texture, nullptr, 100.0f, 50.0f, 64.0f, 64.0f);
+        const PixelBuffer image = PresentAndRead();
+        EXPECT_EQ(PixelAt(image, 130, 80), AsPixel(kRed)) << "the handle the holders keep draws the file again (it was " << before << ")";
+
+        resources.Evict(file.CStr());
+        CoreManager::GetRendererManager().SetRenderer({});
+        RemoveDirectory(file.Parent());
     }
 
 }  // namespace BECore::Tests

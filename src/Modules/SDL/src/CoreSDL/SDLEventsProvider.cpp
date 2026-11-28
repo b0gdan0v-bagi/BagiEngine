@@ -10,6 +10,7 @@
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLEvents.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -283,6 +284,19 @@ namespace BECore {
 
             case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
                 SDLEvents::SafeAreaChangedEvent::Emit();
+                break;
+
+            // From the queue, not the watch: SDL sends them on the thread that renders, after the new context is current
+            case SDL_EVENT_RENDER_TARGETS_RESET:
+                RenderEvents::DeviceResetEvent::Emit(true);
+                break;
+
+            case SDL_EVENT_RENDER_DEVICE_RESET:
+                RenderEvents::DeviceResetEvent::Emit(false);
+                break;
+
+            case SDL_EVENT_RENDER_DEVICE_LOST:
+                LOG_ERROR("SDL events: the render device is lost for good, nothing draws any more");
                 break;
 
             case SDL_EVENT_DISPLAY_ORIENTATION:

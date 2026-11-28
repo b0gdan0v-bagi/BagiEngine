@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
+#include <Events/RenderEvents.h>
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -87,6 +88,9 @@ namespace BECore {
 
         void OnTargetDestroyed(SDLRenderTarget& target);
         void ReleaseTargets();
+        void OnDeviceReset(const RenderEvents::DeviceResetEvent& event);
+        /// A target texture of @p width x @p height with the modes ImGui draws it with; null (logged) when SDL refuses
+        SDL_Texture* MakeTargetTexture(uint32_t width, uint32_t height);
         void OnRenderPresent();
         void PresentFrame();
         void ServeCapture();
