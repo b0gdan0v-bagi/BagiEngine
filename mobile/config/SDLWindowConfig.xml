@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!--
+    Mobile build overlay. The window is the whole screen whatever size is asked; the size is only what SDL starts from.
+    No SDL_WINDOW_VULKAN (the renderer is the SDL one).
+-->
+<root>
+  <window
+    width="1920"
+    height="1080"
+    windowFlags="SDL_WINDOW_FULLSCREEN|SDL_WINDOW_HIGH_PIXEL_DENSITY" />
+</root>

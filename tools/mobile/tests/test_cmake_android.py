@@ -1,0 +1,82 @@
+"""The Android presets and the NDK search of cmake/android/BagiAndroidToolchain.cmake, without an NDK.
+Run: .venv/bin/python -m pytest tools/mobile/tests"""
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ENGINE = Path(__file__).resolve().parents[3]
+TOOLCHAIN = ENGINE / "cmake" / "android" / "BagiAndroidToolchain.cmake"
+
+
+def presets():
+    return json.loads((ENGINE / "CMakePresets.json").read_text(encoding="utf-8"))
+
+
+def by_name(items):
+    return {item["name"]: item for item in items}
+
+
+def test_android_presets_build_for_arm64_with_the_engine_toolchain_and_have_no_tests():
+    data = presets()
+    configure = by_name(data["configurePresets"])
+    base = configure["android"]
+    assert base["toolchainFile"] == "${fileDir}/cmake/android/BagiAndroidToolchain.cmake"
+    assert base["cacheVariables"]["ANDROID_ABI"] == "arm64-v8a"
+    assert base["cacheVariables"]["ENGINE_BUILD_TESTS"] == "OFF"
+    assert "condition" not in base
+    for name in ("android-debug", "android-release"):
+        assert configure[name]["inherits"][0] == "android"
+        assert by_name(data["buildPresets"])[name]["configurePreset"] == name
+        assert name not in by_name(data["testPresets"])
+
+
+def fake_ndk(root: Path, version: str) -> Path:
+    ndk = root / "ndk" / version
+    toolchain = ndk / "build" / "cmake" / "android.toolchain.cmake"
+    toolchain.parent.mkdir(parents=True)
+    toolchain.write_text(f'message(STATUS "fake NDK {version}")\n', encoding="utf-8")
+    return ndk
+
+
+def run_toolchain(environment: dict) -> subprocess.CompletedProcess:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("ANDROID_")}
+    env.update(environment)
+    return subprocess.run(["cmake", "-P", str(TOOLCHAIN)], capture_output=True, text=True, env=env, check=False)
+
+
+needs_cmake = pytest.mark.skipif(shutil.which("cmake") is None, reason="no cmake")
+
+
+@needs_cmake
+def test_the_newest_ndk_of_the_sdk_is_taken(tmp_path):
+    for version in ("27.2.12479018", "30.0.16248370", "29.0.14206865"):
+        fake_ndk(tmp_path, version)
+
+    result = run_toolchain({"ANDROID_HOME": str(tmp_path), "HOME": str(tmp_path / "home")})
+
+    assert result.returncode == 0, result.stderr
+    assert "fake NDK 30.0.16248370" in result.stdout + result.stderr
+
+
+@needs_cmake
+def test_ndk_root_wins_over_the_sdk(tmp_path):
+    fake_ndk(tmp_path / "sdk", "30.0.16248370")
+    chosen = fake_ndk(tmp_path / "other", "26.1.10909125")
+
+    result = run_toolchain({"ANDROID_HOME": str(tmp_path / "sdk"), "ANDROID_NDK_ROOT": str(chosen), "HOME": str(tmp_path / "home")})
+
+    assert result.returncode == 0, result.stderr
+    assert "fake NDK 26.1.10909125" in result.stdout + result.stderr
+
+
+@needs_cmake
+def test_no_ndk_is_a_configure_error_that_says_how_to_install_one(tmp_path):
+    result = run_toolchain({"ANDROID_HOME": str(tmp_path), "HOME": str(tmp_path / "home"), "LOCALAPPDATA": str(tmp_path)})
+
+    assert result.returncode != 0
+    assert "sdkmanager" in result.stderr

@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+    Mobile build overlay (content/platform of the app's bundle, on top of the game; src/main.cpp, mobile/CLAUDE.md).
+    A phone has no Vulkan in this engine: the SDL renderer draws (OpenGL ES). No control server and no editor in a phone build.
+    A game that needs its own clear colour ships mobile/config/ApplicationConfig.xml, which replaces this file.
+-->
+<root
+  type="SDL3ApplicationFabric"
+  renderer="SDLRendererBackend"
+  path="config/SDLWindowConfig.xml"
+  mode="Game"
+  fileWatch="Off">
+  <clearColor r="30" g="30" b="30" a="255" />
+</root>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Mobile build overlay. OutputSink writes to logcat (adb logcat -s Bagi); a phone has no console for ConsoleSink. The file log
+    goes into the app's own storage (the working directory there), where a bug report can take it.
+-->
+<root>
+    <sinks>
+        <sink type="OutputSink" enabled="true" priority="0" minLevel="Debug" />
+        <sink type="ConsoleSink" enabled="false" priority="0" minLevel="Info" colorEnabled="false" />
+        <sink type="FileSink" enabled="true" priority="100" minLevel="Info" filename="engine.log" append="false" />
+        <sink type="LogHistorySink" enabled="true" priority="50" minLevel="Debug" capacity="2048" />
+    </sinks>
+</root>

@@ -33,6 +33,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/BagiPlatformOptions.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiNotices.cmake)
 # The manifest the export of a desktop game reads (be_add_export_manifest)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiExport.cmake)
+# The shared library a game becomes on Android and the description tools/mobile/android_apk.py packs into an APK
+include(${CMAKE_CURRENT_LIST_DIR}/BagiAndroid.cmake)
 # ccache in front of the compiler when it is installed (before the first target, so every target gets the launcher)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiCompilerCache.cmake)
 # clang -ftime-trace on every compile when ENGINE_TIME_TRACE is ON (the preset macos-time-trace; before the first target)
@@ -131,8 +133,8 @@ set_target_properties(fmt PROPERTIES FOLDER "External")
 # evaluated twice at compile time is two objects now, and fmt subtracts pointers into both ("call to consteval function ... is not a
 # constant expression"). Below C++20 fmt has no consteval checks, so the library (not its users) is compiled as C++17 on the web;
 # the compiled functions are the same, only the compile-time format check of fmt's own sources is off. Homebrew LLVM 21 (the fuzz presets,
-# cmake/BagiFuzz.cmake) has the same refusal; Apple clang does not (its compiler id is AppleClang), and the other presets are left alone
-if(ENGINE_TARGET_WEB OR (BE_SANITIZED AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 21))
+# cmake/BagiFuzz.cmake) and the Clang 21 of the Android NDK have the same refusal; Apple clang does not (its compiler id is AppleClang), and the other presets are left alone
+if(ENGINE_TARGET_WEB OR ((BE_SANITIZED OR ENGINE_TARGET_ANDROID) AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 21))
     set_target_properties(fmt PROPERTIES CXX_STANDARD 17)
 endif()
 
@@ -252,6 +254,9 @@ endif()
 if(ENGINE_TARGET_WEB)
     # PLATFORM_WEB is defined in cmake/BagiPlatformOptions.cmake; Emscripten is not Linux, so it comes before the chain
     message(STATUS "Platform: Web")
+elseif(ENGINE_TARGET_ANDROID)
+    # PLATFORM_ANDROID is defined in cmake/BagiPlatformOptions.cmake; Android is Linux to CMake's APPLE / WIN32 checks, so it comes before the chain
+    message(STATUS "Platform: Android")
 elseif(WIN32)
     add_compile_definitions(PLATFORM_WINDOWS)
     message(STATUS "Platform: Windows")
@@ -337,7 +342,7 @@ if(BE_WITH_EDITOR_VALUE STREQUAL "ON")
     set(BE_EDITOR_ENABLED TRUE)
 elseif(BE_WITH_EDITOR_VALUE STREQUAL "OFF")
     set(BE_EDITOR_ENABLED FALSE)
-    if(NOT BE_IS_MULTI_CONFIG AND NOT ENGINE_TARGET_WEB AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+    if(NOT BE_IS_MULTI_CONFIG AND NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE AND CMAKE_BUILD_TYPE STREQUAL "Debug")
         message(WARNING "BE_WITH_EDITOR=OFF is ignored in a Debug build: Debug builds always include the editor")
         set(BE_EDITOR_ENABLED TRUE)
     endif()
@@ -348,6 +353,17 @@ elseif(BE_WITH_EDITOR_VALUE STREQUAL "AUTO")
     endif()
 else()
     message(FATAL_ERROR "BE_WITH_EDITOR is '${BE_WITH_EDITOR}'; it must be AUTO, ON or OFF")
+endif()
+
+# A phone has no keyboard, mouse or room for the panels: the editor is never built for it, also in Debug
+if(ENGINE_TARGET_MOBILE)
+    if(BE_WITH_EDITOR_VALUE STREQUAL "ON")
+        message(FATAL_ERROR "BE_WITH_EDITOR=ON: a mobile build has no editor")
+    endif()
+    if(BE_EDITOR_ENABLED)
+        message(STATUS "Editor: a mobile build has no editor panels, forced off")
+    endif()
+    set(BE_EDITOR_ENABLED FALSE)
 endif()
 
 if(ENGINE_TARGET_WEB AND BE_EDITOR_ENABLED AND NOT BE_WITH_EDITOR_VALUE STREQUAL "ON")
@@ -788,8 +804,11 @@ function(be_add_game_executable NAME)
 
     set(ENGINE_MAIN ${BAGI_ENGINE_DIR}/src/main.cpp)
 
-    # For Windows: create WIN32 executable (no console window)
-    if(WIN32)
+    # Android: the game is a shared library that SDL's Java activity loads (cmake/BagiAndroid.cmake).
+    # Windows: a WIN32 executable (no console window)
+    if(ENGINE_TARGET_ANDROID)
+        add_library(${NAME} SHARED ${ENGINE_MAIN} ${ARG_SOURCES})
+    elseif(WIN32)
         add_executable(${NAME} WIN32 ${ENGINE_MAIN} ${ARG_SOURCES})
     else()
         add_executable(${NAME} ${ENGINE_MAIN} ${ARG_SOURCES})
@@ -813,6 +832,8 @@ function(be_add_game_executable NAME)
     if(ENGINE_TARGET_WEB)
         # An HTML page with the content as a preloaded package; the roots are virtual paths (cmake/BagiWeb.cmake)
         be_web_configure_target(${NAME} GAME_ROOT ${ARG_GAME_ROOT})
+    elseif(ENGINE_TARGET_ANDROID)
+        # The content goes into the APK (tools/mobile/android_apk.py), so nothing names the checkout; the cook needs the host to run the game
     else()
         be_link_content_roots(${NAME} ENGINE "${BAGI_ENGINE_DIR}" GAME "${ARG_GAME_ROOT}")
 
@@ -892,7 +913,12 @@ function(be_add_game_executable NAME)
         )
     endif()
 
-    be_add_export_manifest(${NAME} GAME_ROOT "${ARG_GAME_ROOT}" VULKAN_LOADER "${_EXPORT_VULKAN_LOADER}")
+    if(ENGINE_TARGET_ANDROID)
+        be_third_party_notices_file(_ANDROID_NOTICES ${NAME})
+        be_android_configure_target(${NAME} GAME_ROOT "${ARG_GAME_ROOT}" NOTICES_FILE "${_ANDROID_NOTICES}")
+    else()
+        be_add_export_manifest(${NAME} GAME_ROOT "${ARG_GAME_ROOT}" VULKAN_LOADER "${_EXPORT_VULKAN_LOADER}")
+    endif()
 
     if(MSVC AND BAGI_NATVIS_FILES)
         set_property(TARGET ${NAME} PROPERTY VS_DEBUGGER_VISUALIZER_FILE "${BAGI_NATVIS_FILES}")

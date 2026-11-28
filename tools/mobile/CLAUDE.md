@@ -1,0 +1,23 @@
+# tools/mobile — APKs and runs on a phone
+
+`android_apk.py` (standard library only) packs the APK of a game from an `android-*` build and runs it on a device or an emulator. The build side, the bundle and the overlay are in `mobile/CLAUDE.md`.
+
+```bash
+cmake --preset android-debug && cmake --build --preset android-debug --target BagiDemo
+python3 tools/mobile/android_apk.py build --manifest build/android-debug/android/BagiDemo.json      # build/android-debug/apk/BagiDemo.apk
+python3 tools/mobile/android_apk.py run --apk build/android-debug/apk/BagiDemo.apk --screenshot <scratch>/demo.png
+```
+
+**build** options: `--out`, `--package` (default `dev.bagi.<target without Bagi, lower case>`), `--label`, `--version-code` (prints `BUILD_VERSION=<code>`, the line BagiTodo's Builds page reads), `--version-name`, `--orientation landscape|portrait|all`, `--keep-symbols`, `--keystore <file> --key-alias <alias>` with the passwords in environment variables (`--store-pass-env`, default `BAGI_KEYSTORE_PASSWORD`; `--key-pass-env`, default the store's), never on the command line: `apksigner` gets them through `env:`. Without `--keystore` the SDK's debug key (`~/.android/debug.keystore`, made when missing). The work folder `<apk>.work/` beside the APK holds the steps (bundle, classes, dex, resources). An APK over 64 MB (what the todo store takes) is a warning.
+
+**run** installs (`adb install -r`), stops and starts the app, reads logcat (`Bagi`, `SDL`, `AndroidRuntime`, `linker`) until the engine's `Run mode: ...` line or a failure line (an engine Error or Fatal, a Java crash, a missing library, a start-up failure of `src/main.cpp`), waits two frames' worth, takes a screenshot with `--screenshot`, and checks the process still runs. `--device <serial>` picks one of `adb devices`.
+
+Exit codes of both: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, JDK, tool or device. The SDK is `--sdk`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the usual folder; the newest `build-tools` and `platforms` are used.
+
+## Emulator
+
+Once per machine (arm64 image on Apple silicon): `sdkmanager "emulator" "system-images;android-36;google_apis;arm64-v8a"`, `avdmanager create avd -n bagi-arm64 -k "system-images;android-36;google_apis;arm64-v8a" -d pixel_7`. Start it without a window: `emulator -avd bagi-arm64 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot` (in the background; `adb shell getprop sys.boot_completed` is `1` when it is up, about 40 s). The first start of an app shows Android's "Viewing full screen" hint over the game until it is dismissed.
+
+## Tests
+
+`.venv/bin/python -m pytest tools/mobile/tests`: the bundle (layers, the overlay order, the skip rules of the desktop export, the index and its stamp), the manifest, the log judge, the key's passwords, the presets and the NDK search of the toolchain file (`cmake -P` on a fake SDK). Nothing needs the SDK or a device; a run on the emulator is by hand, not a ctest.
