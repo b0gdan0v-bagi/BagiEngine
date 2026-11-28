@@ -63,6 +63,12 @@ namespace BECore {
          */
         void Hold(Clock::time_point now = Clock::now());
 
+        /**
+         * @brief Moves the wall-clock mark of Tick() to @p now, so the time since the last frame is no frame (the app came back from the
+         * background: `Lifecycle/AppLifecycle.h`). Nothing else changes; before the first Tick() it does nothing
+         */
+        void Rebase(Clock::time_point now = Clock::now());
+
         /// Back to the state before the first frame; keeps the fixed step
         void Reset();
 

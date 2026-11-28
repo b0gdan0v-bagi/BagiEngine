@@ -1,0 +1,103 @@
+#include "AppLifecycle.h"
+
+#include <BECore/Audio/AudioManager.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/LifecycleEvents.h>
+#include <BECore/Logger/Logger.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Time/Time.h>
+#include <BECore/UI/UIBoxTextureCache.h>
+#include <Events/ApplicationEvents.h>
+
+namespace BECore {
+
+    void AppLifecycle::EnterBackground() {
+        if (_inBackground) {
+            return;
+        }
+        _inBackground = true;
+        LOG_INFO("Lifecycle: entering the background");
+        // The game saves first, while every service still runs
+        LifecycleEvents::EnterBackgroundEvent::Emit();
+        CoreManager::GetAudio().SetSuspended(true);
+        Logger::FlushOnMainThread();  // the sinks' buffers too: the file log of a process killed in the background keeps what came before
+    }
+
+    void AppLifecycle::EnterForeground(std::chrono::steady_clock::time_point now) {
+        if (!_inBackground) {
+            return;
+        }
+        _inBackground = false;
+        LOG_INFO("Lifecycle: back in the foreground");
+        CoreManager::GetAudio().SetSuspended(false);
+        CoreManager::GetTime().Rebase(now);
+        LifecycleEvents::EnterForegroundEvent::Emit();
+    }
+
+    void AppLifecycle::OnLowMemory() {
+        LifecycleEvents::LowMemoryEvent::Emit();
+        // Each of these loads again at its next use; the atlases and the box textures wait for the GPU before they free a texture
+        const size_t resources = CoreManager::GetResourceManager().TrimCache();
+        CoreManager::GetUIBoxTextureCache().Clear();
+        CoreManager::GetFontAtlasLibrary().Clear();
+        LOG_WARNING("Lifecycle: low memory, dropped {} unused resources, the UI box textures and the glyph atlases", resources);
+    }
+
+    uint32_t AppLifecycle::AddBackHandler(BackHandler handler) {
+        const uint32_t id = _nextId++;
+        _backHandlers.push_back(Handler{id, std::move(handler)});
+        return id;
+    }
+
+    void AppLifecycle::RemoveBackHandler(uint32_t id) {
+        for (size_t index = 0; index < _backHandlers.size(); ++index) {
+            if (_backHandlers[index].id != id) {
+                continue;
+            }
+            if (_handlingBack) {
+                _backHandlers[index].id = 0;  // the call may be the one running: it is destroyed when HandleBack() ends
+            } else {
+                _backHandlers.erase(_backHandlers.begin() + static_cast<ptrdiff_t>(index));
+            }
+            return;
+        }
+    }
+
+    bool AppLifecycle::HandleBack() {
+        if (_handlingBack) {
+            return false;  // a handler that presses Back again would quit the app under the press it handles
+        }
+        _handlingBack = true;
+        bool taken = false;
+        // By index from the top as it was at the press: a handler added meanwhile is above it and waits for the next press
+        for (size_t index = _backHandlers.size(); index > 0 && !taken; --index) {
+            Handler& handler = _backHandlers[index - 1];
+            if (handler.id != 0) {
+                taken = handler.call();
+            }
+        }
+        _handlingBack = false;
+        eastl::erase_if(_backHandlers, [](const Handler& handler) { return handler.id == 0; });
+        if (!taken) {
+            LOG_INFO("Lifecycle: Back with no handler that takes it, quitting");
+            ApplicationEvents::QuitEvent::Emit();
+        }
+        return taken;
+    }
+
+    size_t AppLifecycle::GetBackHandlerCount() const {
+        size_t count = 0;
+        for (const Handler& handler : _backHandlers) {
+            count += handler.id != 0 ? 1 : 0;
+        }
+        return count;
+    }
+
+    void AppLifecycle::Reset() {
+        _backHandlers.clear();
+        _inBackground = false;
+        _handlingBack = false;
+    }
+
+}  // namespace BECore

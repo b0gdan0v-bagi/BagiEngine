@@ -2,6 +2,7 @@
 
 #include <BECore/Input/UIInput.h>
 #include <BECore/Math/Rect.h>
+#include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Profiler/Ring/RingSnapshot.h>
 #include <BECore/Profiler/Ring/ZoneStats.h>
 #include <BECore/Resource/ResourceHandle.h>
@@ -135,6 +136,7 @@ namespace BECore {
         TextLayoutCache _layoutCache;  // the text changes with every frame's numbers, but the result keeps its capacity
         TextLayoutResult _noLayout;    // what is drawn around when there is no font: no text
 
+        ProfilerTouchToggle _touchToggle;  // three fingers: the toggle of a phone
         bool _ringRequested = false;
         uint32_t _framesSinceRefresh = kZoneRefreshFrames;  // a fresh ring is read at the first draw
         uint32_t _windowFrames = 0;                         // the ring frames _rows cover

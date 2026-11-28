@@ -22,6 +22,7 @@ namespace BECore::Tests {
         Vector<uint64_t> totalFrames;   ///< per voice, every frame queued since its StartStream()
         Vector<bool> ended;             ///< per voice, EndStream() since its StartStream()
         uint32_t closes = 0;
+        Vector<bool> suspensions;  ///< every SetSuspended(), in order
 
         /// The device took @p frames of the stream of @p voice; a stream that ended and has nothing left stops
         void Drain(uint32_t voice, uint64_t frames) {
@@ -45,6 +46,10 @@ namespace BECore::Tests {
             totalFrames.assign(voiceCount, 0);
             ended.assign(voiceCount, false);
             return true;
+        }
+
+        void SetSuspended(bool suspended) override {
+            suspensions.push_back(suspended);
         }
 
         void Close() override {

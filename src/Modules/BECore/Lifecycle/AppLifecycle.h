@@ -1,0 +1,65 @@
+#pragma once
+
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+#include <chrono>
+#include <cstdint>
+
+namespace BECore {
+
+    /**
+     * @brief The life of the app as a phone gives it: background and foreground, low memory, and the Back button.
+     * `CoreManager::GetLifecycle()`.
+     *
+     * The platform (`SDLEventsProvider`, from SDL's event watch, the only place SDL lets an app act before it blocks in the background) calls
+     * EnterBackground(), EnterForeground(), OnLowMemory() and HandleBack(); the rest of the engine and the games read the state and the events
+     * of `LifecycleEvents.h`. Not GamePause: the tools' pause stays as it is across a stay in the background. Main thread only.
+     */
+    class AppLifecycle {
+    public:
+        /// A Back handler: true when it took the press (closed a popup, went back a screen), false to pass it to the one below
+        using BackHandler = MoveOnlyFunction<bool()>;
+
+        /// Emits EnterBackgroundEvent, then stops the sound; a second call before EnterForeground() does nothing
+        void EnterBackground();
+
+        /// Starts the sound again, moves the clock's mark to @p now (`Time::Rebase`: the time away is no frame), then emits EnterForegroundEvent;
+        /// nothing when the app is not in the background
+        void EnterForeground(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+        [[nodiscard]] bool IsInBackground() const {
+            return _inBackground;
+        }
+
+        /// Emits LowMemoryEvent, then drops the engine's caches that load again on use: the cached resources no handle holds, the UI box
+        /// textures and the glyph atlases
+        void OnLowMemory();
+
+        /// Adds a handler on top: the newest is asked first. @return its id (never 0), for RemoveBackHandler()
+        uint32_t AddBackHandler(BackHandler handler);
+
+        /// Removes the handler of @p id; a handler may remove itself or another one while Back is handled
+        void RemoveBackHandler(uint32_t id);
+
+        /// Asks the handlers, newest first, until one takes the press. @return true when one did; when none did, QuitEvent is emitted (the
+        /// system's own answer to Back on a first screen) and the result is false. A call from inside a handler does nothing and is false
+        bool HandleBack();
+
+        [[nodiscard]] size_t GetBackHandlerCount() const;
+
+        /// Back to the state of a new app: in the foreground, no handlers (tests)
+        void Reset();
+
+    private:
+        struct Handler {
+            uint32_t id = 0;
+            BackHandler call;
+        };
+
+        Vector<Handler> _backHandlers;  ///< oldest first; an entry removed while HandleBack() runs keeps its place with id 0 until it ends
+        uint32_t _nextId = 1;
+        bool _inBackground = false;
+        bool _handlingBack = false;
+    };
+
+}  // namespace BECore

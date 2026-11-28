@@ -13,6 +13,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Device/Device.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchControl.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -20,6 +21,7 @@
 #include <BECore/Input/ImGuiInputControl.h>
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Logger/OutputSink.h>
 #include <BECore/MainWindow/IMainWindow.h>
@@ -71,8 +73,8 @@ namespace BECore {
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _textureLibrary(MakeUnique<TextureLibrary>()),
           _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),
-          _tweenManager(MakeUnique<TweenManager>()), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
-          _controlService(MakeUnique<ControlService>()) {}
+          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>()), _frameStats(MakeUnique<FrameStatsCollector>()),
+          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -113,6 +115,7 @@ namespace BECore {
     }
 
     void CoreManager::OnTestEnvironmentDeinit(PassKey<Tests::EngineEnvironment>) {
+        _lifecycle->Reset();  // its Back handlers may point into a test's objects
         _audioManager->Shutdown();
         _tweenManager->Clear();  // no callbacks: what they point at may be gone
         _controlService->Shutdown();

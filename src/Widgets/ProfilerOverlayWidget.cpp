@@ -91,8 +91,25 @@ namespace BECore {
     }
 
     void ProfilerOverlayWidget::OnSDLEvent(const SDLEvents::SDLEventWrapper& event) {
+        if (!kProfilerViewsBuilt) {
+            return;
+        }
+        // The fingers still reach the game as pointers: the gesture is a tool of a stats build, not a game input
+        switch (event.event.type) {
+            case SDL_EVENT_FINGER_DOWN:
+                if (_touchToggle.OnFingerDown(event.event.tfinger.fingerID)) {
+                    SetVisible(!_visible);
+                }
+                return;
+            case SDL_EVENT_FINGER_UP:
+            case SDL_EVENT_FINGER_CANCELED:
+                _touchToggle.OnFingerUp(event.event.tfinger.fingerID);
+                return;
+            default:
+                break;
+        }
         const SDL_KeyboardEvent& key = event.event.key;
-        if (!kProfilerViewsBuilt || event.event.type != SDL_EVENT_KEY_DOWN) {
+        if (event.event.type != SDL_EVENT_KEY_DOWN) {
             return;
         }
         if (IsProfilerToggle(key.key, key.mod, key.repeat)) {

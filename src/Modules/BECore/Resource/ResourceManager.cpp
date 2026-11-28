@@ -35,6 +35,10 @@ namespace BECore {
         _cache.Clear();
     }
 
+    size_t ResourceManager::TrimCache() {
+        return _cache.RemoveUnused();
+    }
+
     bool ResourceManager::Evict(StringView path) {
         return _cache.Remove(PoolString::Intern(path));
     }

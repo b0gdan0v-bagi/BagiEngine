@@ -438,6 +438,12 @@
             "inherits": ["android", "release"]
         },
         {
+            "name": "android-release-stats",
+            "displayName": "Android arm64 Release stats (the light profiler)",
+            "description": "Release plus the light profiler on a phone: zones into the frame ring, the overlay (three fingers), the trace export into the app's storage; allocations are not counted (ENGINE_PROFILER_ALLOC is forced off on Android)",
+            "inherits": ["stats", "android", "release"]
+        },
+        {
             "name": "web-editor",
             "displayName": "Web (Emscripten) Debug with the editor",
             "description": "web-debug with the editor panels: the page starts in Editor mode. A debug build that can change everything: never serve it open",
@@ -701,6 +707,12 @@
             "displayName": "Android arm64 Release",
             "inherits": "build-base",
             "configurePreset": "android-release"
+        },
+        {
+            "name": "android-release-stats",
+            "displayName": "Android arm64 Release stats (the light profiler)",
+            "inherits": "build-base",
+            "configurePreset": "android-release-stats"
         },
         {
             "name": "web-editor",

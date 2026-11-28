@@ -22,6 +22,8 @@ namespace BECore {
     class FontAtlasLibrary;
     class FrameStatsCollector;
     class GamePause;
+    class AppLifecycle;
+    class Device;
     class IMainWindow;
     class IRenderer;
     class LoggerManager;
@@ -132,6 +134,16 @@ namespace BECore {
         /// Whether the game runs, is paused or steps: the single truth for the editor, the control API and the manual clock (`Time/GamePause.h`). Main thread only
         static GamePause& GetPause() {
             return *GetInstance()._pause;
+        }
+
+        /// Vibration and keeping the screen on; the backend is the platform's (`Device/Device.h`). Main thread only
+        static Device& GetDevice() {
+            return *GetInstance()._device;
+        }
+
+        /// Background and foreground, low memory and the Back button of a phone (`Lifecycle/AppLifecycle.h`, `mobile/CLAUDE.md`). Main thread only
+        static AppLifecycle& GetLifecycle() {
+            return *GetInstance()._lifecycle;
         }
 
         /// The tweens of the game, ticked once per frame from the frame time (`Animation/CLAUDE.md`). Main thread only
@@ -269,6 +281,8 @@ namespace BECore {
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;
         UniquePtr<Time> _time;
         UniquePtr<GamePause> _pause;
+        UniquePtr<AppLifecycle> _lifecycle;
+        UniquePtr<Device> _device;
         // A setter may point into a scene: OnApplicationDeinit and OnTestEnvironmentDeinit Clear() it first. Declared after _sceneManager on purpose: the
         // destructor then drops the tweens before the scenes go, a second guarantee besides Clear(); moving it above _sceneManager could break that silently
         UniquePtr<TweenManager> _tweenManager;

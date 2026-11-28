@@ -143,3 +143,20 @@ def test_an_unbuilt_library_stops_the_apk_before_any_tool(tmp_path):
 
     with pytest.raises(android_apk.ApkError, match="is not built"):
         android_apk.build_apk(build, options, tools=None, signing=None, runner=no_tool)
+
+
+def test_lifecycle_verdict_wants_every_step_and_no_failure():
+    lines = [
+        "I/Bagi    ( 123): [Info] [12:00:00] Lifecycle: entering the background",
+        "I/Bagi    ( 123): [Info] [12:00:01] Lifecycle: back in the foreground",
+    ]
+    steps = [android_apk.BACKGROUND_LINE, android_apk.FOREGROUND_LINE]
+    assert android_apk.lifecycle_verdict(lines, steps) == []
+    assert android_apk.lifecycle_verdict(lines[:1], steps) == [android_apk.FOREGROUND_LINE]
+    failing = [*lines, "E/Bagi    ( 123): [Error] [12:00:02] a texture did not load"]
+    assert android_apk.lifecycle_verdict(failing, steps) == [failing[-1]]
+
+
+def test_pull_refuses_a_path_outside_the_storage(tmp_path):
+    with pytest.raises(android_apk.ApkError):
+        android_apk.pull_file(None, "dev.bagi.demo", "../databases/x", tmp_path / "x", None)

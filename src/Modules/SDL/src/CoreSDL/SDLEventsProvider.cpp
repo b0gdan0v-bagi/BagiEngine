@@ -4,11 +4,13 @@
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Time/GamePause.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLEvents.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -78,6 +80,32 @@ namespace BECore {
             return SDL_EventEnabled(SDL_EVENT_FINGER_DOWN) && SDL_EventEnabled(SDL_EVENT_FINGER_MOTION) && SDL_EventEnabled(SDL_EVENT_FINGER_UP);
         }
 
+        // SDL sends the app events of a phone to the watches while it pushes them and then may block the thread until the app returns: only
+        // here can the engine act before that. SDL calls it on the main thread for these types (Android: from the pump of SDL_PollEvent)
+        bool SDLCALL OnAppEvent(void* /*userdata*/, SDL_Event* event) {
+            AppLifecycle& lifecycle = CoreManager::GetLifecycle();
+            switch (event->type) {
+                case SDL_EVENT_WILL_ENTER_BACKGROUND:
+                case SDL_EVENT_DID_ENTER_BACKGROUND:
+                case SDL_EVENT_TERMINATING:  // the game gets its chance to save; a second call does nothing
+                    lifecycle.EnterBackground();
+                    break;
+                case SDL_EVENT_DID_ENTER_FOREGROUND:
+                    lifecycle.EnterForeground();
+                    break;
+                case SDL_EVENT_LOW_MEMORY:
+                    lifecycle.OnLowMemory();
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        }
+
+        bool IsBackKey(const SDL_KeyboardEvent& key) {
+            return key.key == SDLK_AC_BACK;
+        }
+
         bool IsDuplicateOfFinger(SDL_MouseID which) {
             return which == SDL_TOUCH_MOUSEID && FingerEventsAreSent();
         }
@@ -141,11 +169,22 @@ namespace BECore {
             return true;
         }
 
+#if defined(PLATFORM_ANDROID)
+        // Without it SDL's activity hands Back to the system as well, which finishes the activity under the game; AppLifecycle::HandleBack quits
+        // when no handler takes the press. SDL reads the hint at each press
+        SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
+        if (!SDL_AddEventWatch(&OnAppEvent, nullptr)) {
+            LOG_WARNING("SDL events: no watch for the app events ({}), background and low memory go unnoticed", SDL_GetError());
+        }
         _isInitialized = true;
         return true;
     }
 
     void SDLEventsProvider::Destroy() {
+        if (_isInitialized) {
+            SDL_RemoveEventWatch(&OnAppEvent, nullptr);
+        }
         _isInitialized = false;
         _fingers = FingerPointers();
     }
@@ -205,7 +244,14 @@ namespace BECore {
                 ConvertFingerEvent(sdlEvent.tfinger, static_cast<SDL_EventType>(sdlEvent.type));
                 break;
 
+            // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out
             case SDL_EVENT_KEY_DOWN:
+                if (IsBackKey(sdlEvent.key)) {
+                    if (!sdlEvent.key.repeat) {
+                        CoreManager::GetLifecycle().HandleBack();
+                    }
+                    break;
+                }
                 if (KeyboardReachesGame()) {
                     SDLEvents::KeyDownEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
                     if (IsPasteShortcut(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
@@ -215,7 +261,7 @@ namespace BECore {
                 break;
 
             case SDL_EVENT_KEY_UP:
-                if (KeyboardReachesGame()) {
+                if (!IsBackKey(sdlEvent.key) && KeyboardReachesGame()) {
                     SDLEvents::KeyUpEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod);
                 }
                 break;
@@ -238,6 +284,19 @@ namespace BECore {
 
             case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
                 SDLEvents::SafeAreaChangedEvent::Emit();
+                break;
+
+            // From the queue, not the watch: SDL sends them on the thread that renders, after the new context is current
+            case SDL_EVENT_RENDER_TARGETS_RESET:
+                RenderEvents::DeviceResetEvent::Emit(true);
+                break;
+
+            case SDL_EVENT_RENDER_DEVICE_RESET:
+                RenderEvents::DeviceResetEvent::Emit(false);
+                break;
+
+            case SDL_EVENT_RENDER_DEVICE_LOST:
+                LOG_ERROR("SDL events: the render device is lost for good, nothing draws any more");
                 break;
 
             case SDL_EVENT_DISPLAY_ORIENTATION:

@@ -12,6 +12,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchSetting.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/WindowTitle.h>
@@ -268,6 +269,13 @@ namespace BECore {
 
         GamePause& pause = CoreManager::GetPause();
         Time& time = CoreManager::GetTime();
+        if (CoreManager::GetLifecycle().IsInBackground()) {
+            // No GPU work in the background (a phone may have taken the surface); the events still come, and with them the return
+            BE_PROFILE_SCOPE("Background");
+            CoreManager::GetInstance().OnIdleCycle({});
+            LogEvent::Flush();
+            return _isRunning;
+        }
         if (control.IsManualClock() && !pause.IsStepDue()) {
             // Game time moves only for the frames that a `step` asks for; in between the window and the requests stay alive
             BE_PROFILE_SCOPE("Idle");

@@ -1,9 +1,13 @@
 #pragma once
 
 #include <BECore/Resource/IResourceLoader.h>
+#include <expected>
+
+struct SDL_Texture;
 
 namespace BECore {
 
+    class SDLRendererBackend;
     class SDLTexture;
 
     class SDLTextureLoader : public IResourceLoader {
@@ -15,6 +19,10 @@ namespace BECore {
         bool CanLoad(StringView extension) const override;
         Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
         IntrusivePtr<IResource> LoadSync(PoolString path) override;
+
+        /// Reads the image file at @p path and makes a texture of @p backend from it (counted as an upload); the error says what failed.
+        /// The loader's own step, also used to make a texture again after a device reset (`SDLRendererBackend`)
+        [[nodiscard]] static std::expected<SDL_Texture*, String> UploadFile(SDLRendererBackend& backend, PoolString path);
 
     private:
         IntrusivePtr<SDLTexture> LoadInternal(PoolString path);

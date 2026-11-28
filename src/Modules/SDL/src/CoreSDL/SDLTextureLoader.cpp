@@ -28,6 +28,28 @@ namespace BECore {
         return LoadInternal(path);
     }
 
+    std::expected<SDL_Texture*, String> SDLTextureLoader::UploadFile(SDLRendererBackend& backend, PoolString path) {
+        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
+        auto image = ReadImageFile(realPath);
+        if (!image) {
+            return std::unexpected(Format("failed to load image '{}': {}", path.ToStringView(), image.error()));
+        }
+
+        const int width = static_cast<int>(image->width);
+        SDL_Surface* surface = SDL_CreateSurfaceFrom(width, static_cast<int>(image->height), SDL_PIXELFORMAT_RGBA32, image->pixels.data(), width * static_cast<int>(kBytesPerPixel));
+        if (!surface) {
+            return std::unexpected(Format("failed to wrap the pixels of '{}': {}", path.ToStringView(), SDL_GetError()));
+        }
+
+        SDL_Texture* sdlTexture = SDL_CreateTextureFromSurface(backend.GetSDLRenderer(), surface);
+        SDL_DestroySurface(surface);
+        if (!sdlTexture) {
+            return std::unexpected(Format("failed to create texture from '{}': {}", path.ToStringView(), SDL_GetError()));
+        }
+        backend.CountTextureUpload(image->width, image->height);
+        return sdlTexture;
+    }
+
     IntrusivePtr<SDLTexture> SDLTextureLoader::LoadInternal(PoolString path) {
         BE_PROFILE_SCOPE("SDLTextureLoader::Load");
         auto texture = New<SDLTexture>();
@@ -39,32 +61,13 @@ namespace BECore {
             return texture;
         }
 
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
-        auto image = ReadImageFile(realPath);
-        if (!image) {
-            LOG_ERROR("SDLTextureLoader: failed to load image '{}': {}", path.ToStringView(), image.error());
+        const std::expected<SDL_Texture*, String> uploaded = UploadFile(*sdlBackend, path);
+        if (!uploaded) {
+            LOG_ERROR("SDLTextureLoader: {}", uploaded.error());
             texture->SetFailed(path);
             return texture;
         }
-
-        const int width = static_cast<int>(image->width);
-        SDL_Surface* surface = SDL_CreateSurfaceFrom(width, static_cast<int>(image->height), SDL_PIXELFORMAT_RGBA32, image->pixels.data(), width * static_cast<int>(kBytesPerPixel));
-        if (!surface) {
-            LOG_ERROR("SDLTextureLoader: failed to wrap the pixels of '{}': {}", path.ToStringView(), SDL_GetError());
-            texture->SetFailed(path);
-            return texture;
-        }
-
-        SDL_Texture* sdlTexture = SDL_CreateTextureFromSurface(sdlBackend->GetSDLRenderer(), surface);
-        SDL_DestroySurface(surface);
-
-        if (!sdlTexture) {
-            LOG_ERROR("SDLTextureLoader: failed to create texture from '{}': {}", path.ToStringView(), SDL_GetError());
-            texture->SetFailed(path);
-            return texture;
-        }
-
-        sdlBackend->CountTextureUpload(image->width, image->height);
+        SDL_Texture* sdlTexture = *uploaded;
 
         float texWidth = 0.0f;
         float texHeight = 0.0f;

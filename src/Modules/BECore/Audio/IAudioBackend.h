@@ -52,6 +52,12 @@ namespace BECore {
 
         /// The frames of the stream of @p voice not played yet
         [[nodiscard]] virtual uint64_t GetQueuedFrames(uint32_t voice) const = 0;
+
+        /// Stops the output without dropping a voice (the app is in the background) and starts it again where it was; a backend with no
+        /// device of its own has nothing to do
+        virtual void SetSuspended(bool suspended) {
+            (void)suspended;
+        }
     };
 
 }  // namespace BECore

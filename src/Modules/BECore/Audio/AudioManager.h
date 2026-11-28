@@ -87,6 +87,14 @@ namespace BECore {
         /// Stops every sound and closes the backend; SetBackend() may follow
         void Shutdown();
 
+        /// The app went to the background (true) or came back: the output stops and starts again with every voice where it was. A backend set
+        /// while suspended starts suspended
+        void SetSuspended(bool suspended);
+
+        [[nodiscard]] bool IsSuspended() const {
+            return _suspended;
+        }
+
         /// Starts @p clip on @p bus at @p volume (0 to 1); an invalid handle when nothing plays (no backend, a failed clip)
         AudioHandle Play(const AudioClip& clip, AudioBus bus, float volume = 1.0f);
 
@@ -221,6 +229,7 @@ namespace BECore {
         Array<MusicTrack, kMusicVoices> _music;             ///< track i plays on the music voice i, after the effect voices
         uint32_t _currentMusic = 0;                         ///< the track of the last PlayMusic(); the other one fades out or is free
         bool _hasMusicVoices = false;
+        bool _suspended = false;
         Vector<float> _musicScratch;  ///< one chunk of the widest stream, made at SetBackend()
     };
 
