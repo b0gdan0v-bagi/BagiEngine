@@ -42,6 +42,20 @@ namespace BECore {
         _cache.clear();
     }
 
+    size_t ResourceCache::RemoveUnused() {
+        UniqueLock lock(_mutex);
+        size_t removed = 0;
+        for (auto it = _cache.begin(); it != _cache.end();) {
+            if (!it->second || it->second->GetRefCount() == 1) {
+                it = _cache.erase(it);
+                ++removed;
+            } else {
+                ++it;
+            }
+        }
+        return removed;
+    }
+
     uint64_t ResourceCache::GetTotalMemoryUsage() const {
         SharedLock lock(_mutex);
         uint64_t total = 0;

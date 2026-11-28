@@ -4,6 +4,7 @@
 #include <BECore/Input/FingerPointers.h>
 #include <BECore/Input/PointerId.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -12,6 +13,7 @@
 #include <Common/Printers.h>
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLEventsProvider.h>
+#include <Events/ApplicationEvents.h>
 #include <Events/ClipboardEvents.h>
 #include <Events/InputEvents.h>
 #include <imgui.h>
@@ -344,6 +346,8 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            _provider.Destroy();
+            CoreManager::GetLifecycle().Reset();
             CoreManager::GetPause().SetPaused(false);
             CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
             if (ImGui::GetCurrentContext() != nullptr) {
@@ -1092,6 +1096,59 @@ namespace BECore::Tests {
         _provider.ProcessEvents();
 
         EXPECT_EQ(downs.clicks.size(), 1u + kMaxFingerPointers);
+    }
+
+    namespace {
+
+        struct QuitRecorder : public SubscriptionHolder {
+            int quits = 0;
+
+            QuitRecorder() {
+                Subscribe<ApplicationEvents::QuitEvent, &QuitRecorder::OnQuit>(this);
+            }
+
+            void OnQuit() {
+                ++quits;
+            }
+        };
+
+    }  // namespace
+
+    TEST_F(SDLEventsProviderTest, BackGoesToTheLifecycleNotToTheGameAsAKey) {
+        InputRecorder recorder;
+        int taken = 0;
+        CoreManager::GetLifecycle().AddBackHandler([&taken] {
+            ++taken;
+            return true;
+        });
+        CoreManager::GetPause().SetPaused(true);  // a paused game still takes Back
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_AC_BACK));
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_AC_BACK, true));
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_UP, SDLK_AC_BACK));
+        _provider.ProcessEvents();
+        EXPECT_EQ(taken, 1) << "a held key repeats, Back is one press";
+        EXPECT_TRUE(recorder.keyDowns.empty());
+        EXPECT_TRUE(recorder.keyUps.empty());
+    }
+
+    TEST_F(SDLEventsProviderTest, BackWithNoHandlerQuits) {
+        QuitRecorder quit;
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_AC_BACK));
+        _provider.ProcessEvents();
+        EXPECT_EQ(quit.quits, 1);
+    }
+
+    TEST_F(SDLEventsProviderTest, TheAppEventsReachTheLifecycleWhenSDLPushesThem) {
+        AppLifecycle& lifecycle = CoreManager::GetLifecycle();
+        SDL_Event event{};
+        event.type = SDL_EVENT_WILL_ENTER_BACKGROUND;
+        ASSERT_NO_FATAL_FAILURE(PushEvent(event));
+        EXPECT_TRUE(lifecycle.IsInBackground()) << "the watch acts at the push, before the queue is polled: SDL may block right after it";
+        event.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+        ASSERT_NO_FATAL_FAILURE(PushEvent(event));
+        EXPECT_FALSE(lifecycle.IsInBackground());
+        _provider.ProcessEvents();  // the queued copies change nothing
+        EXPECT_FALSE(lifecycle.IsInBackground());
     }
 
 }  // namespace BECore::Tests

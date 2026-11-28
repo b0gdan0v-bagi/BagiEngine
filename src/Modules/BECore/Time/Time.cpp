@@ -29,6 +29,12 @@ namespace BECore {
         _fixedStepCount = 0;
     }
 
+    void Time::Rebase(Clock::time_point now) {
+        if (_lastTick) {
+            _lastTick = now;
+        }
+    }
+
     void Time::AdvanceBy(double seconds) {
         const double frameTime = std::clamp(seconds, 0.0, kMaxFrameTime);
 

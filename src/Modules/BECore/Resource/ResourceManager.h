@@ -90,6 +90,10 @@ namespace BECore {
 
         void ClearCache();
 
+        /// Drops the cached resources no handle holds any more (low memory: `Lifecycle/AppLifecycle.h`); a resource in use stays
+        /// @return How many were dropped
+        size_t TrimCache();
+
         /**
          * @brief Drops one path from the cache, so the next Load reads the file again (a file rewritten on disk, a texture the editor no longer shows).
          *

@@ -169,6 +169,17 @@ namespace BECore {
         return bytes > 0 ? static_cast<uint64_t>(bytes) / (sizeof(float) * _streamChannels[voice]) : 0;
     }
 
+    void SDLAudioBackend::SetSuspended(bool suspended) {
+        if (_device == 0) {
+            return;
+        }
+        // Android pauses SDL's devices by itself while the activity is paused; the call makes it the same on every platform
+        const bool done = suspended ? SDL_PauseAudioDevice(_device) : SDL_ResumeAudioDevice(_device);
+        if (!done) {
+            LOG_WARNING("Audio: {} the output failed: {}", suspended ? "suspending" : "resuming", SDL_GetError());
+        }
+    }
+
     void SDLAudioBackend::OnCleanUp() {
         // Only closed: AudioManager still holds the backend (dropping it here would destroy the handler that runs), and a closed backend plays nothing
         Close();

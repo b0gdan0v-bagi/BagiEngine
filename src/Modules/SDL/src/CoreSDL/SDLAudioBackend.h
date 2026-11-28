@@ -38,6 +38,7 @@ namespace BECore {
         bool QueueStream(uint32_t voice, Span<const float> samples) override;
         void EndStream(uint32_t voice) override;
         [[nodiscard]] uint64_t GetQueuedFrames(uint32_t voice) const override;
+        void SetSuspended(bool suspended) override;
 
     private:
         void OnCleanUp();

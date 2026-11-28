@@ -85,6 +85,19 @@ namespace BECore {
             _music[index].voice = static_cast<uint32_t>(_voices.size()) + index;
         }
         _musicScratch.assign(kMusicChunkFrames * kMaxAudioChannels, 0.0f);
+        if (_suspended) {
+            _backend->SetSuspended(true);
+        }
+    }
+
+    void AudioManager::SetSuspended(bool suspended) {
+        if (_suspended == suspended) {
+            return;
+        }
+        _suspended = suspended;
+        if (_backend) {
+            _backend->SetSuspended(suspended);
+        }
     }
 
     void AudioManager::Shutdown() {

@@ -45,6 +45,10 @@ namespace BECore {
 
         void Clear();
 
+        /// Drops every resource that only the cache holds (its count is 1 under the exclusive lock, so no reader can take it meanwhile)
+        /// @return How many were dropped
+        size_t RemoveUnused();
+
         /** @return The sum of GetMemoryUsage() over the cached resources. */
         uint64_t GetTotalMemoryUsage() const;
 
