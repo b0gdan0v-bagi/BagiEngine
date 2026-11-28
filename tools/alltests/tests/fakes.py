@@ -3,7 +3,7 @@
 The environment steers them: FAKE_CALLS (a file every call appends its arguments to, one JSON list per line), FAKE_FAIL_STEP
 (`configure` or `build`: cmake fails there), FAKE_TESTS (the test names), FAKE_FAILING (fail in both runs), FAKE_FLAKY (fail only
 in the first run), FAKE_SKIPPED (skip, as exit 77 does), FAKE_SMOKE (labelled `smoke`), FAKE_STORE (the JSON file the fake todo CLI
-keeps its entries in), FAKE_TODO_DOWN (set: the todo CLI cannot use its store), FAKE_TODO_REFUSED (entry ids whose write the store
+keeps its entries in), FAKE_TODO_DOWN (set: the todo CLI cannot use its store), FAKE_TODO_NO_TESTS (set: an older CLI without `tests`), FAKE_TODO_REFUSED (entry ids whose write the store
 refuses)."""
 
 import json
@@ -67,6 +67,11 @@ def todo(args: list[str]) -> int:
         print("todo loader: the service did not answer; running the last copy", file=sys.stderr)
         print("todo: the todo service does not answer", file=sys.stderr)
         return 1
+    if command == "tests":
+        if os.environ.get("FAKE_TODO_NO_TESTS"):
+            print("todo.py: error: argument command: invalid choice: 'tests'", file=sys.stderr)
+            return STORE_REFUSED_EXIT
+        return 0
     if command in ("add", "edit") and entry in names("FAKE_TODO_REFUSED"):
         print(f"todo: PUT /entries/{entry}: HTTP 409: refused", file=sys.stderr)
         return STORE_REFUSED_EXIT

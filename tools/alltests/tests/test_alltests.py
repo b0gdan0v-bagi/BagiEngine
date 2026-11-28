@@ -33,7 +33,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_STORE", str(tmp_path / "store.json"))
     monkeypatch.setenv("FAKE_TESTS", TESTS)
     monkeypatch.setenv("FAKE_SMOKE", "BagiStressControlSmoke")
-    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED"):
+    for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED", "FAKE_TODO_NO_TESTS"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -72,6 +72,19 @@ class Rig:
         lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
         return [call[1:] for call in map(json.loads, lines) if call[0] == tool]
 
+    def entry_calls(self) -> list[list[str]]:
+        """The todo calls about entries, without the reports of the tests state."""
+        return [call for call in self.calls("todo") if call[3:4] != ["tests"]]
+
+    def reports(self) -> list[list[str]]:
+        """`tests report` calls: [sha, state, detail or None]."""
+        found = []
+        for call in self.calls("todo"):
+            if call[3:5] == ["tests", "report"]:
+                args = call[5:]
+                found.append([args[0], args[args.index("--state") + 1], args[args.index("--detail") + 1] if "--detail" in args else None])
+        return found
+
     def store(self) -> dict:
         path = self.tmp / "store.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -93,7 +106,8 @@ def test_a_green_run_builds_tests_with_the_all_preset_and_records_the_commit(rig
     assert rig.calls("ctest")[0][1:3] == ["--preset", "macos-debug-all"]
     result = rig.results()["results"][rig.first]
     assert (result["status"], result["preset"], result["failed"], result["tests"]) == ("green", "macos-debug-all", [], 4)
-    assert rig.calls("todo") == []
+    assert rig.entry_calls() == []
+    assert rig.reports() == [[rig.first, "running", None], [rig.first, "green", "4 tests"]]
     assert "alltests: green" in capsys.readouterr().out
 
 
@@ -125,7 +139,7 @@ def test_a_failure_files_one_entry_with_the_range_since_the_last_green_and_the_f
     assert (entry["area"], entry["status"], entry["title"]) == ("engine", "open", "alltests: Scene/Param.Case/0 fails")
     assert f"`{rig.first[:12]}..{second[:12]}`, 1" in entry["body"]
     assert "second" in entry["body"] and "(rerun)" in entry["body"]
-    assert ["--actor", "alltests", "add", "alltests-Scene-Param-Case-0"] == rig.calls("todo")[-1][1:5]
+    assert ["--actor", "alltests", "add", "alltests-Scene-Param-Case-0"] == rig.entry_calls()[-1][1:5]
     result = rig.results()["results"][second]
     assert (result["status"], result["failed"]) == ("red", ["Scene/Param.Case/0"])
     assert "alltests-Scene-Param-Case-0 (filed)" in capsys.readouterr().out
@@ -140,7 +154,7 @@ def test_a_second_failure_of_the_same_test_updates_the_open_entry(rig, monkeypat
     entry = rig.store()["alltests-Core-Sorts"]
     assert entry["version"] == 2
     assert f"First seen failing at `{rig.first[:12]}`; last at `{second[:12]}`" in entry["body"]
-    edit = rig.calls("todo")[-1][1:]
+    edit = rig.entry_calls()[-1][1:]
     assert edit[:4] == ["--actor", "alltests", "edit", "alltests-Core-Sorts"] and "--expected-version" in edit
 
 
@@ -293,6 +307,7 @@ def test_a_run_with_wait_waits_for_the_live_lock_then_takes_the_result_it_record
     assert rig.calls("cmake") == [] and rig.calls("ctest") == []
     out = capsys.readouterr().out
     assert f"waiting for the run of {rig.first[:12]}" in out and "no second run" in out
+    assert rig.reports() == [[rig.first, "green", "0 tests"]]
     assert not lock.exists() and alltests.running_commit(rig.work) is None
 
 
@@ -311,6 +326,42 @@ def test_a_red_result_is_taken_as_red_by_a_run_with_wait(rig, monkeypatch):
     runs = len(rig.calls("ctest"))
     assert rig.run("--wait") == alltests.EXIT_RED
     assert len(rig.calls("ctest")) == runs
+    assert rig.reports()[-1] == [rig.first, "red", "failed: Core.Adds"]
+
+
+def test_a_red_run_reports_running_then_red_with_the_names(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds,Core.Sorts")
+    assert rig.run() == alltests.EXIT_RED
+    assert rig.reports() == [[rig.first, "running", None], [rig.first, "red", "failed: Core.Adds, Core.Sorts"]]
+    assert ["--actor", "alltests", "tests", "report", rig.first] == rig.calls("todo")[0][1:6]
+
+
+def test_a_cli_without_tests_report_still_files_the_entries(rig, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_TODO_NO_TESTS", "1")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    assert rig.run() == alltests.EXIT_RED
+    assert list(rig.store()) == ["alltests-Core-Sorts"]
+    assert len(rig.reports()) == 1 and "'running' was not reported to the store: todo.py: error" in capsys.readouterr().out
+
+
+def test_a_store_that_cannot_be_used_is_asked_once_and_the_result_stands(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_TODO_DOWN", "1")
+    assert rig.run() == alltests.EXIT_GREEN
+    assert len(rig.calls("todo")) == 1 and rig.results()["results"][rig.first]["status"] == "green"
+
+
+def test_a_run_that_fails_after_running_was_reported_reports_red(rig, monkeypatch):
+    def broken(*args):
+        raise alltests.RunError("ctest failed with exit code 8 and no failed test:\nline one\nline two")
+
+    monkeypatch.setattr(alltests, "build_and_test", broken)
+    assert rig.run() == alltests.EXIT_ERROR
+    assert rig.reports() == [[rig.first, "running", None], [rig.first, "red", "alltests error: ctest failed with exit code 8 and no failed test: line one line two"]]
+
+
+def test_a_dry_run_reports_nothing(rig):
+    rig.run("--dry-run")
+    assert rig.reports() == []
 
 
 def test_the_lock_names_the_commit_while_the_run_holds_it(rig, monkeypatch):
