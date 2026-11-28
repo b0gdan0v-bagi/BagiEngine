@@ -324,6 +324,30 @@ namespace BECore::Tests {
         EXPECT_EQ(reader.GetPreferences(), changed);
     }
 
+    // A round trip alone cannot see two keys that hold each other's flag
+    TEST_F(EditorSettingsTest, EveryPreviewOverlayIsStoredUnderItsOwnKey) {
+        constexpr Pair<const char*, bool PreviewOverlays::*> kOverlays[] = {
+            {"overlaySafeArea", &PreviewOverlays::safeArea},         {"overlayViewBounds", &PreviewOverlays::viewBounds}, {"overlayCanvasBounds", &PreviewOverlays::canvasBounds},
+            {"overlayTouchTargets", &PreviewOverlays::touchTargets}, {"overlayRegions", &PreviewOverlays::regions},       {"overlayElementRects", &PreviewOverlays::elementRects},
+            {"overlayAnchors", &PreviewOverlays::anchors},           {"overlayDesignRect", &PreviewOverlays::designRect}, {"overlayFindings", &PreviewOverlays::findings},
+        };
+        for (const auto& [flippedKey, flipped] : kOverlays) {
+            EditorPreferences changed;
+            changed.viewportPreview.overlays.*flipped = !(PreviewOverlays{}.*flipped);
+            EditorSettings writer(_directory);
+            writer.SetPreferences(changed);
+            ASSERT_TRUE(writer.SavePreferences());
+
+            const JsonFile file = ReadJsonFile("preferences.json");
+            for (const auto& [key, member] : kOverlays) {
+                EXPECT_EQ(Under(file, {"viewportPreview", key}).AsBool(), changed.viewportPreview.overlays.*member) << key << " after flipping " << flippedKey;
+            }
+            EditorSettings reader(_directory);
+            reader.Load();
+            EXPECT_EQ(reader.GetPreferences(), changed) << flippedKey;
+        }
+    }
+
     TEST_F(EditorSettingsTest, ADeviceThisBuildLacksGivesTheFreeShape) {
         WriteFile("preferences.json", R"({"viewportPreview":{"aspect":"Standard4x3","device":"No Such Phone 9","safeArea":"Device","rotated":true,"overlayTouchTargets":true}})");
         EditorSettings settings(_directory);

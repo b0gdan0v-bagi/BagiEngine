@@ -31,6 +31,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(spec.inputDuringTransition);
     }
 
+    TEST(UITransitionSpecTest, OfPutsEveryParameterInItsMember) {
+        const UITransitionSpec spec = UITransitionSpec::Of(false, 0.5f, 2.0f, 3.0f, 4.0f, 5.0f, EaseType::Linear, true);
+        EXPECT_FALSE(spec.fade);
+        EXPECT_EQ(spec.scaleFrom, 0.5f);
+        EXPECT_EQ(spec.slideX, 2.0f);
+        EXPECT_EQ(spec.slideY, 3.0f);
+        EXPECT_EQ(spec.duration, 4.0f);
+        EXPECT_EQ(spec.hideDuration, 5.0f);
+        EXPECT_EQ(spec.ease, EaseType::Linear);
+        EXPECT_TRUE(spec.inputDuringTransition);
+    }
+
     TEST(UITransitionSpecTest, ActiveWhenAnyDirectionHasATime) {
         EXPECT_TRUE(Spec(0.25f).IsActive());
         EXPECT_TRUE(Spec(0.0f, 0.25f).IsActive());

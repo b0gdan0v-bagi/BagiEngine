@@ -1,6 +1,6 @@
 #include "UiField.h"
 
-#include <Stress/StressHash.h>
+#include <Stress/StressRandom.h>
 #include <cmath>
 
 namespace BECore::Stress {

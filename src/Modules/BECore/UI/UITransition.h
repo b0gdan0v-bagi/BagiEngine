@@ -10,7 +10,7 @@ namespace BECore {
     inline constexpr float kMaxTransitionSeconds = 60.0f;
 
     /**
-     * @brief What a show / hide transition does and how long it takes: the data of a `UITransitionComponent` and of the transition fields of a canvas. Plain data.
+     * @brief What a show / hide transition does and how long it takes: the data of a `UITransitionComponent` and of the transition fields of a canvas, which both make it with `Of`. Plain data.
      *
      * The numbers come from a file, so every reader goes through `Bounded()` (the run and `UITransition::Evaluate` do): NaN is the default, a negative duration is 0, a duration
      * is capped at `kMaxTransitionSeconds`, a slide is bounded like a position (`UIBounds`) and the scale stays inside `UIBounds`' scale range.
@@ -24,6 +24,9 @@ namespace BECore {
         float hideDuration = -1.0f;          ///< seconds of a hide; negative takes `duration`
         EaseType ease = EaseType::QuadOut;   ///< the curve of the progress
         bool inputDuringTransition = false;  ///< whether input reaches the element while it shows or hides
+
+        /// A spec of every member, none left at its default: a new member has to become a parameter here, so each owner of such fields has to say what it passes. Not bounded
+        [[nodiscard]] static UITransitionSpec Of(bool fade, float scaleFrom, float slideX, float slideY, float duration, float hideDuration, EaseType ease, bool inputDuringTransition);
 
         /// A copy with every number bounded (see the struct)
         [[nodiscard]] UITransitionSpec Bounded() const;

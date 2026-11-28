@@ -9,6 +9,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIAmbient.h>
 #include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UICanvasSeam.h>
 #include <BECore/UI/UIDrawList.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITooltip.h>
@@ -155,7 +156,7 @@ namespace BECore {
 
         /// The place in the input order that this canvas has registered with (Scene::GetInputOrder(), see UIInput::Register)
         [[nodiscard]] int GetInputOrder() const {
-            return _inputOrder;
+            return _input.GetOrder();
         }
 
         /// True while the canvas is enabled and shown, has input on and its scene is the active one: the only time it consumes an event. A canvas that is hiding takes none, unless `_transitionInput`
@@ -163,7 +164,7 @@ namespace BECore {
 
         /// True between a mouse press that this canvas took and its release: the canvas keeps consuming the motion in between
         [[nodiscard]] bool HoldsPress() const {
-            return _consumedButtons != 0;
+            return _input.HoldsAnyButton();
         }
 
         /// Shows or hides every canvas on a node with this name in @p scene; false when there is none
@@ -180,7 +181,6 @@ namespace BECore {
         void OnEnabledChanged() override;
 
     private:
-        [[nodiscard]] UILayoutContext MakeContext(float outputWidth, float outputHeight) const;
         void SyncParams();
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
@@ -188,7 +188,6 @@ namespace BECore {
         /// The list is of another layout run than the tree is now, or of another root, or was never made
         [[nodiscard]] bool NeedsDrawListRebuild() const;
         void DrawTooltip(IRenderer& renderer);
-        void RefreshInputOrder();
 
         [[nodiscard]] UITransitionSpec MakeTransitionSpec() const;
         /// The canvas is hidden but still drawn by its hide, and `_transitionInput` keeps its input
@@ -224,9 +223,7 @@ namespace BECore {
         uint32_t _drawListBuilds = 0;
         UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
         uint64_t _windowVersion = 0;  // bumped with _windowView
-        int _inputOrder = 0;
-        bool _registered = false;
-        uint32_t _consumedButtons = 0;     // bit per SDL button that went down on this canvas and is not up yet
+        UICanvasInput _input;
         IntrusivePtr<UIElement> _hovered;  // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;  // the interactive element the left button went down on and is not up yet
         IntrusivePtr<UIElement> _popup;    // the open popup the last SyncPopups() saw

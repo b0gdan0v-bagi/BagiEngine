@@ -1,12 +1,8 @@
 #include "RmlUiDocumentComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/UIInput.h>
-#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIVars.h>
@@ -24,10 +20,6 @@ namespace BECore {
         constexpr const char* kVarsModel = "vars";
         constexpr const char* kActionAttribute = "data-action";
         constexpr const char* kDisabledAttribute = "disabled";
-
-        constexpr uint32_t ButtonBit(uint8_t button) {
-            return button < 32 ? 1u << button : 0u;
-        }
 
         /// RmlUi numbers the buttons from 0 (left, right, middle), SDL from 1 (left, middle, right); -1 for a button RmlUi has no index for
         int RmlButtonIndex(uint8_t sdlButton) {
@@ -65,9 +57,7 @@ namespace BECore {
     }
 
     RmlUiDocumentComponent::~RmlUiDocumentComponent() {
-        if (_registered) {
-            CoreManager::GetUIInput().Unregister(*this);
-        }
+        _input.Unregister();
         DestroyContext();
     }
 
@@ -196,10 +186,8 @@ namespace BECore {
     }
 
     void RmlUiDocumentComponent::OnAttached() {
-        // The scene attaches its nodes one by one, so this rank may be provisional: RefreshInputOrder() settles it on every draw
-        _inputOrder = GetScene().GetInputOrder(*this);
-        CoreManager::GetUIInput().Register(*this, _inputOrder);
-        _registered = true;
+        // The scene attaches its nodes one by one, so this rank may be provisional: OnDraw() settles it
+        _input.Register(*this, GetScene().GetInputOrder(*this));
     }
 
     void RmlUiDocumentComponent::OnEnabledChanged() {
@@ -208,60 +196,14 @@ namespace BECore {
         }
         if (_context) {
             _context->ProcessMouseLeave();
-            if ((_consumedButtons & ButtonBit(SDL_BUTTON_LEFT)) != 0) {
+            if (_input.HoldsButton(SDL_BUTTON_LEFT)) {
                 // The context keeps the pressed element active, which takes later motions. With the pointer gone its release clicks nothing,
                 // and the second leave undoes the move that ends a drag
                 _context->ProcessMouseButtonUp(RmlButtonIndex(SDL_BUTTON_LEFT), 0);
                 _context->ProcessMouseLeave();
             }
         }
-        _consumedButtons = 0;
-    }
-
-    void RmlUiDocumentComponent::RefreshInputOrder() {
-        const int order = GetScene().GetInputOrder(*this);
-        if (order == _inputOrder) {
-            return;
-        }
-        UIInput& input = CoreManager::GetUIInput();
-        input.Unregister(*this);
-        _inputOrder = order;
-        input.Register(*this, _inputOrder);
-    }
-
-    UICanvasScaleParams RmlUiDocumentComponent::MakeParams() {
-        UICanvasScaleParams params;
-        params.space = _space;
-        params.scaleMode = _scaleMode;
-        params.referenceWidth = _referenceWidth;
-        params.referenceHeight = _referenceHeight;
-        params.match = _match;
-        params.minScale = _minScale;
-        params.maxScale = _maxScale;
-        params.useSafeArea = _useSafeArea;
-        params.extendToOutput = _extendToOutput && _space == CanvasSpace::SceneView;
-
-        const bool ignored = _extendToOutput && _space != CanvasSpace::SceneView;
-        if (ignored && !_extendWarned) {
-            LOG_WARNING("RmlUiDocumentComponent: extendToOutput applies to a SceneView document only; ignored on a {} document", EnumUtils<CanvasSpace>::ToString(_space));
-        }
-        _extendWarned = ignored;
-        return params;
-    }
-
-    UILayoutContext RmlUiDocumentComponent::MakeContext(float outputWidth, float outputHeight) const {
-        UILayoutContext context = CoreManager::GetUIEnvironment().MakeContext(CoreManager::GetMainWindow().Get(), outputWidth, outputHeight);
-        // A removed document that somebody still holds can be laid out: it has no view size, and no world box without a node
-        if (const Scene* scene = TryGetScene()) {
-            context.sceneViewWidth = scene->GetViewWidth();
-            context.sceneViewHeight = scene->GetViewHeight();
-        }
-        if (const SceneNode* node = TryGetNode(); node != nullptr && _space == CanvasSpace::World) {
-            if (auto transform = node->GetComponent<TransformComponent>()) {
-                context.worldBox = {transform->_x, transform->_y, transform->_width, transform->_height};
-            }
-        }
-        return context;
+        _input.ForgetButtons();
     }
 
     void RmlUiDocumentComponent::SyncVars() {
@@ -279,7 +221,9 @@ namespace BECore {
         if (!_context || outputWidth <= 0.0f || outputHeight <= 0.0f) {
             return;
         }
-        const UICanvasResolved resolved = UICanvasScaler::Resolve(MakeParams(), MakeContext(outputWidth, outputHeight));
+        const UICanvasScaleParams params = MakeCanvasScaleParams(*this);
+        WarnIgnoredExtendToOutput(params, _extendWarned, "RmlUiDocumentComponent", "document");
+        const UICanvasResolved resolved = UICanvasScaler::Resolve(params, MakeCanvasContext(TryGetScene(), TryGetNode(), _space, outputWidth, outputHeight));
         const Rect content = resolved.transform.ToOutput(resolved.contentBounds.x, resolved.contentBounds.y, resolved.contentBounds.w, resolved.contentBounds.h);
         _originX = content.x;
         _originY = content.y;
@@ -301,7 +245,7 @@ namespace BECore {
 
     void RmlUiDocumentComponent::OnDraw() {
         // Also while hidden, so a document that is shown later (a modal dialog) already has its place in the input order
-        RefreshInputOrder();
+        _input.Reorder(GetScene().GetInputOrder(*this));
         PollFiles();
 
         const auto& renderer = CoreManager::GetRenderer();
@@ -309,7 +253,7 @@ namespace BECore {
             if (_context) {
                 _context->ProcessMouseLeave();  // a hidden screen keeps no hover
             }
-            _consumedButtons = 0;
+            _input.ForgetButtons();
         }
         if (!renderer || !_visible || !_context || !_document) {
             return;
@@ -357,14 +301,14 @@ namespace BECore {
         }
         const bool consumed = _modal || over;
         if (consumed) {
-            _consumedButtons |= ButtonBit(event.button);
+            _input.TakeButton(event.button);
         }
         return consumed;
     }
 
     bool RmlUiDocumentComponent::OnMouseButtonUp(const SDL_MouseButtonEvent& event) {
         if (!TakesInput()) {
-            _consumedButtons = 0;
+            _input.ForgetButtons();
             return false;
         }
         const bool over = MovePointer(event.x, event.y);
@@ -373,9 +317,7 @@ namespace BECore {
             _context->ProcessMouseButtonUp(index, 0);
         }
         // A press that this document took is followed to its release wherever the pointer is
-        const uint32_t bit = ButtonBit(event.button);
-        const bool followed = (_consumedButtons & bit) != 0;
-        _consumedButtons &= ~bit;
+        const bool followed = _input.ReleaseButton(event.button);
         const bool consumed = followed || _modal || over;
         // The actions run last: a handler may switch scenes and destroy this component
         FlushActions();
@@ -387,21 +329,21 @@ namespace BECore {
             return false;
         }
         // A button is held and this document did not take its press: a drag of the game, which passing over the UI does not interrupt or light up
-        const bool gameDrag = event.state != 0 && _consumedButtons == 0;
+        const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton();
         bool over = false;
         if (gameDrag) {
             _context->ProcessMouseLeave();
         } else {
             over = MovePointer(event.x, event.y);
         }
-        if (_modal || _consumedButtons != 0) {
+        if (_modal || _input.HoldsAnyButton()) {
             return true;
         }
         return over;
     }
 
     void RmlUiDocumentComponent::OnPointerLeave(uint32_t /*which*/) {
-        // A held press stays in `_consumedButtons`: its release still comes here
+        // A held press stays taken: its release still comes here
         if (_context) {
             _context->ProcessMouseLeave();
         }

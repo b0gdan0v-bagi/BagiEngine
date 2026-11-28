@@ -12,9 +12,11 @@ Every `.bin` starts with a content stamp: the root type and its **layout hash** 
 
 ## Output and what is cooked
 
-`CookContent` (`ContentCook.h`) writes **one output folder per source layer**: `<dir>/layer<k>/config/<relative path>`, `k = 0` the lowest layer. The layers, the one-stem-per-layer rule and the web overlay keep the meaning they have for the XML; a merged tree would need its own "which layer wins". `<dir>/layer*` is removed first; an output folder inside a content root, and a `.xml` and a `.bin` of one stem in one layer, are `Failed`. The walk is sorted and dot files and the editor's `imgui.ini` (its window layout, kept in `config/`) are skipped, so the same inputs give the same bytes (`ListContentFiles` is shared with the verify).
+`CookContent` (`ContentCook.h`) writes **one output folder per source layer**: `<dir>/layer<k>/config/<relative path>`, `k = 0` the lowest layer. The layers, the one-stem-per-layer rule and the web overlay keep the meaning they have for the XML; a merged tree would need its own "which layer wins". `<dir>/layer*` is removed first; an output folder inside a content root, and a `.xml` and a `.bin` of one stem in one layer, are `Failed`. The walk is sorted and leaves out dot files and the editor's `imgui.ini` (its window layout, kept in `config/`), so the same inputs give the same bytes (`ListContentFiles` is shared with the verify).
 
-What a file becomes is decided by its root element, then by the registry:
+A layer's `*.md` (`IsSkippedByCook`) is not written and is listed `Skipped`: a release never reads a developer's notes, so the verify refuses one in a cooked layer.
+
+What any other file becomes is decided by its root element, then by the registry:
 
 1. Root `SceneManager`: node references expanded as `LoadSceneManager` expands them (the node loader sees every layer), then stamped `SceneManager`. A node file, root `node`: stamped `SceneNode` (a node of a subclass fails: the binary root carries no type); it keeps its relative path (`nodes/X.bin`) because `<node ref="nodes/X"/>` finds it there.
 2. A stem with a cooker in `ContentCookRegistry`: read under `DiagnosticsMode::Error`, written with the stamp of its root type.

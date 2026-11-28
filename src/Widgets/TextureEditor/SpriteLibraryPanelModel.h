@@ -39,7 +39,7 @@ namespace BECore {
         BE_REFLECT_FIELD String renameRefusedText;
         /// The texture path of the entry, `(none)` for none; one of the rows of `textures`
         BE_REFLECT_FIELD String texture;
-        /// `(none)`, then the images of the assets folder; read once and again only on `spriteLibrary.rescan`
+        /// `(none)`, then the textures of the assets folder as `TextureAssetList` has them
         BE_REFLECT_FIELD Vector<String> textures;
         /// The entry is packed into an atlas: its texture and rect are read-only until Unpack
         BE_REFLECT_FIELD bool packed = false;
@@ -118,7 +118,7 @@ namespace BECore {
         /// Packs into and checks @p files instead of the game's folders (a test); it must outlive the model. Null goes back to the FileSystem's
         void UseAtlasFiles(const SpriteAtlasFiles* files);
 
-        /// Lists the images of @p mountPoint instead of `assets` for the texture rows (a test over a folder of its own); the list is made again now
+        /// Lists the textures of @p mountPoint instead of `assets` for the texture rows (a test over a folder of its own); the files are listed again now
         void UseTextureMount(PoolString mountPoint);
 
         /// The one place that changes the selection: the name field follows it and a refused rename is forgotten. An index outside the list selects nothing
@@ -186,7 +186,9 @@ namespace BECore {
         [[nodiscard]] TextureLibrary& Library() const;
         void OnCommand(const EditorCommandEvent& event);
         void MarkDirty();
-        void RefreshTextureList();
+        [[nodiscard]] PoolString TextureMount() const;
+        /// Makes the texture rows again when the shared list moved, and then forgets the failed textures: the file may be there now
+        void SyncTextureList();
         /// Writes the view's texture and rect into the selected entry when the controls changed them
         void ApplyViewEdits(const SpriteEntry& entry);
         void SyncView();
@@ -213,9 +215,8 @@ namespace BECore {
         LibrarySave _save;
         int _selectedIndex = -1;
         bool _dirty = false;
-        PoolString _textureMount;         // empty: `assets`
-        Vector<PoolString> _textureRows;  // the images of `textures` after its `(none)` row, in its order
-        bool _texturesListed = false;
+        PoolString _textureMount;      // empty: `assets`
+        uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename
         String _seenName;
 

@@ -798,6 +798,54 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         EXPECT_LT(doc->GetInputOrder(), scene.GetInputOrder(*nodes[2]->GetComponent<ClickableComponent>()));
     }
 
+    TEST_F(RmlUiHostTest, TheInputOrderOfADocumentFollowsALayerThatChangesAfterAttaching) {
+        auto doc = Doc("Stacked");
+        ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));
+        Draw("Stacked");
+        Recorder recorder;
+        UIInput& input = CoreManager::GetUIInput();
+
+        doc->GetNode().SetLayer(20);  // now above the clickable that covers #far
+        Draw("Stacked");
+        EXPECT_TRUE(input.DispatchMouseButtonDown(Button(580.0f, 370.0f, true)));
+        input.DispatchMouseButtonUp(Button(580.0f, 370.0f, false));
+
+        ASSERT_EQ(recorder.actions.size(), 1u);
+        EXPECT_EQ(recorder.actions[0], "GameFar"_intern);
+    }
+
+    TEST_F(RmlUiHostTest, APressIsStillReleasedToTheDocumentAfterItsInputOrderChanged) {
+        auto doc = Doc("Stacked");
+        ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));
+        Draw("Stacked");
+        Recorder recorder;
+        UIInput& input = CoreManager::GetUIInput();
+        ASSERT_TRUE(input.DispatchMouseButtonDown(Button(150.0f, 120.0f, true)));
+
+        doc->GetNode().SetLayer(20);  // the draw registers it again, and UIInput forgets the capture
+        Draw("Stacked");
+
+        EXPECT_TRUE(input.DispatchMouseButtonUp(Button(750.0f, 550.0f, false))) << "nothing is there: only the taken button makes the release the document's";
+        EXPECT_FALSE(doc->OnMouseButtonUp(Button(750.0f, 550.0f, false))) << "the release forgot the button";
+    }
+
+    TEST_F(RmlUiHostTest, ADestroyedDocumentIsNotCalled) {
+        {
+            auto doc = Doc("Stacked");
+            ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));
+        }
+        Draw("Stacked");
+        Recorder recorder;
+        UIInput& input = CoreManager::GetUIInput();
+        ASSERT_TRUE(input.DispatchMouseButtonDown(Button(150.0f, 120.0f, true)));
+
+        _manager.Reset();
+
+        EXPECT_FALSE(input.DispatchMouseButtonUp(Button(150.0f, 120.0f, false))) << "the capture went with the document";
+        EXPECT_FALSE(input.DispatchMouseButtonDown(Button(150.0f, 120.0f, true)));
+        EXPECT_EQ(recorder.gameDowns, 1);
+    }
+
     TEST_F(RmlUiHostTest, AClickableAboveTheDocumentTakingThePointerEndsTheHover) {
         auto doc = Doc("Stacked");
         ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));

@@ -674,6 +674,31 @@ namespace BECore::Tests {
         EXPECT_EQ(game.motions, 1);
     }
 
+    TEST_F(UICanvasComponentTest, APressIsStillReleasedToTheCanvasAfterItsInputOrderChanged) {
+        auto hud = Canvas("Main", "Hud");
+        auto menu = Canvas("Main", "Menu");
+        menu->_visible = true;
+        menu->_modal = false;
+        AddSquare(*hud, "Under", 100.0f, 100.0f, 100.0f);
+        AddSquare(*menu, "Over", 150.0f, 150.0f, 100.0f);
+        Draw("Main");
+        GameMouseRecorder game;
+        UIInput& input = CoreManager::GetUIInput();
+        ASSERT_TRUE(input.DispatchMouseButtonDown(Button(120.0f, 120.0f, true)));  // only inside the lower one
+
+        hud->GetNode().SetLayer(30);  // the draw registers it again, and UIInput forgets the capture
+        Draw("Main");
+
+        EXPECT_TRUE(input.DispatchMouseButtonUp(Button(700.0f, 500.0f, false)));
+        EXPECT_FALSE(hud->HoldsPress());
+        EXPECT_EQ(game.ups, 0);
+
+        ASSERT_TRUE(input.DispatchMouseButtonDown(Button(170.0f, 170.0f, true)));  // inside both: the raised one is asked first
+        EXPECT_TRUE(hud->HoldsPress());
+        EXPECT_FALSE(menu->HoldsPress());
+        input.DispatchMouseButtonUp(Button(170.0f, 170.0f, false));
+    }
+
     TEST_F(UICanvasComponentTest, APressThatBeganOutsideIsNotFollowedIntoTheCanvas) {
         auto hud = Canvas("Main", "Hud");
         AddSquare(*hud, "Button", 100.0f, 100.0f, 50.0f);

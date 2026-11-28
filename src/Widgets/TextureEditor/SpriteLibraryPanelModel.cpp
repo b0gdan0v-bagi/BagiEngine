@@ -2,12 +2,12 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Generated/SpriteLibraryPanelModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/AssetBrowser/TextureAssetList.h>
 #include <Widgets/EditorLayout/EditorDocumentRows.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 
@@ -19,7 +19,6 @@ namespace BECore {
         /// The texture row of an entry with no texture
         constexpr StringView kNoTexture = "(none)";
         constexpr StringView kNewSpriteName = "new_sprite";
-        constexpr StringView kTextureExtensions[] = {".png", ".jpg", ".jpeg", ".bmp"};
 
         StringView TextureText(PoolString path) {
             return path.Empty() ? kNoTexture : path.ToStringView();
@@ -53,7 +52,12 @@ namespace BECore {
 
     void SpriteLibraryPanelModel::UseTextureMount(PoolString mountPoint) {
         _textureMount = mountPoint;
-        RefreshTextureList();
+        _textureVersion = 0;
+        SyncTextureList();
+    }
+
+    PoolString SpriteLibraryPanelModel::TextureMount() const {
+        return _textureMount.Empty() ? PoolString(MountPoints::assets) : _textureMount;
     }
 
     TextureLibrary& SpriteLibraryPanelModel::Library() const {
@@ -119,21 +123,25 @@ namespace BECore {
         Select(found);
     }
 
-    void SpriteLibraryPanelModel::RefreshTextureList() {
-        _textureRows = CoreManager::GetFileSystem().EnumerateFiles(_textureMount.Empty() ? MountPoints::assets : _textureMount, Span<const StringView>(kTextureExtensions));
+    void SpriteLibraryPanelModel::SyncTextureList() {
+        TextureAssetList& list = TextureAssetList::GetInstance();
+        // The first read of a model lists the files again: what another reader listed may be older than the model
+        const TextureAssets& assets = _textureVersion == 0 ? list.Rescan(TextureMount()) : list.Read(TextureMount());
+        if (assets.version == _textureVersion) {
+            return;
+        }
+        _textureVersion = assets.version;
+        _textures.ForgetFailed();
         _view.textures.clear();
-        _view.textures.reserve(_textureRows.size() + 1);
+        _view.textures.reserve(assets.paths.size() + 1);
         _view.textures.push_back(String(kNoTexture));
-        for (const PoolString path : _textureRows) {
+        for (const PoolString path : assets.paths) {
             _view.textures.push_back(String(path.ToStringView()));
         }
-        _texturesListed = true;
     }
 
     void SpriteLibraryPanelModel::Update() {
-        if (!_texturesListed) {
-            RefreshTextureList();
-        }
+        SyncTextureList();
         if (StringView(_view.name) != StringView(_seenName)) {
             _seenName = _view.name;
             _view.renameRefused = false;
@@ -211,7 +219,7 @@ namespace BECore {
             if (StringView(_view.texture) == kNoTexture) {
                 chosen = PoolString{};
             }
-            for (const PoolString path : _textureRows) {
+            for (const PoolString path : TextureAssetList::GetInstance().Read(TextureMount()).paths) {
                 if (!chosen && StringView(_view.texture) == path.ToStringView()) {
                     chosen = path;
                 }
@@ -425,8 +433,8 @@ namespace BECore {
             return true;
         }
         if (is(EditorCommandIds::kSpriteLibraryRescan)) {
-            _textures.ForgetFailed();
-            RefreshTextureList();
+            TextureAssetList::GetInstance().Rescan(TextureMount());
+            SyncTextureList();
             return true;
         }
         if (is(EditorCommandIds::kSpriteLibraryAdd)) {

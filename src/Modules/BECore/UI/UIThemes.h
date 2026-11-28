@@ -2,14 +2,12 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
-#include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIColor.h>
+#include <BECore/UI/UIKeyedTables.h>
 #include <cstdint>
 
 namespace BECore {
-
-    class XmlNode;
 
     /// What a token that no theme defines is drawn in, so a typo shows in the window and never as an invisible element
     inline constexpr Color kMissingTokenColor{255, 0, 255, 255};
@@ -51,7 +49,7 @@ namespace BECore {
         /// The theme a token falls back to. Any id: a default with no colours is a table with no fallback
         void SetDefaultTheme(PoolString theme);
         [[nodiscard]] PoolString GetDefaultTheme() const {
-            return _default;
+            return _tables.GetDefault();
         }
 
         /// @return false and nothing changed when the theme has no colours. Until it is called the current theme is the default one
@@ -60,7 +58,7 @@ namespace BECore {
 
         /// The themes that have colours, in the order they were first set
         [[nodiscard]] const Vector<PoolString>& GetThemes() const {
-            return _themeIds;
+            return _tables.GetIds();
         }
         [[nodiscard]] bool HasTheme(PoolString theme) const;
 
@@ -91,7 +89,7 @@ namespace BECore {
         /// Starts at 1, grows when a colour changes, the effective theme or the default theme changes, and on Clear(); never goes back. A colour that resolved at an older
         /// version resolves again; 0 is left for "never resolved"
         [[nodiscard]] uint64_t GetVersion() const {
-            return _version;
+            return _tables.GetVersion();
         }
 
         /**
@@ -103,21 +101,9 @@ namespace BECore {
         Vector<String> LoadFromXml(const XmlNode& node);
 
     private:
-        struct Theme {
-            PoolString id;
-            UnorderedPoolMap<Color> colors;
-        };
-
-        [[nodiscard]] const Theme* FindTheme(PoolString theme) const;
-        [[nodiscard]] static Optional<Color> FindColor(const Theme* theme, StringView token);
-
-        Vector<Theme> _themes;
-        Vector<PoolString> _themeIds;
+        UIKeyedTables<Color> _tables{1};
         Vector<PoolString> _tokens;
         Vector<PoolString> _missing;
-        PoolString _default;
-        PoolString _current;
-        uint64_t _version = 1;
     };
 
 }  // namespace BECore

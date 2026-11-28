@@ -162,6 +162,23 @@ namespace BECore::Tests {
         EXPECT_EQ(FindRow(stale, 0, "Other.xml")->outcome, CookOutcome::Copied);
     }
 
+    TEST_F(ContentCookEquivalenceTest, ASkippedFileVerifiesWhileAbsentAndFailsOnceInTheCookedLayer) {
+        _tree.Write(0, "Other.xml", "<Other/>");
+        _tree.Write(1, "docs/README.md", "notes");
+
+        ASSERT_TRUE(Cook().Ok());
+        const CookReport report = Verify();
+        EXPECT_TRUE(report.Ok()) << report.ToText().c_str();
+        ASSERT_NE(FindRow(report, 1, "docs/README.md"), nullptr);
+        EXPECT_EQ(FindRow(report, 1, "docs/README.md")->outcome, CookOutcome::Skipped);
+
+        WriteFile(_tree.OutConfig(1) / "docs" / "README.md", "notes");
+        const CookReport shipped = Verify();
+        EXPECT_EQ(shipped.Count(CookOutcome::Failed), 1u) << shipped.ToText().c_str();
+        ASSERT_NE(FindRow(shipped, 1, "docs/README.md"), nullptr);
+        EXPECT_EQ(FindRow(shipped, 1, "docs/README.md")->outcome, CookOutcome::Failed);
+    }
+
     TEST_F(ContentCookEquivalenceTest, ACookerThatDropsAFieldFailsTheCheckAndTheRowNamesTheLine) {
         _registry.Register({"Doc", EquivDocument::GetStaticTypeName(), &CookWithoutTitle, &CookDetail::DescribeReflected<EquivDocument>, false});
         _tree.Write(0, "Doc.xml", kDocumentXml);

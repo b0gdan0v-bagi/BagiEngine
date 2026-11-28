@@ -130,8 +130,33 @@ namespace BECore::Stress {
     String FormatNumber(double value);
 
     /**
+     * @brief Writes the one-level JSON object of a run's line: the members in the order they are added, so a caller adds them sorted by key.
+     *        Not a JSON library: the keys and the texts are the app's own words, written as they are, with no escaping.
+     */
+    class JsonLineWriter {
+    public:
+        /// A line of up to @p capacity characters is written without growing the string
+        explicit JsonLineWriter(size_t capacity);
+
+        /// @p value as `FormatNumber` writes it
+        void AddNumber(StringView key, double value);
+        void AddInteger(StringView key, uint32_t value);
+        void AddBool(StringView key, bool value);
+        void AddText(StringView key, StringView value);
+
+        /// Closes the object and hands the line over, no newline; the writer is spent
+        String Finish();
+
+    private:
+        /// The separator and the key; the value follows
+        void AddKey(StringView key);
+
+        String _line;
+    };
+
+    /**
      * @brief The one JSON line of a fixed run, no newline: the keys sorted (as `headless_frames.py` writes with `sort_keys`), numbers as plain
-     *        decimals; the keys are listed in `CLAUDE.md`, "Fixed mode". Written by hand because the line has a fixed set of keys of plain numbers: it needs no writer state and no escaping.
+     *        decimals; the keys are listed in `CLAUDE.md`, "Fixed mode".
      */
     String FormatJsonLine(const StressSummary& summary, const StressRunContext& context);
 

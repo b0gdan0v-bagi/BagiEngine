@@ -71,18 +71,10 @@ Parallel loops run in worker folders (`todo-loop`, "Parallel workers"; `tools/to
 
 ## Automatic picking
 
-**Off in this file.** `/todo-loop 1 auto` (`todo-loop`, "Automatic picking") lets a worker whose queue is empty choose its next entry by the classifier, only from the owner's allowlist. It is on only when the rules file of the repository the loops run in (in a game: the game's own) has this section with at least one allowlist line **and** a `Daily cap` line; no section, no cap or an empty allowlist means off. This file holds the format as an example, no live line:
+**Off in this file.** `/todo-loop 1 auto` (`todo-loop`, "Automatic picking") lets a worker whose queue is empty choose its next entry by the classifier, only from the owner's allowlist. It is on only when the rules file of the repository the loops run in (in a game: the game's own) has this section with at least one allowlist line **and** a `Daily cap` line; no section, no cap or an empty allowlist means off. This file holds no live line: the examples below are code spans.
 
-```
-## Automatic picking
-- engine: *
-- chess: chess-, qa-
-- Daily cap: $20
-- Review limit: 2
-```
-
-- An allowlist line is `- <area>: <id prefix>, <id prefix>` (`*` = every id of the area); an entry is allowed when its area has a line and its id starts with one of the prefixes.
-- `Daily cap` (dollars) is mandatory. `Review limit` is optional and only lowers the number of branches waiting in `review` over every area (at most 3, the default).
+- An allowlist line is `- <area>: <id prefix>, <id prefix>` (`*` = every id of the area); an entry is allowed when its area has a line and its id starts with one of the prefixes. Examples: `- engine: *`, `- chess: chess-, qa-`.
+- `Daily cap` (dollars) is mandatory. `Review limit` is optional and only lowers the number of branches waiting in `review` over every area (at most 3, the default). Examples: `- Daily cap: $20`, `- Review limit: 2`.
 - Two entries in a row parked by the loop stop the picking until the owner clears the ledger (`~/.claude/todo/auto-pick.json`).
 - Before switching it on, the classifier must get the known cases right, e.g. `chess-escape-key-closes-panels` comes out `skip` (`needs engine change`: the engine had no key-to-action binding).
 

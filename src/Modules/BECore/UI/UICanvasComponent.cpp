@@ -2,17 +2,13 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/PointerId.h>
-#include <BECore/Input/UIInput.h>
-#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
-#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIDocument.h>
-#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
@@ -21,10 +17,6 @@
 namespace BECore {
 
     namespace {
-
-        constexpr uint32_t ButtonBit(uint8_t button) {
-            return button < 32 ? 1u << button : 0u;
-        }
 
         template <typename TEvent>
         bool IsTouch(const TEvent& event) {
@@ -97,9 +89,7 @@ namespace BECore {
     }  // namespace
 
     UICanvasComponent::~UICanvasComponent() {
-        if (_registered) {
-            CoreManager::GetUIInput().Unregister(*this);
-        }
+        _input.Unregister();
     }
 
     void UICanvasComponent::AdoptDocument() {
@@ -134,10 +124,8 @@ namespace BECore {
     }
 
     void UICanvasComponent::OnAttached() {
-        // The scene attaches its nodes one by one while it fills its tree, so this rank may be provisional: RefreshInputOrder() settles it on every draw
-        _inputOrder = GetScene().GetInputOrder(*this);
-        CoreManager::GetUIInput().Register(*this, _inputOrder);
-        _registered = true;
+        // The scene attaches its nodes one by one while it fills its tree, so this rank may be provisional: OnDraw() settles it
+        _input.Register(*this, GetScene().GetInputOrder(*this));
     }
 
     void UICanvasComponent::OnPropertyWritten(StringView field) {
@@ -151,55 +139,14 @@ namespace BECore {
         if (IsEnabled()) {
             return;
         }
-        _consumedButtons = 0;
+        _input.ForgetButtons();
         CloseAllPopups();  // also a popup that code opened since the last draw
         ClearPointerState();
     }
 
-    void UICanvasComponent::RefreshInputOrder() {
-        // The draw order can change after attaching (a node added, a layer edited): the input order follows it
-        const int order = GetScene().GetInputOrder(*this);
-        if (order == _inputOrder) {
-            return;
-        }
-        UIInput& input = CoreManager::GetUIInput();
-        input.Unregister(*this);
-        _inputOrder = order;
-        input.Register(*this, _inputOrder);
-    }
-
     void UICanvasComponent::SyncParams() {
-        UICanvasScaleParams& params = _layout.params;
-        params.space = _space;
-        params.scaleMode = _scaleMode;
-        params.referenceWidth = _referenceWidth;
-        params.referenceHeight = _referenceHeight;
-        params.match = _match;
-        params.minScale = _minScale;
-        params.maxScale = _maxScale;
-        params.useSafeArea = _useSafeArea;
-        params.extendToOutput = _extendToOutput;
-
-        const bool ignored = _extendToOutput && _space != CanvasSpace::SceneView;
-        if (ignored && !_extendWarned) {
-            LOG_WARNING("UICanvasComponent: extendToOutput applies to a SceneView canvas only; ignored on a {} canvas", EnumUtils<CanvasSpace>::ToString(_space));
-        }
-        _extendWarned = ignored;
-    }
-
-    UILayoutContext UICanvasComponent::MakeContext(float outputWidth, float outputHeight) const {
-        UILayoutContext context = CoreManager::GetUIEnvironment().MakeContext(CoreManager::GetMainWindow().Get(), outputWidth, outputHeight);
-        // A removed canvas that somebody still holds can be laid out: it has no view size, and no world box without a node
-        if (const Scene* scene = TryGetScene()) {
-            context.sceneViewWidth = scene->GetViewWidth();
-            context.sceneViewHeight = scene->GetViewHeight();
-        }
-        if (const SceneNode* node = TryGetNode(); node != nullptr && _space == CanvasSpace::World) {
-            if (auto transform = node->GetComponent<TransformComponent>()) {
-                context.worldBox = {transform->_x, transform->_y, transform->_width, transform->_height};
-            }
-        }
-        return context;
+        _layout.params = MakeCanvasScaleParams(*this);
+        WarnIgnoredExtendToOutput(_layout.params, _extendWarned, "UICanvasComponent", "canvas");
     }
 
     void UICanvasComponent::UpdateLayout(float outputWidth, float outputHeight) {
@@ -212,7 +159,7 @@ namespace BECore {
         const double now = CoreManager::GetTime().GetTotalTime();
         _layout.time = now;
         _layout.AdvanceTransitions(now);  // a run that ended lays out again, so a hidden element goes and a shown one unlocks
-        const UILayoutContext context = MakeContext(outputWidth, outputHeight);
+        const UILayoutContext context = MakeCanvasContext(TryGetScene(), TryGetNode(), _space, outputWidth, outputHeight);
         NoteWindow(context);
         _layout.Update(context);
     }
@@ -245,7 +192,7 @@ namespace BECore {
         const UIElement* target = _pointerOver.Get();
         const bool hasTooltip = target && !target->GetTooltipText().empty() && target->active.visible && !target->rect.IsEmpty();
         // A mouse hides the tooltip for a press of any button on this canvas; a finger only counts the press that began on the element it is on
-        const bool pressed = _pointerTouch ? (_pressed && _pressed == _pointerOver) : _consumedButtons != 0;
+        const bool pressed = _pointerTouch ? (_pressed && _pressed == _pointerOver) : _input.HoldsAnyButton();
         _tooltip.Update(hasTooltip ? target : nullptr, _pointerTouch, pressed, CoreManager::GetTime().GetTotalTime());
     }
 
@@ -357,16 +304,7 @@ namespace BECore {
     }
 
     UITransitionSpec UICanvasComponent::MakeTransitionSpec() const {
-        UITransitionSpec spec;
-        spec.fade = _transitionFade;
-        spec.scaleFrom = _transitionScaleFrom;
-        spec.slideX = _transitionSlideX;
-        spec.slideY = _transitionSlideY;
-        spec.duration = _transitionDuration;
-        spec.hideDuration = _transitionHideDuration;
-        spec.ease = _transitionEase;
-        spec.inputDuringTransition = _transitionInput;
-        return spec;
+        return UITransitionSpec::Of(_transitionFade, _transitionScaleFrom, _transitionSlideX, _transitionSlideY, _transitionDuration, _transitionHideDuration, _transitionEase, _transitionInput);
     }
 
     bool UICanvasComponent::IsLeavingWithInput() const {
@@ -380,8 +318,9 @@ namespace BECore {
     void UICanvasComponent::OnDraw() {
         BE_PROFILE_SCOPE("UICanvas::OnDraw");
         BE_MEM_TAG(UI);
-        // Also while hidden, so a canvas that is shown later (a modal dialog) already has its place in the input order
-        RefreshInputOrder();
+        // The draw order can change after attaching (a node added, a layer edited) and the input order follows it, also while hidden, so a canvas that is shown later (a modal dialog) already
+        // has its place
+        _input.Reorder(GetScene().GetInputOrder(*this));
 
         const auto& renderer = CoreManager::GetRenderer();
         const double now = CoreManager::GetTime().GetTotalTime();
@@ -489,13 +428,13 @@ namespace BECore {
         if (event.button == SDL_BUTTON_LEFT && !IsInOpenPopup(hit) && _layout.HasOpenPopup()) {
             // A press outside the open list only closes it: it is no click on what is below, and its release is ours too
             CloseAllPopups();
-            _consumedButtons |= ButtonBit(event.button);
+            _input.TakeButton(event.button);
             UpdateTooltip(hit, IsTouch(event));
             return true;
         }
         const bool consumed = _modal || hit != nullptr;
         if (consumed) {
-            _consumedButtons |= ButtonBit(event.button);
+            _input.TakeButton(event.button);
         }
         // An element that is showing or hiding without input shields what is below it and gets nothing
         const bool locked = IsInputLockedByTransition() || (hit && hit->inputLocked);
@@ -519,18 +458,13 @@ namespace BECore {
 
     bool UICanvasComponent::ConsumeButtonUp(const SDL_MouseButtonEvent& event) {
         // A press that this canvas took is followed to its release wherever the pointer is
-        const uint32_t bit = ButtonBit(event.button);
-        if ((_consumedButtons & bit) != 0) {
-            _consumedButtons &= ~bit;
-            return true;
-        }
-        return _modal || HitTestOutput(event.x, event.y) != nullptr;
+        return _input.ReleaseButton(event.button) || _modal || HitTestOutput(event.x, event.y) != nullptr;
     }
 
     bool UICanvasComponent::OnMouseButtonUp(const SDL_MouseButtonEvent& event) {
         BE_PROFILE_SCOPE("UICanvas::OnMouseButtonUp");
         if (!TakesInput()) {
-            _consumedButtons = 0;
+            _input.ForgetButtons();
             ClearPointerState();
             return false;
         }
@@ -563,7 +497,7 @@ namespace BECore {
         }
         UIElement* hit = HitTestOutput(event.x, event.y);
         // A button is held and this canvas did not take its press: a drag of the game, which passing over the UI does not interrupt or light up
-        const bool gameDrag = event.state != 0 && _consumedButtons == 0;
+        const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton();
         const bool locked = IsInputLockedByTransition() || (hit && hit->inputLocked);  // consumed below like any hit, but it gets no hover and no tooltip
         SetHovered(gameDrag || locked ? nullptr : hit);
         UpdateTooltip(gameDrag || locked ? nullptr : hit, IsTouch(event));
@@ -573,7 +507,7 @@ namespace BECore {
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
             pressed->OnDrag(x, y);
         }
-        if (_modal || _consumedButtons != 0) {
+        if (_modal || _input.HoldsAnyButton()) {
             return true;
         }
         if (gameDrag) {

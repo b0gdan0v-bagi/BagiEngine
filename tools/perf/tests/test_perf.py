@@ -242,6 +242,17 @@ def test_a_preset_is_a_name_or_one_per_platform(tmp_path, monkeypatch):
         perf.load_set(write_rules(tmp_path / "r.md", {"area": "x", "preset": per_os, "profilePreset": {"windows": "w"}, "benchmarks": [bench]}))
 
 
+def test_a_benchmark_names_its_own_preset_per_platform_too(tmp_path, monkeypatch):
+    monkeypatch.setattr(perf, "platform_name", lambda: "windows")
+    own = {"preset": {"macos": "macos-release-editor", "windows": "windows-clang-release-editor"}, "profilePreset": {"windows": "windows-clang-profile-editor"}}
+    bench = {"name": "a", "command": ["c"], "metrics": {"m": {"source": "wall"}}, **own}
+    loaded = perf.load_set(write_rules(tmp_path / "r.md", {"area": "x", "preset": "p", "benchmarks": [bench]}))
+    assert (loaded["benchmarks"][0]["preset"], loaded["benchmarks"][0]["profilePreset"]) == ("windows-clang-release-editor", "windows-clang-profile-editor")
+    bench["profilePreset"] = {"macos": "macos-profile-editor"}
+    with pytest.raises(perf.PerfError, match="benchmark 'a': 'profilePreset' names no preset for windows"):
+        perf.load_set(write_rules(tmp_path / "r.md", {"area": "x", "preset": "p", "benchmarks": [bench]}))
+
+
 def test_metrics_are_read_from_a_pattern_the_last_json_line_and_the_wall_time():
     bench = {
         "name": "b",

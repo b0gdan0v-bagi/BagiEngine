@@ -18,6 +18,7 @@ namespace BECore {
 
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
+        constexpr StringView kMarkdownExtension = ".md";
         constexpr StringView kLayerFolderPrefix = "layer";
         constexpr StringView kConfigFolder = "config";
         /// The editor keeps its window layout in `config/` so that it survives a clean build; it is the developer's state, not content, and a cook must not ship it
@@ -231,6 +232,11 @@ namespace BECore {
                 row.path = String(relative.View());
                 const Path source = layer / relative;
 
+                if (IsSkippedByCook(relative)) {
+                    row.outcome = CookOutcome::Skipped;
+                    report.rows.push_back(eastl::move(row));
+                    continue;
+                }
                 if (IsBinaryOrXml(relative)) {
                     const StemFiles& entry = stems.find(String(PathStem(relative.View())))->second;
                     if (entry.xml && entry.binary) {
@@ -302,6 +308,10 @@ namespace BECore {
         return files;
     }
 
+    bool IsSkippedByCook(const Path& file) {
+        return PathExtension(file.View()) == kMarkdownExtension;
+    }
+
     bool CookReport::Ok() const {
         return Count(CookOutcome::Failed) == 0;
     }
@@ -326,7 +336,7 @@ namespace BECore {
                 text += Format("{}: {}: {}\n", EnumUtils<CookOutcome>::ToString(row.outcome), where, message);
             }
         }
-        text += Format("{} cooked, {} copied, {} failed\n", Count(CookOutcome::Cooked), Count(CookOutcome::Copied), Count(CookOutcome::Failed));
+        text += Format("{} cooked, {} copied, {} skipped, {} failed\n", Count(CookOutcome::Cooked), Count(CookOutcome::Copied), Count(CookOutcome::Skipped), Count(CookOutcome::Failed));
         return text;
     }
 

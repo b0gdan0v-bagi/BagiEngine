@@ -153,6 +153,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(report.ToText(), "Copied: layer0/config/Other.xml")) << report.ToText().c_str();
     }
 
+    TEST_F(ContentCookTest, AMarkdownFileOfALayerIsSkippedAndNamed) {
+        _tree.Write(0, "CLAUDE.md", "notes");
+        _tree.Write(0, "Probe.xml", kProbeXml);
+        _tree.Write(1, "docs/README.md", "notes");
+        _tree.Write(1, "data/notes.txt", "text");
+
+        const CookReport report = Cook();
+        ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
+        EXPECT_EQ(Require(FindRow(report, 0, "CLAUDE.md")).outcome, CookOutcome::Skipped);
+        EXPECT_EQ(Require(FindRow(report, 1, "docs/README.md")).outcome, CookOutcome::Skipped);
+        EXPECT_FALSE(PathExists(_tree.OutConfig(0) / "CLAUDE.md"));
+        EXPECT_FALSE(PathExists(_tree.OutConfig(1) / "docs")) << "a folder that holds only skipped files has nothing to be made for";
+        EXPECT_EQ(Require(FindRow(report, 0, "Probe.xml")).outcome, CookOutcome::Cooked);
+        EXPECT_EQ(Require(FindRow(report, 1, "data/notes.txt")).outcome, CookOutcome::Copied);
+        EXPECT_EQ(ReadFile(_tree.OutConfig(1) / "data" / "notes.txt"), "text");
+        const String text = report.ToText();
+        EXPECT_TRUE(Contains(text, "Skipped: layer0/config/CLAUDE.md")) << text.c_str();
+        EXPECT_TRUE(Contains(text, "2 skipped")) << text.c_str();
+    }
+
     TEST_F(ContentCookTest, ARelativeFolderIsKept) {
         _tree.Write(1, "sub/deeper/Probe.xml", kProbeXml);
 

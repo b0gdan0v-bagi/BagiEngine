@@ -57,7 +57,7 @@ def platform_name() -> str:
 
 
 def platform_preset(value, where: str, platform: str | None = None) -> str:
-    """A preset of the set: a string, or an object keyed by platform whose entry for this OS is taken (a game measured on more than
+    """A preset of the set or of one benchmark: a string, or an object keyed by platform whose entry for this OS is taken (a game measured on more than
     one OS names a preset for each; the baseline is per machine anyway)."""
     platform = platform or platform_name()
     if isinstance(value, str) and value:
@@ -102,8 +102,8 @@ def load_set(rules: Path) -> dict:
             if spec.get("better", "lower") not in ("lower", "higher"):
                 raise PerfError(f"{rules}: {name}.{metric}: 'better' must be 'lower' or 'higher'")
         for key in ("preset", "profilePreset"):
-            if key in bench and (not isinstance(bench[key], str) or not bench[key]):
-                raise PerfError(f"{rules}: benchmark '{name}': '{key}' must be a non-empty string")
+            if key in bench:
+                bench[key] = platform_preset(bench[key], f"{rules}: benchmark '{name}': '{key}'")
         targets = bench.get("targets", [])
         if not isinstance(targets, list) or not all(isinstance(target, str) for target in targets):
             raise PerfError(f"{rules}: benchmark '{name}': 'targets' must be a list of strings")

@@ -3,7 +3,6 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIColor.h>
-#include <BECore/UI/UITidyMessage.h>
 
 namespace BECore {
 
@@ -45,50 +44,12 @@ namespace BECore {
         return true;
     }
 
-    const UIThemes::Theme* UIThemes::FindTheme(PoolString theme) const {
-        for (const Theme& candidate : _themes) {
-            if (candidate.id == theme) {
-                return &candidate;
-            }
-        }
-        return nullptr;
-    }
-
-    Optional<Color> UIThemes::FindColor(const Theme* theme, StringView token) {
-        if (!theme) {
-            return std::nullopt;
-        }
-        const auto pooledToken = PoolString::Find(token);
-        if (!pooledToken) {
-            return std::nullopt;
-        }
-        const auto it = theme->colors.find(*pooledToken);
-        if (it == theme->colors.end()) {
-            return std::nullopt;
-        }
-        return it->second;
-    }
-
     bool UIThemes::Set(PoolString theme, StringView token, const Color& color) {
         if (theme.Empty() || !IsValidToken(token)) {
             return false;
         }
         const PoolString pooledToken = PoolString::Intern(token);
-        Theme* target = nullptr;
-        for (Theme& candidate : _themes) {
-            if (candidate.id == theme) {
-                target = &candidate;
-                break;
-            }
-        }
-        if (!target) {
-            if (_default.Empty()) {
-                _default = theme;
-            }
-            _themes.push_back(Theme{theme, {}});
-            _themeIds.push_back(theme);
-            target = &_themes.back();
-        }
+        auto& colors = _tables.FindOrAdd(theme).values;
 
         bool known = false;
         for (const PoolString name : _tokens) {
@@ -101,53 +62,37 @@ namespace BECore {
             _tokens.push_back(pooledToken);
         }
 
-        const auto it = target->colors.find(pooledToken);
-        if (it == target->colors.end()) {
-            target->colors.emplace(pooledToken, color);
+        const auto it = colors.find(pooledToken);
+        if (it == colors.end()) {
+            colors.emplace(pooledToken, color);
         } else if (ColorsEqual(it->second, color)) {
             return true;
         } else {
             it->second = color;
         }
-        ++_version;
+        _tables.Touch();
         return true;
     }
 
     void UIThemes::SetDefaultTheme(PoolString theme) {
-        if (_default == theme) {
-            return;
-        }
-        _default = theme;
-        ++_version;
+        _tables.SetDefault(theme);
     }
 
     bool UIThemes::SetTheme(PoolString theme) {
-        if (!FindTheme(theme)) {
-            return false;
-        }
-        if (GetTheme() != theme) {
-            ++_version;
-        }
-        _current = theme;
-        return true;
+        return _tables.SetCurrent(theme);
     }
 
     PoolString UIThemes::GetTheme() const {
-        return _current.Empty() ? _default : _current;
+        return _tables.GetCurrent();
     }
 
     bool UIThemes::HasTheme(PoolString theme) const {
-        return FindTheme(theme) != nullptr;
+        return _tables.Has(theme);
     }
 
     Optional<Color> UIThemes::Find(StringView token) const {
-        const PoolString current = GetTheme();
-        for (const PoolString theme : {current, _default}) {
-            if (const auto color = FindColor(FindTheme(theme), token)) {
-                return color;
-            }
-        }
-        return std::nullopt;
+        const Color* color = _tables.Lookup(token);
+        return color ? Optional<Color>(*color) : std::nullopt;
     }
 
     void UIThemes::Resolve(UIColor& color) {
@@ -169,94 +114,46 @@ namespace BECore {
     }
 
     bool UIThemes::HasToken(PoolString theme, StringView token) const {
-        return FindColor(FindTheme(theme), token).has_value();
+        return _tables.FindValue(theme, token) != nullptr;
     }
 
     void UIThemes::Clear() {
-        _themes.clear();
-        _themeIds.clear();
         _tokens.clear();
         _missing.clear();
-        _default = PoolString{};
-        _current = PoolString{};
-        ++_version;
+        _tables.Clear();
     }
 
     Vector<String> UIThemes::LoadFromXml(const XmlNode& node) {
-        Vector<String> problems;
-        if (!node) {
-            return problems;
-        }
-
-        for (const XmlNode child : node.Children()) {
-            const StringView name = child.Name();
-            if (name.empty()) {
-                continue;  // a comment or text
+        static constexpr UIKeyedTablesSchema Schema{ThemeElement, ColorElement, "colours", "a theme has no id, its colours are skipped",
+                                                    [](StringView name) { return Format("unknown element '{}'", name); }};
+        const auto loadColor = [this](PoolString theme, StringView id, const XmlNode& entry, Vector<String>& problems) {
+            const auto token = entry.GetAttribute("name");
+            if (!token || token->empty()) {
+                problems.push_back(Format("theme '{}': a colour has no name", id));
+                return false;
             }
-            if (name != ThemeElement) {
-                problems.push_back(Format("unknown element '{}'", name));
-                continue;
+            if (!IsValidToken(*token)) {
+                problems.push_back(Format("theme '{}': '{}' is not a token name (letters, digits, '_' and '-', a letter first)", id, *token));
+                return false;
             }
-            const auto id = child.GetAttribute("id");
-            if (!id || id->empty()) {
-                problems.push_back("a theme has no id, its colours are skipped");
-                continue;
+            const auto value = entry.GetAttribute("value");
+            if (!value) {
+                problems.push_back(Format("theme '{}': the colour '{}' has no value", id, *token));
+                return false;
             }
-            const PoolString theme = PoolString::Intern(*id);
-            size_t loaded = 0;
-            for (const XmlNode entry : child.Children()) {
-                const StringView entryName = entry.Name();
-                if (entryName.empty()) {
-                    continue;
-                }
-                if (entryName != ColorElement) {
-                    problems.push_back(Format("theme '{}': unknown element '{}'", *id, entryName));
-                    continue;
-                }
-                const auto token = entry.GetAttribute("name");
-                if (!token || token->empty()) {
-                    problems.push_back(Format("theme '{}': a colour has no name", *id));
-                    continue;
-                }
-                if (!IsValidToken(*token)) {
-                    problems.push_back(Format("theme '{}': '{}' is not a token name (letters, digits, '_' and '-', a letter first)", *id, *token));
-                    continue;
-                }
-                const auto value = entry.GetAttribute("value");
-                if (!value) {
-                    problems.push_back(Format("theme '{}': the colour '{}' has no value", *id, *token));
-                    continue;
-                }
-                const auto color = UIText::ParseColor(*value);
-                if (!color) {
-                    problems.push_back(Format("theme '{}': the colour '{}' has the value '{}', which is not a colour", *id, *token, *value));
-                    continue;
-                }
-                if (HasToken(theme, *token)) {
-                    problems.push_back(Format("theme '{}': the colour '{}' is set twice, the first stays", *id, *token));
-                    continue;
-                }
-                Set(theme, *token, *color);
-                ++loaded;
+            const auto color = UIText::ParseColor(*value);
+            if (!color) {
+                problems.push_back(Format("theme '{}': the colour '{}' has the value '{}', which is not a colour", id, *token, *value));
+                return false;
             }
-            if (loaded == 0 && !HasTheme(theme)) {
-                problems.push_back(Format("theme '{}' has no colours", *id));
+            if (HasToken(theme, *token)) {
+                problems.push_back(Format("theme '{}': the colour '{}' is set twice, the first stays", id, *token));
+                return false;
             }
-        }
-
-        if (const auto defaultId = node.GetAttribute("default")) {
-            const PoolString defaultTheme = PoolString::Intern(*defaultId);
-            if (HasTheme(defaultTheme)) {
-                SetDefaultTheme(defaultTheme);
-            } else {
-                problems.push_back(Format("the default theme '{}' has no colours", *defaultId));
-            }
-        }
-        // The messages repeat ids, keys and values of the file
-        for (String& problem : problems) {
-            problem = UIText::TidyMessage(StringView(problem));
-        }
-        return problems;
+            Set(theme, *token, *color);
+            return true;
+        };
+        return _tables.LoadFromXml(node, Schema, loadColor, [this](PoolString theme) { SetDefaultTheme(theme); });
     }
 
 }  // namespace BECore

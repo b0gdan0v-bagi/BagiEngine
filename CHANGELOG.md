@@ -37,6 +37,14 @@ Entry: `android-apk-targets`. Bump: patch.
 
 - `build_and_deploy.py` run from a worktree reads `ENGINE_SITE_UPLOAD_TOKEN` from the `.env` of the repository's main checkout.
 
+## 0.31.8 - 2026-11-28 - Cook: a layer's Markdown files stay out of the cooked folder
+
+Entry: `engine-cook-skip-docs`. Bump: patch.
+
+### Changed
+
+- `CookContent` no longer writes a layer's `*.md` (the notes a game keeps beside its configs, such as `config/CLAUDE.md`): such a file is listed with the new outcome `CookOutcome::Skipped`, counted in the summary line, and `VerifyCooked` (`--cook-verify`) refuses a `.md` found in a cooked layer. `IsSkippedByCook(path)` names what is skipped. Adapt: a `switch` over `CookOutcome` takes the case `Skipped`; a game that shipped a `.md` from `config/` on purpose moves it out of the content folder.
+
 ## 0.31.7 - 2026-11-28 - Mobile lifecycle: background and foreground, Back, low memory, a lost GPU device, vibration
 
 Entry: `mobile-platforms`. Merge: 2. Bump: patch.
@@ -69,6 +77,26 @@ Entry: `mobile-platforms`. Bump: patch.
 
 - `OutputSink` writes to logcat on Android. A Release build for Android is `-O2` (entry `android-o3-exprchecker-hang`). Adapt: nothing.
 
+## 0.31.5 - 2026-11-28 - perf: editor_frames.py skips editor-frame on Windows ({bin}/Name has no .exe)
+
+Entry: `perf-editor-frames-windows-exe`. Bump: patch.
+
+### Changed
+
+- `tools/perf/editor_frames.py` on Windows takes `Name.exe` when `--exe` names `Name` without a suffix and that is not a file, so `editor-frame` (`{bin}/BagiStress`, a game's `{bin}/<Game>`) is measured there instead of reported skipped. Adapt: nothing.
+
+## 0.31.4 - 2026-11-28 - perf: editor_frames.py measures a game's scene; a benchmark's own preset may be per-platform
+
+Entry: `perf-editor-frames-game`. Bump: patch.
+
+### Added
+
+- `tools/perf/editor_frames.py` measures a game's editor frame: `--reset JSON` (the game's `reset` parameters; no `--stress-*` flag, `--count` refused with it), `--select` and `--component` (the node and component to open; empty: none) and `--game-flag=--flag` (repeatable). The BagiStress values stay the defaults and the JSON line names what was opened (`selected`, `component`, and `reset` or `scene` / `count`). Adapt: a game that wants an `editor-frame` row runs it on its own editor build with these options.
+
+### Changed
+
+- `tools/perf/perf.py`: a benchmark's own `preset` / `profilePreset` takes a per-platform object (`{"macos": ..., "windows": ...}`) like the set's; a benchmark that names no preset for the running OS stops the run. Adapt: nothing for a set that names strings.
+
 ## 0.31.3 - 2026-11-27 - One setup script for a new checkout: CI/setup_venv.* (venv, tools, todo sign-in); the PyQt launcher is gone
 
 Entry: `workspace-setup-script`. Bump: patch.
@@ -94,6 +122,32 @@ Entry: `human-docs`. Merge: 2. Bump: patch.
 
 - Shared test helpers: `tests/Common/ConfigReloadSupport.h` (the hot-reload recorders and fixture, used by `ConfigHotReloadTest`), free matrix helpers in `tests/Common/UIScreenTestSupport.h`, and `DemoSceneFixture::LoadScene` takes an optional scene file. Adapt: a game test that copied the old `UIPanelScreenTest` members still compiles; nothing to change.
 - `README.md` names three more principles (what a game reflects is reachable from outside, headless and deterministic, data errors are visible). `tools/control/CLAUDE.md` installs the control requirements with `uv pip install --python .venv/bin/python -r tools/control/requirements.txt` (a venv made by `uv` has no pip). Adapt: nothing.
+
+## 0.31.1 - 2026-11-27 - QA: check_ui_tree reports a hidden canvas that was never shown as not laid out
+
+Entry: `qa-ui-tree-hidden-canvas`. Bump: patch.
+
+### Changed
+
+- `check_ui_tree` (`tools/qa/bagi_qa_checks.py`) no longer reports `generic.ui_not_laid_out` for a canvas whose `visible` is false: a hidden screen that was never shown has no layout yet. A shown canvas that is not laid out is still reported. Adapt: a game that listed `generic.ui_not_laid_out` among its known QA deviations for hidden screens drops that entry and any check of its own that stood in for it.
+
+## 0.31.0 - 2026-11-27 - Engine duplication: copied file readers, UIThemes copies UIStrings, the RmlUi canvas copies the UI canvas, PreviewSettings spelled out five times
+
+Entry: `engine-duplication`. Bump: minor.
+
+### Added
+
+- `UIKeyedTables` (`BECore/UI/UIKeyedTables.h`): the keyed, versioned tables `UIThemes` and `UIStrings` both sit on; `UICanvasSeam` (`BECore/UI/UICanvasSeam.h`): the helpers `UICanvasComponent` and `RmlUiDocumentComponent` share (input order, layout context, scaler parameters). Adapt: nothing.
+- `TextureAssetList` (`Widgets/AssetBrowser/`): one list of the texture assets for the inspector and the Sprite Library, rescanned by the model and read lazily by the inspector. Adapt: nothing.
+
+### Changed
+
+- One source for the dropdown box, the touch-target rule and the UI compiler's constants; one builder of `UITransitionSpec` (`UITransitionSpec::Of`) for both canvas kinds; the reflected XML reader and writer have one template per direction (`ReadElementValue` / `ReadAttributeValue`, `WriteValue` / `WriteAttributeValue`; the two `ReadStrict*` templates are gone, strict and lenient reads share one path). Content attributes and public reflected fields of the canvases are unchanged. Adapt: nothing.
+- Stress: the hash runs over `BECore::Rng` with identical numbers, one JSON line writer and one key-order check. Adapt: nothing.
+
+### Breaking
+
+- The editor preference events `PreviewShape`, `PreviewOverlays` and `PreviewSettings` are reflected (`BE_EVENT`) and carry the preview as one member `preview` instead of the flat fields `previewAspect` ... `overlayFindings`. Adapt: a game's editor code that read the flat fields reads `event.preview` (or `GetPreview()`).
 
 ## 0.30.4 - 2026-11-27 - README as the front page for a person; room-server hosting moved to tools/rooms/README.md
 

@@ -64,7 +64,7 @@ class StubSession:
 
 
 def args_of(**given) -> argparse.Namespace:
-    values = {"frames": 300, "warmup": 120, "count": 500, "chunk": 240, "trace": None, "exe": "x"}
+    values = {"frames": 300, "warmup": 120, "count": 500, "chunk": 240, "trace": None, "exe": "x", "reset": None, "select": "Run", "component": "TransformComponent", "game_flag": []}
     values.update(given)
     return argparse.Namespace(**values)
 
@@ -174,3 +174,45 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
     assert seen["extra"] == ["--stress-scene=sprites", "--stress-count=500", f"--trace={(tmp_path / 't.json').resolve()}"]
     assert seen["folder"] and not Path(seen["folder"]).exists()  # a temporary folder, gone at the end
     assert editor_frames.EDITOR_DIR_VARIABLE not in editor_frames.os.environ
+
+
+def test_a_game_resets_with_its_own_parameters_and_selects_its_own_node(moves):
+    result = editor_frames.measure(StubSession(moves), args_of(reset={"seed": 1}, count=None, select="Table", component=""))
+    assert moves[0] == ("reset", {"seed": 1})
+    assert ("select_node", "Table") in moves and not any(entry[0] == "open_component" for entry in moves)
+    assert result["reset"] == {"seed": 1} and "scene" not in result and "count" not in result
+    assert result["selected"] == "Table" and result["component"] == ""
+
+
+def test_no_node_means_no_component_either(moves):
+    result = editor_frames.measure(StubSession(moves), args_of(select="", component="TransformComponent"))
+    assert not any(entry[0] in ("select_node", "open_component") for entry in moves)
+    assert result["selected"] == "" and result["component"] == ""  # the line names only what was opened
+
+
+def test_a_game_gets_no_stress_flags_but_its_own():
+    game = args_of(reset={"seed": 1}, count=None, game_flag=["--lang=en"])
+    assert editor_frames.game_flags(game) == ["--lang=en"]
+    stress = args_of(game_flag=["--lang=en"])
+    assert editor_frames.game_flags(stress) == ["--stress-scene=sprites", "--stress-count=500", "--lang=en"]
+
+
+@pytest.mark.parametrize("given", [["--reset", "[1]"], ["--reset", "{}", "--count", "5"], ["--reset", "not json"]])
+def test_a_reset_that_is_no_object_or_comes_with_a_count_is_refused(given, tmp_path):
+    done = subprocess.run([sys.executable, str(PERF_DIR / "editor_frames.py"), "--exe", str(tmp_path / "none"), *given], capture_output=True, text=True)
+    assert done.returncode == 2
+
+
+def test_a_game_flag_is_given_in_the_equals_form(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(editor_frames, "run", lambda args: seen.setdefault("args", args) and 0)
+    editor_frames.main(["--exe", "x", "--reset", "{}", "--game-flag=--lang=en", "--game-flag=--hidpi"])
+    assert seen["args"].game_flag == ["--lang=en", "--hidpi"] and seen["args"].count is None
+
+
+def test_on_windows_a_name_without_a_suffix_is_its_exe(tmp_path):
+    (tmp_path / "Game.exe").write_text("", encoding="utf-8")
+    assert editor_frames.resolve_exe(str(tmp_path / "Game"), "win32") == (tmp_path / "Game.exe").resolve()
+    assert editor_frames.resolve_exe(str(tmp_path / "Game"), "darwin") == (tmp_path / "Game").resolve()
+    (tmp_path / "Tool").write_text("", encoding="utf-8")
+    assert editor_frames.resolve_exe(str(tmp_path / "Tool"), "win32") == (tmp_path / "Tool").resolve()  # a file as named stays

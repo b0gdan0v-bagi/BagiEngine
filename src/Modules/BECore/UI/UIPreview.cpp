@@ -1,5 +1,7 @@
 #include "UIPreview.h"
 
+#include <Generated/UIPreview.gen.hpp>
+
 namespace BECore {
 
     float UIPreview::AspectOf(ViewportAspect aspect) {

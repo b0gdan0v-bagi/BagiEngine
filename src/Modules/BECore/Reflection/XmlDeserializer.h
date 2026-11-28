@@ -148,19 +148,18 @@ namespace BECore {
         pugi::xml_attribute GetAttribute(StringView name) const;
 
         /**
-         * @brief Strict read of an attribute: the whole text must be a value of T
+         * @brief Read of a child element as a T: the whole text must be a value of T with strict values, any text gives one without
          *
-         * A missing attribute is false with no error, as in the lenient read; a malformed
-         * text is reported under the name and the target keeps its value.
+         * A missing element is an error. With strict values a malformed text is reported under the name and the target keeps its value.
          */
         template <typename T>
-        bool ReadStrictAttribute(StringView name, T& outValue);
+        bool ReadElementValue(StringView name, T& outValue);
 
         /**
-         * @brief Strict read of a child element (see ReadStrictAttribute)
+         * @brief Read of an attribute (see ReadElementValue); a missing attribute is false with no error
          */
         template <typename T>
-        bool ReadStrictElement(StringView name, T& outValue);
+        bool ReadAttributeValue(StringView name, T& outValue);
 
         template <typename T>
         bool ApplyStrictText(StringView name, StringView text, T& outValue);

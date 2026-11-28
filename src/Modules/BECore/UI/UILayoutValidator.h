@@ -57,6 +57,13 @@ namespace BECore {
         /// @param root the canvas root, laid out (UITreeLayout::Run) for @p resolved
         /// @param regions the regions the layout ran with (UITreeLayout::Run); the default, none, reports every `region` of the tree as MissingRegion
         [[nodiscard]] static Vector<UILayoutIssue> Validate(const UIElement& root, const UICanvasResolved& resolved, const UILayoutValidatorOptions& options, const UIRegionSet& regions = {});
+
+        /**
+         * Whether an interactive element of @p rect (canvas units) is smaller on screen than @p minTouchSize window units, on its shorter side. @p scale turns canvas units into output
+         * pixels, @p pixelDensity is output pixels per window unit (0 or less counts as a very small density, so nothing divides by zero). The same float noise as for a rect that sticks out
+         * is let through. Which elements are asked is the caller's choice: an empty rect is too small here
+         */
+        [[nodiscard]] static bool IsTouchTargetTooSmall(const Rect& rect, float scale, float pixelDensity, float minTouchSize);
     };
 
 }  // namespace BECore
