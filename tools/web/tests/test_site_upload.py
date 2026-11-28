@@ -227,7 +227,21 @@ class UploadTest(SiteUploadTestCase):
         self.assertEqual(headers["x-content-sha256"], hashlib.sha256(request["body"]).hexdigest())
         self.assertEqual(headers["x-content-sha256"], sha)
         self.assertNotIn("transfer-encoding", headers)
+        self.assertNotIn("x-expected-access", headers, "no access given, no header: an older caller is unchanged")
         self.assertEqual(request["body"], tar_path.read_bytes())
+
+    def test_an_apk_goes_to_the_app_path_with_its_own_type(self) -> None:
+        server = self.start_server()
+        server.answers(200, {"page": PAGE, "versionCode": 7})
+        apk = self.temp / "Game.apk"
+        apk.write_bytes(b"PK\x03\x04" + os.urandom(1000))
+        answer = self.upload(server, apk, site_upload.file_sha256(apk), kind=site_upload.APP, access="approved")
+        self.assertEqual(answer["versionCode"], 7)
+        (request,) = server.requests
+        self.assertEqual((request["method"], request["path"]), ("PUT", f"/api/v1/apps/{PAGE}"))
+        self.assertEqual(request["headers"]["content-type"], "application/vnd.android.package-archive")
+        self.assertEqual(request["headers"]["x-expected-access"], "approved")
+        self.assertEqual(request["body"], apk.read_bytes())
 
     def test_each_refusal_is_an_error_with_the_status_and_the_detail(self) -> None:
         tar_path, sha = self.tar_of(self.make_package())
