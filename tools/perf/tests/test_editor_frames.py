@@ -185,8 +185,9 @@ def test_a_game_resets_with_its_own_parameters_and_selects_its_own_node(moves):
 
 
 def test_no_node_means_no_component_either(moves):
-    editor_frames.measure(StubSession(moves), args_of(select="", component="TransformComponent"))
+    result = editor_frames.measure(StubSession(moves), args_of(select="", component="TransformComponent"))
     assert not any(entry[0] in ("select_node", "open_component") for entry in moves)
+    assert result["selected"] == "" and result["component"] == ""  # the line names only what was opened
 
 
 def test_a_game_gets_no_stress_flags_but_its_own():
@@ -200,3 +201,10 @@ def test_a_game_gets_no_stress_flags_but_its_own():
 def test_a_reset_that_is_no_object_or_comes_with_a_count_is_refused(given, tmp_path):
     done = subprocess.run([sys.executable, str(PERF_DIR / "editor_frames.py"), "--exe", str(tmp_path / "none"), *given], capture_output=True, text=True)
     assert done.returncode == 2
+
+
+def test_a_game_flag_is_given_in_the_equals_form(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(editor_frames, "run", lambda args: seen.setdefault("args", args) and 0)
+    editor_frames.main(["--exe", "x", "--reset", "{}", "--game-flag=--lang=en", "--game-flag=--hidpi"])
+    assert seen["args"].game_flag == ["--lang=en", "--hidpi"] and seen["args"].count is None

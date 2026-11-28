@@ -14,8 +14,8 @@ allocations, `allocTracking`, and what was measured. `workMs` is `cpuMs` minus t
 
 A game measures its own scene the same way: `--reset JSON` are the parameters of its `reset` call (the game's own, not BagiStress's scene and
 count, so no `--stress-*` flag is passed and `--count` is refused with it), `--select` the node of its scene to select, `--component` the
-component of that node to open (empty: no node is selected or no component opened), `--game-flag` a start flag of the game (repeatable, in
-both modes). The BagiStress values are the defaults, so the engine's own `editor-frame` command stays as it was.
+component of that node to open (empty: no node is selected or no component opened), `--game-flag=--flag` a start flag of the game (repeatable, in
+both modes; the `=` form, since the value starts with `--`). The BagiStress values are the defaults, so the engine's own `editor-frame` command stays as it was.
 
 It steps from outside, like `headless_frames.py`, instead of the game's own `--stress-frames`: that run measures from the first frame and quits
 by itself, so the frames in which the panels are opened would be counted or the run would end first. The panels are only the ones that draw
@@ -143,7 +143,7 @@ def measure(session: Any, args: argparse.Namespace) -> dict[str, Any]:
         tracking = bool(stats.get("allocTracking", False))
         left -= count
     result: dict[str, Any] = dict(summarize(frames))
-    result.update(allocTracking=tracking, frames=len(frames), warmup=args.warmup, panels=list(PANELS), selected=args.select, component=args.component)
+    result.update(allocTracking=tracking, frames=len(frames), warmup=args.warmup, panels=list(PANELS), selected=args.select, component=args.component if args.select else "")
     if args.reset is None:
         result.update(scene=SCENE, count=args.count)
     else:
@@ -208,7 +208,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--reset", type=json.loads, help="the parameters of the game's reset call, a JSON object (default: the BagiStress scene at --count)")
     parser.add_argument("--select", default=SELECTED_NODE, help="the node of the scene to select (default %(default)s; empty: none)")
     parser.add_argument("--component", default=OPENED_COMPONENT, help="the component of that node to open (default %(default)s; empty: none)")
-    parser.add_argument("--game-flag", action="append", default=[], help="a start flag of the game, repeatable")
+    parser.add_argument("--game-flag", action="append", default=[], help="a start flag of the game, repeatable, written --game-flag=--flag")
     parser.add_argument("--chunk", type=int, default=FRAME_STATS_MAX, help=f"frames per step, at most {FRAME_STATS_MAX} (frame_stats keeps that many)")
     parser.add_argument("--trace", help="record a Chrome trace of the whole run into this file (a profile build)")
     args = parser.parse_args(argv)
