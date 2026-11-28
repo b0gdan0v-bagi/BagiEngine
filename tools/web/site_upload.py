@@ -17,6 +17,7 @@ import http.client
 import json
 import os
 import re
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -91,6 +92,15 @@ def env_value(path: Path, variable: str = ENV_VARIABLE) -> str | None:
         else:
             value = re.split(r"\s#", raw, maxsplit=1)[0].strip()
     return value
+
+
+def main_checkout(folder: Path) -> Path:
+    """The folder whose `.env` holds the secrets of `folder`: the main checkout when `folder` is a linked worktree of a repository (BagiTodo
+    builds a target in a worktree it cleans each time, so no `.env` survives there), else `folder` itself (no git, a submodule)."""
+    completed = subprocess.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                               capture_output=True, text=True, check=False)
+    common = Path(completed.stdout.strip()) if completed.returncode == 0 and completed.stdout.strip() else None
+    return common.parent if common is not None and common.name == ".git" else Path(folder)
 
 
 def read_token(env_dir: Path, environ=os.environ) -> str:

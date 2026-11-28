@@ -12,6 +12,7 @@ import json
 import os
 import socket
 import ssl
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -465,3 +466,20 @@ class ReadTokenTest(SiteUploadTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MainCheckoutTest(unittest.TestCase):
+    def test_a_worktree_reads_the_env_of_its_main_checkout_and_a_plain_folder_its_own(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            main = Path(temp) / "main"
+            main.mkdir()
+            run = lambda *args: subprocess.run(["git", "-C", str(main), *args], capture_output=True, check=True)  # noqa: E731
+            run("init", "-q")
+            run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first")
+            worktree = Path(temp) / "worktree"
+            run("worktree", "add", "-q", "--detach", str(worktree))
+            self.assertEqual(site_upload.main_checkout(worktree).resolve(), main.resolve())
+            self.assertEqual(site_upload.main_checkout(main).resolve(), main.resolve())
+            plain = Path(temp) / "plain"
+            plain.mkdir()
+            self.assertEqual(site_upload.main_checkout(plain), plain)
