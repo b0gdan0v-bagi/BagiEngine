@@ -69,6 +69,18 @@ def test_a_worktree_finds_the_env_of_the_main_checkout(repo: Path, tmp_path: Pat
     assert apk_target.owner_checkout(worktree) == repo.resolve()
 
 
+def test_the_venv_linked_into_a_worktree_leaves_its_tree_clean_for_the_gate(repo: Path, tmp_path: Path) -> None:
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    worktree = tmp_path / "build-worktree"
+    git(repo, "worktree", "add", "-q", "--detach", str(worktree))
+    apk_target.alltests.link_venvs(apk_target.owner_checkout(worktree), worktree)
+    assert (worktree / ".venv").resolve() == (repo / ".venv").resolve()
+    seen = []
+    gate = lambda root, ignored: (seen.append(apk_target.alltests_results.uncommitted(root, ignored)), Verdict(True, ""))[1]
+    assert apk_target.check_publish(worktree, environ={}, gate=gate) == ""
+    assert seen == [[]]
+
+
 class Verdict:
     def __init__(self, green: bool, message: str):
         self.green, self.message = green, message

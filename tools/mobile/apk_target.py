@@ -41,6 +41,7 @@ sys.path.insert(0, str(TOOLS_DIR / "mobile"))
 sys.path.insert(0, str(TOOLS_DIR / "web"))
 sys.path.insert(0, str(TOOLS_DIR / "alltests"))
 
+import alltests  # noqa: E402
 import alltests_results  # noqa: E402
 import android_apk  # noqa: E402
 import site_upload  # noqa: E402
@@ -121,7 +122,7 @@ def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=allt
     branch = current_branch(root, environ)
     if branch.startswith(PRIVATE_BRANCH_PREFIX):
         return f"{branch} is the branch of an entry under review: publish from the base branch, or build the private target"
-    verdict = gate(root, ignored=[root / "build"])
+    verdict = gate(root, ignored=[root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)])
     return "" if verdict.green else verdict.message
 
 
@@ -182,6 +183,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         secrets = read_secrets(env_dir)
         code = version_code(root)
         short = alltests_results.git(root, "rev-parse", "--short=7", "HEAD")
+        # A clean worktree of BagiTodo has no venv, and the Python cmake falls back to lacks the reflection generator's packages
+        alltests.link_venvs(owner_checkout(root), root)
         run_cmake(root, args.target)
         apk = build_signed_apk(root, args.target, secrets, package=args.package, label=args.label, orientation=args.orientation,
                                code=code, name=f"{code}-{short}", sdk=args.sdk)
