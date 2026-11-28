@@ -27,10 +27,20 @@ python3 tools/mobile/android_apk.py run --apk build/android-debug/apk/BagiDemo.a
 - **Publish** refuses a `todo/` branch and a commit without a green full test run (`tools/alltests`, the gate of the web deploy) before it builds; the site refuses a version code that is not above its newest. An APK over 64 MB (the store's limit) fails.
 - A game adds its rows the same way with `python3 engine/tools/mobile/apk_target.py ...` (`NEW_GAME.md`).
 
+## A source the compiler does not finish
+
+```bash
+python3 tools/mobile/compile_limit.py --build build/android-release      # in a game: engine/tools/mobile/compile_limit.py
+```
+
+Run it after a new NDK, after a change of the Release flags and when an Android build seems stuck. It compiles every source of `<build>/compile_commands.json` on its own, `--limit <seconds>` each (`--jobs` at once, `--match <substring>` for some of them), kills one that passes the limit with its children, and names those apart from the compiles that failed. The preset is built first (or has got as far as the stuck source): the commands read its precompiled headers, and a header changed since then fails the compile. Outputs go to a temporary folder. Exit codes: 0 ok, 1 a source over the limit, a failed compile or a missing precompiled header, 2 a bad argument or no matching source, 77 no `compile_commands.json`.
+
+`repro/llvm21_unswitch_hang.cpp` is the compiler's blow-up that made one engine source hang at `-O3`, alone in a file for an LLVM issue (its header has the command); no build compiles it.
+
 ## Emulator
 
 Once per machine (arm64 image on Apple silicon): `sdkmanager "emulator" "system-images;android-36;google_apis;arm64-v8a"`, `avdmanager create avd -n bagi-arm64 -k "system-images;android-36;google_apis;arm64-v8a" -d pixel_7`. Start it without a window: `emulator -avd bagi-arm64 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot` (in the background; `adb shell getprop sys.boot_completed` is `1` when it is up, about 40 s). The first start of an app shows Android's "Viewing full screen" hint over the game until it is dismissed.
 
 ## Tests
 
-`.venv/bin/python -m pytest tools/mobile/tests`: the bundle (layers, the overlay order, the skip rules of the desktop export, the index and its stamp), the manifest, the log judge and the lifecycle verdict, the key's passwords, the presets and the NDK search of the toolchain file (`cmake -P` on a fake SDK). `test_apk_target.py`: the secrets, the version code, the main checkout of a worktree, the publish refusals. Nothing needs the SDK or a device; a run on the emulator is by hand, not a ctest.
+`.venv/bin/python -m pytest tools/mobile/tests`: the bundle (layers, the overlay order, the skip rules of the desktop export, the index and its stamp), the manifest, the log judge and the lifecycle verdict, the key's passwords, the presets and the NDK search of the toolchain file (`cmake -P` on a fake SDK). `test_apk_target.py`: the secrets, the version code, the main checkout of a worktree, the publish refusals. `test_compile_limit.py`: the verdicts of `compile_limit.py` on commands that are Python one-liners. Nothing needs the SDK or a device; a run on the emulator is by hand, not a ctest.
