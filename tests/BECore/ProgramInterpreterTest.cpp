@@ -874,6 +874,27 @@ namespace BECore::Tests {
         EXPECT_EQ(MixedOpcodeOf(ProgramOperation::Add, ProgramType::Vec3, ProgramType::Float), Opcode::Invalid);
     }
 
+    TEST(ProgramInterpreterTest, TheMixedLookupAnswersExactlyTheMixedRows) {
+        size_t rows = 0;
+#define BE_EXPECT_MIXED_LOOKUP(Op, LName, LCpp, RName, RCpp)                                                                                                                                           \
+    EXPECT_EQ(MixedOpcodeOf(ProgramOperation::Op, ProgramType::LName, ProgramType::RName), Opcode::Op##LName##RName);                                                                                  \
+    ++rows;
+        BE_PROGRAM_MIXED_ROWS(BE_EXPECT_MIXED_LOOKUP)
+#undef BE_EXPECT_MIXED_LOOKUP
+
+        size_t answers = 0;
+        for (const ProgramOperation operation : EnumUtils<ProgramOperation>::Values()) {
+            for (const ProgramType lhs : EnumUtils<ProgramType>::Values()) {
+                for (const ProgramType rhs : EnumUtils<ProgramType>::Values()) {
+                    if (MixedOpcodeOf(operation, lhs, rhs) != Opcode::Invalid) {
+                        ++answers;
+                    }
+                }
+            }
+        }
+        EXPECT_EQ(answers, rows) << "a pair without a row has no opcode";
+    }
+
     TEST(ProgramInterpreterTest, IntegerArithmeticWraps) {
         EXPECT_EQ(Eval<int32_t>(Opcode::AddInt32, kInt32Max, 1), kInt32Min);
         EXPECT_EQ(Eval<int32_t>(Opcode::SubInt32, kInt32Min, 1), kInt32Max);

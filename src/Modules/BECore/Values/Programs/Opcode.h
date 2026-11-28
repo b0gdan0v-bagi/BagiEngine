@@ -197,15 +197,29 @@ namespace BECore {
         return Opcode::Invalid;
     }
 
-    /// The opcode of an operation on two operands of different types, `Invalid` when the pair has no row (`BE_PROGRAM_MIXED_ROWS`)
+    namespace Detail {
+
+        /// `[operation][lhs][rhs]`; a cell without a row is value-initialized, which is `Opcode::Invalid`
+        using MixedOpcodeTable = Array<Array<Array<Opcode, EnumUtils<ProgramType>::Count()>, EnumUtils<ProgramType>::Count()>, EnumUtils<ProgramOperation>::Count()>;
+
+        [[nodiscard]] consteval MixedOpcodeTable MakeMixedOpcodeTable() {
+            MixedOpcodeTable table{};
+#define BE_PROGRAM_MIXED_OPCODE_CELL(Op, LName, LCpp, RName, RCpp)                                                                                                                                     \
+    table[static_cast<size_t>(ProgramOperation::Op)][static_cast<size_t>(ProgramType::LName)][static_cast<size_t>(ProgramType::RName)] = Opcode::Op##LName##RName;
+            BE_PROGRAM_MIXED_ROWS(BE_PROGRAM_MIXED_OPCODE_CELL)
+#undef BE_PROGRAM_MIXED_OPCODE_CELL
+            return table;
+        }
+
+        inline constexpr MixedOpcodeTable kMixedOpcodes = MakeMixedOpcodeTable();
+
+    }  // namespace Detail
+
+    /// The opcode of an operation on two operands of different types, `Invalid` when the pair has no row (`BE_PROGRAM_MIXED_ROWS`).
+    /// It reads a table and must not become a chain of comparisons of the arguments: inlined into a loop over the types, such a chain is a set of branches on
+    /// loop invariants, and Clang 21 at -O3 unswitches the loop for them without end.
     [[nodiscard]] constexpr Opcode MixedOpcodeOf(ProgramOperation operation, ProgramType lhs, ProgramType rhs) {
-#define BE_PROGRAM_MIXED_OPCODE_OF(Op, LName, LCpp, RName, RCpp)                                                                                                                                       \
-    if (operation == ProgramOperation::Op && lhs == ProgramType::LName && rhs == ProgramType::RName) {                                                                                                 \
-        return Opcode::Op##LName##RName;                                                                                                                                                               \
-    }
-        BE_PROGRAM_MIXED_ROWS(BE_PROGRAM_MIXED_OPCODE_OF)
-#undef BE_PROGRAM_MIXED_OPCODE_OF
-        return Opcode::Invalid;
+        return Detail::kMixedOpcodes[static_cast<size_t>(operation)][static_cast<size_t>(lhs)][static_cast<size_t>(rhs)];
     }
 
     /// The conversion between two numbers, `Invalid` for the same type or a type that is no number

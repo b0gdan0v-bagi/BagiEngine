@@ -92,11 +92,6 @@ if(ENGINE_TARGET_ANDROID)
     set(ENGINE_PROFILER_ALLOC OFF CACHE BOOL "Replace the global operator new / delete to count allocations (needs ENGINE_PROFILER)" FORCE)
     set(ENGINE_PROFILER_TRACY OFF CACHE BOOL "Build the vendored Tracy client and its profiler backend (needs ENGINE_PROFILER)" FORCE)
     add_compile_definitions(PLATFORM_ANDROID)
-    # The NDK's Clang 21 at -O3 did not finish BECore/Values/Programs/ExprChecker.cpp in 50 minutes (the same file takes 3 s at -O2), so
-    # a Release build of a phone is -O2, as the web's is (BE_WEB_OPTIMIZATION)
-    foreach(_LANGUAGE C CXX)
-        string(REPLACE "-O3" "-O2" CMAKE_${_LANGUAGE}_FLAGS_RELEASE "${CMAKE_${_LANGUAGE}_FLAGS_RELEASE}")
-    endforeach()
     message(STATUS "Target: Android (${ANDROID_ABI}, API ${ANDROID_PLATFORM_LEVEL}), Vulkan, remote control and tests are forced off")
 endif()
 
