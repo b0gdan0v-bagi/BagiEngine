@@ -173,8 +173,16 @@ def game_flags(args: argparse.Namespace) -> list[str]:
     return flags
 
 
+def resolve_exe(given: str, platform: str = sys.platform) -> Path:
+    """The executable a set's command names: `{bin}/Name` has no suffix, so on Windows `Name.exe` is the file when `Name` is not."""
+    exe = Path(given).expanduser().resolve()
+    if platform == "win32" and not exe.suffix and not exe.is_file():
+        return exe.with_suffix(".exe")
+    return exe
+
+
 def run(args: argparse.Namespace) -> int:
-    exe = Path(args.exe).expanduser().resolve()
+    exe = resolve_exe(args.exe)
     if not exe.is_file():
         print(f"skip: {exe} does not exist")
         return EXIT_SKIPPED
