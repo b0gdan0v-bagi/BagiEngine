@@ -4,6 +4,7 @@
 
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo                         # private: the APK stays with BagiTodo
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android  # gated by alltests, then uploaded
+    python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file  # BagiTodo's Publish
 
 Run in the root of the game's repository (the engine's for BagiDemo): BagiTodo runs a target in a clean worktree of its own
 (`git clean -ffdx` each time), so the key and the secrets are read from outside it, from the `.env` of the owner's checkout (the main
@@ -22,7 +23,14 @@ or network to ask, and Android installs an update only over a lower one. The APK
 Artifact of the build target); the last line `BUILD_VERSION=<code>` is the version BagiTodo shows.
 
 --publish refuses a `todo/` branch and a commit without a green full test run (tools/alltests, the gate of the web deploy) before it
-builds anything. Exit codes: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, NDK, JDK or tool.
+builds anything.
+
+--publish-file [APK] publishes an APK that is already built and signed (the Publish button of BagiTodo's page Builds runs it in a clean
+worktree at the build's commit, the file in TODO_PUBLISH_FILE): nothing is built or signed, so the phone that tested the file gets the
+same bytes. A commit with no alltests result gets the full run started here (the owner presses Publish away from the Mac), and the
+file goes up only when it is green; a red result, old or new, refuses. The last line is `published: <url> (<versionName>)`.
+
+Exit codes: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, NDK, JDK or tool.
 """
 
 from __future__ import annotations
@@ -56,6 +64,12 @@ TARGET_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 # A versionCode is a positive int below 2100000000 (Android's limit); a commit count never comes near it
 MAX_VERSION_CODE = 2_100_000_000
 PRIVATE_BRANCH_PREFIX = "todo/"
+PUBLISH_FILE_VARIABLE = "TODO_PUBLISH_FILE"
+BUILD_SHA_VARIABLE = "TODO_BUILD_SHA"
+BUILD_VERSION_VARIABLE = "TODO_BUILD_VERSION"
+ALLTESTS_SCRIPT = TOOLS_DIR / "alltests" / "alltests.py"
+# alltests.py: 0 green, 3 red (both record a result), 1 an error (nothing is recorded)
+ALLTESTS_RECORDED = (0, 3)
 
 
 class TargetError(Exception):
@@ -117,13 +131,67 @@ def current_branch(root: Path, environ: Mapping[str, str] = os.environ) -> str:
     return environ.get("TODO_BUILD_BRANCH") or alltests_results.git(root, "rev-parse", "--abbrev-ref", "HEAD")
 
 
-def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=alltests_results.check) -> str:
-    """Why publishing is refused, or "" when it may go on: never a `todo/` branch, and only a commit with a green full test run."""
+def recorded_result(root: Path, commit: str) -> dict | None:
+    """The alltests record of `commit` (None: there is none, or the results file cannot be read)."""
+    try:
+        return alltests_results.load(alltests_results.default_results_file(root)).get("results", {}).get(commit)
+    except (alltests_results.GitError, OSError, ValueError):
+        return None
+
+
+def start_alltests(root: Path, commit: str, area: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> str:
+    """Run the full test run of `commit` (it records the result the gate reads); "" when it recorded one, else why not."""
+    command = [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(root), "--commit", commit, "--area", area]
+    print(f"alltests gate: commit {commit[:12]} has no alltests result: starting the full test run", flush=True)
+    print("$ " + " ".join(command), flush=True)
+    try:
+        code = runner(command, cwd=root, check=False).returncode
+    except OSError as error:
+        return f"cannot start {command[0]}: {error}"
+    return "" if code in ALLTESTS_RECORDED else f"alltests.py failed with exit code {code} and recorded nothing (the lines above)"
+
+
+def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
+                  tests: Callable[[str], str] | None = None, recorded: Callable[[Path, str], dict | None] = recorded_result) -> str:
+    """Why publishing is refused, or "" when it may go on: never a `todo/` branch, and only a commit with a green full test run.
+    With `tests`, a commit that has no result at all gets it from `tests(commit)` (which says why it could not, or ""); a red
+    result is never run again here, since the same commit would fail the same way."""
     branch = current_branch(root, environ)
     if branch.startswith(PRIVATE_BRANCH_PREFIX):
         return f"{branch} is the branch of an entry under review: publish from the base branch, or build the private target"
-    verdict = gate(root, ignored=[root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)])
+    ignored = [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)]
+    verdict = gate(root, ignored=ignored)
+    if verdict.green or tests is None or not verdict.commit or recorded(root, verdict.commit) is not None:
+        return "" if verdict.green else verdict.message
+    # The run tests the commit, the gate also wants the tree to be that commit: a dirty tree would be refused after an hour
+    changed = alltests_results.uncommitted(root, ignored)
+    if changed:
+        return f"{root} has uncommitted changes ({'; '.join(changed[:alltests_results.CHANGES_SHOWN])}), so no test run is started"
+    failed = tests(verdict.commit)
+    if failed:
+        return failed
+    verdict = gate(root, ignored=ignored)
     return "" if verdict.green else verdict.message
+
+
+def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, area: str, environ: Mapping[str, str] = os.environ,
+                 gate=alltests_results.check, tests: Callable[[Path, str, str], str] = start_alltests,
+                 recorded: Callable[[Path, str], dict | None] = recorded_result, upload=site_upload.upload) -> str:
+    """Publish an APK that is already built and signed, after the gate (which runs a missing full test run); the URL line."""
+    if not apk.is_file():
+        raise TargetError(f"not published: the APK {apk} does not exist")
+    if apk.stat().st_size > android_apk.MAX_APK_BYTES:
+        raise TargetError(f"not published: {apk} is {apk.stat().st_size} bytes, more than {android_apk.MAX_APK_BYTES}")
+    head = alltests_results.git(root, "rev-parse", "HEAD")
+    expected = environ.get(BUILD_SHA_VARIABLE)
+    if expected and expected != head:
+        raise TargetError(f"not published: {root} is at {head[:12]}, the build was made at {expected[:12]}")
+    refused = check_publish(root, environ, gate, tests=lambda commit: tests(root, commit, area), recorded=recorded)
+    if refused:
+        raise TargetError(f"not published: {refused}")
+    answer = publish(apk, site, page, env_dir, environ, upload)
+    name = answer.get("versionName") or environ.get(BUILD_VERSION_VARIABLE) or version_code(root)
+    return f"published: https://{site}/{page}/ ({name})"
 
 
 def run_cmake(root: Path, target: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
@@ -162,6 +230,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--target", required=True, help="the game's CMake target (BagiDemo, BagiMahjong)")
     parser.add_argument("--publish", metavar="PAGE", help="also upload the APK to this app page of the site (alltests-gated)")
+    parser.add_argument("--publish-file", nargs="?", const="", metavar="APK",
+                        help=f"publish this ready APK (no path: ${PUBLISH_FILE_VARIABLE}) instead of building one; needs --publish")
+    parser.add_argument("--area", default="engine", help="the todo area of a test run --publish-file starts (a game names its own)")
     parser.add_argument("--site", default=DEFAULT_SITE)
     parser.add_argument("--package", help="the Android package name (default dev.bagi.<game>)")
     parser.add_argument("--label", help="the name under the icon (default the target)")
@@ -172,10 +243,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not TARGET_PATTERN.fullmatch(args.target):
         parser.error(f"{args.target!r} is not a CMake target name")
+    if args.publish_file is not None and not args.publish:
+        parser.error("--publish-file needs --publish <page>")
+    apk_file = args.publish_file or os.environ.get(PUBLISH_FILE_VARIABLE, "")
+    if args.publish_file is not None and not apk_file:
+        parser.error(f"--publish-file names no APK and {PUBLISH_FILE_VARIABLE} is not set")
 
     root = args.root.resolve()
     try:
         env_dir = (args.env_dir or owner_checkout(root)).resolve()
+        if args.publish_file is not None:
+            print(publish_file(root, Path(apk_file).expanduser().resolve(), args.site, args.publish, env_dir, args.area), flush=True)
+            return android_apk.EXIT_OK
         if args.publish:
             refused = check_publish(root)
             if refused:
