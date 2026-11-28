@@ -6,7 +6,7 @@ The command line of the **todo store**: the source of truth for the todo entries
 bagitodo_cli.py   the loader (stdlib, Python 3.10+): asks the service for the current version, downloads and checks it, runs it
 todo.py           three lines: bagitodo_cli.run("todo.py")    -- the entries, plans, dependencies, areas
 worker.py         three lines: bagitodo_cli.run("worker.py")  -- the worker folders of parallel todo-loop runs
-buildslots.py     three lines: bagitodo_cli.run("buildslots.py")  -- the machine-wide allocator of C++ build jobs
+buildslots.py     three lines: bagitodo_cli.run("buildslots.py")  -- the allocator of C++ build jobs (the pools reach only the sessions and CMake builds of a checkout hooked up by `install`)
 tests/            the engine's own pytest of these scripts without a store (.venv/bin/python -m pytest tools/todo/tests)
 ```
 
