@@ -32,6 +32,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import NamedTuple
 
@@ -58,6 +59,9 @@ MANY_FAILURES = "<many>"
 SPECIAL_IDS = {BUILD_FAILURE: "build", MANY_FAILURES: "many-failures"}
 # More failing tests than this are one broken thing more often than many: one entry lists them instead of one entry each
 DEFAULT_MAX_ENTRIES = 10
+LOCK_FILE = "alltests.lock"
+# How often a run started with --wait looks whether the run ahead of it has ended
+WAIT_POLL_S = 5.0
 # An entry id is letters, digits, '_' and '-' (tools/todo/CLAUDE.md); a long test name is cut and keeps a hash, so two stay apart
 MAX_ID_LENGTH = 80
 ID_HASH_LENGTH = 8
@@ -463,23 +467,60 @@ def forget_passing(data: dict, outcome: Outcome, max_entries: int) -> None:
 # --- The run ----------------------------------------------------------------------------------------------------------------------
 
 
-class Lock:
-    """One run per work folder: the worktree and the build folder are shared by every run of the repository."""
+def read_lock(path: Path) -> tuple[int, str]:
+    """The pid and the commit of the run that holds the lock file; (0, "") when there is none or it cannot be read. An older
+    run wrote only its pid."""
+    try:
+        lines = path.read_text(encoding="utf-8").split()
+    except OSError:
+        return 0, ""
+    try:
+        return int(lines[0]) if lines else 0, lines[1] if len(lines) > 1 else ""
+    except ValueError:
+        return 0, ""
 
-    def __init__(self, path: Path):
-        self.path = path
+
+def pause(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def running_commit(work: Path) -> str | None:
+    """The commit a live run of the work folder tests ("" when its lock does not say), None when no run is going."""
+    pid, commit = read_lock(work / LOCK_FILE)
+    return commit if pid and pid_alive(pid) else None
+
+
+class Lock:
+    """One run per work folder: the worktree and the build folder are shared by every run of the repository. With `wait`, a
+    second run waits for the first to end instead of failing (an APK build's run in the background and Publish meet here)."""
+
+    def __init__(self, path: Path, commit: str = "", wait: bool = False):
+        self.path, self.commit, self.wait = path, commit, wait
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.path.exists():
-            pid = int(self.path.read_text().strip() or 0)
+        told = False
+        while True:
+            pid, commit = read_lock(self.path)
             if pid and pid_alive(pid):
-                raise RunError(f"another alltests run (pid {pid}) holds {self.path}")
-            self.path.unlink()
-        handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        with os.fdopen(handle, "w") as stream:
-            stream.write(str(os.getpid()))
-        return self
+                if not self.wait:
+                    raise RunError(f"another alltests run (pid {pid}) holds {self.path}")
+                if not told:
+                    print(f"alltests: waiting for the run of {commit[:12] or 'another commit'} (pid {pid}) to end", flush=True)
+                    told = True
+                pause(WAIT_POLL_S)
+                continue
+            self.path.unlink(missing_ok=True)
+            try:
+                handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                # Another waiter took the stale lock between the read and the open
+                if not self.wait:
+                    raise RunError(f"another alltests run holds {self.path}") from None
+                continue
+            with os.fdopen(handle, "w") as stream:
+                stream.write(f"{os.getpid()}\n{self.commit}\n")
+            return self
 
     def __exit__(self, *exc):
         self.path.unlink(missing_ok=True)
@@ -505,6 +546,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--work-dir", type=Path, help=f"the worktree, build, logs and results folder (default: ~/.cache/bagi-alltests/<repository>, {results.HOME_VARIABLE} moves the parent)")
     parser.add_argument("--max-entries", type=int, default=DEFAULT_MAX_ENTRIES, help=f"more failing tests than this file one entry for all (default: {DEFAULT_MAX_ENTRIES})")
     parser.add_argument("--dry-run", action="store_true", help="run the build and the tests, but write nothing to the todo store or the results file")
+    parser.add_argument("--wait", action="store_true", help="wait for a run that holds the work folder, and take the result it recorded for the commit instead of a second run")
     parser.add_argument("--cmake", default="cmake", help=argparse.SUPPRESS)
     parser.add_argument("--ctest", default="ctest", help=argparse.SUPPRESS)
     parser.add_argument("--todo", default=shlex.join([sys.executable, str(TODO_SCRIPT)]), help=argparse.SUPPRESS)
@@ -536,8 +578,12 @@ def run_checked(args: argparse.Namespace) -> int:
     tools = Tools(split_command(args.cmake), split_command(args.ctest), split_command(args.todo))
     context = Context(repo, repo_name, commit, args.preset, args.base, args.area, tools, args.dry_run, logs / DRAFTS_FOLDER)
     print(f"alltests: {repo_name} at {commit[:12]} ({args.commit or args.base}), preset {args.preset}{ALL_SUFFIX}, work folder {work}", flush=True)
-    with Lock(work / "alltests.lock"):
+    with Lock(work / LOCK_FILE, commit, wait=args.wait):
         data = results.load(results_file, repo_name)
+        recorded = data["results"].get(commit)
+        if args.wait and recorded:
+            print(f"alltests: {recorded.get('status')} {commit[:12]} was recorded at {recorded.get('finished', '?')}: no second run", flush=True)
+            return EXIT_GREEN if recorded.get("status") == results.GREEN else EXIT_RED
         update_worktree(repo, work / "worktree", commit)
         outcome = build_and_test(tools, work / "worktree", args.preset, logs)
         entries = file_entries(context, data, outcome, args.max_entries) if outcome.status == results.RED else []

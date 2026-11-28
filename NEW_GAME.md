@@ -162,7 +162,7 @@ Ask the owner first (a key is the owner's). Make the game's own key once (`keyto
 
 | Target | Repository | Command | Artifact | Publish |
 |--------|------------|---------|----------|---------|
-| `<name>-apk` | `.` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name>` | `build/android-release/apk/Bagi<Name>.apk` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --publish <name>-android --publish-file --area <area>` |
+| `<name>-apk` | `.` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --area <area>` | `build/android-release/apk/Bagi<Name>.apk` | `python3 engine/tools/mobile/apk_target.py --target Bagi<Name> --publish <name>-android --publish-file --area <area>` |
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 

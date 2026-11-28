@@ -276,6 +276,51 @@ def test_a_live_lock_refuses_a_second_run(rig, capsys):
     assert "another alltests run" in capsys.readouterr().err
 
 
+def test_a_run_with_wait_waits_for_the_live_lock_then_takes_the_result_it_recorded(rig, monkeypatch, capsys):
+    rig.work.mkdir(parents=True)
+    lock = rig.work / alltests.LOCK_FILE
+    lock.write_text(f"{os.getppid()}\n{rig.first}\n", encoding="utf-8")
+    assert alltests.running_commit(rig.work) == rig.first
+
+    def first_run_ends(seconds):
+        data = alltests_results.empty_results("Game")
+        data["results"][rig.first] = {"status": "green", "finished": "then"}
+        alltests_results.save(rig.work / alltests_results.RESULTS_FILE_NAME, data)
+        lock.unlink()
+
+    monkeypatch.setattr(alltests, "pause", first_run_ends)
+    assert rig.run("--wait") == alltests.EXIT_GREEN
+    assert rig.calls("cmake") == [] and rig.calls("ctest") == []
+    out = capsys.readouterr().out
+    assert f"waiting for the run of {rig.first[:12]}" in out and "no second run" in out
+    assert not lock.exists() and alltests.running_commit(rig.work) is None
+
+
+def test_a_run_with_wait_after_a_run_of_another_commit_runs_its_own(rig, monkeypatch):
+    rig.work.mkdir(parents=True)
+    lock = rig.work / alltests.LOCK_FILE
+    lock.write_text(f"{os.getppid()}\nother\n", encoding="utf-8")
+    monkeypatch.setattr(alltests, "pause", lambda seconds: lock.unlink())
+    assert rig.run("--wait") == alltests.EXIT_GREEN
+    assert rig.calls("ctest") and rig.results()["results"][rig.first]["status"] == "green"
+
+
+def test_a_red_result_is_taken_as_red_by_a_run_with_wait(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds")
+    assert rig.run() == alltests.EXIT_RED
+    runs = len(rig.calls("ctest"))
+    assert rig.run("--wait") == alltests.EXIT_RED
+    assert len(rig.calls("ctest")) == runs
+
+
+def test_the_lock_names_the_commit_while_the_run_holds_it(rig, monkeypatch):
+    seen = []
+    original = alltests.build_and_test
+    monkeypatch.setattr(alltests, "build_and_test", lambda *a: (seen.append(alltests.running_commit(rig.work)), original(*a))[1])
+    assert rig.run() == alltests.EXIT_GREEN
+    assert seen == [rig.first] and alltests.running_commit(rig.work) is None
+
+
 @pytest.mark.parametrize("test, expected", [
     ("Core.Adds", "alltests-Core-Adds"),
     ("Suite/Name.Case/3", "alltests-Suite-Name-Case-3"),

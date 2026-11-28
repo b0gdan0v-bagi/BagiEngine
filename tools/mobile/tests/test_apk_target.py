@@ -204,7 +204,7 @@ def test_the_started_test_run_is_the_engines_alltests_on_that_commit(repo: Path)
     seen = []
     runner = lambda command, **kwargs: (seen.append(command), subprocess.CompletedProcess(command, 3))[1]
     assert apk_target.start_alltests(repo, "abc123", "mahjong", runner) == ""
-    assert seen[0][1:] == [str(apk_target.ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", "abc123", "--area", "mahjong"]
+    assert seen[0][1:] == [str(apk_target.ALLTESTS_SCRIPT), "--repo", str(repo.resolve()), "--commit", "abc123", "--area", "mahjong", "--wait"]
     failed = lambda command, **kwargs: subprocess.CompletedProcess(command, 1)
     assert "recorded nothing" in apk_target.start_alltests(repo, "abc123", "engine", failed)
 
@@ -240,3 +240,67 @@ def test_the_engines_target_table_names_a_publish_command_for_the_apk() -> None:
     publish = rows["engine-demo-apk"]["publish"]
     assert publish[:2] == ["python3", "tools/mobile/apk_target.py"] and "--publish-file" in publish
     assert publish[publish.index("--publish") + 1] == "demo-android"
+
+
+class Spawned:
+    def __init__(self):
+        self.calls = []
+        self.pid = 4242
+
+    def __call__(self, command, **kwargs):
+        self.calls.append((command, kwargs))
+        return self
+
+
+@pytest.fixture
+def alltests_home(tmp_path, monkeypatch) -> Path:
+    home = tmp_path / "alltests-home"
+    monkeypatch.setenv(apk_target.alltests_results.HOME_VARIABLE, str(home))
+    return home
+
+
+def test_a_build_starts_the_full_test_run_in_the_background_and_does_not_wait(repo: Path, tmp_path: Path, alltests_home) -> None:
+    worktree = tmp_path / "build-worktree"
+    git(repo, "worktree", "add", "-q", "--detach", str(worktree))
+    spawn = Spawned()
+    line = apk_target.start_background_tests(worktree, "engine", environ={}, recorded=lambda root, commit: None,
+                                             running=lambda work: None, spawn=spawn)
+    command, options = spawn.calls[0]
+    head = git(repo, "rev-parse", "HEAD")
+    assert command[-7:] == ["--repo", str(repo.resolve()), "--commit", head, "--area", "engine", "--wait"]
+    assert options["start_new_session"] and options["stdin"] is subprocess.DEVNULL and options["cwd"] == str(repo.resolve())
+    assert "in the background (pid 4242" in line and (alltests_home / "game" / apk_target.BACKGROUND_LOG).is_file()
+
+
+def test_a_build_with_a_result_or_a_run_going_starts_no_run(repo: Path, alltests_home) -> None:
+    spawn = Spawned()
+    head = git(repo, "rev-parse", "HEAD")
+    line = apk_target.start_background_tests(repo, "engine", environ={}, recorded=lambda root, commit: {"status": "green"},
+                                             running=lambda work: None, spawn=spawn)
+    assert "has a result already" in line
+    line = apk_target.start_background_tests(repo, "engine", environ={}, recorded=lambda root, commit: None,
+                                             running=lambda work: head, spawn=spawn)
+    assert "is going already" in line and spawn.calls == []
+
+
+def test_a_build_of_a_branch_under_review_starts_no_run(repo: Path, alltests_home) -> None:
+    spawn = Spawned()
+    line = apk_target.start_background_tests(repo, "engine", environ={"TODO_BUILD_BRANCH": "todo/x"}, recorded=lambda root, commit: None,
+                                             running=lambda work: None, spawn=spawn)
+    assert "todo/x" in line and spawn.calls == []
+
+
+def test_publish_waits_for_the_run_the_build_started_and_starts_no_second(repo: Path, tmp_path: Path, monkeypatch) -> None:
+    """The run Publish starts carries --wait: alltests.py then waits for the build's run and takes its result (tools/alltests tests)."""
+    head = git(repo, "rev-parse", "HEAD")
+    gate = Gate(head, None)
+    commands = []
+
+    def runner(command, **kwargs):
+        commands.append(command)
+        gate.result = "green"
+        return subprocess.CompletedProcess(command, 0)
+
+    line, _ = publish_ready(repo, tmp_path, gate, {}, monkeypatch,
+                            tests=lambda root, commit, area: apk_target.start_alltests(root, commit, area, runner))
+    assert len(commands) == 1 and commands[0][-1] == "--wait" and line.startswith("published: ")
