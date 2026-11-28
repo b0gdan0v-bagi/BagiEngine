@@ -1,0 +1,145 @@
+"""Tests of tools/mobile/android_apk.py without an SDK or a device. Run: .venv/bin/python -m pytest tools/mobile/tests"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import android_apk  # noqa: E402
+
+
+def write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def make_build(root: Path) -> android_apk.GameBuild:
+    engine = root / "engine"
+    game = root / "game"
+    write(engine / "config" / "A.xml", "<engine/>")
+    write(engine / "config" / "imgui.ini", "skipped")
+    write(engine / "assets" / ".hidden", "skipped")
+    write(engine / "assets" / "sprite.png", "png")
+    write(engine / "mobile" / "config" / "ApplicationConfig.xml", "<engine-mobile/>")
+    write(engine / "mobile" / "config" / "LoggerConfig.xml", "<engine-log/>")
+    write(game / "config" / "A.xml", "<game/>")
+    write(game / "mobile" / "config" / "ApplicationConfig.xml", "<game-mobile/>")
+    return android_apk.GameBuild(target="BagiDemo", abi="arm64-v8a", min_sdk=26, build_type="Debug", engine_root=engine,
+                                 game_root=game, notices=root / "notices.txt", libraries=(root / "libBagiDemo.so",))
+
+
+def test_bundle_has_both_roots_and_the_game_mobile_config_over_the_engine_one(tmp_path):
+    sources = android_apk.bundle_sources(make_build(tmp_path))
+
+    assert sorted(sources) == [
+        "content/engine/assets/sprite.png",
+        "content/engine/config/A.xml",
+        "content/game/config/A.xml",
+        "content/platform/config/ApplicationConfig.xml",
+        "content/platform/config/LoggerConfig.xml",
+    ]
+    assert sources["content/platform/config/ApplicationConfig.xml"].read_text() == "<game-mobile/>"
+
+
+def test_index_names_the_marker_and_every_file_and_the_stamp_follows_the_content(tmp_path):
+    build = make_build(tmp_path)
+    folder = tmp_path / "bundle"
+
+    stamp = android_apk.write_bundle(build, folder)
+    lines = (folder / "bagi-files.txt").read_text().splitlines()
+
+    assert lines[0] == stamp
+    assert lines[1] == "bagi-package.txt"
+    assert (folder / "bagi-package.txt").read_text() == "BagiDemo\n"
+    assert all((folder / name).is_file() for name in lines[1:])
+    assert android_apk.write_bundle(build, folder) == stamp
+    write(build.game_root / "config" / "A.xml", "<changed/>")
+    assert android_apk.write_bundle(build, folder) != stamp
+
+
+def test_a_new_bundle_drops_files_of_the_old_one(tmp_path):
+    build = make_build(tmp_path)
+    folder = tmp_path / "bundle"
+    android_apk.write_bundle(build, folder)
+    (build.engine_root / "assets" / "sprite.png").unlink()
+
+    android_apk.write_bundle(build, folder)
+
+    assert not (folder / "content" / "engine" / "assets" / "sprite.png").exists()
+
+
+@pytest.mark.parametrize("target, package", [("BagiDemo", "dev.bagi.demo"), ("BagiMahjong", "dev.bagi.mahjong"),
+                                             ("Chess", "dev.bagi.chess"), ("3D", "dev.bagi.game3d")])
+def test_default_package_is_a_valid_name_of_the_target(target, package):
+    assert android_apk.default_package(target) == package
+    assert android_apk.PACKAGE_PATTERN.match(package)
+
+
+def test_manifest_names_the_package_the_library_and_the_orientation():
+    text = android_apk.manifest_text(package="dev.bagi.demo", library="BagiDemo", orientation="portrait")
+
+    assert 'package="dev.bagi.demo"' in text
+    assert 'android:value="BagiDemo"' in text
+    assert 'android:screenOrientation="sensorPortrait"' in text
+    assert not re.search(r"@[A-Z_]+@", text)
+
+
+@pytest.mark.parametrize("package, orientation", [("demo", "landscape"), ("dev.bagi.demo", "sideways"), ("1dev.demo", "all")])
+def test_manifest_refuses_a_bad_package_or_orientation(package, orientation):
+    with pytest.raises(android_apk.ApkError):
+        android_apk.manifest_text(package=package, library="BagiDemo", orientation=orientation)
+
+
+def test_log_judge_finds_the_start_and_the_failures():
+    started, failures = android_apk.judge_log([
+        "I/Bagi    ( 123): [Info] [12:00:00] Run mode: Game",
+        "W/Bagi    ( 123): [Warning] [12:00:00] a warning",
+    ])
+    assert started and not failures
+
+    started, failures = android_apk.judge_log([
+        "E/Bagi    ( 123): [Error] [12:00:00] Cannot read 'x'",
+        "E/AndroidRuntime( 123): FATAL EXCEPTION: main",
+        "E/linker  ( 123): dlopen failed: library \"libSDL3_image.so\" not found",
+    ])
+    assert not started and len(failures) == 3
+
+
+def test_build_description_is_read_and_a_wrong_one_is_refused(tmp_path):
+    good = write(tmp_path / "good.json", json.dumps({
+        "format": 1, "target": "BagiDemo", "abi": "arm64-v8a", "minSdk": 26, "buildType": "Release", "engineRoot": "/e",
+        "gameRoot": "/g", "notices": "/n.txt", "libraries": ["/libBagiDemo.so", "/libSDL3.so"]}))
+    build = android_apk.read_build(good)
+    assert build.target == "BagiDemo" and build.min_sdk == 26 and len(build.libraries) == 2
+
+    with pytest.raises(android_apk.ApkError):
+        android_apk.read_build(write(tmp_path / "old.json", json.dumps({"format": 2})))
+    with pytest.raises(android_apk.ApkError):
+        android_apk.read_build(write(tmp_path / "short.json", json.dumps({"format": 1, "target": "x"})))
+
+
+def test_a_named_key_needs_its_password_in_the_environment(tmp_path, monkeypatch):
+    keystore = write(tmp_path / "game.jks", "key")
+    monkeypatch.delenv("BAGI_TEST_PASS", raising=False)
+    with pytest.raises(android_apk.ApkError, match="BAGI_TEST_PASS"):
+        android_apk.named_signing(str(keystore), "game", "BAGI_TEST_PASS", None)
+
+    monkeypatch.setenv("BAGI_TEST_PASS", "secret")
+    signing = android_apk.named_signing(str(keystore), "game", "BAGI_TEST_PASS", None)
+    assert signing.store_password == signing.key_password == "secret"
+
+
+def test_an_unbuilt_library_stops_the_apk_before_any_tool(tmp_path):
+    build = make_build(tmp_path)
+    options = android_apk.ApkOptions(out=tmp_path / "out" / "BagiDemo.apk", package="dev.bagi.demo", label="Demo", version_code=1,
+                                     version_name="0.1", orientation="landscape", strip=False)
+
+    def no_tool(command):
+        raise AssertionError(f"no tool may run: {command}")
+
+    with pytest.raises(android_apk.ApkError, match="is not built"):
+        android_apk.build_apk(build, options, tools=None, signing=None, runner=no_tool)

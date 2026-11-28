@@ -1,0 +1,581 @@
+#!/usr/bin/env python3
+"""An APK of a game from an android-* build, and a run of it on a device or an emulator (tools/mobile/CLAUDE.md).
+
+    android_apk.py build --manifest build/android-debug/android/BagiDemo.json [--out <apk>] [--package dev.bagi.demo] ...
+    android_apk.py run   --apk <apk> [--device <serial>] [--seconds 20] [--screenshot <png>]
+
+`build` reads the description CMake writes for the game (cmake/BagiAndroid.cmake) and packs, with the build tools of the Android SDK
+and no Gradle: the game's library and SDL's, SDL's Java activity with the engine's (mobile/android/), the content as the bundle that
+src/main.cpp unpacks (BECore/FileSystem/BundledContent.h) and the third-party notices. It signs with the debug key unless a key is named;
+the passwords of a named key are read from environment variables, never from an argument. Standard library only.
+
+`run` installs the APK with adb, starts it, reads logcat until the engine logs the start of the game (or an error, or the time is up),
+and takes a screenshot. Exit codes: 0 ok, 1 a failure (named), 2 a bad argument, 77 no SDK tool or no device.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Iterable, Sequence
+
+ENGINE_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ENGINE_ROOT / "tools" / "export"))
+from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES  # noqa: E402  (the skip rules of the desktop export, one list for both)
+
+# The names src/main.cpp and BECore read: BundleLayout (BundledContent.h) and PackageLayout (PackagedContent.h)
+BUNDLE_FOLDER = "bagi"
+INDEX_FILE = "bagi-files.txt"
+MARKER_FILE = "bagi-package.txt"
+CONTENT_FOLDER = "content"
+ENGINE_FOLDER = "engine"
+GAME_FOLDER = "game"
+PLATFORM_FOLDER = "platform"
+MOUNT_FOLDERS = ("config", "assets")
+NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
+
+# The Java side of SDL comes from its own Android project template, the engine's activity on top
+SDL_JAVA = ENGINE_ROOT / "external" / "SDL" / "android-project" / "app" / "src" / "main" / "java"
+SDL_RES = ENGINE_ROOT / "external" / "SDL" / "android-project" / "app" / "src" / "main" / "res"
+ENGINE_ANDROID = ENGINE_ROOT / "mobile" / "android"
+ENGINE_MOBILE_CONFIG = ENGINE_ROOT / "mobile" / "config"
+
+ORIENTATIONS = {"landscape": "sensorLandscape", "portrait": "sensorPortrait", "all": "fullSensor"}
+TARGET_SDK = 35
+JAVA_RELEASE = "11"
+# Android 15 and later run on 16 KB pages: the uncompressed libraries of the APK are aligned to that (zipalign -P), and NDK r28+
+# links them so
+PAGE_ALIGN_KB = "16"
+# The store of the todo service takes an APK of at most this size (BagiTodo docs/reference/machines.md, "Builds")
+MAX_APK_BYTES = 64 * 1024 * 1024
+
+EXIT_OK = 0
+EXIT_FAIL = 1
+EXIT_USAGE = 2
+EXIT_SKIP = 77
+
+Runner = Callable[[Sequence[str]], subprocess.CompletedProcess]
+
+
+class ApkError(Exception):
+    """A failure the script names in one line."""
+
+
+class MissingTool(ApkError):
+    """An SDK tool, the JDK or a device is not there (exit 77)."""
+
+
+@dataclass(frozen=True)
+class GameBuild:
+    target: str
+    abi: str
+    min_sdk: int
+    build_type: str
+    engine_root: Path
+    game_root: Path
+    notices: Path
+    libraries: tuple[Path, ...]
+
+
+def read_build(path: Path) -> GameBuild:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ApkError(f"{path}: cannot read the build description: {error}") from error
+    if data.get("format") != 1:
+        raise ApkError(f"{path}: format {data.get('format')!r} is not 1")
+    try:
+        return GameBuild(
+            target=str(data["target"]),
+            abi=str(data["abi"]),
+            min_sdk=int(data["minSdk"]),
+            build_type=str(data["buildType"]),
+            engine_root=Path(data["engineRoot"]),
+            game_root=Path(data["gameRoot"]),
+            notices=Path(data["notices"]),
+            libraries=tuple(Path(item) for item in data["libraries"]),
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ApkError(f"{path}: a field is missing or wrong: {error}") from error
+
+
+# ----------------------------------------------------------------------------- the content bundle
+
+
+def _skipped(name: str) -> bool:
+    return name.startswith(".") or name in SKIPPED_NAMES or name.endswith(SKIPPED_SUFFIXES)
+
+
+def _files_below(folder: Path) -> Iterable[Path]:
+    for current, folders, files in os.walk(folder):
+        folders[:] = sorted(name for name in folders if not _skipped(name))
+        for name in sorted(files):
+            if not _skipped(name):
+                yield Path(current) / name
+
+
+def bundle_sources(build: GameBuild) -> dict[str, Path]:
+    """Every file of the bundle by its path below the bundle folder; a later layer of the platform overlay wins over an earlier one."""
+    sources: dict[str, Path] = {}
+    for name, root in ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.game_root)):
+        for mount in MOUNT_FOLDERS:
+            folder = root / mount
+            if folder.is_dir():
+                for file in _files_below(folder):
+                    sources[f"{CONTENT_FOLDER}/{name}/{mount}/{file.relative_to(folder).as_posix()}"] = file
+    # The phone's settings: the engine's mobile/config, then the game's own mobile/config over it, file by file
+    for overlay in (build.engine_root / "mobile" / "config", build.game_root / "mobile" / "config"):
+        if overlay.is_dir():
+            for file in _files_below(overlay):
+                sources[f"{CONTENT_FOLDER}/{PLATFORM_FOLDER}/config/{file.relative_to(overlay).as_posix()}"] = file
+    return sources
+
+
+def write_bundle(build: GameBuild, folder: Path) -> str:
+    """Writes the bundle into @p folder (made empty first) and returns its stamp: a hash of every path and every file's bytes."""
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    sources = bundle_sources(build)
+    (folder / MARKER_FILE).write_text(build.target + "\n", encoding="utf-8")
+    names = [MARKER_FILE]
+    digest = hashlib.sha256()
+    for relative in sorted(sources):
+        target = folder / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(sources[relative], target)
+        names.append(relative)
+    for relative in names:
+        digest.update(relative.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256((folder / relative).read_bytes()).digest())
+    stamp = digest.hexdigest()
+    (folder / INDEX_FILE).write_text("\n".join([stamp, *names]) + "\n", encoding="utf-8")
+    return stamp
+
+
+# ----------------------------------------------------------------------------- the SDK
+
+
+def find_sdk(explicit: str | None) -> Path:
+    candidates = [explicit, os.environ.get("ANDROID_HOME"), os.environ.get("ANDROID_SDK_ROOT")]
+    if sys.platform == "darwin":
+        candidates.append(str(Path.home() / "Library" / "Android" / "sdk"))
+    elif os.name == "nt":
+        candidates.append(str(Path(os.environ.get("LOCALAPPDATA", "")) / "Android" / "Sdk"))
+    else:
+        candidates.append(str(Path.home() / "Android" / "Sdk"))
+    for candidate in candidates:
+        if candidate and (Path(candidate) / "platform-tools").is_dir():
+            return Path(candidate)
+    raise MissingTool("no Android SDK: set ANDROID_HOME (the folder with platform-tools/ and build-tools/)")
+
+
+def _version_key(name: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", name))
+
+
+def newest(folder: Path, pattern: str) -> Path:
+    found = sorted((path for path in folder.glob(pattern) if path.is_dir()), key=lambda path: _version_key(path.name))
+    if not found:
+        raise MissingTool(f"nothing matches {folder / pattern}: install it with sdkmanager")
+    return found[-1]
+
+
+ANDROID_STUDIO_JDK = Path("/Applications/Android Studio.app/Contents/jbr/Contents/Home")
+
+
+def find_java_tool(name: str) -> str:
+    home = os.environ.get("JAVA_HOME")
+    candidates = [Path(home) / "bin" / name] if home else []
+    if sys.platform == "darwin":
+        candidates.append(ANDROID_STUDIO_JDK / "bin" / name)
+    for candidate in candidates:
+        if candidate.is_file():
+            # d8 and apksigner are scripts that look for java themselves: JAVA_HOME of this JDK lets them find it
+            os.environ.setdefault("JAVA_HOME", str(candidate.parents[1]))
+            return str(candidate)
+    found = shutil.which(name)
+    if found is None:
+        raise MissingTool(f"no {name}: set JAVA_HOME to a JDK (Android Studio's own is found on macOS)")
+    return found
+
+
+@dataclass(frozen=True)
+class Tools:
+    sdk: Path
+    build_tools: Path
+    android_jar: Path
+    javac: str
+    keytool: str
+
+    def tool(self, name: str) -> str:
+        path = self.build_tools / (name + (".bat" if os.name == "nt" and name in ("d8", "apksigner") else ""))
+        if not path.exists():
+            raise MissingTool(f"no {path}")
+        return str(path)
+
+    def adb(self) -> str:
+        path = self.sdk / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
+        if not path.exists():
+            raise MissingTool(f"no {path}")
+        return str(path)
+
+
+def find_tools(sdk: str | None) -> Tools:
+    root = find_sdk(sdk)
+    platform = newest(root / "platforms", "android-*")
+    jar = platform / "android.jar"
+    if not jar.is_file():
+        raise MissingTool(f"no {jar}")
+    return Tools(sdk=root, build_tools=newest(root / "build-tools", "*"), android_jar=jar, javac=find_java_tool("javac"),
+                 keytool=find_java_tool("keytool"))
+
+
+def run_tool(command: Sequence[str], runner: Runner | None = None) -> subprocess.CompletedProcess:
+    result = (runner or _run)(command)
+    if result.returncode != 0:
+        output = (result.stdout or "") + (result.stderr or "")
+        raise ApkError(f"{Path(command[0]).name} failed ({result.returncode}): {output.strip()[-2000:]}")
+    return result
+
+
+def _run(command: Sequence[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(list(command), capture_output=True, text=True, check=False)
+
+
+# ----------------------------------------------------------------------------- the APK
+
+
+@dataclass(frozen=True)
+class Signing:
+    keystore: Path
+    alias: str
+    store_password: str
+    key_password: str
+
+
+def debug_signing(tools: Tools, runner: Runner | None = None) -> Signing:
+    """The SDK's own debug key (~/.android/debug.keystore), made the way Android Studio makes it when there is none."""
+    keystore = Path.home() / ".android" / "debug.keystore"
+    if not keystore.is_file():
+        keystore.parent.mkdir(parents=True, exist_ok=True)
+        run_tool([tools.keytool, "-genkeypair", "-keystore", str(keystore), "-storepass", "android", "-alias", "androiddebugkey",
+                  "-keypass", "android", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname",
+                  "CN=Android Debug,O=Android,C=US"], runner)
+    return Signing(keystore, "androiddebugkey", "android", "android")
+
+
+def named_signing(keystore: str, alias: str, store_env: str, key_env: str | None) -> Signing:
+    store_password = os.environ.get(store_env)
+    if not store_password:
+        raise ApkError(f"the key {keystore}: the environment variable {store_env} with its password is not set")
+    key_password = os.environ.get(key_env) if key_env else store_password
+    if not key_password:
+        raise ApkError(f"the key {keystore}: the environment variable {key_env} with the password of the key is not set")
+    if not Path(keystore).is_file():
+        raise ApkError(f"the key {keystore} does not exist")
+    return Signing(Path(keystore), alias, store_password, key_password)
+
+
+def default_package(target: str) -> str:
+    name = re.sub(r"[^a-z0-9]", "", target.lower())
+    if name.startswith("bagi"):
+        name = name[len("bagi"):] or name
+    if not name or not name[0].isalpha():
+        name = "game" + name
+    return f"dev.bagi.{name}"
+
+
+PACKAGE_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$")
+
+
+def manifest_text(*, package: str, library: str, orientation: str) -> str:
+    if not PACKAGE_PATTERN.match(package):
+        raise ApkError(f"'{package}' is not an Android package name (two or more dot-separated names)")
+    if orientation not in ORIENTATIONS:
+        raise ApkError(f"orientation '{orientation}': one of {', '.join(ORIENTATIONS)}")
+    text = (ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8")
+    return text.replace("@PACKAGE@", package).replace("@LIBRARY@", library).replace("@ORIENTATION@", ORIENTATIONS[orientation])
+
+
+def _xml_text(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace('"', '\\"')
+
+
+def write_resources(folder: Path, label: str) -> None:
+    """SDL's template resources (its icon and theme) with the game's name as the label."""
+    shutil.copytree(SDL_RES, folder, dirs_exist_ok=True)
+    (folder / "values" / "strings.xml").write_text(
+        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">{_xml_text(label)}</string>\n</resources>\n',
+        encoding="utf-8")
+
+
+def compile_java(tools: Tools, work: Path, min_sdk: int, runner: Runner | None = None) -> Path:
+    classes = work / "classes"
+    dex = work / "dex"
+    for folder in (classes, dex):
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+    sources = sorted(str(path) for root in (SDL_JAVA, ENGINE_ANDROID / "java") for path in root.rglob("*.java"))
+    run_tool([tools.javac, "--release", JAVA_RELEASE, "-nowarn", "-encoding", "UTF-8", "-classpath", str(tools.android_jar), "-d",
+              str(classes), *sources], runner)
+    class_files = sorted(str(path) for path in classes.rglob("*.class"))
+    run_tool([tools.tool("d8"), "--release", "--min-api", str(min_sdk), "--lib", str(tools.android_jar), "--output", str(dex),
+              *class_files], runner)
+    return dex / "classes.dex"
+
+
+@dataclass(frozen=True)
+class ApkOptions:
+    out: Path
+    package: str
+    label: str
+    version_code: int
+    version_name: str
+    orientation: str
+    strip: bool
+
+
+def build_apk(build: GameBuild, options: ApkOptions, tools: Tools, signing: Signing, runner: Runner | None = None,
+              log: Callable[[str], None] = print) -> Path:
+    for library in build.libraries:
+        if not library.is_file():
+            raise ApkError(f"{library} is not built: cmake --build --preset <android preset> --target {build.target}")
+    if not build.notices.is_file():
+        raise ApkError(f"{build.notices} is not built (the third-party notices of {build.target})")
+    if options.version_code < 1:
+        raise ApkError("the version code must be 1 or more")
+
+    work = options.out.parent / f"{options.out.stem}.work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+
+    log(f"bundle: {build.engine_root} + {build.game_root}")
+    assets = work / "assets"
+    stamp = write_bundle(build, assets / BUNDLE_FOLDER)
+    shutil.copyfile(build.notices, assets / NOTICES_NAME)
+
+    log("java: SDL's activity and the engine's")
+    dex = compile_java(tools, work, build.min_sdk, runner)
+
+    manifest = work / "AndroidManifest.xml"
+    manifest.write_text(manifest_text(package=options.package, library=build.target, orientation=options.orientation),
+                        encoding="utf-8")
+    resources = work / "res"
+    write_resources(resources, options.label)
+    compiled = work / "res.zip"
+    run_tool([tools.tool("aapt2"), "compile", "--dir", str(resources), "-o", str(compiled)], runner)
+    linked = work / "linked.apk"
+    run_tool([tools.tool("aapt2"), "link", "-o", str(linked), "-I", str(tools.android_jar), "--manifest", str(manifest),
+              "--min-sdk-version", str(build.min_sdk), "--target-sdk-version", str(TARGET_SDK), "--version-code",
+              str(options.version_code), "--version-name", options.version_name, "-A", str(assets), str(compiled)], runner)
+
+    libraries = work / "lib"
+    libraries.mkdir()
+    for library in build.libraries:
+        target = libraries / library.name
+        if options.strip:
+            run_tool([str(_ndk_strip(build)), "--strip-unneeded", "-o", str(target), str(library)], runner)
+        else:
+            shutil.copyfile(library, target)
+
+    unaligned = work / "unaligned.apk"
+    shutil.copyfile(linked, unaligned)
+    with zipfile.ZipFile(unaligned, "a") as archive:
+        archive.write(dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
+        # Stored, not deflated: extractNativeLibs is false, so the system maps them straight from the APK
+        for library in sorted(libraries.iterdir()):
+            archive.write(library, f"lib/{build.abi}/{library.name}", compress_type=zipfile.ZIP_STORED)
+
+    aligned = work / "aligned.apk"
+    run_tool([tools.tool("zipalign"), "-f", "-P", PAGE_ALIGN_KB, "4", str(unaligned), str(aligned)], runner)
+
+    options.out.parent.mkdir(parents=True, exist_ok=True)
+    run_tool([tools.tool("apksigner"), "sign", "--ks", str(signing.keystore), "--ks-key-alias", signing.alias, "--ks-pass",
+              "env:BAGI_APK_STORE_PASS", "--key-pass", "env:BAGI_APK_KEY_PASS", "--out", str(options.out), str(aligned)],
+             _with_passwords(runner, signing))
+    size = options.out.stat().st_size
+    log(f"apk: {options.out} ({size / 1024 / 1024:.1f} MB, content {stamp[:12]}, {options.package} {options.version_name} "
+        f"({options.version_code}))")
+    if size > MAX_APK_BYTES:
+        log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the todo store takes; a release build with --strip is smaller")
+    print(f"BUILD_VERSION={options.version_code}")
+    return options.out
+
+
+def _with_passwords(runner: Runner | None, signing: Signing) -> Runner:
+    """apksigner reads the passwords from the environment (env:), so they are never on a command line another process can read."""
+    if runner is not None:
+        return runner
+
+    def run(command: Sequence[str]) -> subprocess.CompletedProcess:
+        environment = dict(os.environ, BAGI_APK_STORE_PASS=signing.store_password, BAGI_APK_KEY_PASS=signing.key_password)
+        return subprocess.run(list(command), capture_output=True, text=True, check=False, env=environment)
+
+    return run
+
+
+def _ndk_strip(build: GameBuild) -> Path:
+    cache = build.libraries[0].parents[1] / "CMakeCache.txt"
+    ndk = ""
+    if cache.is_file():
+        match = re.search(r"^ANDROID_NDK_ROOT:PATH=(.*)$", cache.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+        ndk = match.group(1) if match else ""
+    found = sorted(Path(ndk).glob("toolchains/llvm/prebuilt/*/bin/llvm-strip*")) if ndk else []
+    if not found:
+        raise MissingTool(f"no llvm-strip of the NDK (ANDROID_NDK_ROOT in {cache})")
+    return found[0]
+
+
+# ----------------------------------------------------------------------------- run on a device
+
+START_LINE = re.compile(r"Run mode: \w+")
+# logcat's brief format: "<priority>/<tag>(<pid>): <message>"; an engine line at Error or Fatal, a Java crash, a library the loader
+# could not find, or a start-up failure of src/main.cpp (logged through SDL before the loggers exist)
+FAILURE_LINE = re.compile(r"^[EF]/Bagi\b|FATAL EXCEPTION|dlopen failed|UnsatisfiedLinkError|The app's (storage|content)")
+
+
+def judge_log(lines: Iterable[str]) -> tuple[bool, list[str]]:
+    """Whether the start line came, and the lines that name a failure."""
+    started = False
+    failures: list[str] = []
+    for line in lines:
+        if START_LINE.search(line):
+            started = True
+        if FAILURE_LINE.search(line):
+            failures.append(line.strip())
+    return started, failures
+
+
+def apk_package(tools: Tools, apk: Path, runner: Runner | None = None) -> str:
+    output = run_tool([tools.tool("aapt2"), "dump", "packagename", str(apk)], runner).stdout.strip()
+    if not output:
+        raise ApkError(f"{apk}: no package name")
+    return output.splitlines()[-1].strip()
+
+
+def pick_device(tools: Tools, explicit: str | None, runner: Runner | None = None) -> str:
+    lines = run_tool([tools.adb(), "devices"], runner).stdout.splitlines()[1:]
+    devices = [line.split()[0] for line in lines if line.strip().endswith("device")]
+    if explicit:
+        if explicit not in devices:
+            raise MissingTool(f"device {explicit} is not connected (adb devices: {', '.join(devices) or 'none'})")
+        return explicit
+    if not devices:
+        raise MissingTool("no device or emulator: start one (tools/mobile/CLAUDE.md, 'Emulator') or plug a phone in")
+    return devices[0]
+
+
+def _logcat(adb: Sequence[str]) -> list[str]:
+    return run_tool([*adb, "logcat", "-d", "-v", "brief", "-s", "Bagi:V", "SDL:V", "AndroidRuntime:E", "linker:E", "DEBUG:V"]).stdout.splitlines()
+
+
+def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, screenshot: Path | None,
+                  log: Callable[[str], None] = print) -> int:
+    serial = pick_device(tools, device)
+    adb = [tools.adb(), "-s", serial]
+    package = apk_package(tools, apk)
+    log(f"device {serial}: install {apk.name} ({package})")
+    run_tool([*adb, "install", "-r", str(apk)])
+    run_tool([*adb, "shell", "am", "force-stop", package])
+    run_tool([*adb, "logcat", "-c"])
+    run_tool([*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"])
+    deadline = time.monotonic() + seconds
+    started, failures = False, []
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        started, failures = judge_log(_logcat(adb))
+        if failures or started:
+            break
+    if started and not failures:
+        time.sleep(2)  # the first frames after the start line
+        started, failures = judge_log(_logcat(adb))
+    if screenshot is not None:
+        screenshot.parent.mkdir(parents=True, exist_ok=True)
+        with screenshot.open("wb") as file:
+            subprocess.run([*adb, "exec-out", "screencap", "-p"], stdout=file, check=False)
+        log(f"screenshot: {screenshot}")
+    # pidof exits 1 when the process is gone: that is an answer, not a failure of the tool
+    alive = _run([*adb, "shell", "pidof", package]).stdout.strip()
+    if failures:
+        log("failure lines:\n  " + "\n  ".join(failures[:20]))
+        return EXIT_FAIL
+    if not started:
+        log(f"no start line ('Run mode: ...') in {seconds:.0f} s")
+        return EXIT_FAIL
+    if not alive:
+        log("the app started and then ended")
+        return EXIT_FAIL
+    log("ok: the game started and runs")
+    return EXIT_OK
+
+
+# ----------------------------------------------------------------------------- command line
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    build = commands.add_parser("build", help="pack an APK from an android-* build")
+    build.add_argument("--manifest", required=True, type=Path, help="<build dir>/android/<Game>.json")
+    build.add_argument("--out", type=Path, help="the APK (default <build dir>/apk/<Game>.apk)")
+    build.add_argument("--package", help="the Android package name (default dev.bagi.<game>)")
+    build.add_argument("--label", help="the name under the icon (default the target)")
+    build.add_argument("--version-code", type=int, default=1)
+    build.add_argument("--version-name", default="0.1")
+    build.add_argument("--orientation", default="landscape", choices=sorted(ORIENTATIONS))
+    build.add_argument("--keep-symbols", action="store_true",
+                       help="pack the libraries unstripped (a debug library of the engine is over 100 MB; a debugger reads the build folder's copy)")
+    build.add_argument("--keystore", help="sign with this key instead of the debug key")
+    build.add_argument("--key-alias")
+    build.add_argument("--store-pass-env", default="BAGI_KEYSTORE_PASSWORD", help="the variable that holds the keystore's password")
+    build.add_argument("--key-pass-env", help="the variable that holds the key's password (default: the keystore's)")
+    build.add_argument("--sdk", help="the Android SDK (default ANDROID_HOME or the usual folder)")
+
+    run = commands.add_parser("run", help="install, start and check an APK on a device or an emulator")
+    run.add_argument("--apk", required=True, type=Path)
+    run.add_argument("--device", help="the adb serial (default the first device)")
+    run.add_argument("--seconds", type=float, default=30)
+    run.add_argument("--screenshot", type=Path)
+    run.add_argument("--sdk")
+
+    args = parser.parse_args(argv)
+    try:
+        tools = find_tools(args.sdk)
+        if args.command == "build":
+            game = read_build(args.manifest)
+            if args.keystore and not args.key_alias:
+                parser.error("--keystore needs --key-alias")
+            signing = (named_signing(args.keystore, args.key_alias, args.store_pass_env, args.key_pass_env) if args.keystore
+                       else debug_signing(tools))
+            out = args.out or args.manifest.parents[1] / "apk" / f"{game.target}.apk"
+            options = ApkOptions(out=out.resolve(), package=args.package or default_package(game.target), label=args.label or game.target,
+                                 version_code=args.version_code, version_name=args.version_name, orientation=args.orientation,
+                                 strip=not args.keep_symbols)
+            build_apk(game, options, tools, signing)
+            return EXIT_OK
+        return run_on_device(tools, args.apk, args.device, args.seconds, args.screenshot)
+    except MissingTool as error:
+        print(f"skip: {error}", file=sys.stderr)
+        return EXIT_SKIP
+    except ApkError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAIL
+
+
+if __name__ == "__main__":
+    sys.exit(main())
