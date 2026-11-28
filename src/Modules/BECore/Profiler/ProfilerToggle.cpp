@@ -29,4 +29,32 @@ namespace BECore {
         return IsChord(kProfilerExportKey, key, mod, repeat);
     }
 
+    bool ProfilerTouchToggle::OnFingerDown(SDL_FingerID finger) {
+        for (uint32_t index = 0; index < _count; ++index) {
+            if (_down[index] == finger) {
+                return false;
+            }
+        }
+        if (_count < kProfilerToggleFingers) {
+            _down[_count++] = finger;
+        }
+        if (_count == kProfilerToggleFingers && !_fired) {
+            _fired = true;
+            return true;
+        }
+        return false;
+    }
+
+    void ProfilerTouchToggle::OnFingerUp(SDL_FingerID finger) {
+        for (uint32_t index = 0; index < _count; ++index) {
+            if (_down[index] == finger) {
+                _down[index] = _down[--_count];
+                break;
+            }
+        }
+        if (_count == 0) {
+            _fired = false;
+        }
+    }
+
 }  // namespace BECore

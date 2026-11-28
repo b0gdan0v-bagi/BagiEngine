@@ -346,6 +346,7 @@ class ApkOptions:
     version_name: str
     orientation: str
     strip: bool
+    debuggable: bool = False  # aapt2 --debug-mode: `adb shell run-as` reads the app's storage (the pull command)
 
 
 def build_apk(build: GameBuild, options: ApkOptions, tools: Tools, signing: Signing, runner: Runner | None = None,
@@ -381,7 +382,8 @@ def build_apk(build: GameBuild, options: ApkOptions, tools: Tools, signing: Sign
     linked = work / "linked.apk"
     run_tool([tools.tool("aapt2"), "link", "-o", str(linked), "-I", str(tools.android_jar), "--manifest", str(manifest),
               "--min-sdk-version", str(build.min_sdk), "--target-sdk-version", str(TARGET_SDK), "--version-code",
-              str(options.version_code), "--version-name", options.version_name, "-A", str(assets), str(compiled)], runner)
+              str(options.version_code), "--version-name", options.version_name, *(["--debug-mode"] if options.debuggable else []), "-A",
+              str(assets), str(compiled)], runner)
 
     libraries = work / "lib"
     libraries.mkdir()
@@ -442,6 +444,7 @@ def _ndk_strip(build: GameBuild) -> Path:
 
 # ----------------------------------------------------------------------------- run on a device
 
+LIFECYCLE_STEP_SECONDS = 15
 START_LINE = re.compile(r"Run mode: \w+")
 # logcat's brief format: "<priority>/<tag>(<pid>): <message>"; an engine line at Error or Fatal, a Java crash, a library the loader
 # could not find, or a start-up failure of src/main.cpp (logged through SDL before the loggers exist)
@@ -484,12 +487,12 @@ def _logcat(adb: Sequence[str]) -> list[str]:
 
 
 def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, screenshot: Path | None,
-                  log: Callable[[str], None] = print) -> int:
+                  log: Callable[[str], None] = print, lifecycle: bool = False) -> int:
     serial = pick_device(tools, device)
     adb = [tools.adb(), "-s", serial]
     package = apk_package(tools, apk)
     log(f"device {serial}: install {apk.name} ({package})")
-    run_tool([*adb, "install", "-r", str(apk)])
+    run_tool([*adb, "install", "-r", "-d", str(apk)])  # -d: a check of an older build over a newer one
     run_tool([*adb, "shell", "am", "force-stop", package])
     run_tool([*adb, "logcat", "-c"])
     run_tool([*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"])
@@ -519,7 +522,72 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
     if not alive:
         log("the app started and then ended")
         return EXIT_FAIL
+    if lifecycle:
+        return check_lifecycle(adb, package, log)
     log("ok: the game started and runs")
+    return EXIT_OK
+
+
+BACKGROUND_LINE = "Lifecycle: entering the background"
+FOREGROUND_LINE = "Lifecycle: back in the foreground"
+QUIT_LINE = "Lifecycle: Back with no handler"
+ACTIVITY_END_LINE = "onDestroy()"  # SDL's activity logs it under the tag SDL
+
+
+def lifecycle_verdict(lines: Iterable[str], expected: Sequence[str]) -> list[str]:
+    """The expected lifecycle lines missing from the log, in their order, and the failure lines; empty is a pass."""
+    text = list(lines)
+    missing = [line for line in expected if not any(line in entry for entry in text)]
+    return missing + judge_log(text)[1]
+
+
+def _wait_for(adb: Sequence[str], expected: Sequence[str], seconds: float) -> list[str]:
+    deadline = time.monotonic() + seconds
+    problems = list(expected)
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        problems = lifecycle_verdict(_logcat(adb), expected)
+        if not problems:
+            break
+    return problems
+
+
+def check_lifecycle(adb: Sequence[str], package: str, log: Callable[[str], None] = print) -> int:
+    """Home, then the app again, then Back: the engine logs each step (AppLifecycle), the process lives through Home and the activity
+    ends at Back."""
+    run_tool([*adb, "shell", "input", "keyevent", "KEYCODE_HOME"])
+    problems = _wait_for(adb, [BACKGROUND_LINE], LIFECYCLE_STEP_SECONDS)
+    if not problems and not _run([*adb, "shell", "pidof", package]).stdout.strip():
+        problems = ["the app ended in the background"]
+    if not problems:
+        run_tool([*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"])
+        problems = _wait_for(adb, [BACKGROUND_LINE, FOREGROUND_LINE], LIFECYCLE_STEP_SECONDS)
+    if not problems:
+        time.sleep(1)  # a frame after the return
+        run_tool([*adb, "shell", "input", "keyevent", "KEYCODE_BACK"])
+        problems = _wait_for(adb, [BACKGROUND_LINE, FOREGROUND_LINE, QUIT_LINE], LIFECYCLE_STEP_SECONDS)
+    if not problems:
+        # The activity ends; Android may keep the process cached, so the process is no answer (a later start makes a new one)
+        problems = _wait_for(adb, [BACKGROUND_LINE, FOREGROUND_LINE, QUIT_LINE, ACTIVITY_END_LINE], LIFECYCLE_STEP_SECONDS)
+    if problems:
+        log("lifecycle: missing or failed:\n  " + "\n  ".join(problems[:20]))
+        return EXIT_FAIL
+    log("ok: Home, the return and Back (the activity ended) are logged")
+    return EXIT_OK
+
+
+def pull_file(tools: Tools, package: str, name: str, out: Path, device: str | None, log: Callable[[str], None] = print) -> int:
+    """A file of the app's storage (the working folder: `engine.log`, `profiler-trace.json`); the APK must be debuggable."""
+    if "/" in name or name.startswith("."):
+        raise ApkError(f"'{name}': a file name of the app's storage, no folder")
+    serial = pick_device(tools, device)
+    # Bytes, not text: a trace or a log is written as it came. run-as starts in the app's data folder; SDL's internal storage is files/
+    result = subprocess.run([tools.adb(), "-s", serial, "exec-out", "run-as", package, "cat", f"files/{name}"], capture_output=True, check=False)
+    if result.returncode != 0:
+        raise ApkError(f"cannot read files/{name} of {package} (an APK built with --debuggable?): {result.stderr.decode(errors='replace').strip()}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(result.stdout)
+    log(f"pulled {name}: {out} ({out.stat().st_size} bytes)")
     return EXIT_OK
 
 
@@ -538,6 +606,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     build.add_argument("--version-code", type=int, default=1)
     build.add_argument("--version-name", default="0.1")
     build.add_argument("--orientation", default="landscape", choices=sorted(ORIENTATIONS))
+    build.add_argument("--debuggable", action="store_true", help="let `adb shell run-as` read the app's storage (the pull command)")
     build.add_argument("--keep-symbols", action="store_true",
                        help="pack the libraries unstripped (a debug library of the engine is over 100 MB; a debugger reads the build folder's copy)")
     build.add_argument("--keystore", help="sign with this key instead of the debug key")
@@ -551,7 +620,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--device", help="the adb serial (default the first device)")
     run.add_argument("--seconds", type=float, default=30)
     run.add_argument("--screenshot", type=Path)
+    run.add_argument("--lifecycle", action="store_true", help="then Home, the app again and Back, each checked in the engine's log")
     run.add_argument("--sdk")
+
+    pull = commands.add_parser("pull", help="copy a file of the app's storage (a debuggable APK)")
+    pull.add_argument("--package", required=True)
+    pull.add_argument("--file", required=True, help="a name in the app's storage: engine.log, profiler-trace.json")
+    pull.add_argument("--out", required=True, type=Path)
+    pull.add_argument("--device")
+    pull.add_argument("--sdk")
 
     args = parser.parse_args(argv)
     try:
@@ -565,10 +642,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             out = args.out or args.manifest.parents[1] / "apk" / f"{game.target}.apk"
             options = ApkOptions(out=out.resolve(), package=args.package or default_package(game.target), label=args.label or game.target,
                                  version_code=args.version_code, version_name=args.version_name, orientation=args.orientation,
-                                 strip=not args.keep_symbols)
+                                 strip=not args.keep_symbols, debuggable=args.debuggable or game.build_type == "Debug")
             build_apk(game, options, tools, signing)
             return EXIT_OK
-        return run_on_device(tools, args.apk, args.device, args.seconds, args.screenshot)
+        if args.command == "pull":
+            return pull_file(tools, args.package, args.file, args.out, args.device)
+        return run_on_device(tools, args.apk, args.device, args.seconds, args.screenshot, lifecycle=args.lifecycle)
     except MissingTool as error:
         print(f"skip: {error}", file=sys.stderr)
         return EXIT_SKIP

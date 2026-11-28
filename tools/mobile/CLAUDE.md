@@ -10,9 +10,13 @@ python3 tools/mobile/android_apk.py run --apk build/android-debug/apk/BagiDemo.a
 
 **build** options: `--out`, `--package` (default `dev.bagi.<target without Bagi, lower case>`), `--label`, `--version-code` (prints `BUILD_VERSION=<code>`, the line BagiTodo's Builds page reads), `--version-name`, `--orientation landscape|portrait|all`, `--keep-symbols`, `--keystore <file> --key-alias <alias>` with the passwords in environment variables (`--store-pass-env`, default `BAGI_KEYSTORE_PASSWORD`; `--key-pass-env`, default the store's), never on the command line: `apksigner` gets them through `env:`. Without `--keystore` the SDK's debug key (`~/.android/debug.keystore`, made when missing). The work folder `<apk>.work/` beside the APK holds the steps (bundle, classes, dex, resources). An APK over 64 MB (what the todo store takes) is a warning.
 
-**run** installs (`adb install -r`), stops and starts the app, reads logcat (`Bagi`, `SDL`, `AndroidRuntime`, `linker`) until the engine's `Run mode: ...` line or a failure line (an engine Error or Fatal, a Java crash, a missing library, a start-up failure of `src/main.cpp`), waits two frames' worth, takes a screenshot with `--screenshot`, and checks the process still runs. `--device <serial>` picks one of `adb devices`.
+**run** installs (`adb install -r -d`), stops and starts the app, reads logcat (`Bagi`, `SDL`, `AndroidRuntime`, `linker`) until the engine's `Run mode: ...` line or a failure line (an engine Error or Fatal, a Java crash, a missing library, a start-up failure of `src/main.cpp`), waits two frames' worth, takes a screenshot with `--screenshot`, and checks the process still runs. `--device <serial>` picks one of `adb devices`. `--lifecycle` then presses Home (the engine logs `Lifecycle: entering the background` and the process lives), starts the app again (`back in the foreground`) and presses Back (`Back with no handler`, then SDL's `onDestroy()`): Android may keep the process cached after it, so the end of the activity is the check, not the process; a start after that is a new process (seen on the emulator).
 
-Exit codes of both: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, JDK, tool or device. The SDK is `--sdk`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the usual folder; the newest `build-tools` and `platforms` are used.
+**pull** `--package <name> --file <name> --out <file>` copies a file of the app's storage (the working folder: `engine.log`, `profiler-trace.json`) through `adb exec-out run-as`, which needs a debuggable APK: `build --debuggable`, or any `android-debug` build (aapt2 `--debug-mode`).
+
+**The frame stats on a phone:** preset `android-release-stats` (Release with the light profiler, no allocation counts), three fingers on the screen show and hide the overlay (`ProfilerTouchToggle`), a tap on its `Save trace` line writes `profiler-trace.json` into the app's storage, `pull` brings it back, `tools/perf/trace_summary.py` reads it.
+
+`-d` lets a check of an older version code go over a newer one. Exit codes of all three: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, JDK, tool or device. The SDK is `--sdk`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the usual folder; the newest `build-tools` and `platforms` are used.
 
 ## Emulator
 
@@ -20,4 +24,4 @@ Once per machine (arm64 image on Apple silicon): `sdkmanager "emulator" "system-
 
 ## Tests
 
-`.venv/bin/python -m pytest tools/mobile/tests`: the bundle (layers, the overlay order, the skip rules of the desktop export, the index and its stamp), the manifest, the log judge, the key's passwords, the presets and the NDK search of the toolchain file (`cmake -P` on a fake SDK). Nothing needs the SDK or a device; a run on the emulator is by hand, not a ctest.
+`.venv/bin/python -m pytest tools/mobile/tests`: the bundle (layers, the overlay order, the skip rules of the desktop export, the index and its stamp), the manifest, the log judge and the lifecycle verdict, the key's passwords, the presets and the NDK search of the toolchain file (`cmake -P` on a fake SDK). Nothing needs the SDK or a device; a run on the emulator is by hand, not a ctest.

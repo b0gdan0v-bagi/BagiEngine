@@ -36,7 +36,7 @@ On the web (Emscripten) there is no Vulkan: the window config and the renderer c
 
 ## Best Practices
 
-- Forward declare SDL types in headers (`struct SDL_Window;`); no raw SDL pointers kept long-term; check return values (SDL3 functions may fail).
+- Forward declare SDL types in headers; keep no raw SDL pointer long; check return values.
 - Do not poll SDL events outside `SDLEventsProvider`; engine-facing code uses `IRenderer` / `ITexture`, never raw SDL handles.
 
 ## Headless and screenshots
@@ -81,8 +81,7 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 | window resized, pixel size or display scale changed, moved, focus gained / lost, close requested | `WindowEvent` | |
 | `SDL_EVENT_WINDOW_SAFE_AREA_CHANGED` | `SafeAreaChangedEvent` (no payload: read `IMainWindow::GetSafeArea()`) | |
 | `SDL_EVENT_DISPLAY_ORIENTATION` | `DisplayOrientationChangedEvent` (display id, `SDL_DisplayOrientation`) | |
-| `SDL_EVENT_RENDER_DEVICE_RESET` / `_TARGETS_RESET` | `RenderEvents::DeviceResetEvent` (`targetsOnly`); `SDLRendererBackend` makes its textures again (`mobile/CLAUDE.md`) | |
-| app events (background, foreground, low memory, terminating) | none here: an event watch calls `AppLifecycle` as SDL pushes them; `SDLK_AC_BACK` is `AppLifecycle::HandleBack()`, never a key (`mobile/CLAUDE.md`) | |
+| render resets, app events, `SDLK_AC_BACK` | `DeviceResetEvent`; `AppLifecycle` (`mobile/CLAUDE.md`) | |
 
 Mouse positions are in output pixels, not scene units (`Scene::ScreenToSceneX/Y` maps them): SDL reports window units, and the provider multiplies the position of a button, motion (`x`, `y`, `xrel`, `yrel`) and wheel event (`mouse_x`, `mouse_y`; the scroll amount stays) by `IMainWindow::GetPixelDensity()` (1 with no window) before `UIInput` sees it, read per event because a window can move to another display. The raw `SDLEventWrapper` that ImGui reads stays in window units (ImGui scales itself), and so does the viewport-local position of `ViewportWidget` in the editor.
 
@@ -118,4 +117,4 @@ Init and shutdown use `ImGuiInitEvent` / `ImGuiShutdownEvent` the same way. `Vul
 
 ## Error Handling
 
-Validate texture load/create results and report failures by logging. Prefer an explicit fallback (placeholder texture, skip draw, disabled component) to a silent failure. Resolve asset paths through the `FileSystem`.
+Log a failed texture load or create and fall back explicitly (skip the draw, a placeholder), never silently. Resolve asset paths through the `FileSystem`.

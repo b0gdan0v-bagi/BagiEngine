@@ -3,6 +3,7 @@
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/LifecycleEvents.h>
+#include <BECore/Logger/Logger.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/Time.h>
@@ -17,10 +18,10 @@ namespace BECore {
         }
         _inBackground = true;
         LOG_INFO("Lifecycle: entering the background");
-        // The game saves first, while every service still runs; the log is flushed now, the process may not see another frame
+        // The game saves first, while every service still runs
         LifecycleEvents::EnterBackgroundEvent::Emit();
         CoreManager::GetAudio().SetSuspended(true);
-        LogEvent::Flush();
+        Logger::FlushOnMainThread();  // the sinks' buffers too: the file log of a process killed in the background keeps what came before
     }
 
     void AppLifecycle::EnterForeground(std::chrono::steady_clock::time_point now) {

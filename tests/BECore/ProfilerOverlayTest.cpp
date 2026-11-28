@@ -69,6 +69,31 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(ProfilerToggleTest, ThreeFingersDownTogetherToggleOncePerGesture) {
+        ProfilerTouchToggle toggle;
+        EXPECT_FALSE(toggle.OnFingerDown(1));
+        EXPECT_FALSE(toggle.OnFingerDown(1)) << "the same finger again is no second finger";
+        EXPECT_FALSE(toggle.OnFingerDown(2));
+        EXPECT_TRUE(toggle.OnFingerDown(3));
+        EXPECT_FALSE(toggle.OnFingerDown(4));
+        toggle.OnFingerUp(3);
+        EXPECT_FALSE(toggle.OnFingerDown(5)) << "three again before every finger was up is the same gesture";
+        for (const SDL_FingerID finger : {1, 2, 4, 5}) {
+            toggle.OnFingerUp(finger);
+        }
+        EXPECT_FALSE(toggle.OnFingerDown(6));
+        EXPECT_FALSE(toggle.OnFingerDown(7));
+        EXPECT_TRUE(toggle.OnFingerDown(8));
+    }
+
+    TEST(ProfilerToggleTest, FingersOneAfterAnotherAreNoGesture) {
+        ProfilerTouchToggle toggle;
+        for (const SDL_FingerID finger : {1, 2, 3}) {
+            EXPECT_FALSE(toggle.OnFingerDown(finger));
+            toggle.OnFingerUp(finger);
+        }
+    }
+
     TEST(ProfilerToggleTest, CtrlShiftPWithoutRepeatOrOtherModifiers) {
         EXPECT_TRUE(IsProfilerToggle(SDLK_P, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT, false));
         EXPECT_TRUE(IsProfilerToggle(SDLK_P, SDL_KMOD_RCTRL | SDL_KMOD_RSHIFT | SDL_KMOD_NUM, false));

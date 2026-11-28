@@ -55,7 +55,7 @@ python tools/web/package.py build/web-release-stats/bin dist
 python tools/web/serve.py --root dist                  # http://localhost:8080
 ```
 
-Open the page, press Ctrl+Shift+P for the overlay and Ctrl+Shift+T to save the last 10 seconds as `profiler-trace.json` (a download in the browser). Read it with `python3 tools/perf/trace_summary.py profiler-trace.json` or in Perfetto. `tools/web/tests/web_smoke.py --dist dist --stats` does the same in a headless browser and checks the file (`tools/web/tests/CLAUDE.md`). A phone has no keyboard for the chords; the click on `Save trace` works once the overlay is shown.
+Open the page, press Ctrl+Shift+P for the overlay and Ctrl+Shift+T to save the last 10 seconds as `profiler-trace.json` (a download in the browser). Read it with `python3 tools/perf/trace_summary.py profiler-trace.json` or in Perfetto. `tools/web/tests/web_smoke.py --dist dist --stats` does the same in a headless browser and checks the file (`tools/web/tests/CLAUDE.md`). A phone has no keyboard for the chords: three fingers on the screen show and hide the overlay, and a tap on `Save trace` writes the file into the app's storage (Android: `tools/mobile/CLAUDE.md`).
 
 ## A trace of a tool without a window
 

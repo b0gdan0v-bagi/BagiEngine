@@ -29,8 +29,8 @@ def test_android_presets_build_for_arm64_with_the_engine_toolchain_and_have_no_t
     assert base["cacheVariables"]["ANDROID_ABI"] == "arm64-v8a"
     assert base["cacheVariables"]["ENGINE_BUILD_TESTS"] == "OFF"
     assert "condition" not in base
-    for name in ("android-debug", "android-release"):
-        assert configure[name]["inherits"][0] == "android"
+    for name in ("android-debug", "android-release", "android-release-stats"):
+        assert "android" in configure[name]["inherits"]
         assert by_name(data["buildPresets"])[name]["configurePreset"] == name
         assert name not in by_name(data["testPresets"])
 
