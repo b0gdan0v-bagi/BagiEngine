@@ -12,7 +12,7 @@ namespace BECore {
      * @brief Checks that the content a cook wrote reads as the content it came from: the equivalence of the release path with the one
      *        developers run
      *
-     * Every file of the layers of @p sourceFs is matched with the file the cook made of it in `<cookedDir>/layer<k>/config/` (the same
+     * Every file of the layers of @p sourceFs is matched with the file the cook made of it, if any, in `<cookedDir>/layer<k>/config/` (the same
      * relative path; a cooked `.xml` is `<stem>.bin`), and the result is one row per file in the order the cook walks them (the report
      * of `CookContent` has the same shape, so a caller prints both alike). Per file:
      * - **Cooked** (`Cooked` here means verified): the `.bin` is read the way the game reads it (a `ConfigManager` over the cooked layer,
@@ -22,10 +22,12 @@ namespace BECore {
      *   @p sourceFs, as the game loads it) against `LoadSceneManagerFromBinary`; a node file by the node loader of one layer on each side
      *   (the document it gives, read as a `SceneNode`).
      * - **Copied**: a file the cook copied has the bytes of its source.
+     * - **Skipped**: a source file `IsSkippedByCook` names is absent from the cooked layer.
      * - **Failed**, with the reason in the row: a difference (the stem, the first differing line of the two texts, trimmed, and how many
      *   lines differ), a `.bin` that `ConfigManager` refuses (the message of the refusal), a `.bin` of a file no cooker claims, a `.bin`
      *   that has no source `.xml` (the cook did not write it), a stem that two files of one layer share (the loader reads one of them), a
-     *   source file with no counterpart, a copy that differs, a layer folder that is missing.
+     *   source file the cook writes with no counterpart, a file `IsSkippedByCook` names in the cooked layer, a copy that differs, a layer
+     *   folder that is missing.
      *
      * The unit of comparison is the text of the object (`Serialize` into an `XmlSerializer`), so state an object keeps outside its reflected
      * fields (a key a factory element reads in its own `Initialize`) is in neither text: such a type is not cookable, and the equality

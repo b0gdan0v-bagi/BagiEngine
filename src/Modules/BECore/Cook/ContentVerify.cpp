@@ -160,7 +160,13 @@ namespace BECore {
                     const Path cookedForm = isXml ? relative.ReplaceExtension(kBinaryExtension) : relative;
                     const auto asBinary = cookedMatched.find(String(cookedForm.View()));
                     const auto asCopy = cookedMatched.find(String(relative.View()));
-                    if (isXml && asBinary != cookedMatched.end()) {
+                    if (IsSkippedByCook(relative)) {
+                        if (asCopy != cookedMatched.end()) {
+                            asCopy->second = true;
+                            row.messages.push_back("the cook skips this file, so a release must not ship it: remove it from the cooked layer");
+                        }
+                        row.outcome = row.messages.empty() ? CookOutcome::Skipped : CookOutcome::Failed;
+                    } else if (isXml && asBinary != cookedMatched.end()) {
                         asBinary->second = true;
                         if (asCopy != cookedMatched.end()) {
                             asCopy->second = true;
