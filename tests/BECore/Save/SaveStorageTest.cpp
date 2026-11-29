@@ -46,6 +46,8 @@ namespace BECore::Tests {
         EXPECT_EQ(_notifications, 1);
         ASSERT_TRUE(service.WriteSlot("one", Bytes({4})).has_value());
         EXPECT_EQ(_notifications, 2) << "an overwrite is a change too";
+        ASSERT_TRUE(service.WriteSlot("one", Bytes({5}), WriteDurability::Flushed).has_value());
+        EXPECT_EQ(_notifications, 3) << "so is a write that skips the disk sync";
     }
 
     TEST_F(SaveStorageTest, SuccessfulDeleteNotifiesOnce) {

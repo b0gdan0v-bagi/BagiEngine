@@ -8,6 +8,32 @@ namespace BECore::Tests {
 
     namespace {
 
+        constexpr SaveSchema kSchema{"FilesGame", 1, 1};
+
+        struct CounterState {
+            int32_t value = 0;
+
+            void Serialize(ISerializer& serializer) const {
+                serializer.WriteAttribute("value", value);
+            }
+        };
+
+        /// The disk syncs of one write, which has to succeed
+        uint64_t SyncsOf(FunctionRef<std::expected<void, SaveError>()> write) {
+            const uint64_t before = FileSyncCount();
+            const auto written = write();
+            EXPECT_TRUE(written.has_value()) << (written ? "" : written.error().detail.c_str());
+            return FileSyncCount() - before;
+        }
+
+        /// The value of a saved CounterState; a failed load is a test failure
+        int32_t LoadedValue(const SaveGameService& service, StringView slot) {
+            int32_t value = 0;
+            const auto info = service.Load(slot, kSchema, [&value](IDeserializer& deserializer) { deserializer.ReadAttribute("value", value); });
+            EXPECT_TRUE(info.has_value()) << (info ? "" : info.error().detail.c_str());
+            return value;
+        }
+
         Vector<String> Names(const Vector<PoolString>& slots) {
             Vector<String> names;
             for (const PoolString& slot : slots) {
@@ -88,12 +114,37 @@ namespace BECore::Tests {
         // A folder where the save file should go: the rename cannot replace it
         MakeDirectory(_saves / "blocked.save");
 
-        const auto result = service.WriteSlot("blocked", Bytes({1, 2, 3}));
-        ASSERT_FALSE(result.has_value());
-        EXPECT_EQ(result.error().kind, SaveErrorKind::WriteFailed);
-        EXPECT_FALSE(result.error().detail.empty());
-        EXPECT_TRUE(IsFolder(_saves / "blocked.save"));
-        EXPECT_FALSE(HasTempFile(_saves));
+        for (const WriteDurability durability : {WriteDurability::Synced, WriteDurability::Flushed}) {
+            SCOPED_TRACE(Format("{}", durability).c_str());
+            const auto result = service.WriteSlot("blocked", Bytes({1, 2, 3}), durability);
+            ASSERT_FALSE(result.has_value());
+            EXPECT_EQ(result.error().kind, SaveErrorKind::WriteFailed);
+            EXPECT_FALSE(result.error().detail.empty());
+            EXPECT_TRUE(IsFolder(_saves / "blocked.save"));
+            EXPECT_FALSE(HasTempFile(_saves));
+        }
+    }
+
+    TEST_F(SaveGameFilesTest, EveryWriteSyncsOnceByDefaultAndNeverWhenFlushed) {
+        SaveGameService service(_fileSystem);
+        ASSERT_TRUE(service.Initialize(_saves));
+        CounterState state{1};
+        const auto writeState = [&state](ISerializer& serializer) { state.Serialize(serializer); };
+
+        EXPECT_EQ(SyncsOf([&] { return service.WriteSlot("bytes", Bytes({1})); }), 1u);
+        EXPECT_EQ(SyncsOf([&] { return service.Save("callback", kSchema, writeState); }), 1u);
+        EXPECT_EQ(SyncsOf([&] { return service.Save("reflected", kSchema, state); }), 1u);
+
+        state.value = 2;
+        EXPECT_EQ(SyncsOf([&] { return service.WriteSlot("bytes", Bytes({2}), WriteDurability::Flushed); }), 0u);
+        EXPECT_EQ(SyncsOf([&] { return service.Save("callback", kSchema, writeState, WriteDurability::Flushed); }), 0u);
+        EXPECT_EQ(SyncsOf([&] { return service.Save("reflected", kSchema, state, WriteDurability::Flushed); }), 0u);
+
+        const auto bytes = service.ReadSlot("bytes");
+        ASSERT_TRUE(bytes.has_value());
+        EXPECT_EQ(*bytes, Bytes({2}));
+        EXPECT_EQ(LoadedValue(service, "callback"), 2);
+        EXPECT_EQ(LoadedValue(service, "reflected"), 2);
     }
 
     TEST_F(SaveGameFilesTest, ReadOfAFolderInPlaceOfASaveFails) {

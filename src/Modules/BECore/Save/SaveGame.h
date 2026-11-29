@@ -63,9 +63,10 @@ namespace BECore {
      * @brief Save slots: one file `<slot>.save` per slot in a folder that the service mounts as `saves`
      *
      * Not a CoreManager service: the caller passes the folder, so a test or a game decides where saves live. Writes go
-     * through a temporary file renamed over the save, so a crash leaves the old save. The service owns the mount point
-     * `saves`. Before Initialize() every call answers NotInitialized (a call that returns a plain value: false or empty).
-     * Main thread only, like FileSystem. The contract in full: `Save/CLAUDE.md`.
+     * through a temporary file renamed over the save, so a crash of the process leaves the old save or the whole new one;
+     * what a power loss leaves depends on the WriteDurability of the write (WriteFileAtomically). The service owns the
+     * mount point `saves`. Before Initialize() every call answers NotInitialized (a call that returns a plain value: false
+     * or empty). Main thread only, like FileSystem. The contract in full: `Save/CLAUDE.md`.
      */
     class SaveGameService {
     public:
@@ -99,8 +100,11 @@ namespace BECore {
          *
          * On a failure the old save stays and the temporary file is removed. Bytes over
          * ReaderLimits::kMaxBinaryStreamBytes are refused: ReadSlot would refuse the file.
+         *
+         * @param durability Flushed skips the disk sync, for a save made too often to wait for the disk; read
+         *        WriteFileAtomically for what a power loss may then do to the slot
          */
-        [[nodiscard]] std::expected<void, SaveError> WriteSlot(StringView slot, const Vector<uint8_t>& bytes);
+        [[nodiscard]] std::expected<void, SaveError> WriteSlot(StringView slot, const Vector<uint8_t>& bytes, WriteDurability durability = WriteDurability::Synced);
 
         /**
          * @brief Read the whole file of the slot
@@ -114,9 +118,9 @@ namespace BECore {
          * @brief Write a game state as the slot: the envelope (game id, version) around the state
          *
          * @p writeState fills the object `state` of the file. It is not called when the slot name is bad or the service is
-         * not initialized.
+         * not initialized. @p durability is that of WriteSlot.
          */
-        [[nodiscard]] std::expected<void, SaveError> Save(StringView slot, const SaveSchema& schema, FunctionRef<void(ISerializer&)> writeState);
+        [[nodiscard]] std::expected<void, SaveError> Save(StringView slot, const SaveSchema& schema, FunctionRef<void(ISerializer&)> writeState, WriteDurability durability = WriteDurability::Synced);
 
         /**
          * @brief Read the slot and hand its `state` object to @p readState
@@ -134,8 +138,8 @@ namespace BECore {
         requires requires(const State& state, ISerializer& serializer) {
             state.Serialize(serializer);
         }
-        [[nodiscard]] std::expected<void, SaveError> Save(StringView slot, const SaveSchema& schema, const State& state) {
-            return Save(slot, schema, [&state](ISerializer& serializer) { state.Serialize(serializer); });
+        [[nodiscard]] std::expected<void, SaveError> Save(StringView slot, const SaveSchema& schema, const State& state, WriteDurability durability = WriteDurability::Synced) {
+            return Save(slot, schema, [&state](ISerializer& serializer) { state.Serialize(serializer); }, durability);
         }
 
         /**

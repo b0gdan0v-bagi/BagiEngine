@@ -70,7 +70,7 @@ namespace BECore {
         [[nodiscard]] std::expected<void, String> Flush();
 
         /// Flush, then waits until the OS has put the file on the disk, for what must survive a power loss. It takes milliseconds, and on a busy
-        /// disk seconds or more: not per line or per frame. In a browser it reaches only the in-memory file system.
+        /// disk seconds or more: not per line or per frame. In a browser it reaches only the in-memory file system. Counted by FileSyncCount().
         [[nodiscard]] std::expected<void, String> Sync();
 
         /// The one place where a deferred write error can show; the destructor closes without reporting. The file is closed afterwards even on an error.
@@ -81,6 +81,10 @@ namespace BECore {
 
         SDL_IOStream* _stream = nullptr;
     };
+
+    /// How many times this process has called File::Sync, on any thread and failed calls included. It is never reset: a caller that asks
+    /// whether some work went to the disk compares two readings.
+    [[nodiscard]] uint64_t FileSyncCount() noexcept;
 
     /// The kind, size and modification time of @p path; nullopt for a path that is missing or cannot be read.
     /// Allocates nothing on POSIX; on Windows SDL's UTF-16 conversion of the path allocates.
@@ -153,6 +157,11 @@ namespace BECore {
     /// Appended to the path for the file WriteFileAtomically writes before it renames it over the target
     inline constexpr StringView kAtomicTempSuffix = ".tmp";
 
+    /// Whether WriteFileAtomically, and a save made through it, waits for the disk before the rename
+    CORE_ENUM(WriteDurability, uint8_t,
+              Synced,   ///< File::Sync, with its cost: after a power loss the target is the old file or the whole new one
+              Flushed)  ///< no disk sync: the write survives a crash or a kill of the process, with no guarantee for a power loss or a kernel crash
+
     /**
      * The whole file in one allocation. The size comes from the open stream and is checked against @p maxBytes before anything is
      * allocated, so a file of an untrusted size cannot ask for memory the caller did not allow. An empty file is an empty result.
@@ -197,11 +206,15 @@ namespace BECore {
 
     /**
      * Writes @p path so a reader sees the old file or the new one: the folder above is made, the bytes go to "<path>.tmp"
-     * (kAtomicTempSuffix), which is synced (File::Sync), closed and renamed over the target. On a failure after the temp file was
-     * opened it is removed and the first error is returned; the old target is untouched until the rename succeeds. The rename itself
-     * is not synced: a power loss leaves the old file or the whole new one.
+     * (kAtomicTempSuffix), which is synced (File::Sync, for WriteDurability::Synced only), closed and renamed over the target. On a
+     * failure after the temp file was opened it is removed and the first error is returned; the old target is untouched until the
+     * rename succeeds.
+     *
+     * The rename itself is not synced. After a power loss or a kernel crash a Synced write leaves the old file or the whole new one.
+     * A Flushed write promises nothing there: the file may be old, new or damaged, also when the file it replaced had been synced.
+     * A caller that needs a fallback keeps a synced copy under another name.
      */
-    [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes);
-    [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, StringView text);
+    [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes, WriteDurability durability = WriteDurability::Synced);
+    [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability = WriteDurability::Synced);
 
 }  // namespace BECore
