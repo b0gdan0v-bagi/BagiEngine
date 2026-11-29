@@ -7,6 +7,8 @@ base branch, in a worktree and a build folder of its own, with the result kept p
     python3 tools/alltests/alltests.py --dry-run                          # the same run; the store and the results file are not written
 
 The steps, in order (each command is printed before it runs; its output goes to <work>/logs/):
+  0. on macOS the run leaves the background band that a parent such as a launchd `Background` job puts it in (it may restart
+     itself for that, with the same pid) and says its priority (alltests_host.py);
   1. the worktree <work>/worktree of the repository, detached at the commit (made on the first run); every submodule that is
      initialised in the repository is cloned from that local copy, so nothing is fetched from a remote; the repository's .venv
      (and engine/.venv of a game) is linked into it, so the configure finds the Python of the reflection generator;
@@ -38,6 +40,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import alltests_host as host  # noqa: E402
 import alltests_results as results  # noqa: E402
 from alltests_results import GitError, git  # noqa: E402
 
@@ -598,16 +601,20 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     return args
 
 
-def run(argv: list[str] | None = None) -> int:
+def run(argv: list[str] | None = None, restart: list[str] | None = None) -> int:
+    """`restart` runs this process again (alltests_host.leave_background_band); a caller in another program passes none, as that
+    program would be replaced."""
     args = parse_args(argv)
     try:
-        return run_checked(args)
+        return run_checked(args, restart)
     except (RunError, GitError, OSError, ValueError) as error:
         print(f"alltests.py: {error}", file=sys.stderr)
         return EXIT_ERROR
 
 
-def run_checked(args: argparse.Namespace) -> int:
+def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> int:
+    # First, so that a restart repeats nothing and every process of the run inherits the priority
+    host.leave_background_band(restart)
     repo = Path(git(args.repo.resolve(), "rev-parse", "--show-toplevel")).resolve()
     revision = args.commit or f"refs/heads/{args.base}"
     try:
@@ -674,4 +681,4 @@ def report(outcome: Outcome, commit: str, entries: list[str], results_file: Path
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(restart=[sys.executable, *sys.orig_argv[1:]]))

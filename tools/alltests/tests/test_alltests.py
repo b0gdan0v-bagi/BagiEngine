@@ -35,6 +35,8 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_SMOKE", "BagiStressControlSmoke")
     for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED", "FAKE_TODO_NO_TESTS"):
         monkeypatch.delenv(name, raising=False)
+    # A run in this process must not change the priority of pytest
+    monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: None)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -109,6 +111,15 @@ def test_a_green_run_builds_tests_with_the_all_preset_and_records_the_commit(rig
     assert rig.entry_calls() == []
     assert rig.reports() == [[rig.first, "running", None], [rig.first, "green", "4 tests"]]
     assert "alltests: green" in capsys.readouterr().out
+
+
+def test_the_run_leaves_the_background_band_before_its_first_build_step(rig, monkeypatch):
+    seen = []
+    monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: seen.append((restart, rig.calls("cmake"))))
+    assert rig.run() == alltests.EXIT_GREEN
+    # Once, with no command to run again: a run called inside another program must not replace it
+    assert seen == [(None, [])]
+    assert rig.calls("cmake")
 
 
 def test_the_worktree_is_detached_so_the_base_branch_stays_free_and_follows_the_local_tip(rig):

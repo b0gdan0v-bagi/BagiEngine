@@ -23,6 +23,13 @@ Exit code 0 green, 3 red, 1 an error (nothing recorded). `--preset` is the confi
 - Skipped tests (exit 77, disabled) are counted and named in the summary line and the result. A skipped test labelled `smoke` makes the run red and is filed: it skips when its product or Python is missing, so a green run would have proved nothing of the product.
 - The JUnit file is read with patterns, not `xml.etree`: a Homebrew Python can lack a working `pyexpat`.
 
+## What a run does to the machine
+
+`alltests_host.py`, macOS only; every starter of a full run starts the script, so the run does it for itself.
+
+- **It leaves the background band** before anything else. A launchd job of `ProcessType` `Background`, as BagiTodo's agent is, hands the band to every process under it: the build and the tests then stay on the efficiency cores and test shards hit their timeouts. One `alltests:` line says the priority (`ps -o pri`) it had and has. Each origin of the band yields to its own call only: `setpriority` clears a state inherited from the parent (`taskpolicy -b`), `taskpolicy -B -p` one set from outside, and launchd's only a restart of the script through `taskpolicy -a`. The restart keeps the pid (the lock holds it) and happens once. It reads the script from disk again, so it comes before any work. A call that fails is named in the line and the run goes on, slow but not wrong.
+- What BagiTodo's own build command does before it starts a run stays in the band.
+
 ## The results file and the deploy gate
 
 `alltests_results.py` owns `results.json`: per commit `status` (`green` / `red`), `preset`, `finished`, `failed`, `flaky`, `skipped`, the entries filed; and `failing`, each failing test with the commit it was first seen failing at. It is written through a rename, so a deploy never reads half of it. `--dry-run` does not write it.
