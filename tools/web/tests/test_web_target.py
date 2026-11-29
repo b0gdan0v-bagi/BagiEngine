@@ -1,0 +1,610 @@
+"""Tests of tools/web/web_target.py over temporary git repositories: a fake runner stands for setup_emsdk.py, cmake, package.py and the
+Railway CLI, fakes for the full test run, its results and the upload (one test sends to a local server), so nothing is built, installed,
+sent or spawned. Run: python -m unittest discover tools/web/tests"""
+
+import contextlib
+import functools
+import hashlib
+import http.client
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import unittest
+import unittest.mock
+from pathlib import Path
+from types import SimpleNamespace
+
+import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
+
+import web_target
+from test_site_upload import RecordingServer
+
+alltests_results = web_target.alltests_results
+setup_emsdk = web_target.setup_emsdk
+site_upload = web_target.site_upload
+
+TARGET = "game-web"
+PAGE_FILES = {"index.html": b"<html>", "manifest.json": b"{}", "icons/192.png": b"png"}
+TOOLCHAIN = web_target.build_and_deploy.SDK_FILES[0]
+ENGINE_DIR = Path(__file__).resolve().parents[3]
+
+
+def git(repo: Path, *args: str) -> str:
+    command = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args]
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def write(path: Path, text: str = "") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def commit_all(repo: Path, message: str) -> str:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def install_sdk(sdk: Path) -> None:
+    write(sdk / setup_emsdk.VERSION_FILE, f'"{setup_emsdk.EMSDK_VERSION}"\n')
+    for name in (setup_emsdk.COMPILER_DRIVER, setup_emsdk.CONFIG_FILE, TOOLCHAIN, Path("python/3.13_64bit/bin/python3")):
+        write(sdk / name)
+
+
+def files_under(folder: Path) -> list[str]:
+    """Every file and link below `folder`, git's own data left out (reading the state of a tree may refresh its index)."""
+    found = []
+    for top, folders, files in os.walk(folder):
+        folders[:] = [name for name in folders if name != ".git"]
+        links = [name for name in folders if (Path(top) / name).is_symlink()]
+        found += [str((Path(top) / name).relative_to(folder)) for name in [*files, *links] if name != ".git"]
+    return sorted(found)
+
+
+class FakeRunner:
+    """Records the commands; the package step writes PAGE_FILES where package.py would. `fail` picks the command that exits with 3."""
+
+    def __init__(self, fail: str | None = None, link_in_package: bool = False):
+        self.calls: list[tuple[list[str], Path, dict]] = []
+        self.fail = fail
+        self.link_in_package = link_in_package
+
+    def __call__(self, command, cwd, env, check):
+        self.calls.append((list(command), Path(cwd), dict(env)))
+        if self.fail and self.fail in command:
+            return SimpleNamespace(returncode=3)
+        if Path(command[1]).name == "package.py":
+            dist = Path(command[3])
+            for name, content in PAGE_FILES.items():
+                (dist / name).parent.mkdir(parents=True, exist_ok=True)
+                (dist / name).write_bytes(content)
+            if self.link_in_package:
+                (dist / "link").symlink_to(dist / "index.html")
+        return SimpleNamespace(returncode=0)
+
+    @property
+    def commands(self) -> list[list[str]]:
+        return [command for command, _, _ in self.calls]
+
+
+class WebTargetTestCase(unittest.TestCase):
+    """A game in its main checkout (`main`, the engine a repository inside it, the SDK a repository inside that, installed) and a
+    linked worktree of both (`worktree`, external/emsdk empty), as BagiTodo's builds folder has them."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name).resolve()
+        environment = unittest.mock.patch.dict(os.environ, {alltests_results.HOME_VARIABLE: str(self.temp / "alltests-home")})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+        self.main = self.temp / "game"
+        engine = self.main / "engine"
+        self.shared = engine / "external" / "emsdk"
+        for repo in (self.shared, engine, self.main):
+            repo.mkdir(parents=True, exist_ok=True)
+            git(repo, "init", "-q", "-b", "main")
+        write(self.shared / ".gitignore", "/upstream/\n/python/\n/.emscripten\n")
+        commit_all(self.shared, "sdk")
+        install_sdk(self.shared)
+        write(engine / ".gitignore", "build/\n.venv/\n")
+        write(engine / "tools" / "web" / "package.py")
+        for name in web_target.build_and_deploy.STAGED_FILES:
+            write(engine / "tools" / "web" / name, f"this folder's {name}")
+        self.engine_head = commit_all(engine, "engine")
+        write(self.main / ".gitignore", "build/\n.venv/\n")
+        write(self.main / "web" / "targets.json", json.dumps({"format": 1, "targets": {TARGET: {
+            "game": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test", "area": "mahjong"}}}))
+        self.head = commit_all(self.main, "game")
+
+        self.worktree = self.temp / "builds" / "game-web"
+        git(self.main, "worktree", "add", "-q", "--detach", str(self.worktree))
+        git(engine, "worktree", "add", "-q", "--detach", str(self.worktree / "engine"))
+        self.tests_asked: list[tuple[Path, str]] = []
+
+    def background(self, root, area, environ):
+        self.tests_asked.append((root, area))
+        return "alltests: asked"
+
+    def run_target(self, root: Path, *argv, runner=None, background=None):
+        runner = runner or FakeRunner()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = web_target.run(["--target", TARGET, "--root", str(root), *argv], runner=runner,
+                                  background=background or self.background, environ={})
+        return code, out.getvalue(), err.getvalue(), runner
+
+    @staticmethod
+    def tar_path(root: Path) -> Path:
+        return root / "build" / "web-target" / f"{TARGET}.tar"
+
+
+class BuildTest(WebTargetTestCase):
+    def test_the_build_leaves_the_package_as_one_tar_with_the_commits_of_head(self):
+        with unittest.mock.patch("subprocess.run", wraps=subprocess.run) as spied:
+            code, out, err, runner = self.run_target(self.main)
+        self.assertEqual(code, 0, err)
+        with tarfile.open(self.tar_path(self.main)) as tar:
+            members = {member.name: tar.extractfile(member).read() for member in tar.getmembers() if member.isfile()}
+        self.assertEqual(members, PAGE_FILES)
+        configure, build, package = runner.commands
+        self.assertEqual(configure, ["cmake", "--preset", "web-release"])
+        self.assertEqual(build, ["cmake", "--build", "--preset", "web-release", "--target", "BagiGame"])
+        dist = self.main / "build" / "web-target" / f"{TARGET}-dist"
+        self.assertEqual(package[1:], [str(self.main / "engine" / "tools" / "web" / "package.py"),
+                                       str(self.main / "build" / "web-release" / "bin"), str(dist), "--game", "BagiGame",
+                                       "--commit", f"engine={self.engine_head}", "--commit", f"game={self.head}"])
+        self.assertEqual(out.splitlines()[-1], f"BUILD_VERSION=1-{self.head[:7]}")
+        self.assertEqual(self.tests_asked, [(self.main, "mahjong")])
+        # The folder is built as it is: nothing runs elsewhere and no git command moves it or asks a remote
+        self.assertEqual({cwd for _, cwd, _ in runner.calls}, {self.main})
+        asked = [word for call in spied.call_args_list for word in call.args[0]]
+        self.assertEqual({"fetch", "pull", "clone", "checkout", "submodule"} & set(asked), set())
+
+    def test_a_failed_step_leaves_no_tar_not_even_an_earlier_one(self):
+        for name, runner in (("build", FakeRunner(fail="--build")), ("tar", FakeRunner(link_in_package=True))):
+            with self.subTest(name):
+                write(self.tar_path(self.main), "an earlier build")
+                code, out, err, _ = self.run_target(self.main, runner=runner)
+                self.assertEqual(code, 1)
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertTrue(err.startswith("error: "), err)
+                self.assertEqual(list((self.main / "build" / "web-target").glob("*.tar*")), [])
+                self.assertNotIn("BUILD_VERSION=", out)
+        self.assertEqual(self.tests_asked, [])
+
+    def test_a_tree_with_uncommitted_changes_records_no_commits(self):
+        write(self.main / "web" / "extra.json", "{}")
+        code, out, err, runner = self.run_target(self.main)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("--commit", runner.commands[-1])
+        self.assertIn("web/extra.json", out)
+        self.assertIn("cannot be published", out)
+
+    def test_a_test_run_that_cannot_start_keeps_the_build(self):
+        def background(root, area, environ):
+            raise web_target.publish_gate.PublishError("no checkout")
+
+        code, out, err, _ = self.run_target(self.main, background=background)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(self.tar_path(self.main).is_file())
+        self.assertIn("alltests: not started: no checkout", out)
+        self.assertTrue(out.splitlines()[-1].startswith("BUILD_VERSION="))
+
+    def test_an_unknown_target_is_one_error_line_and_a_bad_name_a_bad_argument(self):
+        for argv, expected in ((["--target", "nothing"], 1), (["--target", "../x"], 2)):
+            with self.subTest(argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        code = web_target.run([*argv, "--root", str(self.main)], runner=FakeRunner(), background=self.background)
+                    except SystemExit as exit_:
+                        code = exit_.code
+                self.assertEqual(code, expected, err.getvalue())
+
+
+class SdkTest(WebTargetTestCase):
+    def test_a_linked_worktree_takes_the_sdk_of_the_main_checkout_and_links_nothing_into_either(self):
+        write(self.main / "engine" / ".venv" / "bin" / "python")
+        own = self.worktree / "engine" / "external" / "emsdk"
+        before = files_under(self.shared)
+        code, out, err, runner = self.run_target(self.worktree)
+        self.assertEqual(code, 0, err)
+        configure, build, package = runner.commands
+        self.assertEqual(configure, ["cmake", "--preset", "web-release", f"-DCMAKE_TOOLCHAIN_FILE={self.shared / TOOLCHAIN}"])
+        python = str(self.shared / "python" / "3.13_64bit" / "bin" / "python3")
+        self.assertEqual([env.get("EMSDK_PYTHON") for _, _, env in runner.calls[:2]], [python, python])
+        self.assertIn(str(self.shared), out)
+        self.assertEqual(files_under(self.shared), before)
+        self.assertFalse(own.is_symlink())
+        self.assertEqual(list(own.iterdir()) if own.exists() else [], [])
+        # The venv is linked for the configure, after the tree's state was read: the link itself is no uncommitted change
+        self.assertTrue((self.worktree / "engine" / ".venv").is_symlink())
+        self.assertIn(f"engine={self.engine_head}", package)
+
+    def test_the_installed_sdk_of_the_folder_is_taken_as_the_presets_take_it(self):
+        own = self.worktree / "engine" / "external" / "emsdk"
+        install_sdk(own)
+        code, out, err, runner = self.run_target(self.worktree)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(runner.commands[0], ["cmake", "--preset", "web-release"])
+        self.assertEqual(len(runner.commands), 3)
+        self.assertEqual(runner.calls[0][2]["EMSDK_PYTHON"], str(own / "python" / "3.13_64bit" / "bin" / "python3"))
+
+    def test_a_main_checkout_sdk_that_does_not_fit_is_not_taken_and_the_setup_runs(self):
+        def another_commit():
+            git(self.shared, "commit", "-q", "--allow-empty", "-m", "moved")
+
+        def not_installed():
+            (self.shared / setup_emsdk.VERSION_FILE).unlink()
+
+        def no_checkout_of_its_own():
+            (self.shared / ".git").rename(self.temp / "emsdk-git")
+
+        for spoil, why in ((another_commit, "this engine records"), (not_installed, "is not installed"),
+                           (no_checkout_of_its_own, "is no checkout")):
+            with self.subTest(why):
+                spoil()
+                code, out, err, runner = self.run_target(self.worktree)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(runner.commands[0], [sys.executable, str(self.worktree / "engine" / "CI" / "scripts" / "setup_emsdk.py")])
+                self.assertEqual(runner.commands[1], ["cmake", "--preset", "web-release"])
+                self.assertIn(why, out)
+            # Each case spoils a fitting SDK, not the one the case before left
+            if (self.temp / "emsdk-git").exists():
+                (self.temp / "emsdk-git").rename(self.shared / ".git")
+            git(self.shared, "reset", "-q", "--hard", git(self.main / "engine", "rev-parse", "HEAD:external/emsdk"))
+            install_sdk(self.shared)
+
+
+class DryRunTest(WebTargetTestCase):
+    def test_a_dry_run_prints_the_plan_and_runs_and_writes_nothing(self):
+        write(self.main / "engine" / ".venv" / "bin" / "python")
+        write(self.tar_path(self.worktree), "an earlier build")
+        before = files_under(self.temp)
+        code, out, err, runner = self.run_target(self.worktree, "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((runner.calls, self.tests_asked), ([], []))
+        self.assertEqual(files_under(self.temp), before)
+        self.assertIn(f"-DCMAKE_TOOLCHAIN_FILE={self.shared / TOOLCHAIN}", out)
+        self.assertIn("--target BagiGame", out)
+        self.assertIn(str(self.tar_path(self.worktree)), out)
+
+
+SITE_TARGET, SERVICE_TARGET, PLACED_TARGET, EDITOR_TARGET = "game-page", "game-service", "game-placed", "game-editor"
+PROJECT = "01234567-89ab-cdef-0123-456789abcdef"
+PUBLISH_TARGETS = {
+    SITE_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game", "access": "approved"},
+    SERVICE_TARGET: {"game": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test"},
+    PLACED_TARGET: {"game": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test",
+                    "project": PROJECT, "environment": "production"},
+    EDITOR_TARGET: {"game": "BagiGame", "preset": "web-editor", "service": "studio", "address": "studio.test"},
+}
+SITE_TOKEN = "SITETOKENMARKER-51ac"
+RAILWAY_TOKEN = "RAILWAYTOKENMARKER-77d0"
+ACCOUNT = "ACCOUNTMARKER owner@example.test"
+CLOSED = {"BASIC_AUTH_USER": "studio", "BASIC_AUTH_PASSWORD": "PASSWORDMARKER-0b3e"}
+SECRETS = (SITE_TOKEN, RAILWAY_TOKEN, "ACCOUNTMARKER", "PASSWORDMARKER")
+RAILWAY_PATH = "/opt/bin/railway"
+
+
+class FakeRailway:
+    """The `railway` processes of a publish. `up` keeps what lay in the folder it got."""
+
+    def __init__(self, logged_in: bool = True, linked: bool = True, variables: dict | None = None, up_code: int = 0):
+        self.codes = {"whoami": 0 if logged_in else 1, "status": 0 if linked else 1, "variable": 0, "up": up_code}
+        self.variables = CLOSED if variables is None else variables
+        self.calls: list[tuple[list[str], Path, dict]] = []
+        self.staged: dict[str, bytes] = {}
+
+    def __call__(self, command, cwd, check, **options):
+        self.calls.append((list(command), Path(cwd), options))
+        if command[1] == "up":
+            staging = Path(command[2])
+            self.staged = {name: (staging / name).read_bytes() for name in files_under(staging)}
+        answer = json.dumps(self.variables).encode() if command[1] == "variable" else ACCOUNT.encode()
+        return SimpleNamespace(returncode=self.codes[command[1]], stdout=answer, stderr=ACCOUNT.encode())
+
+    @property
+    def verbs(self) -> list[str]:
+        return [command[1] for command, _, _ in self.calls]
+
+
+class FakeAlltests:
+    """The gate, the recorded results and the full test run: `result` is True (green), False (red) or None (no result yet), and a
+    run leaves `run_ends`. `during` is called while it runs."""
+
+    def __init__(self, result: bool | None = True, run_ends: bool = True, during=None):
+        self.result, self.run_ends, self.during = result, run_ends, during
+        self.asked = 0
+        self.runs: list[tuple[str, str]] = []
+
+    def gate(self, root, ignored=()):
+        self.asked += 1
+        said = {True: "green", False: "alltests is red", None: "has no alltests result"}[self.result]
+        return alltests_results.Verdict(self.result is True, git(root, "rev-parse", "HEAD"), said)
+
+    def recorded(self, root, commit):
+        return None if self.result is None else {"status": "green" if self.result else "red"}
+
+    def tests(self, root, commit, area):
+        self.runs.append((commit, area))
+        self.result = self.run_ends
+        if self.during:
+            self.during()
+        return ""
+
+
+class PublishTestCase(WebTargetTestCase):
+    """The worktree is what BagiTodo publishes from; the secrets are in the .env of the main checkout."""
+
+    def setUp(self):
+        super().setUp()
+        write(self.main / "web" / "targets.json", json.dumps({"format": 1, "targets": PUBLISH_TARGETS}))
+        write(self.main / ".gitignore", "build/\n.venv/\n.env\n")
+        self.head = commit_all(self.main, "publish targets")
+        git(self.worktree, "checkout", "-q", "--detach", self.head)
+        self.environment(SITE=SITE_TOKEN)
+        report = unittest.mock.patch.object(web_target.publish_gate, "report_recorded", return_value="reported")
+        report.start()
+        self.addCleanup(report.stop)
+        self.uploads: list[dict] = []
+
+    def environment(self, SITE: str | None = None, RAILWAY: str | None = None):
+        """The .env of the main checkout."""
+        lines = [f"{name}={value}" for name, value in ((site_upload.ENV_VARIABLE, SITE), ("RAILWAY_TOKEN", RAILWAY)) if value]
+        write(self.main / ".env", "".join(line + "\n" for line in lines))
+
+    def tar(self, game: str = "BagiGame", commits: dict | None = None, editor: bool = False) -> Path:
+        """A package of HEAD as the build leaves it; `commits` = {} leaves them out of the manifest."""
+        dist = self.temp / "package"
+        commits = {"engine": self.engine_head, "game": self.head} if commits is None else commits
+        manifest = {"game": game, **({"commits": commits} if commits else {}), **({"editor": True} if editor else {})}
+        write(dist / "manifest.json", json.dumps(manifest))
+        write(dist / "index.html", "<html>")
+        write(dist / "icons" / "192.png", "png")
+        path = self.temp / "package.tar"
+        site_upload.build_tar(dist, path)
+        return path
+
+    def upload(self, site, page, tar_path, sha256, token, access=None):
+        self.uploads.append({"site": site, "page": page, "sha256": sha256, "token": token, "access": access})
+        return {"page": page, "internal": "not documented"}
+
+    def publish(self, name: str, tar: Path | None, *argv, alltests=None, railway=None, which=lambda _: RAILWAY_PATH, environ=None,
+                upload=None):
+        alltests = alltests or FakeAlltests()
+        railway = railway or FakeRailway()
+        out, err = io.StringIO(), io.StringIO()
+        arguments = ["--target", name, "--root", str(self.worktree), "--publish-file", *([str(tar)] if tar else []), *argv]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = web_target.run(arguments, runner=railway, background=self.background, environ=environ or {}, which=which,
+                                  upload=upload or self.upload, gate=alltests.gate, tests=alltests.tests, recorded=alltests.recorded)
+        for secret in SECRETS:
+            self.assertNotIn(secret, out.getvalue() + err.getvalue())
+        return SimpleNamespace(code=code, out=out.getvalue(), err=err.getvalue(), alltests=alltests, railway=railway)
+
+    def assert_refused(self, done, word: str):
+        self.assertEqual(done.code, 1, done.out)
+        self.assertEqual(len(done.err.splitlines()), 1, done.err)
+        self.assertTrue(done.err.startswith("error: "), done.err)
+        self.assertIn(word, done.err)
+        self.assertEqual(self.uploads, [])
+        self.assertNotIn("up", done.railway.verbs)
+        self.assertNotIn("published:", done.out)
+
+
+class RefusalTest(PublishTestCase):
+    def test_what_can_be_known_is_refused_before_the_gate_and_nothing_is_sent(self):
+        good = {"engine": self.engine_head, "game": self.head}
+        cases = {
+            "a branch under review": (SITE_TARGET, {}, {"environ": {"TODO_BUILD_BRANCH": "todo/x"}}, "todo/x"),
+            "another target": (SITE_TARGET, {}, {"environ": {"TODO_BUILD_TARGET": SERVICE_TARGET}}, "TODO_BUILD_TARGET"),
+            "another game": (SITE_TARGET, {"game": "BagiOther"}, {}, "not a package of BagiGame"),
+            "no commits": (SITE_TARGET, {"commits": {}}, {}, "records no commits"),
+            "another commit of the game": (SITE_TARGET, {"commits": {**good, "game": "f" * 40}}, {}, "other commits"),
+            "another commit of the engine": (SERVICE_TARGET, {"commits": {**good, "engine": "f" * 40}}, {}, "other commits"),
+            "no railway": (SERVICE_TARGET, {}, {"which": lambda _: None}, "not on PATH"),
+            "not logged in": (SERVICE_TARGET, {}, {"railway": FakeRailway(logged_in=False)}, "railway login"),
+            "no project": (SERVICE_TARGET, {}, {"railway": FakeRailway(linked=False)}, "railway link"),
+        }
+        for name, (target, package, how, word) in cases.items():
+            with self.subTest(name):
+                done = self.publish(target, self.tar(**package), **how)
+                self.assert_refused(done, word)
+                self.assertEqual((done.alltests.asked, done.alltests.runs), (0, []))
+
+    def test_a_missing_tar_and_a_missing_token_are_refused_before_the_gate(self):
+        done = self.publish(SITE_TARGET, None)
+        self.assert_refused(done, "TODO_PUBLISH_FILE is not set")
+        done = self.publish(SITE_TARGET, self.temp / "nothing.tar")
+        self.assert_refused(done, "not a file")
+        self.environment()
+        done = self.publish(SITE_TARGET, self.tar())
+        self.assert_refused(done, site_upload.ENV_VARIABLE)
+        self.assertEqual(done.alltests.asked, 0)
+
+    def test_the_gate_refuses_another_commit_a_red_result_and_a_run_that_ends_red(self):
+        cases = {
+            "another commit": ({"result": True}, {"TODO_BUILD_SHA": "f" * 40}, "the build was made at", 0),
+            "red": ({"result": False}, {}, "alltests is red", 0),
+            "a run that ends red": ({"result": None, "run_ends": False}, {}, "alltests is red", 1),
+        }
+        for name, (results, environ, word, runs) in cases.items():
+            for target in (SITE_TARGET, SERVICE_TARGET):
+                with self.subTest(name, target=target):
+                    done = self.publish(target, self.tar(), alltests=FakeAlltests(**results), environ=environ)
+                    self.assert_refused(done, word)
+                    self.assertEqual(len(done.alltests.runs), runs)
+
+    def test_a_tar_that_changes_while_the_tests_run_is_not_published(self):
+        tar = self.tar()
+
+        def change():
+            with tar.open("ab") as handle:
+                handle.write(b"more")
+
+        for target in (SITE_TARGET, SERVICE_TARGET):
+            with self.subTest(target):
+                self.assert_refused(self.publish(target, tar, alltests=FakeAlltests(result=None, during=change)), "changed")
+
+    def test_an_editor_page_is_not_staged_for_an_open_service(self):
+        for name, target, package in (("by the preset", EDITOR_TARGET, {}), ("by the manifest", SERVICE_TARGET, {"editor": True})):
+            with self.subTest(name):
+                done = self.publish(target, self.tar(**package), railway=FakeRailway(variables={"PORT": "8080"}))
+                self.assert_refused(done, "no access control")
+                self.assertFalse((self.worktree / "build" / "web-deploy").exists())
+
+    def test_a_tar_that_would_write_outside_the_staging_is_not_deployed(self):
+        tar = self.tar()
+        with tarfile.open(tar, "a") as archive:
+            archive.addfile(tarfile.TarInfo("../outside"), io.BytesIO())
+        done = self.publish(SERVICE_TARGET, tar)
+        self.assert_refused(done, "not a plain relative name")
+        self.assertFalse((self.worktree / "build" / "web-deploy" / "outside").exists())
+
+
+class SitePublishTest(PublishTestCase):
+    def test_the_bytes_of_the_tar_reach_the_site_with_the_access_of_the_target(self):
+        server = RecordingServer()
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def connect(site, timeout):
+            return http.client.HTTPConnection("127.0.0.1", server.port, timeout=timeout)
+
+        tar = self.tar()
+        done = self.publish(SITE_TARGET, tar, upload=functools.partial(site_upload.upload, connect=connect))
+        self.assertEqual(done.code, 0, done.err)
+        (request,) = server.requests
+        self.assertEqual(request["path"], "/api/v1/builds/game")
+        self.assertEqual(request["body"], tar.read_bytes())
+        headers = request["headers"]
+        self.assertEqual(headers["x-content-sha256"], hashlib.sha256(tar.read_bytes()).hexdigest())
+        self.assertEqual((headers["x-expected-access"], headers["authorization"]), ("approved", f"Bearer {SITE_TOKEN}"))
+        self.assertEqual(done.out.splitlines()[-1], "published: https://site.test/game/")
+        self.assertEqual(done.railway.calls, [])
+
+    def test_the_tar_of_the_variable_is_taken_and_a_commit_without_a_result_is_tested_first(self):
+        tar = self.tar()
+        environ = {"TODO_PUBLISH_FILE": str(tar), "TODO_BUILD_TARGET": SITE_TARGET, "TODO_BUILD_SHA": self.head}
+        done = self.publish(SITE_TARGET, None, environ=environ, alltests=FakeAlltests(result=None))
+        self.assertEqual(done.code, 0, done.err)
+        self.assertEqual(done.alltests.runs, [(self.head, "engine")])
+        self.assertEqual([call["sha256"] for call in self.uploads], [hashlib.sha256(tar.read_bytes()).hexdigest()])
+
+    def test_a_refusal_of_the_site_is_the_error_and_nothing_says_published(self):
+        def upload(*_, **__):
+            raise site_upload.UploadError("the site refused the upload (422): the access differs")
+
+        done = self.publish(SITE_TARGET, self.tar(), upload=upload)
+        self.assertEqual(done.code, 1)
+        self.assertIn("422", done.err)
+        self.assertNotIn("published:", done.out)
+
+
+class ServicePublishTest(PublishTestCase):
+    def assert_staged_and_up(self, done, flags: list[str]):
+        self.assertEqual(done.code, 0, done.err)
+        staging = self.worktree / "build" / "web-deploy"
+        command, cwd, options = done.railway.calls[-1]
+        self.assertEqual(command, [RAILWAY_PATH, "up", str(staging), "--path-as-root", "--no-gitignore", "--service", "bagi-game",
+                                   "--detach", *flags])
+        self.assertEqual((cwd, options["stdin"]), (staging, subprocess.DEVNULL))
+        self.assertGreater(options["timeout"], 0)
+        manifest = json.dumps({"game": "BagiGame", "commits": {"engine": self.engine_head, "game": self.head}}).encode()
+        self.assertEqual(done.railway.staged, {
+            "Dockerfile": b"this folder's Dockerfile", "serve.py": b"this folder's serve.py", "dist/manifest.json": manifest,
+            "dist/index.html": b"<html>", "dist/icons/192.png": b"png"})
+        self.assertIn("Railway accepted the upload", done.out)
+        self.assertEqual(done.out.splitlines()[-1], "published: https://game.test/")
+        self.assertEqual(self.uploads, [])
+        # What the gate looks at: nothing but build/ was written
+        self.assertEqual(alltests_results.uncommitted(self.worktree, [self.worktree / "build"]), [])
+
+    def test_a_token_of_the_main_checkout_goes_only_to_the_environment_of_railway_and_no_project_flags_with_it(self):
+        self.environment(RAILWAY=RAILWAY_TOKEN)
+        write(self.worktree / "build" / "web-deploy" / "stale", "of an earlier publish")
+        for target in (SERVICE_TARGET, PLACED_TARGET):
+            with self.subTest(target):
+                done = self.publish(target, self.tar())
+                self.assert_staged_and_up(done, [])
+                self.assertEqual(done.railway.verbs, ["up"])
+                self.assertEqual(done.railway.calls[0][2]["env"]["RAILWAY_TOKEN"], RAILWAY_TOKEN)
+
+    def test_with_the_login_the_project_of_the_target_goes_to_every_command_that_takes_it(self):
+        done = self.publish(PLACED_TARGET, self.tar(editor=True), environ={"RAILWAY_TOKEN": ""})
+        flags = ["--project", PROJECT, "--environment", "production"]
+        self.assertEqual(done.code, 0, done.err)
+        self.assertEqual(done.railway.verbs, ["whoami", "variable", "up"])
+        self.assertEqual(done.railway.calls[1][0][-4:], flags)
+        self.assertEqual(done.railway.calls[2][0][-4:], flags)
+        for _, _, options in done.railway.calls:
+            self.assertNotIn("RAILWAY_TOKEN", options["env"])
+
+    def test_with_the_login_and_no_project_the_linked_one_is_taken(self):
+        done = self.publish(SERVICE_TARGET, self.tar())
+        self.assert_staged_and_up(done, [])
+        self.assertEqual(done.railway.verbs, ["whoami", "status", "up"])
+        # What these two print is the owner's account and projects
+        self.assertTrue(all(options["capture_output"] for _, _, options in done.railway.calls[:2]))
+
+    def test_a_failed_railway_up_is_not_published(self):
+        done = self.publish(SERVICE_TARGET, self.tar(), railway=FakeRailway(up_code=1))
+        self.assertEqual(done.code, 1)
+        self.assertIn("`railway up` failed with exit code 1", done.err)
+        self.assertNotIn("published:", done.out)
+
+
+class PublishDryRunTest(PublishTestCase):
+    def test_it_names_the_destination_without_a_tar_reading_no_secret_and_writing_nothing(self):
+        self.environment(SITE=SITE_TOKEN, RAILWAY=RAILWAY_TOKEN)
+        expected = {
+            SITE_TARGET: ["PUT https://site.test/api/v1/builds/game, access approved", site_upload.ENV_VARIABLE,
+                          "published: https://site.test/game/"],
+            PLACED_TARGET: ["bagi-game, game.test", "RAILWAY_TOKEN", "--path-as-root --no-gitignore --service bagi-game --detach",
+                            f"--project {PROJECT} --environment production", "published: https://game.test/"],
+            EDITOR_TARGET: ["`railway variable list`", "published: https://studio.test/"],
+        }
+        before = files_under(self.temp)
+        for target, words in expected.items():
+            with self.subTest(target), unittest.mock.patch.object(site_upload, "env_value", side_effect=AssertionError("read")):
+                alltests = FakeAlltests(result=None)
+                done = self.publish(target, None, "--dry-run", alltests=alltests)
+                self.assertEqual(done.code, 0, done.err)
+                for word in [*words, "TODO_PUBLISH_FILE is unset", "has no alltests result", str(self.main / ".env")]:
+                    self.assertIn(word, done.out)
+                self.assertEqual((done.railway.calls, self.uploads, alltests.runs), ([], [], []))
+        self.assertEqual(files_under(self.temp), before)
+
+
+class BuildTargetRowTest(unittest.TestCase):
+    def test_a_web_row_of_the_engine_is_named_as_its_target_and_keeps_and_publishes_what_its_command_writes(self):
+        rules = (ENGINE_DIR / ".claude" / "rules" / "todo-project.md").read_text(encoding="utf-8")
+        section = rules.split("\n## Build targets\n", 1)[1].split("\n## ", 1)[0]
+        rows = [re.findall(r"`([^`]+)`", line) for line in section.splitlines() if line.startswith("|")]
+        web = [row for row in rows if len(row) > 2 and "tools/web/web_target.py" in row[2]]
+        self.assertIn("engine-demo", [row[0] for row in web])
+        targets = web_target.deploy_targets.load(ENGINE_DIR)
+        for name, repository, command, artifact, publish in web:
+            with self.subTest(name):
+                self.assertIn(name, targets)
+                self.assertEqual(repository, ".")
+                # TODO_BUILD_TARGET is the row's name, and a Publish refuses another one than --target
+                self.assertEqual(command.split()[1:], ["tools/web/web_target.py", "--target", name])
+                self.assertEqual(artifact, "keep:" + web_target.outputs(Path(), name).tar.as_posix())
+                self.assertEqual(publish, f"{command} --publish-file")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -83,6 +83,24 @@ class LoadTest(TargetsFileTestCase):
         self.assertRefused(document(access="approved"), "'access'", "Railway service")
         self.assertRefused(site_document(access="closed"), "'access'")
 
+    def test_a_service_takes_a_project_with_its_environment(self):
+        project = "01234567-89ab-cdef-0123-456789ABCDEF"
+        self.write(document(project=project, environment="production"))
+        target = deploy_targets.load(self.project)["mahjong-editor"]
+        self.assertEqual((target.project, target.environment), (project, "production"))
+
+    def test_a_project_without_its_environment_on_a_site_page_or_of_another_form_is_refused(self):
+        project = "01234567-89ab-cdef-0123-456789abcdef"
+        self.assertRefused(document(project=project), "'project'", "'environment'")
+        self.assertRefused(document(environment="production"), "'project'", "'environment'")
+        self.assertRefused(site_document(project=project, environment="production"), "'project'", "Railway service")
+        for value in ("my-project", project[:-1], f"--{project}", f"{project} x"):
+            with self.subTest(project=value):
+                self.assertRefused(document(project=value, environment="production"), "'project'")
+        for value in ("-production", "--x", "a b", ""):
+            with self.subTest(environment=value):
+                self.assertRefused(document(project=project, environment=value), "'environment'")
+
     def test_a_single_thread_preset_and_a_host_without_dots_are_accepted(self):
         self.write(document(preset="web-editor-single-thread", address="localhost"))
         self.assertEqual(deploy_targets.load(self.project)["mahjong-editor"].address, "localhost")

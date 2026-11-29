@@ -4,6 +4,7 @@ No network and no real site. Every exception a test provokes goes through `refus
 token in the text and the `repr` of each of them and in everything the module printed."""
 
 import contextlib
+import gzip
 import hashlib
 import http.client
 import http.server
@@ -205,6 +206,74 @@ class BuildTarTest(SiteUploadTestCase):
         path = self.temp / "data.bin"
         path.write_bytes(os.urandom(3 * site_upload.PIECE_BYTES + 5))
         self.assertEqual(site_upload.file_sha256(path), hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+class ReadTarTest(SiteUploadTestCase):
+    def archive(self, *members: tuple[str, bytes | None], links: tuple[tuple[str, bytes], ...] = ()) -> Path:
+        """A tar with a file per (name, content), a folder for the content None, and a link or another type per (name, type)."""
+        path = self.temp / "made.tar"
+        with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as tar:
+            for name, content in members:
+                info = tarfile.TarInfo(name)
+                info.type = tarfile.DIRTYPE if content is None else tarfile.REGTYPE
+                info.size = len(content or b"")
+                tar.addfile(info, None if content is None else io.BytesIO(content))
+            for name, kind in links:
+                info = tarfile.TarInfo(name)
+                info.type, info.linkname = kind, "/etc/hosts"
+                tar.addfile(info)
+        return path
+
+    def test_the_files_of_a_built_tar_come_back_and_its_manifest_is_read(self) -> None:
+        dist = self.make_package()
+        tar_path, _ = self.tar_of(dist)
+        self.assertEqual(site_upload.tar_manifest(tar_path), {"game": "BagiFake", "files": {}})
+        self.assertEqual(site_upload.extract_tar(tar_path, self.temp / "out"), 4)
+        files = {path.relative_to(dist).as_posix(): path.read_bytes() for path in dist.rglob("*") if path.is_file()}
+        out = self.temp / "out"
+        self.assertEqual({path.relative_to(out).as_posix(): path.read_bytes() for path in out.rglob("*") if path.is_file()}, files)
+
+    def test_a_member_that_is_not_a_plain_file_or_folder_inside_refuses_the_whole_tar_before_anything_is_written(self) -> None:
+        good = ("index.html", b"x")
+        cases = {name: self.archive_arguments((good, (name, b"y"))) for name in
+                 ("../up", "a/../../up", "/absolute", "a//b", "./a", "a\\b", "C:up")}
+        cases["twice"] = self.archive_arguments((good, good))
+        cases["inside a file"] = self.archive_arguments((good, ("index.html/more", b"y")))
+        for name, kind in (("a symbolic link", tarfile.SYMTYPE), ("a hard link", tarfile.LNKTYPE), ("a pipe", tarfile.FIFOTYPE)):
+            cases[name] = ((good,), (("link", kind),))
+        for name, (members, links) in cases.items():
+            with self.subTest(name):
+                tar_path = self.archive(*members, links=links)
+                self.refused(site_upload.extract_tar, tar_path, self.temp / "out")
+                self.assertEqual(sorted(path.name for path in self.temp.iterdir()), ["made.tar"])
+
+    @staticmethod
+    def archive_arguments(members: tuple) -> tuple:
+        return members, ()
+
+    def test_a_manifest_that_is_not_one_small_json_object_is_refused(self) -> None:
+        cases = {
+            "none": [("index.html", b"x")],
+            "two": [("manifest.json", b"{}"), ("manifest.json", b"{}")],
+            "a folder": [("manifest.json", None)],
+            "too long": [("manifest.json", b" " * site_upload.MAX_MANIFEST_BYTES + b"{}")],
+            "not JSON": [("manifest.json", b"{")],
+            "a list": [("manifest.json", b"[]")],
+        }
+        for name, members in cases.items():
+            with self.subTest(name):
+                self.refused(site_upload.tar_manifest, self.archive(*members))
+
+    def test_a_compressed_a_cut_and_a_missing_tar_are_refused(self) -> None:
+        tar_path, _ = self.tar_of(self.make_package(), size_hint=64 * 1024)
+        packed = self.temp / "package.tar.gz"
+        packed.write_bytes(gzip.compress(tar_path.read_bytes()))
+        cut = self.temp / "cut.tar"
+        cut.write_bytes(tar_path.read_bytes()[:20000])
+        for path in (packed, cut, self.temp / "nothing.tar"):
+            with self.subTest(path.name):
+                self.refused(site_upload.extract_tar, path, self.temp / f"out-{path.name}")
+        self.refused(site_upload.tar_manifest, packed)
 
 
 class UploadTest(SiteUploadTestCase):

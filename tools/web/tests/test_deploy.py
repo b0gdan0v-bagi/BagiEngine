@@ -1102,6 +1102,23 @@ class EditorPageTest(DeployTestCase):
         self.assertFalse((self.checkout_dir / "dist").exists())
 
 
+    def test_the_project_of_a_target_goes_to_both_railway_commands_unless_a_token_carries_its_own(self):
+        project = "01234567-89ab-cdef-0123-456789abcdef"
+        (self.source / "web").mkdir(exist_ok=True)
+        target = {"game": "BagiStress", "preset": "web-editor", "service": "studio", "address": "studio.test", "project": project,
+                  "environment": "production"}
+        (self.source / "web" / "targets.json").write_text(json.dumps({"format": 1, "targets": {"editor": target}}), encoding="utf-8")
+        flags = ["--project", project, "--environment", "production"]
+        for token, expected in (("", flags), ("a-token", [])):
+            with self.subTest(token=token), unittest.mock.patch.dict(os.environ, {"RAILWAY_TOKEN": token}):
+                runner = EditorRunner(BASIC_VARIABLES)
+                code, _, err, _ = self.run_script("--target", "editor", "--deploy", which=have_railway, runner=runner)
+                self.assertEqual(code, 0, err)
+                check, up = (command for command, _ in runner.calls[-2:])
+                self.assertEqual(check[1:], ["variable", "list", "--service", "studio", "--json", *expected])
+                self.assertEqual(up[up.index("--detach") + 1:], expected)
+
+
 class SiteRunner(FakeRunner):
     """The runner of a site page: the package step writes a small package folder into its output, as package.py would."""
 
@@ -1348,7 +1365,7 @@ class DeployFilesTest(unittest.TestCase):
             self.assertTrue((TOOLS_WEB / name).is_file(), name)
 
     def test_no_secret_is_written_in_the_deploy_files(self):
-        for name in ("build_and_deploy.py", "Dockerfile"):
+        for name in ("build_and_deploy.py", "web_target.py", "Dockerfile"):
             text = (TOOLS_WEB / name).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"(?i)(token|password)\s*[=:]\s*[\"'][^\"']+[\"']", name)
 

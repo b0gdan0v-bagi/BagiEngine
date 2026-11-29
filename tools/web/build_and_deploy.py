@@ -18,7 +18,8 @@ The steps, in order:
      the staging, tools/alltests; --skip-alltests passes it, --dry-run only reports it), then stage Dockerfile, serve.py and
      dist/ in one folder and run `railway up <folder> --path-as-root --service <name> --detach` in it (the Railway CLI, logged in and the project linked with
      `railway link`, or RAILWAY_TOKEN of the project; the service must exist and its settings (builder Dockerfile, health check
-     /healthz) come from the game's Railway IaC file, not from the upload: tools/web/CLAUDE.md).
+     /healthz) come from the game's Railway IaC file, not from the upload: tools/web/CLAUDE.md). A target's `project` and
+     `environment` go to every railway command as --project and --environment, unless RAILWAY_TOKEN is set (railway_flags).
      A target that names a `site` and a `page` has no Railway step: the deploy gate as above, then the package folder is written as one
      tar and `PUT https://<site>/api/v1/builds/<page>` sends it (site_upload.py) with the token ENGINE_SITE_UPLOAD_TOKEN of the
      environment or of <source>/.env. The token is checked before the fetch and the build, since a build takes minutes; a dry run reads
@@ -94,6 +95,8 @@ DIST_FOLDER = Path("dist")
 EDITOR_PRESET_PREFIX = "web-editor"
 EDITOR_DIST_FOLDER = Path("build") / "web-editor-dist"
 RAILWAY_VARIABLES_TIMEOUT_SECONDS = 60
+# A project token of the Railway CLI; it carries its project and environment
+RAILWAY_TOKEN_VARIABLE = "RAILWAY_TOKEN"
 # The options of a hand run that --target refuses: a target is the whole description of a deploy, and an agent that starts it must not
 # be able to add arguments (attribute of the parsed arguments -> the flag)
 REFUSED_WITH_TARGET = {
@@ -159,9 +162,7 @@ def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
     args.target_info = target
     if target.kind == deploy_targets.KIND_SITE:
         args.site, args.page, args.access = target.site, target.page, target.access
-        print(f"target {target.name}: {target.game}, {target.preset}, site {target.site}, page {target.page} ({target.access})", flush=True)
-        return
-    print(f"target {target.name}: {target.game}, {target.preset}, {target.service}, {target.address}", flush=True)
+    print(target.line, flush=True)
 
 
 def resolve_preset(args: argparse.Namespace) -> str:
@@ -191,15 +192,44 @@ def head_commit(folder: Path) -> str | None:
         return None
 
 
+def engine_of(project: Path) -> Path:
+    """The engine a project builds with: `<project>/engine` of a game, else the project itself."""
+    return project / "engine" if (project / "engine" / "tools" / "web" / PACKAGE_SCRIPT).is_file() else project
+
+
+def head_commits(project: Path) -> dict[str, str]:
+    """The commits a package of `project` records, `engine` (of engine_of()) and `game`; one that git does not name is left out."""
+    commits = {name: head_commit(folder) for name, folder in (("engine", engine_of(project)), ("game", project))}
+    return {name: commit for name, commit in commits.items() if commit}
+
+
 def commit_arguments(project: Path) -> list[str]:
-    """`--commit engine=<sha> --commit game=<sha>` for package.py: the engine is `<project>/engine` of a game, else the project itself."""
-    engine_dir = project / "engine" if (project / "engine" / "tools" / "web" / PACKAGE_SCRIPT).is_file() else project
-    arguments = []
-    for name, folder in (("engine", engine_dir), ("game", project)):
-        commit = head_commit(folder)
-        if commit:
-            arguments += ["--commit", f"{name}={commit}"]
-    return arguments
+    """`--commit engine=<sha> --commit game=<sha>` for package.py."""
+    return [word for name, commit in head_commits(project).items() for word in ("--commit", f"{name}={commit}")]
+
+
+def railway_flags(target: deploy_targets.Target | None, environ) -> list[str]:
+    """The project and environment every `railway` command of a target gets, so a hand deploy and a Publish go to one place. None
+    when the target names none, and none when `environ` holds a project token, which carries its own."""
+    if target is None or not target.project or environ.get(RAILWAY_TOKEN_VARIABLE):
+        return []
+    return ["--project", target.project, "--environment", target.environment]
+
+
+def package_command(project: Path, preset: str, game: str, build_dir: Path, dist: Path, tools_dir: Path = TOOLS_DIR,
+                    app: Path | None = None, commits: bool = True) -> list[str]:
+    """package.py of `tools_dir` for the page that `preset` built into `build_dir`: `app` (else the project's web/app.json when it has
+    one), the commits of `project` unless `commits` is off, and --single-thread when the preset's page is."""
+    command = [sys.executable, str(tools_dir / PACKAGE_SCRIPT), str(build_dir), str(dist), "--game", game]
+    app_file = app or (project / APP_FILE if (project / APP_FILE).is_file() else None)
+    if app_file:
+        command += ["--app", str(app_file)]
+    if commits:
+        command += commit_arguments(project)
+    if preset.endswith(SINGLE_THREAD_SUFFIX):
+        # The manifest says threads: false, so serve.py (and the image) send no COOP / COEP for this page
+        command.append("--single-thread")
+    return command
 
 
 def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_dir: Path, tools_dir: Path = TOOLS_DIR,
@@ -208,22 +238,16 @@ def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_
     checkout's own in checkout mode); `setup_sdk` is the script that installs the SDK first, for a checkout that has none."""
     preset = resolve_preset(args)
     build_dir = args.build_dir or source_dir / output_folder(preset)
-    package_command = [sys.executable, str(tools_dir / PACKAGE_SCRIPT), str(build_dir), str(dist), "--game", args.game]
-    app_file = args.app or (source_dir / APP_FILE if (source_dir / APP_FILE).is_file() else None)
-    if app_file:
-        package_command += ["--app", str(app_file)]
-    package_command += commit_arguments(source_dir)
-    if preset.endswith(SINGLE_THREAD_SUFFIX):
-        # The manifest says threads: false, so serve.py (and the image) send no COOP / COEP for this page
-        package_command.append("--single-thread")
+    package = package_command(source_dir, preset, args.game, build_dir, dist, tools_dir, args.app)
     steps = [Step([sys.executable, str(setup_sdk)], source_dir)] if setup_sdk else []
     steps += [
         Step(["cmake", "--preset", preset], source_dir),
         Step(["cmake", "--build", "--preset", preset, "--target", args.game], source_dir),
-        Step(package_command, source_dir, stage="package"),
+        Step(package, source_dir, stage="package"),
     ]
     if args.deploy and not args.site:
-        steps.append(Step(["railway", "up", str(stage_dir), "--path-as-root", "--service", args.service, "--detach"], stage_dir, True, "deploy"))
+        up = ["railway", "up", str(stage_dir), "--path-as-root", "--service", args.service, "--detach"]
+        steps.append(Step(up + railway_flags(args.target_info, os.environ), stage_dir, True, "deploy"))
     return steps
 
 
@@ -281,27 +305,39 @@ def export_packages(folder: str, names: list[str]) -> list[str]:
 def stage(dist: Path, stage_dir: Path, source_dir: Path, tools_dir: Path = TOOLS_DIR) -> None:
     """Puts what the Dockerfile copies into one folder: the files of tools/web and a fresh copy of dist/ without the export
     packages inside it, nothing else."""
+    stage_server(stage_dir, source_dir, tools_dir)
+    shutil.copytree(dist, stage_dir / "dist", ignore=export_packages)
+
+
+def stage_server(stage_dir: Path, source_dir: Path, tools_dir: Path) -> None:
+    """The staging without its page: emptied, then the files of tools/web the Dockerfile copies."""
     empty_stage(stage_dir, source_dir)
     for name in STAGED_FILES:
         shutil.copyfile(tools_dir / name, stage_dir / name)
-    shutil.copytree(dist, stage_dir / "dist", ignore=export_packages)
 
 
 def refuse_settings(_message: str):
     raise RefusedSettings
 
 
-def editor_access(service: str, stage_dir: Path, which, runner) -> str:
+def railway_folder(stage_dir: Path) -> Path:
+    """Where to ask the Railway CLI about the staging: its linked project is found from the folder it runs in upward, so before the
+    staging exists its nearest parent answers alike."""
+    return next(folder for folder in (stage_dir.resolve(), *stage_dir.resolve().parents) if folder.is_dir())
+
+
+def editor_access(service: str, stage_dir: Path, which, runner, flags=(), environ=None) -> str:
     """The door of `service` for an editor page, by its variables and the rule of serve.py; DeployError when it has none or the answer
     of the Railway CLI fails or cannot be read. The answer holds the secrets of the service: no part of it goes into a message."""
-    # Where `railway up` will run, so both resolve the same linked project; the staging may not exist yet, and its parent resolves alike
-    cwd = next(folder for folder in (stage_dir.resolve(), *stage_dir.resolve().parents) if folder.is_dir())
-    command = ["railway", "variable", "list", "--service", service, "--json"]
+    # `flags` and `environ` are those of the `railway up` that follows (None: this process's environment)
+    cwd = railway_folder(stage_dir)
+    command = ["railway", "variable", "list", "--service", service, "--json", *flags]
+    options = {} if environ is None else {"env": dict(environ)}
     print(f"+ ({cwd}) {format_command(command)}", flush=True)
     unread = f"cannot check the access of the service {service}, so the editor page is not deployed"
     try:
         completed = runner([which(command[0]) or command[0], *command[1:]], cwd=cwd, check=False, capture_output=True,
-                           timeout=RAILWAY_VARIABLES_TIMEOUT_SECONDS)
+                           timeout=RAILWAY_VARIABLES_TIMEOUT_SECONDS, **options)
     except (OSError, subprocess.SubprocessError) as error:
         raise DeployError(f"{unread}: `railway variable list` did not run to its end ({type(error).__name__})") from None
     if completed.returncode != 0:
@@ -355,11 +391,16 @@ def deploy_site(args: argparse.Namespace, dist: Path, status: deploy_status.Stat
             answer = upload(args.site, args.page, tar_path, sha256, site_upload.read_token(args.env_dir), access=args.access)
         except (site_upload.UploadError, OSError) as error:
             return fail(status, str(error), 2)
-    shown = {key: answer[key] for key in ANSWER_KEYS if key in answer}
-    status.set(answer=shown)
-    print(f"the site answered 200: {json.dumps(shown, sort_keys=True)}", flush=True)
+    status.set(answer=report_answer(answer))
     print(f"page: {page_url(args)}", flush=True)
     return None
+
+
+def report_answer(answer: dict) -> dict:
+    """Prints what the site said about the page it switched and returns it: the documented keys only."""
+    shown = {key: answer[key] for key in ANSWER_KEYS if key in answer}
+    print(f"the site answered 200: {json.dumps(shown, sort_keys=True)}", flush=True)
+    return shown
 
 
 def fail(status: deploy_status.Status, message: str, code: int) -> int:
@@ -515,7 +556,7 @@ def build_and_package(args: argparse.Namespace, project: Path, tools_dir: Path, 
                 if not args.service_named:
                     return fail(status, f"{dist} holds an editor page: --deploy of it needs --service", 2)
                 try:
-                    door = editor_access(args.service, step.cwd, which, runner)
+                    door = editor_access(args.service, step.cwd, which, runner, railway_flags(args.target_info, os.environ))
                 except DeployError as error:
                     return fail(status, str(error), 2)
                 print(f"editor page: the service {args.service} is behind {door}", flush=True)

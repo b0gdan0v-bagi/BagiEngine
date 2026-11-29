@@ -97,11 +97,12 @@ The vendored code: `src/Modules/EABase/`, `fmt/`, `imgui/`, `pugixml/`, `RmlUi/`
 
 ## Build targets
 
-What BagiTodo's page Builds may build on the owner's Mac (the BagiTodo docs, `machines.md`, "Builds": a clean worktree of its own, the first code span of each cell). `Publish` is the command its Publish button runs on a finished build, in a clean worktree at the build's commit with the APK in `TODO_PUBLISH_FILE`: the tested file goes to the site, never rebuilt (`-` or no cell: no button). The key and the site's token come from the `.env` of the main checkout (`tools/mobile/CLAUDE.md`, "Build targets").
+What BagiTodo's page Builds may build on the owner's Mac (the BagiTodo docs, `machines.md`, "Builds": a clean worktree of its own, the first code span of each cell). `Publish` is the command its Publish button runs on a finished build, in a clean worktree at the build's commit with the built file in `TODO_PUBLISH_FILE`: the tested file goes out, never rebuilt (`-` or no cell: no button). An Artifact `keep:<path>` is a file the machine keeps instead of the store (a web package). Publish refuses a `todo/` branch, another commit than the build's and a commit without a green full test run (it runs or waits for one); a web Publish also refuses a tar that is not the target's build of that commit. The APK key and the site's token come from the `.env` of the main checkout; a web build takes the Emscripten SDK installed in the main checkout, else installs it into its worktree each time (`tools/mobile/CLAUDE.md`, "Build targets"; `tools/web/DEPLOY.md`, "A build that is kept").
 
 | Target | Repository | Command | Artifact | Publish |
 |--------|------------|---------|----------|---------|
 | `engine-demo-apk` | `.` | `python3 tools/mobile/apk_target.py --target BagiDemo` | `build/android-release/apk/BagiDemo.apk` | `python3 tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file` |
+| `engine-demo` | `.` | `python3.14 tools/web/web_target.py --target engine-demo` | `keep:build/web-target/engine-demo.tar` | `python3.14 tools/web/web_target.py --target engine-demo --publish-file` |
 
 ## Outside the contract (other rules files of the engine)
 

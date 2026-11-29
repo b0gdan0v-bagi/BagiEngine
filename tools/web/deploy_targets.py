@@ -6,7 +6,8 @@
 
 Two kinds. A Railway service: `service` (the Railway service) and `address` (the host name it answers on). A page of a site: `site` (the
 host name of the site that takes the build) and `page` (the name of the page it switches). A target has the pair of one kind and no key of
-the other. Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
+the other. A Railway service may also name where it lives: `project` (the Railway project id) and `environment` (a name), both or neither.
+Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
 default main), `area` (the todo area `alltests.py --area` gets, default engine), and for a page of a site `access` (`open`, the default, or
 `approved`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`). Unknown keys are refused so that a typo cannot pass. Every
 value ends up as one argument of a command or a part of a URL, never in a shell, and none can start with `-`, so the patterns below are
@@ -32,12 +33,17 @@ SERVICE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
 ADDRESS_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
 SITE_PATTERN = ADDRESS_PATTERN
 PAGE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
+# The id Railway gives a project (a UUID) and the name of one of its environments
+PROJECT_PATTERN = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
+ENVIRONMENT_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # A branch name as git allows it, narrowed: no leading `-` or `/`, no `..`, no spaces or glob characters
 BASE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 AREA_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
 REQUIRED_KEYS = ("game", "preset")
 SERVICE_KEYS = ("service", "address")
 SITE_KEYS = ("site", "page")
+# Optional keys of a Railway service that only make sense together
+PLACE_KEYS = ("project", "environment")
 OPTIONAL_KEYS = ("base", "area", "access")
 ACCESS_OPEN = "open"
 ACCESS_APPROVED = "approved"
@@ -45,6 +51,7 @@ PATTERNS = {
     "game": GAME_PATTERN, "preset": PRESET_PATTERN, "service": SERVICE_PATTERN, "address": ADDRESS_PATTERN,
     "site": SITE_PATTERN, "page": PAGE_PATTERN, "base": BASE_PATTERN, "area": AREA_PATTERN,
     "access": re.compile(f"{ACCESS_OPEN}|{ACCESS_APPROVED}"),
+    "project": PROJECT_PATTERN, "environment": ENVIRONMENT_PATTERN,
 }
 KIND_SERVICE = "service"
 KIND_SITE = "site"
@@ -65,11 +72,19 @@ class Target(NamedTuple):
     site: str | None = None
     page: str | None = None
     access: str = ACCESS_OPEN
+    project: str | None = None
+    environment: str | None = None
 
     @property
     def kind(self) -> str:
         """`service` (a Railway service) or `site` (a page of a site); `_parse_target` guarantees the pair of exactly one."""
         return KIND_SITE if self.site is not None else KIND_SERVICE
+
+    @property
+    def line(self) -> str:
+        """The one line a command that takes the target prints about it."""
+        where = f"site {self.site}, page {self.page} ({self.access})" if self.kind == KIND_SITE else f"{self.service}, {self.address}"
+        return f"target {self.name}: {self.game}, {self.preset}, {where}"
 
 
 def _object_without_duplicates(pairs: list[tuple[str, object]]) -> dict:
@@ -119,7 +134,7 @@ def _parse_target(path: Path, name: str, entry: object) -> Target:
     where = f"target {name!r}"
     if not isinstance(entry, dict):
         raise TargetsError(f"{path}: {where}: must be an object")
-    _check_unknown_keys(path, where, entry, REQUIRED_KEYS + SERVICE_KEYS + SITE_KEYS + OPTIONAL_KEYS)
+    _check_unknown_keys(path, where, entry, REQUIRED_KEYS + SERVICE_KEYS + SITE_KEYS + OPTIONAL_KEYS + PLACE_KEYS)
     for key in REQUIRED_KEYS:
         if key not in entry:
             raise TargetsError(f"{path}: {where}: the key {key!r} is missing")
@@ -127,6 +142,11 @@ def _parse_target(path: Path, name: str, entry: object) -> Target:
     for key in pair:
         if key not in entry:
             raise TargetsError(f"{path}: {where}: the key {key!r} is missing (a target with {pair[0]!r} or {pair[1]!r} needs both)")
+    place = [key for key in PLACE_KEYS if key in entry]
+    if place and pair == SITE_KEYS:
+        raise TargetsError(f"{path}: {where}: {place[0]!r} belongs to a Railway service ('service' and 'address'), not to a page of a site")
+    if len(place) == 1:
+        raise TargetsError(f"{path}: {where}: {' and '.join(map(repr, PLACE_KEYS))} come together, only {place[0]!r} is given")
     values = {}
     for key, value in entry.items():
         pattern = PATTERNS[key]
