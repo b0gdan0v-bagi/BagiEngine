@@ -1,11 +1,15 @@
-"""What the command of a build target of BagiTodo's page Builds asks of the full test run before and after a build: publishing only a
+"""What the command of a build target of BagiTodo's page Builds asks of the test run before and after a build: publishing only a
 commit that is green and no branch under review, and the run of a built commit started ahead of its Publish. The APK
-(`tools/mobile/apk_target.py`) and the web targets share it, so what may be published is one rule. Standard library only.
+(`tools/mobile/apk_target.py`) and the web targets share it, so what may be published is one rule. That run is the full one, or
+for a caller that names a `suite` the one of that suite, which a green full run satisfies too. Standard library only.
 """
 
 from __future__ import annotations
 
+import functools
+import json
 import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +28,7 @@ ALLTESTS_SCRIPT = Path(__file__).resolve().parent / "alltests.py"
 # alltests.py: 0 green, 3 red (both record a result), 1 an error (nothing is recorded)
 ALLTESTS_RECORDED = (0, 3)
 BACKGROUND_LOG = "background.log"
+PRESETS_FILE = "CMakePresets.json"
 
 
 class PublishError(Exception):
@@ -43,10 +48,39 @@ def current_branch(root: Path, environ: Mapping[str, str] = os.environ) -> str:
     return environ.get("TODO_BUILD_BRANCH") or alltests_results.git(root, "rev-parse", "--abbrev-ref", "HEAD")
 
 
-def recorded_result(root: Path, commit: str) -> dict | None:
-    """The alltests record of `commit` (None: there is none, or the results file cannot be read)."""
+def declared_suite(root: Path, suite: str) -> str:
+    """`suite` when the repository at `root` declares a visible test preset for it, `<default preset of this OS>-<suite>`, in
+    CMakePresets.json or a file that one includes; else "", which leaves a gate asking for the full run. CMakeUserPresets.json is
+    not read: the worktree of a test run has none."""
+    preset = alltests.DEFAULT_PRESETS.get(platform.system())
+    if not preset:
+        return ""
+    name = alltests.ctest_preset(preset, suite)
+    pending, seen = [root / PRESETS_FILE], set()
+    while pending:
+        file = pending.pop().resolve()
+        if file in seen:
+            continue
+        seen.add(file)
+        try:
+            presets = json.loads(file.read_text(encoding="utf-8"))
+            if any(entry.get("name") == name and not entry.get("hidden") for entry in presets.get("testPresets", [])):
+                return suite
+            pending += [file.parent / included for included in presets.get("include", [])]
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return ""
+
+
+def with_suite(call: Callable, suite: str) -> Callable:
+    """`call` told the suite; as it is for the full run, so a caller's injected `gate`, `tests` or `recorded` need take no suite."""
+    return functools.partial(call, suite=suite) if suite else call
+
+
+def recorded_result(root: Path, commit: str, suite: str = "") -> dict | None:
+    """The alltests record that answers for `commit` and `suite` (None: there is none, or the results file cannot be read)."""
     try:
-        return alltests_results.load(alltests_results.default_results_file(root)).get("results", {}).get(commit)
+        return alltests_results.answering(alltests_results.load(alltests_results.default_results_file(root)), commit, suite)
     except (alltests_results.GitError, OSError, ValueError):
         return None
 
@@ -59,18 +93,20 @@ def report_recorded(root: Path, commit: str, record: dict) -> str:
     return f"alltests: tests {state} of {commit[:12]} reported to the store" if not why else f"alltests: the result of {commit[:12]} was not reported to the store: {why}"
 
 
-def alltests_command(root: Path, commit: str, area: str) -> list[str]:
-    """The full test run of `commit`, with --wait: a run that holds the work folder (the build's in the background, a hand run) is
-    waited for and its result taken. The repository is the main checkout, whose `.env` the run's todo CLI reads and which outlives
-    BagiTodo's worktree."""
+def alltests_command(root: Path, commit: str, area: str, suite: str = "") -> list[str]:
+    """The test run of `commit` (the full one, or that of `suite`), with --wait: a run that holds the work folder (the build's in
+    the background, a hand run) is waited for and its result taken. The repository is the main checkout, whose `.env` the run's
+    todo CLI reads and which outlives BagiTodo's worktree."""
     repo = owner_checkout(root)
-    return [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, "--wait"]
+    options = ["--suite", suite] if suite else []
+    return [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, *options, "--wait"]
 
 
-def start_alltests(root: Path, commit: str, area: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> str:
-    """Run the full test run of `commit` (it records the result the gate reads); "" when it recorded one, else why not."""
-    command = alltests_command(root, commit, area)
-    print(f"alltests gate: commit {commit[:12]} has no alltests result: running the full test run (or waiting for the one that runs)", flush=True)
+def start_alltests(root: Path, commit: str, area: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+                   suite: str = "") -> str:
+    """Run the tests of `commit` (the run records the result the gate reads); "" when it recorded one, else why not."""
+    command = alltests_command(root, commit, area, suite)
+    print(f"alltests gate: commit {commit[:12]} has no alltests result: running {alltests_results.run_words(suite)} (or waiting for the one that runs)", flush=True)
     print("$ " + " ".join(command), flush=True)
     try:
         code = runner(command, cwd=root, check=False).returncode
@@ -81,30 +117,31 @@ def start_alltests(root: Path, commit: str, area: str, runner: Callable[..., sub
 
 def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = os.environ,
                            recorded: Callable[[Path, str], dict | None] = recorded_result, running=alltests.running_commit,
-                           spawn: Callable[..., subprocess.Popen] = subprocess.Popen) -> str:
-    """After a build: start the full test run of HEAD as a process of its own that the caller does not wait for, unless the commit
-    has a result, its run is going already, or the branch is never published. The line that says which."""
+                           spawn: Callable[..., subprocess.Popen] = subprocess.Popen, suite: str = "") -> str:
+    """After a build: start the test run of HEAD as a process of its own that the caller does not wait for, unless the commit has a
+    result that answers for it, a run that gives one is going already, or the branch is never published. The line that says which."""
     branch = current_branch(root, environ)
     head = alltests_results.git(root, "rev-parse", "HEAD")
     if branch.startswith(PRIVATE_BRANCH_PREFIX):
         return f"alltests: not started for {branch}, which is never published"
-    record = recorded(root, head)
+    record = with_suite(recorded, suite)(root, head)
     if record is not None:
         return f"alltests: commit {head[:12]} has a result already\n{report_recorded(root, head, record)}"
     work = alltests_results.default_work_dir(root)
-    if running(work) == head:
+    if with_suite(running, suite)(work) == head:
         return f"alltests: the run of commit {head[:12]} is going already"
-    log = work / BACKGROUND_LOG
+    # A suite has a log of its own: a web build of the same commit may be writing the full run's
+    log = work / (f"background-{suite}.log" if suite else BACKGROUND_LOG)
     log.parent.mkdir(parents=True, exist_ok=True)
-    command = alltests_command(root, head, area)
+    command = alltests_command(root, head, area, suite)
     try:
         with log.open("w", encoding="utf-8") as stream:
             # A session of its own, so it outlives this command and BagiTodo, which ends when the build is handed over
             process = spawn(command, cwd=command[command.index("--repo") + 1], stdin=subprocess.DEVNULL, stdout=stream,
                             stderr=subprocess.STDOUT, start_new_session=True)
     except OSError as error:
-        return f"alltests: could not start the full test run ({error}); Publish runs it"
-    return f"alltests: started the full test run of {head[:12]} in the background (pid {process.pid}, log {log})"
+        return f"alltests: could not start {alltests_results.run_words(suite)} ({error}); Publish runs it"
+    return f"alltests: started {alltests_results.run_words(suite)} of {head[:12]} in the background (pid {process.pid}, log {log})"
 
 
 def branch_refusal(branch: str) -> str:
@@ -115,14 +152,16 @@ def branch_refusal(branch: str) -> str:
 
 
 def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
-                  tests: Callable[[str], str] | None = None, recorded: Callable[[Path, str], dict | None] = recorded_result) -> str:
-    """Why publishing is refused, or "" when it may go on: never a `todo/` branch, and only a commit with a green full test run.
-    With `tests`, a commit that has no result at all gets it from `tests(commit)` (which says why it could not, or ""); a red
-    result is never run again here, since the same commit would fail the same way."""
+                  tests: Callable[[str], str] | None = None, recorded: Callable[[Path, str], dict | None] = recorded_result,
+                  suite: str = "") -> str:
+    """Why publishing is refused, or "" when it may go on: never a `todo/` branch, and only a commit with a green test run (the
+    full one, or of `suite`). With `tests`, a commit that has no result at all gets it from `tests(commit)` (which says why it
+    could not, or ""); a red result is never run again here, since the same commit would fail the same way."""
     refused = branch_refusal(current_branch(root, environ))
     if refused:
         return refused
     ignored = [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)]
+    gate, recorded = with_suite(gate, suite), with_suite(recorded, suite)
     verdict = gate(root, ignored=ignored)
     if verdict.green or tests is None or not verdict.commit or recorded(root, verdict.commit) is not None:
         return "" if verdict.green else verdict.message
@@ -139,18 +178,19 @@ def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=allt
 
 def require_publishable(root: Path, area: str, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
                         tests: Callable[[Path, str, str], str] = start_alltests,
-                        recorded: Callable[[Path, str], dict | None] = recorded_result) -> None:
+                        recorded: Callable[[Path, str], dict | None] = recorded_result, suite: str = "") -> None:
     """The gate of a publish of a ready file: `root` is at the commit the file was built at (`TODO_BUILD_SHA`, when set) and that
-    commit may be published, after the full test run of a commit that has no result. A refusal is a PublishError
-    `not published: ...`."""
+    commit may be published, after the test run (the full one, or of `suite`) of a commit that has no result. A refusal is a
+    PublishError `not published: ...`."""
     head = alltests_results.git(root, "rev-parse", "HEAD")
     expected = environ.get(BUILD_SHA_VARIABLE)
     if expected and expected != head:
         raise PublishError(f"not published: {root} is at {head[:12]}, the build was made at {expected[:12]}")
-    record = recorded(root, head)
+    record = with_suite(recorded, suite)(root, head)
     if record is not None:
         # A missing result is reported by the run the gate starts or waits for
         print(report_recorded(root, head, record), flush=True)
-    refused = check_publish(root, environ, gate, tests=lambda commit: tests(root, commit, area), recorded=recorded)
+    refused = check_publish(root, environ, gate, tests=lambda commit: with_suite(tests, suite)(root, commit, area), recorded=recorded,
+                            suite=suite)
     if refused:
         raise PublishError(f"not published: {refused}")

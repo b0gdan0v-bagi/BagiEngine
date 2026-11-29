@@ -82,6 +82,11 @@ def load(path: Path, repo_name: str = "") -> dict:
     return data
 
 
+def run_words(suite: str = "") -> str:
+    """What the messages of a gate call the run they ask for."""
+    return f"the {suite} suite" if suite else "the full test run"
+
+
 def ledger(data: dict, suite: str = "") -> dict:
     """The `results` and `failing` of `suite`, made on first use; the file itself for the full run ("")."""
     if not suite:
@@ -157,7 +162,7 @@ def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[
     except GitError as error:
         return Verdict(False, "", f"cannot read the commit of {source_dir}: {error}")
     short = commit[:12]
-    wanted = f"the {suite} suite" if suite else "the full test run"
+    wanted = run_words(suite)
     skill = f"/alltests suite={suite}" if suite else "/alltests"
     option = f" --suite {suite}" if suite else ""
     how = f"run {wanted} first: {skill}, or python3 <engine>/{SCRIPT.as_posix()} --repo {source_dir} --commit {short}{option}"

@@ -22,14 +22,16 @@ The version code is the number of commits of HEAD (`git rev-list --count`): it g
 or network to ask, and Android installs an update only over a lower one. The APK is `build/android-release/apk/<Target>.apk` (the
 Artifact of the build target); the last line `BUILD_VERSION=<code>` is the version BagiTodo shows.
 
---publish refuses a `todo/` branch and a commit without a green full test run (tools/alltests, the gate of the web deploy) before it
-builds anything. A build without --publish whose commit has no alltests result starts that full run in the background once the APK
-is ready and does not wait for it: the tests run while the owner tries the APK, so Publish finds the result.
+The run that gates an APK (tools/alltests) is the suite `apk` where the repository declares the test preset `<p>-apk`, else the
+full run; a green full run satisfies both.
+--publish refuses a `todo/` branch and a commit without a green run before it builds anything. A build without --publish whose
+commit has no result starts that run in the background once the APK is ready and does not wait for it: the tests run while the
+owner tries the APK, so Publish finds the result.
 
 --publish-file [APK] publishes an APK that is already built and signed (the Publish button of BagiTodo's page Builds runs it in a clean
 worktree at the build's commit, the file in TODO_PUBLISH_FILE): nothing is built or signed, so the phone that tested the file gets the
-same bytes. A commit with no alltests result gets the full run here (the owner presses Publish away from the Mac): it waits for the
-run the build started, or starts one, and the file goes up only when it is green; a red result, old or new, refuses. The last line is
+same bytes. A commit with no result gets the run here (the owner presses Publish away from the Mac): it waits for the run the
+build started, or starts one, and the file goes up only when it is green; a red result, old or new, refuses. The last line is
 `published: <url> (<versionName>)`.
 
 Exit codes: 0 ok, 1 a failure (one line names it), 2 a bad argument, 77 no SDK, NDK, JDK or tool.
@@ -56,9 +58,11 @@ import alltests_results  # noqa: E402
 import android_apk  # noqa: E402
 import site_upload  # noqa: E402
 from publish_gate import (ALLTESTS_SCRIPT, BACKGROUND_LOG, PUBLISH_FILE_VARIABLE, PublishError, check_publish,  # noqa: E402,F401
-                          owner_checkout, recorded_result, require_publishable, start_alltests, start_background_tests)
+                          declared_suite, owner_checkout, recorded_result, require_publishable, start_alltests, start_background_tests)
 
 PRESET = "android-release"
+# The test suite that gates an APK in a repository that declares it
+TEST_SUITE = "apk"
 DEFAULT_SITE = "engine.bagiz.dev"
 KEYSTORE = "BAGI_APK_KEYSTORE"
 KEY_ALIAS = "BAGI_APK_KEY_ALIAS"
@@ -117,12 +121,12 @@ def version_code(root: Path) -> int:
 def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, area: str, environ: Mapping[str, str] = os.environ,
                  gate=alltests_results.check, tests: Callable[[Path, str, str], str] = start_alltests,
                  recorded: Callable[[Path, str], dict | None] = recorded_result, upload=site_upload.upload) -> str:
-    """Publish an APK that is already built and signed, after the gate (which runs a missing full test run); the URL line."""
+    """Publish an APK that is already built and signed, after the gate (which runs a missing test run); the URL line."""
     if not apk.is_file():
         raise TargetError(f"not published: the APK {apk} does not exist")
     if apk.stat().st_size > android_apk.MAX_APK_BYTES:
         raise TargetError(f"not published: {apk} is {apk.stat().st_size} bytes, more than {android_apk.MAX_APK_BYTES}")
-    require_publishable(root, area, environ, gate, tests, recorded)
+    require_publishable(root, area, environ, gate, tests, recorded, suite=declared_suite(root, TEST_SUITE))
     answer = publish(apk, site, page, env_dir, environ, upload)
     name = answer.get("versionName") or environ.get(BUILD_VERSION_VARIABLE) or version_code(root)
     return f"published: https://{site}/{page}/ ({name})"
@@ -163,10 +167,11 @@ def publish(apk: Path, site: str, page: str, env_dir: Path, environ: Mapping[str
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--target", required=True, help="the game's CMake target (BagiDemo, BagiMahjong)")
-    parser.add_argument("--publish", metavar="PAGE", help="also upload the APK to this app page of the site (alltests-gated)")
+    parser.add_argument("--publish", metavar="PAGE",
+                        help=f"also upload the APK to this app page of the site (gated by the test suite {TEST_SUITE} where the repository declares it, else the full run)")
     parser.add_argument("--publish-file", nargs="?", const="", metavar="APK",
                         help=f"publish this ready APK (no path: ${PUBLISH_FILE_VARIABLE}) instead of building one; needs --publish")
-    parser.add_argument("--area", default="engine", help="the todo area of the full test run a build or --publish-file starts (a game names its own)")
+    parser.add_argument("--area", default="engine", help="the todo area of the test run a build or --publish-file starts (a game names its own)")
     parser.add_argument("--site", default=DEFAULT_SITE)
     parser.add_argument("--package", help="the Android package name (default dev.bagi.<game>)")
     parser.add_argument("--label", help="the name under the icon (default the target)")
@@ -190,7 +195,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(publish_file(root, Path(apk_file).expanduser().resolve(), args.site, args.publish, env_dir, args.area), flush=True)
             return android_apk.EXIT_OK
         if args.publish:
-            refused = check_publish(root)
+            refused = check_publish(root, suite=declared_suite(root, TEST_SUITE))
             if refused:
                 raise TargetError(f"not published: {refused}")
         secrets = read_secrets(env_dir)
@@ -205,7 +210,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             answer = publish(apk, args.site, args.publish, env_dir)
             print(f"published: https://{args.site}/{args.publish}/ ({answer.get('versionName', code)})")
         else:
-            print(start_background_tests(root, args.area), flush=True)
+            print(start_background_tests(root, args.area, suite=declared_suite(root, TEST_SUITE)), flush=True)
     except android_apk.MissingTool as error:
         print(f"skip: {error}", file=sys.stderr)
         return android_apk.EXIT_SKIP
