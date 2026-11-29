@@ -56,10 +56,30 @@ namespace BECore {
             out.document.append_copy(serializer.GetRootNode()).remove_attribute(kNodeSourceAttribute.data());
         }
 
-        Vector<SerializedFields> SerializeComponents(const SceneNode& node) {
+        /// Both sides of a comparison need this with the same @p component: a field left on one side only differs, and is written as an empty element
+        void RemoveUnsavedFields(const IComponent& component, pugi::xml_node fields) {
+            for (pugi::xml_attribute attr = fields.first_attribute(); attr;) {
+                const pugi::xml_attribute next = attr.next_attribute();
+                if (!component.IsFieldSaved(attr.name())) {
+                    fields.remove_attribute(attr);
+                }
+                attr = next;
+            }
+            for (pugi::xml_node child = fields.first_child(); child;) {
+                const pugi::xml_node next = child.next_sibling();
+                if (!component.IsFieldSaved(child.name())) {
+                    fields.remove_child(child);
+                }
+                child = next;
+            }
+        }
+
+        /// The saved fields of the components of @p node. @p asked says which are saved, by its component at the same index, so it has at least as many
+        Vector<SerializedFields> SerializeSavedComponents(const SceneNode& node, const SceneNode& asked) {
             Vector<SerializedFields> result(node.GetComponents().size());
             for (size_t i = 0; i < result.size(); ++i) {
                 SerializeFields(*node.GetComponents()[i], result[i]);
+                RemoveUnsavedFields(*asked.GetComponents()[i], result[i].Root());
             }
             return result;
         }
@@ -109,7 +129,7 @@ namespace BECore {
         bool SameAsLive(const SerializedFields& liveNode, const Vector<SerializedFields>& liveComponents, const SceneNode& other) {
             SerializedFields otherNode;
             SerializeFields(other, otherNode);
-            return liveNode == otherNode && liveComponents == SerializeComponents(other);
+            return liveNode == otherNode && liveComponents == SerializeSavedComponents(other, other);
         }
 
         /// The serialized fields of a freshly made object per type name: the state the loader builds it in before it reads its fields.
@@ -177,6 +197,10 @@ namespace BECore {
             component.Serialize(serializer);
             const pugi::xml_node base = options.skipDefaults ? DefaultFieldsOf(component, defaults) : pugi::xml_node{};
             XmlFieldDiff::AppendChangedFields(serializer.GetRootNode(), base, componentEl);
+            // On the result, which drops the field for both sides: the base is the cached default and answers for its own state
+            if (!options.keepUnsavedFields) {
+                RemoveUnsavedFields(component, componentEl);
+            }
         }
 
         void AppendNodeElementWith(pugi::xml_node parent, const SceneNode& node, const NodeWriteOptions& options, WriteDefaults& defaults) {
@@ -267,8 +291,9 @@ namespace BECore {
             refEl.append_attribute("layer").set_value(live.GetLayer());
         }
 
-        const Vector<SerializedFields> liveComponents = SerializeComponents(live);
-        const Vector<SerializedFields> baseComponents = SerializeComponents(*baseline);
+        const Vector<SerializedFields> liveComponents = SerializeSavedComponents(live, live);
+        // The live node answers for the baseline too, which was never attached and may be in another state
+        const Vector<SerializedFields> baseComponents = SerializeSavedComponents(*baseline, live);
         pugi::xml_node componentsEl;
         for (size_t i = 0; i < liveComponents.size(); ++i) {
             pugi::xml_document overrides;

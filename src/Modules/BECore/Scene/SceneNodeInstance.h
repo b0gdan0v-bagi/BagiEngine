@@ -23,7 +23,7 @@ namespace BECore {
     /// The same from any deserializer positioned at the root scope of a node (a cooked node file): the one place that builds a SceneNode from a reader
     IntrusivePtr<SceneNode> DeserializeNode(IDeserializer& deserializer, StringView what);
 
-    /// What AppendNodeElement leaves out beyond what it always does; the default writes every node and every component field
+    /// What AppendNodeElement leaves out beyond what it always does; the default writes every node and every component field that is saved (IComponent::IsFieldSaved)
     struct NodeWriteOptions {
         /// Leaves out every generated descendant (SceneNode::IsGenerated()) with its subtree: the code that made it makes it again at the next load. The node given is always written
         bool skipGenerated = false;
@@ -32,12 +32,15 @@ namespace BECore {
         /// reads the fields into) serializes the same way, so a file keeps only what the author set and loads back to the same values. A component whose fields are
         /// all defaults is `<component type=".."/>`. A type the factory cannot create writes all its fields; a field of an emptied list is written as an empty element
         bool skipDefaults = false;
+
+        /// Writes the fields a component does not save too: for an element that stands for what was read and not for a file to write, such as a cooked node file
+        bool keepUnsavedFields = false;
     };
 
     /**
      * @brief Appends to @p parent the `<component type="..">` element of @p component with its serialized fields: the form it has in a scene file
      *
-     * Of @p options only `skipDefaults` applies.
+     * Of @p options only `skipDefaults` and `keepUnsavedFields` apply.
      */
     void AppendComponentElement(pugi::xml_node parent, const IComponent& component, const NodeWriteOptions& options = {});
 
@@ -65,7 +68,8 @@ namespace BECore {
      * - **Node level:** `name` and `layer` are written only when they differ. A reference can override nothing else of the node, so it refuses
      *   when the type or another own field differs from the baseline's.
      * - **Component level:** the live node and the baseline must hold the same component types in the same order (a reference
-     *   cannot add, remove or reorder a component), otherwise it refuses. Both sides are serialized and compared field by field:
+     *   cannot add, remove or reorder a component), otherwise it refuses. Both sides are serialized, without the fields the live
+     *   component does not save, and compared field by field:
      *   an attribute by its value, the child elements of one name by their text. A field that differs is written in the spelling of
      *   the live side (an override replaces a field whole in either spelling, see ApplyNodeOverrides); a field only the baseline has
      *   (a list that was emptied and that the serializer leaves out) is written as an empty element of that name. A component that

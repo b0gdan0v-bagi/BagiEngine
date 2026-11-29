@@ -209,7 +209,7 @@ namespace BECore {
                 return false;
             }
             out.reset();
-            AppendNodeElement(out, *DeserializeNode(reader, label));
+            AppendNodeElement(out, *DeserializeNode(reader, label), NodeWriteOptions{.keepUnsavedFields = true});
             return true;
         }
 

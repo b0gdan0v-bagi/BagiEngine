@@ -481,6 +481,27 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ContentCookTest, ACookedNodeFileKeepsTheSpriteFieldsASaveLeavesOut) {
+        // Both fields are the fallback of an id the library lacks, so the cooked read must hand them over as the XML does
+        _tree.Write(0, "nodes/Icon.xml",
+                    Format(R"(<node contentVersion="{}" name="Icon"><components>
+  <component type="SpriteRendererComponent" spriteId="NotInTheLibrary" texturePath="assets/fallback.png"><srcRect x="0" y="0" w="8" h="8"/></component>
+</components></node>)",
+                           kContentVersion));
+
+        const CookReport report = Cook();
+        ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
+
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        const NodeFileLoader loader = MakeFileSystemNodeLoader(cooked.Files());
+        pugi::xml_document document;
+        String error;
+        ASSERT_TRUE(loader("nodes/Icon", document, error)) << error.c_str();
+        const pugi::xml_node sprite = document.document_element().child("components").child("component");
+        EXPECT_STREQ(sprite.attribute("texturePath").value(), "assets/fallback.png");
+        EXPECT_EQ(sprite.child("srcRect").attribute("w").as_int(), 8);
+    }
+
     TEST_F(ContentCookTest, ANodeFileWithAnUnknownKeyOrAReferenceOfItsOwnFailsTheCook) {
         _tree.Write(0, "nodes/Typo.xml", Format(R"(<node contentVersion="{}" name="Typo" layr="1"/>)", kContentVersion));
         _tree.Write(0, "nodes/Loop.xml", Format(R"(<node contentVersion="{}" ref="nodes/Other"/>)", kContentVersion));

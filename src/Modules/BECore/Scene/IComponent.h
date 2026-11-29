@@ -41,6 +41,16 @@ namespace BECore {
         virtual void OnPropertyWritten(StringView /*field*/) {}
 
         /**
+         * @brief Whether the serialized field @p field goes into a scene file; @p field is its serialized name. May depend on the component's state.
+         *
+         * False only for a field the component makes again from another one when it is attached, so a file holds no second copy of it. Reflection (`scene_get`, the
+         * inspector, the cook) still sees every field.
+         */
+        virtual bool IsFieldSaved(StringView /*field*/) const {
+            return true;
+        }
+
+        /**
          * @brief Draw this component. Called once per frame while its scene is the active one, in the draw order of Scene::Draw().
          *
          * A component that draws itself overrides it and does not subscribe to an event for drawing: the order of event handlers is not
