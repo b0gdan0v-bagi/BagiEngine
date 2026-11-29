@@ -5,6 +5,7 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_stdinc.h>
 
 #ifdef _WIN32
@@ -17,6 +18,7 @@
 #include <windows.h>
 #else
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <sys/stat.h>
 #endif
@@ -125,8 +127,8 @@ namespace BECore {
                     return added(std::move(written.error()));
                 }
             }
-            if (auto flushed = file.Flush(); !flushed) {
-                return added(std::move(flushed.error()));
+            if (auto synced = file.Sync(); !synced) {
+                return added(std::move(synced.error()));
             }
             if (auto closed = file.Close(); !closed) {
                 return added(std::move(closed.error()));
@@ -201,6 +203,10 @@ namespace BECore {
         /// The failure of a POSIX call that SDL does not wrap, worded like SDL's own
         String ErrnoFailure(const char* action, StringView path) {
             return Format("Cannot {} '{}': {}", action, path, std::strerror(errno));
+        }
+
+        String ErrnoFailure(const char* action) {
+            return Format("Cannot {}: {}", action, std::strerror(errno));
         }
 #endif
 
@@ -412,8 +418,21 @@ namespace BECore {
 
     std::expected<void, String> File::Flush() {
         ASSERT(_stream != nullptr, "File::Flush: the file is not open");
+        // SDL_FlushIO also syncs the disk, so libc's buffer is flushed directly. A stream with no FILE (a Windows handle, an Android asset)
+        // buffers no writes
+#ifndef _WIN32
+        auto* stdio = static_cast<std::FILE*>(SDL_GetPointerProperty(SDL_GetIOProperties(_stream), SDL_PROP_IOSTREAM_STDIO_FILE_POINTER, nullptr));
+        if (stdio != nullptr && std::fflush(stdio) != 0) {
+            return std::unexpected(ErrnoFailure("flush"));
+        }
+#endif
+        return {};
+    }
+
+    std::expected<void, String> File::Sync() {
+        ASSERT(_stream != nullptr, "File::Sync: the file is not open");
         if (!SDL_FlushIO(_stream)) {
-            return std::unexpected(Failure("flush"));
+            return std::unexpected(Failure("sync"));
         }
         return {};
     }

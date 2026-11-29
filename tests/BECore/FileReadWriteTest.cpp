@@ -2,7 +2,9 @@
 #include <BECore/Memory/ScratchArena.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
+#include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <array>
 #include <cstring>
 
@@ -152,6 +154,25 @@ namespace BECore::Tests {
 
         EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "é");
     }
+
+#ifndef _WIN32
+    // The temp name leads into a pipe, which takes the bytes and cannot be synced: only a write that syncs before its rename fails here
+    TEST_F(FileReadWriteTest, AtomicWriteSyncsTheTempFileBeforeTheRename) {
+        ScopedPipe pipe;
+        ASSERT_TRUE(pipe.IsOpen());
+        const String path = _folder.PathOf("durable.txt");
+        const String temp = Format("{}{}", path, kAtomicTempSuffix);
+        CreateSymlink(Path(temp), Path(pipe.WritePath()));
+        ASSERT_TRUE(IsSymbolicLink(temp));
+
+        const auto written = WriteFileAtomically(path, StringView{"new"});
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_NE(written.error().find("Cannot sync"), String::npos) << written.error();
+        EXPECT_FALSE(Exists(path));
+        EXPECT_FALSE(IsSymbolicLink(temp));
+    }
+#endif
 
     // The tracker counts what the layer allocates; libc's FILE buffer and SDL's own stream are not part of the promise
     TEST_F(FileReadWriteTest, WholeFileReadMakesNoSecondCopy) {

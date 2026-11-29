@@ -65,7 +65,13 @@ namespace BECore {
         [[nodiscard]] std::expected<void, String> Write(const void* data, size_t size);
         [[nodiscard]] std::expected<void, String> Write(StringView text);
 
+        /// Hands the written bytes to the OS: other readers of the file see them and they survive a crash or a kill of the process, but not a
+        /// power loss or a kernel crash. No disk sync, so it is cheap enough to call per line.
         [[nodiscard]] std::expected<void, String> Flush();
+
+        /// Flush, then waits until the OS has put the file on the disk, for what must survive a power loss. It takes milliseconds, and on a busy
+        /// disk seconds or more: not per line or per frame. In a browser it reaches only the in-memory file system.
+        [[nodiscard]] std::expected<void, String> Sync();
 
         /// The one place where a deferred write error can show; the destructor closes without reporting. The file is closed afterwards even on an error.
         [[nodiscard]] std::expected<void, String> Close();
@@ -191,9 +197,9 @@ namespace BECore {
 
     /**
      * Writes @p path so a reader sees the old file or the new one: the folder above is made, the bytes go to "<path>.tmp"
-     * (kAtomicTempSuffix), which is flushed, closed and renamed over the target. On a failure after the temp file was opened it is
-     * removed and the first error is returned; the old target is untouched until the rename succeeds. There is no fsync: a power loss
-     * can still lose the new file (and keep the old one); this is about a failed write, not about durability.
+     * (kAtomicTempSuffix), which is synced (File::Sync), closed and renamed over the target. On a failure after the temp file was
+     * opened it is removed and the first error is returned; the old target is untouched until the rename succeeds. The rename itself
+     * is not synced: a power loss leaves the old file or the whole new one.
      */
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes);
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, StringView text);

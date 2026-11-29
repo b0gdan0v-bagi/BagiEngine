@@ -14,7 +14,9 @@ namespace BECore {
     class IGame;
 
     /**
-     * @brief Writes the accepted calls of the control API on the active game to a replay file, one flushed line each.
+     * @brief Writes the accepted calls of the control API on the active game to a replay file, one line each.
+     *
+     * Each line is flushed to the OS as it is written and never synced (File::Flush): the file survives a crash of the game, not a power loss.
      *
      * Main thread only, no lock: every report comes from a control handler or from the game's own input, which run there.
      * The calls are reported by ControlledReset / ControlledAction / ControlledSetState (GameControl.h) and, for a person's input

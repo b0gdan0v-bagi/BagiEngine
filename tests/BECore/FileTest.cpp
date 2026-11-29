@@ -1,6 +1,7 @@
 #include <BECore/File/File.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
+#include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
 
 namespace BECore::Tests {
@@ -169,6 +170,38 @@ namespace BECore::Tests {
 
         EXPECT_EQ(GetFile(path), "text");
     }
+
+    TEST_F(FileTest, FlushedBytesAreSeenByAnotherReaderWhileTheFileIsOpenAndSyncSucceeds) {
+        const String path = _folder.PathOf("flushed.txt");
+        auto file = File::Open(path, FileMode::Write);
+        ASSERT_TRUE(file.has_value()) << file.error();
+        ASSERT_TRUE(file->Write("text").has_value());
+
+        const auto flushed = file->Flush();
+        ASSERT_TRUE(flushed.has_value()) << flushed.error();
+#ifndef _WIN32  // Windows lets nobody read a file that is open for writing
+        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "text");
+#endif
+
+        const auto synced = file->Sync();
+        EXPECT_TRUE(synced.has_value()) << synced.error();
+    }
+
+#ifndef _WIN32
+    TEST_F(FileTest, FlushHandsTheBytesOverWithoutADiskSync) {
+        ScopedPipe pipe;
+        ASSERT_TRUE(pipe.IsOpen());
+        auto file = File::Open(pipe.WritePath(), FileMode::Write);
+        ASSERT_TRUE(file.has_value()) << file.error();
+        ASSERT_TRUE(file->Write("text").has_value());
+
+        const auto flushed = file->Flush();
+
+        EXPECT_TRUE(flushed.has_value()) << flushed.error();
+        EXPECT_EQ(pipe.ReadAvailable(), "text");
+        EXPECT_FALSE(file->Sync().has_value());
+    }
+#endif
 
     TEST_F(FileTest, GetFileInfoTellsFileFolderAndMissingApart) {
         const String filePath = _folder.Write("a.txt", "abc");
