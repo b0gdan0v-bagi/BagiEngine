@@ -17,6 +17,7 @@ namespace BECore {
      *   file may have lost the bytes of the failed write.
      * - Open, Append, AppendFormat and Flush allocate nothing apart from the error text of a failure. The destructor writes the
      *   buffer best effort and closes the file; Close reports what the destructor cannot.
+     * - Nothing but Sync waits for the disk: Flush, Close and the destructor leave the text with the OS.
      *
      * The buffer is part of the object: put a large N in a member, not on the stack of a deep call.
      */
@@ -120,13 +121,23 @@ namespace BECore {
             }
         }
 
-        /// Writes the buffer and flushes the file's own buffer, so a reader of the file sees the text
+        /// Writes the buffer and hands the text to the OS (File::Flush), so a reader of the file sees it
         void Flush() {
             if (!CanWrite()) {
                 return;
             }
             if (WriteBuffer()) {
                 Record(_file.Flush());
+            }
+        }
+
+        /// Writes the buffer and puts the file on the disk (File::Sync, with its cost), for text that must survive a power loss
+        void Sync() {
+            if (!CanWrite()) {
+                return;
+            }
+            if (WriteBuffer()) {
+                Record(_file.Sync());
             }
         }
 

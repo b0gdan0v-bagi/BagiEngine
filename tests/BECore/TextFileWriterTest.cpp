@@ -1,6 +1,7 @@
 #include <BECore/File/TextFileWriter.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
+#include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
 
 namespace BECore::Tests {
@@ -52,6 +53,33 @@ namespace BECore::Tests {
         EXPECT_FALSE(writer.IsOpen());
         EXPECT_EQ(ReadAll(path), "abcdef");
     }
+
+    TEST_F(TextFileWriterTest, SyncMakesTheBufferedTextVisibleBeforeClose) {
+        const String path = _folder.PathOf("sync.txt");
+        TextFileWriter<kSmall> writer;
+        ASSERT_TRUE(writer.Open(path, FileMode::Write).has_value());
+
+        writer.Append("abc");
+        writer.Sync();
+
+        EXPECT_FALSE(writer.HasError());
+        EXPECT_EQ(ReadAll(path), "abc");
+    }
+
+#ifndef _WIN32
+    TEST_F(TextFileWriterTest, SyncKeepsTheFailureOfAFileThatCannotBeSynced) {
+        ScopedPipe pipe;
+        ASSERT_TRUE(pipe.IsOpen());
+        TextFileWriter<kSmall> writer;
+        ASSERT_TRUE(writer.Open(pipe.WritePath(), FileMode::Write).has_value());
+        writer.Append("abc");
+
+        writer.Sync();
+
+        EXPECT_EQ(pipe.ReadAvailable(), "abc");
+        EXPECT_TRUE(writer.HasError());
+    }
+#endif
 
     TEST_F(TextFileWriterTest, DestructorWritesTheBuffer) {
         const String path = _folder.PathOf("destructor.txt");
@@ -133,10 +161,11 @@ namespace BECore::Tests {
         writer.Append("more");
         writer.AppendFormat("{}", 1);
         writer.Flush();
+        writer.Sync();
 
         const auto error = writer.TakeError();
         ASSERT_TRUE(error.has_value());
-        EXPECT_FALSE(error->empty());
+        EXPECT_NE(error->find("Cannot write"), String::npos) << *error;
         EXPECT_FALSE(writer.HasError());
         EXPECT_FALSE(writer.TakeError().has_value());
     }
