@@ -1,6 +1,7 @@
 """alltests.py over a real repository made in a temp folder, with fake cmake, ctest and todo CLI (tests/fakes.py): no build, no
 store, no network. Run: .venv/bin/python -m pytest tools/alltests/tests"""
 
+import contextlib
 import json
 import os
 import shlex
@@ -35,6 +36,9 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_SMOKE", "BagiStressControlSmoke")
     for name in ("FAKE_FAILING", "FAKE_FLAKY", "FAKE_FAIL_STEP", "FAKE_SKIPPED", "FAKE_TODO_DOWN", "FAKE_TODO_REFUSED", "FAKE_TODO_NO_TESTS"):
         monkeypatch.delenv(name, raising=False)
+    # A run in this process must change neither the priority of pytest nor the sleep of the machine
+    monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: None)
+    monkeypatch.setattr(alltests.host, "keep_awake", contextlib.nullcontext)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -109,6 +113,39 @@ def test_a_green_run_builds_tests_with_the_all_preset_and_records_the_commit(rig
     assert rig.entry_calls() == []
     assert rig.reports() == [[rig.first, "running", None], [rig.first, "green", "4 tests"]]
     assert "alltests: green" in capsys.readouterr().out
+
+
+def test_the_run_leaves_the_background_band_before_its_first_build_step(rig, monkeypatch):
+    seen = []
+    monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: seen.append((restart, rig.calls("cmake"))))
+    assert rig.run() == alltests.EXIT_GREEN
+    # Once, with no command to run again: a run called inside another program must not replace it
+    assert seen == [(None, [])]
+    assert rig.calls("cmake")
+
+
+@pytest.mark.parametrize("failing, code", [("", alltests.EXIT_GREEN), ("Core.Sorts", alltests.EXIT_RED)])
+def test_the_mac_is_kept_awake_from_before_the_lock_until_after_it(rig, monkeypatch, failing, code):
+    monkeypatch.setenv("FAKE_FAILING", failing)
+    lock = rig.work / alltests.LOCK_FILE
+    events = []
+
+    @contextlib.contextmanager
+    def awake():
+        events.append(("awake", lock.exists()))
+        try:
+            yield
+        finally:
+            events.append(("released", lock.exists()))
+
+    def build_and_test(*args, build=alltests.build_and_test):
+        events.append(("build", lock.exists()))
+        return build(*args)
+
+    monkeypatch.setattr(alltests.host, "keep_awake", awake)
+    monkeypatch.setattr(alltests, "build_and_test", build_and_test)
+    assert rig.run() == code
+    assert events == [("awake", False), ("build", True), ("released", False)]
 
 
 def test_the_worktree_is_detached_so_the_base_branch_stays_free_and_follows_the_local_tip(rig):
