@@ -159,9 +159,7 @@ def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
     args.target_info = target
     if target.kind == deploy_targets.KIND_SITE:
         args.site, args.page, args.access = target.site, target.page, target.access
-        print(f"target {target.name}: {target.game}, {target.preset}, site {target.site}, page {target.page} ({target.access})", flush=True)
-        return
-    print(f"target {target.name}: {target.game}, {target.preset}, {target.service}, {target.address}", flush=True)
+    print(target.line, flush=True)
 
 
 def resolve_preset(args: argparse.Namespace) -> str:
@@ -191,15 +189,35 @@ def head_commit(folder: Path) -> str | None:
         return None
 
 
+def engine_of(project: Path) -> Path:
+    """The engine a project builds with: `<project>/engine` of a game, else the project itself."""
+    return project / "engine" if (project / "engine" / "tools" / "web" / PACKAGE_SCRIPT).is_file() else project
+
+
 def commit_arguments(project: Path) -> list[str]:
-    """`--commit engine=<sha> --commit game=<sha>` for package.py: the engine is `<project>/engine` of a game, else the project itself."""
-    engine_dir = project / "engine" if (project / "engine" / "tools" / "web" / PACKAGE_SCRIPT).is_file() else project
+    """`--commit engine=<sha> --commit game=<sha>` for package.py, the engine's being the one of engine_of()."""
     arguments = []
-    for name, folder in (("engine", engine_dir), ("game", project)):
+    for name, folder in (("engine", engine_of(project)), ("game", project)):
         commit = head_commit(folder)
         if commit:
             arguments += ["--commit", f"{name}={commit}"]
     return arguments
+
+
+def package_command(project: Path, preset: str, game: str, build_dir: Path, dist: Path, tools_dir: Path = TOOLS_DIR,
+                    app: Path | None = None, commits: bool = True) -> list[str]:
+    """package.py of `tools_dir` for the page that `preset` built into `build_dir`: `app` (else the project's web/app.json when it has
+    one), the commits of `project` unless `commits` is off, and --single-thread when the preset's page is."""
+    command = [sys.executable, str(tools_dir / PACKAGE_SCRIPT), str(build_dir), str(dist), "--game", game]
+    app_file = app or (project / APP_FILE if (project / APP_FILE).is_file() else None)
+    if app_file:
+        command += ["--app", str(app_file)]
+    if commits:
+        command += commit_arguments(project)
+    if preset.endswith(SINGLE_THREAD_SUFFIX):
+        # The manifest says threads: false, so serve.py (and the image) send no COOP / COEP for this page
+        command.append("--single-thread")
+    return command
 
 
 def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_dir: Path, tools_dir: Path = TOOLS_DIR,
@@ -208,19 +226,12 @@ def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_
     checkout's own in checkout mode); `setup_sdk` is the script that installs the SDK first, for a checkout that has none."""
     preset = resolve_preset(args)
     build_dir = args.build_dir or source_dir / output_folder(preset)
-    package_command = [sys.executable, str(tools_dir / PACKAGE_SCRIPT), str(build_dir), str(dist), "--game", args.game]
-    app_file = args.app or (source_dir / APP_FILE if (source_dir / APP_FILE).is_file() else None)
-    if app_file:
-        package_command += ["--app", str(app_file)]
-    package_command += commit_arguments(source_dir)
-    if preset.endswith(SINGLE_THREAD_SUFFIX):
-        # The manifest says threads: false, so serve.py (and the image) send no COOP / COEP for this page
-        package_command.append("--single-thread")
+    package = package_command(source_dir, preset, args.game, build_dir, dist, tools_dir, args.app)
     steps = [Step([sys.executable, str(setup_sdk)], source_dir)] if setup_sdk else []
     steps += [
         Step(["cmake", "--preset", preset], source_dir),
         Step(["cmake", "--build", "--preset", preset, "--target", args.game], source_dir),
-        Step(package_command, source_dir, stage="package"),
+        Step(package, source_dir, stage="package"),
     ]
     if args.deploy and not args.site:
         steps.append(Step(["railway", "up", str(stage_dir), "--path-as-root", "--service", args.service, "--detach"], stage_dir, True, "deploy"))

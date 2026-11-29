@@ -29,7 +29,7 @@ Exit code 0 green, 3 red, 1 an error (nothing recorded). `--preset` is the confi
 
 `tools/web/build_and_deploy.py` and `tools/rooms/build_and_deploy.py` import it: `--deploy` stops (exit 2, before any build) unless HEAD of `--source-dir` has a green result, and the message says how to get one; `--skip-alltests` deploys anyway and prints that it did; `--dry-run` only reports the gate; `--alltests-results` names another file. The exception is the web deploy in checkout mode (`--fetch`, `--target`): a commit without a green result there makes it start `alltests.py` for that commit itself and deploy only on green (`tools/web/DEPLOY.md`). The scripts build the working tree, so a tree that `git status` shows changed is refused too, except the untracked files inside the folders the script writes itself (its stage, the web's `dist/`).
 
-`publish_gate.py` is the gate of the build targets of BagiTodo's page Builds, one rule for every command that publishes a ready file (`tools/mobile/apk_target.py`, its rules in `tools/mobile/CLAUDE.md`, "Build targets"): no `todo/` branch, the worktree at `TODO_BUILD_SHA`, a green result, and a run of a commit that has none, waited for at Publish or started in the background after a build.
+`publish_gate.py` is the gate of the build targets of BagiTodo's page Builds, one rule for every command that publishes a ready file (`tools/mobile/apk_target.py`, its rules in `tools/mobile/CLAUDE.md`, "Build targets"; `tools/web/web_target.py`, whose build starts the run): no `todo/` branch, the worktree at `TODO_BUILD_SHA`, a green result, and a run of a commit that has none, waited for at Publish or started in the background after a build.
 
 ## The todo entries
 

@@ -71,6 +71,12 @@ class Target(NamedTuple):
         """`service` (a Railway service) or `site` (a page of a site); `_parse_target` guarantees the pair of exactly one."""
         return KIND_SITE if self.site is not None else KIND_SERVICE
 
+    @property
+    def line(self) -> str:
+        """The one line a command that takes the target prints about it."""
+        where = f"site {self.site}, page {self.page} ({self.access})" if self.kind == KIND_SITE else f"{self.service}, {self.address}"
+        return f"target {self.name}: {self.game}, {self.preset}, {where}"
+
 
 def _object_without_duplicates(pairs: list[tuple[str, object]]) -> dict:
     result: dict = {}
