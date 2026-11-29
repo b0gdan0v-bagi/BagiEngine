@@ -9,6 +9,7 @@ import http.client
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -31,6 +32,7 @@ site_upload = web_target.site_upload
 TARGET = "game-web"
 PAGE_FILES = {"index.html": b"<html>", "manifest.json": b"{}", "icons/192.png": b"png"}
 TOOLCHAIN = web_target.build_and_deploy.SDK_FILES[0]
+ENGINE_DIR = Path(__file__).resolve().parents[3]
 
 
 def git(repo: Path, *args: str) -> str:
@@ -584,6 +586,24 @@ class PublishDryRunTest(PublishTestCase):
                     self.assertIn(word, done.out)
                 self.assertEqual((done.railway.calls, self.uploads, alltests.runs), ([], [], []))
         self.assertEqual(files_under(self.temp), before)
+
+
+class BuildTargetRowTest(unittest.TestCase):
+    def test_a_web_row_of_the_engine_is_named_as_its_target_and_keeps_and_publishes_what_its_command_writes(self):
+        rules = (ENGINE_DIR / ".claude" / "rules" / "todo-project.md").read_text(encoding="utf-8")
+        section = rules.split("\n## Build targets\n", 1)[1].split("\n## ", 1)[0]
+        rows = [re.findall(r"`([^`]+)`", line) for line in section.splitlines() if line.startswith("|")]
+        web = [row for row in rows if len(row) > 2 and "tools/web/web_target.py" in row[2]]
+        self.assertIn("engine-demo", [row[0] for row in web])
+        targets = web_target.deploy_targets.load(ENGINE_DIR)
+        for name, repository, command, artifact, publish in web:
+            with self.subTest(name):
+                self.assertIn(name, targets)
+                self.assertEqual(repository, ".")
+                # TODO_BUILD_TARGET is the row's name, and a Publish refuses another one than --target
+                self.assertEqual(command.split()[1:], ["tools/web/web_target.py", "--target", name])
+                self.assertEqual(artifact, "keep:" + web_target.outputs(Path(), name).tar.as_posix())
+                self.assertEqual(publish, f"{command} --publish-file")
 
 
 if __name__ == "__main__":

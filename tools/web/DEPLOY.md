@@ -1,6 +1,6 @@
 # Deploying a web build
 
-`build_and_deploy.py` builds a game for the web, packages it and uploads it to a Railway service or to a page of a site ("A site page"). Two ways to start it: by hand in a working copy, and by a named **target** (`--target`), which builds in a checkout of its own at `origin/<base>` and is what an agent of the studio page starts. Nothing in the tests or the loop deploys anything.
+`build_and_deploy.py` builds a game for the web, packages it and uploads it to a Railway service or to a page of a site ("A site page"). Two ways to start it: by hand in a working copy, and by a named **target** (`--target`), which builds in a checkout of its own at `origin/<base>` and is what an agent of the studio page starts. A third way is a web row of BagiTodo's page Builds: `web_target.py` builds a target's package in the worktree Builds gives it and later publishes that same file ("A build that is kept", "Publish of a kept build"). Nothing in the tests or the loop deploys anything.
 
 ## A hand run
 

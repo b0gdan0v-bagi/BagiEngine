@@ -166,6 +166,24 @@ Ask the owner first (a key is the owner's). Make the game's own key once (`keyto
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 
+### A web page from BagiTodo Builds (optional)
+
+Builds builds the page of a commit in a worktree of its own and keeps the package on the Mac; Publish sends that same file later. Nothing is added in BagiTodo: the game gets a target in `web/targets.json` (a site page or a Railway service, with `"area": "<area>"` for the test run: `engine/tools/web/DEPLOY.md`, "Targets") and one row of `## Build targets` in its rules file, **named as the target** (Publish refuses another name):
+
+| Target | Repository | Command | Artifact | Publish |
+|--------|------------|---------|----------|---------|
+| `<name>-web` | `.` | `python3.14 engine/tools/web/web_target.py --target <name>-web` | `keep:build/web-target/<name>-web.tar` | `python3.14 engine/tools/web/web_target.py --target <name>-web --publish-file` |
+
+Before the first Publish (the owner's steps):
+
+- `build/` is in the game's `.gitignore`.
+- The destination exists: the page on the site (a commit in BagiEngineSite), or the Railway service with its domain.
+- The secrets are in the `.env` of the main checkout: `ENGINE_SITE_UPLOAD_TOKEN` for a site page. A Railway service needs `railway login` on the Mac or `RAILWAY_TOKEN`, and a project: the target's `project` / `environment`, the token's own, or a `railway link` of the publish worktree (`engine/tools/web/DEPLOY.md`, "Publish of a kept build").
+- The Emscripten SDK is installed once in the main checkout (`python3.14 engine/CI/scripts/setup_emsdk.py`); without it, or at another commit of the SDK than the built engine records, every build installs about 2 GB.
+- The commit to build has its engine commit pushed: the worktree of Builds fetches the submodule.
+
+`build_and_deploy.py --target <name> --deploy` stays for a deploy by hand.
+
 ## 7. Commits, and what the agent does not do
 
 - Commit in steps, like Chess: the submodule (`Add the engine as the submodule engine/`), the infrastructure (`.claude/`, `CI/`, rules, ignore files), then the game.
