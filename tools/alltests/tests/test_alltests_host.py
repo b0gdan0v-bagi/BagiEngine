@@ -140,6 +140,74 @@ def test_a_ps_that_prints_no_number_is_an_unreadable_priority(monkeypatch):
         host.read_priority(os.getpid())
 
 
+class Helper:
+    """A fake `Popen`: how it was started and how it was ended."""
+
+    def __init__(self, stubborn: bool = False):
+        self.stubborn = stubborn
+        self.started: list = []
+        self.ended: list[str] = []
+
+    def spawn(self, command: list[str], **streams):
+        self.started.append((command, streams))
+        return self
+
+    def terminate(self) -> None:
+        self.ended.append("terminate")
+
+    def kill(self) -> None:
+        self.ended.append("kill")
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.ended.append("wait")
+        if self.stubborn and "kill" not in self.ended:
+            raise subprocess.TimeoutExpired("caffeinate", timeout)
+        return 0
+
+
+def test_a_helper_holds_off_idle_sleep_for_this_process_and_holds_none_of_its_streams():
+    helper = Helper()
+    with host.keep_awake(system="Darwin", spawn=helper.spawn):
+        assert helper.ended == []
+    null = subprocess.DEVNULL
+    assert helper.started == [([host.CAFFEINATE, "-i", "-w", str(os.getpid())], {"stdin": null, "stdout": null, "stderr": null})]
+    assert helper.ended == ["terminate", "wait"]
+
+
+def test_the_helper_is_ended_when_the_block_raises():
+    helper = Helper()
+    with pytest.raises(KeyboardInterrupt):
+        with host.keep_awake(system="Darwin", spawn=helper.spawn):
+            raise KeyboardInterrupt
+    assert helper.ended == ["terminate", "wait"]
+
+
+def test_a_helper_that_does_not_end_when_asked_is_killed_and_reaped():
+    helper = Helper(stubborn=True)
+    with host.keep_awake(system="Darwin", spawn=helper.spawn):
+        pass
+    assert helper.ended == ["terminate", "wait", "kill", "wait"]
+
+
+def test_a_helper_that_cannot_start_is_said_and_the_block_runs(capsys):
+    def spawn(*args, **kwargs):
+        raise FileNotFoundError("no such tool")
+
+    ran = []
+    with host.keep_awake(system="Darwin", spawn=spawn):
+        ran.append(True)
+    assert ran == [True]
+    lines = said(capsys)
+    assert len(lines) == 1 and lines[0].startswith("alltests: the Mac is not kept awake") and "no such tool" in lines[0]
+
+
+def test_no_helper_is_started_on_another_system(capsys):
+    helper = Helper()
+    with host.keep_awake(system="Windows", spawn=helper.spawn):
+        pass
+    assert helper.started == [] and said(capsys) == []
+
+
 @macos_only
 def test_a_child_started_in_the_background_leaves_it_and_so_do_its_children():
     code = f"""

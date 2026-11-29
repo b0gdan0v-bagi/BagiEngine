@@ -8,7 +8,8 @@ base branch, in a worktree and a build folder of its own, with the result kept p
 
 The steps, in order (each command is printed before it runs; its output goes to <work>/logs/):
   0. on macOS the run leaves the background band that a parent such as a launchd `Background` job puts it in (it may restart
-     itself for that, with the same pid) and says its priority (alltests_host.py);
+     itself for that, with the same pid) and says its priority (alltests_host.py). From here until it ends, a wait for another
+     run included, it holds off the idle sleep of the Mac;
   1. the worktree <work>/worktree of the repository, detached at the commit (made on the first run); every submodule that is
      initialised in the repository is cloned from that local copy, so nothing is fetched from a remote; the repository's .venv
      (and engine/.venv of a game) is linked into it, so the configure finds the Python of the reflection generator;
@@ -627,7 +628,7 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
     tools = Tools(split_command(args.cmake), split_command(args.ctest), split_command(args.todo))
     context = Context(repo, repo_name, commit, args.preset, args.base, args.area, tools, args.dry_run, logs / DRAFTS_FOLDER)
     print(f"alltests: {repo_name} at {commit[:12]} ({args.commit or args.base}), preset {args.preset}{ALL_SUFFIX}, work folder {work}", flush=True)
-    with Lock(work / LOCK_FILE, commit, wait=args.wait):
+    with host.keep_awake(), Lock(work / LOCK_FILE, commit, wait=args.wait):
         data = results.load(results_file, repo_name)
         recorded = data["results"].get(commit)
         if args.wait and recorded:

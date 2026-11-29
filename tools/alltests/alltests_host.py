@@ -4,21 +4,25 @@ Standard library only, Python 3.10+.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import platform
 import subprocess
 import sys
-from typing import Callable, MutableMapping
+from typing import Callable, Iterator, MutableMapping
 
 MACOS = "Darwin"
 PS = "/bin/ps"
 TASKPOLICY = "/usr/sbin/taskpolicy"
+CAFFEINATE = "/usr/bin/caffeinate"
 # <sys/resource.h>; `os` names it only from Python 3.12
 PRIO_DARWIN_PROCESS = 4
 # The highest scheduling priority (`ps -o pri`) the kernel leaves a process of the background band; an ordinary one is far above it
 BACKGROUND_PRIORITY = 4
 # `ps` and `taskpolicy` answer at once; one that hangs must not hang the run
 CALL_TIMEOUT_S = 30
+# A `caffeinate` that has not ended this long after being asked to is killed
+HELPER_STOP_TIMEOUT_S = 5
 # Set for the one restart, as "<pid> <priority before>": `exec` keeps the pid, so no other process takes it for its own
 RESTARTED_VARIABLE = "BAGI_ALLTESTS_RESTARTED"
 UNKNOWN = "unknown"
@@ -118,3 +122,27 @@ def leave_background_band(command: list[str] | None = None, system: str | None =
             del environ[RESTARTED_VARIABLE]
             failures.append(str(error))
     say(before, after)
+
+
+@contextlib.contextmanager
+def keep_awake(system: str | None = None, spawn: Callable[..., subprocess.Popen] = subprocess.Popen) -> Iterator[None]:
+    """Hold off the idle sleep of a Mac while the block runs, through a `caffeinate` process that lives no longer than the block,
+    or than this process when it is killed inside it. A `caffeinate` that cannot be started costs only that: one `alltests:` line."""
+    helper = None
+    if (system or platform.system()) == MACOS:
+        try:
+            # None of this process's streams: a helper that held the caller's pipe would keep its reader waiting for the end
+            helper = spawn([CAFFEINATE, "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+        except OSError as error:
+            print(f"alltests: the Mac is not kept awake: cannot start {CAFFEINATE}: {error}", flush=True)
+    try:
+        yield
+    finally:
+        if helper is not None:
+            helper.terminate()
+            try:
+                helper.wait(timeout=HELPER_STOP_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                helper.kill()
+                helper.wait()
