@@ -30,6 +30,8 @@ namespace BECore {
         /// Bytes of a path that CPath keeps inside the object; a longer path moves to the heap
         constexpr size_t kInlinePathBytes = 512;
 
+        constinit std::atomic<uint64_t> g_syncCount{0};
+
         /// A path with a terminating zero, which SDL needs and a StringView does not have
         class CPath {
         public:
@@ -120,15 +122,17 @@ namespace BECore {
             return path.substr(0, separator);
         }
 
-        std::expected<void, String> WriteAndClose(File& file, const void* data, size_t size, StringView tempPath) {
+        std::expected<void, String> WriteAndClose(File& file, const void* data, size_t size, StringView tempPath, WriteDurability durability) {
             auto added = [&](String error) { return std::unexpected(Format("{} ('{}')", error, tempPath)); };
             if (size != 0) {
                 if (auto written = file.Write(data, size); !written) {
                     return added(std::move(written.error()));
                 }
             }
-            if (auto synced = file.Sync(); !synced) {
-                return added(std::move(synced.error()));
+            if (durability == WriteDurability::Synced) {
+                if (auto synced = file.Sync(); !synced) {
+                    return added(std::move(synced.error()));
+                }
             }
             if (auto closed = file.Close(); !closed) {
                 return added(std::move(closed.error()));
@@ -136,7 +140,7 @@ namespace BECore {
             return {};
         }
 
-        std::expected<void, String> WriteAtomically(StringView path, const void* data, size_t size) {
+        std::expected<void, String> WriteAtomically(StringView path, const void* data, size_t size, WriteDurability durability) {
             if (const StringView folder = FolderOf(path); !folder.empty()) {
                 if (auto made = CreateDirectories(folder); !made) {
                     return made;
@@ -151,7 +155,7 @@ namespace BECore {
             }
 
             // The temp file is closed before it is removed: Windows refuses to delete an open file
-            auto written = WriteAndClose(*file, data, size, tempPath);
+            auto written = WriteAndClose(*file, data, size, tempPath, durability);
             *file = File{};
             if (!written) {
                 static_cast<void>(RemoveFile(tempPath));
@@ -431,6 +435,7 @@ namespace BECore {
 
     std::expected<void, String> File::Sync() {
         ASSERT(_stream != nullptr, "File::Sync: the file is not open");
+        g_syncCount.fetch_add(1, std::memory_order_relaxed);
         if (!SDL_FlushIO(_stream)) {
             return std::unexpected(Failure("sync"));
         }
@@ -444,6 +449,10 @@ namespace BECore {
             return std::unexpected(Failure("close"));
         }
         return {};
+    }
+
+    uint64_t FileSyncCount() noexcept {
+        return g_syncCount.load(std::memory_order_relaxed);
     }
 
     Optional<FileInfo> GetFileInfo(StringView path) {
@@ -711,12 +720,12 @@ namespace BECore {
         return result;
     }
 
-    std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes) {
-        return WriteAtomically(path, bytes.data(), bytes.size());
+    std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes, WriteDurability durability) {
+        return WriteAtomically(path, bytes.data(), bytes.size(), durability);
     }
 
-    std::expected<void, String> WriteFileAtomically(StringView path, StringView text) {
-        return WriteAtomically(path, text.data(), text.size());
+    std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability) {
+        return WriteAtomically(path, text.data(), text.size(), durability);
     }
 
 }  // namespace BECore

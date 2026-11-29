@@ -28,6 +28,14 @@ namespace BECore::Tests {
             return GetFileInfo(path).has_value();
         }
 
+        /// The disk syncs of one write, which has to succeed
+        uint64_t SyncsOf(FunctionRef<std::expected<void, String>()> write) {
+            const uint64_t before = FileSyncCount();
+            const auto written = write();
+            EXPECT_TRUE(written.has_value()) << (written ? "" : written.error().c_str());
+            return FileSyncCount() - before;
+        }
+
     }  // namespace
 
     class FileReadWriteTest : public ::testing::Test {
@@ -43,6 +51,27 @@ namespace BECore::Tests {
         const auto bytes = BECore::ReadFileBytes(path);
         ASSERT_TRUE(bytes.has_value()) << bytes.error();
         EXPECT_EQ(AsText(*bytes), String(kRawBytes));
+    }
+
+    TEST_F(FileReadWriteTest, OnlyASyncedAtomicWriteSyncsTheDisk) {
+        const String bytes = _folder.PathOf("bytes.bin");
+        const String text = _folder.PathOf("text.txt");
+        const auto content = [](const String& path) { return BECore::ReadTextFile(path).value_or(String{"<error>"}); };
+
+        EXPECT_EQ(SyncsOf([&] { return WriteFileAtomically(bytes, AsBytes("default bytes")); }), 1u);
+        EXPECT_EQ(SyncsOf([&] { return WriteFileAtomically(text, StringView{"default text"}); }), 1u);
+        EXPECT_EQ(content(bytes), "default bytes");
+        EXPECT_EQ(content(text), "default text");
+
+        EXPECT_EQ(SyncsOf([&] { return WriteFileAtomically(bytes, AsBytes("synced bytes"), WriteDurability::Synced); }), 1u);
+        EXPECT_EQ(SyncsOf([&] { return WriteFileAtomically(text, StringView{"synced text"}, WriteDurability::Synced); }), 1u);
+        EXPECT_EQ(content(bytes), "synced bytes");
+        EXPECT_EQ(content(text), "synced text");
+
+        EXPECT_EQ(SyncsOf([&] { return WriteFileAtomically(bytes, AsBytes(kRawBytes), WriteDurability::Flushed); }), 0u);
+        EXPECT_EQ(SyncsOf([&] { return WriteFileAtomically(text, StringView{"flushed text"}, WriteDurability::Flushed); }), 0u);
+        EXPECT_EQ(content(bytes), String(kRawBytes));
+        EXPECT_EQ(content(text), "flushed text");
     }
 
     TEST_F(FileReadWriteTest, EmptyFileReadsAsEmptyAndEmptyWriteMakesOne) {
@@ -115,28 +144,34 @@ namespace BECore::Tests {
         const String tempPath = Format("{}{}", path, kAtomicTempSuffix);
         ASSERT_TRUE(CreateDirectories(tempPath).has_value());
 
-        const auto written = WriteFileAtomically(path, StringView{"new"});
+        for (const WriteDurability durability : {WriteDurability::Synced, WriteDurability::Flushed}) {
+            SCOPED_TRACE(Format("{}", durability).c_str());
+            const auto written = WriteFileAtomically(path, StringView{"new"}, durability);
 
-        ASSERT_FALSE(written.has_value());
-        EXPECT_NE(written.error().find("Cannot"), String::npos) << written.error();
-        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "old");
-        const auto temp = GetFileInfo(tempPath);
-        ASSERT_TRUE(temp.has_value());
-        EXPECT_EQ(temp->kind, FileKind::Directory);
+            ASSERT_FALSE(written.has_value());
+            EXPECT_NE(written.error().find("Cannot"), String::npos) << written.error();
+            EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "old");
+            const auto temp = GetFileInfo(tempPath);
+            ASSERT_TRUE(temp.has_value());
+            EXPECT_EQ(temp->kind, FileKind::Directory);
+        }
     }
 
     TEST_F(FileReadWriteTest, TargetThatIsAFolderFailsTheRenameAndLeavesNoTempFile) {
         const String path = _folder.PathOf("target");
         ASSERT_TRUE(CreateDirectories(path).has_value());
 
-        const auto written = WriteFileAtomically(path, StringView{"new"});
+        for (const WriteDurability durability : {WriteDurability::Synced, WriteDurability::Flushed}) {
+            SCOPED_TRACE(Format("{}", durability).c_str());
+            const auto written = WriteFileAtomically(path, StringView{"new"}, durability);
 
-        ASSERT_FALSE(written.has_value());
-        EXPECT_NE(written.error().find(path.c_str()), String::npos) << written.error();
-        EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
-        const auto target = GetFileInfo(path);
-        ASSERT_TRUE(target.has_value());
-        EXPECT_EQ(target->kind, FileKind::Directory);
+            ASSERT_FALSE(written.has_value());
+            EXPECT_NE(written.error().find(path.c_str()), String::npos) << written.error();
+            EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
+            const auto target = GetFileInfo(path);
+            ASSERT_TRUE(target.has_value());
+            EXPECT_EQ(target->kind, FileKind::Directory);
+        }
     }
 
     TEST_F(FileReadWriteTest, WriteMakesTheFoldersAboveTheFile) {
@@ -165,12 +200,30 @@ namespace BECore::Tests {
         CreateSymlink(Path(temp), Path(pipe.WritePath()));
         ASSERT_TRUE(IsSymbolicLink(temp));
 
+        const uint64_t before = FileSyncCount();
         const auto written = WriteFileAtomically(path, StringView{"new"});
 
         ASSERT_FALSE(written.has_value());
         EXPECT_NE(written.error().find("Cannot sync"), String::npos) << written.error();
+        EXPECT_EQ(FileSyncCount() - before, 1u) << "a failed sync is counted too";
         EXPECT_FALSE(Exists(path));
         EXPECT_FALSE(IsSymbolicLink(temp));
+    }
+
+    // The pipe refuses a disk sync, so this fails on any sync of the temp file, also one that goes past File::Sync and its counter
+    TEST_F(FileReadWriteTest, FlushedAtomicWriteMakesNoDiskSync) {
+        ScopedPipe pipe;
+        ASSERT_TRUE(pipe.IsOpen());
+        const String path = _folder.PathOf("flushed.txt");
+        const String temp = Format("{}{}", path, kAtomicTempSuffix);
+        CreateSymlink(Path(temp), Path(pipe.WritePath()));
+        ASSERT_TRUE(IsSymbolicLink(temp));
+
+        const auto written = WriteFileAtomically(path, StringView{"new"}, WriteDurability::Flushed);
+
+        ASSERT_TRUE(written.has_value()) << written.error();
+        EXPECT_EQ(pipe.ReadAvailable(), "new");
+        EXPECT_TRUE(IsSymbolicLink(path)) << "the temp name was renamed over the target";
     }
 #endif
 

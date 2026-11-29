@@ -63,7 +63,7 @@ The service needs a folder. On the desktop the game chooses it; in the browser i
 
 From `tests/BECore/GuideSaveExample.h`. Both calls return a `std::expected`: a value, or a `SaveError` with a `kind` to branch on and a `detail`, a sentence for the log. A slot name is 1 to 64 letters, digits, `_` and `-`: no dot, slash or space, so a name cannot leave the folder; `"../x"` is refused as `InvalidSlotName`.
 
-The write is **atomic**: the service writes `<slot>.save.tmp`, flushes it and renames it over `<slot>.save`. If the power goes in the middle, the old save is still there whole.
+The write is **atomic**: the service writes `<slot>.save.tmp`, by default syncs it to the disk, and renames it over `<slot>.save`. With that default, if the power goes in the middle, the slot holds a whole save, the old one or the new one. A write with `WriteDurability::Flushed` does not wait for the disk. It still survives a crash of the game, but it gives up that promise: after a power loss the slot may be old, new or damaged, so keep a synced copy in another slot.
 
 ## Load into a temporary, apply after a success
 

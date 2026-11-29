@@ -123,7 +123,7 @@ namespace BECore {
         return resolved;
     }
 
-    std::expected<void, SaveError> SaveGameService::WriteSlot(StringView slot, const Vector<uint8_t>& bytes) {
+    std::expected<void, SaveError> SaveGameService::WriteSlot(StringView slot, const Vector<uint8_t>& bytes, WriteDurability durability) {
         if (!_initialized) {
             return NotInitializedError();
         }
@@ -137,7 +137,7 @@ namespace BECore {
         }
 
         const Path target = MakePath(slot, kSaveExtension);
-        auto written = WriteFileAtomically(target, Span<const uint8_t>(bytes.data(), bytes.size()));
+        auto written = WriteFileAtomically(target, Span<const uint8_t>(bytes.data(), bytes.size()), durability);
         if (!written) {
             return MakeError(SaveErrorKind::WriteFailed, std::move(written.error()));
         }
@@ -173,7 +173,7 @@ namespace BECore {
         return std::move(*bytes);
     }
 
-    std::expected<void, SaveError> SaveGameService::Save(StringView slot, const SaveSchema& schema, FunctionRef<void(ISerializer&)> writeState) {
+    std::expected<void, SaveError> SaveGameService::Save(StringView slot, const SaveSchema& schema, FunctionRef<void(ISerializer&)> writeState, WriteDurability durability) {
         BE_PROFILE_SCOPE("SaveGame::Save");
         if (!_initialized) {
             return NotInitializedError();
@@ -190,7 +190,7 @@ namespace BECore {
         writeState(serializer);
         serializer.EndObject();
         serializer.EndObject();
-        return WriteSlot(slot, serializer.GetData());
+        return WriteSlot(slot, serializer.GetData(), durability);
     }
 
     std::expected<SaveInfo, SaveError> SaveGameService::Load(StringView slot, const SaveSchema& schema, FunctionRef<void(IDeserializer&)> readState) const {
