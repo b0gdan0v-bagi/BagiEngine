@@ -2,6 +2,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
@@ -29,16 +30,29 @@ namespace BECore::Tests {
   <component type="SpriteRendererComponent" texturePath="assets/own.png"><srcRect x="1" y="2" w="3" h="4"/></component>
 </components></node>)";
 
+        // A node as an editor save of before wrote it: the id and, next to it, a path and a rect that the library has moved away from
+        constexpr const char* kStaleNode = R"(<node name="Icon"><components>
+  <component type="SpriteRendererComponent" spriteId="SpriteSaveProbe" texturePath="assets/old.png"><srcRect x="1" y="2" w="3" h="4"/></component>
+</components></node>)";
+
         PoolString ProbeSprite() {
             return "SpriteSaveProbe"_intern;
         }
 
-        void PutProbeSprite(const Rect& cell) {
+        PoolString OtherSprite() {
+            return "SpriteSaveOther"_intern;
+        }
+
+        void PutSprite(PoolString name, const Rect& cell) {
             SpriteEntry entry;
-            entry.name = ProbeSprite();
+            entry.name = name;
             entry.texturePath = PoolString::Intern(kSheet);
             entry.srcRect = cell;
             CoreManager::GetTextureLibrary().AddOrUpdate(eastl::move(entry));
+        }
+
+        void PutProbeSprite(const Rect& cell) {
+            PutSprite(ProbeSprite(), cell);
         }
 
         SpriteRendererComponent& SpriteOf(const SceneNode& node) {
@@ -66,6 +80,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _manager.Reset();
             CoreManager::GetTextureLibrary().Remove(ProbeSprite());
+            CoreManager::GetTextureLibrary().Remove(OtherSprite());
             RemoveDirectory(_dir);
         }
 
@@ -84,6 +99,20 @@ namespace BECore::Tests {
             return XmlText(nodesEl.first_child());
         }
 
+        /// Saves the scene into the document it was loaded from, loads that again and gives the sprite of the loaded node
+        SpriteRendererComponent& SaveAndReload() {
+            Scene& scene = Require(_manager->GetSceneByName("Main"_intern));
+            EXPECT_TRUE(WriteSceneToConfig(_document.document_element(), scene, &_loader, &_notes));
+            _manager = LoadSceneManager(XmlNode{_document.document_element()}, _loader);
+            _manager->Initialize();
+            return SpriteOf(Require(At(Require(_manager->GetSceneByName("Main"_intern)).GetRootNode().GetChildren(), 0)));
+        }
+
+        pugi::xml_node SavedSprite() const {
+            return _document.document_element().child("scenes").child("scene").child("nodes").child("node").child("components").child("component");
+        }
+
+        Vector<String> _notes;
         Path _dir;
         NodeFileLoader _loader;
         pugi::xml_document _document;
@@ -150,6 +179,43 @@ namespace BECore::Tests {
         EXPECT_EQ(sprite._spriteId, ProbeSprite());
         EXPECT_EQ(sprite._texturePath.ToStringView(), kSheet);
         EXPECT_EQ(sprite._srcRect.w, moved.w);
+    }
+
+    TEST_F(SceneSpriteSaveTest, AnotherIdOnAnElementWithLibraryFieldsLoadsWhatTheNewIdGives) {
+        const Rect other{0.0f, 0.0f, 4.0f, 4.0f};
+        PutSprite(OtherSprite(), other);
+        SpriteOf(LoadNode(kStaleNode))._spriteId = OtherSprite();
+
+        const SpriteRendererComponent& loaded = SaveAndReload();
+
+        EXPECT_EQ(loaded._spriteId, OtherSprite());
+        EXPECT_EQ(loaded._texturePath.ToStringView(), kSheet);
+        EXPECT_EQ(loaded._srcRect.w, other.w);
+        EXPECT_TRUE(_notes.empty());
+    }
+
+    TEST_F(SceneSpriteSaveTest, AClearedIdIsSavedWithThePathAndRectTheSpriteHolds) {
+        SpriteOf(LoadNode(kStaleNode))._spriteId = {};
+
+        const SpriteRendererComponent& loaded = SaveAndReload();
+
+        EXPECT_FALSE(SavedSprite().attribute("spriteId"));
+        EXPECT_STREQ(SavedSprite().attribute("texturePath").value(), kSheet);
+        EXPECT_EQ(loaded._srcRect.w, kCell.w);
+        EXPECT_TRUE(_notes.empty());
+    }
+
+    TEST_F(SceneSpriteSaveTest, AnElementThatWouldLoadAsAnotherSceneIsRewrittenWholeWithANote) {
+        // The sprite takes the whole texture, which a save does not write: the stale rect of the element would come back with the cleared id
+        PutProbeSprite(Rect{});
+        SpriteOf(LoadNode(kStaleNode))._spriteId = {};
+
+        const SpriteRendererComponent& loaded = SaveAndReload();
+
+        EXPECT_FALSE(SavedSprite().child("srcRect"));
+        EXPECT_EQ(loaded._srcRect.w, 0.0f);
+        ASSERT_EQ(_notes.size(), 1u);
+        EXPECT_NE(_notes[0].find("rewritten whole"), String::npos) << _notes[0].c_str();
     }
 
 }  // namespace BECore::Tests

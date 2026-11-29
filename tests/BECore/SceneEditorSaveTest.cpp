@@ -5,6 +5,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -154,6 +155,38 @@ namespace BECore::Tests {
         constexpr float kEditedX = 77.0f;
         constexpr int32_t kEditedLayer = 5;
 
+        /// The library entry of the sprite of kHandWrittenXml
+        PoolString HandWrittenSprite() {
+            return "EditorSaveProbe"_intern;
+        }
+
+        // A scene as a person writes it: an attribute order of its own, an explicit default, comments inside, an override that equals the node file
+        // (`y`), a sprite by its id alone. The tags are spelled as XmlDocument writes them, which it needs to keep the layout of a file
+        constexpr const char* kHandWrittenXml = R"(<SceneManager>
+  <scenes>
+    <scene name="Main" type="Scene" viewHeight="600" viewWidth="800">
+      <!-- drawn in this order -->
+      <nodes>
+
+        <!-- behind everything -->
+        <node layer="-1" name="Back">
+          <components>
+            <component type="TransformComponent" y="0" x="0" width="800" height="600" />
+            <component type="SpriteRendererComponent" spriteId="EditorSaveProbe" />
+          </components>
+        </node>
+        <node ref="nodes/Box" layer="3" name="BoxB">
+          <components>
+            <!-- right of the first -->
+            <component type="TransformComponent" x="100" y="2" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>
+)";
+
         /// The i-th `<node>` of the `<nodes>` of the `<scene>` called @p sceneName
         pugi::xml_node SavedNode(pugi::xml_node configRoot, const char* sceneName, size_t index) {
             pugi::xml_node node = FindSceneElement(configRoot, sceneName).child("nodes").first_child();
@@ -280,6 +313,11 @@ namespace BECore::Tests {
             _manager->Deserialize(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
+        }
+
+        /// Takes the element of a scene out of the document, so that the next save writes it anew, in the normal form. Use through ASSERT_NO_FATAL_FAILURE.
+        void DropSceneElement(const char* name) {
+            ASSERT_TRUE(ConfigRoot().child("scenes").remove_child(FindSceneElement(ConfigRoot(), name)));
         }
 
         /// A scene of the reloaded manager, which the test has checked is there
@@ -434,7 +472,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(game.next_sibling() == creditsComment);
     }
 
-    TEST_F(SceneEditorSaveTest, TheCommentsAroundTheScenesStayAndTheOnesInsideTheReplacedSceneAreLost) {
+    TEST_F(SceneEditorSaveTest, TheCommentsAroundAndInsideTheSavedSceneStay) {
         ASSERT_NO_FATAL_FAILURE(LoadScenes());
         pugi::xml_node scenes = ConfigRoot().child("scenes");
         ConfigRoot().insert_child_before(pugi::node_comment, scenes).set_value(" before the scenes ");
@@ -452,10 +490,8 @@ namespace BECore::Tests {
         const pugi::xml_node game = FindSceneElement(ConfigRoot(), "Game");
         ASSERT_EQ(game.previous_sibling().type(), pugi::node_comment);
         EXPECT_STREQ(game.previous_sibling().value(), kGameComment);
-        EXPECT_FALSE(game.child("nodes").empty());
-        for (const pugi::xml_node child : game.children()) {
-            EXPECT_NE(child.type(), pugi::node_comment);
-        }
+        ASSERT_EQ(game.first_child().type(), pugi::node_comment);
+        EXPECT_STREQ(game.first_child().value(), " inside the scene ");
     }
 
     TEST_F(SceneEditorSaveTest, TheSceneKeepsItsPlace) {
@@ -518,6 +554,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(LoadScenes());
         _manager->SetActiveScene("Game"_intern);
         Scene& game = *_manager->GetActiveScene();
+        ASSERT_NO_FATAL_FAILURE(DropSceneElement("Game"));
+        ASSERT_NO_FATAL_FAILURE(DropSceneElement("Menu"));
         ASSERT_TRUE(WriteSceneToConfig(ConfigRoot(), game));
 
         // Every attribute the reflection writes for the scene is on the saved element with the same value. No field is
@@ -589,6 +627,7 @@ namespace BECore::Tests {
 
         // The plain scene saves no list, not even an empty one
         _manager->SetActiveScene("Plain"_intern);
+        ASSERT_NO_FATAL_FAILURE(DropSceneElement("Plain"));
         ASSERT_TRUE(WriteSceneToConfig(ConfigRoot(), *_manager->GetActiveScene()));
         EXPECT_FALSE(FindSceneElement(ConfigRoot(), "Plain").child("viewVariants"));
 
@@ -619,6 +658,7 @@ namespace BECore::Tests {
     TEST_F(SceneEditorSaveTest, TheNodesKeepTheirShortShape) {
         ASSERT_NO_FATAL_FAILURE(LoadScenes());
         _manager->SetActiveScene("Game"_intern);
+        ASSERT_NO_FATAL_FAILURE(DropSceneElement("Game"));
         ASSERT_TRUE(WriteSceneToConfig(ConfigRoot(), *_manager->GetActiveScene()));
 
         // A node is written with what differs from a fresh one, not as Scene::Serialize writes it: no `type` on a plain SceneNode, no layer 0
@@ -639,6 +679,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorSaveTest, AFieldOfANodeSubclassSurvivesASaveAndALoad) {
         ASSERT_NO_FATAL_FAILURE(LoadOwnScenes(kTaggedScenesXml));
+        ASSERT_NO_FATAL_FAILURE(DropSceneElement("Main"));
 
         ASSERT_TRUE(WriteSceneToConfig(ConfigRoot(), GetScene("Main")));
         ASSERT_NO_FATAL_FAILURE(SaveAndReload());
@@ -696,6 +737,11 @@ namespace BECore::Tests {
             _loader = MakeDirectoryNodeLoader(_dir);
         }
 
+        void TearDown() override {
+            SceneEditorSaveTest::TearDown();
+            CoreManager::GetTextureLibrary().Remove(HandWrittenSprite());
+        }
+
         /// Loads the document and the scenes (through the node files); the active scene is Main. Use through ASSERT_NO_FATAL_FAILURE.
         void LoadSplitScenes() {
             ASSERT_TRUE(_document.LoadFromString(kSplitScenesXml));
@@ -735,6 +781,15 @@ namespace BECore::Tests {
 
         SceneNode& Child(const char* sceneName, size_t index) {
             return *GetScene(sceneName).GetRootNode().GetChildren()[index];
+        }
+
+        /// Writes kHandWrittenXml to the saved path and loads the document and the scenes from that file. Use through ASSERT_NO_FATAL_FAILURE.
+        void LoadHandWrittenFile() {
+            WriteFile(SavedPath(), kHandWrittenXml);
+            ASSERT_TRUE(_document.LoadFromFile(SavedPath()));
+            _manager = LoadSceneManager(_document.GetRoot(), _loader);
+            _manager->Initialize();
+            ASSERT_NE(_manager->GetSceneByName("Main"_intern), nullptr);
         }
 
         NodeFileLoader _loader;
@@ -1062,6 +1117,51 @@ namespace BECore::Tests {
         EXPECT_EQ(CountScenes(ConfigRoot()), 2u);
     }
 
+    /// The entry's reproduction: a save of a hand-written file shows in a diff what was changed and nothing else
+    TEST_F(SceneEditorSaveReferencesTest, ASaveOfAHandWrittenFileTouchesOnlyTheLineOfTheChangedField) {
+        SpriteEntry entry;
+        entry.name = HandWrittenSprite();
+        entry.texturePath = "assets/editor_save_probe.png"_intern;
+        entry.srcRect = Rect{0.0f, 0.0f, 16.0f, 16.0f};
+        CoreManager::GetTextureLibrary().AddOrUpdate(eastl::move(entry));
+        ASSERT_NO_FATAL_FAILURE(LoadHandWrittenFile());
+
+        ASSERT_TRUE(Save(GetScene("Main")));
+        ASSERT_TRUE(_document.SaveToFile(SavedPath()));
+        EXPECT_EQ(ReadFile(SavedPath()), kHandWrittenXml);
+
+        Require(Child("Main", 0).GetComponent<TransformComponent>())._x = kEditedX;
+        ASSERT_TRUE(Save(GetScene("Main")));
+        ASSERT_TRUE(_document.SaveToFile(SavedPath()));
+
+        String expected = kHandWrittenXml;
+        constexpr StringView kOldX = "x=\"0\"";
+        const size_t at = expected.find(kOldX.data());
+        ASSERT_NE(at, String::npos);
+        expected.replace(at, kOldX.size(), "x=\"77\"");
+        EXPECT_EQ(ReadFile(SavedPath()), expected);
+        EXPECT_TRUE(_notes.empty());
+    }
+
+    TEST_F(SceneEditorSaveReferencesTest, AnInstanceStaysAsItLivesWhenItsNodeFileChangedBeforeTheSave) {
+        ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
+        String changed = kBoxFile;
+        constexpr StringView kOldX = "x=\"1\"";
+        const size_t at = changed.find(kOldX.data());
+        ASSERT_NE(at, String::npos);
+        changed.replace(at, kOldX.size(), "x=\"9\"");
+        WriteFile(_dir / "nodes" / "Box.xml", changed);
+
+        ASSERT_TRUE(Save(GetScene("Main")));
+
+        // The bare reference now has to say what the live node holds; the one that overrides `x` already says it
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)), R"(<node ref="nodes/Box"><components><component type="TransformComponent" x="1"/></components></node>)");
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 2)), kBoxOverrideRef);
+        EXPECT_TRUE(_notes.empty());
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        ExpectReloadedEqualsLive("Main");
+    }
+
     TEST_F(SceneEditorSaveTest, ChildNodesAreSavedNestedInFileOrder) {
         ASSERT_NO_FATAL_FAILURE(LoadScenes());
         _manager->SetActiveScene("Game"_intern);
@@ -1359,10 +1459,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(transform);
         transform->SetEnabled(false);
         String expected = XmlText(FindSceneElement(ConfigRoot(), "Main"));
-        constexpr StringView kOldType = "type=\"TransformComponent\"";
-        const size_t at = expected.find(kOldType.data());
+        // An attribute that the element did not have is written after its last one
+        constexpr StringView kLastAttribute = "rotation=\"45\"";
+        const size_t at = expected.find(kLastAttribute.data());
         ASSERT_NE(at, String::npos);
-        expected.insert(at + kOldType.size(), " enabled=\"false\"");
+        expected.insert(at + kLastAttribute.size(), " enabled=\"false\"");
 
         ASSERT_TRUE(WriteSceneToConfig(ConfigRoot(), main));
 
