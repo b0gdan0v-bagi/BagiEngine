@@ -20,7 +20,7 @@ By hand without the script: `cmake --preset web-release`, `cmake --build --prese
   "engine-demo": {"game": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}}}
 ```
 
-- **Required in both kinds:** `game` (`[A-Za-z0-9_]+`, the CMake target), `preset` (`web-[a-z0-9-]+`; a `-single-thread` suffix keeps its meaning). **A Railway service:** `service` (`[a-z0-9][a-z0-9-]*`, the Railway service), `address` (a lower-case host name: no scheme, port or path). **A site page:** `site` (a host name like `address`), `page` (`[a-z0-9][a-z0-9-]*`, a page the site lists). **Optional:** `base` (the branch the checkout is cut from, default `main`), `area` (the todo area passed to `alltests.py --area`, default `engine`), and for a site page `access` (`open`, the default, or `approved`: "A site page"). Target names are `[a-z0-9][a-z0-9-]*`.
+- **Required in both kinds:** `game` (`[A-Za-z0-9_]+`, the CMake target), `preset` (`web-[a-z0-9-]+`; a `-single-thread` suffix keeps its meaning). **A Railway service:** `service` (`[a-z0-9][a-z0-9-]*`, the Railway service), `address` (a lower-case host name: no scheme, port or path). **A site page:** `site` (a host name like `address`), `page` (`[a-z0-9][a-z0-9-]*`, a page the site lists). **Optional:** `base` (the branch the checkout is cut from, default `main`), `area` (the todo area passed to `alltests.py --area`, default `engine`), and for a site page `access` (`open`, the default, or `approved`: "A site page"). A Railway service may add `project` (the project's id, a UUID) with `environment` (a name that cannot start with `-`), both or neither: they go to every `railway` command of a hand deploy and of a Publish as `--project` and `--environment`, except when `RAILWAY_TOKEN` is set, since a project token carries its own. Target names are `[a-z0-9][a-z0-9-]*`.
 - **Strict on purpose:** unknown keys, duplicate keys, a file over 64 KiB and any value that does not match its pattern are exit 2 before anything runs. Every value reaches a command as one argument, never through a shell, and none can start with `-`.
 - **`--target` takes no free options.** `--game`, `--preset`, `--service`, `--single-thread`, `--build-dir`, `--app`, `--dist`, `--stage-dir`, `--skip-alltests` and `--alltests-results` together with it are exit 2: the target is the whole description of a deploy, so whoever starts it cannot add arguments, and the gate cannot be skipped. Allowed: `--deploy`, `--dry-run`, `--source-dir`, `--status-file`, `--checkout-dir`. `--target` implies `--fetch`.
 - A dry run prints `target <name>: <game>, <preset>, <service>, <address>` (a site page: `<game>, <preset>, site <site>, page <page>`) and the steps; a site page's steps end with the lines of "A site page" only with `--deploy` (`--target <name> --deploy --dry-run`): without it a dry run prints the git and build steps and no upload lines.
@@ -72,7 +72,7 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 ```
 
 - **Set the access first** (`ACCESS.md`): Basic, or sign-in with `SIGNIN_ALLOW`, on a service of its own. A hand `--deploy` without `--service` is exit 2, also with `--dry-run`; a package that says `editor` under another preset name needs `--service` too.
-- **The question:** after the build and before the staging the script runs `railway variable list --service <name> --json` where `railway up` will run (the same linked project and environment) and applies the rule of `serve.py` to the answer. No door, settings the server would not start with, a failed command or an answer that is not a JSON object of strings: exit 2, nothing staged or uploaded. A variable the CLI does not return (sealed) counts as unset. `--dry-run` says that the question would be asked and asks nothing; `--skip-alltests` skips the test gate only.
+- **The question:** after the build and before the staging the script runs `railway variable list --service <name> --json` where `railway up` will run (the same project and environment: linked, or the target's) and applies the rule of `serve.py` to the answer. No door, settings the server would not start with, a failed command or an answer that is not a JSON object of strings: exit 2, nothing staged or uploaded. A variable the CLI does not return (sealed) counts as unset. `--dry-run` says that the question would be asked and asks nothing; `--skip-alltests` skips the test gate only.
 - The test gate is the one of the release page.
 
 ## Commits in the manifest
@@ -90,6 +90,29 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 - **What it leaves:** an earlier tar and package folder of the target go first; `package.py` writes `build/web-target/<name>-dist` (never `dist/`) and `build/web-target/<name>.tar` holds its files, written under a temporary name, with the count, bytes and sha256 printed. A failed step leaves no tar. A tree with uncommitted changes records **no commits** in the manifest, and the run says that such a package cannot be published.
 - **The end:** the full test run of HEAD starts in the background (`tools/alltests/publish_gate.py`, the target's `area`; none on a `todo/` branch; a run that cannot start is one line, not a failed build), and the last line is `BUILD_VERSION=<commit count>-<short sha>`.
 
+## Publish of a kept build (`web_target.py --publish-file`)
+
+`web_target.py --target NAME --publish-file [TAR]` is the Publish command of such a row; without a path it takes `TODO_PUBLISH_FILE`. It sends exactly that tar: nothing is built or fetched, no venv is linked, and it writes only under `build/`, so the tree stays clean for the gate. Exit codes as the build; the last line of a success is `published: <url>`, which BagiTodo reads.
+
+**The refusals**, cheapest first, all before the gate, which may take most of the hour BagiTodo gives a Publish:
+
+1. the target; the tar is a file; `TODO_BUILD_TARGET`, when set, is the target; the branch (`TODO_BUILD_BRANCH`, else the checked-out one) is no `todo/` one;
+2. `manifest.json` of the tar names the target's `game` and, as `commits`, exactly those of HEAD of this folder and of its engine, so a build of another commit, or of a tree with uncommitted changes, never goes out under a green commit;
+3. the credential of the destination (below);
+4. the gate (`tools/alltests/publish_gate.py`): HEAD is `TODO_BUILD_SHA` (when set); a commit without a result gets the full test run, started or waited for; a red result or a changed tree refuses. The tar's sha256 is taken first and must be the same after the gate.
+
+**A site page:** the token of "A site page", from the environment or the main checkout's `.env`; the file goes up as it is, with the target's access. No Railway and no access check.
+
+**A Railway service:** `railway` is on PATH. `RAILWAY_TOKEN` comes from the environment, else from the main checkout's `.env`, and is handed only to the environment of the `railway` processes. Without one the machine's login is used: `railway whoami` has to succeed (`railway login`), and the project is the target's `project` / `environment`, else the one `railway status` finds linked to this folder (the CLI links per folder, so BagiTodo's `~/.claude/todo/builds/<checkout>/<target>-publish` needs its own `railway link`). What `whoami` and `status` print names the owner's account, so it is captured and dropped; one line says which credential is used. After the gate:
+
+- an editor page (by the preset or the manifest) passes the access check of "The editor page";
+- `build/web-deploy` is emptied, the tar is extracted into its `dist/` (only files and folders under plain relative names, else the whole tar is refused) and joined by `Dockerfile` and `serve.py` of this folder's engine;
+- `railway up <staging> --path-as-root --no-gitignore --service <name> --detach` runs with stdin closed and a time limit.
+
+**`published:`** means for a site page that the site answered 200 and switched it; for a Railway service only that Railway **accepted the upload**: the page is live when the deployment is up, which nothing here checks.
+
+**`--publish-file --dry-run`** needs no tar: it prints the target, the tar it would take, what the gate says now (it starts and reports nothing), the destination and which variable and `.env` would be read. It reads no token, uses no network and writes nothing.
+
 ## What stays the owner's
 
-The upload token of the site and its list of pages (`BUILD_UPLOAD_TOKEN`, `service/pages.py`, `BUILD_UPLOAD_MAX_MB` live in the site's repository), the Railway services and domains, `railway login` or `RAILWAY_TOKEN` and the first `setup_emsdk.py` install on the machine that deploys, the game's own `web/targets.json`, and the studio hub's access to the page's `manifest.json` when the service is behind Basic or sign-in (`ACCESS.md`): it needs a credential for that read. One manual check once a targets file exists: `python tools/web/build_and_deploy.py --target <name> --deploy --dry-run`.
+The upload token of the site and its list of pages (`BUILD_UPLOAD_TOKEN`, `service/pages.py`, `BUILD_UPLOAD_MAX_MB` live in the site's repository), the Railway services and domains, `railway login` or `RAILWAY_TOKEN`, the project a Publish deploys to (the target's keys, the token's or a `railway link` of the publish folder) and the first `setup_emsdk.py` install on the machine that deploys, the game's own `web/targets.json`, and the studio hub's access to the page's `manifest.json` when the service is behind Basic or sign-in (`ACCESS.md`): it needs a credential for that read. One manual check once a targets file exists: `python tools/web/build_and_deploy.py --target <name> --deploy --dry-run`.

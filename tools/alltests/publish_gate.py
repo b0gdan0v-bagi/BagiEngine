@@ -107,14 +107,21 @@ def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = o
     return f"alltests: started the full test run of {head[:12]} in the background (pid {process.pid}, log {log})"
 
 
+def branch_refusal(branch: str) -> str:
+    """Why `branch` is never published, or "": a command asks it by itself when it has costlier checks before the gate."""
+    if branch.startswith(PRIVATE_BRANCH_PREFIX):
+        return f"{branch} is the branch of an entry under review: publish from the base branch, or build the private target"
+    return ""
+
+
 def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
                   tests: Callable[[str], str] | None = None, recorded: Callable[[Path, str], dict | None] = recorded_result) -> str:
     """Why publishing is refused, or "" when it may go on: never a `todo/` branch, and only a commit with a green full test run.
     With `tests`, a commit that has no result at all gets it from `tests(commit)` (which says why it could not, or ""); a red
     result is never run again here, since the same commit would fail the same way."""
-    branch = current_branch(root, environ)
-    if branch.startswith(PRIVATE_BRANCH_PREFIX):
-        return f"{branch} is the branch of an entry under review: publish from the base branch, or build the private target"
+    refused = branch_refusal(current_branch(root, environ))
+    if refused:
+        return refused
     ignored = [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)]
     verdict = gate(root, ignored=ignored)
     if verdict.green or tests is None or not verdict.commit or recorded(root, verdict.commit) is not None:

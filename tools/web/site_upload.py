@@ -3,6 +3,8 @@ site's `docs/builds.md`). `build_and_deploy.py` calls it for a target that names
 
     read_token(env_dir)                       the bearer token, from ENGINE_SITE_UPLOAD_TOKEN of the environment or of `<env_dir>/.env`
     build_tar(dist, tar_path) -> int          the files of the package folder at the root of an uncompressed tar; returns their count
+    tar_manifest(tar_path) -> dict            the package's manifest.json, read from that tar
+    extract_tar(tar_path, folder) -> int      the files of that tar back into a new folder, nothing outside it
     file_sha256(path) -> str
     upload(site, page, tar_path, sha256, token) -> dict    the site's answer on 200; UploadError on anything else
     upload(..., kind=APP) sends an APK to `/api/v1/apps/<page>` instead (`tools/mobile/apk_target.py`)
@@ -17,6 +19,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import subprocess
 import tarfile
 from pathlib import Path
@@ -52,6 +55,11 @@ NO_DETAIL = "no detail"
 # Files of the macOS tools that a package never lists and the site would refuse (422)
 SKIPPED_NAMES = (".DS_Store",)
 SKIPPED_PREFIX = "._"
+MANIFEST_NAME = "manifest.json"
+# A manifest only lists the files of its package; the limit keeps a wrong tar from filling the memory
+MAX_MANIFEST_BYTES = 1024 * 1024
+# A backslash separates folders on Windows, and a colon there names a drive
+REFUSED_NAME_CHARS = ("\\", ":")
 HIDDEN_TOKEN = "***"
 
 
@@ -161,6 +169,74 @@ def build_tar(dist: Path, tar_path: Path) -> int:
         raise UploadError(f"cannot write the tar of {dist}: {error}") from None
     except OSError as error:
         raise UploadError(f"cannot write the tar of {dist}: {_error_text(error)}") from None
+
+
+def tar_manifest(tar_path: Path) -> dict:
+    """The one `manifest.json` at the root of the package in the uncompressed tar `tar_path`, read up to MAX_MANIFEST_BYTES."""
+    try:
+        with tarfile.open(tar_path, "r:") as tar:
+            found = [member for member in tar.getmembers() if member.name == MANIFEST_NAME]
+            if len(found) != 1 or not found[0].isreg():
+                raise UploadError(f"{tar_path} does not hold one file {MANIFEST_NAME}: it is no package")
+            if found[0].size > MAX_MANIFEST_BYTES:
+                raise UploadError(f"{MANIFEST_NAME} of {tar_path} is over {MAX_MANIFEST_BYTES} bytes")
+            with tar.extractfile(found[0]) as handle:
+                body = handle.read()
+    except (tarfile.TarError, OSError) as error:
+        raise UploadError(f"cannot read {tar_path} as a tar: {_error_text(error)}") from None
+    try:
+        manifest = json.loads(body)
+    except ValueError:
+        manifest = None
+    if not isinstance(manifest, dict):
+        raise UploadError(f"{MANIFEST_NAME} of {tar_path} is not a JSON object")
+    return manifest
+
+
+def _check_members(tar_path: Path, members: list[tarfile.TarInfo]) -> None:
+    names, files = set(), set()
+    for member in members:
+        parts = member.name.split("/")
+        # An empty first part is a leading `/`
+        if any(char in member.name for char in REFUSED_NAME_CHARS) or any(part in ("", ".", "..") for part in parts):
+            raise UploadError(f"{tar_path}: {member.name!r} is not a plain relative name")
+        if not (member.isreg() or member.isdir()):
+            raise UploadError(f"{tar_path}: {member.name!r} is neither a file nor a folder")
+        if member.name in names:
+            raise UploadError(f"{tar_path}: {member.name!r} is there twice")
+        names.add(member.name)
+        if member.isreg():
+            files.add(member.name)
+    for name in names:
+        parts = name.split("/")
+        if any("/".join(parts[:length]) in files for length in range(1, len(parts))):
+            raise UploadError(f"{tar_path}: {name!r} lies inside a file")
+
+
+def extract_tar(tar_path: Path, folder: Path) -> int:
+    """Writes the package of the uncompressed tar `tar_path` into `folder`, which must not exist yet, and returns the number of files.
+    The whole archive is checked before anything is written: only files and folders under plain relative names. `tarfile.extract` is
+    not used, because its filters are not in every Python 3.10."""
+    try:
+        with tarfile.open(tar_path, "r:") as tar:
+            members = tar.getmembers()
+            _check_members(tar_path, members)
+            folder = Path(folder)
+            folder.mkdir()
+            count = 0
+            for member in members:
+                target = folder.joinpath(*member.name.split("/"))
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # "x": two names that are one file on this file system (upper and lower case) are an error, not an overwrite
+                with tar.extractfile(member) as source, target.open("xb") as out:
+                    shutil.copyfileobj(source, out, PIECE_BYTES)
+                count += 1
+            return count
+    except (tarfile.TarError, OSError) as error:
+        raise UploadError(f"cannot extract {tar_path} into {folder}: {_error_text(error)}") from None
 
 
 def file_sha256(path: Path) -> str:

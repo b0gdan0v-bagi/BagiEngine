@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""The command of a web build target of BagiTodo's page Builds: build a target of `web/targets.json` for the browser in this folder and
-leave the package as one tar, which BagiTodo keeps on the machine.
+"""The commands of a web build target of BagiTodo's page Builds: build a target of `web/targets.json` for the browser in this folder and
+leave the package as one tar, which BagiTodo keeps on the machine; later publish exactly that tar.
 
     python3 <engine>/tools/web/web_target.py --target mahjong-web              # build/web-target/mahjong-web.tar
     python3 <engine>/tools/web/web_target.py --target mahjong-web --dry-run    # print the plan; nothing is run or written
+    python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file build/web-target/mahjong-web.tar
+    python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file --dry-run    # no tar needed; nothing is sent
 
-Run in the root of the project (the engine, or a game that carries it); `--root` names another folder. It builds that folder as it is:
-no fetch and no checkout of its own (`build_and_deploy.py --target` is the one that fetches and deploys). `DEPLOY.md` says which
-Emscripten SDK it takes and what the build leaves.
+Run in the root of the project (the engine, or a game that carries it); `--root` names another folder. It takes that folder as it is:
+no fetch and no checkout of its own (`build_and_deploy.py --target` is the one that fetches and deploys). `--publish-file` without a
+path takes `TODO_PUBLISH_FILE`, builds nothing and sends the tar to the target's site page or Railway service. `DEPLOY.md` says which
+Emscripten SDK a build takes and what a publish checks.
 
-Exit codes: 0 ok, 1 a failure (one `error:` line), 2 a bad argument. The last line is `BUILD_VERSION=<commit count>-<short sha>`.
-Standard library only, Python 3.10+.
+Exit codes: 0 ok, 1 a failure (one `error:` line), 2 a bad argument. The last line of a build is
+`BUILD_VERSION=<commit count>-<short sha>`, of a publish `published: <url>`. Nothing prints a token. Standard library only,
+Python 3.10+.
 """
 
 from __future__ import annotations
@@ -41,6 +45,12 @@ OUTPUT_FOLDER = Path("build") / "web-target"
 DIST_SUFFIX = "-dist"
 TAR_SUFFIX = ".tar"
 PARTIAL_SUFFIX = ".partial"
+# The variable BagiTodo sets to the target it builds or publishes
+BUILD_TARGET_VARIABLE = "TODO_BUILD_TARGET"
+RAILWAY = "railway"
+RAILWAY_CHECK_TIMEOUT_SECONDS = 60
+# A part of the hour BagiTodo gives a Publish, of which the test run of the gate may take most
+RAILWAY_UP_TIMEOUT_SECONDS = 900
 SDK_PYTHONS = "python/*/bin/python3"
 SDK_PYTHON_VARIABLE = "EMSDK_PYTHON"
 EXIT_OK = 0
@@ -48,7 +58,7 @@ EXIT_FAIL = 1
 
 
 class WebTargetError(Exception):
-    """The target cannot be built; the message names what."""
+    """The target cannot be built or published; the message names what and never a secret."""
 
 
 class Sdk(NamedTuple):
@@ -58,6 +68,14 @@ class Sdk(NamedTuple):
     # The script that installs the SDK first (None: it is installed)
     setup: Path | None
     note: str
+
+
+class Railway(NamedTuple):
+    """How the Railway CLI is run for one publish."""
+    program: str
+    # The environment of its processes: the only place a token of the .env file goes
+    environ: dict[str, str]
+    flags: list[str]
 
 
 class Outputs(NamedTuple):
@@ -208,16 +226,206 @@ def build_version(root: Path) -> str:
     return f"{count}-{alltests_results.git(root, 'rev-parse', '--short=7', 'HEAD')}"
 
 
+def publish_url(target: deploy_targets.Target) -> str:
+    return f"https://{target.site}/{target.page}/" if target.kind == deploy_targets.KIND_SITE else f"https://{target.address}/"
+
+
+def check_request(target: deploy_targets.Target, root: Path, tar: Path | None, environ: Mapping[str, str]) -> None:
+    """The refusals of a publish that need no more than the arguments, the environment and the branch."""
+    if tar is None:
+        raise WebTargetError(f"--publish-file names no tar and {publish_gate.PUBLISH_FILE_VARIABLE} is not set")
+    if not tar.is_file():
+        raise WebTargetError(f"{tar} is not a file: nothing to publish")
+    asked = environ.get(BUILD_TARGET_VARIABLE)
+    if asked and asked != target.name:
+        raise WebTargetError(f"{BUILD_TARGET_VARIABLE} is {asked!r}, the command publishes {target.name!r}")
+    refused = publish_gate.branch_refusal(publish_gate.current_branch(root, environ))
+    if refused:
+        raise WebTargetError(f"not published: {refused}")
+
+
+def check_package(root: Path, target: deploy_targets.Target, tar: Path) -> dict:
+    """The manifest of the package in `tar`, which has to be the target's game built from the commits `root` is at: a tar of another
+    commit, or of a tree with uncommitted changes, does not go out under the green result of this one."""
+    manifest = site_upload.tar_manifest(tar)
+    if manifest.get("game") != target.game:
+        raise WebTargetError(f"{tar} is not a package of {target.game}: its manifest names another game")
+    expected = build_and_deploy.head_commits(root)
+    if "game" not in expected:
+        raise WebTargetError(f"git names no commit of {root}, so the package cannot be compared with it")
+    recorded = manifest.get("commits")
+    if recorded != expected:
+        said = "records no commits (a build of a tree with uncommitted changes)" if not recorded else "records other commits"
+        wanted = ", ".join(f"{name} {commit[:12]}" for name, commit in expected.items())
+        raise WebTargetError(f"{tar} {said}, {root} is at {wanted}: build the target again")
+    return manifest
+
+
+def railway_token(env_dir: Path, environ: Mapping[str, str]) -> tuple[str | None, str]:
+    """`RAILWAY_TOKEN` and where it was found: the environment first, else `<env_dir>/.env`; (None, "") when neither holds one."""
+    variable = build_and_deploy.RAILWAY_TOKEN_VARIABLE
+    value, where = environ.get(variable), "the environment"
+    env_file = env_dir / site_upload.ENV_FILE
+    if not value and env_file.is_file():
+        value, where = site_upload.env_value(env_file, variable), str(env_file)
+    if not value:
+        return None, ""
+    if not site_upload.TOKEN_PATTERN.fullmatch(value):
+        raise WebTargetError(f"{variable} in {where} is not usable: it must be printable ASCII with no space or control character")
+    return value, where
+
+
+def railway_answers(railway: Railway, verb: str, folder: Path, runner: Callable[..., subprocess.CompletedProcess]) -> bool:
+    """Whether `railway <verb>` succeeds in `folder`. Its output is captured and dropped: it names the owner's account and projects,
+    and the log of a publish is kept in the store."""
+    try:
+        completed = runner([railway.program, verb], cwd=folder, env=railway.environ, check=False, capture_output=True,
+                           stdin=subprocess.DEVNULL, timeout=RAILWAY_CHECK_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise WebTargetError(f"`railway {verb}` did not run to its end ({type(error).__name__})") from None
+    return completed.returncode == 0
+
+
+def railway_access(root: Path, target: deploy_targets.Target, env_dir: Path, environ: Mapping[str, str],
+                   which: Callable[[str], str | None], runner: Callable[..., subprocess.CompletedProcess]) -> Railway:
+    """The Railway CLI with a credential and a project for `target`: a project token, else the login of this machine with the
+    project of the target or the one linked to the publish folder. Says which, never a value."""
+    variable = build_and_deploy.RAILWAY_TOKEN_VARIABLE
+    program = which(RAILWAY)
+    if not program:
+        raise WebTargetError("the Railway CLI (`railway`) is not on PATH: https://docs.railway.com/guides/cli")
+    token, where = railway_token(env_dir, environ)
+    # An empty variable of the environment is dropped, so the CLI does not take it for a token
+    environment = {name: value for name, value in environ.items() if name != variable}
+    if token:
+        environment[variable] = token
+    railway = Railway(program, environment, build_and_deploy.railway_flags(target, environment))
+    if token:
+        print(f"railway: {variable} of {where}, which carries its project and environment", flush=True)
+        return railway
+    if not railway_answers(railway, "whoami", root, runner):
+        raise WebTargetError(f"the Railway CLI is not logged in: run `railway login` on this machine, or set {variable} in the "
+                             f"environment or in {env_dir / site_upload.ENV_FILE}")
+    if target.project:
+        place = f"project {target.project}, environment {target.environment} of the target"
+    elif railway_answers(railway, "status", build_and_deploy.railway_folder(root / build_and_deploy.STAGE_FOLDER), runner):
+        place = f"the project linked to {root}"
+    else:
+        raise WebTargetError(f"no Railway project for {target.name}: give the target 'project' and 'environment' in "
+                             f"{deploy_targets.TARGETS_FILE.as_posix()}, set {variable}, or run `railway link` in {root}")
+    print(f"railway: the login of this machine, {place}", flush=True)
+    return railway
+
+
+def upload_page(target: deploy_targets.Target, tar: Path, sha256: str, token: str, upload: Callable[..., dict]) -> None:
+    print(f"package: {tar.stat().st_size} bytes, sha256 {sha256}", flush=True)
+    print(f"PUT https://{target.site}{site_upload.BUILDS_PATH}{target.page}, access {target.access}", flush=True)
+    build_and_deploy.report_answer(upload(target.site, target.page, tar, sha256, token, access=target.access))
+
+
+def railway_up_command(program: str, stage_dir: Path, target: deploy_targets.Target, flags: list[str]) -> list[str]:
+    # --no-gitignore: the staging holds exactly what has to go up, whatever the project ignores
+    return [program, "up", str(stage_dir), "--path-as-root", "--no-gitignore", "--service", target.service, "--detach", *flags]
+
+
+def deploy_service(root: Path, engine: Path, target: deploy_targets.Target, tar: Path, manifest: dict, railway: Railway,
+                   which: Callable[[str], str | None], runner: Callable[..., subprocess.CompletedProcess]) -> None:
+    """The files of `tar` and the server of this folder, staged and handed to `railway up`. An editor page passes the access check of
+    the service before anything is staged."""
+    stage_dir = root / build_and_deploy.STAGE_FOLDER
+    if build_and_deploy.is_editor_preset(target.preset) or manifest.get("editor"):
+        door = build_and_deploy.editor_access(target.service, stage_dir, which, runner, railway.flags, railway.environ)
+        print(f"editor page: the service {target.service} is behind {door}", flush=True)
+    build_and_deploy.stage_server(stage_dir, root, engine / "tools" / "web")
+    count = site_upload.extract_tar(tar, stage_dir / "dist")
+    print(f"staged: {count} files of {tar} and {', '.join(build_and_deploy.STAGED_FILES)} in {stage_dir}", flush=True)
+    command = railway_up_command(railway.program, stage_dir, target, railway.flags)
+    print(f"+ ({stage_dir}) {build_and_deploy.format_command(command)}", flush=True)
+    try:
+        completed = runner(command, cwd=stage_dir, env=railway.environ, check=False, stdin=subprocess.DEVNULL,
+                           timeout=RAILWAY_UP_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise WebTargetError(f"`railway up` did not end within {RAILWAY_UP_TIMEOUT_SECONDS} s: the dashboard of the service "
+                             "says whether the upload arrived") from None
+    except OSError as error:
+        raise WebTargetError(f"cannot start `railway up`: {error}") from None
+    if completed.returncode != 0:
+        raise WebTargetError(f"`railway up` failed with exit code {completed.returncode} (the lines above)")
+    print(f"Railway accepted the upload; {target.address} serves it once the deployment is up, which is not checked here", flush=True)
+
+
+def publish(root: Path, engine: Path, target: deploy_targets.Target, tar: Path | None, environ: Mapping[str, str],
+            runner: Callable[..., subprocess.CompletedProcess], which: Callable[[str], str | None], upload: Callable[..., dict],
+            gate, tests: Callable[[Path, str, str], str], recorded: Callable[[Path, str], dict | None]) -> None:
+    """Sends exactly `tar` to the destination of `target`. Every refusal that can be known comes before the gate, which may run the
+    full test run, and nothing leaves the machine before the gate has passed."""
+    check_request(target, root, tar, environ)
+    sha256 = site_upload.file_sha256(tar)
+    manifest = check_package(root, target, tar)
+    env_dir = site_upload.main_checkout(root)
+    token = railway = None
+    if target.kind == deploy_targets.KIND_SITE:
+        token = site_upload.read_token(env_dir, environ)
+    else:
+        railway = railway_access(root, target, env_dir, environ, which, runner)
+    publish_gate.require_publishable(root, target.area, environ, gate, tests, recorded)
+    if site_upload.file_sha256(tar) != sha256:
+        raise WebTargetError(f"not published: {tar} changed while it was checked")
+    if railway:
+        deploy_service(root, engine, target, tar, manifest, railway, which, runner)
+    else:
+        upload_page(target, tar, sha256, token, upload)
+    print(f"published: {publish_url(target)}", flush=True)
+
+
+def publish_dry_run(root: Path, target: deploy_targets.Target, tar: Path | None, environ: Mapping[str, str], gate) -> None:
+    """What a publish would take, ask and run. It reads no secret, uses no network and writes nothing."""
+    if tar is None:
+        print(f"dry run: no tar: {publish_gate.PUBLISH_FILE_VARIABLE} is unset and --publish-file names none", flush=True)
+    else:
+        print(f"dry run: the tar {tar}{'' if tar.is_file() else ' (there is no such file)'}", flush=True)
+    refused = publish_gate.check_publish(root, environ, gate)
+    said = f"refuses: {refused}" if refused else "passes"
+    print(f"dry run: as things stand the gate {said} (a publish first runs the tests of a commit that has no result)", flush=True)
+    env_file = site_upload.main_checkout(root) / site_upload.ENV_FILE
+    if target.kind == deploy_targets.KIND_SITE:
+        print(f"dry run: PUT https://{target.site}{site_upload.BUILDS_PATH}{target.page}, access {target.access}", flush=True)
+        print(f"dry run: the token would be read from {site_upload.ENV_VARIABLE} of the environment or of {env_file}", flush=True)
+    else:
+        variable = build_and_deploy.RAILWAY_TOKEN_VARIABLE
+        stage_dir = root / build_and_deploy.STAGE_FOLDER
+        checked = "would be checked (`railway variable list`) before the staging"
+        if not build_and_deploy.is_editor_preset(target.preset):
+            checked = f"{checked} only if the manifest of the package says editor"
+        print(f"dry run: the Railway service {target.service}, {target.address}", flush=True)
+        print(f"dry run: {variable} would be read from the environment or from {env_file}; without it the login of this machine is "
+              "used", flush=True)
+        print(f"dry run: the access of the service {checked}", flush=True)
+        print(f"dry run: {stage_dir} would be emptied and get the files of the tar in dist/ and "
+              f"{', '.join(build_and_deploy.STAGED_FILES)}", flush=True)
+        # No token is read, so the line is the one of a publish with the login
+        flags = build_and_deploy.railway_flags(target, {})
+        command = railway_up_command(RAILWAY, stage_dir, target, flags)
+        without = f" (with {variable}: without {flags[0]} and {flags[2]})" if flags else ""
+        print(f"+ ({stage_dir}) {build_and_deploy.format_command(command)}{without}", flush=True)
+    print(f"dry run: it would end with `published: {publish_url(target)}`; nothing was sent or written", flush=True)
+
+
 def one_line(error: Exception) -> str:
     return " ".join(str(error).split())
 
 
 def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-        background: Callable[..., str] = publish_gate.start_background_tests, environ: Mapping[str, str] = os.environ) -> int:
-    parser = argparse.ArgumentParser(description="Build a web target of web/targets.json and leave its package as one tar.")
+        background: Callable[..., str] = publish_gate.start_background_tests, environ: Mapping[str, str] = os.environ,
+        which: Callable[[str], str | None] = shutil.which, upload: Callable[..., dict] = site_upload.upload,
+        gate=alltests_results.check, tests: Callable[[Path, str, str], str] = publish_gate.start_alltests,
+        recorded: Callable[[Path, str], dict | None] = publish_gate.recorded_result) -> int:
+    parser = argparse.ArgumentParser(description="Build a web target of web/targets.json into one tar, or publish such a tar.")
     parser.add_argument("--target", required=True, help="a target of <root>/web/targets.json")
-    parser.add_argument("--dry-run", action="store_true", help="print the plan; nothing is run or written and no secret is read")
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="the project to build (default the current folder)")
+    parser.add_argument("--publish-file", nargs="?", const="", metavar="TAR",
+                        help=f"build nothing and publish this tar (without a path: {publish_gate.PUBLISH_FILE_VARIABLE})")
+    parser.add_argument("--dry-run", action="store_true", help="print the plan; nothing is run, sent or written and no secret is read")
+    parser.add_argument("--root", type=Path, default=Path.cwd(), help="the project (default the current folder)")
     args = parser.parse_args(argv)
     if not deploy_targets.NAME_PATTERN.fullmatch(args.target):
         parser.error(f"{args.target!r} is not a target name")
@@ -231,12 +439,21 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
         if not (engine / "tools" / "web" / build_and_deploy.PACKAGE_SCRIPT).is_file():
             raise WebTargetError(f"{root} is neither the engine nor a project that carries it as engine/")
         print(target.line, flush=True)
+        if args.publish_file is not None:
+            named = args.publish_file or environ.get(publish_gate.PUBLISH_FILE_VARIABLE)
+            tar = Path(named).resolve() if named else None
+            if args.dry_run:
+                publish_dry_run(root, target, tar, environ, gate)
+            else:
+                publish(root, engine, target, tar, environ, runner, which, upload, gate, tests, recorded)
+            return EXIT_OK
         version = build_version(root)
         build(root, engine, target, runner, environ, args.dry_run)
         if args.dry_run:
             print(f"dry run: the version would be {version}; nothing was run or written", flush=True)
             return EXIT_OK
-    except (WebTargetError, deploy_targets.TargetsError, site_upload.UploadError, alltests_results.GitError, OSError) as error:
+    except (WebTargetError, deploy_targets.TargetsError, site_upload.UploadError, alltests_results.GitError, publish_gate.PublishError,
+            build_and_deploy.DeployError, OSError) as error:
         print(f"error: {one_line(error)}", file=sys.stderr, flush=True)
         return EXIT_FAIL
     try:
