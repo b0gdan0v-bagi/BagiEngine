@@ -9,12 +9,17 @@ namespace BECore {
     class Scene;
 
     /**
-     * @brief Writes @p scene into the document of SceneConfig, replacing only its own `<scene>` element (matched by `name`;
+     * @brief Writes @p scene into the document of SceneConfig, editing only its own `<scene>` element (matched by `name`;
      * an absent attribute reads as empty).
      *
      * The other `<scene>` elements, their order and the comments around them are not touched; a scene without an element is
-     * appended to `<scenes>`, a missing `<scenes>` is created. The replaced `<scene>` is rebuilt from the live scene, so the
-     * comments **inside** it are lost. The attributes come from Scene::Serialize (a new reflected
+     * appended to `<scenes>` in the **normal form** below, a missing `<scenes>` is created. An element that is there is patched
+     * (PatchSceneElement, Scene/SceneElementPatch.h) from what it loads as to the live scene: only what differs is edited, so the
+     * attribute order and spelling, the explicit defaults and the comments inside the `<scene>` stay as written, and an unchanged
+     * scene leaves the element as it is. The patched element is read back; when it does not load as the live scene, or its type
+     * is another, the element is replaced whole by the normal form and one line goes to @p notes.
+     *
+     * The normal form, in which new elements are written: the attributes come from Scene::Serialize (a new reflected
      * field of Scene is saved without a change here), `type` from the scene's type name, the `<nodes>` from the live
      * hierarchy as Scene::PrepareForSave() (called here) leaves it.
      *
@@ -26,10 +31,9 @@ namespace BECore {
      *
      * **Generated nodes** (SceneNode::IsGenerated(): made at run time by a component or by code) are left out with their subtrees, because
      * what made them makes them again at the next load; an instance whose only children are generated is still a `<node ref>`. An authored
-     * node below a generated one cannot be written: one line goes to @p notes. **Defaults** are left out too: a node or component field equal to
-     * that of a freshly created object of the type, a scene attribute equal to that of a default Scene (`viewWidth="0"`), so a file in the canonical
-     * spelling (fields in reflection order, no defaults) comes back as the same `<scene>` text. What is not kept: the comments inside the
-     * `<scene>` and the spacing of the file, which pugixml rewrites, so the whole file is not promised byte for byte.
+     * node below a generated one cannot be written: one line goes to @p notes. **Defaults** are left out of the normal form: a node or component field
+     * equal to that of a freshly created object of the type, a scene attribute equal to that of a default Scene (`viewWidth="0"`). The patch writes no
+     * default either: a field that goes back to its default leaves the element. The spacing of the file is XmlDocument::SaveToFile's business.
      *
      * Needs no ImGui; the node files are read only through @p loader (no CoreManager), so a test can run it on a document
      * of its own.
@@ -38,7 +42,7 @@ namespace BECore {
      * @param scene Scene to write
      * @param loader Reads the node files of the instances; null writes every instance inline
      * @param notes Receives a line `node 'X': written inline, <reason>` for every instance written inline and `node 'X': not saved, its parent was made at run time` for every authored node under a
-     * generated one; may be null
+     * generated one, and the line of a whole rewrite; may be null
      * @return false when @p configRoot is not a valid node (nothing is written); true when the element was written
      */
     bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader = nullptr, Vector<String>* notes = nullptr);

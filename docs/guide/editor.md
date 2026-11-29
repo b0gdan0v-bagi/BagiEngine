@@ -74,7 +74,7 @@ The `Edit` and `Play` of the viewport matter when you click on it: in `Edit` a c
 
 ## 5. What a change does
 
-- **A scene change** (the inspector, the hierarchy, the handles of the viewport) is live at once and is **not on disk** until Save. Save writes the whole scene again in its normalised form ([Run the demo](run-the-demo.md), section 5).
+- **A scene change** (the inspector, the hierarchy, the handles of the viewport) is live at once and is **not on disk** until Save. Save edits the scene in its file where the live one differs from it, and keeps the rest as written ([Run the demo](run-the-demo.md), section 5).
 - **A config change** in the Config Editor is kept in the panel until its Save. Save writes only what you changed into the loaded document, so the comments and the values you did not touch stay as they were. If the file changes on disk under it, the panel drops your unsaved edits and says `changed on disk`; [Config and reflection](config-and-reflection.md) tells how the engine reloads a config.
 - **A file changed by another program** (your text editor, git) is noticed by the engine on a desktop, which watches the content folders. The File changes window (`View` menu) has a Rescan button: it lists the files that differ from what the engine knows, and Apply all takes them.
 - **The Sprite Library** has a Save of its own.

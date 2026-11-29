@@ -30,6 +30,10 @@ namespace BECore {
 
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
+        /// With a sprite id the library gives the path and the rect at every attach: a copy in a file would have no effect and go stale
+        bool IsFieldSaved(StringView field) const override {
+            return _spriteId.Empty() || (field != "texturePath" && field != "srcRect");
+        }
 
         /**
          * @brief Reload the texture from the sprite id or _texturePath

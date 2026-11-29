@@ -7,8 +7,8 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 | Class | Role |
 |-------|------|
 | `SceneManager` | Built by `LoadSceneManagerFromConfig()` (`SceneLoader.h`: `SceneConfig` with its node references expanded, see "Node files") in `CoreManager::OnApplicationInit`. Holds `_scenes`; the first one is active after `Initialize()`; `UpdateAll()` / `DrawAll()` drive the active scene. It is the only writer of `Scene::IsActive()` |
-| `Scene` | `FACTORY_BASE`. Owns a runtime root node (`"Root"`) and the serialized `_nodes`; optional view size `viewWidth` / `viewHeight` and `viewVariants` (see "View size"). `Update()`: "Gotchas"; `Draw()` runs `SceneDrawSystem` ("Draw order"). `PrepareForSave()` copies the live hierarchy back into `_nodes`, leaving generated top-level nodes out (`SceneConfigWriter.h`) |
-| `SceneConfigWriter` | A live scene into its `SceneConfig` file (`SaveSceneToConfig`): the editor's Save and `scene_save` |
+| `Scene` | `FACTORY_BASE`. Owns a runtime root node (`"Root"`) and the serialized `_nodes`; optional view size `viewWidth` / `viewHeight` and `viewVariants` (see "View size"). `Update()`: "Gotchas"; `Draw()` runs `SceneDrawSystem` ("Draw order"). `PrepareForSave()` copies the live hierarchy back into `_nodes` without generated top-level nodes |
+| `SceneConfigWriter` | A live scene into its `SceneConfig` file (`SaveSceneToConfig`): the editor's Save and `scene_save` ("Saving") |
 | `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. `_children` is reflected, so a node holds nested `<children>`. **`IsGenerated()`** (a plain member, never in a file): true for a node made at run time (`AddChild`, `CreateNode`, `InstantiateNode`), false for one read from a file or made by `DuplicateNode`; the code that made it makes it again at the next load, so Save and `DuplicateNode` skip it with its subtree and the editor's "Add node" clears it (`SetGenerated(false)`) |
 | `ScenePick` | Picks by a point or a box, selection outlines: the viewport and `scene_pick` |
 | `IComponent` | `FACTORY_BASE` and `SubscriptionHolder` (`Events/CLAUDE.md`); `GetNode()`, and `GetScene()`, which is the node's scene ("Component lifecycle") |
@@ -27,7 +27,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 </scenes></SceneManager>
 ```
 
-`type` is the component class name; field names lose the leading underscore. A `<node type>` makes a `SceneNode` subclass through its factory (unknown: an error and a plain node). A sleeping component has `enabled="false"` ("Component lifecycle"). A `scene` can carry `viewWidth` / `viewHeight` ("View size") and a node `layer="-1"` ("Draw order"). A game's `SceneConfig.xml` replaces the engine's. A node can live in a file (`<node ref="nodes/MyHud"/>`, "Node files").
+`type` is the component class name; field names lose the leading underscore. A `<node type>` makes a `SceneNode` subclass through its factory (unknown: an error and a plain node). A sleeping component has `enabled="false"` ("Component lifecycle"). A game's `SceneConfig.xml` replaces the engine's.
 
 **Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order, wired like a top-level node (`OnAttached` once). `<node ref>` is a top-level element only: not inside `<children>`.
 
@@ -62,8 +62,12 @@ A node kept in a file of its own is referenced by name from a scene.
 - **A cooked `SceneConfig.bin`** is read as it is by `LoadSceneManagerFromBinary` (stamp `SceneManager`, else one `LOG_ERROR` and an empty manager): the cook expanded the `<node ref>` and checked the version.
 - **`sourceRef`:** `SceneNode::GetSourceRef()` names the node file of an instance (empty for an inline node); only the loader and `InstantiateNode` set it.
 - **Runtime instantiation:** `Scene::InstantiateNode(reference, loader, parent, index)` expands as the XML does (`reference` is a `<node ref>` element with the same overrides), wires the node as `Initialize` does and inserts it into `parent` (default the root) at `index` (clamped, `kAppend` last). A bad reference, an uninitialized scene or a foreign parent: one `LOG_ERROR`, an empty pointer.
-- **The editor saves an instance as `<node ref>`** with the overrides that differ (`BuildNodeReference`: the file without overrides is the baseline, both compared field by field, the result loaded back and refused unless it equals the live node). A node that gained, lost or reordered a component, differs in its type or in a field the overrides lack, **has authored children** (generated ones do not count), whose file is gone or changed, or saved without a loader, is written inline with one warning: its data is kept, the link is not. A nested node is always written inline, `<children>` recursively. An authored node under a generated parent is not written and is noted.
-- **A saved node** (`AppendNodeElement`: Save, `DuplicateNode`) takes its own fields from the virtual `SceneNode::Serialize`, so a new reflected field needs nothing in the writer. **Only what differs from the defaults is written** (a node or component field equal to a fresh object's, `name` excepted; a scene attribute equal to a default `Scene`'s); the file is not byte for byte (pugixml respaces it).
+
+## Saving
+
+- **A save edits the file's `<scene>`** (`PatchSceneElement`) only where it differs from the live scene: order, spelling, explicit defaults and comments stay (one directly above a node goes with the node). New elements take the normal form, and so does the whole element, with a warning, when the edited one would not load as the live scene.
+- **An instance is saved as `<node ref>`** with the overrides that differ (`BuildNodeReference`: the file without overrides is the baseline, both compared field by field, the result loaded back and refused unless it equals the live node). A node that gained, lost or reordered a component, differs in its type or in a field the overrides lack, **has authored children** (generated ones do not count), whose file is gone or changed, or saved without a loader, is written inline with one warning: its data is kept, the link is not. A nested node is always written inline, `<children>` recursively. An authored node under a generated parent is not written and is noted.
+- **The normal form** of a node (`AppendNodeElement`: Save, `DuplicateNode`) takes its own fields from the virtual `SceneNode::Serialize`, so a new reflected field needs nothing in the writer. **Only what differs from the defaults is written** (a node or component field equal to a fresh object's, `name` excepted; a scene attribute equal to a default `Scene`'s). Nor a field the component does not save (`IComponent::IsFieldSaved`): `texturePath` / `srcRect` of a sprite with a `spriteId`, which the library gives at each attach (a file's copy would go stale).
 
 ## Editing the tree
 
@@ -86,7 +90,7 @@ A node kept in a file of its own is referenced by name from a scene.
 
 Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a loop over the scene's `SceneDrawList` (`SceneDrawList.h`): one entry per drawing component of a visible node, sorted by (`GetLayer()`, scene order, the component's index in its node). It is rebuilt only when `IsDrawListValid()` is false (an edit of the tree, of a node's components or of the editor flags); a steady frame only loops. The system draws the quad and the sprite from their fields, read at draw time; every other component draws through `IComponent::OnDraw()`. `HasOnDraw()` is asked once per rebuild: false leaves a component out (default true). The pass ends with `IRenderer::Flush()`; a custom `OnDraw()` needs no flush.
 
-- **Culling:** a quad or sprite whose node rect cannot reach the render output (bars included) is skipped, its clip push too: no call, no counted primitive. A turned node's bound is loose; `OnDraw()` is never culled; a sizeless output culls nothing.
+- **Culling:** a quad or sprite whose node rect cannot reach the render output (bars included) is skipped, its clip push too; `OnDraw()` is never culled (`.claude/rules/rendering-module.md`, "Texture Pipeline").
 - A lower layer is drawn first (default 0, negative = background). On one layer: scene order, parent before children, later siblings on top. **Give a background a lower `layer`.** A child does not inherit its parent's layer.
 - Only the active scene draws, so `OnDraw()` needs no `IsSceneActive()` check.
 - **Override `OnDraw()`, never subscribe to draw.** `OnDraw()` only reads state and issues renderer calls: it must not add or remove nodes or components, call `SetLayer()` or change the editor flags: the list holds raw pointers and is stale after such a change (Debug asserts).
@@ -101,11 +105,10 @@ Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a 
 The components are the truth: reflection, the XML and the inspector build on `SceneNode` + `IComponent`. Each subsystem keeps a dense list derived from them and rebuilt only when its key moved (`SceneUpdateList`, `SceneDrawList`, the particle pools).
 
 - It is **not** a pure ECS: component fields have no setter hooks, so a stored copy would be refreshed every frame. Only a write by name (`scene_set`) calls `IComponent::OnPropertyWritten(field)`.
-- The system still makes one `IRenderer` call per quad or sprite; the renderer batches them (`.claude/rules/rendering-module.md`).
 
 ## View size
 
-A scene says how big its picture is in scene units: `<scene type="Scene" name="GameScene" viewWidth="840" viewHeight="800">`. Everything in the scene (transforms, board origins and cell sizes) is in these units, and the engine fits the view to whatever the render output is:
+A scene says how big its picture is in scene units: `<scene type="Scene" name="GameScene" viewWidth="840" viewHeight="800">`. Everything in the scene (transforms, board origins and cell sizes) is in these units, and the engine fits the view to the render output:
 
 - `Scene::Draw()` picks the active view (below) for the renderer's output size and sets `ViewTransform::Fit(...)` (one uniform scale, the view centered, bars on the free sides) with `IRenderer::SetViewTransform()` for the draw pass only.
 - Without a view size (both 0, the default) the transform is the identity: one unit is one output pixel.
@@ -122,7 +125,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 - `when` is the `UIVariantCondition` language (`UI/CLAUDE.md`), tested against `{0, 0, outputWidth, outputHeight}` in **output pixels**; the first variant that holds and has a positive finite size wins, else the default view. A malformed `when` is one logged error and drops that variant.
 - **Decided in `Draw()`, announced in `Update()`.** The pick uses the output size of that very pass (the viewport's target is not the window), before any component draws, so `GetActiveView()` (`{name, width, height, index}`; -1 for the default) is right inside `OnDraw()`. No renderer: default view. `GetViewVersion()` moves exactly when the index changes. `Update()` sends `SceneEvents::SceneViewChangedEvent {scene, view}` once per change, before the fixed updates (`Draw()` never: it must not run handlers that change the scene).
 - `GetViewWidth()` / `GetViewHeight()` are the **active** view's (the default's before the first draw).
-- Both are saved by `Scene::Serialize`. The control API and the editor viewport draw through `Scene::Draw`, so they follow their own output size.
+- The control API and the editor viewport draw through `Scene::Draw`, so they follow their own output size.
 - **A tool's override.** `GetViewVariants()` lists the variants. `SetViewOverride(optional<int32_t>)` replaces the pick: -1 the default view, `i` variant `i`, nullopt or out of range the normal pick. Not saved; the next `Draw()` picks. A tool sets it right before its own pass and clears it right after (`UI/CLAUDE.md`, "Editor preview").
 
 ## Built-in components (`Components/`)
@@ -131,7 +134,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 |-----------|--------|----------|
 | `TransformComponent` | `_x`, `_y`, `_width`, `_height`, `_rotation`, `_pivotX`, `_pivotY` | Position/size in scene units (pixels when the scene has no view size); others read it. Rotation: "Rotation, flip and blend" |
 | `QuadRendererComponent` | `_color`, `_blend` | `HasOnDraw()` is false: `SceneDrawSystem` draws a filled rect at the node's transform; one quad per node counts |
-| `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | `HasOnDraw()` is false: `SceneDrawSystem` draws it; one sprite per node counts, none without a texture. `_fit` (`SpriteFit`): `Stretch` (default, covers the node's rect) or `Contain` (keeps the aspect of `_srcRect` or the texture, centered; `FitSpriteRect()`). |
+| `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit` (`SpriteFit`): `Stretch` (default, covers the node's rect) or `Contain` (keeps the aspect of `_srcRect` or the texture, centered; `FitSpriteRect()`). |
 | `PointerTargetComponent` | none (base) | The base of a scene object that takes the pointer at its place in the draw order: shape and pointer callbacks (`Input/CLAUDE.md`) |
 | `ClickableComponent` | `_actionName`, `_shape`, `_blocksInput` | A `PointerTargetComponent`: a press in the rect (or ellipse) emits `InputEvents::ActionEvent` |
 | `ClipRectComponent` | none | The node's transform rect clips the node and its subtree, what they draw and what they hit (`Input/CLAUDE.md`) |
@@ -146,7 +149,6 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 1. Class in `Components/` (or a game module's `Components/`) deriving `IComponent` with `BE_CLASS(Name)`; fields get `BE_REFLECT_FIELD`.
 2. Include `<Generated/Name.gen.hpp>` in its `.cpp`; the directory must be in `reflection_targets.json`; re-run `cmake --preset ...`.
 3. Subscribe in `OnAttached()` through `SubscribeInScene<Event, &Name::Handler>(this)`. Plain `Subscribe` is only for a handler that must run whichever scene is active; `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file. Drawing is no subscription ("Draw order").
-4. Use it from `config/SceneConfig.xml` with `type="Name"`.
 
 ## Gotchas
 

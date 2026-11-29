@@ -83,10 +83,10 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 
 ## Saving (`scene_save`)
 
-- Writes the **active scene** as the Save of the program's editor writes the scene file (`SaveSceneToConfig`, `SceneConfigWriter.h`): its `<scene>` of the program's own `SceneConfig` is replaced and saved by `ConfigManager::SaveConfig`, so a content overlay is honoured. The other scenes stay; the comments inside the replaced `<scene>` are lost.
+- Writes the **active scene** as the Save of the program's editor writes the scene file (`SaveSceneToConfig`, `SceneConfigWriter.h`): its `<scene>` of the program's own `SceneConfig` is edited and saved by `ConfigManager::SaveConfig`, so a content overlay is honoured. Only what differs from what the element loads as is touched (comments, order, spelling and explicit defaults stay), so an unchanged scene leaves it as it is; the other scenes stay.
 - **Not written:** a node file and a `.ui.xml`. An edit of a canvas element of an instance goes into the scene file as an override. Generated nodes are left out.
 - It writes the **live** scene: in the Game mode what gameplay changed in authored nodes is saved too, not only what `scene_set` and `scene_set_node` wrote. The editor's Locked and Hidden flags are never saved.
-- `file` is the real file written (the overlay's, when one is set); `notes` are the writer's lines (a node written inline, a node left out), also logged as warnings. `persistent` is false in a web page: the file lives in the page's memory and is gone on a reload.
+- `file` is the real file written (the overlay's, when one is set); `notes` are the writer's lines (a node written inline, a node left out, a `<scene>` that could not be edited and was rewritten whole), also logged as warnings. `persistent` is false in a web page: the file lives in the page's memory and is gone on a reload.
 - After the write it sends `SceneEvents::SceneSavedEvent`. The Scene Editor then clears its unsaved mark for the active scene, unless canvas edits of its own still wait to go into node files.
 
 ## Codes

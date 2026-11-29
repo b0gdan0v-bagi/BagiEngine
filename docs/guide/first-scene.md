@@ -162,7 +162,7 @@ The same folder works for the editor:
 build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-first-scene
 ```
 
-Open `Root` in the hierarchy of the Scene Editor tab: `Sky`, `Title` and `Gem` are there, in the order of the file. Click one and its components are in the inspector with the same names and values as in the XML. Change a value and press `Save`: the editor writes the scene back into your file in the folder, in its own normalised form (see [Run the demo](run-the-demo.md)), and the repository stays untouched.
+Open `Root` in the hierarchy of the Scene Editor tab: `Sky`, `Title` and `Gem` are there, in the order of the file. Click one and its components are in the inspector with the same names and values as in the XML. Change a value and press `Save`: the editor writes your change into the file in the folder and keeps the rest as you wrote it (see [Run the demo](run-the-demo.md), section 5), and the repository stays untouched.
 
 ## What you did
 

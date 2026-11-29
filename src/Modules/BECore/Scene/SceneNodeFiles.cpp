@@ -14,7 +14,6 @@ namespace BECore {
         // Same form as the names in the header: string_view over a literal, so `.data()` is null-terminated for pugixml
         constexpr StringView kScenesElement = "scenes";
         constexpr StringView kSceneElement = "scene";
-        constexpr StringView kNodesElement = "nodes";
         constexpr StringView kSceneNameAttribute = "name";
         constexpr char kRefSeparator = '/';
 
@@ -209,7 +208,7 @@ namespace BECore {
                 return false;
             }
             out.reset();
-            AppendNodeElement(out, *DeserializeNode(reader, label));
+            AppendNodeElement(out, *DeserializeNode(reader, label), NodeWriteOptions{.keepUnsavedFields = true});
             return true;
         }
 
@@ -304,7 +303,7 @@ namespace BECore {
         void ExpandScene(pugi::xml_node sceneEl, NodeFileCache& cache, NodeFileLoaderRef loader, bool markSource, NodeExpansion& result) {
             const StringView sceneName = sceneEl.attribute(kSceneNameAttribute.data()).as_string();
 
-            for (pugi::xml_node nodesEl = sceneEl.child(kNodesElement.data()); nodesEl; nodesEl = nodesEl.next_sibling(kNodesElement.data())) {
+            for (pugi::xml_node nodesEl = sceneEl.child(kNodesElementName.data()); nodesEl; nodesEl = nodesEl.next_sibling(kNodesElementName.data())) {
                 pugi::xml_node next;
                 for (pugi::xml_node el = nodesEl.child(kNodeElementName.data()); el; el = next) {
                     next = el.next_sibling(kNodeElementName.data());

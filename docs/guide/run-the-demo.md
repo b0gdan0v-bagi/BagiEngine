@@ -50,9 +50,9 @@ The title in the viewport changes at once. Nothing is on disk yet: the change li
 
 ## 4. Save
 
-Click `Save` at the top left of the Scene Editor tab. A note "Scene saved" appears at the bottom right. Hover the button to read what it does: it writes the active scene back to its config file.
+First click the `Animate` switch of the panel in the viewport, so that the moving shapes stop (section 5 says why). Then click `Save` at the top left of the Scene Editor tab. A note "Scene saved" appears at the bottom right. Hover the button to read what it does: it writes the active scene back to its config file.
 
-The scene is in the file `tools/demo/config/SceneConfig.xml`, because `BagiDemo` is a small game whose own files are in `tools/demo/`. Save replaces the scene `DemoScene` in that file and leaves the rest of the file as it was.
+The scene is in the file `tools/demo/config/SceneConfig.xml`, because `BagiDemo` is a small game whose own files are in `tools/demo/`. Save edits the scene `DemoScene` in that file and leaves the rest of the file as it was.
 
 ## 5. See what it changed
 
@@ -61,18 +61,17 @@ Git shows it:
 <!-- command -->
 ```bash
 git status --short
-git diff --stat
+git diff
 ```
 
-You will see one changed file, `tools/demo/config/SceneConfig.xml`, and more changed lines than the one field you typed. That is expected. Save writes the whole scene again from what is live, and it writes only values that differ from the default of their field, so:
+You will see one changed file, `tools/demo/config/SceneConfig.xml`, and one changed line in it: the one with the text you typed. Save does not write the scene anew. It edits what is in the file, and only where the running scene differs from it, so:
 
-- a value that was written out but equals the default (for example `x="0"`) is dropped;
-- attributes may come in another order;
-- a sprite is saved with the texture file and the rectangle that its sprite id stands for.
+- what you did not change stays as it was written: the order of the attributes, the comments, a value that equals the default of its field (such as `x="0"`);
+- a field that you set back to its default leaves the file;
+- what is new, such as a node or a component that you added, is written in a short form that leaves the defaults out;
+- a sprite that you add with a sprite id is saved with the id alone, not with the texture file and the rectangle that the id stands for.
 
-The picture is the same; the text of the file is a normalised form of it. This is also why the editor is for changing a scene and a text editor is for writing one (the next page does that).
-
-One more thing to know. The tweens of the demo (`SlidingStar`, `TurningRing`, `BobbingArrow`) move their node by changing its position. If you save while one is moving, the saved position is the one at that moment. Switch `Animate` off first.
+One more thing to know. The tweens of the demo (`SlidingStar`, `TurningRing`, `BobbingArrow`) move their node by changing its position and its rotation. If you save while `Animate` is on, the diff also has the lines of these three nodes, with the pose of that moment. That is why you switched it off.
 
 To throw your change away:
 

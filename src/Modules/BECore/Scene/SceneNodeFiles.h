@@ -47,7 +47,13 @@ namespace BECore {
     /// SceneNode keeps it (`GetSourceRef`) so the scene editor can write the node back as a reference
     inline constexpr StringView kNodeSourceAttribute = "sourceRef";
 
-    /// The only child element of a reference, and its children: one per component to override
+    /// The element of a `<scene>` that holds its nodes: the only place of a reference
+    inline constexpr StringView kNodesElementName = "nodes";
+
+    /// The element of an inline `<node>` that holds its child nodes
+    inline constexpr StringView kChildrenElementName = "children";
+
+    /// The element of a `<node>` that holds its components (the only child of a reference, one per component to override), and its children
     inline constexpr StringView kComponentsElementName = "components";
     inline constexpr StringView kComponentElementName = "component";
 
