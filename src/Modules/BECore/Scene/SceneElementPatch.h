@@ -1,0 +1,44 @@
+#pragma once
+
+#include <BECore/Utils/FunctionRef.h>
+#include <pugixml.hpp>
+
+namespace BECore {
+
+    /**
+     * @brief Appends to @p out the `<node>` that @p fileNode, a `<node>` element of a scene file, loads as, in the normal form a save writes
+     *
+     * Asked for the elements of `<nodes>` and of every `<children>` that the patch has to look into; a `<node ref>` is a reference only in `<nodes>`.
+     *
+     * @return false when the element loads as nothing
+     */
+    using NodeNormalFormRef = FunctionRef<bool(pugi::xml_node fileNode, pugi::xml_node out)>;
+
+    /**
+     * @brief Edits @p target, the `<scene>` element of a file, so that it loads as the scene of @p current, keeping the rest of it as written
+     *
+     * The **normal form** of a scene is what a save writes for it from nothing: the fields that differ from the defaults, in reflection order. Two normal
+     * forms are compared, that of what the file loads as and that of the current scene, and only what differs between them is touched: the attributes,
+     * their order and spelling, the explicit defaults and the comments of the rest stay.
+     *
+     * - **Scene:** the attributes and the child elements but `<nodes>` are patched by XmlFieldDiff::PatchChangedFields.
+     * - **Pairing:** the nodes of one list are paired with those of the file: first those of equal normal form, then those of the same `ref`, `type` and `name`
+     *   in order, then the rest in order when `ref`, `type` and, for an inline node, the types of the components agree. An inline node never pairs with a
+     *   reference. The list takes the current order: a paired element is moved, an unpaired current node is inserted as its normal form, an unpaired element
+     *   of the file (one that loads as nothing among them) is removed. The comments directly above a node element go where it goes and are removed with it.
+     * - **Inline node:** its own fields are patched; its components are paired by type and order and patched the same way, in the current order (comments
+     *   stay where they are); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
+     *   removed, a new `<components>` stands before `<children>`.
+     * - **Reference:** `name`, `layer` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
+     *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays.
+     *
+     * Pure pugixml: no scene, no file. The result is not checked here: the caller that must not lose data compares its normal form with @p current.
+     *
+     * @param target The `<scene>` element of the file
+     * @param current The normal form of the current scene
+     * @param base The normal form of what @p target loads as; its `<nodes>` is not read, @p normalFormOf gives the nodes one by one
+     * @param normalFormOf The normal form of a node element of @p target
+     */
+    void PatchSceneElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf);
+
+}  // namespace BECore

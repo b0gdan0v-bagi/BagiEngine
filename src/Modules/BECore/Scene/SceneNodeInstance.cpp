@@ -11,7 +11,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kChildrenElementName = "children";
         constexpr StringView kNodeTypeAttribute = "type";
         constexpr StringView kNodeNameAttribute = "name";
 
