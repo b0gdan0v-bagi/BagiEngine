@@ -117,7 +117,7 @@ Start the editor on your copy:
 build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-prefab
 ```
 
-Open `Root` in the hierarchy of the Scene Editor tab. The three bars are there. Select `BadgeOne`, change `x` of its `TransformComponent` in the inspector, and press `Save`. The editor writes the scene back into the copy, and it writes an instance as a `<node ref>` with the overrides that differ from the file. It does not write the file's components into the scene again.
+Open `Root` in the hierarchy of the Scene Editor tab. The three bars are there. Select `BadgeOne`, change `x` of its `TransformComponent` in the inspector, and press `Save`. The editor edits the scene in the copy: an instance stays a `<node ref>`, and its overrides take what now differs from the node file. The file's components are not written into the scene.
 
 The block below was not made in the editor's window. It is from a run that made two changes, `x` of `BadgeOne` to 300 and the font size of `BadgeTwo` to 40, through the control API call `scene_set`, and then saved with `scene_save`. That call runs the same writer as the `Save` button. After it:
 
@@ -129,10 +129,6 @@ diff -r docs/guide/examples/prefab/config $HOME/bagi-prefab/config
 <!-- illustration: the output of that diff after the two changes and one save; the paths are the ones of the run -->
 ```text
 diff -r docs/guide/examples/prefab/config/SceneConfig.xml $HOME/bagi-prefab/config/SceneConfig.xml
-8c8
-<             <component type="TransformComponent" x="0" y="0" width="1280" height="720" />
----
->             <component type="TransformComponent" width="1280" height="720" />
 16c16
 <             <component type="TransformComponent" x="100" y="100" />
 ---
@@ -141,17 +137,13 @@ diff -r docs/guide/examples/prefab/config/SceneConfig.xml $HOME/bagi-prefab/conf
 <             <component type="TextComponent" text="Two" />
 ---
 >             <component type="TextComponent" text="Two" fontSize="40" />
-29d28
-<             <component type="TextComponent" text="Three" />
-32a32
->             <component type="TextComponent" text="Three" />
 ```
 
 Read it from the top:
 
 - `nodes/Badge.xml` is not in the output: it is the same. Save never writes a node file.
-- Lines 16 and 23 are the two changes. `BadgeOne` now overrides `x` with 300; `BadgeTwo` got a `fontSize` override and nothing else. The other instances are as they were.
-- Lines 8 and the last two are Save's own tidying, not your change. Save writes only values that differ from the default of their field, so `x="0" y="0"` of the sky is gone (both are zero anyway). It also writes the components of an instance in the order of the node file, so the `TextComponent` of the third bar moved below its colour. The file is its normal form, as in [Run the demo](run-the-demo.md), not a byte-equal copy of what you typed.
+- Lines 16 and 23 are the two changes. `BadgeOne` now overrides `x` with 300; `BadgeTwo` got a `fontSize` override and nothing else.
+- Nothing else is in the output. The sky keeps its `x="0" y="0"`, although both are the default, and the third bar keeps its components in the order you saw above. Save edits what is in the file, as in [Run the demo](run-the-demo.md).
 
 An instance that no longer fits its file is written out in full instead, with a warning in the log: for example one that gained a component the file lacks. The data is kept, but the link to the file is not, so a later change of the file no longer reaches it.
 
