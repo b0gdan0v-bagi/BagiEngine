@@ -4,7 +4,12 @@ The deploy scripts (`tools/web/build_and_deploy.py`, `tools/rooms/build_and_depl
 standard library only and knows nothing of the run itself. The file is JSON, one per repository:
 
     {"format": 1, "repo": "<name>", "results": {"<sha>": {"status": "green" | "red", "preset": ..., "base": ..., "finished": ...,
-     "failed": [...], "flaky": [...], "skipped": [...], "entries": [...]}}, "failing": {"<test>": {"since": "<sha>", "entry": "alltests-..."}}}
+     "failed": [...], "flaky": [...], "skipped": [...], "entries": [...]}}, "failing": {"<test>": {"since": "<sha>", "entry": "alltests-..."}},
+     "suites": {"<suite>": {"results": {...}, "failing": {...}}}}
+
+The top level `results` and `failing` are the ledger of the full run. A run of a smaller suite (`--suite`) keeps its own pair under
+`suites`, its records naming it in `"suite"`: a checkout of an older engine reads the same file and must never find a suite's green
+among the full ones, and a raised format would make it refuse the file.
 """
 
 import json
@@ -77,13 +82,31 @@ def load(path: Path, repo_name: str = "") -> dict:
     return data
 
 
+def ledger(data: dict, suite: str = "") -> dict:
+    """The `results` and `failing` of `suite`, made on first use; the file itself for the full run ("")."""
+    if not suite:
+        return data
+    return data.setdefault("suites", {}).setdefault(suite, {"results": {}, "failing": {}})
+
+
+def answering(data: dict, commit: str, suite: str = "") -> dict | None:
+    """The record that answers for `commit` and `suite`. A green full record holds every suite's tests, so it answers for each; a
+    red one answers for none, since it may be red only in tests a suite leaves out. A suite's record never answers for the full
+    run."""
+    full = data.get("results", {}).get(commit)
+    if not suite or (full is not None and full.get("status") == GREEN):
+        return full
+    return data.get("suites", {}).get(suite, {}).get("results", {}).get(commit)
+
+
 def save(path: Path, data: dict) -> None:
     """Writes the file through a temp file and a rename, so a reader (a deploy) never sees half of it."""
-    results = data["results"]
-    if len(results) > MAX_RESULTS:
-        oldest = sorted(results, key=lambda sha: results[sha].get("finished", ""))
-        for sha in oldest[: len(results) - MAX_RESULTS]:
-            del results[sha]
+    for held in (data, *data.get("suites", {}).values()):
+        results = held["results"]
+        if len(results) > MAX_RESULTS:
+            oldest = sorted(results, key=lambda sha: results[sha].get("finished", ""))
+            for sha in oldest[: len(results) - MAX_RESULTS]:
+                del results[sha]
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
@@ -124,26 +147,30 @@ def uncommitted(source_dir: Path, ignored: Sequence[Path] = ()) -> list[str]:
 
 
 def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[Path] = (), head: Callable[[Path], str] = head_of,
-          changes: Callable[[Path, Sequence[Path]], list[str]] = uncommitted) -> Verdict:
+          changes: Callable[[Path, Sequence[Path]], list[str]] = uncommitted, suite: str = "") -> Verdict:
     """Whether HEAD of `source_dir` has a green full run and the working tree is HEAD, since the deploy scripts build the tree. The
     untracked files inside `ignored` are the scripts' own output and do not count. The message says what the result is and, when it
-    is not green, how to get one."""
+    is not green, how to get one. With `suite` the record that answers for that suite is judged (`answering`)."""
     try:
         commit = head(source_dir)
         results_file = results_file or default_results_file(source_dir)
     except GitError as error:
         return Verdict(False, "", f"cannot read the commit of {source_dir}: {error}")
     short = commit[:12]
-    how = f"run the full test run first: /alltests, or python3 <engine>/{SCRIPT.as_posix()} --repo {source_dir} --commit {short}"
+    wanted = f"the {suite} suite" if suite else "the full test run"
+    skill = f"/alltests suite={suite}" if suite else "/alltests"
+    option = f" --suite {suite}" if suite else ""
+    how = f"run {wanted} first: {skill}, or python3 <engine>/{SCRIPT.as_posix()} --repo {source_dir} --commit {short}{option}"
     try:
-        result = load(results_file).get("results", {}).get(commit)
+        result = answering(load(results_file), commit, suite)
     except (OSError, ValueError) as error:
         return Verdict(False, commit, f"cannot read the alltests results {results_file}: {error}; {how}")
     if result is None:
         return Verdict(False, commit, f"commit {short} has no alltests result in {results_file}; {how}")
     if result.get("status") != GREEN:
         failed = ", ".join(result.get("failed", [])) or "unknown"
-        return Verdict(False, commit, f"alltests is red for commit {short} (failed: {failed}); fix it, then {how}")
+        red = f"alltests of the {suite} suite" if suite else "alltests"
+        return Verdict(False, commit, f"{red} is red for commit {short} (failed: {failed}); fix it, then {how}")
     try:
         changed = changes(source_dir, ignored)
     except GitError as error:
@@ -151,7 +178,7 @@ def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[
     if changed:
         more = f" and {len(changed) - CHANGES_SHOWN} more" if len(changed) > CHANGES_SHOWN else ""
         return Verdict(False, commit, f"alltests is green for commit {short}, but {source_dir} has uncommitted changes ({'; '.join(changed[:CHANGES_SHOWN])}{more}), "
-                                      f"and the deploy builds the working tree: commit them, then run the full test run on that commit")
+                                      f"and the deploy builds the working tree: commit them, then run {wanted} on that commit")
     return Verdict(True, commit, f"alltests is green for commit {short} ({result.get('preset', '?')}, {result.get('finished', '?')})")
 
 
