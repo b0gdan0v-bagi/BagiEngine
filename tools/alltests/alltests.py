@@ -3,6 +3,7 @@ base branch, in a worktree and a build folder of its own, with the result kept p
 
     python3 tools/alltests/alltests.py                                   # the tip of the local main of this repository
     python3 tools/alltests/alltests.py --commit HEAD                      # the commit HEAD names (the deploy gate's hint)
+    python3 tools/alltests/alltests.py --suite apk                        # a smaller set, the test preset <p>-apk, recorded apart
     python3 engine/tools/alltests/alltests.py --repo . --area mahjong     # a game, for itself
     python3 tools/alltests/alltests.py --dry-run                          # the same run; the store and the results file are not written
 
@@ -13,12 +14,13 @@ The steps, in order (each command is printed before it runs; its output goes to 
   1. the worktree <work>/worktree of the repository, detached at the commit (made on the first run); every submodule that is
      initialised in the repository is cloned from that local copy, so nothing is fetched from a remote; the repository's .venv
      (and engine/.venv of a game) is linked into it, so the configure finds the Python of the reflection generator;
-  2. cmake --preset <p>, cmake --build --preset <p> (every target), ctest --preset <p>-all, and once more with --rerun-failed:
-     a test that passes the second time is reported as flaky and is not a failure;
-  3. the result of the commit goes to <work>/results.json (alltests_results.py), which the deploy scripts read;
+  2. cmake --preset <p>, cmake --build --preset <p> (every target), ctest --preset <p>-all (<p>-<suite> with --suite), and once
+     more with --rerun-failed: a test that passes the second time is reported as flaky and is not a failure;
+  3. the result of the commit goes to <work>/results.json (alltests_results.py), which the deploy scripts read; a suite's result
+     is kept apart from the full run's and passes no gate that asks for the full run;
   4. each failure adds or updates the todo entry alltests-<test> (actor alltests): the range of commits since the last green run
      and the failure text. A failing build is alltests-build. An entry the store does not take (it cannot be used, or it refuses the
-     write) is left as <work>/logs/entries/<id>.md, and the result is recorded all the same. A green run calls no store.
+     write) is left as <work>/logs/entries/<id>.md (entries-<suite>/ in a suite run), and the result is recorded all the same. A green run calls no store.
 <work> is ~/.cache/bagi-alltests/<repository> (BAGI_ALLTESTS_HOME moves the parent; --work-dir names another).
 Exit code 0 green, 3 red, 1 an error (no result is recorded). Standard library only, Python 3.10+. Never fetches, pulls or pushes.
 """
@@ -55,7 +57,9 @@ DRAFTS_FOLDER = "entries"  # in the logs folder
 DEFAULT_BASE = "main"
 DEFAULT_AREA = "engine"
 DEFAULT_PRESETS = {"Darwin": "macos-debug", "Windows": "windows-msvc-debug"}
-ALL_SUFFIX = "-all"
+# The test preset of the full run is <preset>-all, so no suite takes the name
+FULL_RUN_PRESET = "all"
+SUITE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 EXIT_GREEN, EXIT_ERROR, EXIT_RED = 0, 1, 3
 # The pseudo test names of a run that did not reach the tests
 BUILD_FAILURE = "<build>"
@@ -130,6 +134,10 @@ def now() -> str:
 
 def split_command(text: str) -> list[str]:
     return shlex.split(text, posix=os.name != "nt")
+
+
+def ctest_preset(preset: str, suite: str = "") -> str:
+    return f"{preset}-{suite or FULL_RUN_PRESET}"
 
 
 def entry_id(test: str) -> str:
@@ -269,16 +277,19 @@ def read_junit(path: Path) -> Junit:
     return junit
 
 
-def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path) -> Outcome:
+def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite: str = "") -> Outcome:
     for name in ("ctest.xml", "rerun.xml"):
         (logs / name).unlink(missing_ok=True)
     for step, command in (("configure", [*tools.cmake, "--preset", preset]), ("build", [*tools.cmake, "--build", "--preset", preset])):
         if run_logged(command, worktree, logs / f"{step}.log"):
             text = (logs / f"{step}.log").read_text(encoding="utf-8", errors="replace")
             return Outcome(results.RED, [BUILD_FAILURE], [], 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [])
-    test_preset = preset + ALL_SUFFIX
+    test_preset = ctest_preset(preset, suite)
     code = run_logged([*tools.ctest, "--preset", test_preset, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log")
     first = read_junit(logs / "ctest.xml")
+    # A suite is a filter a repository writes: one that matches nothing would be a green that tested nothing
+    if suite and not first.tests:
+        raise RunError(f"the test preset {test_preset} ran no test: see its filter and {logs / 'ctest.log'}")
     if code and not first.failed:
         raise RunError(f"ctest failed with exit code {code} and no failed test: {tail((logs / 'ctest.log').read_text(errors='replace'), 10)}")
     # A skipped smoke test is a failure of its own: it is not run again, as nothing on the machine changes between the two runs
@@ -296,9 +307,11 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path) -> Out
 # --- The todo entries ----------------------------------------------------------------------------------------------------------
 
 
-def last_green(repo: Path, data: dict, commit: str) -> str | None:
-    """The newest green commit that is an ancestor of `commit`."""
-    greens = sorted(((r.get("finished", ""), sha) for sha, r in data["results"].items() if r.get("status") == results.GREEN and sha != commit), reverse=True)
+def last_green(repo: Path, data: dict, commit: str, suite: str = "") -> str | None:
+    """The newest green commit that is an ancestor of `commit`: of the full runs, and for a suite of its own runs too."""
+    ledgers = [data, results.ledger(data, suite)] if suite else [data]
+    greens = sorted(((r.get("finished", ""), sha) for held in ledgers for sha, r in held["results"].items()
+                     if r.get("status") == results.GREEN and sha != commit), reverse=True)
     for _, sha in greens:
         try:
             git(repo, "merge-base", "--is-ancestor", sha, commit)
@@ -334,22 +347,24 @@ class Context(NamedTuple):
     tools: Tools
     dry_run: bool
     drafts: Path
+    suite: str = ""  # "" is the full run
 
 
 def entry_text(context: Context, test: str, since: str, text: str, range_text: str, names: list[str]) -> tuple[str, str]:
-    short, test_preset = context.commit[:12], context.preset + ALL_SUFFIX
+    short, test_preset = context.commit[:12], ctest_preset(context.preset, context.suite)
+    run_words = f"the `{context.suite}` suite run" if context.suite else "the full test run"
     if test == BUILD_FAILURE:
         title = f"alltests: the build of {context.preset} fails"
-        wrong = f"the build of `{context.preset}` (configure or build) fails in the full test run of `{context.repo_name}` at `{short}`."
+        wrong = f"the build of `{context.preset}` (configure or build) fails in {run_words} of `{context.repo_name}` at `{short}`."
         again = f"- Reproduce: `cmake --preset {context.preset} && cmake --build --preset {context.preset}` on that commit."
     elif test == MANY_FAILURES:
         title = f"alltests: {len(names)} tests fail"
         listed = ", ".join(f"`{name}`" for name in names[:MANY_NAMES_LISTED])
-        wrong = f"{len(names)} tests fail in the full test run (`{test_preset}`) of `{context.repo_name}` at `{short}`: {listed}."
+        wrong = f"{len(names)} tests fail in {run_words} (`{test_preset}`) of `{context.repo_name}` at `{short}`: {listed}."
         again = f"- Reproduce: `ctest --preset {test_preset}` on that commit; so many failures are usually one cause."
     else:
         title = f"alltests: {test} fails"
-        wrong = f"`{test}` fails twice in a row in the full test run (`{test_preset}`) of `{context.repo_name}` at `{short}`."
+        wrong = f"`{test}` fails twice in a row in {run_words} (`{test_preset}`) of `{context.repo_name}` at `{short}`."
         again = f"- Reproduce: `ctest --preset {test_preset} -R '^{re.escape(test)}$' --output-on-failure` on that commit."
     body = "\n".join([
         f"**What is wrong:** {wrong}",
@@ -416,11 +431,16 @@ def file_entry(context: Context, test: str, title: str, body: str) -> str:
     return done
 
 
-def tests_detail(record: dict) -> str:
-    """The one line the store shows with a commit's result: the count of a green run, the names a red one failed on."""
+def tests_detail(record: dict, suite: str = "") -> str:
+    """The one line the store shows with a commit's result: the count of a green run, the names a red one failed on. A commit has
+    one state for every suite, so the line names the suite of a suite's record; `suite` names the one a full record answers for."""
     if record.get("status") == results.GREEN:
-        return f"{record.get('tests', 0)} tests"
-    return "failed: " + ", ".join(record.get("failed") or ["?"])
+        detail = f"{record.get('tests', 0)} tests"
+    else:
+        detail = "failed: " + ", ".join(record.get("failed") or ["?"])
+    if record.get("suite"):
+        return f"{record['suite']} suite: {detail}"
+    return f"{suite} suite: full run, {detail}" if suite else detail
 
 
 class Reported(NamedTuple):
@@ -461,15 +481,15 @@ def write_draft(folder: Path, entry: str, title: str, body: str) -> None:
 
 
 def file_entries(context: Context, data: dict, outcome: Outcome, max_entries: int, unavailable: str = "") -> list[str]:
-    """Files the failures of the run and marks them failing in `data`; returns one line per entry.
+    """Files the failures of the run and marks them failing in the run's ledger of `data`; returns one line per entry.
 
     The store never ends the run: an entry it does not take becomes a draft, and once it cannot be used (`unavailable`: the report of
     the run's start already found so) it is not asked again."""
-    failing = data["failing"]
+    failing = results.ledger(data, context.suite)["failing"]
     failed = outcome.failed
     if len(failed) > max_entries:
         failed = [MANY_FAILURES]
-    green = last_green(context.repo, data, context.commit)
+    green = last_green(context.repo, data, context.commit, context.suite)
     range_text = commit_range(context.repo, green, context.commit)
     shutil.rmtree(context.drafts, ignore_errors=True)
     done, drafted = [], []
@@ -499,55 +519,57 @@ def file_entries(context: Context, data: dict, outcome: Outcome, max_entries: in
     return done
 
 
-def forget_passing(data: dict, outcome: Outcome, max_entries: int) -> None:
+def forget_passing(ledger: dict, outcome: Outcome, max_entries: int) -> None:
     """Only what failed in this run stays failing (its first failure is kept for the entry); after a broken build nothing is known
     about the tests, so they keep theirs."""
     if outcome.failed == [BUILD_FAILURE]:
         return
     filed = set(outcome.failed) if len(outcome.failed) <= max_entries else {MANY_FAILURES}
-    for test in list(data["failing"]):
+    for test in list(ledger["failing"]):
         if test not in filed:
-            del data["failing"][test]
+            del ledger["failing"][test]
 
 
 # --- The run ----------------------------------------------------------------------------------------------------------------------
 
 
-def read_lock(path: Path) -> tuple[int, str]:
-    """The pid and the commit of the run that holds the lock file; (0, "") when there is none or it cannot be read. An older
-    run wrote only its pid."""
+def read_lock(path: Path) -> tuple[int, str, str]:
+    """The pid, the commit and the suite ("" for a full run) of the run that holds the lock file; (0, "", "") when there is none or
+    it cannot be read. An older run wrote only its pid, or no third line."""
     try:
-        lines = path.read_text(encoding="utf-8").split()
+        lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
     except OSError:
-        return 0, ""
+        return 0, "", ""
+    pid, commit, suite = (lines + ["", "", ""])[:3]
     try:
-        return int(lines[0]) if lines else 0, lines[1] if len(lines) > 1 else ""
+        return int(pid or 0), commit, suite
     except ValueError:
-        return 0, ""
+        return 0, "", ""
 
 
 def pause(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def running_commit(work: Path) -> str | None:
-    """The commit a live run of the work folder tests ("" when its lock does not say), None when no run is going."""
-    pid, commit = read_lock(work / LOCK_FILE)
-    return commit if pid and pid_alive(pid) else None
+def running_commit(work: Path, suite: str = "") -> str | None:
+    """The commit a live run of the work folder tests ("" when its lock does not say), when that run's result can answer for
+    `suite`: a full run or one of the suite. None when no such run is going."""
+    pid, commit, running = read_lock(work / LOCK_FILE)
+    return commit if pid and running in ("", suite) and pid_alive(pid) else None
 
 
 class Lock:
     """One run per work folder: the worktree and the build folder are shared by every run of the repository. With `wait`, a
     second run waits for the first to end instead of failing (an APK build's run in the background and Publish meet here)."""
 
-    def __init__(self, path: Path, commit: str = "", wait: bool = False):
-        self.path, self.commit, self.wait = path, commit, wait
+    def __init__(self, path: Path, commit: str = "", wait: bool = False, *, suite: str = ""):
+        self.path, self.commit, self.wait, self.suite = path, commit, wait, suite
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         told = False
         while True:
-            pid, commit = read_lock(self.path)
+            pid, commit, _ = read_lock(self.path)
             if pid and pid_alive(pid):
                 if not self.wait:
                     raise RunError(f"another alltests run (pid {pid}) holds {self.path}")
@@ -565,7 +587,7 @@ class Lock:
                     raise RunError(f"another alltests run holds {self.path}") from None
                 continue
             with os.fdopen(handle, "w") as stream:
-                stream.write(f"{os.getpid()}\n{self.commit}\n")
+                stream.write(f"{os.getpid()}\n{self.commit}\n" + (f"{self.suite}\n" if self.suite else ""))
             return self
 
     def __exit__(self, *exc):
@@ -582,12 +604,21 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
+def suite_name(text: str) -> str:
+    if not SUITE_NAME.fullmatch(text):
+        raise argparse.ArgumentTypeError(f"'{text}' is not a suite name ({SUITE_NAME.pattern})")
+    if text == FULL_RUN_PRESET:
+        raise argparse.ArgumentTypeError(f"'{text}' is the full run: omit --suite")
+    return text
+
+
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run every test of a repository on a commit of its base branch and record the result.")
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="the repository to test (default: the current folder); a game names its root")
     parser.add_argument("--base", default=DEFAULT_BASE, help=f"the local base branch whose tip is tested (default: {DEFAULT_BASE})")
     parser.add_argument("--commit", help="test this commit instead of the base tip (the deploy gate: the commit to deploy)")
-    parser.add_argument("--preset", default=DEFAULT_PRESETS.get(platform.system()), help="the configure preset; the tests run with <preset>-all (default: macos-debug on macOS)")
+    parser.add_argument("--preset", default=DEFAULT_PRESETS.get(platform.system()), help="the configure preset; the tests run with <preset>-all, or <preset>-<suite> (default: macos-debug on macOS)")
+    parser.add_argument("--suite", type=suite_name, help="run the test preset <preset>-<suite> instead of every test; its result is recorded apart and passes no gate that asks for the full run")
     parser.add_argument("--area", default=DEFAULT_AREA, help=f"the todo area of the entries (default: {DEFAULT_AREA}; a game names its own)")
     parser.add_argument("--work-dir", type=Path, help=f"the worktree, build, logs and results folder (default: ~/.cache/bagi-alltests/<repository>, {results.HOME_VARIABLE} moves the parent)")
     parser.add_argument("--max-entries", type=int, default=DEFAULT_MAX_ENTRIES, help=f"more failing tests than this file one entry for all (default: {DEFAULT_MAX_ENTRIES})")
@@ -599,6 +630,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if not args.preset:
         parser.error(f"name --preset: no default on {platform.system()}")
+    args.suite = args.suite or ""
     return args
 
 
@@ -626,41 +658,55 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
     work = (args.work_dir or results.home() / repo_name).resolve()
     results_file, logs = work / results.RESULTS_FILE_NAME, work / "logs"
     tools = Tools(split_command(args.cmake), split_command(args.ctest), split_command(args.todo))
-    context = Context(repo, repo_name, commit, args.preset, args.base, args.area, tools, args.dry_run, logs / DRAFTS_FOLDER)
-    print(f"alltests: {repo_name} at {commit[:12]} ({args.commit or args.base}), preset {args.preset}{ALL_SUFFIX}, work folder {work}", flush=True)
-    with host.keep_awake(), Lock(work / LOCK_FILE, commit, wait=args.wait):
+    suite = args.suite
+    drafts = logs / (f"{DRAFTS_FOLDER}-{suite}" if suite else DRAFTS_FOLDER)
+    context = Context(repo, repo_name, commit, args.preset, args.base, args.area, tools, args.dry_run, drafts, suite)
+    test_preset = ctest_preset(args.preset, suite)
+    print(f"alltests: {repo_name} at {commit[:12]} ({args.commit or args.base}), preset {test_preset}, work folder {work}", flush=True)
+    with host.keep_awake(), Lock(work / LOCK_FILE, commit, wait=args.wait, suite=suite):
         data = results.load(results_file, repo_name)
-        recorded = data["results"].get(commit)
+        recorded = results.answering(data, commit, suite)
         if args.wait and recorded:
             print(f"alltests: {recorded.get('status')} {commit[:12]} was recorded at {recorded.get('finished', '?')}: no second run", flush=True)
             green = recorded.get("status") == results.GREEN
-            report_state(context, TESTS_GREEN if green else TESTS_RED, tests_detail(recorded))
+            report_state(context, TESTS_GREEN if green else TESTS_RED, tests_detail(recorded, suite))
             return EXIT_GREEN if green else EXIT_RED
         # A store that cannot be used, or does not take the reports, is not asked again for them (each call may wait STORE_TIMEOUT_S);
         # one that only refused the report still files the entries
-        started = report_state(context, TESTS_RUNNING)
+        started = report_state(context, TESTS_RUNNING, f"{suite} suite" if suite else "")
         unavailable = "" if started.refused else started.why
         try:
             update_worktree(repo, work / "worktree", commit)
-            outcome = build_and_test(tools, work / "worktree", args.preset, logs)
+            outcome = build_and_test(tools, work / "worktree", args.preset, logs, suite)
         except (RunError, GitError, OSError) as error:
-            # Else the page would show the commit's tests running for ever; nothing is recorded, so a red here names the error
+            # Else the page would show the commit's tests running for ever; nothing is recorded, so a red here names the error,
+            # except over a green full run, which a suite that could not run does not take back
             if not started.why:
-                report_state(context, TESTS_RED, f"alltests error: {error}")
+                full = results.answering(data, commit)
+                if suite and full and full.get("status") == results.GREEN:
+                    report_state(context, TESTS_GREEN, tests_detail(full, suite))
+                else:
+                    report_state(context, TESTS_RED, f"{suite + ' suite: ' if suite else ''}alltests error: {error}")
             raise
         entries = file_entries(context, data, outcome, args.max_entries, unavailable) if outcome.status == results.RED else []
-        forget_passing(data, outcome, args.max_entries)
-        data["results"][commit] = {
-            "status": outcome.status, "preset": args.preset + ALL_SUFFIX, "base": args.base, "finished": now(),
+        ledger = results.ledger(data, suite)
+        forget_passing(ledger, outcome, args.max_entries)
+        # A green full run proves every suite green
+        if not suite and outcome.status == results.GREEN:
+            for held in data.get("suites", {}).values():
+                held["failing"].clear()
+        ledger["results"][commit] = {
+            "status": outcome.status, "preset": test_preset, "base": args.base, "finished": now(),
             "failed": outcome.failed, "flaky": outcome.flaky, "entries": entries, "tests": outcome.tests,
-            "skipped": outcome.skipped,
+            "skipped": outcome.skipped, **({"suite": suite} if suite else {}),
         }
         if args.dry_run:
             print(f"dry run: {results_file} is not written", flush=True)
         else:
             results.save(results_file, data)
         if not started.why:
-            report_state(context, outcome.status, tests_detail(data["results"][commit]))
+            answer = results.answering(data, commit, suite)
+            report_state(context, answer["status"], tests_detail(answer, suite))
     report(outcome, commit, entries, results_file, logs)
     return EXIT_GREEN if outcome.status == results.GREEN else EXIT_RED
 

@@ -1,5 +1,8 @@
 """Tests of tools/mobile/apk_target.py without an SDK, a build or a site. Run: .venv/bin/python -m pytest tools/mobile/tests"""
 
+import functools
+import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import apk_target  # noqa: E402
+import publish_gate  # noqa: E402
 
 SECRET = "s3cret-password"
 
@@ -335,3 +339,143 @@ def test_publish_waits_for_the_run_the_build_started_and_starts_no_second(repo: 
     line, _ = publish_ready(repo, tmp_path, gate, {}, monkeypatch,
                             tests=lambda root, commit, area: apk_target.start_alltests(root, commit, area, runner))
     assert len(commands) == 1 and commands[0][-1] == "--wait" and line.startswith("published: ")
+
+
+@pytest.fixture
+def darwin(monkeypatch) -> None:
+    monkeypatch.setattr(publish_gate.platform, "system", lambda: "Darwin")
+
+
+def presets(*names: str, include: tuple = (), hidden: bool = False) -> str:
+    return json.dumps({"version": 6, "include": list(include), "testPresets": [{"name": name, "hidden": hidden} for name in names]})
+
+
+@pytest.mark.parametrize("files, declared", [
+    ({"CMakePresets.json": presets("macos-debug-all", "macos-debug-apk")}, "apk"),
+    # A game: its own file includes the engine's, and an included path is relative to the file that names it
+    ({"CMakePresets.json": presets(include=("engine/CMakePresets.json",)),
+      "engine/CMakePresets.json": presets(include=("tests/Presets.json",)),
+      "engine/tests/Presets.json": presets("macos-debug-apk")}, "apk"),
+    ({"CMakePresets.json": presets(include=("other.json",)), "other.json": presets(include=("CMakePresets.json",))}, ""),
+    ({"CMakePresets.json": presets("macos-debug-apk", hidden=True)}, ""),
+    ({"CMakePresets.json": presets("test-apk", "windows-msvc-debug-apk", "macos-debug-apks")}, ""),
+    ({"CMakeUserPresets.json": presets("macos-debug-apk")}, ""),
+    ({"CMakePresets.json": presets(include=("gone.json",))}, ""),
+    ({"CMakePresets.json": "{broken"}, ""),
+])
+def test_a_suite_is_declared_by_a_visible_test_preset_of_this_os(tmp_path: Path, darwin, files: dict, declared: str) -> None:
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert apk_target.declared_suite(tmp_path, "apk") == declared
+
+
+def declare_apk_suite(repo: Path) -> str:
+    """Commits a preset file that declares the suite; the new HEAD."""
+    (repo / "CMakePresets.json").write_text(presets("macos-debug-apk"), encoding="utf-8")
+    git(repo, "add", "CMakePresets.json")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "presets")
+    return git(repo, "rev-parse", "HEAD")
+
+
+def write_results(repo: Path, commit: str, full: str = "", suite: str = "") -> None:
+    results = apk_target.alltests_results
+    data = results.empty_results("game")
+    if full:
+        data["results"][commit] = {"status": full, "tests": 90, "failed": ["Full.Case"]}
+    if suite:
+        results.ledger(data, "apk")["results"][commit] = {"status": suite, "suite": "apk", "tests": 19, "failed": ["Apk.Case"]}
+    results.save(results.default_results_file(repo), data)
+
+
+def publish_over_results(repo: Path, tmp_path: Path, runner) -> str:
+    """--publish-file with the real gate over the results file; only the test run's process and the upload are fakes."""
+    return apk_target.publish_file(repo, ready_apk(tmp_path), "site.test", "demo-android", tmp_path, "engine", environ={},
+                                   tests=functools.partial(apk_target.start_alltests, runner=runner),
+                                   upload=lambda *args, **kwargs: {"versionName": "4-abc"})
+
+
+def no_run(*args, **kwargs):
+    raise AssertionError("no test run is expected")
+
+
+def test_publish_file_takes_a_green_suite_beside_a_red_full_run(repo: Path, tmp_path: Path, darwin, alltests_home, reports) -> None:
+    head = declare_apk_suite(repo)
+    write_results(repo, head, full="red", suite="green")
+    assert publish_over_results(repo, tmp_path, no_run).startswith("published: ")
+    assert reports == [(repo.resolve(), head, "green", "apk suite: 19 tests")]
+
+
+def test_publish_file_refuses_a_red_suite_without_a_run(repo: Path, tmp_path: Path, darwin, alltests_home) -> None:
+    write_results(repo, declare_apk_suite(repo), suite="red")
+    with pytest.raises(apk_target.TargetError, match="not published: alltests of the apk suite is red .*Apk.Case"):
+        publish_over_results(repo, tmp_path, no_run)
+
+
+@pytest.mark.parametrize("declared, options", [(True, ["--suite", "apk", "--wait"]), (False, ["--wait"])])
+def test_publish_file_runs_the_declared_suite_of_a_commit_without_a_result(repo: Path, tmp_path: Path, darwin, alltests_home,
+                                                                           declared: bool, options: list) -> None:
+    head = declare_apk_suite(repo) if declared else git(repo, "rev-parse", "HEAD")
+    # A red full run answers for no suite; without a suite it is the answer, so that repository starts from nothing
+    if declared:
+        write_results(repo, head, full="red")
+    commands = []
+
+    def runner(command, **kwargs):
+        commands.append(command)
+        write_results(repo, head, full="" if declared else "green", suite="green" if declared else "")
+        return subprocess.CompletedProcess(command, 0)
+
+    assert publish_over_results(repo, tmp_path, runner).startswith("published: ")
+    assert len(commands) == 1 and commands[0][commands[0].index("--area") + 2:] == options
+
+
+def test_a_repository_without_the_suite_keeps_the_full_run_gate(repo: Path, tmp_path: Path, darwin, alltests_home) -> None:
+    write_results(repo, git(repo, "rev-parse", "HEAD"), full="red", suite="green")
+    with pytest.raises(apk_target.TargetError, match="not published: alltests is red"):
+        publish_over_results(repo, tmp_path, no_run)
+
+
+@pytest.mark.parametrize("suite, said", [("green", "BAGI_APK_KEYSTORE"), ("", "--suite apk")])
+def test_a_publishing_build_is_gated_by_the_declared_suite_before_it_builds(repo: Path, tmp_path: Path, darwin, alltests_home,
+                                                                            monkeypatch, capsys, suite: str, said: str) -> None:
+    for name in (apk_target.KEYSTORE, apk_target.KEY_ALIAS, apk_target.STORE_PASSWORD, "TODO_BUILD_BRANCH"):
+        monkeypatch.delenv(name, raising=False)
+    write_results(repo, declare_apk_suite(repo), full="red", suite=suite)
+    argv = ["--target", "BagiDemo", "--publish", "demo-android", "--root", str(repo), "--env-dir", str(tmp_path)]
+    assert apk_target.main(argv) == apk_target.android_apk.EXIT_FAIL
+    # Past the gate the command stops at the key it has none of
+    assert said in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("declared, suite", [(True, "apk"), (False, "")])
+def test_a_build_starts_the_run_that_gates_its_apk(repo: Path, tmp_path: Path, darwin, monkeypatch, declared: bool, suite: str) -> None:
+    if declared:
+        declare_apk_suite(repo)
+    started = []
+    monkeypatch.setattr(apk_target, "read_secrets", lambda env_dir: None)
+    monkeypatch.setattr(apk_target, "run_cmake", lambda root, target: None)
+    monkeypatch.setattr(apk_target, "build_signed_apk", lambda *args, **kwargs: tmp_path / "BagiDemo.apk")
+    monkeypatch.setattr(apk_target, "start_background_tests", lambda root, area, suite: started.append(suite) or "alltests: x")
+    assert apk_target.main(["--target", "BagiDemo", "--root", str(repo)]) == 0
+    assert started == [suite]
+
+
+def test_the_background_run_of_a_suite_has_its_command_and_its_log(repo: Path, alltests_home) -> None:
+    write_results(repo, git(repo, "rev-parse", "HEAD"), full="red")
+    spawn = Spawned()
+    line = apk_target.start_background_tests(repo, "engine", environ={}, spawn=spawn, suite="apk")
+    assert spawn.calls[0][0][-5:] == ["--area", "engine", "--suite", "apk", "--wait"]
+    assert "started the apk suite of" in line and "background-apk.log" in line
+    assert (alltests_home / "game" / "background-apk.log").is_file() and not (alltests_home / "game" / apk_target.BACKGROUND_LOG).exists()
+
+
+@pytest.mark.parametrize("live, wanted, going", [("", "apk", True), ("apk", "apk", True), ("apk", "", False)])
+def test_a_live_run_stops_a_background_run_only_when_it_answers_for_it(repo: Path, alltests_home, live: str, wanted: str,
+                                                                       going: bool) -> None:
+    spawn = Spawned()
+    lock = alltests_home / "game" / apk_target.alltests.LOCK_FILE
+    lock.parent.mkdir(parents=True)
+    lock.write_text(f"{os.getppid()}\n{git(repo, 'rev-parse', 'HEAD')}\n{live}\n", encoding="utf-8")
+    line = apk_target.start_background_tests(repo, "engine", environ={}, spawn=spawn, suite=wanted)
+    assert ("is going already" in line) == going and len(spawn.calls) == (0 if going else 1)

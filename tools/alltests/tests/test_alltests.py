@@ -2,6 +2,7 @@
 store, no network. Run: .venv/bin/python -m pytest tools/alltests/tests"""
 
 import contextlib
+import functools
 import json
 import os
 import shlex
@@ -67,8 +68,8 @@ class Rig:
         return alltests.run(["--repo", str(self.repo), "--work-dir", str(self.work), "--preset", "macos-debug",
                              "--cmake", f"{fake} cmake", "--ctest", f"{fake} ctest", *todo, *argv])
 
-    def drafts(self) -> list[str]:
-        folder = self.work / "logs" / alltests.DRAFTS_FOLDER
+    def drafts(self, name: str = alltests.DRAFTS_FOLDER) -> list[str]:
+        folder = self.work / "logs" / name
         return sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
 
     def calls(self, tool: str) -> list[list[str]]:
@@ -424,6 +425,169 @@ def test_two_long_names_that_share_a_prefix_get_two_ids():
     assert len(alltests.entry_id(first)) <= alltests.MAX_ID_LENGTH
 
 
+def test_a_suite_runs_its_test_preset_and_is_recorded_apart_from_the_full_run(rig, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_FLAKY", "Core.Adds")
+    assert rig.run("--suite", "apk") == alltests.EXIT_GREEN
+    assert [call[1:] for call in rig.calls("cmake")] == [["--preset", "macos-debug"], ["--build", "--preset", "macos-debug"]]
+    assert [call[1:3] for call in rig.calls("ctest")] == [["--preset", "macos-debug-apk"]] * 2
+    data = rig.results()
+    assert data["results"] == {} and data["failing"] == {}
+    record = data["suites"]["apk"]["results"][rig.first]
+    assert (record["status"], record["suite"], record["preset"]) == ("green", "apk", "macos-debug-apk")
+    assert rig.reports() == [[rig.first, "running", "apk suite"], [rig.first, "green", "apk suite: 4 tests"]]
+    assert "preset macos-debug-apk, work folder" in capsys.readouterr().out
+    gate = functools.partial(alltests_results.check, rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME, changes=lambda *_: [])
+    assert gate(suite="apk").green and not gate().green
+
+
+def test_a_full_run_writes_the_results_file_and_the_lock_without_a_word_of_suites(rig, monkeypatch):
+    seen = []
+    original = alltests.build_and_test
+    lock = rig.work / alltests.LOCK_FILE
+    monkeypatch.setattr(alltests, "build_and_test", lambda *a: (seen.append(lock.read_text(encoding="utf-8")), original(*a))[1])
+    assert rig.run() == alltests.EXIT_GREEN
+    assert seen == [f"{os.getpid()}\n{rig.first}\n"]
+    data = rig.results()
+    assert "suites" not in data and "suite" not in data["results"][rig.first]
+
+
+def test_a_red_suite_leaves_the_green_full_record_the_gate_and_the_badge_green(rig, monkeypatch):
+    rig.run()
+    full = rig.results()["results"]
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    assert rig.run("--suite", "apk") == alltests.EXIT_RED
+    data = rig.results()
+    assert data["results"] == full and data["failing"] == {}
+    assert data["suites"]["apk"]["results"][rig.first]["status"] == "red"
+    assert alltests_results.check(rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME, changes=lambda *_: []).green
+    assert rig.reports()[-1] == [rig.first, "green", "apk suite: full run, 4 tests"]
+
+
+def test_a_suite_keeps_its_own_failing_tests_and_a_green_full_run_empties_them(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds")
+    rig.run()
+    second = commit(rig.repo, "second")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    assert rig.run("--suite", "apk") == alltests.EXIT_RED
+    data = rig.results()
+    assert list(data["failing"]) == ["Core.Adds"]
+    assert data["suites"]["apk"]["failing"] == {"Core.Sorts": {"since": second, "entry": "alltests-Core-Sorts"}}
+    assert rig.reports()[-1] == [second, "red", "apk suite: failed: Core.Sorts"]
+    body = rig.store()["alltests-Core-Sorts"]["body"]
+    assert "in the `apk` suite run (`macos-debug-apk`)" in body and "ctest --preset macos-debug-apk -R" in body
+    commit(rig.repo, "third")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds")
+    assert rig.run() == alltests.EXIT_RED
+    assert list(rig.results()["suites"]["apk"]["failing"]) == ["Core.Sorts"]
+    monkeypatch.delenv("FAKE_FAILING")
+    fourth = commit(rig.repo, "fourth")
+    assert rig.run() == alltests.EXIT_GREEN
+    assert rig.results()["suites"]["apk"]["failing"] == {}
+    fifth = commit(rig.repo, "fifth")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    rig.run("--suite", "apk")
+    # The green of the full run is the suite's last green too
+    body = rig.store()["alltests-Core-Sorts"]["body"]
+    assert f"First seen failing at `{fifth[:12]}`" in body and f"`{fourth[:12]}..{fifth[:12]}`, 1" in body
+
+
+def test_the_green_of_a_suite_starts_its_range_but_not_the_full_runs(rig, monkeypatch):
+    assert rig.run("--suite", "apk") == alltests.EXIT_GREEN
+    second = commit(rig.repo, "second")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    rig.run()
+    assert "the range is unknown" in rig.store()["alltests-Core-Sorts"]["body"]
+    rig.run("--suite", "apk")
+    assert f"`{rig.first[:12]}..{second[:12]}`, 1" in rig.store()["alltests-Core-Sorts"]["body"]
+
+
+def test_the_drafts_of_a_suite_do_not_replace_those_of_the_full_run(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_TODO_DOWN", "1")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds")
+    rig.run()
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    rig.run("--suite", "apk")
+    assert rig.drafts() == ["alltests-Core-Adds.md"]
+    assert rig.drafts("entries-apk") == ["alltests-Core-Sorts.md"]
+
+
+def test_a_suite_run_with_wait_takes_a_green_full_record(rig):
+    rig.run()
+    runs = len(rig.calls("ctest"))
+    assert rig.run("--suite", "apk", "--wait") == alltests.EXIT_GREEN
+    assert len(rig.calls("ctest")) == runs and "suites" not in rig.results()
+    assert rig.reports()[-1] == [rig.first, "green", "apk suite: full run, 4 tests"]
+
+
+def test_a_suite_run_with_wait_does_not_take_a_red_full_record_but_takes_its_own_red_one(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds")
+    rig.run()
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    assert rig.run("--suite", "apk", "--wait") == alltests.EXIT_RED
+    runs = len(rig.calls("ctest"))
+    assert rig.calls("ctest")[-1][1:3] == ["--preset", "macos-debug-apk"]
+    assert rig.run("--suite", "apk", "--wait") == alltests.EXIT_RED
+    assert len(rig.calls("ctest")) == runs
+    assert rig.reports()[-1] == [rig.first, "red", "apk suite: failed: Core.Sorts"]
+
+
+def test_a_full_run_with_wait_ignores_the_record_of_a_suite(rig):
+    rig.run("--suite", "apk")
+    assert rig.run("--wait") == alltests.EXIT_GREEN
+    assert rig.calls("ctest")[-1][1:3] == ["--preset", "macos-debug-all"]
+    assert rig.first in rig.results()["results"]
+
+
+@pytest.mark.parametrize("full, state, detail", [
+    (False, "red", "apk suite: alltests error: boom"),
+    (True, "green", "apk suite: full run, 4 tests"),
+])
+def test_a_suite_run_that_cannot_run_reports_red_unless_the_full_run_is_green(rig, monkeypatch, full, state, detail):
+    if full:
+        rig.run()
+
+    def broken(*args):
+        raise alltests.RunError("boom")
+
+    monkeypatch.setattr(alltests, "build_and_test", broken)
+    assert rig.run("--suite", "apk") == alltests.EXIT_ERROR
+    assert rig.reports()[-1] == [rig.first, state, detail]
+
+
+@pytest.mark.parametrize("waited, suite, answers", [
+    ("", "", True), ("", "apk", True), ("apk", "apk", True), ("apk", "", False), ("apk", "web", False),
+])
+def test_a_live_run_is_going_for_a_suite_when_its_result_can_answer(rig, waited, suite, answers):
+    rig.work.mkdir(parents=True)
+    with alltests.Lock(rig.work / alltests.LOCK_FILE, rig.first, suite=waited):
+        assert alltests.running_commit(rig.work, suite) == (rig.first if answers else None)
+
+
+def test_a_suite_that_holds_no_test_is_an_error_and_records_nothing(rig, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_TESTS", "")
+    assert rig.run("--suite", "apk") == alltests.EXIT_ERROR
+    assert "macos-debug-apk ran no test" in capsys.readouterr().err
+    assert not (rig.work / alltests_results.RESULTS_FILE_NAME).exists()
+
+
+@pytest.mark.parametrize("name", ["all", "", "APK", "-apk", "apk suite", "a/b"])
+def test_a_name_that_is_no_suite_is_an_argument_error(rig, name):
+    with pytest.raises(SystemExit) as error:
+        rig.run(f"--suite={name}")
+    assert error.value.code == 2
+    assert rig.calls("cmake") == []
+
+
+def test_the_ledger_of_a_suite_is_trimmed_like_the_full_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(alltests_results, "MAX_RESULTS", 2)
+    data = alltests_results.empty_results("Game")
+    held = alltests_results.ledger(data, "apk")["results"]
+    for when in ("1", "2", "3"):
+        held[when * 40] = {"status": "green", "finished": when}
+    alltests_results.save(tmp_path / "r.json", data)
+    assert sorted(alltests_results.load(tmp_path / "r.json")["suites"]["apk"]["results"]) == ["2" * 40, "3" * 40]
+
+
 # What ctest 4.2 writes with --output-junit for a passing, a failing and a skipped test
 REAL_JUNIT = """<?xml version="1.0" encoding="UTF-8"?>
 <testsuite name="(empty)"
@@ -506,6 +670,22 @@ class TestGate:
         state = self.write(tmp_path / "r.json", "a" * 40, "red")
         verdict = alltests_results.check(tmp_path, state, head=lambda _: "a" * 40)
         assert not verdict.green and "X.Y" in verdict.message
+
+    @pytest.mark.parametrize("full, own, green", [("green", None, True), ("red", "green", True), ("red", None, False),
+                                                  (None, "green", True), (None, "red", False)])
+    def test_a_suite_is_judged_by_a_green_full_record_else_by_its_own(self, tmp_path, full, own, green):
+        data = alltests_results.empty_results("Game")
+        if full:
+            data["results"]["a" * 40] = {"status": full, "failed": ["Full.Case"]}
+        if own:
+            alltests_results.ledger(data, "apk")["results"]["a" * 40] = {"status": own, "suite": "apk", "failed": ["Apk.Case"]}
+        alltests_results.save(tmp_path / "r.json", data)
+        verdict = alltests_results.check(tmp_path, tmp_path / "r.json", head=lambda _: "a" * 40, changes=lambda *_: [], suite="apk")
+        assert verdict.green == green and "Full.Case" not in verdict.message
+        if not green:
+            assert "/alltests suite=apk" in verdict.message and "--commit aaaaaaaaaaaa --suite apk" in verdict.message
+        if own == "red":
+            assert "alltests of the apk suite is red" in verdict.message and "Apk.Case" in verdict.message
 
     def test_a_folder_that_is_not_a_repository_refuses(self, tmp_path):
         assert not alltests_results.check(tmp_path / "nowhere", tmp_path / "r.json").green
