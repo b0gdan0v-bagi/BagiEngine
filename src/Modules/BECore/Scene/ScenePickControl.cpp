@@ -37,6 +37,7 @@ namespace BECore {
                 return;
             }
             answer.hit = true;
+            answer.id = node.GetRuntimeId();
             answer.node = std::move(path);
         }
 

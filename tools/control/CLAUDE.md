@@ -45,6 +45,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
   - `logClean: true`: no Warning or above in the game's log since start.
 - **Written by a recording:** mode `minimal` (default) only `error` and `versionStep`, so a scenario survives data changes and fails on what the API promises; `full` adds `result` (a screenshot gets `width` / `height` in `equal`, never the picture). `equal`, `pointers`, `reference`, `event`, `logClean` are written by hand. `--update` rewrites `error`, `result`, `equal`, `pointers`, `versionStep`, and keeps `reference`, `event`, `logClean`.
 - **Recording** (`launch(record=)`, `connect(record=)`, `start_recording` / `stop_recording`) hooks `GameSession.call` alone: an answered or refused call is a line; not the session's own `list_games` / `status`, a `SessionError` or a trailing `quit`. `connect` records `--manual-clock` from `status`, never `--headless`. The file is written at `stop_recording`, `quit` or `close`, so a crash keeps it. A recording that begins late or on a connected game says so: a scenario replays from a fresh start.
+- A node id of a scene call or answer belongs to one run, so a scenario names nodes by path and pins no `id` of a scene answer (`full` mode writes it into `result`: cut it).
 - Pushes are kept in a bounded deque (oldest dropped). `dump` writes a stable form, so a round trip changes nothing.
 
 ### Playing a scenario

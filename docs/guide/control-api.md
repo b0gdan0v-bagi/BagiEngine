@@ -50,6 +50,8 @@ from bagi_session import GameSession  # noqa: E402
 
 A node is named by its path from the scene's root, `Text/Title`, and a component by its type, `TextComponent`. `path` is the field, written with the same name the file and the inspector use ([Config and reflection](config-and-reflection.md) follows one field through all of them). `scene_set` answers with what the field holds after the write.
 
+A path says where a node is, so it can lead to another node after one is added, removed or renamed. `scene_tree` also gives every node an `id`, a number you can pass as `node` instead of the path, and it stays with that node. An id lasts only while the scene is loaded, so write paths into anything you want to run again.
+
 A write the game refuses changes nothing and raises a `ControlError` whose `code` you can test: here `not_found`, because `TextComponent` has no field `nope`. A wrong type is `type_mismatch`, a number outside a field's range is `out_of_range`. The game's refusal is always a `ControlError`; a `SessionError` is the session's own (no game, a lost connection, a missing executable).
 
 ## Click and look

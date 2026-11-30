@@ -47,7 +47,7 @@ The param `node` of `scene_tree`, `scene_get`, `scene_set` and `scene_set_node` 
 | `scene_get` | `{node, component, index?, path?}` | with `path`: `{component, id, node, path, value}`; without: `{component, fields, id, node}` |
 | `scene_set` | `{node, component, index?, path, value}` | `{component, id, node, path, value}`: what the field holds after the write |
 | `scene_set_node` | `{node, layer}` | `{id, layer, node}` |
-| `scene_pick` | `{x, y}` | `{hit, node}` |
+| `scene_pick` | `{x, y}` | `{hit, id, node}` |
 | `scene_save` | none | `{file, notes, persistent, scene}` |
 
 `scene_tree`, `scene_get` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, `scene_save`) are not.
@@ -88,7 +88,7 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 
 - `x` and `y` are **fractions of the screen** from 0 to 1, from its left and top: of the render output, so of a `screenshot` at any `maxSize`, the bars of a view size included. A client needs no output size.
 - The answer is the node of the topmost thing there by `ScenePick::PickAt` over the scene's last `Draw()` (`Scene::GetDrawOutputSize()`), as a click in the editor's viewport picks; for a canvas element it is the canvas's node. A locked node is picked, a hidden one is not.
-- A miss is `hit: false` with `node: ""` (an empty `node` with `hit: true` is a top-level node with an empty name): nothing under the point, a scene that never drew, or a node no path can name (the root, a node past the limits of a path).
+- A miss is `hit: false` with `id: 0` and `node: ""` (an empty `node` with `hit: true` is a top-level node with an empty name): nothing under the point, a scene that never drew, or a node no path can name (the root, a node past the limits of a path).
 - The screen is the scene only in the **Game** run mode. A program in the Editor mode draws the scene into its viewport's target and its screenshot is the editor window: `not_screen_view`. The mode is asked on every request.
 
 ## Saving (`scene_save`)
