@@ -406,12 +406,8 @@ namespace BECore {
             negative[0] = '\0';
         }
         if (_reference) {
-            const size_t held = static_cast<size_t>(std::max(capabilities.maxReferences - 1, 0));
-            if (_reference->moreImages.size() > held) {
-                _reference->moreImages.resize(held);
-            }
+            _reference = ArtGenReferenceTakenBy(std::move(*_reference), capabilities);
             if (!capabilities.referenceWeight) {
-                _reference->weight.reset();
                 // The file's own text may spell a null weight, which such a provider refuses like any other
                 _referenceLoaded.reset();
             }

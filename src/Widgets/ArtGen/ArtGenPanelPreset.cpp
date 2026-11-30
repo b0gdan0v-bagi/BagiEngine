@@ -13,6 +13,8 @@ namespace BECore {
         constexpr StringView kGameSource = "game";
         constexpr StringView kUnsavedChanges = "unsaved changes";
         constexpr StringView kNotSavedYet = "not saved yet";
+        constexpr StringView kModeNotTaken = "The preset's provider has no such mode";
+        constexpr StringView kNoSize = "(the provider's own)";
 
         /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
         StringView CutAtBoundary(StringView text, size_t limit) {
@@ -54,9 +56,24 @@ namespace BECore {
             return maxSize == 0 ? String("original size") : Format("{} px", maxSize);
         }
 
-        int32_t DefaultSideOf(const ArtGenWorkflow& workflow, StringView name) {
-            const ArtGenWorkflowInput* input = workflow.FindInput(name);
+        const ArtGenWorkflowInput* FindInput(const Vector<ArtGenWorkflowInput>* inputs, StringView name) {
+            if (inputs != nullptr) {
+                for (const ArtGenWorkflowInput& input : *inputs) {
+                    if (StringView(input.name) == name) {
+                        return &input;
+                    }
+                }
+            }
+            return nullptr;
+        }
+
+        int32_t DefaultSideOf(const Vector<ArtGenWorkflowInput>* inputs, StringView name) {
+            const ArtGenWorkflowInput* input = FindInput(inputs, name);
             return input != nullptr && input->defaultValue.kind == ArtGenInputKind::Integer ? static_cast<int32_t>(input->defaultValue.integer) : 0;
+        }
+
+        String SizeText(int32_t width, int32_t height) {
+            return Format("{} x {}", width, height);
         }
 
     }  // namespace
@@ -128,8 +145,10 @@ namespace BECore {
         } else if (argument == ArtGenPanelArgs::kAcceptDefaults) {
             _form.ClearImageAccept();
         } else if (argument == ArtGenPanelArgs::kTakeSlot) {
-            if (const Optional<ArtGenReference>& slot = session.GetReferenceSlot()) {
-                _form.SetReference(*slot);
+            const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
+            const ArtGenProvider* provider = FormProvider();
+            if (slot && ArtGenTakesReferenceMode(provider, StringView(slot->mode))) {
+                _form.SetReference(provider != nullptr ? ArtGenReferenceTakenBy(*slot, provider->capabilities) : *slot);
             }
         } else if (argument == ArtGenPanelArgs::kRemoveReference) {
             _form.ClearReference();
@@ -145,9 +164,7 @@ namespace BECore {
             _view.preset.accept.maxSizes.push_back(MaxSizeText(option));
         }
         for (const ArtGenReferenceModeRow& mode : kArtGenReferenceModes) {
-            ArtGenComboRow& row = _view.presetRef.modes.emplace_back();
-            row.label = String(mode.mode);
-            row.tooltip = String(mode.tip);
+            _view.presetRef.modes.emplace_back().label = String(mode.mode);
         }
     }
 
@@ -173,6 +190,21 @@ namespace BECore {
         touched = CopyIntoBuffer(StringView(view.title), _form.title) || touched;
         touched = CopyIntoBuffer(StringView(view.prompt), _form.prompt) || touched;
         touched = CopyIntoBuffer(StringView(view.negative), _form.negative) || touched;
+        if (view.providerIndex != _shownProviderIndex && view.providerIndex >= 0 && static_cast<size_t>(view.providerIndex) < status.providers.size()) {
+            if (touched) {
+                _form.Touch();
+            }
+            // The switch drops what the new provider cannot take, so no other edit of this frame is applied
+            _form.SetProvider(status.providers[view.providerIndex], status.workflows);
+            return;
+        }
+        const ArtGenProvider* provider = FormProvider();
+        if (view.hasSizeList && provider != nullptr && view.sizeIndex != _shownSizeIndex && view.sizeIndex >= 0 && static_cast<size_t>(view.sizeIndex) < provider->capabilities.sizes.size()) {
+            const ArtGenPictureSize& size = provider->capabilities.sizes[view.sizeIndex];
+            _form.width = size.width;
+            _form.height = size.height;
+            touched = true;
+        }
         if (view.hasSize && (view.width != _shownWidth || view.height != _shownHeight)) {
             _form.width = std::clamp(view.width, 1, ArtGenPresetForm::kMaxImageSide);
             _form.height = std::clamp(view.height, 1, ArtGenPresetForm::kMaxImageSide);
@@ -291,20 +323,20 @@ namespace BECore {
         view.prompt = _form.prompt;
         view.negative = _form.negative;
 
-        const ArtGenWorkflow* workflow = empty ? nullptr : session.FindWorkflow(StringView(_form.GetWorkflow()));
+        RefreshProviderRows();
+        const ArtGenProvider* provider = FormProvider();
+        const ArtGenWorkflow* workflow = FormWorkflow();
+        view.usesWorkflows = !empty && ArtGenUsesWorkflows(StringView(_form.GetProvider()), provider);
+        view.takesNegative = !empty && ArtGenTakesNegative(provider);
         RefreshWorkflowRows(workflow);
         _shownWorkflowIndex = view.workflowIndex;
         view.workflowPreview = _form.GetWorkflow();
         view.knownWorkflow = workflow != nullptr;
-        view.unknownWorkflow = !empty && workflow == nullptr;
+        view.unknownWorkflow = view.usesWorkflows && workflow == nullptr;
         view.unknownWorkflowText = view.unknownWorkflow ? Format("The service does not know the workflow '{}'", _form.GetWorkflow()) : String();
-        view.isAudio = workflow != nullptr && StringView(workflow->kind) == kKindAudio;
-        view.hasSize = workflow != nullptr && workflow->HasSize();
-        view.width = _form.width > 0 ? _form.width : (workflow != nullptr ? DefaultSideOf(*workflow, "width") : 0);
-        view.height = _form.height > 0 ? _form.height : (workflow != nullptr ? DefaultSideOf(*workflow, "height") : 0);
-        _shownWidth = view.width;
-        _shownHeight = view.height;
-        view.sizeOverridden = _form.width > 0;
+        view.hasSettings = !empty && (view.usesWorkflows ? workflow != nullptr : provider != nullptr);
+        view.isAudio = !PresetMakesImages();
+        RefreshSize(provider, workflow);
 
         const ArtGenImageSettings& settings = _form.GetImageAccept();
         ArtGenImageSettingsView& accept = view.accept;
@@ -318,12 +350,99 @@ namespace BECore {
         RefreshPresetRef();
     }
 
+    void ArtGenPanelModel::RefreshProviderRows() {
+        ArtGenPresetView& view = _view.preset;
+        const auto& providers = GetSession().GetServiceStatus().providers;
+        view.providers.clear();
+        view.providerIndex = -1;
+        view.providerPreview = _form.GetProvider();
+        for (size_t i = 0; i < providers.size(); ++i) {
+            const ArtGenProvider& provider = providers[i];
+            ArtGenComboRow& row = view.providers.emplace_back();
+            row.label = Format("{}  ({})", provider.title, provider.name);
+            row.tooltip = provider.reason;
+            if (!_form.IsEmpty() && provider.name == _form.GetProvider()) {
+                view.providerIndex = static_cast<int32_t>(i);
+                view.providerPreview = provider.title;
+            }
+        }
+        view.choosesProvider = providers.size() > 1;
+        _shownProviderIndex = view.providerIndex;
+    }
+
+    void ArtGenPanelModel::RefreshSize(const ArtGenProvider* provider, const ArtGenWorkflow* workflow) {
+        ArtGenPresetView& view = _view.preset;
+        const Vector<ArtGenWorkflowInput>* inputs = FormInputs();
+        const bool listed = provider != nullptr && !provider->capabilities.sizes.empty();
+        if (view.usesWorkflows) {
+            view.hasSize = workflow != nullptr && workflow->HasSize();
+        } else {
+            view.hasSize = !_form.IsEmpty() && provider != nullptr && (listed || (FindInput(inputs, "width") != nullptr && FindInput(inputs, "height") != nullptr));
+        }
+        view.width = _form.width > 0 ? _form.width : DefaultSideOf(inputs, "width");
+        view.height = _form.height > 0 ? _form.height : DefaultSideOf(inputs, "height");
+        _shownWidth = view.width;
+        _shownHeight = view.height;
+        view.sizeOverridden = _form.width > 0;
+
+        view.hasSizeList = view.hasSize && listed;
+        view.sizes.clear();
+        view.sizeIndex = -1;
+        if (view.hasSizeList) {
+            for (const ArtGenPictureSize& size : provider->capabilities.sizes) {
+                if (size.width == view.width && size.height == view.height) {
+                    view.sizeIndex = static_cast<int32_t>(view.sizes.size());
+                }
+                view.sizes.push_back(SizeText(size.width, size.height));
+            }
+        }
+        view.sizePreview = view.width > 0 && view.height > 0 ? SizeText(view.width, view.height) : String(kNoSize);
+        _shownSizeIndex = view.sizeIndex;
+    }
+
+    void ArtGenPanelModel::RefreshModeRows(Vector<ArtGenComboRow>& rows) const {
+        const ArtGenProvider* provider = FormProvider();
+        for (size_t i = 0; i < rows.size() && i < kArtGenReferenceModes.size(); ++i) {
+            const ArtGenReferenceModeRow& mode = kArtGenReferenceModes[i];
+            rows[i].enabled = ArtGenTakesReferenceMode(provider, mode.mode);
+            const StringView tip = rows[i].enabled ? StringView(mode.tip) : kModeNotTaken;
+            rows[i].tooltip.assign(tip.data(), tip.size());
+        }
+    }
+
+    const ArtGenProvider* ArtGenPanelModel::FormProvider() const {
+        return GetSession().FindProvider(StringView(_form.GetProvider()));
+    }
+
+    const ArtGenWorkflow* ArtGenPanelModel::FormWorkflow() const {
+        if (_form.IsEmpty() || !ArtGenUsesWorkflows(StringView(_form.GetProvider()), FormProvider())) {
+            return nullptr;
+        }
+        return GetSession().FindWorkflow(StringView(_form.GetWorkflow()));
+    }
+
+    const Vector<ArtGenWorkflowInput>* ArtGenPanelModel::FormInputs() const {
+        const ArtGenProvider* provider = FormProvider();
+        if (_form.IsEmpty() || ArtGenUsesWorkflows(StringView(_form.GetProvider()), provider)) {
+            const ArtGenWorkflow* workflow = FormWorkflow();
+            return workflow != nullptr ? &workflow->inputs : nullptr;
+        }
+        return provider != nullptr ? &provider->inputs : nullptr;
+    }
+
+    bool ArtGenPanelModel::FormTakesWeight() const {
+        return ArtGenTakesReferenceWeight(FormProvider());
+    }
+
     void ArtGenPanelModel::RefreshPresetRef() {
         ArtGenPresetRefView& view = _view.presetRef;
         const Optional<ArtGenReference>& own = _form.GetReference();
         view.has = own.has_value();
         view.unreadable = _form.HasUnreadableReference();
-        view.canTake = GetSession().GetReferenceSlot().has_value();
+        const Optional<ArtGenReference>& slot = GetSession().GetReferenceSlot();
+        view.canTake = slot && ArtGenTakesReferenceMode(FormProvider(), StringView(slot->mode));
+        view.hasWeight = FormTakesWeight();
+        RefreshModeRows(view.modes);
         view.canRemove = view.has || view.unreadable;
         if (!own) {
             view.mode.clear();

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the game and a subject become image variants, and a chosen one becomes a sprite of the game. The images come from the art generation service (`tools/artgen/`, its `CLAUDE.md`), a separate Python **client of the control API**; the editor knows no model, and a provider only as the service describes it. Editor only (`ArtGen` is an editor folder in `src/CMakeLists.txt`).
+The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the game and a subject become image variants, and a chosen one becomes a sprite of the game. The images come from the art generation service (`tools/artgen/CLAUDE.md`), a Python **client of the control API**; the editor knows no model, and a provider only as the service describes it. Editor only (`ArtGen` is an editor folder in `src/CMakeLists.txt`).
 
 | File | Purpose |
 |------|---------|
@@ -66,10 +66,10 @@ The control API cannot drop a handler and the panel is re-created at every switc
 
 - **The model** is made with its `AssetPanelWidget`, open or not: `Initialize` installs the acceptors, registers the control methods and the slots, and subscribes to the selection and `ArtGenVariantDropEvent`; `Update` runs while open. A slot notes a click, the model applies it in `EndUpdate`; a frame that did not draw `artgenSetTab`, and a close, give the Set tab's pictures and sound back.
 - **Tabs.** Above them, shared: the service line, setup and the preset form. Each tab owns its controls: **Generate** the run form and the run view; **Set** (`ArtGenSetPanel`) the queue and the sets (`Sets/CLAUDE.md`, "The panel"). Generate is off while a set runs.
-- **The preset form** (`ArtGenPresetForm`): the combo lists the game's presets, then the engine's starters, a broken one with its error; picking one drops unsaved edits (marked `*`). Save makes a starter the game's copy. Its Settings: the size, the workflow's inputs from the service's description and, for an image workflow, "Accept (image)" and "Reference" (`Reference/CLAUDE.md`).
+- **The preset form** (`ArtGenPresetForm`): the combo lists the game's presets, then the engine's starters, a broken one with its error; picking one drops unsaved edits (marked `*`). Save makes a starter the game's copy. Its Settings: the size, the inputs the service describes and, for images, "Accept (image)" and "Reference" (`Reference/CLAUDE.md`). What is offered follows the preset's provider (`Provider/CLAUDE.md`, "The panel").
 - **Start the service** first turns the control API on when it is off (`ApplicationEvents::StartControlServerRequestEvent`), then, once it listens, runs the bridge of the engine checkout (`ArtGenLaunch`); its log is `artgen-bridge.log` in the editor's user folder.
 - **Set up** (`not_installed`) shows the service's plan, then **Download and install** or Not now. **Start** (`not_running`) starts the local generator; **Stop ComfyUI** only for one started from the panel (`startedHere`). **Disconnect** stops the service itself.
-- A run or a setup action is in the status bar's progress strip, panel open or not (`ReadProgress`; `src/Widgets/Feedback/CLAUDE.md`).
+- A run or a setup action is in the status bar's progress strip (`ReadProgress`).
 - Thumbnails are loaded from the reported paths and **evicted** when the run is replaced or the model dies.
 - **Sounds.** A run of sound variants (`kind` audio) is a list instead of the grid: Play / Stop of each (a FLAC as an `AudioClip` on the `Ui` bus, evicted with the run). One sound plays at a time.
 - **The verdict mark** (thumbnails sit on a checkerboard): an image thumbnail of the grid and of a Set row has a mark in its top-right corner from `checks` of its provenance file, read once when the thumbnail loads (`ArtGenVerdict`): passed, failed (the tooltip names the checks), unreadable (`passed: null`); a sound or a file without `checks` has none.

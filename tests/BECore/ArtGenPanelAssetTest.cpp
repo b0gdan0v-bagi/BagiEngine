@@ -49,6 +49,17 @@ namespace BECore::Tests {
             R"("workflows":[{"inputs":{"height":{"default":768},"sampler":{"choices":["euler","ddim"],"default":"euler"},"width":{"default":1024}},)"
             R"("name":"sdxl_basic","source":"engine"}]})";
 
+        /// The default provider and a cloud one with listed sizes, an input of its own, no negative and no reference weight; a starter of each
+        constexpr StringView kProvidersPoll =
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","reference":{"image":"knight.png","mode":"style"},"title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","reference":{"image":"knight.png","mode":"style"},"title":"Cloud"},"provider":"gemini","source":"engine","title":"cloud"}],)"
+            R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"ready","workflows":true,"capabilities":{"kinds":["image"],"referenceModes":["init","style","structure"],)"
+            R"("referenceWeight":true,"maxReferences":1,"negative":true,"localSetup":true}},)"
+            R"({"name":"gemini","title":"Gemini","state":"ready","workflows":false,"capabilities":{"kinds":["image"],"referenceModes":["init","style"],"referenceWeight":false,)"
+            R"("maxReferences":3,"negative":false,"localSetup":false,"sizes":[[1024,1024],[2048,2048]]},)"
+            R"("inputs":{"height":{"default":1024},"sharp":{"default":true},"width":{"default":1024}}}],"state":"ready",)"
+            R"("workflows":[{"inputs":{"height":{"default":768},"width":{"default":1024}},"name":"sdxl_basic","source":"engine"}]})";
+
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "GeneratePanel.xml";
         }
@@ -301,6 +312,48 @@ namespace BECore::Tests {
 
         EXPECT_NE(Find(ICON_LC_LIST_PLUS " Queue"), nullptr);
         EXPECT_EQ(Find("##referenceFile"), nullptr);
+    }
+
+    TEST_F(ArtGenPanelAssetTest, ThePresetSectionShowsWhatItsProviderTakes) {
+        _control.listening = true;
+        _control.port = kPort;
+        Call("artgen_poll", kProvidersPoll);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("###settings"));
+        ASSERT_NO_FATAL_FAILURE(Click("###presetReference"));
+
+        EXPECT_NE(Find("##negative"), nullptr);
+        EXPECT_NE(Find("##width"), nullptr);
+        EXPECT_NE(Find("##presetRefWeight"), nullptr);
+        EXPECT_EQ(Find("sharp"), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(ClickItem(ItemBefore("##newPreset"), "the preset combo"));
+        ASSERT_NO_FATAL_FAILURE(Click("cloud  (cloud, engine)"));
+        ASSERT_EQ(View().preset.name, "cloud");
+
+        EXPECT_EQ(Find("##negative"), nullptr);
+        EXPECT_EQ(Find("##width"), nullptr) << "the listed sizes are a combo";
+        EXPECT_EQ(Find("##presetRefWeight"), nullptr);
+        EXPECT_NE(Find("sharp"), nullptr) << "the provider's own input";
+        EXPECT_NE(Find("###presetAccept"), nullptr);
+    }
+
+    TEST_F(ArtGenPanelAssetTest, ASteadyFrameWithACloudPresetsSettingsOpenAllocatesNothing) {
+        _control.listening = true;
+        _control.port = kPort;
+        Call("artgen_poll", kProvidersPoll);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(ClickItem(ItemBefore("##newPreset"), "the preset combo"));
+        ASSERT_NO_FATAL_FAILURE(Click("cloud  (cloud, engine)"));
+        ASSERT_NO_FATAL_FAILURE(Click("###settings"));
+        ASSERT_NE(Find("sharp"), nullptr);
+        Settle();
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
     }
 
     TEST_F(ArtGenPanelAssetTest, TheLimitsOfTheAssetAreTheCodes) {

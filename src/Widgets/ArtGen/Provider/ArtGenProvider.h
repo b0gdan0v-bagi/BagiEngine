@@ -3,6 +3,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/ArtGenInputValue.h>
+#include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <cstdint>
 
 namespace BECore {
@@ -61,5 +62,17 @@ namespace BECore {
 
     /// The provider a preset's content names: its `provider` text, else (absent, empty, no text) the default one
     [[nodiscard]] String ArtGenProviderOfContent(JsonView preset);
+
+    // What a preset of a provider may hold. @p described is its row of the poll, null while the service describes none: then nothing is
+    // held back, because the service refuses what a provider cannot take, and only the default provider has workflows
+
+    [[nodiscard]] bool ArtGenUsesWorkflows(StringView name, const ArtGenProvider* described);
+    [[nodiscard]] bool ArtGenTakesNegative(const ArtGenProvider* described);
+    [[nodiscard]] bool ArtGenTakesReferenceWeight(const ArtGenProvider* described);
+    [[nodiscard]] bool ArtGenTakesReferenceMode(const ArtGenProvider* described, StringView mode);
+
+    /// @p reference as a preset of a provider with @p capabilities holds it: without a weight it does not have, and without the further
+    /// pictures past the most it takes (the first ones stay)
+    [[nodiscard]] ArtGenReference ArtGenReferenceTakenBy(ArtGenReference reference, const ArtGenCapabilities& capabilities);
 
 }  // namespace BECore

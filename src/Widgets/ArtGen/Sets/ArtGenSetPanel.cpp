@@ -53,6 +53,7 @@ namespace BECore {
         constexpr float kCheckerCell = 10.0f;
         constexpr size_t kLabelSize = 160;
         constexpr size_t kMoreSize = 32;
+        constexpr size_t kWeightSize = 32;
         constexpr size_t kTipSize = 256;
         // A row's thumbnail is smaller than the Generate grid's, so a row of four fits the panel
         constexpr float kThumbnailSize = 112.0f;
@@ -209,26 +210,26 @@ namespace BECore {
         return ArtGenRowWidths{std::max(subject * shrink, kMinFieldWidth), std::max(name * shrink, kMinFieldWidth)};
     }
 
-    Optional<ArtGenReference> ArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages) {
-        return makesImages ? slot : Optional<ArtGenReference>();
-    }
-
-    void FormatArtGenReferenceSummary(const ArtGenReference& reference, char* out, size_t size) {
+    void FormatArtGenReferenceSummary(const ArtGenReference& reference, bool takesWeight, char* out, size_t size) {
         const StringView file = ArtGenReferenceFileName(StringView(reference.image.data(), reference.image.size()));
-        const double weight = reference.weight ? *reference.weight : ArtGenReferenceDefaultWeight(StringView(reference.mode.data(), reference.mode.size()));
         char more[kMoreSize];
         FormatArtGenReferenceMore(reference, more, sizeof(more));
-        std::snprintf(out, size, "%.*s%s (%s, weight %.2f)", static_cast<int>(file.size()), file.data(), more, reference.mode.c_str(), weight);
+        char weight[kWeightSize] = {};
+        if (takesWeight) {
+            const double value = reference.weight ? *reference.weight : ArtGenReferenceDefaultWeight(StringView(reference.mode.data(), reference.mode.size()));
+            std::snprintf(weight, sizeof(weight), ", weight %.2f", value);
+        }
+        std::snprintf(out, size, "%.*s%s (%s%s)", static_cast<int>(file.size()), file.data(), more, reference.mode.c_str(), static_cast<const char*>(weight));
     }
 
-    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, char* out, size_t size) {
+    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight, char* out, size_t size) {
         if (!makesImages) {
             std::snprintf(out, size, "No reference: a sound takes none.");
         } else if (!slot) {
             std::snprintf(out, size, "No reference: the preset's own reference applies, if it has one. Use as reference fills the slot.");
         } else {
             char summary[kLabelSize];
-            FormatArtGenReferenceSummary(*slot, summary, sizeof(summary));
+            FormatArtGenReferenceSummary(*slot, takesWeight, summary, sizeof(summary));
             std::snprintf(out, size, "Reference of every job: %s", summary);
         }
     }
@@ -281,7 +282,7 @@ namespace BECore {
         const auto& palette = GetImGuiPalette();
         DrawSubjectRows();
         char referenceLine[kLabelSize];
-        FormatArtGenQueueReference(session.GetReferenceSlot(), form.makesImages, referenceLine, sizeof(referenceLine));
+        FormatArtGenQueueReference(session.GetReferenceSlot(), form.makesImages, form.takesWeight, referenceLine, sizeof(referenceLine));
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("%s", referenceLine);
         ImGui::PopTextWrapPos();
@@ -322,7 +323,7 @@ namespace BECore {
                 request.count = _count;
                 request.seed = _randomSeed ? Optional<int64_t>() : Optional<int64_t>(_seed);
                 request.name = String(_setName);
-                request.reference = ArtGenQueueReference(session.GetReferenceSlot(), form.makesImages);
+                request.reference = ArtGenSlotToSend(session.GetReferenceSlot(), form.makesImages, form.takesWeight);
                 // A saved preset goes by name, so its provenance names the file; anything else goes inline as a draft
                 if (form.preset.IsDirty()) {
                     request.preset = String(form.preset.name);
@@ -419,7 +420,7 @@ namespace BECore {
         if (set.reference) {
             // The file name is the label, the mode and weight the tooltip: a set is judged by what it was made from
             char summary[kLabelSize];
-            FormatArtGenReferenceSummary(*set.reference, summary, sizeof(summary));
+            FormatArtGenReferenceSummary(*set.reference, ArtGenTakesReferenceWeight(session.FindProvider(session.ProviderOfSet(set))), summary, sizeof(summary));
             ImGui::SameLine();
             ImGui::TextDisabled("%s %s", ICON_LC_IMAGE_PLUS, summary);
             ItemTooltip(set.reference->image.c_str());

@@ -21,6 +21,15 @@ A provider is what makes the files of a preset (`tools/artgen/CLAUDE.md`, "Gener
 - **A switch** (`SetProvider`) goes by the target's `usesWorkflows`, `inputs` and `capabilities`: what it cannot take is dropped from the form, since the service would refuse the saved leftovers. Revert brings the file's content back.
 - **The kind** of a saved row or a draft set without a workflow is the one kind of its provider; a provider of several says nothing, and the guess stays.
 
+## The panel
+
+The preset section and the Reference sections offer what the form's provider takes, by its row of the poll.
+
+- **Preset:** the Provider combo when the service lists more than one; the workflow combo (and the unknown-workflow line) only with workflows; Settings once their source is described, the workflow or the provider's `inputs`; Negative only with `negative`; a combo of `sizes` where they are listed.
+- **A provider the service does not describe** (no list, a name it lacks) holds nothing back, since the service refuses what cannot be taken (`ArtGenTakesNegative` and its neighbours); only `comfyui` then has workflows.
+- **Reference:** a mode the provider lacks is disabled and Take the slot is off for it; Take the slot copies what the preset can hold (`ArtGenReferenceTakenBy`). Without `referenceWeight` the sliders and the weight of the summaries are gone, and Generate and Queue send the slot without its weight (`ArtGenSlotToSend`); the slot keeps it. Further pictures, and a mode the slot already holds, go as they are.
+- A hand-written file may hold a hidden `negative`: it stays until a provider switch, and the service's error of the preset names it.
+
 ## Money
 
 The editor shows and passes on money; the limits and the sums are the service's (`tools/artgen/gemini/CLAUDE.md`, "Spend"). Every amount is USD, a finite number of 0 or more.

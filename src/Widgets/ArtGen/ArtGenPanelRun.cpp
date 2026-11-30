@@ -30,9 +30,7 @@ namespace BECore {
 
     void ArtGenPanelModel::InitRunRows() {
         for (const ArtGenReferenceModeRow& mode : kArtGenReferenceModes) {
-            ArtGenComboRow& row = _view.ref.modes.emplace_back();
-            row.label = String(mode.mode);
-            row.tooltip = String(mode.tip);
+            _view.ref.modes.emplace_back().label = String(mode.mode);
         }
         _view.accept.note = Format("Trim and downscale the image as set above and write it into the game: {} + .artgen.json and the sprite in config/TextureLibrary.xml. Both are in git.",
                                    ArtGenGameFile(kPlaceholderName, kKindImage));
@@ -40,8 +38,12 @@ namespace BECore {
     }
 
     bool ArtGenPanelModel::PresetMakesImages() const {
-        const ArtGenWorkflow* workflow = GetSession().FindWorkflow(StringView(_form.GetWorkflow()));
-        return workflow == nullptr || StringView(workflow->kind) != kKindAudio;
+        if (const ArtGenWorkflow* workflow = FormWorkflow()) {
+            return StringView(workflow->kind) != kKindAudio;
+        }
+        // Without a workflow only a provider of sounds alone says so
+        const ArtGenProvider* provider = FormProvider();
+        return provider == nullptr || provider->capabilities.kinds.size() != 1 || StringView(provider->capabilities.kinds.front()) != kKindAudio;
     }
 
     void ArtGenPanelModel::RunReference(StringView argument) {
@@ -96,6 +98,8 @@ namespace BECore {
         const Optional<ArtGenReference>& slot = GetSession().GetReferenceSlot();
         _refShown = slot;
         view.has = slot.has_value();
+        view.hasWeight = FormTakesWeight();
+        RefreshModeRows(view.modes);
         if (!slot) {
             view.name.clear();
             view.mode.clear();
@@ -133,7 +137,7 @@ namespace BECore {
         const int32_t count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
         const Optional<int64_t> seed = view.randomSeed ? Optional<int64_t>() : Optional<int64_t>(std::max<int64_t>(view.seed, 0));
         // A saved preset goes by name, so its provenance names the file; anything else goes inline as a draft
-        const Optional<ArtGenReference> reference = PresetMakesImages() ? session.GetReferenceSlot() : Optional<ArtGenReference>();
+        const Optional<ArtGenReference> reference = ArtGenSlotToSend(session.GetReferenceSlot(), PresetMakesImages(), FormTakesWeight());
         auto result = _form.IsDirty() ? session.RequestDraft(StringView(_form.name), StringView(_form.ToJsonText()), StringView(view.subject), count, seed, view.keepVariants, reference)
                                       : session.Request(StringView(_form.GetBaseName()), StringView(view.subject), count, seed, view.keepVariants, reference);
         _requestError = result ? String() : result.error();

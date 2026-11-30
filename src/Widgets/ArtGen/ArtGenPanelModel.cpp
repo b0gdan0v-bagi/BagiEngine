@@ -153,6 +153,8 @@ namespace BECore {
             _presetVersion = session.Version();
             _formRevision = _form.GetRevision();
             RefreshPreset();
+            // What the slot's section offers follows the form's provider
+            _runStale = true;
         }
         _view.preset.saveAsValid = IsValidSpriteName(StringView(_view.preset.saveAsName));
         ApplyRefEdits();

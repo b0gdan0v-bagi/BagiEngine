@@ -43,6 +43,18 @@ namespace BECore::Tests {
             R"({"inputs":{"height":{"default":768},"reference_image":{"default":""},"width":{"default":1024}},"name":"sdxl_basic_ref","source":"engine"},)"
             R"({"error":"no inputs","name":"broken","source":"game"}]})";
 
+        /// Two providers: the default one with workflows, and a cloud one with its own form (two sizes, one input, no negative, no reference weight,
+        /// no `structure` mode, three pictures at most) and a starter of it
+        constexpr StringView kProvidersPoll =
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"negative":"blurry","params":{"steps":30},"preset":1,"prompt":"carved {subject}","size":[640,640],"title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","title":"Cloud"},"provider":"gemini","source":"engine","title":"cloud"}],)"
+            R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"ready","workflows":true,"capabilities":{"kinds":["image","audio"],"referenceModes":["init","style","structure"],)"
+            R"("referenceWeight":true,"maxReferences":1,"negative":true,"localSetup":true}},)"
+            R"({"name":"gemini","title":"Gemini","state":"ready","workflows":false,"capabilities":{"kinds":["image"],"referenceModes":["init","style"],"referenceWeight":false,)"
+            R"("maxReferences":3,"negative":false,"localSetup":false,"sizes":[[1024,1024],[2048,2048]]},)"
+            R"("inputs":{"height":{"default":1024},"thinking":{"choices":["minimal","high"],"default":"minimal"},"width":{"default":1024}}}],"state":"ready",)"
+            R"("workflows":[{"inputs":{"height":{"default":768},"steps":{"default":25},"width":{"default":1024}},"name":"sdxl_basic","source":"engine"}]})";
+
         /// A report of the service about the setup or run @p id with the members @p members
         String Report(uint32_t id, StringView members) {
             return Format(R"({{"id":{},{}}})", id, members);
@@ -716,6 +728,116 @@ namespace BECore::Tests {
         EXPECT_TRUE(PresetRef().canRemove);
         Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kRemoveReference);
         EXPECT_FALSE(PresetRef().unreadable);
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheSettingsFollowTheProviderAndAnotherOneDropsWhatItCannotTake) {
+        Call("artgen_poll", kProvidersPoll);
+        EXPECT_TRUE(Preset().choosesProvider);
+        EXPECT_EQ(Preset().providerIndex, 0);
+        EXPECT_EQ(Preset().providerPreview, "ComfyUI");
+        EXPECT_TRUE(Preset().usesWorkflows);
+        EXPECT_TRUE(Preset().takesNegative);
+        EXPECT_TRUE(Preset().hasSettings);
+        EXPECT_TRUE(Preset().hasSize);
+        EXPECT_FALSE(Preset().hasSizeList) << "any size: the two numbers";
+
+        Edit().providerIndex = 1;
+        EXPECT_EQ(Preset().providerPreview, "Gemini");
+        EXPECT_FALSE(Preset().usesWorkflows);
+        EXPECT_FALSE(Preset().unknownWorkflow);
+        EXPECT_FALSE(Preset().takesNegative);
+        EXPECT_TRUE(Preset().hasSettings);
+        ASSERT_TRUE(Preset().hasSizeList);
+        EXPECT_EQ(Preset().sizes, (Vector<String>{"1024 x 1024", "2048 x 2048"}));
+        EXPECT_EQ(Preset().sizeIndex, 0) << "the unlisted size went with the switch: the provider's default shows";
+        EXPECT_FALSE(Preset().sizeOverridden);
+        EXPECT_TRUE(Preset().dirty);
+        EXPECT_TRUE(model.GetForm().GetWorkflow().empty());
+        EXPECT_EQ(model.GetForm().negative[0], '\0');
+        EXPECT_TRUE(model.GetForm().GetParams().empty()) << "the provider has no input 'steps'";
+
+        Edit().sizeIndex = 1;
+        EXPECT_EQ(Preset().sizePreview, "2048 x 2048");
+        EXPECT_TRUE(Preset().sizeOverridden);
+        EXPECT_EQ(model.GetForm().width, 2048);
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kResetSize);
+        EXPECT_EQ(Preset().sizeIndex, 0);
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kRevert);
+        EXPECT_EQ(Preset().providerIndex, 0);
+        EXPECT_EQ(Preset().negative, "blurry");
+        EXPECT_FALSE(Preset().dirty);
+    }
+
+    TEST_F(ArtGenPanelModelTest, AProviderTheServiceDoesNotDescribeHidesNothingItCannotJudge) {
+        Catalog();
+        EXPECT_FALSE(Preset().choosesProvider) << "a service that lists no providers";
+        EXPECT_TRUE(Preset().usesWorkflows);
+        EXPECT_TRUE(Preset().takesNegative);
+        EXPECT_TRUE(PresetRef().hasWeight);
+        EXPECT_TRUE(Ref().hasWeight);
+        for (const ArtGenComboRow& row : Ref().modes) {
+            EXPECT_TRUE(row.enabled);
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, AProviderWithoutWeightsGetsTheSlotWithoutItsWeightAndTheModesItLacksAreOff) {
+        Call("artgen_poll", kProvidersPoll);
+        ArtGenReference slot = ArtGenReferenceOfSprite("knight", "style");
+        slot.weight = 0.5;
+        slot.moreImages = {"a.png", "b.png", "c.png"};
+        session.SetReferenceSlot(slot);
+        EXPECT_TRUE(Ref().hasWeight);
+        EXPECT_TRUE(Ref().modes[ModeRow("structure")].enabled);
+
+        Edit().index = 1;
+        EXPECT_EQ(Preset().name, "cloud");
+        EXPECT_FALSE(Preset().dirty);
+        EXPECT_FALSE(Ref().hasWeight) << "the section follows the form's provider";
+        EXPECT_FALSE(PresetRef().hasWeight);
+        EXPECT_TRUE(Ref().modes[ModeRow("style")].enabled);
+        EXPECT_FALSE(Ref().modes[ModeRow("structure")].enabled);
+        EXPECT_FALSE(PresetRef().modes[ModeRow("structure")].enabled);
+
+        model.GetMutableView().run.subject = "queen";
+        model.Update();
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        const ArtGenReference sent = Require(session.GetRun().reference);
+        EXPECT_FALSE(sent.weight.has_value());
+        EXPECT_EQ(sent.moreImages, slot.moreImages) << "how many pictures go is the service's to check";
+        EXPECT_EQ(session.GetReferenceSlot(), Optional<ArtGenReference>(slot)) << "the slot keeps its weight";
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        const ArtGenReference taken = Require(model.GetForm().GetReference());
+        EXPECT_FALSE(taken.weight.has_value());
+        EXPECT_EQ(taken.moreImages, (Vector<String>{"a.png", "b.png"})) << "the preset holds what the provider takes";
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kRemoveReference);
+        session.SetReferenceSlot(ArtGenReferenceOfSprite("knight", "structure"));
+        EXPECT_FALSE(PresetRef().canTake) << "the provider has no such mode";
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        EXPECT_FALSE(model.GetForm().GetReference().has_value());
+    }
+
+    TEST_F(ArtGenPanelModelTest, ADraftOfACloudProviderGoesWithoutAWorkflowAndWithoutAWeight) {
+        Call("artgen_poll", kProvidersPoll);
+        ArtGenReference slot = ArtGenReferenceOfSprite("knight", "init");
+        slot.weight = 0.5;
+        session.SetReferenceSlot(slot);
+        Preset();
+        Edit().providerIndex = 1;
+        Preset();
+        model.GetMutableView().run.subject = "queen";
+        model.Update();
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+
+        const ControlReply poll = Call("artgen_poll", kProvidersPoll);
+        const JsonView request = Require(poll.Result().Find("request"));
+        const JsonView preset = Require(request.Find("preset"));
+        EXPECT_EQ(StringOf(preset, "provider"), "gemini");
+        EXPECT_FALSE(preset.Find("workflow").has_value());
+        EXPECT_FALSE(preset.Find("negative").has_value());
+        EXPECT_FALSE(Require(request.Find("reference")).Find("weight").has_value());
     }
 
     TEST_F(ArtGenPanelModelTest, ASteadyUpdateWithAPresetAllocatesNothing) {

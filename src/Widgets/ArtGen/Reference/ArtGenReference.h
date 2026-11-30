@@ -55,6 +55,10 @@ namespace BECore {
     /// and so are the further pictures unless the mode takes them
     [[nodiscard]] ArtGenReference ArtGenReferenceWithMode(ArtGenReference reference, StringView mode);
 
+    /// The reference a Generate or a Queue sends from the panel's @p slot: none for a preset that makes sounds, and without its weight to a
+    /// provider that has none (@p takesWeight), which refuses one. The slot itself keeps it
+    [[nodiscard]] Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight);
+
     /// ` +2 more` for the further pictures of @p reference, empty without any; written into @p out, so a frame builds no string
     void FormatArtGenReferenceMore(const ArtGenReference& reference, char* out, size_t size);
 

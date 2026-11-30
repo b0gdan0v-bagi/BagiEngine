@@ -142,6 +142,17 @@ namespace BECore {
         return reference;
     }
 
+    Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight) {
+        if (!makesImages || !slot) {
+            return {};
+        }
+        ArtGenReference sent = *slot;
+        if (!takesWeight) {
+            sent.weight.reset();
+        }
+        return sent;
+    }
+
     void FormatArtGenReferenceMore(const ArtGenReference& reference, char* out, size_t size) {
         if (reference.moreImages.empty()) {
             std::snprintf(out, size, "%s", "");

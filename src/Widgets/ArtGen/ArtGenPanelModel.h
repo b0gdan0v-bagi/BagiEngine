@@ -194,21 +194,39 @@ namespace BECore {
         BE_REFLECT_FIELD String title;
         BE_REFLECT_FIELD String prompt;
         BE_REFLECT_FIELD String negative;
+        BE_REFLECT_FIELD bool takesNegative = false;
+
+        /// The providers the service lists, one not ready with its reason as the tooltip
+        BE_REFLECT_FIELD Vector<ArtGenComboRow> providers;
+        BE_REFLECT_FIELD int32_t providerIndex = -1;
+        BE_REFLECT_FIELD String providerPreview;
+        /// The service lists more than one: the combo is shown
+        BE_REFLECT_FIELD bool choosesProvider = false;
+        /// The form's provider takes a workflow
+        BE_REFLECT_FIELD bool usesWorkflows = false;
 
         /// The service's workflows without the variants a map of their base reaches, unless the form names one
         BE_REFLECT_FIELD Vector<ArtGenComboRow> workflows;
         BE_REFLECT_FIELD int32_t workflowIndex = -1;
         BE_REFLECT_FIELD String workflowPreview;
-        /// The form names a workflow the service does not describe: no Settings
+        /// The form's provider takes a workflow and names one the service does not describe: no Settings
         BE_REFLECT_FIELD bool unknownWorkflow = false;
         BE_REFLECT_FIELD String unknownWorkflowText;
         BE_REFLECT_FIELD bool knownWorkflow = false;
+        /// The service described where the Settings come from: the workflow, or the provider that has none
+        BE_REFLECT_FIELD bool hasSettings = false;
         BE_REFLECT_FIELD bool isAudio = false;
         BE_REFLECT_FIELD bool hasSize = false;
-        /// The workflow's defaults while the form sets none; a write is clamped to 1..`ArtGenPresetForm::kMaxImageSide`
+        /// The defaults of the workflow or the provider while the form sets none; a write is clamped to 1..`ArtGenPresetForm::kMaxImageSide`
         BE_REFLECT_FIELD int32_t width = 0;
         BE_REFLECT_FIELD int32_t height = 0;
         BE_REFLECT_FIELD bool sizeOverridden = false;
+        /// The provider lists the sizes it makes: a combo of them instead of the two numbers
+        BE_REFLECT_FIELD bool hasSizeList = false;
+        BE_REFLECT_FIELD Vector<String> sizes;
+        /// -1 for a size the provider does not list
+        BE_REFLECT_FIELD int32_t sizeIndex = -1;
+        BE_REFLECT_FIELD String sizePreview;
         BE_REFLECT_FIELD ArtGenImageSettingsView accept;
 
         /// The name field of the Save-as dropdown, filled from the form when it opens
@@ -236,6 +254,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasMore = false;
         /// The mode's default while the form sets none; a mode change drops the form's
         BE_REFLECT_FIELD float weight = 0.0f;
+        /// The preset's provider has reference weights
+        BE_REFLECT_FIELD bool hasWeight = true;
         BE_REFLECT_FIELD bool canTake = false;
         BE_REFLECT_FIELD bool canRemove = false;
     };
@@ -257,6 +277,8 @@ namespace BECore {
         BE_REFLECT_FIELD String modeTip;
         /// The mode's default while the slot sets none; a mode change drops the slot's
         BE_REFLECT_FIELD float weight = 0.0f;
+        /// The form's provider has reference weights; without them the slot keeps its own and a run goes without it
+        BE_REFLECT_FIELD bool hasWeight = true;
     };
 
     /// The Generate tab's form and the state of its run
@@ -407,8 +429,9 @@ namespace BECore {
      *
      * The preset being edited is the model's `ArtGenPresetForm`: `Update` first applies what the controls wrote into the view (a field that differs from
      * the form, an index that differs from the one shown; a pick loads that preset and drops the edits), then loads the first preset that loads, or a new
-     * one on the first workflow, while the form is empty, then makes the view again when the form's revision or the session moved. The workflow's inputs
-     * are the slot `artgenWorkflowInputs` (`ArtGenPanelSlots`), which edits the form in place.
+     * one on the first workflow, while the form is empty, then makes the view again when the form's revision or the session moved. What the form offers
+     * follows its provider (Provider/CLAUDE.md, "The panel"). The inputs of the workflow or of the provider are the slot `artgenWorkflowInputs`
+     * (`ArtGenPanelSlots`), which edits the form in place.
      *
      * The Generate tab: the reference slot's picture is the slot `artgenReferencePicture` (`ArtGenReferencePanel`), the variants the grid of the slot
      * `artgenVariants`; a click there is noted and applied in `EndUpdate` (a slot notes, the model applies). The thumbnails are loaded from the run's
@@ -528,6 +551,19 @@ namespace BECore {
         void RefreshPreset();
         void RefreshPresetRef();
         void RefreshWorkflowRows(const ArtGenWorkflow* current);
+        void RefreshProviderRows();
+        /// The size fields or the size list of the preset view
+        void RefreshSize(const ArtGenProvider* provider, const ArtGenWorkflow* workflow);
+        /// The modes of a Reference section the form's provider lacks are off
+        void RefreshModeRows(Vector<ArtGenComboRow>& rows) const;
+
+        /// The service's description of the form's provider, or null
+        [[nodiscard]] const ArtGenProvider* FormProvider() const;
+        /// The form's workflow as the service describes it, or null (also for a provider without workflows)
+        [[nodiscard]] const ArtGenWorkflow* FormWorkflow() const;
+        /// The inputs the form's Settings come from: the workflow's, or those of a provider without workflows; null while neither is described
+        [[nodiscard]] const Vector<ArtGenWorkflowInput>* FormInputs() const;
+        [[nodiscard]] bool FormTakesWeight() const;
 
         /// The row of @p mode in `kArtGenReferenceModes`; -1 for a mode the table does not know
         [[nodiscard]] static int32_t ModeIndexOf(StringView mode);
@@ -589,6 +625,8 @@ namespace BECore {
         // What the preset view showed of a value the form does not hold as shown: an edit is a view value that differs from these
         int32_t _shownIndex = -1;
         int32_t _shownWorkflowIndex = -1;
+        int32_t _shownProviderIndex = -1;
+        int32_t _shownSizeIndex = -1;
         int32_t _shownWidth = 0;
         int32_t _shownHeight = 0;
         int32_t _shownMaxSizeIndex = -1;

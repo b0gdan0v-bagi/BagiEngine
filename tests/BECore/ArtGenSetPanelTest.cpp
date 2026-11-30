@@ -754,35 +754,38 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(ArtGenFieldWidth(10.0f, 15.0f, -5.0f), 1.0f);
     }
 
-    TEST(ArtGenSetPanelLayoutTest, QueueSendsTheSlotOnlyWithAnImagePreset) {
-        const Optional<ArtGenReference> slot = ArtGenReference{"style", "assets/artgen/white_knight.png", {}};
-        EXPECT_EQ(ArtGenQueueReference(slot, true), slot);
-        EXPECT_FALSE(ArtGenQueueReference(slot, false).has_value()) << "a sound has no reference";
-        EXPECT_FALSE(ArtGenQueueReference({}, true).has_value());
+    TEST(ArtGenSetPanelLayoutTest, QueueSendsTheSlotOnlyWithAnImagePresetAndNoWeightWhereThereIsNone) {
+        const Optional<ArtGenReference> slot = ArtGenReference{"style", "assets/artgen/white_knight.png", Optional<double>(0.7), {"rook.png"}};
+        EXPECT_EQ(ArtGenSlotToSend(slot, true, true), slot);
+        EXPECT_EQ(ArtGenSlotToSend(slot, true, false), Optional<ArtGenReference>(ArtGenReference{"style", "assets/artgen/white_knight.png", {}, {"rook.png"}}));
+        EXPECT_FALSE(ArtGenSlotToSend(slot, false, true).has_value()) << "a sound has no reference";
+        EXPECT_FALSE(ArtGenSlotToSend({}, true, true).has_value());
     }
 
     TEST(ArtGenSetPanelLayoutTest, TheQueueLineSaysWhatGoesOutAndWhatAppliesInstead) {
         char line[160];
-        FormatArtGenQueueReference({}, true, line, sizeof(line));
+        FormatArtGenQueueReference({}, true, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("preset's own reference"), StringView::npos) << "no slot: the preset's own applies";
-        FormatArtGenQueueReference(ArtGenReference{"style", "assets/artgen/white_knight.png", {}}, true, line, sizeof(line));
+        FormatArtGenQueueReference(ArtGenReference{"style", "assets/artgen/white_knight.png", {}}, true, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("white_knight.png (style, weight 0.80)"), StringView::npos) << line;
         EXPECT_EQ(StringView(line).find("assets/"), StringView::npos) << "the file name, not the path";
-        FormatArtGenQueueReference(ArtGenReference{"style", "a.png", {}}, false, line, sizeof(line));
+        FormatArtGenQueueReference(ArtGenReference{"style", "a.png", {}}, false, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("sound"), StringView::npos) << "a sound sends none, whatever the slot holds";
         EXPECT_EQ(StringView(line).find("a.png"), StringView::npos);
     }
 
     TEST(ArtGenSetPanelLayoutTest, AReferenceSummaryHasTheFileTheModeAndTheWeight) {
         char summary[160];
-        FormatArtGenReferenceSummary(ArtGenReference{"init", "C:/pictures/knight.png", Optional<double>(0.25)}, summary, sizeof(summary));
+        FormatArtGenReferenceSummary(ArtGenReference{"init", "C:/pictures/knight.png", Optional<double>(0.25)}, true, summary, sizeof(summary));
         EXPECT_STREQ(summary, "knight.png (init, weight 0.25)");
-        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, summary, sizeof(summary));
+        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, true, summary, sizeof(summary));
         EXPECT_STREQ(summary, "knight.png (init, weight 0.40)") << "the mode's default weight";
-        FormatArtGenReferenceSummary(ArtGenReference{"style", "knight.png", {}, {"rook.png", "king.png"}}, summary, sizeof(summary));
+        FormatArtGenReferenceSummary(ArtGenReference{"style", "knight.png", {}, {"rook.png", "king.png"}}, true, summary, sizeof(summary));
         EXPECT_STREQ(summary, "knight.png +2 more (style, weight 0.80)");
         char tiny[8];
-        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, tiny, sizeof(tiny));
+        FormatArtGenReferenceSummary(ArtGenReference{"style", "knight.png", Optional<double>(0.3)}, false, summary, sizeof(summary));
+        EXPECT_STREQ(summary, "knight.png (style)") << "a provider without weights shows none";
+        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, true, tiny, sizeof(tiny));
         EXPECT_EQ(std::strlen(tiny), 7u) << "a small buffer is cut, never overrun";
     }
 

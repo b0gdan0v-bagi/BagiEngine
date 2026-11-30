@@ -143,4 +143,35 @@ namespace BECore {
         return name.empty() ? String(kArtGenDefaultProvider) : name;
     }
 
+    bool ArtGenUsesWorkflows(StringView name, const ArtGenProvider* described) {
+        return described != nullptr ? described->usesWorkflows : name == kArtGenDefaultProvider;
+    }
+
+    bool ArtGenTakesNegative(const ArtGenProvider* described) {
+        return described == nullptr || described->capabilities.negative;
+    }
+
+    bool ArtGenTakesReferenceWeight(const ArtGenProvider* described) {
+        return described == nullptr || described->capabilities.referenceWeight;
+    }
+
+    bool ArtGenTakesReferenceMode(const ArtGenProvider* described, StringView mode) {
+        if (described == nullptr) {
+            return true;
+        }
+        const Vector<String>& modes = described->capabilities.referenceModes;
+        return eastl::any_of(modes.begin(), modes.end(), [mode](const String& taken) { return StringView(taken) == mode; });
+    }
+
+    ArtGenReference ArtGenReferenceTakenBy(ArtGenReference reference, const ArtGenCapabilities& capabilities) {
+        const size_t held = static_cast<size_t>(eastl::max(capabilities.maxReferences - 1, 0));
+        if (reference.moreImages.size() > held) {
+            reference.moreImages.resize(held);
+        }
+        if (!capabilities.referenceWeight) {
+            reference.weight.reset();
+        }
+        return reference;
+    }
+
 }  // namespace BECore
