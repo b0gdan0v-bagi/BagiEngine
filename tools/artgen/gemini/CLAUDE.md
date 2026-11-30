@@ -19,7 +19,21 @@ Any paid provider (a session whose `estimate()` is not `None`) runs under `artge
 
 **What is told.** `estimate` before the first call, `spent` at the end however it ends: the command line prints both (`--json`: as events), the bridge logs them. The provenance of each file gets `cost: {currency, amount, estimated, usage}`; a failed call has no file, so only `spent` and the ledger count it. The poll's `providers[]` row of a paid provider has `price: {perImage}` and `spend: {today, perRun, perDay}` (`{error}` when limits or ledger cannot be read).
 
-Tests point `comfyui_check.LOCAL_SETTINGS` and `artgen_spend.LEDGER_FILE` at temporary files (`tests/test_artgen_spend.py`).
+## The API client
+
+`../artgen_gemini_api.py` is the only code that talks to the service: `GeminiClient.create` (one interaction asking for one picture, back as an `Interaction`) and `GeminiClient.status`.
+
+**The facts** (model, address, API revision, paths, sizes, prices, error codes) are data of `model.json`, with the day they were checked and the pages they come from. A fact is changed there, never as a literal in the code. To re-check: read those pages, compare, move `checked`, run the tests; then one paid generation by hand, since the fake API of the tests only repeats the documents.
+
+**The key** is `GEMINI_API_KEY`, else `geminiApiKey` of the git-ignored `../local.json`, read at each use (`GOOGLE_API_KEY` is not read: a key meant for something else must not be spent). It goes into the `x-goog-api-key` header and nowhere else: never into `info()`, status details, provenance, an exception, a log or the poll. Answers are scrubbed of it before they are parsed, and the transport's exceptions are not chained.
+
+**Transport.** Redirects are refused (the header would follow one). The address is `model.json`'s; the constructor argument is for tests and comes from no preset, environment or settings file; plain HTTP only to loopback. Answers are bounded in size. Nothing is retried.
+
+**Billing.** Every failure is a `GeminiError`, a `GenerationError` whose `billed` is false only when the call cannot have been billed: no connection was made, or the answer is a 4xx / 5xx. A timeout, a lost or broken answer and a redirect count as billed. An answer with status 200 is an `Interaction` whatever its own `status` says.
+
+**States.** No key: `no_key`, nothing is asked. A refused key: `no_key` with the API's message. Payment required, or a failed precondition whose message names billing: `billing`. Any 429: `quota`. Everything else (no connection, 5xx, a missing model, a refusal with no state of its own): `offline` with the message. The status is a free probe of the model with a short timeout, cached per key (a good answer for minutes, a bad one briefly). The probe cannot see quota or billing, so a `create` that meets one holds the state for about a minute, then it is probed again.
+
+**Tests** never reach the service: `tests/conftest.py` removes the key variables, points the settings and the spend ledger at temporary files and fails any look-up of a Google API host, for the whole suite. `tests/fake_gemini.py` is the API on this machine.
 
 ## JPEG
 

@@ -1,0 +1,50 @@
+{
+  "checked": "2026-11-30",
+  "sources": [
+    "https://ai.google.dev/gemini-api/docs/image-generation.md.txt",
+    "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+    "https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1.md.txt",
+    "https://aistudio.google.com/docs/api-errors.md",
+    "https://aistudio.google.com/api-reference/interactions-api/create-interaction.md",
+    "https://ai.google.dev/gemini-api/docs/deprecations.md"
+  ],
+  "model": "gemini-nano-banana-2.1",
+  "title": "Nano Banana 2.1",
+  "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+  "apiRevision": "2026-05-20",
+  "paths": {"create": "interactions", "probe": "models/{model}"},
+  "input": {
+    "mimeTypes": ["image/png", "image/jpeg", "image/webp"],
+    "maxPictures": 14,
+    "maxInlineBytes": 14680064
+  },
+  "thinkingLevels": ["minimal", "medium", "high"],
+  "aspectRatios": {
+    "1:1": [1024, 1024],
+    "1:4": [512, 2048],
+    "1:8": [384, 3072],
+    "2:3": [848, 1264],
+    "3:2": [1264, 848],
+    "3:4": [896, 1200],
+    "4:1": [2048, 512],
+    "4:3": [1200, 896],
+    "4:5": [928, 1152],
+    "5:4": [1152, 928],
+    "8:1": [3072, 384],
+    "9:16": [768, 1376],
+    "16:9": [1376, 768],
+    "21:9": [1584, 672]
+  },
+  "imageSizes": {
+    "1K": {"scale": 1, "outputTokens": 1120},
+    "2K": {"scale": 2, "outputTokens": 1680}
+  },
+  "prices": {"perTokens": 1000000, "input": 1.50, "outputText": 7.50, "outputImage": 30.00},
+  "errors": {
+    "noKey": ["authentication", "permission_denied"],
+    "billing": ["payment_required"],
+    "billingWhenNamed": ["failed_precondition"],
+    "quota": ["rate_limit_exceeded", "quota_exceeded", "too_many_requests"],
+    "blocked": ["safety", "image_safety", "prohibited_content", "image_prohibited_content", "image_recitation", "image_other", "content_blocked", "no_image"]
+  }
+}
