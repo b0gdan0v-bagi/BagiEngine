@@ -23,6 +23,16 @@ def debug_stress_executable() -> Path | None:
     return next((path for path in candidates if path.is_file()), None)
 
 
+def test_the_bridge_is_started_without_a_cloud_key(monkeypatch, tmp_path):
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.setenv(name, "not-a-key")
+    started = {}
+    monkeypatch.setattr(headless_check.subprocess, "Popen", lambda command, **options: started.update(options))
+    headless_check.start_bridge(1, tmp_path / "bridge.log")
+    assert "PATH" in started["env"]
+    assert not {"GEMINI_API_KEY", "GOOGLE_API_KEY"} & started["env"].keys()
+
+
 def test_generate_and_set_run_without_a_frame(capsys):
     exe = debug_stress_executable()
     if exe is None:
