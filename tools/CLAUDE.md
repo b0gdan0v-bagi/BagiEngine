@@ -9,7 +9,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `rooms` | BagiRoomServer smoke test, BagiRoomClientProbe, `load.py` (traced load run), `docker_check.py`, `Dockerfile` |
 | `perf` | benchmarks, trace summary (skills `perf`, `perf-investigate`) |
 | `qa` | the QA player and monkey (skills `qa`, `qa-loop`) |
-| `stress` | `BagiStress`, the 2D stress app: benchmarks and a control smoke |
+| `stress` | `BagiStress`, the stress app: benchmarks and a control smoke |
 | `demo` | `BagiDemo`, the demo scene of the engine's components, to look at and edit |
 | `shots` | before / after pictures of scenes, PNG diff |
 | `docs` | the check of the guide for people (`docs/guide/`, ctest `BagiGuideCheck`) and the tool that takes its pictures |

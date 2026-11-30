@@ -1,6 +1,6 @@
 # The sources of BagiStress
 
-The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` and the loads on top of it.
+The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, and the scene `cube`.
 
 ## The `sprites` scene
 
@@ -17,3 +17,9 @@ A load is a flag of this scene, not a scene of its own: they combine, and the co
 - **Churn** (`--stress-churn=K`, key `churn`): every update removes the `K` oldest sprites (all of them when `K` exceeds the count) and appends `K` new ones, so the count stays; sprite `i` of the field is then `Place` of a serial that the churn moves on. All are removed before the new ones are made, so the pools hand the same blocks out again and a steady churn frame allocates nothing. What it costs: the node and component pools; `SceneNode::RemoveChild`, which searches the flat child list from its tail and shifts what follows (the oldest child is the worst case of both); the update list's removal scan; and a full draw list rebuild. Each sprite node gets a child `Life` with a `StressLifeComponent`, so the update list churns as the draw list does; a child and not a third component, because a node keeps two without a heap block. The draw list therefore holds two nodes per sprite. Compare `K` with 1 for the price of spawning, 1 with 0 for the price of rebuilding at all.
 - **Mix** (`--stress-mix`, key `mix`): `count` stays the count of the objects, and `MixKindOf` makes `kMixSpriteParts` of `kMixParts` of them sprites and the rest texts, hexagons (`StressShapeComponent`) and looping particle emitters on the atlases; `MixLayerOf` puts each node on one of `kMixLayers` layers, so every layer holds all kinds in scene order. Only the sprites spin, follow the atlas runs and are covered by culling: the others draw themselves, off screen too. What breaks a batch: a text's glyphs are quads of the font atlas, so they batch only with neighbouring texts, and every `DrawGeometry` (a shape, an emitter) submits what is open. An emitter's live particles stay where they were born, so in a world larger than the view they do not follow the emulated camera. A steady mixed frame allocates nothing; a mixed churn frame does (the text and the particle pools are made per spawn, and neither component is pooled), and an emitter connects to two event channels when it is attached, which searches their listeners.
 
+## The `cube` scene
+
+`StressCubeComponent` renders a `Scene3D` of one cube (`Renderer3D`, a checker texture made in code) from its `OnDraw()`, the angle from the game clock. The pass **loads** the colour and covers the whole output, not the scene's view: what the 2D nodes of the scene put over the cube comes after `Field` in the draw order. There is no engine step that renders a scene's meshes yet (`scene-3d`), which is why a component does it from the draw list.
+
+- **No 3D** (the SDL renderers, so headless and the browser): one `LOG_ERROR` per renderer and the 2D alone. The smoke expects that line and the QA monkey stays off the scene.
+- **Lifetimes:** what was made belongs to the renderer of that `GetId()`; it goes, after `WaitIdle()`, for another renderer, with the component, and on `ApplicationCleanUpEvent`, which comes before the renderer's own `Destroy()`.

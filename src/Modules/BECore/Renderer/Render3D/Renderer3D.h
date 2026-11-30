@@ -17,7 +17,7 @@ namespace BECore {
     /**
      * @brief The 3D renderer, written once for any IGpuDevice: turns a Scene3D into one depth-tested pass.
      *
-     * Needs a renderer that has a device (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
+     * Needs a renderer that has a device to draw a mesh (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
      * made for the last device it drew on (the lit pipeline, a depth texture of the target's size, a white 1 x 1 texture), and makes it again for
      * another device. Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the renderer is destroyed.
      *
@@ -28,8 +28,11 @@ namespace BECore {
         /**
          * @brief Draws @p scene on @p renderer's device.
          *
-         * @p base says where (its `target`, null is the back buffer) and what the color attachment does on opening (`colorLoadOp`, `clearColor`);
-         * its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size for the back buffer), cleared to 1.
+         * A scene without an instance that has a mesh succeeds and asks nothing of the renderer: no pass (so `colorLoadOp` clears nothing either),
+         * no pipeline, no depth texture, so a 2D game pays nothing.
+         *
+         * @p base says where (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`, `clearColor`);
+         * its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null), cleared to 1.
          * An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
          * @return why nothing was drawn (no device, no size, a pipeline or a resource that could not be made)
          */

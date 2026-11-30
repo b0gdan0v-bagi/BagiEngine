@@ -92,15 +92,17 @@ def test_only_one_requested_profile_says_so_and_exits_zero(fake_game_exe, tmp_pa
     assert "nothing to compare" in capsys.readouterr().out
 
 
-def test_vulkan_and_the_browser_are_listed_and_never_started(fake_game_exe, tmp_path, monkeypatch, capsys):
+def test_vulkan_runs_in_a_hidden_window_and_the_browser_is_only_listed(fake_game_exe, tmp_path, monkeypatch, capsys):
     launches = []
     original = bagi_backends.GameSession.launch
-    monkeypatch.setattr(bagi_backends.GameSession, "launch", lambda self, *a, **k: launches.append(k["headless"]) or original(self, *a, **k))
-    assert run(fake_game_exe, write(tmp_path, SHOT), tmp_path / "out", "--backends", "software,vulkan,browser") == EXIT_PASSED
+    monkeypatch.setattr(bagi_backends.GameSession, "launch", lambda self, *a, **k: launches.append((k["headless"], list(k["extra"]))) or original(self, *a, **k))
+    path = write(tmp_path, SHOT, header={**HEADER, "flags": [*HEADER["flags"], "--seed=1"]})
+    assert run(fake_game_exe, path, tmp_path / "out", "--backends", "software,vulkan,browser") == EXIT_PASSED
     output = capsys.readouterr().out
-    assert "vulkan: not available: cannot capture (" in output and "browser: not available: cannot capture (" in output
-    assert "Headless and screenshots" in output
-    assert launches == [True]
+    assert "software (A) vs vulkan (B):" in output
+    assert "browser: not available: cannot capture (" in output and "Headless and screenshots" in output
+    # The profile's flags come first: the game takes the first form of a repeated one
+    assert launches == [(True, ["--seed=1"]), (False, ["--backend=vulkan", "--hidden-window", "--seed=1"])]
 
 
 def test_max_share_exceeded_exits_one_and_a_small_share_does_not(fake_game_exe, tmp_path, monkeypatch, capsys):

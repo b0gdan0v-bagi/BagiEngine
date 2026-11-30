@@ -48,8 +48,12 @@ namespace BECore {
         VkSwapchainKHR          GetSwapchain()      const { return _chain.swapchain; }
         VkRenderPass            GetRenderPass()     const { return _renderPass; }
         VkFramebuffer           GetFramebuffer(uint32_t index) const { return _chain.framebuffers[index]; }
+        VkImage                 GetImage(uint32_t index) const { return _chain.images[index]; }
+        VkImageView             GetImageView(uint32_t index) const { return _chain.imageViews[index]; }
         VkExtent2D              GetExtent()         const { return _chain.extent; }
         VkFormat                GetImageFormat()    const { return _chain.format; }
+        /// What the images were made for: a colour attachment, and the source of a copy where the surface allows it
+        VkImageUsageFlags       GetImageUsage()     const { return _chain.usage; }
         uint32_t                GetImageCount()     const { return static_cast<uint32_t>(_chain.images.size()); }
 
     private:
@@ -57,6 +61,7 @@ namespace BECore {
         struct Chain {
             VkSwapchainKHR               swapchain = VK_NULL_HANDLE;
             VkFormat                     format    = VK_FORMAT_UNDEFINED;
+            VkImageUsageFlags            usage     = 0;
             VkExtent2D                   extent    = {};
             Vector<VkImage>       images;
             Vector<VkImageView>   imageViews;

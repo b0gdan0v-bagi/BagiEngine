@@ -1,14 +1,15 @@
-# BagiStress: the engine's own 2D stress app
+# BagiStress: the engine's own stress app
 
 ## Overview
 
-`BagiStress` is an executable of the engine repository with an `IGame` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: three scenes (a fourth with `ENGINE_UI_RMLUI`) that load the engine in different ways, chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of a recorded control scenario; it is the engine's own runnable program, so a change to the 2D renderer, the scene or the UI is measured and tried without a game. How a game plugs into the engine: `src/Modules/Games/CLAUDE.md`.
+`BagiStress` is an executable of the engine repository with an `IGame` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: scenes that load the engine in different ways (and one that shows its 3D), chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of a recorded control scenario; it is the engine's own runnable program, so a change to the renderer, the scene or the UI is measured and tried without a game. How a game plugs into the engine: `src/Modules/Games/CLAUDE.md`.
 
 | Scene (`SceneConfig.xml`) | Flag value | Loads |
 |---------------------------|------------|-------|
 | `StressSprites` | `sprites` | N spinning sprites, one `IRenderer` call each |
 | `StressEntities` | `entities` | N nodes with a transform and a tween, nothing drawn |
 | `StressUi` | `ui` | one canvas of N text labels, English and Russian |
+| `StressCube` | `cube` | a turning lit cube in 3D with 2D over it; the count changes nothing (no benchmark) |
 | `StressRmlUi` | `rmlui` | N RmlUi documents and a scrollable panel; only with `ENGINE_UI_RMLUI` (`src/Stress/RmlUi/CLAUDE.md`) |
 
 Each scene is 1920 x 1080 and has a node `Field` for the scene's component and a node `Run` (after it) for `StressRunComponent`.
@@ -20,7 +21,7 @@ CMakeLists.txt        be_add_module(Stress), the reflection, BagiStress, StressT
 config/               ApplicationConfig.xml (Game mode), SceneConfig.xml: kept at the engine's content version by ContentFilesVersionTest; UIStrings.xml (the `{#key}` labels of the `ui` scene)
 src/Stress/           StressSettings (the flags), StressState (what is shown now), StressGame (the IGame), StressNames (the scene and counter names the game and its tests share), StressGameControl (the control adapter), SpriteField and EntityField and UiField (pure placement of the sprites, the orbits and the labels, and the texts of the labels), StressRandom (the keyed numbers they share, over `BECore::Rng`), StressRecorder (the samples, the percentiles, the JSON line of a run and the `JsonLineWriter` that both lines go through), RampController (the pure search of the ramp and its line)
 src/Stress/RmlUi/     the `rmlui` scene (its own `CLAUDE.md`)
-src/Stress/Components/ the component of each scene (StressSpritesComponent, StressEntitiesComponent, StressUiComponent, StressRunComponent: the measurement, fixed and ramp)
+src/Stress/Components/ the component of each scene (StressSpritesComponent, StressEntitiesComponent, StressUiComponent, StressCubeComponent, StressRunComponent: the measurement, fixed and ramp)
 tests/                gtest sources of StressTests; StressSceneFixture.h is the shipped scene file on a RecordingRenderer with the StressGame active (the setup of every scene component's test)
 tests/stress_smoke.py the control smoke (BagiStressControlSmoke); tests/scenarios/ the recorded control sessions (BagiStressScenario.<file> and, through `qa/invariants.py`, BagiStressQaReplay.<file>; `be_add_game_scenario_tests`, `tools/control/CLAUDE.md`); `ui_reference.jsonl` holds the `ui` scene to `references/stress_ui.png` at threshold 0 (the software renderer repeats to the pixel)
 ```
@@ -87,8 +88,8 @@ The field, its component and the loads on top of it (flags of this scene): `src/
 
 - **The perf runner** drives it through `tools/perf/stress_frames.py` and `.claude/rules/perf-project.md` (`stress-*`, `stress-*-ramp`). `stress-sprites-gpu` / `-vulkan` / `-vulkan-500k` (the stages and GPU time of a heavy frame) and one per load, `stress-sprites-world-vulkan` / `-fill-vulkan` / `-churn-vulkan` / `-mix-vulkan`, run it with `--backend` on a hidden window, skipped where the backend is missing.
 - **The control smoke** is the ctest entry `BagiStressControlSmoke` (`tests/stress_smoke.py`, on the helpers of `smoke.py` and `GameProcess`; its log check needs `smoke.play`'s log path): fresh games on the manual clock per scene, over the reflected surface, as a headless editor (skipped without one) and on a hidden GPU window (skipped where the game logs `is not available on this machine`); no log may hold a Warning or Error. Its XSD check of the engine's `config/*.xml` skips without `xmllint`.
-- **The QA invariants** are `qa/invariants.py` (the module of `tools/qa`, `.claude/rules/qa-project.md`): the state's ranges, a version that moves exactly when the state changes, an action that shows what was asked; `monkey_moves` keeps a walk of `tools/qa/bagi_monkey.py` off counts a Debug build cannot lay out. They state the rules of "Control API" above, so a change to those rules changes the module and `tools/qa/tests/test_stress_invariants.py`.
+- **The QA invariants** are `qa/invariants.py` (the module of `tools/qa`, `.claude/rules/qa-project.md`): the state's ranges, a version that moves exactly when the state changes, an action that shows what was asked; `monkey_moves` keeps a walk of `tools/qa/bagi_monkey.py` off counts a Debug build cannot lay out and off `cube`, which logs an error headless by design. They state the rules of "Control API" above, so a change to those rules changes the module and `tools/qa/tests/test_stress_invariants.py`.
 - **The editor's pictures** are `qa/editor_shots.py`, the `command` of the engine's screenshot set (`.claude/rules/qa-project.md`, "Screenshots"; `tools/shots/CLAUDE.md`): a crop per panel of a headless editor, no Save.
 - **The editor charters** are `qa/editor_charter.py` (`.claude/rules/qa-project.md`, "Editor charter"): a headless editor edits, saves into a content overlay and reloads `StressEntities`, and opens every panel and the palette; `EDITOR_CONTENT_FILES`, `EDITOR_GENERATED` and `EDITOR_ADDED_DEFAULTS` of `qa/invariants.py` say what its compare of the saved file allows. The `ui` canvas takes the viewport panel's shape in the editor (labels `OutsideCanvas`), so its `ui_tree` is not checked there.
 - **In the editor** (an editor build, Ctrl+Shift+E): the Game panel (`view.game`, Ctrl+Shift+G; `src/Widgets/GamePanel/CLAUDE.md`) switches the scene, the count and the language with the listed actions, sets any count through `SetObjectCount`, and shows the state. A process switched away from `entities` keeps its tweens running ("The `entities` scene"), so it is for looking, not for measuring (the editor's frame: benchmark `editor-frame`).
-- **Not there:** 3D, a URL query in the browser build (the page runs the defaults: `sprites`, the default count).
+- **Not there:** a URL query in the browser build (the page runs the defaults: `sprites`, the default count).

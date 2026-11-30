@@ -5,6 +5,8 @@
 
 namespace BECore {
 
+    class VulkanTexture;
+
     /**
      * Vulkan graphics pipeline for drawing axis-aligned textured quads.
      *
@@ -44,8 +46,14 @@ namespace BECore {
 
         bool Initialize(VkDevice device, VkRenderPass renderPass, bool linearizeColors);
 
-        /// Destroys the pools and the sampler: every set and every texture that samples with the shared sampler must be gone first.
+        /// Destroys the pools and the sampler, first the Vulkan objects of the textures still alive (Adopt()). The GPU must be idle.
         void Destroy(VkDevice device);
+
+        /// A texture with a set of these pools, until it is forgotten or Destroy() takes its objects
+        void Adopt(VulkanTexture& texture) {
+            _textures.push_back(&texture);
+        }
+        void Forget(VulkanTexture& texture);
 
         /// Allocates and writes a set that samples @p imageView with the shared sampler. The pools have
         /// VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT so the owner frees the set alone (VulkanTexture destructor).
@@ -65,6 +73,7 @@ namespace BECore {
         VkDescriptorSetLayout _descriptorSetLayout = VK_NULL_HANDLE;
         // The last one is the pool that is allocated from; earlier ones are full but still hold the sets they gave out
         Vector<VkDescriptorPool> _descriptorPools;
+        Vector<VulkanTexture*> _textures;
         // Linear, clamp to edge: the only mode of the textures, so one sampler serves every set
         VkSampler _sampler = VK_NULL_HANDLE;
         VkPipelineLayout _pipelineLayout = VK_NULL_HANDLE;

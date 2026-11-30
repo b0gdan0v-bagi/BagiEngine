@@ -117,7 +117,7 @@ build/macos-debug/bin/BagiStress --control --backend=sdl-gpu --stress-scene=ui -
 build/macos-debug/bin/BagiStress --editor --attach=ws://127.0.0.1:8765
 ```
 
-- **The picture needs a renderer that can read its output back:** `--backend=sdl-gpu`, `--headless` (no window to watch) or a browser page. A windowed desktop game on Vulkan, which the engine's `ApplicationConfig` asks for, answers `capture_failed`, so there is nothing to click; the editor itself shows the picture on either backend.
+- **The picture needs a renderer that can read its output back:** a window of either desktop backend, `--headless` (no window to watch) or a browser page. A Vulkan window whose surface does not allow the copy answers `capture_failed`, so there is nothing to click; the editor itself shows the picture on either backend.
 - **A click selects** in a program in the Game run mode only. A `web-editor` page and a desktop editor answer `not_screen_view`.
 
 A game in a browser (a `web-debug` page), with the bridge between them (`.claude/rules/control-web-link.md`):

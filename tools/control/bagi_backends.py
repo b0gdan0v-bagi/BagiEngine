@@ -34,11 +34,12 @@ SDL_DOC = 'src/Modules/SDL/CLAUDE.md, "Headless and screenshots"'
 
 @dataclass(frozen=True)
 class Profile:
-    """One way to run the game. `headless` is None for a backend that is only listed: it never starts, `why_not` says why."""
+    """One way to run the game; `flags` go to the game before the header's, so they win. `headless` is None for a backend that is only listed: it never starts, `why_not` says why."""
 
     name: str
     headless: bool | None
     why_not: str = ""
+    flags: tuple[str, ...] = ()
 
 
 PROFILES = {
@@ -46,7 +47,7 @@ PROFILES = {
     for profile in (
         Profile("software", headless=True),  # no window, the SDL software renderer: available wherever the game runs
         Profile("window", headless=False),  # a real window, the SDL renderer on the machine's driver: needs a display
-        Profile("vulkan", None, f"cannot capture (VulkanRendererBackend has no capture; {SDL_DOC})"),
+        Profile("vulkan", headless=False, flags=("--backend=vulkan", "--hidden-window")),  # the Vulkan renderer in a window nobody sees: needs a driver and a display
         Profile("browser", None, f"cannot capture (the browser build cannot be reached by this tool; {SDL_DOC})"),
     )
 }
@@ -72,7 +73,7 @@ def capture_profile(profile: Profile, exe: Path, header: scenario.Header, steps:
     session = GameSession()
     try:
         try:
-            description = session.launch(str(exe), headless=profile.headless, manual_clock=True, extra=extra, startup_timeout=startup_timeout)
+            description = session.launch(str(exe), headless=profile.headless, manual_clock=True, extra=[*profile.flags, *extra], startup_timeout=startup_timeout)
         except SessionError as error:
             result.unavailable = str(error).strip().splitlines()[0] if str(error).strip() else "the game did not start"
             return result

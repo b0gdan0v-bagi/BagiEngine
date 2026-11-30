@@ -19,16 +19,50 @@ namespace BECore {
             return shaderModule;
         }
 
+        // The alpha is the "over" operator for Alpha (ImGui::Image samples an offscreen target with blending, so its alpha must be what the draws
+        // made, not just the last source alpha) and stays the target's for Add and Multiply, as on SDL
+        VkPipelineColorBlendAttachmentState MakeBlendAttachment(BlendMode blend) {
+            VkPipelineColorBlendAttachmentState attachment{};
+            attachment.blendEnable = VK_TRUE;
+            attachment.colorBlendOp = VK_BLEND_OP_ADD;
+            attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+            attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            switch (blend) {
+                case BlendMode::Alpha:
+                    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+                    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                    attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+                    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                    break;
+                case BlendMode::Add:
+                    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+                    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                    break;
+                case BlendMode::Multiply:
+                    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
+                    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                    break;
+            }
+            return attachment;
+        }
+
     }  // namespace
 
     VkPipeline CreatePipeline2D(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
                                 const VkPipelineVertexInputStateCreateInfo& vertexInput) {
+        return CreateGraphicsPipeline(device, renderPass, layout, vertex, fragment, vertexInput, VulkanRasterState{});
+    }
+
+    VkPipeline CreateGraphicsPipeline(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
+                                      const VkPipelineVertexInputStateCreateInfo& vertexInput, const VulkanRasterState& state) {
         VkShaderModule vertModule = CreateShaderModule(device, vertex);
         VkShaderModule fragModule = CreateShaderModule(device, fragment);
         if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
             vkDestroyShaderModule(device, vertModule, nullptr);
             vkDestroyShaderModule(device, fragModule, nullptr);
-            LOG_ERROR("Vulkan: failed to create shader modules of a 2D pipeline");
+            LOG_ERROR("Vulkan: failed to create the shader modules of a pipeline");
             return VK_NULL_HANDLE;
         }
 
@@ -55,11 +89,10 @@ namespace BECore {
         viewportState.viewportCount = 1;
         viewportState.scissorCount = 1;
 
-        // No culling: a library that brings its own layout (the RmlUi host) may wind its triangles either way
         VkPipelineRasterizationStateCreateInfo rasterizer{};
         rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
         rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
-        rasterizer.cullMode = VK_CULL_MODE_NONE;
+        rasterizer.cullMode = state.cullMode;
         rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
         rasterizer.lineWidth = 1.0f;
 
@@ -67,21 +100,14 @@ namespace BECore {
         multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
         multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
-        // No depth or stencil test: pure 2D rendering
+        // Vulkan writes depth only with the test on, so a pipeline that writes without testing tests with Always
         VkPipelineDepthStencilStateCreateInfo depthStencil{};
         depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+        depthStencil.depthTestEnable = state.depthTest || state.depthWrite ? VK_TRUE : VK_FALSE;
+        depthStencil.depthWriteEnable = state.depthWrite ? VK_TRUE : VK_FALSE;
+        depthStencil.depthCompareOp = state.depthTest ? state.depthCompare : VK_COMPARE_OP_ALWAYS;
 
-        // Colour: out = src.rgb * src.a + dst.rgb * (1 - src.a). Alpha: out = src.a + dst.a * (1 - src.a) ("over"), so
-        // a translucent draw over an offscreen target leaves it as opaque as the two make it together
-        VkPipelineColorBlendAttachmentState blendAttachment{};
-        blendAttachment.blendEnable = VK_TRUE;
-        blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-        blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-        blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-        blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-        blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        const VkPipelineColorBlendAttachmentState blendAttachment = MakeBlendAttachment(state.blend);
 
         VkPipelineColorBlendStateCreateInfo colorBlend{};
         colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
@@ -121,7 +147,7 @@ namespace BECore {
         vkDestroyShaderModule(device, fragModule, nullptr);
 
         if (result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateGraphicsPipelines of a 2D pipeline failed with VkResult {}", static_cast<int>(result));
+            LOG_ERROR("Vulkan: vkCreateGraphicsPipelines failed with VkResult {}", static_cast<int>(result));
             return VK_NULL_HANDLE;
         }
         return pipeline;
