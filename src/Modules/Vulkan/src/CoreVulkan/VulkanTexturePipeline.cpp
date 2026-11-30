@@ -5,6 +5,7 @@
 #include <texture_vert_spv.h>
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/VulkanTexture.h>
 #include <CoreVulkan/VulkanPipelineState.h>
 
 namespace BECore {
@@ -84,7 +85,17 @@ namespace BECore {
         return true;
     }
 
+    void VulkanTexturePipeline::Forget(VulkanTexture& texture) {
+        const auto found = std::find(_textures.begin(), _textures.end(), &texture);
+        ASSERT(found != _textures.end());
+        _textures.erase_unsorted(found);
+    }
+
     void VulkanTexturePipeline::Destroy(VkDevice device) {
+        for (VulkanTexture* texture : _textures) {
+            texture->DestroyGpuObjects();
+        }
+        _textures.clear();
         if (_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, _pipeline, nullptr);
             _pipeline = VK_NULL_HANDLE;

@@ -1,6 +1,7 @@
 #include "VulkanRenderTarget.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
 #include <backends/imgui_impl_vulkan.h>
 
 namespace BECore {
@@ -95,44 +96,12 @@ namespace BECore {
             return false;
         }
 
-        // finalLayout = SHADER_READ_ONLY_OPTIMAL so the image is sampling-ready after EndRenderPass.
-        VkAttachmentDescription colorAtt{};
-        colorAtt.format         = format;
-        colorAtt.samples        = VK_SAMPLE_COUNT_1_BIT;
-        colorAtt.loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        colorAtt.storeOp        = VK_ATTACHMENT_STORE_OP_STORE;
-        colorAtt.stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        colorAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        colorAtt.initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
-        colorAtt.finalLayout    = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-        VkAttachmentReference colorRef{};
-        colorRef.attachment = 0;
-        colorRef.layout     = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        VkSubpassDescription subpass{};
-        subpass.pipelineBindPoint    = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments    = &colorRef;
-
-        VkSubpassDependency dep{};
-        dep.srcSubpass    = VK_SUBPASS_EXTERNAL;
-        dep.dstSubpass    = 0;
-        dep.srcStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dep.srcAccessMask = 0;
-        dep.dstStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-
-        VkRenderPassCreateInfo rpInfo{};
-        rpInfo.sType           = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        rpInfo.attachmentCount = 1;
-        rpInfo.pAttachments    = &colorAtt;
-        rpInfo.subpassCount    = 1;
-        rpInfo.pSubpasses      = &subpass;
-        rpInfo.dependencyCount = 1;
-        rpInfo.pDependencies   = &dep;
-        if (vkCreateRenderPass(device, &rpInfo, nullptr, &_renderPass) != VK_SUCCESS) {
-            LOG_ERROR("VulkanRenderTarget: vkCreateRenderPass failed");
+        // Left ready to be sampled
+        VulkanGpuPassKey passKey;
+        passKey.colorFormat = format;
+        passKey.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        _renderPass = CreateVulkanRenderPass(device, passKey);
+        if (_renderPass == VK_NULL_HANDLE) {
             return false;
         }
 

@@ -10,44 +10,9 @@ namespace BECore::Tests {
         // Not square, so that a swapped width and height shows
         constexpr uint32_t kWidth = 64;
         constexpr uint32_t kHeight = 48;
-        constexpr size_t kChannelCount = 4;
-        // The conversion to linear space and back may round differently from driver to driver
-        constexpr int kTolerance = 3;
-
         const Color kBackground{40, 90, 200, 255};
         const Color kOrange{220, 120, 30, 255};
         const Color kGreen{20, 200, 60, 255};
-
-        /// One frame cleared to @p clearColor with the draws of @p draw, read back. A failure of the case and an empty image when there is none.
-        PixelBuffer CaptureFrame(VulkanRendererBackend& backend, const Color& clearColor, FunctionRef<void()> draw) {
-            Optional<CaptureResult> taken;
-            backend.BeginFrame(clearColor);
-            draw();
-            backend.RequestCapture([&taken](CaptureResult result) { taken = std::move(result); });
-            backend.Present();
-            if (!taken) {
-                ADD_FAILURE() << "Present() did not serve the capture";
-                backend.RequestCapture({});  // the callback must not outlive `taken`: a newer request answers it now
-                return {};
-            }
-            if (!taken->has_value()) {
-                ADD_FAILURE() << "the capture failed: " << taken->error().c_str();
-                return {};
-            }
-            return std::move(taken->value());
-        }
-
-        void ExpectPixel(const PixelBuffer& image, uint32_t x, uint32_t y, const Color& expected) {
-            const size_t offset = (static_cast<size_t>(y) * image.width + x) * kChannelCount;
-            if (x >= image.width || y >= image.height || offset + kChannelCount > image.rgba.size()) {
-                ADD_FAILURE() << "no pixel (" << x << ", " << y << ") in an image of " << image.width << " x " << image.height;
-                return;
-            }
-            const Array<uint8_t, kChannelCount> wanted{expected.r, expected.g, expected.b, expected.a};
-            for (size_t channel = 0; channel < kChannelCount; ++channel) {
-                EXPECT_NEAR(static_cast<int>(image.rgba[offset + channel]), static_cast<int>(wanted[channel]), kTolerance) << "pixel (" << x << ", " << y << "), channel " << channel;
-            }
-        }
 
     }  // namespace
 
@@ -56,7 +21,7 @@ namespace BECore::Tests {
             const PixelBuffer image = CaptureFrame(backend, kBackground, [] {});
             EXPECT_EQ(image.width, kWidth);
             EXPECT_EQ(image.height, kHeight);
-            EXPECT_EQ(image.rgba.size(), size_t{kWidth} * kHeight * kChannelCount);
+            EXPECT_EQ(image.rgba.size(), size_t{kWidth} * kHeight * kPixelChannels);
             ExpectPixel(image, 0, 0, kBackground);
             ExpectPixel(image, kWidth - 1, kHeight - 1, kBackground);
         });

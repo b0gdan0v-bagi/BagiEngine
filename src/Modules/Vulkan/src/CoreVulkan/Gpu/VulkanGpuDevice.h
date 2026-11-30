@@ -1,0 +1,127 @@
+#pragma once
+
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
+#include <CoreVulkan/Gpu/VulkanGpuResources.h>
+#include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
+#include <CoreVulkan/VulkanTexture.h>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <vulkan/vulkan.h>
+
+namespace BECore {
+
+    class VulkanGpuDepthTexture;
+    class VulkanRendererBackend;
+
+    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing
+    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped)
+
+    /// The kinds of calls a VulkanGpuDevice drops, each logged once
+    CORE_ENUM(VulkanGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
+
+    /// The colour attachment a pass of the device draws into, as the backend resolves it for a PassDesc
+    struct VulkanGpuTarget {
+        VkCommandBuffer commandBuffer = VK_NULL_HANDLE;  ///< of the frame
+        VkImageView colorView = VK_NULL_HANDLE;
+        VkExtent2D extent = {};
+        PassLoadOp colorLoadOp = PassLoadOp::Clear;               ///< what the content of the image allows of the one asked for
+        VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;  ///< of the image when the pass begins
+        VkImageLayout finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        VkClearColorValue clearColor = {};
+    };
+
+    /**
+     * IGpuDevice of the Vulkan backend: its resources (VulkanGpuResources) and the recording of passes into the frame's command buffer. The
+     * backend makes it, tells it about its frames and destroys it; a caller may hold it for longer, and then it makes nothing and records
+     * nothing.
+     *
+     * A call that breaks a rule is dropped and logged, once for each kind of fault. The calls of a skipped frame are dropped without a word.
+     * Main thread only; a steady frame allocates nothing.
+     */
+    class VulkanGpuDevice final : public IGpuDevice {
+    public:
+        /// @p backend and what @p setup borrows are alive until Destroy(). False (logged) when the shared objects cannot be made
+        [[nodiscard]] bool Initialize(VulkanRendererBackend& backend, const VulkanGpuResources::Setup& setup);
+        /// The GPU must be idle. Safe to repeat
+        void Destroy();
+
+        /// The fence of @p slot was waited on and the frame is about to be recorded
+        void BeginFrame(uint32_t slot);
+        /// The frame is closed without a submit
+        void AbandonFrame();
+        /// A pass the caller left open is ended (and said so), before the frame is
+        void ClosePassAtPresent();
+
+        /// True between a BeginPass() and its EndPass() that record
+        [[nodiscard]] bool IsRecordingPass() const {
+            return _pass == VulkanGpuPassState::Recording;
+        }
+        [[nodiscard]] VulkanGpuResources& GetResources() {
+            return _resources;
+        }
+
+        IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override {
+            return _resources.CreateBuffer(desc, initial);
+        }
+        std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override {
+            return _resources.CreatePipeline(desc);
+        }
+        IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override {
+            return _resources.CreateDepthTexture(width, height);
+        }
+
+        void BeginPass(const PassDesc& desc) override;
+        void EndPass() override;
+        void SetPipeline(IGpuPipeline& pipeline) override;
+        void SetVertexBuffer(IGpuBuffer& buffer) override;
+        void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
+        void SetTexture(uint32_t slot, ITexture& texture) override;
+        void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
+        void SetViewport(const Rect& rect) override;
+        void SetScissor(const Rect& rect) override;
+        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) override;
+
+    private:
+        /// What is bound in the open pass
+        struct Bound {
+            // Held, so that a release in the middle of a pass leaves no dangling pointer
+            IntrusivePtr<VulkanGpuPipeline> pipeline;
+            Array<IntrusivePtr<VulkanTexture>, kMaxTextureSlots> textures;
+            uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
+            bool hasVertexBuffer = false;
+            uint32_t indexCapacity = 0;  ///< indices the bound index buffer holds; 0 without one
+            Array<bool, kConstantsSlotCount> constantsSet{};
+        };
+
+        /// True when a recording call may record: false in a skipped frame, and (reported) outside a pass
+        [[nodiscard]] bool RequirePass(StringView call);
+        void Report(VulkanGpuFault fault, StringView reason);
+        /// False (reported) when a constant block or a texture the pipeline reads is not set
+        [[nodiscard]] bool HasAllInputs();
+        void SetWholeTarget();
+        void ApplyViewport(const Rect& rect);
+
+        // Null before Initialize() and after Destroy()
+        VulkanRendererBackend* _backend = nullptr;
+        VulkanGpuResources _resources;
+        VulkanGpuUniformRing _frameConstants;
+        uint32_t _frameSlot = 0;
+        // A new one begins when a frame is abandoned: what it wrote into a depth texture is not there
+        uint32_t _writeEpoch = 1;
+        uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault
+
+        VulkanGpuPassState _pass = VulkanGpuPassState::Closed;
+        VkCommandBuffer _cmd = VK_NULL_HANDLE;
+        VkExtent2D _extent = {};
+        bool _passHasDepth = false;
+        // The viewport covers no pixel of the target, so the draws show nothing
+        bool _viewportEmpty = false;
+        Bound _bound;
+    };
+
+}  // namespace BECore

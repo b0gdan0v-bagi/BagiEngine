@@ -12,10 +12,8 @@ namespace BECore {
      * The back buffer of a backend without a window: one colour image with its view, render pass and framebuffer, and a host-visible buffer the
      * image is copied into to be read back.
      *
-     * The render pass differs from the swapchain's and from VulkanRenderTarget's in layouts only (the same one attachment format and the same
-     * one dependency), so a pipeline made against it draws into a render target too. It leaves the image a colour attachment:
-     * RecordReadback() makes it a transfer source behind a barrier of its own, which a dependency in the pass could not do without breaking
-     * that compatibility.
+     * The render pass is one of CreateVulkanRenderPass(), as the swapchain's and VulkanRenderTarget's are, so a pipeline made against it draws
+     * into a render target too. It leaves the image a colour attachment, the layout RecordReadback() starts from.
      */
     class VulkanOffscreenOutput {
     public:
@@ -38,6 +36,9 @@ namespace BECore {
         }
         VkFramebuffer GetFramebuffer() const {
             return _framebuffer;
+        }
+        VkImageView GetImageView() const {
+            return _imageView;
         }
         VkExtent2D GetExtent() const {
             return _extent;

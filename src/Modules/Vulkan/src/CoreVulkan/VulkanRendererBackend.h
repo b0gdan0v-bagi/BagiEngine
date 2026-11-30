@@ -1,7 +1,10 @@
 #pragma once
 
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Utils/PassKey.h>
+#include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
 #include <CoreVulkan/VulkanGeometryBuffer.h>
@@ -12,6 +15,7 @@
 #include <CoreVulkan/VulkanSwapchain.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
 #include <EASTL/vector.h>
+#include <expected>
 #include <vulkan/vulkan.h>
 
 struct SDL_Window;
@@ -31,9 +35,12 @@ namespace BECore {
      *   Application        -> BeginFrame(color): keep the frame colour (the pass is not opened yet)
      *   [widget Draw()]    -> widgets record commands; the swapchain render pass opens at the first draw, batch submit or ImGui
      *                         render into the back buffer (an offscreen pass may come first: SetRenderTarget() needs no open pass)
-     *   RenderPresentEvent -> Present(): open the pass when nothing did (an empty frame still clears), end the pass and the command
-     *                         buffer, submit, present
+     *   RenderPresentEvent -> Present(): open the pass when nothing did (an empty frame still clears) or when the back buffer is not left
+     *                         ready to present, end the pass and the command buffer, submit, present
      * A skipped frame records nothing: every draw, SetRenderTarget and the ImGui render check that a frame is open.
+     *
+     * The passes of GetGpuDevice() are recorded into the same command buffer. One ends the open back-buffer pass; what comes after it opens
+     * that pass again in a form that loads the image.
      *
      * Without a window (InitializeOffscreen()) no event drives it: BeginFrame() opens the frame, the back buffer (the "swapchain pass" in the
      * names) is a VulkanOffscreenOutput and Present() submits and serves RequestCapture(). There is no ImGui.
@@ -66,6 +73,9 @@ namespace BECore {
         using IRenderer::DrawTexture;
         void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override;
         void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override;
+        /// Made on the first call after a start, so a 2D game makes nothing for it. Null before a start and when the back buffer is not sRGB
+        [[nodiscard]] IGpuDevice* GetGpuDevice() override;
+        [[nodiscard]] String GetNoGpuDeviceReason() const override;
         IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
 
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
@@ -116,6 +126,21 @@ namespace BECore {
             return _device;
         }
 
+        // What VulkanGpuDevice asks of the frame, in this order for a pass
+
+        /// False between frames and in a skipped one
+        [[nodiscard]] bool IsFrameOpen(PassKey<VulkanGpuDevice>) const {
+            return _frameAcquired;
+        }
+        /// Where the pass of @p desc draws, or why the backend cannot draw it. Changes nothing
+        [[nodiscard]] std::expected<VulkanGpuTarget, StringView> FindGpuTarget(PassKey<VulkanGpuDevice>, const PassDesc& desc) const;
+        /// The pass is about to begin: ends the open back-buffer pass and orders the first one of the frame after what used the image before
+        void BeginGpuTarget(PassKey<VulkanGpuDevice>);
+        void EndGpuTarget(PassKey<VulkanGpuDevice>);
+        void CountGpuDraw(PassKey<VulkanGpuDevice>, const ITexture* texture, uint64_t triangles) {
+            CountDraw(texture, triangles);
+        }
+
     protected:
         // One geometry draw of the quads gathered by the batcher (IRenderer), at the flush: under the scissor of the clip in effect then
         void SubmitBatch(const RenderBatch& batch) override;
@@ -132,6 +157,9 @@ namespace BECore {
         // The back buffer: the current swapchain image, or the offscreen output
         VkRenderPass GetBackBufferRenderPass() const;
         VkFramebuffer GetBackBufferFramebuffer() const;
+        VkImageView GetBackBufferImageView() const;
+        // The layout a frame leaves the back buffer in
+        VkImageLayout GetBackBufferFinalLayout() const;
         VkExtent2D GetBackBufferExtent() const;
         VkFormat GetBackBufferFormat() const;
 
@@ -179,10 +207,15 @@ namespace BECore {
         VulkanSwapchainPolicy::SwapchainAction HandleSwapchainStatus(SwapchainStatus status, VulkanSwapchainPolicy::SwapchainStage stage);
 
         // true when a draw into the current pass can be recorded: opens the swapchain pass when the frame is acquired and no pass is open
-        // (an offscreen pass counts as open). False in a skipped frame.
+        // (an offscreen pass counts as open). False in a skipped frame and inside a pass of the GPU device.
         bool EnsureDrawPass();
-        // Begins the swapchain render pass with the colour of BeginFrame(), when the frame is acquired
+        // Begins the swapchain render pass, when the frame is acquired: it clears the image to the colour of BeginFrame(), or loads it when a
+        // pass of this frame wrote it
         void OpenSwapchainPass();
+        void EndSwapchainPass();
+        [[nodiscard]] bool IsGpuPassOpen() const {
+            return _gpuDevice && _gpuDevice->IsRecordingPass();
+        }
         // An engine colour (sRGB) in the colour space of the attachment
         VkClearColorValue ToClearValue(const Color& color) const;
 
@@ -216,6 +249,13 @@ namespace BECore {
         IntrusivePtr<ITexture> _whiteTexture;
         // FrameStats::gpuMs: a pair of timestamps per frame slot, read in AcquireFrame()
         VulkanGpuTimer _gpuTimer;
+
+        // Null until GetGpuDevice() is asked after a start
+        IntrusivePtr<VulkanGpuDevice> _gpuDevice;
+        // The shared objects of the device could not be made: not tried again until the next start
+        bool _gpuDeviceFailed = false;
+        // Between a successful start and Destroy()
+        bool _started = false;
 
         VkSurfaceKHR _surface = VK_NULL_HANDLE;
 
@@ -255,8 +295,12 @@ namespace BECore {
         bool _frameAcquired = false;
         // true when the command buffer of the frame was submitted and the image waits to be presented
         bool _frameSubmitted = false;
-        // true when inside the swapchain render pass (until Present)
+        // true when inside the swapchain render pass
         bool _inSwapchainPass = false;
+        // The layout the passes of this frame left the back buffer in; undefined while none has written it
+        VkImageLayout _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        // A 2D draw came inside a pass of the GPU device and was said so
+        bool _loggedDrawInGpuPass = false;
         // The device is lost, or the sync objects of a slot could not be made again: AcquireFrame() skips every frame
         // (sleeping, so the loop does not spin) and only Destroy() is left to do
         bool _deviceLost = false;
@@ -269,9 +313,6 @@ namespace BECore {
 
         // Current render extent — offscreen target size or swapchain extent depending on active pass
         VkExtent2D _currentExtent = {};
-
-        // Image handle of the current offscreen target (needed for the barrier in UnsetRenderTarget)
-        VkImage _lastOffscreenImage = VK_NULL_HANDLE;
 
         // The colour of Clear() for the offscreen pass that opens next, in the colour space of the attachment (_linearColors)
         VulkanFramePolicy::ClearColorSlot _clearColor;

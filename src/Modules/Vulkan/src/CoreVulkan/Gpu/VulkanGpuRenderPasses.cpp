@@ -48,7 +48,8 @@ namespace BECore {
             VkSubpassDependency& before = dependencies[0];
             before.srcSubpass = VK_SUBPASS_EXTERNAL;
             before.dstSubpass = 0;
-            before.srcStageMask = stages;
+            // A target an earlier pass sampled is written only after the sample
+            before.srcStageMask = stages | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
             before.srcAccessMask = writes;
             before.dstStageMask = stages;
             before.dstAccessMask = reads | writes;
@@ -67,16 +68,7 @@ namespace BECore {
 
     }  // namespace
 
-    VkRenderPass VulkanGpuRenderPasses::Get(const VulkanGpuPassKey& key) {
-        if (_device == VK_NULL_HANDLE) {
-            return VK_NULL_HANDLE;
-        }
-        for (const Entry& entry : _passes) {
-            if (entry.key == key) {
-                return entry.pass;
-            }
-        }
-
+    VkRenderPass CreateVulkanRenderPass(VkDevice device, const VulkanGpuPassKey& key) {
         const bool hasDepth = key.depthLoadOp.has_value();
         Array<VkAttachmentDescription, 2> attachments{};
         attachments[0] = MakeAttachment(key.colorFormat, key.colorLoadOp, key.initialLayout, key.finalLayout);
@@ -107,11 +99,26 @@ namespace BECore {
         passInfo.pDependencies = dependencies.data();
 
         VkRenderPass pass = VK_NULL_HANDLE;
-        if (const VkResult result = vkCreateRenderPass(_device, &passInfo, nullptr, &pass); result != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: vkCreateRenderPass of a GPU pass failed with VkResult {}", static_cast<int>(result));
+        if (const VkResult result = vkCreateRenderPass(device, &passInfo, nullptr, &pass); result != VK_SUCCESS) {
+            LOG_ERROR("Vulkan: vkCreateRenderPass failed with VkResult {}", static_cast<int>(result));
             return VK_NULL_HANDLE;
         }
-        _passes.push_back(Entry{key, pass});
+        return pass;
+    }
+
+    VkRenderPass VulkanGpuRenderPasses::Get(const VulkanGpuPassKey& key) {
+        if (_device == VK_NULL_HANDLE) {
+            return VK_NULL_HANDLE;
+        }
+        for (const Entry& entry : _passes) {
+            if (entry.key == key) {
+                return entry.pass;
+            }
+        }
+        const VkRenderPass pass = CreateVulkanRenderPass(_device, key);
+        if (pass != VK_NULL_HANDLE) {
+            _passes.push_back(Entry{key, pass});
+        }
         return pass;
     }
 

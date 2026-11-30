@@ -6,8 +6,8 @@
 
 namespace BECore {
 
-    /// What tells the render passes of GPU passes apart. Passes of one colour format that both have a depth attachment, or both have none, are
-    /// compatible: a pipeline made against one draws in the other.
+    /// What tells the render passes of the backend apart, those of GPU passes and those of the 2D passes (no depth). Passes of one colour
+    /// format that both have a depth attachment, or both have none, are compatible: a pipeline made against one draws in the other.
     struct VulkanGpuPassKey {
         VkFormat colorFormat = VK_FORMAT_UNDEFINED;
         PassLoadOp colorLoadOp = PassLoadOp::Clear;
@@ -19,10 +19,15 @@ namespace BECore {
     };
 
     /**
-     * The render passes of GPU passes, made on first use and kept. Attachment 0 is the colour, attachment 1 the depth, if any; both are stored.
-     * A pass orders itself after the attachment writes before it (another frame's into the same depth texture included) and before the later
-     * draws, samples and copies of its colour image, so no barrier is needed around it for those.
+     * The render pass of @p key; the caller destroys it. Null (logged) when it cannot be made. Attachment 0 is the colour, attachment 1 the
+     * depth, if any; both are stored.
+     *
+     * A pass orders itself after the attachment writes before it (another frame's into the same depth texture included) and the fragment
+     * samples of its colour image, and before the later draws, samples and copies of that image, so no barrier is needed around it for those.
      */
+    [[nodiscard]] VkRenderPass CreateVulkanRenderPass(VkDevice device, const VulkanGpuPassKey& key);
+
+    /// The render passes of CreateVulkanRenderPass(), made on first use and kept
     class VulkanGpuRenderPasses {
     public:
         VulkanGpuRenderPasses() = default;

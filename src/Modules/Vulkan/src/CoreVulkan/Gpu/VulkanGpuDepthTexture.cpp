@@ -1,6 +1,7 @@
 #include "VulkanGpuDepthTexture.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/Gpu/VulkanGpuFramebuffers.h>
 #include <CoreVulkan/VulkanDevice.h>
 
 namespace BECore {
@@ -61,7 +62,13 @@ namespace BECore {
 
     }  // namespace
 
-    IntrusivePtr<VulkanGpuDepthTexture> VulkanGpuDepthTexture::Create(const VulkanDevice& device, VulkanRetireQueue& queue, uint32_t width, uint32_t height) {
+    VulkanGpuDepthTexture::~VulkanGpuDepthTexture() {
+        if (GetImageView() != VK_NULL_HANDLE) {
+            _framebuffers->Drop(GetImageView());
+        }
+    }
+
+    IntrusivePtr<VulkanGpuDepthTexture> VulkanGpuDepthTexture::Create(const VulkanDevice& device, VulkanRetireQueue& queue, VulkanGpuFramebuffers& framebuffers, uint32_t width, uint32_t height) {
         BE_PROFILE_SCOPE("VulkanGpuDepthTexture::Create");
         if (width == 0 || height == 0 || !DeviceTakes(device.GetPhysicalDevice(), width, height)) {
             LOG_ERROR("Vulkan: the device makes no depth texture of {} x {}", width, height);
@@ -74,7 +81,7 @@ namespace BECore {
             LOG_ERROR("Vulkan: a depth texture of {} x {} could not be made", width, height);
             return {};
         }
-        return New<VulkanGpuDepthTexture>(width, height, queue, handles);
+        return New<VulkanGpuDepthTexture>(width, height, queue, framebuffers, handles);
     }
 
 }  // namespace BECore

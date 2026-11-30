@@ -20,7 +20,7 @@ namespace BECore {
         uint32_t GetHeight() const override { return _height; }
         void*    GetImGuiTextureId() const override { return _imguiTexId; }
 
-        VkImage       GetImage()       const { return _image; }
+        VkImageView   GetImageView()   const { return _imageView; }
         VkRenderPass  GetRenderPass()  const { return _renderPass; }
         VkFramebuffer GetFramebuffer() const { return _framebuffer; }
         VkExtent2D    GetExtent()      const { return {_width, _height}; }

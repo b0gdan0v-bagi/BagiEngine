@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Gpu/IGpuDepthTexture.h>
 #include <BECore/Renderer/Gpu/IGpuPipeline.h>
 #include <BECore/Types/Types.h>
+#include <CoreVulkan/Gpu/VulkanGpuFramebuffers.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
 #include <CoreVulkan/Gpu/VulkanRetireQueue.h>
@@ -19,7 +20,7 @@ namespace BECore {
 
     /**
      * The owner of the GPU objects of IGpuDevice on one Vulkan device: it makes the buffers, depth textures and pipelines, holds what they
-     * share (set layouts, render passes) and destroys the released ones when no frame can use them (VulkanRetireQueue).
+     * share (set layouts, render passes, framebuffers) and destroys the released ones when no frame can use them (VulkanRetireQueue).
      *
      * A resource may outlive Destroy(): its Vulkan objects are gone by then, its handles read null and releasing it does nothing.
      * Before Initialize() and after Destroy() the Create calls give nothing. Main thread only.
@@ -60,8 +61,14 @@ namespace BECore {
         /// As IGpuDevice::CreateDepthTexture()
         [[nodiscard]] IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height);
 
+        [[nodiscard]] VkFormat GetColorFormat() const {
+            return _setup.colorFormat;
+        }
         [[nodiscard]] VulkanGpuRenderPasses& GetRenderPasses() {
             return _renderPasses;
+        }
+        [[nodiscard]] VulkanGpuFramebuffers& GetFramebuffers() {
+            return _framebuffers;
         }
         [[nodiscard]] const VulkanRetireQueue& GetRetireQueue() const {
             return _retireQueue;
@@ -76,6 +83,7 @@ namespace BECore {
         VulkanGpuPipelineContext _pipelineContext;
         VulkanGpuRenderPasses _renderPasses;
         VulkanRetireQueue _retireQueue;
+        VulkanGpuFramebuffers _framebuffers;
     };
 
 }  // namespace BECore

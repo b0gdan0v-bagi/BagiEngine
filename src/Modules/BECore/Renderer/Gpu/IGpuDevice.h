@@ -30,7 +30,10 @@ namespace BECore {
      * the viewport, no matrix has a variant per backend); the viewport and the scissor default to the whole target at the start of a pass.
      *
      * **Errors.** A call that breaks the contract (a draw without a pipeline, a block of the wrong size, a pipeline for another depth
-     * attachment) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules.
+     * attachment) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules. In a
+     * frame the renderer skips (a minimized window) the recording calls do nothing and say nothing.
+     *
+     * **Lifetime.** A caller may hold the device and its resources after the renderer's Destroy(): they make and record nothing from then on.
      */
     class IGpuDevice : public RefCounted {
     public:

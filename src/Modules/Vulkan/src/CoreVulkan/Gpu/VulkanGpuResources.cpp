@@ -53,6 +53,7 @@ namespace BECore {
 
         _renderPasses.Initialize(device);
         _retireQueue.Initialize(device, setup.framesInFlight, setup.frameSlot);
+        _framebuffers.Initialize(device, _retireQueue);
         return true;
     }
 
@@ -61,6 +62,7 @@ namespace BECore {
             return;
         }
         const VkDevice device = _setup.device->GetDevice();
+        _framebuffers.Clear();
         _retireQueue.Destroy();
         _renderPasses.Destroy();
         vkDestroyDescriptorSetLayout(device, _pipelineContext.frameSetLayout, nullptr);
@@ -91,7 +93,7 @@ namespace BECore {
         if (_setup.device == nullptr) {
             return {};
         }
-        return VulkanGpuDepthTexture::Create(*_setup.device, _retireQueue, width, height);
+        return VulkanGpuDepthTexture::Create(*_setup.device, _retireQueue, _framebuffers, width, height);
     }
 
 }  // namespace BECore

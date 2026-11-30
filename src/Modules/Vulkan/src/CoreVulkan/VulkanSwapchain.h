@@ -48,6 +48,7 @@ namespace BECore {
         VkSwapchainKHR          GetSwapchain()      const { return _chain.swapchain; }
         VkRenderPass            GetRenderPass()     const { return _renderPass; }
         VkFramebuffer           GetFramebuffer(uint32_t index) const { return _chain.framebuffers[index]; }
+        VkImageView             GetImageView(uint32_t index) const { return _chain.imageViews[index]; }
         VkExtent2D              GetExtent()         const { return _chain.extent; }
         VkFormat                GetImageFormat()    const { return _chain.format; }
         uint32_t                GetImageCount()     const { return static_cast<uint32_t>(_chain.images.size()); }

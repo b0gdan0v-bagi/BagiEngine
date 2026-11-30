@@ -1,6 +1,7 @@
 #include "VulkanOffscreenOutput.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
 #include <CoreVulkan/VulkanDevice.h>
 
 namespace BECore {
@@ -96,42 +97,10 @@ namespace BECore {
     }
 
     bool VulkanOffscreenOutput::CreateRenderPass(VkDevice device) {
-        VkAttachmentDescription attachment{};
-        attachment.format = kFormat;
-        attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        VkAttachmentReference colorRef{};
-        colorRef.attachment = 0;
-        colorRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        VkSubpassDescription subpass{};
-        subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &colorRef;
-
-        VkSubpassDependency dependency{};
-        dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
-        dependency.dstSubpass = 0;
-        dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dependency.srcAccessMask = 0;
-        dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-
-        VkRenderPassCreateInfo passInfo{};
-        passInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        passInfo.attachmentCount = 1;
-        passInfo.pAttachments = &attachment;
-        passInfo.subpassCount = 1;
-        passInfo.pSubpasses = &subpass;
-        passInfo.dependencyCount = 1;
-        passInfo.pDependencies = &dependency;
-        return Made(vkCreateRenderPass(device, &passInfo, nullptr, &_renderPass), "vkCreateRenderPass");
+        VulkanGpuPassKey key;
+        key.colorFormat = kFormat;
+        _renderPass = CreateVulkanRenderPass(device, key);
+        return _renderPass != VK_NULL_HANDLE;
     }
 
     bool VulkanOffscreenOutput::CreateFramebuffer(VkDevice device) {

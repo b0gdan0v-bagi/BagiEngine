@@ -88,6 +88,9 @@ namespace BECore {
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
+        if (std::none_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; })) {
+            return {};
+        }
         std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {
             return std::unexpected(device.error());

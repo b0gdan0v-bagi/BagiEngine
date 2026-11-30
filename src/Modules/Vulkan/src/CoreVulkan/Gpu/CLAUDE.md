@@ -1,13 +1,16 @@
 # The GPU objects of the Vulkan backend
 
-The Vulkan side of the generic GPU interface (`BECore/Renderer/Gpu/`; the contract: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `VulkanGpuResources` owns the buffers, depth textures and pipelines and what they share; the backend exposes no `IGpuDevice` yet.
+The Vulkan side of the generic GPU interface (`BECore/Renderer/Gpu/`; the contract: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `VulkanRendererBackend::GetGpuDevice()` gives a `VulkanGpuDevice`, which owns the resources (`VulkanGpuResources`) and records the passes.
 
 | File | Holds |
 |------|-------|
-| `VulkanGpuResources` | the owner: the `Create...` calls of `IGpuDevice`, the set layouts, the render passes, the retire queue |
+| `VulkanGpuDevice` | `IGpuDevice`: the recording of passes and its rules |
+| `VulkanGpuResources` | the owner: the `Create...` calls of `IGpuDevice`, the set layouts, the render passes, the framebuffers, the retire queue |
 | `VulkanGpuBuffer`, `VulkanGpuDepthTexture`, `VulkanGpuPipeline` | the resources |
 | `VulkanShaderTable` | the shaders of the build and the interface each declares |
-| `VulkanGpuRenderPasses` | the render passes of GPU passes, by `VulkanGpuPassKey` |
+| `VulkanGpuRenderPasses` | every render pass of the backend, the 2D ones too, by `VulkanGpuPassKey` |
+| `VulkanGpuFramebuffers` | the framebuffers of GPU passes, by colour view and depth view |
+| `VulkanGpuUniformRing` | the memory of the `Frame` blocks, per frame in flight |
 | `VulkanRetireQueue` | when a released object is destroyed |
 
 ## Bindings
@@ -32,6 +35,14 @@ A resource keeps its Vulkan handles in a `VulkanOwnedHandles` member and never d
 
 ## Render pass compatibility
 
-Vulkan lets a pipeline draw in any pass compatible with the one it was made against: the same attachment formats and samples **and the same subpass dependencies**; load ops and layouts are free. So the dependencies depend only on whether there is a depth attachment, and every variant of one colour format with depth (or without) shares the pipelines. A change that gives one variant a dependency of its own breaks that. The dependencies cover the attachment writes before the pass (the depth writes of another frame into a shared depth texture among them) and the draws, samples and copies of the colour image after it, so those need no barrier. The 2D passes of the backend and of its render targets are a different family: their pipelines are not bound here, nor these there.
+Vulkan lets a pipeline draw in any pass compatible with the one it was made against: the same attachment formats and samples **and the same subpass dependencies**; load ops and layouts are free. `CreateVulkanRenderPass()` makes every pass of the backend, and its dependencies depend only on whether there is a depth attachment. So every variant of one colour format with depth (or without) shares the pipelines and framebuffers, and the 2D passes (swapchain, offscreen output, render target and their loading forms) are the family without depth: the 2D and ImGui pipelines draw in each of them. A pass with a dependency of its own breaks that. The dependencies cover the attachment writes before the pass (the depth writes of another frame into a shared depth texture among them) and the fragment samples of the colour image, and the draws, samples and copies after it, so those need no barrier.
 
-A depth texture starts in the undefined layout and a pass with `Load` expects the attachment layout, so a depth texture that no pass has written must not be loaded.
+A depth texture starts in the undefined layout and a pass with `Load` expects the attachment layout, so the device turns the load of a texture no pass has written into a clear. A frame that is abandoned starts a new epoch (`IsWritten()`): what it wrote did not happen.
+
+## Frame integration
+
+- **Life.** The device is made on the first `GetGpuDevice()` after a start, inside a frame or not, and none for a back buffer that is not sRGB. The backend's `Destroy()` destroys it after the GPU is idle and before the texture pipeline; a caller that still holds it gets nothing from it and records nothing. A new start makes a new one, and the resources of the old one read null, so a call with one is dropped.
+- **A pass** is recorded into the frame's command buffer. `BeginPass` flushes the 2D batch and ends the open back-buffer pass (`BeginGpuTarget()`), and the first pass of a frame on the back buffer, 2D or 3D, is the one ordered after the image's earlier use: the acquire semaphore at the colour output stage, `RecordFrameBarrier()` offscreen. The backend tracks the layout the back buffer is in (undefined: nothing wrote it, and a `Load` then clears to the colour of `BeginFrame()`). A GPU pass leaves it a colour attachment, so a 2D pass must follow, at the latest the loading one `Present()` opens, which brings it to the layout it is presented or read back in.
+- **Recording** state (`_bound`) lasts one pass. The viewport has a negative height, so Y points up and counter-clockwise is the front; viewport and scissor are cut to the target, and a viewport with no pixel left drops the draws. The `Frame` block goes into the ring at `SetConstants()` and is bound at once; the `Draw` block is pushed; textures are bound at the draw, when the pipeline's layout is known.
+- **Dropped calls.** What `RecordingGpuDevice` rejects is dropped and logged once per `VulkanGpuFault`, and so are a draw without a texture the shader reads, an index range past the buffer and a resource of another device. In a skipped frame everything is dropped without a word. A pass still open at `Present()` is ended and said so; a 2D draw inside a pass is dropped by the backend.
+- A framebuffer goes with either of its views: the depth texture drops its own when released, and a rebuilt swapchain drops all of them.
