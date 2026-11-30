@@ -746,6 +746,9 @@ namespace BECore::Tests {
         EXPECT_EQ(StepCount(), 1u);
         const String renamed = SceneText();
 
+        // The Add Component menu lists every type of the executable, the test ones too: a window of the usual height shows only a part
+        ImGui::GetIO().DisplaySize = kTallDisplaySize;
+        Settle();
         ASSERT_NO_FATAL_FAILURE(RightClick(FindRow("Tile")));
         ASSERT_NO_FATAL_FAILURE(MouseOver(FindRow("Add Component")));
         ASSERT_NO_FATAL_FAILURE(Click(FindRow("TextComponent")));

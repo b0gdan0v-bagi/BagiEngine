@@ -63,6 +63,10 @@ namespace BECore {
         return nullptr;
     }
 
+    Span<const IntrusivePtr<Scene>> SceneManager::GetScenes() const {
+        return {_scenes.data(), _scenes.size()};
+    }
+
     void SceneManager::ClearEditorFlags() {
         for (const auto& scene : _scenes) {
             if (scene) {

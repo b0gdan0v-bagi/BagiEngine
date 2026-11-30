@@ -52,3 +52,15 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
 
 Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.
+
+## Play session
+
+A Play runs the game on the edited scenes and throws away what it did to them.
+
+**The snapshot** (`SceneStateSnapshot`) holds every loaded scene as data: a `NodeSnapshot` of each authored top-level node, and the active scene's name. `Restore` removes all top-level nodes of those scenes, the generated ones too, makes the captured ones again in their order and activates that scene. A node that cannot come back is one `LOG_ERROR`, the rest is restored and the call answers false.
+
+- **Comes back:** the authored nodes with their reflected fields, runtime ids, editor flags and source references, so a step recorded before the capture still resolves.
+- **Every object is new:** whoever keeps a pointer into the scenes drops it before a restore, and state outside reflected fields is gone.
+- **Not restored:** a generated node that no component makes when it is attached (one that does makes it under a new id); canvas elements that code added; **elements of a canvas's `source` file, which come back as the file has them**, so an edit of one made before the capture is lost too; the root node of a scene (its components and flags) and the fields of the scene itself.
+
+**The trial** of the scene history (`OpenTrial` / `DropTrial`) keeps edits made during a Play apart. It starts empty; the steps, the binding, the saved point and the unsaved mark are set aside and come back whole. Meanwhile `IsDirty()` answers what it did when the trial opened, and `Version()` never repeats. A save in a trial wrote a state that is about to be thrown away, so the history comes back changed outside.

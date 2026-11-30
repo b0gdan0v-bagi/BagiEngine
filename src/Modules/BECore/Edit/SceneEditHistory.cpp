@@ -338,25 +338,54 @@ namespace BECore {
     void SceneEditHistory::MarkChangedOutside() {
         if (!_changedOutside) {
             _changedOutside = true;
-            ++_outsideVersion;
+            ++_versionOffset;
         }
     }
 
     void SceneEditHistory::MarkSaved() {
         if (_changedOutside) {
             _changedOutside = false;
-            ++_outsideVersion;
+            ++_versionOffset;
         }
         _steps.MarkSaved();
+        if (_setAside) {
+            _setAside->savedInTrial = true;
+        }
     }
 
     void SceneEditHistory::Clear() {
         if (_changedOutside) {
             _changedOutside = false;
-            ++_outsideVersion;
+            ++_versionOffset;
         }
         _steps.Clear();
         _scene = 0;
+    }
+
+    void SceneEditHistory::OpenTrial() {
+        if (_setAside) {
+            return;
+        }
+        const uint64_t version = Version();
+        const bool dirty = IsDirty();
+        _setAside.emplace(SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false});
+        ContinueVersion(version);
+    }
+
+    void SceneEditHistory::DropTrial() {
+        if (!_setAside) {
+            return;
+        }
+        const uint64_t version = Version();
+        _steps = eastl::move(_setAside->steps);
+        _scene = _setAside->scene;
+        _changedOutside = _setAside->changedOutside;
+        if (_setAside->savedInTrial) {
+            _steps.ForgetSavedPoint();
+            _changedOutside = true;
+        }
+        _setAside.reset();
+        ContinueVersion(version);
     }
 
     void SceneEditHistory::CollectUnsavedRects(Scene& scene, Vector<IntrusivePtr<UIElement>>& out) const {

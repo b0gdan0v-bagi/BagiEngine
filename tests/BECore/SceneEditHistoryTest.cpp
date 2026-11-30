@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
@@ -403,6 +404,88 @@ namespace BECore::Tests {
         _history.BeginEdit(*_scene, _capture, components);
 
         ExpectNoAllocations([&] { _history.BeginEdit(*_scene, _capture, components); });
+    }
+
+    // -------------------------------------------------------------------------
+    // The trial
+    // -------------------------------------------------------------------------
+
+    TEST_F(SceneEditHistoryTest, ATrialIsThrownAwayAndTheStepsBeforeItStillApplyToTheRestoredScene) {
+        const String start = Written();
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Edited"_intern));
+        _history.MarkSaved();
+        ASSERT_TRUE(EditComponent(Transform("Edited"), [&] { Transform("Edited")._x = kMovedX; }));
+        const String edited = Written();
+        const SceneStateSnapshot snapshot = SceneStateSnapshot::Capture(*_manager);
+
+        _history.OpenTrial();
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("B")));
+        ASSERT_TRUE(EditComponent(Transform("Edited"), [&] { Transform("Edited")._y = kMovedX; }));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied) << "a trial has steps of its own";
+        ASSERT_TRUE(snapshot.Restore(*_manager));
+        _history.DropTrial();
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
+        EXPECT_EQ(_history.GetSteps().GetPosition(), 2u);
+        EXPECT_FALSE(_history.GetSteps().CanRedo());
+        EXPECT_TRUE(_history.IsDirty());
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_FALSE(_history.IsDirty()) << "the saved point came back";
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+        ASSERT_EQ(_history.JumpTo(*_scene, 2), EditResult::Applied);
+        EXPECT_EQ(Written(), edited);
+    }
+
+    TEST_F(SceneEditHistoryTest, InATrialIsDirtyAnswersWhatItWasWhenTheTrialOpened) {
+        _history.OpenTrial();
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Tried"_intern));
+        _history.MarkChangedOutside();
+        EXPECT_FALSE(_history.IsDirty());
+        _history.DropTrial();
+        EXPECT_FALSE(_history.IsDirty());
+
+        _history.MarkChangedOutside();
+        _history.OpenTrial();
+        _history.Bind(Require(_manager->GetSceneByName("Other"_intern)));
+        EXPECT_TRUE(_history.IsDirty());
+        _history.DropTrial();
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, ASaveInATrialLeavesWhatComesBackUnsaved) {
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Edited"_intern));
+        _history.MarkSaved();
+        _history.OpenTrial();
+        _history.MarkSaved();
+
+        _history.DropTrial();
+
+        EXPECT_TRUE(_history.IsDirty()) << "the file holds the state of the trial";
+        _history.Undo(*_scene);
+        _history.Redo(*_scene);
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, TheVersionNeverRepeatsAcrossATrial) {
+        uint64_t last = _history.Version();
+        const auto expectMoved = [&](const char* what) {
+            EXPECT_GT(_history.Version(), last) << what;
+            last = _history.Version();
+        };
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "One"_intern));
+        expectMoved("an edit");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("One"), "Two"_intern));
+        expectMoved("another");
+        _history.OpenTrial();
+        expectMoved("the trial opens");
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("Two"), "Three"_intern));
+        expectMoved("an edit in the trial");
+        _history.DropTrial();
+        expectMoved("the trial ends");
+        _history.Undo(*_scene);
+        expectMoved("an undo after it");
     }
 
     // -------------------------------------------------------------------------
