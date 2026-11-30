@@ -539,9 +539,30 @@ def zone_allocs(top: int = 20, reset: bool = False) -> dict[str, Any]:
     game was built with ENGINE_PROFILER_ALLOC. sizes: [{zone, allocs, buckets: [{upTo, allocs}]}], the size histogram of each innermost zone in
     power-of-two buckets (only the non-empty ones; upTo is the largest size of the bucket in bytes, 0 for the open last bucket), which says
     whether a zone allocates many small blocks or a few large ones. top: how many zones, names and size histograms (1 to 1000). reset: zero
-    the zone, name and size statistics after answering, to measure the next frames.
+    the zone, name and size statistics and the tree of memory_stats after answering, to measure the next frames.
     """
     return session.call("zone_allocs", {"top": top, "reset": reset})
+
+
+@server.tool()
+@reports_errors
+def memory_stats(sort: str = "bytes", frames: int = 60, reset: bool = False) -> dict[str, Any]:
+    """Where the game's memory is: {allocTracking, arenas, frameArenaUsed, framesSinceReset, pools, totals, tree, treeDropped}.
+
+    arenas: [{name, capacity, used, peak, overflows, chunks}], the arena allocators alive (capacity, used and peak in bytes; overflows are
+    requests that needed a new chunk). pools: [{name, blockSize, live, peak, pages, allocations}], the block pools (live and peak in blocks,
+    allocations a running total). frameArenaUsed: the bytes used of the main thread's frame arena at the end of each of the last frames,
+    oldest first. totals: the heap since the start, {count, bytes, frees, liveBytes, peakLiveBytes, largest, noAllocViolations}. tree: the
+    allocations since the last reset as a call tree of profiler zones, [{name, file, line, depth, calls, allocs, bytes, selfAllocs,
+    selfBytes}] in preorder (a row's children follow it, one depth deeper); allocs and bytes include the rows below, selfAllocs and
+    selfBytes only what was made while that zone was the innermost one; the row "(no zone)" with an empty file is what was allocated outside
+    every zone. framesSinceReset: the frames since the last reset (since the start before one), to get rates per frame. treeDropped: zone
+    entries the tree had no room for (their allocations count in the parent). allocTracking false (a build without ENGINE_PROFILER_ALLOC):
+    totals are zero and the tree is empty, while arenas, pools and frameArenaUsed are real in every build. sort: sibling rows of the tree by
+    "bytes" or "count", the most first. frames: how many frames of frameArenaUsed (1 to 240). reset: zero the zone statistics (this tree and
+    those of zone_allocs) after answering.
+    """
+    return session.call("memory_stats", {"sort": sort, "frames": frames, "reset": reset})
 
 
 @server.tool()

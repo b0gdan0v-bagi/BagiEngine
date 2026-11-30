@@ -156,13 +156,18 @@ namespace BECore {
 
     Vector<PoolStatsEntry> GetPoolStats() {
         Vector<PoolStatsEntry> entries;
+        GetPoolStatsInto(entries);
+        return entries;
+    }
+
+    void GetPoolStatsInto(Vector<PoolStatsEntry>& out) {
+        out.clear();
         for (const Slot& slot : g_slots) {
             PoolStatsEntry entry;
             if (TryCopy(slot, entry)) {
-                entries.push_back(entry);
+                out.push_back(entry);
             }
         }
-        return entries;
     }
 
     PoolTotals GetPoolTotals() {

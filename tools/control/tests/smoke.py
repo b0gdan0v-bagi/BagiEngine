@@ -6,7 +6,8 @@
 
 The game is started twice, once on the real clock and once with --manual-clock (game time moves only on `step`). The default
 scenario is game-neutral: it uses no game rules (the methods `ping`, `list_games`, `status`, `step`, `frame_stats`, `zone_allocs`,
-the answer to garbage and to an unknown method, a screenshot, the UI tree, the scene by path, the log marks, `batch`, `run_until` and `set_window`), so it fits any game that implements the control API.
+`memory_stats`, the answer to garbage and to an unknown method, a screenshot, the UI tree, the scene by path, the log marks, `batch`,
+`run_until` and `set_window`), so it fits any game that implements the control API.
 A game with rules brings its own script that imports the helpers of this file and calls run_smoke() with its scenarios
 (BagiEngine-Chess has one: tests/control_smoke.py; `be_add_game_control_tests(<exe> SCRIPT <file>)` runs it). The game runs
 --headless (no window, drawn in memory), which also lets the test look at screenshots; --window runs it in a real window instead
@@ -396,6 +397,9 @@ def check_frame_stats(client: BagiControlClient) -> None:
     check(all(frame["cpuMs"] >= 0 and "Update" in frame["stagesMs"] for frame in frames), f"frame_stats has no stage times: {frames[-1]}")
     expect_error("invalid_params", lambda: client.call("frame_stats", {"frames": 0}), "frame_stats of no frames")
     check("totals" in client.call("zone_allocs"), "zone_allocs has no totals")
+    memory = client.call("memory_stats")
+    check(len(memory["arenas"]) > 0 and "pools" in memory and "tree" in memory, f"memory_stats has no arenas, pools or tree: {sorted(memory)}")
+    expect_error("invalid_params", lambda: client.call("memory_stats", {"sort": "name"}), "memory_stats sorted by an unknown key")
 
 
 def run_manual_clock_scenario(client: BagiControlClient, headless: bool) -> None:

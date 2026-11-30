@@ -421,6 +421,7 @@ namespace BECore::Fuzz {
             add("frame-stats.bin", Request("17", "frame_stats", R"({"frames":10})"));
             add("profiler-dump.bin", Request("18", "profiler_dump", R"({"path":"trace.json"})"));
             add("zone-allocs.bin", Request("19", "zone_allocs", R"({"top":5,"reset":false})"));
+            add("memory-stats.bin", Request("61", "memory_stats", R"({"sort":"count","frames":5,"reset":false})"));
             add("list-types.bin", Request("22", "list_types", R"({"base":"IWidget","recursive":false,"creatable":true})"));
             add("list-types-bad-flag.bin", Request("23", "list_types", R"({"base":5,"recursive":"yes"})"));
             add("describe-type.bin", Request("24", "describe_type", R"({"name":"ProbeState"})"));

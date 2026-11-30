@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Memory/ArenaStats.h>
+#include <BECore/Memory/PoolStats.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/Ring/FrameRingBackend.h>
@@ -57,11 +59,14 @@ namespace BECore {
         BE_REFLECT_FIELD float spikeFactor = static_cast<float>(SpikeSettings::kDefaultMedianFactor);
         BE_REFLECT_FIELD int32_t spikeKeep = static_cast<int32_t>(SpikeSettings::kDefaultKeep);
         BE_REFLECT_FIELD String tracePath = "trace.json";
+        /// An index into `allocSortLabels`, the values of `AllocTreeSort`
+        BE_REFLECT_FIELD int32_t allocSort = 0;
 
         BE_REFLECT_FIELD Vector<String> budgetLabels;
         BE_REFLECT_FIELD Vector<String> barModeLabels;
         BE_REFLECT_FIELD Vector<String> zoneWindowLabels;
         BE_REFLECT_FIELD Vector<String> spikeModeLabels;
+        BE_REFLECT_FIELD Vector<String> allocSortLabels;
         BE_REFLECT_FIELD bool hasFrames = false;
         /// This build records zones (ENGINE_PROFILER)
         BE_REFLECT_FIELD bool zonesRecorded = false;
@@ -76,6 +81,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasSpikes = false;
         BE_REFLECT_FIELD String spikeText;
         BE_REFLECT_FIELD String traceMessage;
+        /// How many frames the allocation tree has counted over; empty where allocations are not counted
+        BE_REFLECT_FIELD String allocFramesText;
     };
 
     /// What the timeline slot has to do to its panel after the model changed what it shows; taken once per draw
@@ -85,11 +92,12 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the Profiler panel asset: the controls' state, the frame history and the ring's snapshot, the spike capture and the Chrome
-     * trace commands, with no ImGui
+     * @brief The model of the Profiler panel asset: the controls' state, the frame history and the ring's snapshot, the memory counters, the spike
+     * capture and the Chrome trace commands, with no ImGui
      *
-     * Each frame the panel is open `Update` takes the collector's history and one snapshot of the frame ring together (not while Pause is on: the view
-     * keeps its copy) and the capture judges every fresh snapshot, paused or not. The ring runs only while the panel is open: `OnOpenChanged` switches it,
+     * Each frame the panel is open `Update` takes the collector's history, one snapshot of the frame ring, the arenas, the pools and (where
+     * allocations are counted) the allocation tree together (not while Pause is on: the view keeps its copy; only `profiler.resetZoneAllocs` reads
+     * the tree again then) and the capture judges every fresh snapshot, paused or not. The ring runs only while the panel is open: `OnOpenChanged` switches it,
      * and the destructor switches it off, since a widget can die in the middle of the run (a mode switch). The panel's own work (history, lanes, ImGui's
      * memory) is out of the allocation counts: `Update` pauses them and `EndUpdate` resumes them, which is why a closed pair is never left half open.
      *
@@ -147,6 +155,28 @@ namespace BECore {
             return _selectedFrame;
         }
 
+        [[nodiscard]] const Vector<ArenaStatsEntry>& GetArenas() const {
+            return _arenas;
+        }
+
+        [[nodiscard]] const Vector<PoolStatsEntry>& GetPools() const {
+            return _pools;
+        }
+
+        /// The allocation tree of the last capture in the order `allocSort` asks for; empty where allocations are not counted
+        [[nodiscard]] const Vector<AllocTreeRow>& GetAllocTree() const {
+            return _view.allocSort == static_cast<int32_t>(+AllocTreeSort::Count) ? _treeByCount : _treeByBytes;
+        }
+
+        /// AllocTracker::GetZoneTreeDropped as of the tree
+        [[nodiscard]] uint64_t GetAllocTreeDropped() const {
+            return _treeDropped;
+        }
+
+        [[nodiscard]] const ProfilerMemoryPanel& GetMemoryPanel() const {
+            return _slots.GetMemoryPanel();
+        }
+
         [[nodiscard]] const SpikeCapture& GetSpikes() const {
             return _spikes;
         }
@@ -184,6 +214,8 @@ namespace BECore {
         /// Makes the ring run exactly while the panel is open (and zones are recorded in this build)
         void SyncRing();
         void Capture();
+        /// Reads the allocation tree in both orders, so the sort can change under Pause, with the frame count that goes with it
+        void CaptureTree();
         void RefreshView();
         void RunTrace(StringView argument);
         /// Writes the frozen spikes, or the frame the view is on when none is frozen, to `tracePath`
@@ -205,6 +237,12 @@ namespace BECore {
         // nothing for the copy; while paused it is refilled and the spikes still see it, _snapshot stays
         RingSnapshot _fresh;
         uint64_t _snapshotVersion = 0;
+        Vector<ArenaStatsEntry> _arenas;
+        Vector<PoolStatsEntry> _pools;
+        Vector<AllocTreeRow> _treeByBytes;
+        Vector<AllocTreeRow> _treeByCount;
+        uint64_t _treeDropped = 0;
+        Optional<uint64_t> _framesSinceReset;  // what `allocFramesText` says
         Optional<uint64_t> _selectedFrame;
         SpikeCapture _spikes;
         Optional<uint64_t> _openedSpike;

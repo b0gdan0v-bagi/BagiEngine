@@ -4,6 +4,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/RegistryEntries.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -41,6 +42,22 @@ namespace BECore::Tests {
         constexpr uint64_t kSpikeFrameTicks = 80;  // over the default threshold of 50 ms
         constexpr double kNanosecondsPerTestTick = 1.0e6;
         constexpr StringView kNothingToWrite = "No frame in the ring to write";
+        constexpr ProfileSite kAllocParentSite{"AllocPanelParent", "Test", "ProfilerPanelAssetTest.cpp", 1, 0};
+        constexpr ProfileSite kAllocChildSite{"AllocPanelChild", "Test", "ProfilerPanelAssetTest.cpp", 2, 0};
+        /// Far above what the panel itself allocates where that is counted, so the test's zone is the first row
+        constexpr size_t kTreeBytes = size_t{1} << 28;
+
+        /// One allocation in a zone inside another one, as a routed library reports it: every build counts those, and the tracker never reads
+        /// the block
+        void AllocateInNestedZones() {
+            static char block;
+            const AllocZoneTree::Position outside = AllocTracker::EnterZone(kAllocParentSite);
+            const AllocZoneTree::Position parent = AllocTracker::EnterZone(kAllocChildSite);
+            AllocTracker::OnRoutedAlloc(AllocSource::Stb, &block, kTreeBytes, kTreeBytes);
+            AllocTracker::OnRoutedFree(AllocSource::Stb, &block, kTreeBytes);
+            AllocTracker::LeaveZone(parent);
+            AllocTracker::LeaveZone(outside);
+        }
 
         std::atomic<uint64_t> g_tick{0};
         uint64_t ManualNow() {
@@ -148,6 +165,17 @@ namespace BECore::Tests {
             for (int i = 0; i < kSettleFrames; ++i) {
                 Frame();
             }
+        }
+
+        /// The tree of one nested allocation in its opened section, in any build: the view's flags stand for the build's. No zone sections,
+        /// so the sort combo is the only combo of the window
+        void ShowAllocationTree() {
+            View().zonesRecorded = false;
+            View().allocTracked = true;
+            AllocTracker::ResetZoneStats();
+            AllocateInNestedZones();
+            Settle();
+            ASSERT_NO_FATAL_FAILURE(Click("Allocations per zone"));
         }
 
         /// Makes a build with no zone recording draw the sections that need them: the slots read the model and the fake ring, not the build
@@ -379,6 +407,46 @@ namespace BECore::Tests {
         EXPECT_TRUE(Clicked("profiler.trace"));
         EXPECT_EQ(View().traceMessage, kNothingToWrite);
         EXPECT_FALSE(View().recording);
+    }
+
+    TEST_F(ProfilerPanelAssetTest, TheMemorySectionDrawsArenasAndPoolsWithAllocationsNotCounted) {
+        const RegisteredArena arena("ProfilerPanelAssetArena");
+        const RegisteredPool pool("ProfilerPanelAssetPool");
+        View().allocTracked = false;
+        AddFrame(kSteadyFrameTicks);
+        Settle();
+
+        EXPECT_EQ(Find("Allocations per zone"), nullptr);
+        EXPECT_GT(_model->GetMemoryPanel().GetDrawnArenaRows(), 0u);
+        EXPECT_GT(_model->GetMemoryPanel().GetDrawnPoolRows(), 0u);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Arenas"));
+        EXPECT_EQ(_model->GetMemoryPanel().GetDrawnArenaRows(), 0u) << "a closed node draws no table";
+        EXPECT_GT(_model->GetMemoryPanel().GetDrawnPoolRows(), 0u);
+    }
+
+    TEST_F(ProfilerPanelAssetTest, AParentZoneOfTheAllocationTreeOpensToItsChild) {
+        ASSERT_NO_FATAL_FAILURE(ShowAllocationTree());
+        EXPECT_NE(Find(kAllocParentSite.name), nullptr);
+        EXPECT_EQ(Find(kAllocChildSite.name), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click(kAllocParentSite.name));
+        EXPECT_NE(Find(kAllocChildSite.name), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click(kAllocParentSite.name));
+        EXPECT_EQ(Find(kAllocChildSite.name), nullptr);
+    }
+
+    TEST_F(ProfilerPanelAssetTest, TheSortComboWritesTheViewAndResetEmptiesTheTree) {
+        ASSERT_NO_FATAL_FAILURE(ShowAllocationTree());
+
+        ASSERT_NO_FATAL_FAILURE(Choose(0, "Count"));
+        EXPECT_EQ(View().allocSort, static_cast<int32_t>(+AllocTreeSort::Count));
+        ASSERT_NE(Find(kAllocParentSite.name), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Reset"));
+        EXPECT_TRUE(Clicked("profiler.resetZoneAllocs"));
+        EXPECT_EQ(Find(kAllocParentSite.name), nullptr);
     }
 
     TEST_F(ProfilerPanelAssetTest, AButtonWithAWidthIsThatManyEmWide) {

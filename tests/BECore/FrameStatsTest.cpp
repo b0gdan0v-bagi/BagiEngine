@@ -2,6 +2,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/BlockPool.h>
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Memory/LinearArena.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
@@ -313,6 +314,24 @@ namespace BECore::Tests {
         EXPECT_EQ(collector.GetLast()->arenaUsedBytes, outside.arenaUsedBytes);
         EXPECT_EQ(collector.GetLast()->arenaPeakBytes, outside.arenaPeakBytes);
         EXPECT_EQ(collector.GetLast()->arenaOverflows, outside.arenaOverflows);
+    }
+
+    TEST(FrameStatsCollectorTest, AFrameKeepsWhatItTookFromTheFrameArena) {
+        constexpr size_t kBytes = 256;
+        FrameStatsCollector collector;
+        collector.SetClock(FakeNow);
+        FrameArena::Advance();
+        collector.BeginFrame();
+        ASSERT_NE(FrameArena::Get().Allocate(kBytes, 1), nullptr);
+        collector.EndFrame({}, AllocTotals{});
+        FrameArena::Advance();
+        collector.BeginFrame();
+        collector.EndFrame({}, AllocTotals{});
+
+        const Vector<FrameStats> history = collector.GetHistory(2);
+        ASSERT_EQ(history.size(), 2u);
+        EXPECT_EQ(history[0].frameArenaUsedBytes, kBytes);
+        EXPECT_EQ(history[1].frameArenaUsedBytes, 0u);
     }
 
     TEST(FrameStatsCollectorTest, AFrameSeesTheLiveBlocksOfThePoolsAliveAtItsEnd) {

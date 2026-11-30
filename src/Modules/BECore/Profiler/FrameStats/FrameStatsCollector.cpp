@@ -1,5 +1,6 @@
 #include "FrameStatsCollector.h"
 
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/ProfilerClock.h>
 
 namespace BECore {
@@ -101,6 +102,7 @@ namespace BECore {
         _current.arenaUsedBytes = arenas.used;
         _current.arenaPeakBytes = arenas.peak;
         _current.arenaOverflows = arenas.overflows;
+        _current.frameArenaUsedBytes = FrameArena::Get().GetBytesUsed();
         const PoolTotals pools = GetPoolTotals();
         _current.poolLiveBlocks = pools.liveBlocks;
         _current.poolPageBytes = pools.pageBytes;

@@ -74,6 +74,9 @@ namespace BECore {
     /// A snapshot of every arena alive (allocates: never on a frame path)
     [[nodiscard]] Vector<ArenaStatsEntry> GetArenaStats();
 
+    /// GetArenaStats into @p out, which keeps its capacity: a reader that asks every frame allocates only while the list grows
+    void GetArenaStatsInto(Vector<ArenaStatsEntry>& out);
+
     /// The sums of the arenas alive, without allocating (FrameStats takes them every frame)
     [[nodiscard]] ArenaTotals GetArenaTotals();
 

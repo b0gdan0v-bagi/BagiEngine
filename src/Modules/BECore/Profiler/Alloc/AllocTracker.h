@@ -4,6 +4,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Memory/PoolStats.h>
 #include <BECore/Profiler/Alloc/AllocSiteTable.h>
+#include <BECore/Profiler/Alloc/AllocZoneTree.h>
 #include <BECore/Profiler/ProfileSite.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -102,8 +103,19 @@ namespace BECore {
         static void AddZone(const ProfileSite& site, uint64_t count, uint64_t bytes);
         /// The zones with statistics, the most bytes first
         [[nodiscard]] static Vector<ZoneAllocStats> GetZoneStats();
-        /// Zeroes the zone statistics, the name table and the size histogram (the totals stay)
+        /// Zeroes the zone statistics, the zone tree, the name table and the size histogram, and starts GetFramesSinceReset() again (the totals stay)
         static void ResetZoneStats();
+        /// FrameArena frames advanced since the last ResetZoneStats, before the first one since the process started
+        [[nodiscard]] static uint64_t GetFramesSinceReset();
+
+        /// Moves the calling thread into the node of @p site under its current one in the zone tree and counts a call (ProfileZone);
+        /// returns the position to give back to LeaveZone. Zones are left in reverse order, on the thread that entered them
+        [[nodiscard]] static AllocZoneTree::Position EnterZone(const ProfileSite& site);
+        static void LeaveZone(AllocZoneTree::Position previous);
+        /// Refills @p out with the zones as a call tree (AllocZoneTree::Collect), the allocations outside every zone as a row of their own
+        static void CollectZoneTree(Vector<AllocTreeRow>& out, AllocTreeSort sort);
+        /// Zones the tree had no node for, since the last ResetZoneStats
+        [[nodiscard]] static uint64_t GetZoneTreeDropped();
 
         /// The next allocation of the calling thread carries @p name (EASTL's allocation name, from Utils/EASTLOperators.cpp). The pointer is
         /// kept, not copied: it must be a literal or live as long as the program (AllocSiteTable.h)

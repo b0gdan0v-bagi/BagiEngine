@@ -64,12 +64,19 @@
     <element type="PanelSection" id="memory" title="Memory">
       <elements>
         <element type="PanelText" id="memoryNote" text="Allocations are counted with ENGINE_PROFILER_ALLOC=ON (preset macos-profile-editor)" visible="!profiler.allocTracked"/>
-        <element type="PanelSlot" id="memorySlot" name="profilerMemory" visible="profiler.allocTracked"/>
+        <element type="PanelSlot" id="memorySlot" name="profilerMemory"/>
       </elements>
     </element>
     <element type="PanelSection" id="zoneAllocs" title="Allocations per zone" defaultOpen="false" visible="profiler.allocTracked">
       <elements>
-        <element type="PanelButton" id="resetZoneAllocs" text="Reset" command="profiler.resetZoneAllocs"/>
+        <element type="PanelRow" id="zoneAllocControls">
+          <elements>
+            <element type="PanelCombo" id="allocSort" bind="profiler.allocSort" items="profiler.allocSortLabels" width="8"/>
+            <element type="PanelText" id="allocSortLabel" text="Sort"/>
+            <element type="PanelButton" id="resetZoneAllocs" text="Reset" command="profiler.resetZoneAllocs"/>
+            <element type="PanelText" id="allocFrames" bind="profiler.allocFramesText"/>
+          </elements>
+        </element>
         <element type="PanelSlot" id="zoneAllocsSlot" name="profilerZoneAllocs"/>
       </elements>
     </element>

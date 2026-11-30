@@ -1,5 +1,6 @@
 #include <BECore/Memory/PoolStats.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/AllocCheck.h>
 #include <Common/Wait.h>
 #include <atomic>
 #include <cstring>
@@ -249,6 +250,32 @@ namespace BECore::Tests {
             }
         }
         EXPECT_TRUE(seen);
+        slot.Release();
+    }
+
+    TEST(PoolStatsTest, ARefillReplacesWhatTheListHeld) {
+        PoolStatsSlot kept = PoolStatsSlot::Claim("KeptPool", 8, false);
+        PoolStatsSlot gone = PoolStatsSlot::Claim("GonePool", 8, false);
+        Vector<PoolStatsEntry> entries;
+        GetPoolStatsInto(entries);
+        gone.Release();
+
+        GetPoolStatsInto(entries);
+        kept.Release();
+
+        size_t keptRows = 0;
+        for (const PoolStatsEntry& entry : entries) {
+            keptRows += std::strcmp(entry.name, "KeptPool") == 0 ? 1 : 0;
+            EXPECT_STRNE(entry.name, "GonePool");
+        }
+        EXPECT_EQ(keptRows, 1u);
+    }
+
+    TEST(PoolStatsTest, ARefillOfAFilledListAllocatesNothing) {
+        PoolStatsSlot slot = PoolStatsSlot::Claim("SteadyPool", 8, false);
+        Vector<PoolStatsEntry> entries;
+        GetPoolStatsInto(entries);
+        ExpectNoAllocations([&entries] { GetPoolStatsInto(entries); });
         slot.Release();
     }
 

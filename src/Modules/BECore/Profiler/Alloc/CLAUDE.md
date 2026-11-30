@@ -62,6 +62,17 @@ The tracker counts what goes through the global `operator new` and what the vend
 - `ResetZoneStats` zeroes it with the names. Empty without `ENGINE_PROFILER_ALLOC`.
 - Reported as `zone_allocs` `sizes` and `otherData.allocSizes` of the Chrome trace: per zone only the non-empty buckets, `upTo` the bucket's largest size in bytes and `0` for the open last one.
 
+## Tree
+
+`AllocTracker::CollectZoneTree(rows, sort)` answers the zones as a **call tree** (`AllocZoneTree`): a node is a zone under a parent node, so one function under two callers is two rows, which neither `zones` nor `names` can tell. What was allocated outside every zone is a row of its own, without children.
+
+- **Self at the allocation, inclusive on read:** `RecordAlloc` adds the block to the one node its thread is in, and `Collect` adds each node to its ancestors from one read of the counters. So a row is never smaller than its children together, and a zone that is still open (the frame) shows what it allocated so far. `zones` differ: a zone's inclusive numbers are added when it ends.
+- Like `AddZone` it is compiled in every build, so a test can drive it; `ProfileZone` enters zones only with the option. A paused allocation is not in it, while a zone entered under a pause still counts a call.
+- **Recursion:** direct recursion stays in one node and counts calls; recursion through another zone makes a deeper node each time.
+- **Caps:** fixed BSS (`kNodes` call paths, `kMaxDepth` deep), a node claimed once and never removed, no lock. A zone that gets no node counts no call, adds one to `GetZoneTreeDropped()` and leaves its allocations to its parent; the zones inside it may then hang under that parent.
+- A thread's position, like its current zone, is restored by the zone's end, so a zone ends on the thread that began it.
+- **Reset:** `ResetZoneStats` zeroes the counters and keeps the nodes: a zone open across it stays valid, with no call and what it allocates afterwards. `GetFramesSinceReset()` is what a per-frame rate divides by: `FrameArena` frames since the reset (since the start before the first one), held frames of a paused game included.
+
 ## Invisible
 
 Not counted, by design or reach: libc internals (`fopen`, `opendir`, `printf` with `%f`, `tzset`), the Vulkan driver, Tracy's own memory, the browser's JavaScript side, a game's own copy of a library with its malloc (a second stb, dr_libs or pugixml; a game that uses pugixml or ImGui before the static initializer), and anything allocated before the static initializer ran. A newly visible steady-frame allocation in a game after `Update engine` is a finding for the game's own allocation test, not a regression of this tracker. An allocation made with a plain `operator new` has no EASTL name, so it shows in `names` only under the null name; a plain `malloc` is not counted at all.

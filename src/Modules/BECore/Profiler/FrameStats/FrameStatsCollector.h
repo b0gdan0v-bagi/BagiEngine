@@ -46,6 +46,9 @@ namespace BECore {
         uint64_t arenaUsedBytes = 0;                    // the arenas, summed, at the end of the frame (Memory/CLAUDE.md, "Counters")
         uint64_t arenaPeakBytes = 0;
         uint64_t arenaOverflows = 0;  // the overflows so far, not per frame
+        /// Bytes used of the main thread's frame arena at the end of the frame, before the arena is given back. Other threads reset theirs only
+        /// at their next use, so their numbers say nothing about one frame
+        uint64_t frameArenaUsedBytes = 0;
         uint64_t poolLiveBlocks = 0;  // the block pools, summed, at the end of the frame; a concurrent pool's count lags (Memory/CLAUDE.md, "Pools")
         uint64_t poolPageBytes = 0;
         FixedVector<FrameCounter, kMaxFrameCounters> counters;
