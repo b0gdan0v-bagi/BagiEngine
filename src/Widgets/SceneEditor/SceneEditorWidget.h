@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Edit/SceneEditCapture.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneNode.h>
@@ -150,7 +151,7 @@ namespace BECore {
          */
         void OnViewportAssetDrop(const ViewportAssetDropEvent& event);
 
-        /// Answers the end of a gizmo drag: a Commit marks the scene as changed (Begin, Change and Cancel leave the nodes as the drag found them or put them back)
+        /// Answers a gizmo drag: the transforms are captured at Begin, ahead of the first write, a Commit records the drag as one step and a Cancel records nothing
         void OnTransformEdit(const NodeTransformEditEvent& event);
         void OnSceneEdited(const SceneEditedEvent& event);
         /// A field a control client wrote is unsaved like one the inspector edits, unless Save leaves its node out
@@ -165,8 +166,8 @@ namespace BECore {
         /// Answers the Add Node dialog: the parent of the new node is revealed, when the scene is the active one
         void OnNodeAdded(const SceneNodeAddedEvent& event);
 
-        /// Answers a drag of a canvas element in the viewport: a Change is a UIRectEditEvent like the inspector's and tells whether the layout kept the spec exact, a
-        /// Commit notes the element for the Save and marks the scene as changed, a Cancel forgets the inexact mark
+        /// Answers a drag of a canvas element in the viewport: the canvas is captured at Begin, a Change is a UIRectEditEvent like the inspector's and tells whether the layout
+        /// kept the spec exact, a Commit records the drag as one step and notes the element for the Save, a Cancel records nothing and forgets the inexact mark
         void OnUIRectDrag(const UIRectDragEvent& event);
 
         /// Brings the selection and HierarchyState::selected back in line after the hierarchy panel or a handler changed one of them: applies the clicked row, drops the nodes
@@ -210,6 +211,8 @@ namespace BECore {
         SceneSelection _selection;  // every selected node; its primary is `_hierarchy.selected`
         SelectionHistory _selectionHistory;
         SceneEditorEdits _edits;
+        SceneEditCapture _gizmoCapture;  // open between the Begin and the end of a gizmo drag
+        SceneEditCapture _rectCapture;   // the same for a drag of a canvas element
         ComponentDefaults _componentDefaults;
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};

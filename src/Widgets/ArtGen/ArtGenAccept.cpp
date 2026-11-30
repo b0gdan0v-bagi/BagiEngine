@@ -3,6 +3,7 @@
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/Control/JsonMemberMap.h>
 #include <BECore/Control/JsonTape.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -17,12 +18,26 @@
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
-#include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
 
     namespace {
+
+        /// Runs @p write, which writes into @p component of a node of the active scene, as one step of the scene edit history
+        void WriteAsStep(IComponent& component, StringView label, FunctionRef<void()> write) {
+            Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+            if (scene == nullptr) {
+                write();
+                return;
+            }
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneEditCapture capture;
+            IComponent* const edited[] = {&component};
+            history.BeginEdit(*scene, capture, edited);
+            write();
+            history.CommitEdit(*scene, capture, label);
+        }
 
         constexpr Array<uint8_t, 8> kPngSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
         // The signature, the IHDR length and type, then width and height as big-endian 32-bit numbers
@@ -303,10 +318,11 @@ namespace BECore {
         reply.reloadedSources = reloaded;
         if (node != nullptr) {
             auto source = node->GetComponent<AudioSourceComponent>();
-            source->_clip = clip;
-            source->ReloadClip();
+            WriteAsStep(*source, "Use {} on {}"_format(clip.CStr(), node->GetName().CStr()), [&source, clip] {
+                source->_clip = clip;
+                source->ReloadClip();
+            });
             reply.usedOn = String(node->GetName().ToStringView());
-            SceneEditedEvent::Emit(CoreManager::GetSceneManager().GetActiveScene());
         }
         return reply;
     }
@@ -712,8 +728,10 @@ namespace BECore {
         if (!renderer) {
             return std::unexpected(Format("'{}' has no SpriteRendererComponent", node.GetName().ToStringView()));
         }
-        renderer->_spriteId = sprite;
-        renderer->ReloadTexture();
+        WriteAsStep(*renderer, "Use {} on {}"_format(sprite.CStr(), node.GetName().CStr()), [&renderer, sprite] {
+            renderer->_spriteId = sprite;
+            renderer->ReloadTexture();
+        });
         return {};
     }
 
@@ -809,7 +827,6 @@ namespace BECore {
                 return fail(Format("accepted as '{}', but: {}", sprite, used.error()));
             }
             reply.usedOn = String(node->GetName().ToStringView());
-            SceneEditedEvent::Emit(CoreManager::GetSceneManager().GetActiveScene());
         }
         return reply;
     }

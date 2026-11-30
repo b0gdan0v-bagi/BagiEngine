@@ -63,6 +63,14 @@ namespace BECore {
         /// The serialized field of a canvas that an edit of an element's rect writes
         constexpr StringView kCanvasElementsField = "elements";
 
+        /// What the history calls the step of a gizmo drag over @p edits, which is not empty
+        String TransformStepLabel(Span<const NodeTransformEdit> edits) {
+            if (edits.size() == 1) {
+                return "Transform {}"_format(edits.front().node->GetName().CStr());
+            }
+            return "Transform {} nodes"_format(edits.size());
+        }
+
         /// A drag of the gizmo is the user's edit of the fields it moved, so their marks go
         void DismissMovedFieldMarks(const NodeTransformEdit& edit) {
             const IntrusivePtr<TransformComponent> transform = edit.node->GetComponent<TransformComponent>();
@@ -407,11 +415,35 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnTransformEdit(const NodeTransformEditEvent& event) {
-        if (event.phase == NodeTransformEditPhase::Commit && !event.edits.empty() && FindRemote() == nullptr) {
-            History().MarkChangedOutside();
-            for (const NodeTransformEdit& edit : event.edits) {
-                DismissMovedFieldMarks(edit);
-            }
+        Scene* const scene = FindActiveScene();
+        const bool local = scene != nullptr && scene == event.scene && FindRemote() == nullptr;
+        switch (event.phase) {
+            case NodeTransformEditPhase::Begin:
+                if (local) {
+                    Vector<IComponent*> transforms;
+                    transforms.reserve(event.edits.size());
+                    for (const NodeTransformEdit& edit : event.edits) {
+                        if (const IntrusivePtr<TransformComponent> transform = edit.node->GetComponent<TransformComponent>()) {
+                            transforms.push_back(transform.Get());
+                        }
+                    }
+                    History().BeginEdit(*scene, _gizmoCapture, transforms);
+                }
+                break;
+            case NodeTransformEditPhase::Change:
+                break;
+            case NodeTransformEditPhase::Commit:
+                if (local && !event.edits.empty()) {
+                    History().CommitEdit(*scene, _gizmoCapture, TransformStepLabel(event.edits));
+                    for (const NodeTransformEdit& edit : event.edits) {
+                        DismissMovedFieldMarks(edit);
+                    }
+                }
+                _gizmoCapture.Release();
+                break;
+            case NodeTransformEditPhase::Cancel:
+                _gizmoCapture.Release();
+                break;
         }
     }
 
@@ -449,11 +481,20 @@ namespace BECore {
 
     void SceneEditorWidget::OnUIRectDrag(const UIRectDragEvent& event) {
         if (FindRemote() != nullptr) {
+            _rectCapture.Release();
             return;
         }
         const bool selected = event.element != nullptr && event.element == _selectedUIElement.Get();
+        // The node is alive in the active scene at Begin and Commit (the session ends a drag that lost it)
+        Scene* const scene = FindActiveScene();
+        SceneNode* const node = scene != nullptr && scene == event.scene ? HierarchyModel::FindNode(scene->GetRootNode(), event.node) : nullptr;
+        const IntrusivePtr<UICanvasComponent> canvas = node != nullptr ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
         switch (event.phase) {
             case UIRectDragPhase::Begin:
+                if (canvas) {
+                    IComponent* const edited[] = {canvas.Get()};
+                    History().BeginEdit(*scene, _rectCapture, edited);
+                }
                 break;
             case UIRectDragPhase::Change:
                 UIRectEditEvent::Emit(event.scene, event.node, event.element, event.before, event.after);
@@ -461,19 +502,17 @@ namespace BECore {
                     _inexactUIElement = event.exact ? IntrusivePtr<UIElement>() : _selectedUIElement;
                 }
                 break;
-            case UIRectDragPhase::Commit: {
-                History().MarkChangedOutside();
-                // The node is alive in the active scene for a Commit (the session ends a drag that lost it); the element is found in its canvas by pointer, never dereferenced before
-                Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
-                SceneNode* const node = scene && scene == event.scene ? HierarchyModel::FindNode(scene->GetRootNode(), event.node) : nullptr;
-                const IntrusivePtr<UICanvasComponent> canvas = node ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
+            case UIRectDragPhase::Commit:
+                // The element is found in its canvas by pointer, never dereferenced before
                 if (UIElement* const element = canvas ? ScenePick::FindElement(*canvas, event.element) : nullptr) {
+                    History().CommitEdit(*scene, _rectCapture, "Edit the rect of {}"_format(element->name.CStr()));
                     _uiFileSession.Note(IntrusivePtr<UIElement>(element));
                     TouchHighlights::GetInstance().Dismiss(node->GetRuntimeId(), canvas->GetTypeMeta().typeName, kCanvasElementsField);
                 }
+                _rectCapture.Release();
                 break;
-            }
             case UIRectDragPhase::Cancel:
+                _rectCapture.Release();
                 if (selected) {
                     _inexactUIElement = nullptr;
                 }

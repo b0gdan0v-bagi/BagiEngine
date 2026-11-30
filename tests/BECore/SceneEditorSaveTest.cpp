@@ -1537,7 +1537,10 @@ namespace BECore::Tests {
         // A finished drag of a canvas element waits for the editor's own Save, which writes the node files
         board.AddComponent(New<UICanvasComponent>());
         const IntrusivePtr<UIElement> element = Require(board.GetComponent<UICanvasComponent>()).GetRoot().AddChild("Dragged"_intern);
-        UIRectDragEvent::Emit(UIRectDragPhase::Commit, &game, &board, element.Get(), element->style.rect, element->style.rect, true);
+        const UIRectSpec start = element->style.rect;
+        UIRectDragEvent::Emit(UIRectDragPhase::Begin, &game, &board, element.Get(), start, start, true);
+        element->style.rect.x.value += 10.0f;
+        UIRectDragEvent::Emit(UIRectDragPhase::Commit, &game, &board, element.Get(), start, element->style.rect, true);
         SceneEvents::SceneSavedEvent::Emit(&game);
 
         EXPECT_TRUE(editor->GetInspected().dirty);

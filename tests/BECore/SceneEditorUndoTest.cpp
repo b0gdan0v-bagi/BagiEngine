@@ -30,6 +30,7 @@
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ViewportGizmos.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -52,7 +53,7 @@ namespace BECore::Tests {
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
 
         constexpr StringView kNodes =
-            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/>)";
+            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/><node name="Token"><components><component type="TransformComponent" x="200" width="20" height="20"/></components></node>)";
         constexpr StringView kPanelFile =
             R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>)";
 
@@ -302,6 +303,16 @@ namespace BECore::Tests {
 
         [[nodiscard]] bool IsDirty() const {
             return _editor->GetInspected().dirty;
+        }
+
+        /// A press of the move gizmo on @p nodes and a drag of it to the right; the caller ends the session
+        void MoveWithGizmo(GizmoEditSession& session, Span<SceneNode* const> nodes) {
+            Vector<Gizmo::Item> items;
+            for (SceneNode* const node : nodes) {
+                items.push_back(ItemOf(Require(node->GetComponent<TransformComponent>())));
+            }
+            ASSERT_TRUE(session.Begin(ActiveScene(), nodes, items, Gizmo::Tool::Translate, Gizmo::Space::World, Gizmo::Handle::Free, Vec2{}, Gizmo::SnapSettings{}));
+            session.Update(ActiveScene(), Vec2{kDragPixels, 0.0f}, false, false);
         }
 
         /// The ids of the unsaved documents of the editor: the scene and the node files that wait for a Save
@@ -689,6 +700,65 @@ namespace BECore::Tests {
         EXPECT_EQ(SceneText(), loaded);
         EXPECT_EQ(_editor->GetInspected().name, StringView("Cell"));
         EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, AGizmoDragOfSeveralNodesIsOneStepAndACancelledOneIsNone) {
+        const String loaded = SceneText();
+        SceneNode* const nodes[] = {&Node("Board"), &Node("Token")};
+        GizmoEditSession session;
+
+        ASSERT_NO_FATAL_FAILURE(MoveWithGizmo(session, nodes));
+        session.Abort(&ActiveScene());
+        EXPECT_EQ(StepCount(), 0u);
+        EXPECT_FALSE(IsDirty());
+
+        ASSERT_NO_FATAL_FAILURE(MoveWithGizmo(session, nodes));
+        session.Finish(ActiveScene());
+        const String moved = SceneText();
+        ASSERT_NE(moved, loaded);
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_TRUE(IsDirty());
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+        EXPECT_FALSE(IsDirty());
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(SceneText(), moved);
+    }
+
+    TEST_F(SceneEditorUndoTest, ADragOfAnElementInTheViewportIsOneStepAndACancelledOneIsNone) {
+        SceneNode& hud = Node("Hud");
+        UIElement& panel = Require(Require(hud.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Panel"_intern));
+        const UIRectSpec loaded = panel.style.rect;
+        UIRectSpec moved = loaded;
+        moved.x.value += kDragPixels;
+        /// The events and the writes of a UIElementEditSession, which needs a laid out canvas
+        const auto drag = [&](UIRectDragPhase end) {
+            UIRectDragEvent::Emit(UIRectDragPhase::Begin, &ActiveScene(), &hud, &panel, loaded, loaded, true);
+            panel.style.rect = moved;
+            UIRectDragEvent::Emit(UIRectDragPhase::Change, &ActiveScene(), &hud, &panel, loaded, moved, true);
+            if (end == UIRectDragPhase::Cancel) {
+                panel.style.rect = loaded;
+                UIRectDragEvent::Emit(end, &ActiveScene(), &hud, &panel, moved, loaded, true);
+            } else {
+                UIRectDragEvent::Emit(end, &ActiveScene(), &hud, &panel, loaded, moved, true);
+            }
+        };
+
+        drag(UIRectDragPhase::Cancel);
+        EXPECT_EQ(StepCount(), 0u);
+        EXPECT_FALSE(IsDirty());
+
+        drag(UIRectDragPhase::Commit);
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_EQ(UnsavedNodeFiles(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(panel.style.rect, loaded);
+        EXPECT_FALSE(IsDirty());
+        EXPECT_EQ(UnsavedNodeFiles(), 0u);
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(panel.style.rect, moved);
+        EXPECT_EQ(UnsavedNodeFiles(), 1u);
     }
 
     TEST_F(SceneEditorUndoTest, ASettledFrameWithASelectionAllocatesNothing) {

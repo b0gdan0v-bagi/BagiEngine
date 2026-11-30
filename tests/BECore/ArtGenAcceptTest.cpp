@@ -1,12 +1,20 @@
 #include <BECore/ArtGenAnswerText.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/IResource.h>
 #include <BECore/Resource/ResourceCache.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Common/ArtGenTestSupport.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
@@ -1353,6 +1361,33 @@ namespace BECore::Tests {
             EXPECT_EQ(plan.mode, ArtGenDropMode::Refused);
             EXPECT_EQ(plan.reason, "a sound is not a sprite");
         }
+    }
+
+    TEST(ArtGenAcceptUseOnTest, AnUndoGivesTheNodeItsOldSpriteBack) {
+        EngineEnvironment::EnsureCoreServices();
+        IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(
+            SceneConfigText(R"(<node name="Piece"><components><component type="SpriteRendererComponent" texturePath="assets/use_on_probe.png"/></components></node>)").c_str()));
+        manager->Deserialize(deserializer);
+        manager->Initialize();
+        EngineEnvironment::UseSceneManager(manager);
+        Scene& scene = Require(manager->GetActiveScene());
+        SceneNode& piece = Require(FindNodeBelow(scene.GetRootNode(), "Piece"));
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        const Vector<String> before = ComponentTexts(piece);
+
+        ASSERT_TRUE(UseSpriteOn(piece, "use_on_probe_queen"_intern).has_value());
+
+        EXPECT_TRUE(history.IsDirty());
+        EXPECT_EQ(history.Undo(scene), EditResult::Applied);
+        EXPECT_EQ(Require(piece.GetComponent<SpriteRendererComponent>())._spriteId, PoolString{});
+        EXPECT_EQ(ComponentTexts(piece), before);
+        EXPECT_FALSE(history.IsDirty());
+
+        history.Clear();
+        EngineEnvironment::UseSceneManager({});
     }
 
     TEST(ArtGenDragTest, ADropNobodyAnsweredSaysSoAndIsNotOk) {
