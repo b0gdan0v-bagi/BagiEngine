@@ -13,7 +13,7 @@ Two kinds of tests, in two places:
 
 | Kind | Where | Runs | Use for |
 |------|-------|------|---------|
-| GoogleTest (unit / module) | `tests/` (target `BagiEngineTests`), `tools/stress/tests/` (`StressTests`) and `tools/demo/tests/` (`DemoTests`); a game's tests live in its repository | `ctest --preset <preset>`, or the binary directly | Everything that can run without the game loop: containers, reflection, serialization, events, tasks, file system layering, game rules |
+| GoogleTest (unit / module) | `tests/` (target `BagiEngineTests`), `tests/Vulkan/` (`BagiVulkanTests`, "GPU tests"), `tools/stress/tests/` (`StressTests`) and `tools/demo/tests/` (`DemoTests`); a game's tests live in its repository | `ctest --preset <preset>`, or the binary directly | Everything that can run without the game loop: containers, reflection, serialization, events, tasks, file system layering, game rules |
 | `ITest` (runtime) | `src/Modules/BECore/Tests/`, listed in `config/TestsConfig.xml` | At game startup, from `CoreManager::OnApplicationPreInit()` | Checks that need the live game engine (window, renderer, scene) |
 
 Default to GoogleTest. Add an `ITest` only when the check cannot run in the test executable.
@@ -26,6 +26,7 @@ tests/
 ├── Common/             # BagiEngineTestSupport (static lib): TestMain.cpp, EngineEnvironment, AssertBridge, Printers.h, RecordingRenderer.h
 └── BECore/             # engine tests of every module (+ ReflectionTest.h / ReflectionEventTest.h / SceneEventsTest.h / TimeTest.h: reflected test data)
     └── Rooms/          # the Rooms module and Games' ISeatedGame: FakeSeatedGame, HubHarness (TestClient.h), RoomsScenarioTest.cpp, and the socket tests over `RoomServer`: RoomSocketClient.h, WireJudge.h, ManualClock.h, RoomServerScenarioTest.cpp, RoomHostileTest.cpp, RoomServerHostileTest.cpp, RoomTableDriver.h (src/Modules/Rooms/CLAUDE.md and src/Modules/RoomServer/CLAUDE.md, "Tests"), and the client: FakeRoomTransport.h, HubTransport.h, JudgedTransport.h, RoomClientPlayer.h, RoomClientTest.cpp, RoomClientHubTest.cpp, RoomClientSocketTest.cpp (src/Modules/RoomClient/CLAUDE.md)
+tests/Vulkan/           # BagiVulkanTests ("GPU tests")
 tools/stress/tests/     # StressTests (be_add_game_tests in tools/stress/CMakeLists.txt); a game's tests are in its repository: tests/, built as <Name>Tests
 tools/demo/tests/       # DemoTests, the same way (tools/demo/CMakeLists.txt)
 ```
@@ -73,6 +74,14 @@ ctest --preset macos-debug -j1                                   # one at a time
 - A coroutine that suspends on the thread pool (for example `ResourceManager::LoadAsync`) must be run with `CoreManager::GetTaskManager().Run(...)` and waited on through the returned handle. `Task::GetResult()` resume()s the coroutine in a loop and races with the pool.
 - **A case leaves no state for the next one in the same process**: every shard runs many cases in one process, in any order a filter or `--gtest_shuffle` makes. State shared across the process (`PoolString` table, `EventBase<T>` dispatchers, `AbstractFactory<T>`, resource cache, the services of `EngineEnvironment`) is not reset between tests. Tests must clean up after themselves (unsubscribe, clear the cache, give back what they installed in `TearDown`). A case that pins the first `Intern` of a text, or that a refused text was never interned, takes a `FreshText(stem)` (`tests/Common/FreshText.h`); what can happen only once per process (a `StaticPoolString` registration, a queue type's first `Enqueue`) skips itself when it runs again. A leak between cases shows as a case that fails in its shard and passes alone; `bin/<Exe> --gtest_shuffle --gtest_repeat=3` finds one before a shard does.
 - Do not wait with a fixed `sleep`; poll a condition with `WaitUntil` (`tests/Common/Wait.h`), never a poll loop of the file's own.
+
+## GPU tests (`tests/Vulkan/`)
+
+`BagiVulkanTests` holds what needs a Vulkan driver, over `VulkanModule` without a window. It is an executable of its own (added by the root `CMakeLists.txt` with `ENGINE_WITH_VULKAN`), so that `BagiEngineTests` needs no Vulkan loader; building `BagiEngineTests` builds it too, and it is one `ctest` entry, `BagiVulkanTests.Shard0`.
+
+- A case runs on **every** graphics device of the loader (a driver each: two on a Mac with the SDK's MoltenVK and KosmicKrisp) and prints its name and driver (`ctest -V`).
+- **Skip rule:** only `VulkanDeviceError::NoDriver` skips, with `GTEST_SKIP() << kNoVulkanDriverMessage` (`VulkanTestSupport.h`); any other failure fails. ctest reports the entry Skipped when the output holds that text, whatever the exit code, so nothing else may print it, and every case of the executable needs a driver. `VK_DRIVER_FILES=/nonexistent ctest ... -R BagiVulkanTests` shows the skip.
+- The entry runs with the Khronos validation layer (where it is installed; the Vulkan SDK has it) and fails on a `Validation Error` line of the output, so a case needs no check of its own. By hand: `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation bin/BagiVulkanTests` from the build folder, and read the output.
 
 ## Runtime tests (`ITest`)
 

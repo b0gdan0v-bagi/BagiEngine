@@ -1,11 +1,19 @@
 #pragma once
 
+#include <BECore/Types/Containers.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <EASTL/vector.h>
+#include <cstdint>
+#include <expected>
 #include <vulkan/vulkan.h>
 
 struct SDL_Window;
 
 namespace BECore {
+
+    /// Why there is no device without a window. NoDriver (no Vulkan driver, or one that offers no physical device) is a fact about the machine
+    /// and the only answer a GPU test may skip itself on
+    CORE_ENUM(VulkanDeviceError, uint8_t, NoDriver, Failed)
 
     struct VulkanQueueFamilyIndices {
         uint32_t graphicsFamily = UINT32_MAX;
@@ -27,6 +35,15 @@ namespace BECore {
         // Two steps because the surface needs an existing instance.
         bool InitializeInstance(SDL_Window* window);
         bool InitializeDevice(VkSurfaceKHR surface);
+
+        // The same two steps without a window, for offscreen work: no surface and no swapchain extension, and the present queue is the
+        // graphics queue
+        [[nodiscard]] std::expected<void, VulkanDeviceError> InitializeHeadlessInstance();
+        /// The physical devices of the instance that have a graphics queue, in the loader's order; never empty
+        [[nodiscard]] std::expected<Vector<VkPhysicalDevice>, VulkanDeviceError> ListGraphicsDevices() const;
+        /// `device` is one of ListGraphicsDevices() of this instance
+        [[nodiscard]] std::expected<void, VulkanDeviceError> InitializeHeadlessDevice(VkPhysicalDevice device);
+
         void Destroy();
 
         VkInstance GetInstance() const {
@@ -64,9 +81,9 @@ namespace BECore {
         [[nodiscard]] bool EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const;
 
     private:
-        bool CreateInstance(SDL_Window* window);
+        VkResult CreateInstance(Span<const char* const> extensions, VkInstanceCreateFlags flags);
         bool PickPhysicalDevice(VkSurfaceKHR surface);
-        bool CreateLogicalDevice();
+        bool CreateLogicalDevice(Span<const char* const> extensions);
 
         VulkanQueueFamilyIndices FindQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface) const;
         bool IsDeviceSuitable(VkPhysicalDevice device, VkSurfaceKHR surface) const;

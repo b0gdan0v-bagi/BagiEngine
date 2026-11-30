@@ -6,6 +6,10 @@ include(cmake/BagiEngine.cmake)
 
 if(ENGINE_BUILD_TESTS)
     add_subdirectory(tests)
+    # The GPU tests are an executable of their own, so that BagiEngineTests needs no Vulkan loader
+    if(ENGINE_WITH_VULKAN)
+        add_subdirectory(tests/Vulkan)
+    endif()
 endif()
 
 # The engine's own 2D stress app (BagiStress): perf and control-smoke target

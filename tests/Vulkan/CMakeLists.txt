@@ -1,0 +1,24 @@
+# BagiVulkanTests: the tests that need a Vulkan driver, over VulkanModule without a window (.claude/rules/tests-module.md, "GPU tests").
+# Added by the root CMakeLists.txt with ENGINE_WITH_VULKAN.
+
+file(GLOB VULKAN_TESTS_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
+)
+
+# One entry: the cases share the machine's GPU, and ctest reads "skipped" and a validation error off the output of the whole process.
+# SKIP_REGULAR_EXPRESSION outranks the exit code, so its text is the one a case prints only without a driver (VulkanTestSupport.h).
+# The Khronos validation layer reports on stdout; the loader ignores the variable where the layer is not installed.
+be_add_game_tests(BagiVulkanTests
+    SOURCES ${VULKAN_TESTS_SOURCES}
+    LINK VulkanModule
+    SHARDS 1
+    PROPERTIES
+        SKIP_REGULAR_EXPRESSION "No Vulkan driver on this machine"
+        FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT_MODIFICATION "VK_INSTANCE_LAYERS=set:VK_LAYER_KHRONOS_validation"
+)
+be_deploy_vulkan_loader(BagiVulkanTests)
+
+# The target lists of the docs and the scripts name BagiEngineTests: building it builds this one too
+add_dependencies(BagiEngineTests BagiVulkanTests)
