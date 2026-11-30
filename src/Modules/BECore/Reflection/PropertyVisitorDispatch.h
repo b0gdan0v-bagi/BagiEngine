@@ -111,7 +111,9 @@ namespace BECore {
          *
          * A `hidden` field is not visited unless the visitor's `ShowsHidden()` is true: it gets no `BeginField` either.
          * The visit is a callable, not the field, because the overloads of `Visit` are found where the generated code is
-         * written: a type that has its own `PropVisit::Visit` overload declared next to its class is found there and not here.
+         * written, so a free `PropVisit::Visit` overload declared after this header serves a field of exactly its type, never an
+         * element of a container. A type with an editing rule of its own gives it as a member (`VisitProperties` or
+         * `AcceptPropertyVisitor`), which the dispatch calls for both, whatever the include order.
          */
         template <typename Fn>
         bool VisitField(IPropertyVisitor& v, const FieldAttributes& attributes, Fn&& visit) {
@@ -148,9 +150,9 @@ namespace BECore {
         //
         // All declared before any is defined: an element is visited by an unqualified call in a template, which finds the
         // overloads declared before that template and, at instantiation, those of the arguments' own namespaces (ADL), never a
-        // later overload of PropVisit. So a container inside a container is found here, while an element whose type has its own
-        // PropVisit::Visit declared after this header (UIColor) is visited by the overload this header has for it (its
-        // VisitProperties), not by its own: the same rule as VisitField's.
+        // later overload of PropVisit. So a container inside a container is found here, while a free PropVisit::Visit declared
+        // after this header is not found for an element: the element gets the overload this header has for its type, if any. A
+        // type with an editing rule of its own therefore gives it as a member (VisitProperties or AcceptPropertyVisitor).
 
         template <typename T, typename Alloc>
         requires(!::BECore::Detail::IsIntrusivePtr<T>) bool Visit(IPropertyVisitor& v, eastl::vector<T, Alloc>& items, StringView key);
