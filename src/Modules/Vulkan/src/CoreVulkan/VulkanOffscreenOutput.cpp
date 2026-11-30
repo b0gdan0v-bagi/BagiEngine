@@ -8,8 +8,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kBytesPerPixel = 4;
-
         bool Made(VkResult result, StringView what) {
             if (result != VK_SUCCESS) {
                 LOG_ERROR("VulkanOffscreenOutput: {} failed with VkResult {}", what, static_cast<int>(result));
@@ -47,15 +45,10 @@ namespace BECore {
             return false;
         }
         _extent = {width, height};
-        return CreateImage(device) && CreateRenderPass(device.GetDevice()) && CreateFramebuffer(device.GetDevice()) && CreateReadbackBuffer(device);
+        return CreateImage(device) && CreateRenderPass(device.GetDevice()) && CreateFramebuffer(device.GetDevice());
     }
 
     void VulkanOffscreenOutput::Destroy(VkDevice device) {
-        if (_mapped != nullptr) {
-            vkUnmapMemory(device, _readbackMemory);
-        }
-        vkDestroyBuffer(device, _readback, nullptr);
-        vkFreeMemory(device, _readbackMemory, nullptr);
         vkDestroyFramebuffer(device, _framebuffer, nullptr);
         vkDestroyRenderPass(device, _renderPass, nullptr);
         vkDestroyImageView(device, _imageView, nullptr);
@@ -115,24 +108,6 @@ namespace BECore {
         return Made(vkCreateFramebuffer(device, &framebufferInfo, nullptr, &_framebuffer), "vkCreateFramebuffer");
     }
 
-    bool VulkanOffscreenOutput::CreateReadbackBuffer(const VulkanDevice& device) {
-        const VkDeviceSize size = static_cast<VkDeviceSize>(_extent.width) * _extent.height * kBytesPerPixel;
-        VkBufferCreateInfo bufferInfo{};
-        bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        bufferInfo.size = size;
-        bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-        bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        if (!Made(vkCreateBuffer(device.GetDevice(), &bufferInfo, nullptr, &_readback), "vkCreateBuffer")) {
-            return false;
-        }
-
-        VkMemoryRequirements requirements{};
-        vkGetBufferMemoryRequirements(device.GetDevice(), _readback, &requirements);
-        constexpr VkMemoryPropertyFlags kProperties = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-        return Allocate(device, requirements, kProperties, _readbackMemory) && Made(vkBindBufferMemory(device.GetDevice(), _readback, _readbackMemory, 0), "vkBindBufferMemory") &&
-               Made(vkMapMemory(device.GetDevice(), _readbackMemory, 0, size, 0, &_mapped), "vkMapMemory");
-    }
-
     void VulkanOffscreenOutput::RecordFrameBarrier(VkCommandBuffer cmd) const {
         VkMemoryBarrier barrier{};
         barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -141,53 +116,6 @@ namespace BECore {
         // The destination stage is the source stage of the pass's dependency, so the layout transition of the pass comes after this too
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 1, &barrier, 0, nullptr, 0,
                              nullptr);
-    }
-
-    void VulkanOffscreenOutput::RecordReadback(VkCommandBuffer cmd) const {
-        VkImageMemoryBarrier toSource{};
-        toSource.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        toSource.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        toSource.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        toSource.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        toSource.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        toSource.image = _image;
-        toSource.subresourceRange = ColorRange();
-        toSource.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        toSource.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toSource);
-
-        VkBufferImageCopy region{};
-        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.imageSubresource.layerCount = 1;
-        region.imageExtent = {_extent.width, _extent.height, 1};
-        vkCmdCopyImageToBuffer(cmd, _image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, _readback, 1, &region);
-
-        // A signaled fence alone does not make the copy visible to the host
-        VkBufferMemoryBarrier toHost{};
-        toHost.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-        toHost.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        toHost.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-        toHost.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        toHost.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        toHost.buffer = _readback;
-        toHost.size = VK_WHOLE_SIZE;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &toHost, 0, nullptr);
-    }
-
-    PixelBuffer VulkanOffscreenOutput::ReadPixels() const {
-        PixelBuffer image;
-        image.width = _extent.width;
-        image.height = _extent.height;
-        image.rgba.resize(static_cast<size_t>(_extent.width) * _extent.height * kBytesPerPixel);
-        // The image is blue first (kFormat), a PixelBuffer red first
-        const auto* bgra = static_cast<const uint8_t*>(_mapped);
-        for (size_t i = 0; i < image.rgba.size(); i += kBytesPerPixel) {
-            image.rgba[i] = bgra[i + 2];
-            image.rgba[i + 1] = bgra[i + 1];
-            image.rgba[i + 2] = bgra[i];
-            image.rgba[i + 3] = bgra[i + 3];
-        }
-        return image;
     }
 
 }  // namespace BECore

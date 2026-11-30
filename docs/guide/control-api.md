@@ -238,11 +238,13 @@ python3 docs/guide/scripts/record_a_scenario.py
 ```text
 $ python3 tools/control/bagi_backends.py build/macos-debug/bin/BagiDemo <folder>/title.jsonl --out <folder>/backends
 software: 1 pictures in <folder>/backends/software
-window: not available: screenshot failed: capture_failed: this renderer backend cannot read its output back
-1 backend available: there is nothing to compare (a missing backend is not a failure)
+window: 1 pictures in <folder>/backends/window
+software (A) vs window (B):
+  1: 13.62% changed (12262 of 90000 px), box [0, 0, 399, 224], B scaled to A
+summary: 1 of 1 pictures differ, the largest: 13.62% (window 1); the maps are in <folder>/backends
 ```
 
-`<folder>` is the full path of the folder whose name the script printed (it is in the system's temporary folder): `--out` is refused inside a git work tree. The `software` renderer of a headless game always works; a window renderer that cannot read its picture back is "not available", so there was nothing to compare here. The comparison needs a second renderer that can capture.
+`<folder>` is the full path of the folder whose name the script printed (it is in the system's temporary folder): `--out` is refused inside a git work tree. The `software` renderer of a headless game always works. `window` is the renderer of the game's config in a real window, Vulkan here. The screen made that window smaller than the headless one, so the tool scaled its picture (`B scaled to A`). Vulkan also draws no `Add` or `Multiply` blend yet, so look at the two pictures and the map before you trust the number. `--backends software,vulkan` runs Vulkan in a hidden window instead. A renderer that the machine cannot start is "not available", which is not a failure.
 
 ## For an agent: the MCP server
 

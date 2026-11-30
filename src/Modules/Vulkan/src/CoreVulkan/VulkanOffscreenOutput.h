@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/Renderer/IRenderer.h>
 #include <cstdint>
 #include <vulkan/vulkan.h>
 
@@ -9,11 +8,11 @@ namespace BECore {
     class VulkanDevice;
 
     /**
-     * The back buffer of a backend without a window: one colour image with its view, render pass and framebuffer, and a host-visible buffer the
-     * image is copied into to be read back.
+     * The back buffer of a backend without a window: one colour image with its view, render pass and framebuffer. The image can be copied from
+     * (VulkanReadback).
      *
      * The render pass is one of CreateVulkanRenderPass(), as the swapchain's and VulkanRenderTarget's are, so a pipeline made against it draws
-     * into a render target too. It leaves the image a colour attachment, the layout RecordReadback() starts from.
+     * into a render target too. It leaves the image a colour attachment.
      */
     class VulkanOffscreenOutput {
     public:
@@ -26,16 +25,15 @@ namespace BECore {
 
         /// Before the pass of a frame: the frames in flight share the one image, so its writes wait for the writes and the copy before them
         void RecordFrameBarrier(VkCommandBuffer cmd) const;
-        /// After the pass of a frame: copies the image into the readback buffer
-        void RecordReadback(VkCommandBuffer cmd) const;
-        /// What the last RecordReadback() copied; only after the fence of its submit has been waited on
-        [[nodiscard]] PixelBuffer ReadPixels() const;
 
         VkRenderPass GetRenderPass() const {
             return _renderPass;
         }
         VkFramebuffer GetFramebuffer() const {
             return _framebuffer;
+        }
+        VkImage GetImage() const {
+            return _image;
         }
         VkImageView GetImageView() const {
             return _imageView;
@@ -48,7 +46,6 @@ namespace BECore {
         bool CreateImage(const VulkanDevice& device);
         bool CreateRenderPass(VkDevice device);
         bool CreateFramebuffer(VkDevice device);
-        bool CreateReadbackBuffer(const VulkanDevice& device);
 
         VkExtent2D _extent = {};
         VkImage _image = VK_NULL_HANDLE;
@@ -56,10 +53,6 @@ namespace BECore {
         VkImageView _imageView = VK_NULL_HANDLE;
         VkRenderPass _renderPass = VK_NULL_HANDLE;
         VkFramebuffer _framebuffer = VK_NULL_HANDLE;
-        VkBuffer _readback = VK_NULL_HANDLE;
-        VkDeviceMemory _readbackMemory = VK_NULL_HANDLE;
-        // The readback memory, mapped for as long as it lives (host-coherent)
-        void* _mapped = nullptr;
     };
 
 }  // namespace BECore

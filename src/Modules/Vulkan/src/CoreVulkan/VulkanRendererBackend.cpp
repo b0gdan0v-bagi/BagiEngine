@@ -277,6 +277,7 @@ namespace BECore {
             // The white texel's descriptor set belongs to the texture pipeline's pool, so it goes first
             _whiteTexture = {};
             _geometryBuffer.Destroy(vkDevice);
+            _readback.Destroy(vkDevice);
             _rectPipeline.Destroy(vkDevice);
             _texturePipeline.Destroy(vkDevice);
             _geometryPipeline.Destroy(vkDevice);
@@ -303,7 +304,7 @@ namespace BECore {
         _frameSubmitted = false;
         _inSwapchainPass = false;
         _inOffscreenPass = false;
-        _captureRecorded = false;
+        _captureOutcome.reset();
         _currentFrame = 0;
         _currentExtent = {};
 
@@ -626,9 +627,9 @@ namespace BECore {
         VkCommandBuffer cmd = _commandBuffers[frameIdx];
 
         EndSwapchainPass();
-        const bool captures = static_cast<bool>(_captureCallback);
-        if (captures) {
-            _offscreenOutput.RecordReadback(cmd);
+        Optional<std::expected<CaptureOrder, StringView>> capture;
+        if (_captureCallback) {
+            capture = RecordCapture(cmd);
         }
         _gpuTimer.EndFrame(cmd, frameIdx);
         if (!FrameCallSucceeded(vkEndCommandBuffer(cmd), "ending the command buffer")) {
@@ -667,7 +668,7 @@ namespace BECore {
         }
 
         _gpuTimer.MarkSubmitted(frameIdx);
-        _captureRecorded = captures;
+        _captureOutcome = capture;
         _lastLoggedFailure = VK_SUCCESS;
         _frameAcquired   = false;
         _frameSubmitted  = true;
@@ -776,8 +777,9 @@ namespace BECore {
 
         const uint32_t frameIdx = _currentFrame;
         _currentFrame = (_currentFrame + 1) % kMaxFramesInFlight;
-        if (_offscreen) {
-            ServeCapture(frameIdx);
+        // Before the present, which gives the image away. The callback may have destroyed the backend
+        ServeCapture(frameIdx);
+        if (_offscreen || !_started) {
             return;
         }
         BE_PROFILE_SCOPE("Vulkan::QueuePresent");
@@ -785,8 +787,9 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::RequestCapture(CaptureCallback callback) {
-        if (!_offscreen) {
-            IRenderer::RequestCapture(std::move(callback));
+        // Refused at once, so that the caller has the reason together with its request
+        if (const std::expected<CaptureOrder, StringView> order = FindCaptureOrder(); !order) {
+            callback(std::unexpected(String(order.error())));
             return;
         }
         // The new request is in place before the old callback runs, which may ask again
@@ -797,21 +800,48 @@ namespace BECore {
         }
     }
 
+    std::expected<CaptureOrder, StringView> VulkanRendererBackend::FindCaptureOrder() const {
+        if (!_started) {
+            return std::unexpected(StringView("the Vulkan backend is not started"));
+        }
+        // The offscreen image is always made to be copied from
+        return ChooseCaptureOrder(_offscreen ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : _swapchain.GetImageUsage(), GetBackBufferFormat());
+    }
+
+    std::expected<CaptureOrder, StringView> VulkanRendererBackend::RecordCapture(VkCommandBuffer cmd) {
+        // Asked again: a swapchain rebuilt since the request may not allow what the one before did
+        const std::expected<CaptureOrder, StringView> order = FindCaptureOrder();
+        if (!order) {
+            return order;
+        }
+        const VkImage image = _offscreen ? _offscreenOutput.GetImage() : _swapchain.GetImage(_currentImageIndex);
+        if (!_readback.RecordCopy(_device, cmd, image, GetBackBufferExtent(), GetBackBufferFinalLayout())) {
+            return std::unexpected(StringView("there is no memory for the captured picture"));
+        }
+        return order;
+    }
+
     void VulkanRendererBackend::ServeCapture(uint32_t frameIdx) {
-        BE_PROFILE_SCOPE("Vulkan::ServeCapture");
-        if (!_captureRecorded) {
+        if (!_captureOutcome) {
             return;
         }
-        _captureRecorded = false;
+        BE_PROFILE_SCOPE("Vulkan::ServeCapture");
+        const std::expected<CaptureOrder, StringView> outcome = *_captureOutcome;
+        _captureOutcome.reset();
         CaptureCallback callback = std::move(_captureCallback);
         if (!callback) {
+            return;
+        }
+        if (!outcome) {
+            callback(std::unexpected(String(outcome.error())));
             return;
         }
         if (!FrameCallSucceeded(vkWaitForFences(_device.GetDevice(), 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs), "waiting for the captured frame")) {
             callback(std::unexpected(String("the GPU did not finish the captured frame")));
             return;
         }
-        callback(_offscreenOutput.ReadPixels());
+        // What the alpha of a window's image holds is not on the screen: the compositor takes the image as opaque
+        callback(_readback.ReadPixels(*outcome, !_offscreen));
     }
 
     VkCommandBuffer VulkanRendererBackend::GetCurrentCommandBuffer() const {

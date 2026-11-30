@@ -65,7 +65,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 ## Comparing backends
 
-`bagi_backends.py <exe> <scenario> --out DIR [--backends software,window] [--threshold N] [--max-share X]` plays the calls on each profile of `PROFILES` without expectations, keeps every screenshot in `DIR/<profile>/` and diffs each with the first available profile. `software` (`--headless`) always runs; `window` uses the config's renderer and is "not available" under Vulkan, which has no capture; `vulkan` and `browser` are never started. Informational: exit 0 whatever differs, 1 only when `--max-share` is exceeded, 2 bad input, 77 no executable. `--out` is refused inside a git work tree.
+`bagi_backends.py <exe> <scenario> --out DIR [--backends software,window] [--threshold N] [--max-share X]` plays the calls on each profile of `PROFILES` without expectations, keeps every screenshot in `DIR/<profile>/` and diffs each with the first available profile. `software` (`--headless`) always runs; `window` uses the config's renderer in a window on the screen, `vulkan` is `--backend=vulkan` in a hidden window, and a machine without the display or the driver makes either "not available"; `browser` is never started. Informational: exit 0 whatever differs, 1 only when `--max-share` is exceeded, 2 bad input, 77 no executable. `--out` is refused inside a git work tree.
 
 ## By-name methods and naming the game
 

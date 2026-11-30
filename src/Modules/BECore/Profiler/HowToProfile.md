@@ -140,7 +140,7 @@ The engine has no per-pass GPU zones; what happens inside the GPU's frame is rea
 - **macOS:** Metal System Trace (below).
 - **Windows and Linux, Vulkan:** RenderDoc (frame capture: every call, its state and overdraw views). Not tried on the engine's macOS machine, so no commands here.
 - **Browser:** a WebGL inspector extension of the browser. Not tried here.
-- **A frame for the eye:** `screenshot` of the control API on the SDL renderers (`tools/control/CLAUDE.md`, "Comparing backends": `bagi_backends.py` keeps the pictures of a scenario). Vulkan has no capture: `tools/stress/qa/vulkan_look.py` (it opens a window; `src/Modules/Vulkan/CLAUDE.md`, "Looking at the pixels").
+- **A frame for the eye:** `screenshot` of the control API (`tools/control/CLAUDE.md`, "Comparing backends": `bagi_backends.py` keeps the pictures of a scenario). On Vulkan also `tools/stress/qa/vulkan_look.py`, with the SDK's layers (it opens a window; `src/Modules/Vulkan/CLAUDE.md`, "Looking at the pixels").
 
 ### Metal System Trace (macOS)
 

@@ -220,4 +220,32 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsSrgbFormat(ImGuiViewportFormat(ChooseImGuiColorMode(chosen->format))));
     }
 
+    TEST(VulkanSwapchainPolicyTest, ImagesAreCopySourcesOnlyWhereTheSurfaceOffersIt) {
+        // A usage the swapchain was not asked for stays out, whatever the surface offers
+        static_assert(ChooseImageUsage(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) ==
+                      (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT));
+        EXPECT_EQ(ChooseImageUsage(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT), static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT));
+    }
+
+    TEST(VulkanSwapchainPolicyTest, AnEightBitImageIsCapturedInTheOrderOfItsFormat) {
+        constexpr VkImageUsageFlags kUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        for (const VkFormat format : {VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_B8G8R8A8_UNORM}) {
+            EXPECT_EQ(ChooseCaptureOrder(kUsage, format), CaptureOrder::Bgra) << format;
+        }
+        for (const VkFormat format : {VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM}) {
+            EXPECT_EQ(ChooseCaptureOrder(kUsage, format), CaptureOrder::Rgba) << format;
+        }
+    }
+
+    TEST(VulkanSwapchainPolicyTest, ACaptureIsRefusedWithoutTheUsageOrForAnotherFormat) {
+        const auto withoutUsage = ChooseCaptureOrder(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_FORMAT_B8G8R8A8_SRGB);
+        ASSERT_FALSE(withoutUsage.has_value());
+        EXPECT_NE(withoutUsage.error().find("copied"), StringView::npos);
+        for (const VkFormat format : {VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_UNDEFINED}) {
+            const auto refused = ChooseCaptureOrder(VK_IMAGE_USAGE_TRANSFER_SRC_BIT, format);
+            ASSERT_FALSE(refused.has_value()) << format;
+            EXPECT_NE(refused.error().find("format"), StringView::npos) << format;
+        }
+    }
+
 }  // namespace BECore::Tests

@@ -11,6 +11,7 @@
 #include <CoreVulkan/VulkanGeometryPipeline.h>
 #include <CoreVulkan/VulkanGpuTimer.h>
 #include <CoreVulkan/VulkanOffscreenOutput.h>
+#include <CoreVulkan/VulkanReadback.h>
 #include <CoreVulkan/VulkanRectPipeline.h>
 #include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanSwapchain.h>
@@ -45,7 +46,7 @@ namespace BECore {
      * the device ends.
      *
      * Without a window (InitializeOffscreen()) no event drives it: BeginFrame() opens the frame, the back buffer (the "swapchain pass" in the
-     * names) is a VulkanOffscreenOutput and Present() submits and serves RequestCapture(). There is no ImGui.
+     * names) is a VulkanOffscreenOutput and Present() only submits. There is no ImGui.
      */
     class VulkanRendererBackend : public IRenderer {
         BE_CLASS(VulkanRendererBackend)
@@ -69,7 +70,8 @@ namespace BECore {
         void EndFrame() override;
         void Clear(const Color& color) override;
         void Present() override;
-        /// Served only without a window (the next Present() calls back); a windowed backend answers with the default error
+        /// The next frame that is submitted copies its image, and its Present() waits for the GPU and calls back before it presents. Calls
+        /// back at once with an error when the image cannot be copied (not started, or a surface that does not allow it)
         void RequestCapture(CaptureCallback callback) override;
         void DrawFilledRect(float x, float y, float w, float h, const Color& color) override;
         using IRenderer::DrawTexture;
@@ -203,7 +205,11 @@ namespace BECore {
         // Acquires into _currentImageIndex, rebuilding an out-of-date swapchain once. False when the frame is to be skipped.
         bool AcquireSwapchainImage(uint32_t frameIdx, int pixelWidth, int pixelHeight);
 
-        // Waits for the submit of the slot, which holds the copy of the frame, and calls the capture request back
+        // How a capture of the back buffer is read back, or why there can be none
+        [[nodiscard]] std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView> FindCaptureOrder() const;
+        // Records the copy of the back buffer into _readback, after its last pass
+        [[nodiscard]] std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView> RecordCapture(VkCommandBuffer cmd);
+        // When the frame just submitted answers the capture request: waits for the submit of its slot, which holds the copy, and calls back
         void ServeCapture(uint32_t frameIdx);
 
         // Waits for the GPU and rebuilds the swapchain for the pixel size. True when the new swapchain is in place;
@@ -251,6 +257,8 @@ namespace BECore {
         VulkanSwapchain _swapchain;
         // The back buffer without a window, instead of the swapchain
         VulkanOffscreenOutput _offscreenOutput;
+        // The copy of the back buffer for a capture
+        VulkanReadback _readback;
         VulkanRectPipeline _rectPipeline;
         VulkanTexturePipeline _texturePipeline;
         VulkanGeometryPipeline _geometryPipeline;
@@ -283,10 +291,10 @@ namespace BECore {
         bool _swapchainDirty = false;
         // Started by InitializeOffscreen(): no window, surface, swapchain or semaphores
         bool _offscreen = false;
-        // The capture request not yet served (without a window only)
+        // The capture request not yet served
         CaptureCallback _captureCallback;
-        // The submitted frame that Present() is about to finish copies its image for the request
-        bool _captureRecorded = false;
+        // Set when the submitted frame that Present() is about to finish answers the request: with how to read its copy, or why it has none
+        Optional<std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView>> _captureOutcome;
         bool _blendWarned = false;
 
         VkCommandPool _commandPool = VK_NULL_HANDLE;

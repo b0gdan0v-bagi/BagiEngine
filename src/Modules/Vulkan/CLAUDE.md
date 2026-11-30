@@ -21,7 +21,7 @@
 | `VulkanTexture` | `ITexture`: image + memory + view + descriptor set (set 0), freed to the pool it came from. Destroy it only when the GPU is idle; it has no sampler of its own. The texture pipeline tracks it, and its `Destroy()` takes the objects of one still held |
 | `VulkanTextureLoader` | `IResourceLoader` for `.bmp .png .jpg .jpeg`; `CanLoad` is true **only while the active renderer is the Vulkan backend**. It decodes and converts the file, `VulkanTextureUpload` uploads. Pixels are uploaded as `SDL_PIXELFORMAT_RGBA32` (bytes R,G,B,A) to match `VK_FORMAT_R8G8B8A8_SRGB`; the packed `RGBA8888` would swap the channels on little-endian |
 | `VulkanRenderTarget` | `IRenderTarget`: offscreen target; `GetImGuiTextureId()` is a `VkDescriptorSet` from `ImGui_ImplVulkan_AddTexture`, null without a window |
-| `VulkanOffscreenOutput` | The back buffer without a window ("Offscreen"): one `B8G8R8A8_SRGB` image, its render pass and framebuffer, a mapped readback buffer |
+| `VulkanOffscreenOutput` | The back buffer without a window ("Offscreen"): one `B8G8R8A8_SRGB` image, its render pass and framebuffer |
 | `Gpu/` | `IGpuDevice` of 3D and every render pass of the backend: `Gpu/CLAUDE.md` |
 
 ## Frame lifecycle
@@ -69,7 +69,7 @@ No test drives the window. Run `BagiStress` (or a game) with `VK_INSTANCE_LAYERS
 
 ## Capture
 
-`RequestCapture()` is served only offscreen: the frame that `Present()` submits copies its image, `Present()` waits for that submit and calls back with the `PixelBuffer` (a stall, fine for a test). A replaced request and one pending at `Destroy()` get an error. A windowed backend answers with the default error, so the control API's `screenshot` answers `capture_failed`: take it `--headless` (the SDL renderer) or look as in "Looking at the pixels".
+`RequestCapture()` serves both outputs: the next submitted frame copies its back buffer after its last pass (`VulkanReadback`), and `Present()` waits for that submit and calls back with the `PixelBuffer` before it presents (a stall). A skipped frame keeps the request; a replaced one and one pending at `Destroy()` get an error. A window's picture is opaque; a surface without the transfer-source usage, or in a format other than 8-bit BGRA or RGBA, is refused at once (`ChooseCaptureOrder()`).
 
 ## No blend modes
 
@@ -83,7 +83,7 @@ Every 2D draw is straight alpha (the pipelines of `Gpu/` have their own blend) w
 
 ## Looking at the pixels
 
-`python3 tools/stress/qa/vulkan_look.py --exe <BagiStress> --scene rmlui --count 60 --out <dir outside the repository>` runs the game in a window (not `--headless`; needs a display) with the SDK's layers, which give a picture without code: `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation:VK_LAYER_LUNARG_screenshot` with `VK_LAYER_PATH` and the `VK_SCREENSHOT_*` variables. It prints the validation lines and the `<frame>.ppm` files; any validation line is exit 1, no SDK is exit 77.
+The control API's `screenshot` shows the window's frame ("Capture"). `python3 tools/stress/qa/vulkan_look.py --exe <BagiStress> --scene rmlui --count 60 --out <dir outside the repository>` runs the game in a window (needs a display) with the SDK's validation and screenshot layers (`VK_LAYER_PATH`, `VK_SCREENSHOT_*`): it prints the validation lines and the `<frame>.ppm` files.
 
 ## Build
 

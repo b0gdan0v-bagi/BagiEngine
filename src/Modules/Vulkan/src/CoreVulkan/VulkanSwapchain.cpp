@@ -157,7 +157,7 @@ namespace BECore {
         createInfo.imageColorSpace  = surfaceFormat->colorSpace;
         createInfo.imageExtent      = extent;
         createInfo.imageArrayLayers = 1;
-        createInfo.imageUsage       = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        createInfo.imageUsage       = VulkanSwapchainPolicy::ChooseImageUsage(caps.supportedUsageFlags);
 
         const auto& qf = device.GetQueueFamilies();
         if (qf.graphicsFamily != qf.presentFamily) {
@@ -192,6 +192,7 @@ namespace BECore {
                  VulkanSwapchainPolicy::PresentModeName(presentMode), actualCount, imageCount);
 
         out.format = surfaceFormat->format;
+        out.usage  = createInfo.imageUsage;
         out.extent = extent;
         return true;
     }
