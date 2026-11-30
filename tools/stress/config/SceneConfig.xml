@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <SceneManager contentVersion="6">
   <scenes>
-    <!-- The scenes of BagiStress (the fourth, StressRmlUi, is shown only in a build with the RmlUi host); StressGame::GetSceneName() is the one chosen by --stress-scene. The Field node gets the scene's component, the Run node the measurement (after Field: a frame builds before it is judged). -->
+    <!-- The scenes of BagiStress (the last, StressRmlUi, is shown only in a build with the RmlUi host); StressGame::GetSceneName() is the one chosen by --stress-scene. The Field node gets the scene's component, the Run node the measurement (after Field: a frame builds before it is judged). -->
     <scene type="Scene" name="StressSprites" viewWidth="1920" viewHeight="1080">
       <nodes>
         <node name="Field">
@@ -43,6 +43,39 @@
               <elements />
             </component>
             <component type="StressUiComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+    <!-- A lit cube in 3D with 2D over it: Field draws into the whole output when its turn in the draw order comes, so the nodes it is to lie under come after it -->
+    <scene type="Scene" name="StressCube" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="StressCubeComponent" />
+          </components>
+        </node>
+        <node name="Banner">
+          <components>
+            <component type="TransformComponent" x="560" y="660" width="800" height="110" />
+            <component type="QuadRendererComponent">
+              <color r="24" g="32" b="52" a="200" />
+            </component>
+          </components>
+        </node>
+        <node name="Caption">
+          <components>
+            <component type="TransformComponent" x="560" y="686" width="800" height="60" />
+            <component type="TextComponent" text="3D first, the 2D scene over it" fontSize="44" align="Center" wrap="false" overflow="AutoFit">
+              <color r="236" g="240" b="250" a="255" />
+            </component>
           </components>
         </node>
         <node name="Run">

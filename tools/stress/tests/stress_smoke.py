@@ -1,11 +1,11 @@
 """Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_game_control_tests`).
 
-Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200), `--headless --control --manual-clock`, and drives
+Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),
 the bad values, screenshots that are not flat, `set_language` rewording the `ui` scene, `set_scene`, `ui_tree`, the scene methods on the `sprites` scene and the `set_window` step of smoke.py
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
-`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
+`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
 `get_property`, `set_property`, `call_method`) and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, a screenshot is the whole window and differs from the Game mode's of the same game; the View menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers): a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `GameProcess`, because the check of the game's log needs the log's
@@ -48,6 +48,10 @@ UI_COUNT = 200
 REFLECTION_COUNT = 50
 RMLUI_COUNT = 20
 GPU_SPRITES_COUNT = 500
+CUBE_COUNT = 1  # the cube scene ignores the count
+CUBE_FLAGS = ["--stress-scene=cube", f"--stress-count={CUBE_COUNT}"]
+CUBE_TURN_STEPS = 60  # frames of the game clock after which the cube has visibly turned
+CUBE_NO_3D = "StressCubeComponent: cannot draw in 3D"  # the one error of the cube scene where the renderer has no 3D
 RMLUI_COUNTER_PREFIX = "Stress rmlui "
 RMLUI_STEPS = 30  # RmlUi scrolls a wheel step smoothly over the frames of the game clock that follow
 # Inside the scroller of the panel (tools/stress/assets/ui/stress_rmlui.rcss: 360 x 240 dp, 40 dp from the right and bottom of the 1920 x 1080 reference, which is the headless output)
@@ -167,6 +171,24 @@ def scenario_entities(client: BagiControlClient) -> None:
     check(last_frame(client)["drawCalls"] == 0, "the entities scene drew something")
     check(set_count(client, ENTITIES_COUNT * 2)["drawCalls"] == 0, "the entities scene drew something after set_count")
     check_bad_counts(client)
+
+
+def scenario_cube(client: BagiControlClient) -> None:
+    """Headless, on the software renderer, which has no 3D: the scene says so once, however many frames run, and draws its 2D."""
+    check_state(client, "cube", CUBE_COUNT)
+    client.call("step", {"frames": STEADY_FRAMES})
+    check(last_frame(client)["drawCalls"] > 0, "the cube scene drew no 2D")
+    check_not_flat(client, "cube without 3D")
+    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
+    check(len(errors) == 1 and CUBE_NO_3D in errors[0], f"expected the one error '{CUBE_NO_3D}', the log has {errors}")
+
+
+def scenario_gpu_cube(client: BagiControlClient) -> None:
+    """The cube on a GPU backend: its window can be captured, and the picture moves with the game clock (the 2D over the cube does not)."""
+    check_state(client, "cube", CUBE_COUNT)
+    first = check_not_flat(client, "the cube")
+    client.call("step", {"frames": CUBE_TURN_STEPS})
+    check(check_not_flat(client, "the turned cube").rows != first.rows, f"the picture of the cube did not change in {CUBE_TURN_STEPS} frames")
 
 
 def check_frame_memory_is_given_back(client: BagiControlClient) -> None:
@@ -635,15 +657,21 @@ def temporary_editor_directory() -> Iterator[None]:
                 os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
-# (name, backend, batching): a fresh game on a hidden window of the GPU; a machine without the backend skips them (never a failure)
-GPU_SCENARIOS: list[tuple[str, str, bool]] = [
-    ("sdl-gpu batched", "sdl-gpu", True),
-    ("sdl-gpu unbatched", "sdl-gpu", False),
-    ("vulkan batched", "vulkan", True),
-    ("vulkan unbatched", "vulkan", False),
-]
 # The Vulkan backend has no blend modes and says so once, the first time the sprites scene asks for one
 GPU_TOLERATED = ("the blend mode Add is not implemented",)
+GPU_SPRITES_FLAGS = ["--stress-scene=sprites", f"--stress-count={GPU_SPRITES_COUNT}"]
+GPU_UNBATCHED_FLAGS = [*GPU_SPRITES_FLAGS, "--stress-no-batching"]
+GPU_BATCHED = functools.partial(scenario_gpu_batching, batching=True)
+GPU_UNBATCHED = functools.partial(scenario_gpu_batching, batching=False)
+
+# (name, backend, flags, scenario, tolerated log lines): a fresh game on a hidden window of the GPU; a machine without the backend skips them (never a failure)
+GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None], tuple[str, ...]]] = [
+    ("sdl-gpu batched", "sdl-gpu", GPU_SPRITES_FLAGS, GPU_BATCHED, GPU_TOLERATED),
+    ("sdl-gpu unbatched", "sdl-gpu", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED, GPU_TOLERATED),
+    ("vulkan batched", "vulkan", GPU_SPRITES_FLAGS, GPU_BATCHED, GPU_TOLERATED),
+    ("vulkan unbatched", "vulkan", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED, GPU_TOLERATED),
+    ("vulkan cube", "vulkan", CUBE_FLAGS, scenario_gpu_cube, ()),
+]
 
 
 class BackendUnavailable(Exception):
@@ -654,6 +682,7 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
     ("sprites", ["--stress-scene=sprites", f"--stress-count={SPRITES_COUNT}"], scenario_sprites),
     ("entities", ["--stress-scene=entities", f"--stress-count={ENTITIES_COUNT}"], scenario_entities),
     ("ui", ["--stress-scene=ui", f"--stress-count={UI_COUNT}"], scenario_ui),
+    ("cube", CUBE_FLAGS, scenario_cube),
     ("scenes", ["--stress-scene=sprites", f"--stress-count={SPRITES_COUNT}"], scenario_scenes),
     ("reflection", ["--stress-scene=sprites", f"--stress-count={REFLECTION_COUNT}"], scenario_reflection),
     ("rmlui", ["--stress-scene=sprites", f"--stress-count={RMLUI_COUNT}"], scenario_rmlui),
@@ -725,7 +754,8 @@ def main() -> int:
                     overlay = stack.enter_context(temporary_folder())
                     flags = [*flags, f"{CONTENT_OVERLAY_FLAG}{overlay}"]
                     scenario = functools.partial(scenario, exe=exe, overlay=overlay)
-                play_with_retry(exe, flags, scenario, args.port, name, (NO_EDITOR_WARNING,) if is_editor else ())
+                tolerated = (NO_EDITOR_WARNING,) if is_editor else (CUBE_NO_3D,) if scenario is scenario_cube else ()
+                play_with_retry(exe, flags, scenario, args.port, name, tolerated)
         except SmokeFailure as error:
             print(f"FAILED ({name}): {error}")
             return EXIT_FAILED
@@ -735,13 +765,11 @@ def main() -> int:
     except SmokeFailure as error:
         print(f"FAILED (editor cycle): {error}")
         return EXIT_FAILED
-    for name, backend, batching in GPU_SCENARIOS:
+    for name, backend, scene_flags, scenario, tolerated in GPU_SCENARIOS:
         print(f"{name}: running", flush=True)
-        flags = ["--stress-scene=sprites", f"--stress-count={GPU_SPRITES_COUNT}", "--hidden-window", f"--backend={backend}"]
-        if not batching:
-            flags.append("--stress-no-batching")
+        flags = [*scene_flags, "--hidden-window", f"--backend={backend}"]
         try:
-            play_with_retry(exe, flags, functools.partial(scenario_gpu_batching, batching=batching), args.port, name, GPU_TOLERATED, headless=False)
+            play_with_retry(exe, flags, scenario, args.port, name, tolerated, headless=False)
         except BackendUnavailable as error:
             print(f"SKIPPED ({name}): {error}")
         except SmokeFailure as error:

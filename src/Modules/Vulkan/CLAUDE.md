@@ -38,7 +38,7 @@ With a window, driven by events, not by direct calls:
 3. `SetRenderTarget` / `UnsetRenderTarget` open and close an offscreen pass, which may come first; a GPU pass suspends it (`Gpu/CLAUDE.md`, "Targets").
 4. `RenderPresentEvent` → end the pass, submit, present. An offscreen pass still open at `Present()` is logged once and closed (`UnsetRenderTarget()`): else the window freezes.
 
-`ctest` runs the frame code only offscreen; the window is checked by hand ("Checking by hand").
+No gtest drives the window ("Checking by hand").
 
 ImGui goes through `ImGuiInit/NewFrame/Render/ShutdownEvent` like the SDL backend. `ApplicationCleanUpEvent` calls `Destroy()`.
 
@@ -52,7 +52,7 @@ ImGui's vertex colours are sRGB values, but the swapchain is an sRGB attachment 
 
 ## Checking by hand
 
-No test drives the window. Run `BagiStress` (or a game) with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (see "Looking at the pixels") and read stderr:
+`BagiStressControlSmoke` draws in hidden windows, unvalidated. Run `BagiStress` (or a game) with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (see "Looking at the pixels") and read stderr:
 
 - Maximize, restore, minimize and drag-resize (slowly and fast, both axes): the picture refills the window with no stretch, no frozen frame, no validation errors, no CPU spin while minimized, no crash on exit.
 - GPU time: on `BagiStress --control --hidden-window --backend=vulkan`, `frame_stats` has `gpuMs` above 0 in frames with a value, growing with `--stress-count`; a vsynced trivial scene stays far below the frame period.

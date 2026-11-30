@@ -52,6 +52,12 @@ def test_a_small_reset_is_added_for_each_scene_and_nothing_else(module):
     assert [(move.kind, move.method, move.params) for move in kept] == [(KIND_RESET, "reset", {"scene": scene, "count": 20}) for scene in sorted(SCENES)]
 
 
+def test_no_move_goes_to_the_cube(module):
+    to_cube = [Move(KIND_ACTION, PERFORM_ACTION_METHOD, {"type": "set_scene", "scene": "cube"}, "set_scene cube"), Move(KIND_RESET, "reset", {"scene": "cube"}, "reset cube")]
+    kept = module.monkey_moves(answer(scenes=[*SCENES, "cube"]), [*to_cube, set_count(1)])
+    assert sorted(move.params.get("scene", "") for move in kept) == sorted(["", *SCENES])
+
+
 def test_without_scenes_the_moves_are_only_filtered(module):
     moves = [set_count(7), set_count(5000), set_count(1)]
     assert [move.params["count"] for move in module.monkey_moves(answer(scenes=[]), moves)] == [1, 7]
