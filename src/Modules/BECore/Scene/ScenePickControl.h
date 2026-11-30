@@ -3,6 +3,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Types/Types.h>
+#include <cstdint>
 
 namespace BECore {
 
@@ -16,6 +17,8 @@ namespace BECore {
         BE_CLASS(ScenePickAnswer)
 
         BE_REFLECT_FIELD bool hit = false;
+        /// SceneNode::GetRuntimeId() of the picked node, 0 on a miss
+        BE_REFLECT_FIELD uint64_t id = 0;
         /// The path of the picked node (SceneNodePath.h), empty on a miss
         BE_REFLECT_FIELD String node;
     };

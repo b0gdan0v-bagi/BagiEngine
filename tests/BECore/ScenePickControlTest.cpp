@@ -6,6 +6,7 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
@@ -117,33 +118,42 @@ namespace BECore::Tests {
             bool _onScreen = true;
         };
 
-        constexpr StringView kMiss = R"({"id":1,"ok":true,"result":{"hit":false,"node":""}})";
+        constexpr StringView kMiss = R"({"id":1,"ok":true,"result":{"hit":false,"id":0,"node":""}})";
+
+        /// The whole answer of a hit of @p node, whose path is written in JSON as @p path
+        String HitText(const SceneNode& node, StringView path) {
+            return Format(R"({{"id":1,"ok":true,"result":{{"hit":true,"id":{},"node":"{}"}}}})", node.GetRuntimeId(), path);
+        }
 
     }  // namespace
 
-    TEST_F(ScenePickControlTest, TheAnsweredPathReadsBackToThePickedNode) {
+    TEST_F(ScenePickControlTest, TheAnsweredPathAndIdReadBackToThePickedNode) {
         Show("Main");
+        RegisterSceneControl(_service, [this] { return _active; });
+        const SceneNode& picked = *Node("Main", "Board").GetChildren()[1];
 
         const ControlReply reply = PickPixel(420.0f, 320.0f);
 
-        EXPECT_EQ(reply.Text(), R"({"id":1,"ok":true,"result":{"hit":true,"node":"Board/a\\/b[1]"}})");
+        EXPECT_EQ(reply.Text(), HitText(picked, R"(Board/a\\/b[1])"));
         const auto found = FindSceneNodeByPath(_active->GetRootNode(), "Board/a\\/b[1]");
         ASSERT_TRUE(found.has_value());
-        const SceneNode& board = Node("Main", "Board");
-        EXPECT_EQ(*found, board.GetChildren()[1].Get());
+        EXPECT_EQ(*found, &picked);
+        const uint64_t id = MemberOf(reply.Result(), "id").AsUint64().value_or(0);
+        const ControlReply read = CallControlText(_service, 1, "scene_get", Format(R"({{"node":{},"component":"TransformComponent","path":"x"}})", id));
+        EXPECT_EQ(NumberOf(read.Result(), "value"), 400.0) << read.ErrorMessage().c_str();
     }
 
     TEST_F(ScenePickControlTest, ACanvasElementAnswersItsCanvasNode) {
         Show("Main");
 
-        EXPECT_EQ(PickPixel(700.0f, 50.0f).Text(), R"({"id":1,"ok":true,"result":{"hit":true,"node":"Hud"}})");
+        EXPECT_EQ(PickPixel(700.0f, 50.0f).Text(), HitText(Node("Main", "Hud"), "Hud"));
     }
 
     TEST_F(ScenePickControlTest, TheFractionsAreOfTheWholeScreenBarsIncluded) {
         Show("Fit");
 
         // The box covers the output from (0, 100) to (200, 300)
-        EXPECT_EQ(PickPixel(100.0f, 200.0f).Text(), R"({"id":1,"ok":true,"result":{"hit":true,"node":"Box"}})");
+        EXPECT_EQ(PickPixel(100.0f, 200.0f).Text(), HitText(Node("Fit", "Box"), "Box"));
         EXPECT_EQ(PickPixel(100.0f, 50.0f).Text(), kMiss);
         EXPECT_EQ(PickPixel(100.0f, 350.0f).Text(), kMiss);
     }

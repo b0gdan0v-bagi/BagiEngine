@@ -356,14 +356,17 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
 
 @server.tool()
 @reports_errors
-def scene_tree(node: str | None = None, limit: int | None = None) -> dict[str, Any]:
-    """The nodes of the active scene, depth first: {scene, nodes: [{path, layer, name, components: [type names]}], truncated}.
+def scene_tree(node: str | int | None = None, limit: int | None = None) -> dict[str, Any]:
+    """The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}.
 
     A path is the names from below the scene root joined by '/' ("Board/Cell[2]"): a segment that ends in [n] is the n-th (from 0) child of that name, without
-    it the first; inside a name write \\/, \\[ and \\\\ for the character. Pass a listed path to scene_get and scene_set as it is. A path names a place, not an
-    object: after a node was added, removed or renamed list the tree again.
+    it the first; inside a name write \\/, \\[ and \\\\ for the character. A path names a place, not an object: after a node was added, removed or renamed it
+    may name another node, so list the tree again.
+    An id is a number that names one node: it stays through adds, removes, moves and renames. The id of a removed node is node_not_found and goes to no
+    other node. Ids are not saved and belong to this run of the game, so a recording that must replay uses paths.
+    Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.
     node: list only that node and what is below it. limit: the most nodes to list (1 to 5000, default 500); truncated says some are left out.
-    Errors: no_scene, node_not_found, invalid_params (a bad path or limit).
+    Errors: no_scene, node_not_found, invalid_params (a bad path, id or limit).
     """
     params: dict[str, Any] = {}
     if node is not None:
@@ -375,10 +378,11 @@ def scene_tree(node: str | None = None, limit: int | None = None) -> dict[str, A
 
 @server.tool()
 @reports_errors
-def scene_get(node: str, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
-    """Reads a component of a node of the active scene: {node, component, path, value} with `path`, else {node, component, fields} with every saved field.
+def scene_get(node: str | int, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
+    """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
-    node: a node path as scene_tree lists it ('/' between names, [n] for a later namesake). component: a type name of the node's components
+    node: a node path (a string: '/' between names, [n] for a later namesake) or a node id (a number), as scene_tree lists them; the answer has both, and
+    `node` is the node's path now when you gave the id. component: a type name of the node's components
     ("TransformComponent"); index: which of several of that type, from 0. path: one field ("x", "color.r").
     Errors: no_scene, node_not_found, component_not_found, invalid_params, and for path invalid_path, not_found, not_a_value, too_long.
     """
@@ -392,8 +396,9 @@ def scene_get(node: str, component: str, index: int | None = None, path: str | N
 
 @server.tool()
 @reports_errors
-def scene_set(node: str, component: str, path: str, value: bool | int | float | str, index: int | None = None) -> dict[str, Any]:
-    """Writes one field of a component of a node, as an edit in the editor's inspector does, and answers {node, component, path, value}: what the field holds now.
+def scene_set(node: str | int, component: str, path: str, value: bool | int | float | str, index: int | None = None) -> dict[str, Any]:
+    """Writes one field of a component of a node, as an edit in the editor's inspector does, and answers {node, id, component, path, value}: what the field
+    holds now.
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.

@@ -8,6 +8,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlAnswers.h>
+#include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <Events/SceneEvents.h>
@@ -38,17 +39,6 @@ namespace BECore {
             return scene;
         }
 
-        std::expected<SceneNode*, ControlError> RequireNode(Scene& scene, StringView path) {
-            const auto found = FindSceneNodeByPath(scene.GetRootNode(), path);
-            if (!found) {
-                return Refused(ControlErrors::kInvalidParams, Format("'node': {}", found.error()));
-            }
-            if (*found == nullptr) {
-                return Refused(SceneControlErrors::kNodeNotFound, Format("there is no node '{}' in scene '{}'", ShownClientText(path), scene.GetName().ToStringView()));
-            }
-            return *found;
-        }
-
         /// The integer member @p key from @p smallest to @p largest, @p fallback when the member is absent
         std::expected<size_t, ControlError> ReadCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
             if (!FindParam(params, key)) {
@@ -63,13 +53,13 @@ namespace BECore {
 
         /// The component a request names: its node's `component`-th one of that type (`index`, 0 by default)
         struct ComponentRequest {
-            String node;
+            SceneNodeRef node;
             String component;
             size_t index = 0;
         };
 
         std::expected<ComponentRequest, ControlError> ReadComponentRequest(JsonView params) {
-            auto node = RequireParamString(params, "node");
+            auto node = RequireParamNode(params);
             if (!node) {
                 return std::unexpected(std::move(node.error()));
             }
@@ -86,7 +76,7 @@ namespace BECore {
 
         struct ComponentTarget {
             Scene* scene = nullptr;
-            SceneNode* node = nullptr;
+            NamedSceneNode node;
             IComponent* component = nullptr;
         };
 
@@ -95,18 +85,18 @@ namespace BECore {
             if (!scene) {
                 return std::unexpected(scene.error());
             }
-            const auto node = RequireNode(**scene, request.node);
+            auto node = RequireSceneNode(**scene, request.node);
             if (!node) {
                 return std::unexpected(node.error());
             }
             size_t left = request.index;
-            for (const auto& component : (*node)->GetComponents()) {
+            for (const auto& component : node->node->GetComponents()) {
                 if (component->GetTypeMeta().typeName == StringView(request.component) && left-- == 0) {
-                    return ComponentTarget{*scene, *node, component.Get()};
+                    return ComponentTarget{*scene, std::move(*node), component.Get()};
                 }
             }
             return Refused(SceneControlErrors::kComponentNotFound,
-                           Format("node '{}' has no component '{}' at index {}", ShownClientText(request.node), ShownClientText(request.component), request.index));
+                           Format("node '{}' has no component '{}' at index {}", ShownClientText(node->path), ShownClientText(request.component), request.index));
         }
 
         /// The nodes of a subtree as `scene_tree` lists them
@@ -125,6 +115,7 @@ namespace BECore {
                 for (const auto& component : node.GetComponents()) {
                     entry.components.push_back(TextView(component->GetTypeMeta().typeName));
                 }
+                entry.id = node.GetRuntimeId();
                 entry.layer = node.GetLayer();
                 entry.name = TextView(node.GetName().ToStringView());
                 entry.path = ArenaString(_path.data(), _path.size());
@@ -180,11 +171,12 @@ namespace BECore {
             return SetProperty(TypedRef::Of(component), path, value, options);
         }
 
-        /// `{component, node, path, value}`. By hand: `value` is a `PropertyValue`, written as the bare scalar
-        void WriteFieldAnswer(JsonWriter& writer, const ComponentRequest& request, StringView path, const PropertyValue& value) {
+        /// `{component, id, node, path, value}`. By hand: `value` is a `PropertyValue`, written as the bare scalar
+        void WriteFieldAnswer(JsonWriter& writer, StringView component, const NamedSceneNode& node, StringView path, const PropertyValue& value) {
             writer.BeginObject();
-            writer.Member("component", StringView(request.component));
-            writer.Member("node", StringView(request.node));
+            writer.Member("component", component);
+            writer.Member("id", node.id);
+            writer.Member("node", StringView(node.path));
             writer.Member("path", path);
             writer.Key("value");
             WritePropertyValue(writer, value);
@@ -197,14 +189,14 @@ namespace BECore {
                 call.Fail(limit.error());
                 return;
             }
-            Optional<String> startPath;
+            Optional<SceneNodeRef> startRef;
             if (FindParam(call.Params(), "node")) {
-                auto text = RequireParamString(call.Params(), "node");
-                if (!text) {
-                    call.Fail(text.error());
+                auto ref = RequireParamNode(call.Params());
+                if (!ref) {
+                    call.Fail(ref.error());
                     return;
                 }
-                startPath = std::move(*text);
+                startRef = std::move(*ref);
             }
             const auto scene = RequireScene(source);
             if (!scene) {
@@ -214,13 +206,13 @@ namespace BECore {
             SceneTreeAnswer answer;
             answer.scene = TextView((*scene)->GetName().ToStringView());
             TreeListing listing(answer, *limit);
-            if (startPath) {
-                const auto start = RequireNode(**scene, *startPath);
+            if (startRef) {
+                const auto start = RequireSceneNode(**scene, std::move(*startRef));
                 if (!start) {
                     call.Fail(start.error());
                     return;
                 }
-                listing.AddFrom(**start);
+                listing.AddFrom(*start->node);
             } else {
                 listing.AddChildren((*scene)->GetRootNode(), 0, false);
             }
@@ -253,7 +245,8 @@ namespace BECore {
                     writer.Member("component", StringView(request->component));
                     writer.Key("fields");
                     target->component->WriteJson(writer);
-                    writer.Member("node", StringView(request->node));
+                    writer.Member("id", target->node.id);
+                    writer.Member("node", StringView(target->node.path));
                     writer.EndObject();
                 });
                 return;
@@ -263,7 +256,7 @@ namespace BECore {
                 call.Fail(MakePropertyControlError(value.error()));
                 return;
             }
-            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, *request, *path, *value); });
+            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, *path, *value); });
         }
 
         void HandleSceneSet(ControlCall& call, ControlService& service, SceneSource& source) {
@@ -304,9 +297,9 @@ namespace BECore {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
             }
-            ReportNodeTouched(service, *target->node, target->component->GetTypeMeta().typeName, field);
-            SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node);
-            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, *request, *path, *readBack); });
+            ReportNodeTouched(service, *target->node.node, target->component->GetTypeMeta().typeName, field);
+            SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
+            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, *path, *readBack); });
         }
 
     }  // namespace
@@ -317,11 +310,12 @@ namespace BECore {
         service.RegisterHandler("scene_get", [source](ControlCall& call) { HandleSceneGet(call, *source); });
         service.RegisterHandler("scene_set", [&service, source](ControlCall& call) { HandleSceneSet(call, service, *source); });
 
-        const ControlParamInfo node{"node", "string", true, "The path of the node: names below the scene root joined by '/', '[n]' for a later namesake"};
+        const ControlParamInfo node{"node", "any", true,
+                                    "The node: its path (a string: names below the scene root joined by '/', '[n]' for a later namesake) or its id (an integer, as scene_tree lists it)"};
         const ControlParamInfo component{"component", "string", true, "The type name of a component of the node"};
         const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0"};
-        service.DescribeMethod("scene_tree", {"The nodes of the active scene with their paths, layers and component types",
-                                              {{"node", "string", false, "The path of a node: only it and what is below it"},
+        service.DescribeMethod("scene_tree", {"The nodes of the active scene with their paths, ids, layers and component types",
+                                              {{"node", "any", false, "The path (a string) or the id (an integer) of a node: only it and what is below it"},
                                                {"limit", "integer", false, Format("The most nodes to list, {} by default", SceneControlLimits::kDefaultTreeNodes)}},
                                               /*quiet=*/true});
         service.DescribeMethod("scene_get", {"The fields of a component of a node, or one of them by its path",
