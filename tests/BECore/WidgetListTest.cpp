@@ -184,7 +184,7 @@ namespace BECore::Tests {
         const Vector<String> expected{"ImGuiWidget",       "RemoteSessionWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "EditorLayoutWidget", "AssetPanelWidget",
                                       "AssetPanelWidget",  "AssetPanelWidget",    "ViewportWidget",   "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",   "AssetPanelWidget",
                                       "SceneEditorWidget", "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",   "AssetPanelWidget",
-                                      "AssetPanelWidget",  "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget"};
+                                      "AssetPanelWidget",  "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget"};
         EXPECT_EQ(types, expected);
     }
 

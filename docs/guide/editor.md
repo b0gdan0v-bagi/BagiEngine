@@ -29,7 +29,7 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 
 The Asset Browser is also the place to drag a file onto the viewport: that adds a node made from it. The Game panel shows what a game marks for it (`BE_REFLECT_FIELD`, `BE_FUNCTION`), and the demo marks nothing, so there it says `Demo (not controllable)` with a Reset button and an empty list of fields.
 
-There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shift+P`), Pool Strings (the engine's table of names), File changes, Field Help (the texts of the tooltips), Activity (who is talking to the control API), Generate (pictures and sounds from an art service), Export, Attach (to another running game) and Preferences (`Ctrl+,`). Each has a `CLAUDE.md` next to its code, in `src/Widgets/`, for the exact rules.
+There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shift+P`), Pool Strings (the engine's table of names), File changes, Field Help (the texts of the tooltips), Activity (who is talking to the control API), Generate (pictures and sounds from an art service), Export, Attach (to another running game), History (`Edit` menu; section 5) and Preferences (`Ctrl+,`). Each has a `CLAUDE.md` next to its code, in `src/Widgets/`, for the exact rules.
 
 ## 3. A small task: make the fountain stronger
 
@@ -62,6 +62,7 @@ The chords worth knowing:
 | `Ctrl+Shift+E` | switch the game and the editor ([Run the demo](run-the-demo.md), section 2) |
 | `Ctrl+S` | save the scene |
 | `Ctrl+Shift+S` | save the config open in the Config Editor |
+| `Ctrl+Z`, `Ctrl+Shift+Z` | undo and redo a change of the scene (section 5); in a text field they take back your typing. They cannot be rebound |
 | `Ctrl+P` | the command palette |
 | `Ctrl+Shift+L`, `Ctrl+Shift+G`, `Ctrl+Shift+P` | the Console, the Game panel, the Profiler |
 | `F6`, `F7` | pause or resume the game, step one frame |
@@ -75,6 +76,8 @@ The `Edit` and `Play` of the viewport matter when you click on it: in `Edit` a c
 ## 5. What a change does
 
 - **A scene change** (the inspector, the hierarchy, the handles of the viewport) is live at once and is **not on disk** until Save. Save edits the scene in its file where the live one differs from it, and keeps the rest as written ([Run the demo](run-the-demo.md), section 5).
+- **Undo** takes a scene change back, and redo makes it again: the two chords, or the `Edit` menu. `Edit > History` lists the steps, the oldest first, marks where you are and what is undone, and a row's button goes there. One gesture is one step: a drag of a number or of a handle, a typed name. A step can be a field or a checkbox of a component, a Reset, a component added or removed, a node added, deleted, duplicated, moved, renamed or put on another layer, a move, a turn or a resize in the viewport, and `Use on selected` of the Generate window. Undo back to what you saved and `(unsaved changes)` goes away.
+- **What undo does not take back:** an edit in the Config Editor, the Sprite Library, Field Help or the Game panel; a file that was written (by a Save, or the sprite or sound that Generate made); the hide and lock switches of the hierarchy; a change of the scene by a control API call such as `scene_set`, which only marks the scene unsaved; anything in an attached program. A deleted node or component comes back as a loaded scene would make it, so what the game kept in it outside its saved fields starts anew. The steps belong to the active scene: another scene starts with none, and only the latest steps are kept.
 - **A config change** in the Config Editor is kept in the panel until its Save. Save writes only what you changed into the loaded document, so the comments and the values you did not touch stay as they were. If the file changes on disk under it, the panel drops your unsaved edits and says `changed on disk`; [Config and reflection](config-and-reflection.md) tells how the engine reloads a config.
 - **A file changed by another program** (your text editor, git) is noticed by the engine on a desktop, which watches the content folders. The File changes window (`View` menu) has a Rescan button: it lists the files that differ from what the engine knows, and Apply all takes them.
 - **The Sprite Library** has a Save of its own.

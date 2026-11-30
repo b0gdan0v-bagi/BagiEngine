@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<PanelAsset id="History" title="History" command="view.history" open="false" window="Floating" width="480" height="360">
+  <sources>
+    <item name="history" model="SceneHistoryPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="nothing" icon="undo-2" text="No edit of this scene to take back" visible="!history.hasRows"/>
+    <element type="PanelTable" id="steps" source="history.rows" scrollRows="16" visible="history.hasRows">
+      <columns>
+        <item type="Button" id="jump" icon="mouse-pointer-click" tooltip="Undo or redo up to this row" command="history.jump" argument="position" enableField="canJump"/>
+        <item type="Text" id="mark" field="mark"/>
+        <item type="Text" id="step" title="Step" field="label" styleField="style"/>
+      </columns>
+    </element>
+  </elements>
+</PanelAsset>

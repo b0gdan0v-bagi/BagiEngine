@@ -1,6 +1,11 @@
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/EditorLayoutHostProbe.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -75,6 +80,32 @@ namespace BECore::Tests {
         EXPECT_EQ(View().layouts.size(), 2u);
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsMenuOpened));
         EXPECT_EQ(View().layouts.size(), 3u);
+    }
+
+    TEST_F(MainMenuModelTest, UndoAndRedoAreOfferedOnlyWhileTheSceneHistoryHasThatStep) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText("").c_str()));
+        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
+        scenes->Deserialize(deserializer);
+        scenes->Initialize();
+        Scene* const scene = scenes->GetActiveScene();
+        ASSERT_NE(scene, nullptr);
+        _model->Update();
+        EXPECT_FALSE(View().canUndo);
+        EXPECT_FALSE(View().canRedo);
+
+        ASSERT_TRUE(history.AddNode(*scene, "Added"_intern));
+        _model->Update();
+        EXPECT_TRUE(View().canUndo);
+        EXPECT_FALSE(View().canRedo);
+
+        history.Undo(*scene);
+        _model->Update();
+        EXPECT_FALSE(View().canUndo);
+        EXPECT_TRUE(View().canRedo);
+        history.Clear();
     }
 
     TEST_F(MainMenuModelTest, DeleteRemovesTheFileAndTheNameFromTheList) {

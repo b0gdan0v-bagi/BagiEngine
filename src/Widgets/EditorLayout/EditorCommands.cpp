@@ -97,6 +97,8 @@ namespace BECore {
                 {kViewActivity, "Activity", std::nullopt, true},
                 {kActivityClear, "Activity: Clear", std::nullopt, false},
                 {kActivitySelectNode, "Activity: Select Node", std::nullopt, false},
+                {kViewHistory, "History", std::nullopt, true},
+                {kHistoryJump, "History: Jump To Step", std::nullopt, false},
                 {kViewFieldHelp, "Field Help", std::nullopt, true},
                 {kFieldHelpSelect, "Field Help: Select Field", std::nullopt, false},
                 {kFieldHelpSave, "Field Help: Save", std::nullopt, false},
