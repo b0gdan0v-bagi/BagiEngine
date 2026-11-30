@@ -6,7 +6,6 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/PropertyAccess.h>
-#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlAnswers.h>
 #include <BECore/Scene/SceneControlNode.h>
@@ -18,9 +17,6 @@
 namespace BECore {
 
     namespace {
-
-        /// The serialized name of IComponent::_enabled
-        constexpr StringView kEnabledPath = "enabled";
 
         /// What the handlers of one registration share
         struct SceneSource : RefCounted {
@@ -85,31 +81,6 @@ namespace BECore {
             const size_t _limit;
             String _path;
         };
-
-        /// The write of `scene_set`. The hidden field `enabled`, which the generic write refuses, goes through SetEnabled() and so through the component's hook
-        std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring) {
-            if (path == kEnabledPath) {
-                const bool* const enabled = std::get_if<bool>(&value);
-                if (enabled == nullptr) {
-                    return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", kEnabledPath)});
-                }
-                component.SetEnabled(*enabled);
-                return {};
-            }
-            // A written PoolString is interned and the pool never frees. A text it holds already costs it nothing; a new one is content only while the
-            // program is authored, and a longer one than the readers take would not load back
-            const String* const text = std::get_if<String>(&value);
-            const SetOptions options{.allowInterning = text != nullptr && ((authoring && text->size() <= ReaderLimits::kMaxPoolStringBytes) || PoolString::Find(StringView(*text)).has_value())};
-            return SetProperty(TypedRef::Of(component), path, value, options);
-        }
-
-        /// Why WriteComponentField() did not let a text into the pool
-        String InterningRefusal(bool authoring) {
-            if (authoring) {
-                return Format("a new name is at most {} bytes: a longer one would not load back", ReaderLimits::kMaxPoolStringBytes);
-            }
-            return "outside the editor run mode a name field takes only a text the program already knows, so that a client cannot grow the string pool";
-        }
 
         /// `{component, id, node, path, value}`. By hand: `value` is a `PropertyValue`, written as the bare scalar
         void WriteFieldAnswer(JsonWriter& writer, StringView component, const NamedSceneNode& node, StringView path, const PropertyValue& value) {
@@ -222,11 +193,7 @@ namespace BECore {
             }
             const bool authoring = source.authoring && source.authoring();
             if (const auto written = WriteComponentField(*target->component, *path, *value, authoring); !written) {
-                if (written.error().code == PropertyErrorCode::interning) {
-                    call.Fail(MakePropertyControlError({PropertyErrorCode::interning, InterningRefusal(authoring)}));
-                } else {
-                    call.Fail(MakePropertyControlError(written.error()));
-                }
+                call.Fail(MakePropertyControlError(written.error()));
                 return;
             }
             // A path starts with the name of a field of the component: what a write succeeded through

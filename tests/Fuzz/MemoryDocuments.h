@@ -20,12 +20,20 @@ namespace BECore::Fuzz {
         Optional<ControlError> saveRefusal;
         /// What a save moves `info.file` to, as a content overlay does; empty keeps it
         String savedFile;
+        /// What a save answers
+        Vector<String> saveNotes;
+        /// The address of the last `Get`, `Set` or `WriteSnapshot`, whether it was taken or refused
+        Optional<ContentAddress> asked;
 
         [[nodiscard]] EditorDocumentState GetInfo() const override {
             return info;
         }
 
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override {
+            asked = address;
+            if (const auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
             std::expected<PropertyValue, PropertyError> value = GetProperty(root, StringView(address.path));
             if (!value) {
                 return std::unexpected(MakePropertyControlError(value.error()));
@@ -34,11 +42,12 @@ namespace BECore::Fuzz {
         }
 
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override {
-            const std::expected<PropertyPath, PathError> path = ParsePropertyPath(address.path);
-            if (!path) {
-                return std::unexpected(MakePropertyControlError({path.error().code, path.error().message}));
+            asked = address;
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return taken;
             }
-            if (const auto written = SetClientProperty(root, *path, value); !written) {
+            // Never authoring: the fuzz target writes through this, and its requests must not grow the pool
+            if (const auto written = SetClientProperty(root, StringView(address.path), value, /*authoring=*/false); !written) {
                 return std::unexpected(MakePropertyControlError(written.error()));
             }
             info.dirty = true;
@@ -46,6 +55,10 @@ namespace BECore::Fuzz {
         }
 
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
+            asked = address;
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return taken;
+            }
             if (address.path.empty()) {
                 JsonStreamSerializer serializer(writer);
                 root.type->serialize(root.object, serializer);
@@ -60,7 +73,7 @@ namespace BECore::Fuzz {
             return {};
         }
 
-        [[nodiscard]] std::expected<void, ControlError> Save() override {
+        [[nodiscard]] std::expected<Vector<String>, ControlError> Save() override {
             if (saveRefusal) {
                 return std::unexpected(*saveRefusal);
             }
@@ -68,7 +81,7 @@ namespace BECore::Fuzz {
             if (!savedFile.empty()) {
                 info.file = savedFile;
             }
-            return {};
+            return saveNotes;
         }
     };
 

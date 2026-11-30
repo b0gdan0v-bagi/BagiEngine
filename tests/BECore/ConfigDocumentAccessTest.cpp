@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/ReflectedConfigDocumentTypes.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
@@ -195,7 +196,8 @@ namespace BECore::Tests {
         ConfigDocumentSession audio(_manager, kAudioConfig);
         ConfigDocumentSession logger(_manager, kLoggerConfig);
         ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
-        const String stranger = FreshText("owner");
+        // A name no reader would take back
+        const String tooLong = FreshText("owner") + String(ReaderLimits::kMaxPoolStringBytes, 'x');
 
         EXPECT_EQ(Set(audio, "master.volume", Number(2.0)), "out_of_range");
         EXPECT_EQ(Set(audio, "master.volume", Text("loud")), "type_mismatch");
@@ -204,15 +206,24 @@ namespace BECore::Tests {
         EXPECT_EQ(Set(logger, "sinks[0].type", Text("ConsoleSink")), "read_only");
         EXPECT_EQ(Set(logger, "sinks[0]", Flag(true)), "not_a_value");
         EXPECT_EQ(Set(logger, "sinks[9].priority", Integer(1)), "not_found");
-        EXPECT_EQ(Set(probe, "owner", Text(stranger)), "interning");
-        EXPECT_FALSE(PoolString::Find(StringView(stranger)).has_value());
+        EXPECT_EQ(Set(probe, "owner", Text(tooLong)), "interning");
+        EXPECT_FALSE(PoolString::Find(StringView(tooLong)).has_value());
 
         for (ConfigDocumentSession* session : {&audio, &logger, &probe}) {
             EXPECT_FALSE(session->HasUnsavedEdits());
             EXPECT_EQ(session->GetHistory().GetStepCount(), 0u);
         }
-        EXPECT_EQ(Set(probe, "owner", Text(kProbeConfig.ToStringView())), "ok") << "a text the pool holds costs it nothing";
-        EXPECT_EQ(Get(probe, "owner"), "\"AccessProbeConfig\"");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ANameNoFileHadYetIsWritten) {
+        ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
+        const String stranger = FreshText("owner");
+        ASSERT_FALSE(PoolString::Find(StringView(stranger)).has_value());
+
+        EXPECT_EQ(Set(probe, "owner", Text(stranger)), "ok");
+
+        EXPECT_EQ(Get(probe, "owner"), Format("\"{}\"", stranger));
+        EXPECT_TRUE(probe.HasUnsavedEdits());
     }
 
     TEST_F(ConfigDocumentAccessTest, TheEnabledFieldOfATypeThatReflectsOneIsWrittenAsAField) {

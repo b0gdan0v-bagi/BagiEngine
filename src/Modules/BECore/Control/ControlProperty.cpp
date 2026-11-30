@@ -1,6 +1,7 @@
 #include "ControlProperty.h"
 
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <cmath>
 
 namespace BECore {
@@ -9,6 +10,19 @@ namespace BECore {
 
         std::unexpected<ControlError> InvalidValue(String message) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
+        }
+
+        /// Both forms of a path, so that each keeps the errors of SetProperty for its own
+        template <typename TPath>
+        std::expected<void, PropertyError> SetAsClient(TypedRef root, const TPath& path, const PropertyValue& value, bool authoring) {
+            const String* const text = std::get_if<String>(&value);
+            const SetOptions options{.allowInterning = text != nullptr && ((authoring && text->size() <= ReaderLimits::kMaxPoolStringBytes) || PoolString::Find(StringView(*text)).has_value())};
+            std::expected<void, PropertyError> written = SetProperty(root, path, value, options);
+            if (!written && written.error().code == PropertyErrorCode::interning) {
+                written.error().message = authoring ? Format("a new name is at most {} bytes: a longer one would not load back", ReaderLimits::kMaxPoolStringBytes)
+                                                    : String("outside the editor run mode a name field takes only a text the program already knows, so that a client cannot grow the string pool");
+            }
+            return written;
         }
 
     }  // namespace
@@ -63,14 +77,12 @@ namespace BECore {
             value);
     }
 
-    std::expected<void, PropertyError> SetClientProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value) {
-        const String* const text = std::get_if<String>(&value);
-        const SetOptions options{.allowInterning = text != nullptr && PoolString::Find(StringView(*text)).has_value()};
-        std::expected<void, PropertyError> written = SetProperty(root, path, value, options);
-        if (!written && written.error().code == PropertyErrorCode::interning) {
-            written.error().message = "the field takes only a text the program already knows, so that a client cannot grow the string pool";
-        }
-        return written;
+    std::expected<void, PropertyError> SetClientProperty(TypedRef root, StringView path, const PropertyValue& value, bool authoring) {
+        return SetAsClient(root, path, value, authoring);
+    }
+
+    std::expected<void, PropertyError> SetClientProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value, bool authoring) {
+        return SetAsClient(root, path, value, authoring);
     }
 
     ControlError MakePropertyControlError(const PropertyError& error) {

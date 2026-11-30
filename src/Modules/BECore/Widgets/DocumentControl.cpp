@@ -4,6 +4,9 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControlAnswers.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -58,12 +61,41 @@ namespace BECore {
             return RequestedDocument{std::move(*id), document};
         }
 
-        std::expected<ContentAddress, ControlError> RequireAddress(JsonView params) {
-            std::expected<String, ControlError> path = RequireParamString(params, "path");
-            if (!path) {
-                return std::unexpected(std::move(path.error()));
+        /// `path`, which may be left out unless @p needsPath, and `node`, `component` and `index`, which the document takes or refuses
+        std::expected<ContentAddress, ControlError> ReadAddress(JsonView params, bool needsPath) {
+            ContentAddress address;
+            if (needsPath || FindParam(params, "path")) {
+                std::expected<String, ControlError> path = RequireParamString(params, "path");
+                if (!path) {
+                    return std::unexpected(std::move(path.error()));
+                }
+                address.path = std::move(*path);
             }
-            return ContentAddress{std::move(*path)};
+            if (FindParam(params, "node")) {
+                auto node = RequireParamNode(params);
+                if (!node) {
+                    return std::unexpected(std::move(node.error()));
+                }
+                address.node = std::move(*node);
+            }
+            if (FindParam(params, "component")) {
+                std::expected<String, ControlError> component = RequireParamString(params, "component");
+                if (!component) {
+                    return std::unexpected(std::move(component.error()));
+                }
+                address.component = std::move(*component);
+            }
+            if (FindParam(params, "index")) {
+                if (!address.component) {
+                    return Refused(ControlErrors::kInvalidParams, "'index' picks among the components of one type: it takes 'component'");
+                }
+                const auto index = ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
+                if (!index) {
+                    return std::unexpected(index.error());
+                }
+                address.index = *index;
+            }
+            return address;
         }
 
         /// The kind `doc_list` is asked for; nothing when the params name none
@@ -149,7 +181,7 @@ namespace BECore {
         }
 
         void HandleGet(ControlCall& call, DocumentContext& context) {
-            const auto address = RequireAddress(call.Params());
+            const auto address = ReadAddress(call.Params(), /*needsPath=*/true);
             if (!address) {
                 call.Fail(address.error());
                 return;
@@ -175,7 +207,7 @@ namespace BECore {
         }
 
         void HandleSet(ControlCall& call, DocumentContext& context) {
-            const auto address = RequireAddress(call.Params());
+            const auto address = ReadAddress(call.Params(), /*needsPath=*/true);
             if (!address) {
                 call.Fail(address.error());
                 return;
@@ -213,14 +245,10 @@ namespace BECore {
         }
 
         void HandleSnapshot(ControlCall& call, DocumentContext& context) {
-            ContentAddress address;
-            if (FindParam(call.Params(), "path")) {
-                auto named = RequireAddress(call.Params());
-                if (!named) {
-                    call.Fail(named.error());
-                    return;
-                }
-                address = std::move(*named);
+            const auto address = ReadAddress(call.Params(), /*needsPath=*/false);
+            if (!address) {
+                call.Fail(address.error());
+                return;
             }
             const auto target = RequireDocument(context, call.Params());
             if (!target) {
@@ -231,7 +259,7 @@ namespace BECore {
                 writer.BeginObject();
                 writer.Member("document", StringView(target->id));
                 writer.Key("value");
-                if (auto written = target->document->WriteSnapshot(address, writer); !written) {
+                if (auto written = target->document->WriteSnapshot(*address, writer); !written) {
                     return written;
                 }
                 writer.EndObject();
@@ -245,7 +273,8 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            if (const auto saved = target->document->Save(); !saved) {
+            std::expected<Vector<String>, ControlError> saved = target->document->Save();
+            if (!saved) {
                 call.Fail(saved.error());
                 return;
             }
@@ -254,6 +283,7 @@ namespace BECore {
             DocumentSaveAnswer answer;
             answer.document = TextView(target->id);
             answer.file = TextView(state.file);
+            answer.notes = std::move(*saved);
             answer.persistent = kSavedFilesPersist;
             call.ReplyObject(answer);
         }
@@ -281,16 +311,19 @@ namespace BECore {
 
         const ControlParamInfo document{"document", "string", true, "The id of an open document, as doc_open answers it"};
         const ControlParamInfo path{"path", "string", true, "The property path in the document, as in get_property"};
+        const ControlParamInfo node{"node", "any", false, "Only for a document with nodes: the node the path is in, its path (a string) or its id (an integer)"};
+        const ControlParamInfo component{"component", "string", false, "Only for a document with nodes: the type name of a component of the node"};
+        const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0; only with 'component'"};
         service.DescribeMethod("doc_list", {"The documents of the editor and the content files that open as documents, with their unsaved and open flags",
-                                            {{"kind", "string", false, "Only the documents of this kind: scene, nodeFile, config or library"}},
+                                            {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"}},
                                             /*quiet=*/true});
         service.DescribeMethod(
             "doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits", {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"}}});
-        service.DescribeMethod("doc_get", {"One value of an open document", {document, path}, /*quiet=*/true});
-        service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save",
-                                           {document, path, {"value", "any", true, "A boolean, a number or a string; a name field takes only a text the program knows"}}});
-        service.DescribeMethod("doc_snapshot", {"An open document, or what a path names in it, as JSON",
-                                                {document, {"path", "string", false, "The part to read; the whole document without it"}},
+        service.DescribeMethod("doc_get", {"One value of an open document", {document, path, node, component, index}, /*quiet=*/true});
+        const ControlParamInfo value{"value", "any", true, Format("A boolean, a number or a string; a name field takes a new text of at most {} bytes", ReaderLimits::kMaxPoolStringBytes)};
+        service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save", {document, path, value, node, component, index}});
+        service.DescribeMethod("doc_snapshot", {"An open document, or what an address names in it, as JSON",
+                                                {document, {"path", "string", false, "The part to read; without an address the whole document"}, node, component, index},
                                                 /*quiet=*/true});
         service.DescribeMethod("doc_save", {"Saves the unsaved edits of an open document into its file", {document}});
     }

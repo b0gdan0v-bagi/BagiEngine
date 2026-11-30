@@ -23,7 +23,8 @@ namespace BECore {
     /**
      * @brief Writes the leaf at @p path as one step of the session's history, which joins no step before or after it
      *
-     * The rules are those of `SetClientProperty`. A write of the value held already is no step; a refused write changes nothing.
+     * The rules are those of `SetClientProperty` while authoring: a config document exists only in the Editor mode. A write of the value held already is
+     * no step; a refused write changes nothing.
      */
     [[nodiscard]] std::expected<void, ControlError> WriteConfigValue(ConfigDocumentSession& session, StringView path, const PropertyValue& value);
 

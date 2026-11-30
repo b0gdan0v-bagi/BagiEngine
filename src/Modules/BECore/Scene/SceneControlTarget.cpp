@@ -1,10 +1,18 @@
 #include "SceneControlTarget.h"
 
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlProperty.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 
 namespace BECore {
+
+    namespace {
+
+        /// The serialized name of IComponent::_enabled
+        constexpr StringView kEnabledPath = "enabled";
+
+    }  // namespace
 
     std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
         if (!FindParam(params, key)) {
@@ -50,6 +58,18 @@ namespace BECore {
         }
         return std::unexpected(MakeControlError(SceneControlErrors::kComponentNotFound,
                                                 Format("node '{}' has no component '{}' at index {}", ShownClientText(node->path), ShownClientText(request.component), request.index)));
+    }
+
+    std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring) {
+        if (path == kEnabledPath) {
+            const bool* const enabled = std::get_if<bool>(&value);
+            if (enabled == nullptr) {
+                return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", kEnabledPath)});
+            }
+            component.SetEnabled(*enabled);
+            return {};
+        }
+        return SetClientProperty(TypedRef::Of(component), path, value, authoring);
     }
 
 }  // namespace BECore

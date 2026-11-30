@@ -28,10 +28,16 @@ namespace BECore {
         }
 
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override {
+            if (const auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
             return ReadConfigValue(Session(), address.path);
         }
 
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return taken;
+            }
             std::expected<void, ControlError> written = WriteConfigValue(Session(), address.path, value);
             if (written) {
                 _written();
@@ -40,21 +46,24 @@ namespace BECore {
         }
 
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return taken;
+            }
             return WriteConfigSnapshot(Session(), address.path, writer);
         }
 
-        [[nodiscard]] std::expected<void, ControlError> Save() override {
+        [[nodiscard]] std::expected<Vector<String>, ControlError> Save() override {
             ConfigDocumentSession& session = Session();
             // A save of a session writes the file even with nothing to write
             if (!session.HasUnsavedEdits()) {
-                return {};
+                return Vector<String>();
             }
             const bool saved = session.Save();
             _written();
             if (!saved) {
                 return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the file of the config '{}' cannot be written", _name.ToStringView())));
             }
-            return {};
+            return Vector<String>();
         }
 
     private:

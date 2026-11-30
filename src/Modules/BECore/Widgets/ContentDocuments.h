@@ -3,8 +3,10 @@
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <cstddef>
 #include <expected>
 
 namespace BECore {
@@ -16,10 +18,16 @@ namespace BECore {
         inline constexpr StringView kSaveFailed = "save_failed";
     }  // namespace ContentDocumentErrors
 
-    /// What a client names inside a document. Client text: compared, never interned
+    /// What a client names inside a document; which members a kind takes is its own rule. Client text: compared, never interned
     struct ContentAddress {
-        String path;  ///< A property path; empty only for a snapshot of the whole document
+        String path;  ///< A property path; empty only for a snapshot
+        Optional<SceneNodeRef> node;
+        Optional<String> component;  ///< The type name of a component of `node`
+        size_t index = 0;            ///< Which component of that type, from 0
     };
+
+    /// The `invalid_params` of an address with a node, a component or an index, for a document that takes a path alone
+    [[nodiscard]] std::expected<void, ControlError> RequirePathAddress(const ContentAddress& address);
 
     /**
      * @brief One document the `doc_*` methods reach (`.claude/rules/control-document-api.md`)
@@ -42,8 +50,12 @@ namespace BECore {
         /// Writes what @p address names, the whole document for an empty path, as exactly one JSON value; after an error the caller drops what was written
         [[nodiscard]] virtual std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) = 0;
 
-        /// Writes the unsaved edits into the file; success with nothing to write when there are none
-        [[nodiscard]] virtual std::expected<void, ControlError> Save() = 0;
+        /**
+         * @brief Writes the unsaved edits into the file; success with nothing to write when there are none
+         *
+         * Answers what the writer could not keep as it was, a line each.
+         */
+        [[nodiscard]] virtual std::expected<Vector<String>, ControlError> Save() = 0;
     };
 
     /**

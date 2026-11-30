@@ -4,6 +4,13 @@
 
 namespace BECore {
 
+    std::expected<void, ControlError> RequirePathAddress(const ContentAddress& address) {
+        if (address.node || address.component || address.index != 0) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "this document is addressed by 'path' alone: it takes no 'node', 'component' or 'index'"));
+        }
+        return {};
+    }
+
     ContentDocumentsHandle::~ContentDocumentsHandle() {
         Reset();
     }

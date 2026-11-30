@@ -135,6 +135,7 @@ namespace BECore::Tests {
         MemoryDocument& document = AddConfig();
         document.opened = true;
         document.savedFile = "/overlay/config/App.xml";
+        document.saveNotes = {"a line the writer could not keep"};
 
         const ControlReply set = Call("doc_set", R"({"document":"config:App","path":"leaves[0].weight","value":2})");
 
@@ -143,7 +144,7 @@ namespace BECore::Tests {
 
         const ControlReply saved = Call("doc_save", R"({"document":"config:App"})");
 
-        EXPECT_EQ(saved.Result().Raw(), R"({"document":"config:App","file":"/overlay/config/App.xml","persistent":true})");
+        EXPECT_EQ(saved.Result().Raw(), R"({"document":"config:App","file":"/overlay/config/App.xml","notes":["a line the writer could not keep"],"persistent":true})");
         EXPECT_FALSE(document.info.dirty);
     }
 
@@ -207,6 +208,48 @@ namespace BECore::Tests {
         refuses("doc_snapshot", R"({"document":"config:App","path":false})");
         refuses("doc_snapshot", R"({})");
         refuses("doc_save", R"({"document":{}})");
+    }
+
+    TEST_F(DocumentControlTest, TheNodeAndComponentOfAnAddressReachTheDocument) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        const int32_t before = _state.i32;
+
+        // The fake takes a path alone, so every one of these is refused by the document after it saw the address
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:App","path":"x","node":"Board/Cell[1]","component":"TransformComponent","index":2})").ErrorCode(), "invalid_params");
+        ASSERT_TRUE(document.asked.has_value());
+        EXPECT_EQ(document.asked->path, "x");
+        ASSERT_TRUE(document.asked->node.has_value());
+        EXPECT_EQ(document.asked->node->path, "Board/Cell[1]");
+        EXPECT_EQ(document.asked->node->id, 0u);
+        EXPECT_EQ(document.asked->component, Optional<String>(String("TransformComponent")));
+        EXPECT_EQ(document.asked->index, 2u);
+
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"i32","value":5,"node":7})").ErrorCode(), "invalid_params");
+        ASSERT_TRUE(document.asked->node.has_value());
+        EXPECT_EQ(document.asked->node->id, 7u);
+        EXPECT_FALSE(document.asked->component.has_value());
+        EXPECT_EQ(_state.i32, before);
+
+        EXPECT_EQ(Call("doc_snapshot", R"({"document":"config:App","component":"TransformComponent"})").ErrorCode(), "invalid_params");
+        EXPECT_TRUE(document.asked->path.empty());
+        EXPECT_FALSE(document.asked->node.has_value());
+        EXPECT_EQ(document.asked->component, Optional<String>(String("TransformComponent")));
+    }
+
+    TEST_F(DocumentControlTest, AnAddressOfAWrongShapeNeverReachesTheDocument) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+
+        for (const StringView member : {R"("node":true)", R"("node":0)", R"("node":-1)", R"("node":1.5)", R"("component":3)", R"("index":0)", R"("component":"A","index":-1)",
+                                        R"("component":"A","index":"0")", R"("component":"A","index":18446744073709551615)"}) {
+            const String params = Format(R"({{"document":"config:App","path":"i32","value":1,{}}})", member);
+            for (const StringView method : {"doc_get", "doc_set", "doc_snapshot"}) {
+                EXPECT_EQ(Call(method, params).ErrorCode(), "invalid_params") << method.data() << " " << params.c_str();
+            }
+        }
+
+        EXPECT_FALSE(document.asked.has_value());
     }
 
     TEST_F(DocumentControlTest, EachSourceAnswersItsOwnAndEndsWithItsHandle) {

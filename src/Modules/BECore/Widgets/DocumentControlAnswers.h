@@ -4,6 +4,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
+#include <BECore/Types/Types.h>
 
 namespace BECore {
 
@@ -37,6 +38,8 @@ namespace BECore {
         BE_REFLECT_FIELD TextView document;
         /// The real file of the document after the save: the content overlay's when one is set
         BE_REFLECT_FIELD TextView file;
+        /// What the writer could not keep as it was, a line each
+        BE_REFLECT_FIELD Vector<String> notes;
         /// False when the file lives only as long as the program does
         BE_REFLECT_FIELD bool persistent = true;
     };

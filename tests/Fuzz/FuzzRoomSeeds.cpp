@@ -437,6 +437,9 @@ namespace BECore::Fuzz {
             add("doc-set-interning.bin", Request("78", "doc_set", R"({"document":"config:Probe","path":"name","value":"fuzz_seed_document"})"));
             add("doc-snapshot.bin", Request("79", "doc_snapshot", R"({"document":"config:Probe"})"));
             add("doc-save.bin", Request("80", "doc_save", R"({"document":"config:Probe"})"));
+            add("doc-get-component.bin", Request("81", "doc_get", R"({"document":"config:Probe","node":"Board/Cell[1]","component":"TransformComponent","index":0,"path":"x"})"));
+            add("doc-set-node.bin", Request("82", "doc_set", R"({"document":"config:Probe","node":18446744073709551615,"path":"layer","value":1})"));
+            add("doc-snapshot-component.bin", Request("83", "doc_snapshot", R"({"document":"config:Probe","node":"Board","component":"TransformComponent","index":4294967295})"));
             add("frame-stats.bin", Request("17", "frame_stats", R"({"frames":10})"));
             add("profiler-dump.bin", Request("18", "profiler_dump", R"({"path":"trace.json"})"));
             add("zone-allocs.bin", Request("19", "zone_allocs", R"({"top":5,"reset":false})"));

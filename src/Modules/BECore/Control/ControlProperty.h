@@ -22,9 +22,15 @@ namespace BECore {
     /// @p value as the writer writes it: the bare scalar
     void WritePropertyValue(JsonWriter& writer, const PropertyValue& value);
 
-    /// `SetProperty` as a client writes content: a name field (`PoolString`) takes only a text the pool already holds, else `interning`, so that a client
-    /// cannot grow the pool
-    [[nodiscard]] std::expected<void, PropertyError> SetClientProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value);
+    /**
+     * @brief `SetProperty` as a client writes content: the one rule for the names a client brings
+     *
+     * A name field (`PoolString`) takes a text the pool already holds. A new one goes into the pool, which never frees, only while @p authoring (new
+     * content needs names no file had yet) and up to `ReaderLimits::kMaxPoolStringBytes` (a longer one would not load back); else `interning`, whose
+     * message says which of the two.
+     */
+    [[nodiscard]] std::expected<void, PropertyError> SetClientProperty(TypedRef root, StringView path, const PropertyValue& value, bool authoring);
+    [[nodiscard]] std::expected<void, PropertyError> SetClientProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value, bool authoring);
 
     /// The wire code of a refused access. A path over a limit is an invalid path to a client
     [[nodiscard]] ControlError MakePropertyControlError(const PropertyError& error);

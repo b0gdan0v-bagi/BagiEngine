@@ -172,6 +172,16 @@ namespace BECore::Tests {
         EXPECT_NE(changed[0].find("minLevel=\"Warning\""), String::npos) << changed[0].c_str();
     }
 
+    TEST_F(ConfigDocumentControlTest, AConfigTakesNoNodeInAnAddress) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","node":"Board"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","value":"Error","component":"A"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_snapshot", R"({"document":"config:LoggerConfig","node":1})").ErrorCode(), "invalid_params");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
     TEST_F(ConfigDocumentControlTest, ASaveWithNothingToWriteLeavesTheFileAlone) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
