@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Renderer/BlendMode.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -16,6 +17,11 @@ namespace BECore {
     /// The name of a shader of the build. The backend resolves it to the blobs it compiled in; no GPU handle or shader language appears above the
     /// device.
     using ShaderId = PoolString;
+
+    /// The shaders of the build
+    struct ShaderIds {
+        static constexpr auto lit3D = "Lit3D"_intern;  ///< Render3D/Shaders/Lit3D.slang
+    };
 
     /// The type of one vertex attribute
     CORE_ENUM(VertexFormat, uint8_t, Float2, Float3, Float4,

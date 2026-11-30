@@ -1,6 +1,5 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/ITexture.h>
-#include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <Vulkan/VulkanTestSupport.h>
 
@@ -18,41 +17,6 @@ namespace BECore::Tests {
         const Color kBackground{40, 90, 200, 255};
         const Color kOrange{220, 120, 30, 255};
         const Color kGreen{20, 200, 60, 255};
-
-        /// Runs @p body for every graphics device of the machine, with its index; skips the case without a driver
-        void ForEachAdapter(FunctionRef<void(uint32_t adapter)> body) {
-            VulkanDevice device;
-            const std::expected<void, VulkanDeviceError> instance = device.InitializeHeadlessInstance();
-            std::expected<Vector<VkPhysicalDevice>, VulkanDeviceError> adapters = std::unexpected(VulkanDeviceError::Failed);
-            if (instance) {
-                adapters = device.ListGraphicsDevices();
-            } else {
-                adapters = std::unexpected(instance.error());
-            }
-            device.Destroy();
-            if (!adapters && adapters.error() == VulkanDeviceError::NoDriver) {
-                GTEST_SKIP() << kNoVulkanDriverMessage;
-            }
-            ASSERT_TRUE(adapters.has_value());
-            for (uint32_t adapter = 0; adapter < adapters->size(); ++adapter) {
-                SCOPED_TRACE(::testing::Message() << "Vulkan adapter " << adapter);
-                body(adapter);
-            }
-        }
-
-        /// ForEachAdapter() with a backend started without a window, destroyed after @p body (which releases its textures and targets itself)
-        void ForEachOffscreenBackend(FunctionRef<void(VulkanRendererBackend& backend)> body) {
-            ForEachAdapter([&body](uint32_t adapter) {
-                const IntrusivePtr<VulkanRendererBackend> backend = New<VulkanRendererBackend>();
-                const std::expected<void, VulkanDeviceError> started = backend->InitializeOffscreen(kWidth, kHeight, adapter);
-                if (started) {
-                    body(*backend);
-                } else {
-                    ADD_FAILURE() << "the backend did not start";
-                }
-                backend->Destroy();
-            });
-        }
 
         /// One frame cleared to @p clearColor with the draws of @p draw, read back. A failure of the case and an empty image when there is none.
         PixelBuffer CaptureFrame(VulkanRendererBackend& backend, const Color& clearColor, FunctionRef<void()> draw) {
@@ -88,7 +52,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(VulkanOffscreenPixelTest, AnEmptyFrameIsTheColourOfBeginFrameAtTheSizeAskedFor) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             const PixelBuffer image = CaptureFrame(backend, kBackground, [] {});
             EXPECT_EQ(image.width, kWidth);
             EXPECT_EQ(image.height, kHeight);
@@ -99,7 +63,7 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanOffscreenPixelTest, ARectCoversItsPixelsFromTheTopLeftCorner) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             const PixelBuffer image = CaptureFrame(backend, kBackground, [&backend] { backend.DrawFilledRect(8.0f, 4.0f, 24.0f, 12.0f, kOrange); });
             ExpectPixel(image, 9, 5, kOrange);
             ExpectPixel(image, 30, 14, kOrange);
@@ -112,7 +76,7 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanOffscreenPixelTest, ATranslucentRectBlendsInLinearSpace) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             const PixelBuffer image = CaptureFrame(backend, Color{0, 0, 255, 255}, [&backend] { backend.DrawFilledRect(8.0f, 8.0f, 24.0f, 24.0f, Color{255, 0, 0, 128}); });
             // Half of each in linear light, encoded to sRGB again; a blend of the sRGB values would give 128 and 127
             ExpectPixel(image, 20, 20, Color{188, 0, 187, 255});
@@ -120,7 +84,7 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanOffscreenPixelTest, ATextureFromPixelsIsDrawnTheRightWayUpAndTinted) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             // Four blocks of 4 x 4 texels: red, green, blue, white
             constexpr uint32_t kTextureSize = 8;
             const Array<Color, 4> blocks{Color{255, 0, 0, 255}, Color{0, 255, 0, 255}, Color{0, 0, 255, 255}, Color{255, 255, 255, 255}};
@@ -147,7 +111,7 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanOffscreenPixelTest, ATriangleOfDrawGeometryFillsItsHalfOfTheSquare) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             const Array<GeometryVertex, 3> vertices{{{0.0f, 4.0f, kGreen, 0.0f, 0.0f}, {40.0f, 4.0f, kGreen, 0.0f, 0.0f}, {0.0f, 44.0f, kGreen, 0.0f, 0.0f}}};
             const Array<int, 3> indices{0, 1, 2};
             const PixelBuffer image = CaptureFrame(backend, kBackground, [&] { backend.DrawGeometry(nullptr, vertices, indices, 8.0f, 0.0f); });
@@ -160,7 +124,7 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanOffscreenPixelTest, AClipRectCutsTheDrawsInsideItOnly) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             const PixelBuffer image = CaptureFrame(backend, kBackground, [&backend] {
                 backend.PushClipRect(Rect{16.0f, 8.0f, 16.0f, 16.0f});
                 backend.DrawFilledRect(0.0f, 0.0f, kWidth, kHeight, kOrange);
@@ -178,7 +142,7 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanOffscreenPixelTest, EveryOneOfMoreFramesThanAreInFlightReadsBackItsOwnPicture) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             constexpr int kFrames = VulkanRendererBackend::kMaxFramesInFlight * 2 + 1;
             // Frames nobody reads back follow each other with no wait for the last submit, only for the one that frees the slot
             for (int frame = 0; frame < kFrames; ++frame) {
@@ -199,7 +163,7 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanOffscreenPixelTest, ARenderTargetLeavesTheBackBufferToTheDrawsAfterIt) {
-        ForEachOffscreenBackend([](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             constexpr uint32_t kTargetSize = 32;
             const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetSize, kTargetSize);
             ASSERT_TRUE(target);
@@ -226,7 +190,7 @@ namespace BECore::Tests {
         int replaced = 0;
         int served = 0;
         int pending = 0;
-        ForEachOffscreenBackend([&](VulkanRendererBackend& backend) {
+        ForEachOffscreenBackend(kWidth, kHeight, [&](VulkanRendererBackend& backend) {
             replaced = served = pending = 0;
             const auto count = [](int& calls, bool wantImage) {
                 return [&calls, wantImage](CaptureResult result) {

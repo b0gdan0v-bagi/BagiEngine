@@ -1,0 +1,57 @@
+#pragma once
+
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/Gpu/IGpuPipeline.h>
+#include <BECore/Types/Types.h>
+#include <CoreVulkan/Gpu/VulkanRetireQueue.h>
+#include <cstdint>
+#include <expected>
+#include <vulkan/vulkan.h>
+
+namespace BECore {
+
+    class VulkanGpuRenderPasses;
+
+    /// What the pipelines of one owner share
+    struct VulkanGpuPipelineContext {
+        VkDevice device = VK_NULL_HANDLE;
+        VkFormat colorFormat = VK_FORMAT_UNDEFINED;               ///< of every target a pipeline draws into
+        VkDescriptorSetLayout frameSetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader with a Frame block: one dynamic uniform buffer at binding 0
+        VkDescriptorSetLayout emptySetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader without one, so that the texture sets keep their numbers
+        VkDescriptorSetLayout textureSetLayout = VK_NULL_HANDLE;  ///< set 1 + slot: the layout of a VulkanTexture's own set
+    };
+
+    /// A pipeline of a PipelineDesc and a shader of the build, with dynamic viewport and scissor. The Draw block is a push constant range of
+    /// the vertex and fragment stages.
+    class VulkanGpuPipeline final : public IGpuPipeline {
+    public:
+        VulkanGpuPipeline(const PipelineDesc& desc, uint32_t textureSlots, VulkanRetireQueue& queue, const VulkanGpuHandles& handles)
+            : _desc(desc), _textureSlots(textureSlots), _handles(queue, handles) {}
+
+        /// A pipeline of @p desc, or why not: ValidatePipelineDesc() refuses it, the build has no such shader, a constants size differs from
+        /// the shader's, the vertex layout lacks a location the shader reads, or Vulkan fails
+        [[nodiscard]] static std::expected<IntrusivePtr<VulkanGpuPipeline>, String> Create(const VulkanGpuPipelineContext& context, VulkanGpuRenderPasses& renderPasses, VulkanRetireQueue& queue,
+                                                                                           const PipelineDesc& desc);
+
+        const PipelineDesc& GetDesc() const override {
+            return _desc;
+        }
+        /// Null once the owner of the queue is destroyed, like the layout
+        [[nodiscard]] VkPipeline GetVkPipeline() const {
+            return _handles.Get().pipeline;
+        }
+        [[nodiscard]] VkPipelineLayout GetLayout() const {
+            return _handles.Get().pipelineLayout;
+        }
+        /// The texture slots the shader reads; the layout has no set for a higher one
+        [[nodiscard]] uint32_t GetTextureSlotCount() const {
+            return _textureSlots;
+        }
+
+    private:
+        PipelineDesc _desc;
+        uint32_t _textureSlots = 0;
+        VulkanOwnedHandles _handles;
+    };
+
+}  // namespace BECore

@@ -1,0 +1,277 @@
+#include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/Vertex3D.h>
+#include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
+#include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
+#include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
+#include <CoreVulkan/Gpu/VulkanGpuResources.h>
+#include <CoreVulkan/VulkanOffscreenOutput.h>
+#include <Vulkan/VulkanTestSupport.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr uint32_t kBackBufferSize = 32;
+        constexpr uint32_t kDepthWidth = 24;
+        constexpr uint32_t kDepthHeight = 16;
+
+        VulkanGpuResources::Setup SetupFor(VulkanRendererBackend& backend) {
+            return {&backend.GetVulkanDevice(), backend.GetCommandPool(), VulkanOffscreenOutput::kFormat, backend.GetTexturePipeline().GetDescriptorSetLayout(),
+                    VulkanRendererBackend::kMaxFramesInFlight};
+        }
+
+        /// ForEachOffscreenBackend() with the GPU objects' owner on it, destroyed after @p body
+        void ForEachGpuResources(FunctionRef<void(VulkanGpuResources& resources)> body) {
+            ForEachOffscreenBackend(kBackBufferSize, kBackBufferSize, [&body](VulkanRendererBackend& backend) {
+                VulkanGpuResources resources;
+                ASSERT_TRUE(resources.Initialize(SetupFor(backend)));
+                body(resources);
+                resources.Destroy();
+            });
+        }
+
+        IntrusivePtr<IGpuBuffer> MakeBuffer(VulkanGpuResources& resources, BufferUsage usage, uint32_t size, Span<const std::byte> initial) {
+            BufferDesc desc;
+            desc.usage = usage;
+            desc.size = size;
+            return resources.CreateBuffer(desc, initial);
+        }
+
+        /// One resource of each kind
+        struct OneOfEach {
+            IntrusivePtr<IGpuBuffer> buffer;
+            IntrusivePtr<IGpuDepthTexture> depth;
+            IntrusivePtr<IGpuPipeline> pipeline;
+
+            const VulkanGpuBuffer& Buffer() const {
+                return static_cast<const VulkanGpuBuffer&>(*buffer);
+            }
+            const VulkanGpuDepthTexture& Depth() const {
+                return static_cast<const VulkanGpuDepthTexture&>(*depth);
+            }
+            const VulkanGpuPipeline& Pipeline() const {
+                return static_cast<const VulkanGpuPipeline&>(*pipeline);
+            }
+        };
+
+        OneOfEach MakeOneOfEach(VulkanGpuResources& resources) {
+            OneOfEach made;
+            made.buffer = MakeBuffer(resources, BufferUsage::Vertex, sizeof(Vertex3D), {});
+            made.depth = resources.CreateDepthTexture(kDepthWidth, kDepthHeight);
+            if (std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = resources.CreatePipeline(Renderer3D::MakeLitPipelineDesc())) {
+                made.pipeline = std::move(*pipeline);
+            }
+            EXPECT_TRUE(made.buffer && made.depth && made.pipeline);
+            return made;
+        }
+
+        void ExpectPipeline(VulkanGpuResources& resources, const PipelineDesc& desc) {
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(desc);
+            ASSERT_TRUE(made.has_value()) << made.error().c_str();
+            const VulkanGpuPipeline& pipeline = static_cast<const VulkanGpuPipeline&>(**made);
+            EXPECT_NE(pipeline.GetVkPipeline(), VkPipeline{VK_NULL_HANDLE});
+            EXPECT_NE(pipeline.GetLayout(), VkPipelineLayout{VK_NULL_HANDLE});
+            EXPECT_EQ(pipeline.GetTextureSlotCount(), 1u);
+        }
+
+        void ExpectRefusal(VulkanGpuResources& resources, const PipelineDesc& desc, StringView reason) {
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(desc);
+            ASSERT_FALSE(made.has_value()) << "expected a refusal that says: " << reason.data();
+            EXPECT_NE(made.error().find(reason.data()), String::npos) << made.error().c_str();
+        }
+
+    }  // namespace
+
+    TEST(VulkanGpuResourceTest, VertexAndIndexBuffersOfBothTypesAreMade) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            const Array<Vertex3D, 3> vertices{};
+            const Array<uint16_t, 3> shortIndices{0, 1, 2};
+            const Array<uint32_t, 3> longIndices{0, 1, 2};
+            const auto bytes = [](const auto& values) { return Span<const std::byte>{reinterpret_cast<const std::byte*>(values.data()), sizeof(values)}; };
+
+            const IntrusivePtr<IGpuBuffer> vertex = MakeBuffer(resources, BufferUsage::Vertex, sizeof(vertices), bytes(vertices));
+            const IntrusivePtr<IGpuBuffer> shorts = MakeBuffer(resources, BufferUsage::Index, sizeof(shortIndices), bytes(shortIndices));
+            // Room to spare behind the initial data, and no initial data at all
+            const IntrusivePtr<IGpuBuffer> longs = MakeBuffer(resources, BufferUsage::Index, 4 * sizeof(longIndices), bytes(longIndices));
+            const IntrusivePtr<IGpuBuffer> empty = MakeBuffer(resources, BufferUsage::Vertex, sizeof(vertices), {});
+
+            for (const IntrusivePtr<IGpuBuffer>& buffer : {vertex, shorts, longs, empty}) {
+                ASSERT_TRUE(buffer);
+                EXPECT_NE(static_cast<const VulkanGpuBuffer&>(*buffer).GetVkBuffer(), VkBuffer{VK_NULL_HANDLE});
+            }
+            EXPECT_EQ(longs->GetDesc().size, 4 * sizeof(longIndices));
+            EXPECT_EQ(longs->GetDesc().usage, BufferUsage::Index);
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, ABufferWithoutASizeOrWithMoreDataThanItHoldsIsEmpty) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            const Array<std::byte, 8> data{};
+            EXPECT_FALSE(MakeBuffer(resources, BufferUsage::Vertex, 0, {}));
+            EXPECT_FALSE(MakeBuffer(resources, BufferUsage::Vertex, 4, {data.data(), data.size()}));
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, ADepthTextureHasTheSizeAskedForAndAnImpossibleSizeIsEmpty) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            const IntrusivePtr<IGpuDepthTexture> depth = resources.CreateDepthTexture(kDepthWidth, kDepthHeight);
+            ASSERT_TRUE(depth);
+            EXPECT_EQ(depth->GetWidth(), kDepthWidth);
+            EXPECT_EQ(depth->GetHeight(), kDepthHeight);
+            EXPECT_EQ(depth->GetFormat(), DepthFormat::Depth32Float);
+            EXPECT_NE(static_cast<const VulkanGpuDepthTexture&>(*depth).GetImageView(), VkImageView{VK_NULL_HANDLE});
+
+            constexpr uint32_t kBeyondAnyDevice = 1u << 30;
+            EXPECT_FALSE(resources.CreateDepthTexture(0, kDepthHeight));
+            EXPECT_FALSE(resources.CreateDepthTexture(kDepthWidth, 0));
+            EXPECT_FALSE(resources.CreateDepthTexture(kBeyondAnyDevice, kDepthHeight));
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, PipelinesOfEveryBlendCullAndDepthStateAreMade) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            for (const BlendMode blend : {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply}) {
+                PipelineDesc desc = Renderer3D::MakeLitPipelineDesc();
+                desc.blend = blend;
+                ExpectPipeline(resources, desc);
+            }
+
+            PipelineDesc flat = Renderer3D::MakeLitPipelineDesc();
+            flat.depthTest = false;
+            flat.depthWrite = false;
+            flat.depthFormat = DepthFormat::None;
+            flat.cullMode = CullMode::None;
+            ExpectPipeline(resources, flat);
+
+            PipelineDesc writeOnly = Renderer3D::MakeLitPipelineDesc();
+            writeOnly.depthTest = false;
+            writeOnly.cullMode = CullMode::Front;
+            ExpectPipeline(resources, writeOnly);
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, ARefusedPipelineSaysWhy) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            PipelineDesc unknown = Renderer3D::MakeLitPipelineDesc();
+            unknown.shader = "NoSuchShader"_intern;
+            ExpectRefusal(resources, unknown, "no such shader");
+
+            PipelineDesc frame = Renderer3D::MakeLitPipelineDesc();
+            frame.frameConstantsSize -= kConstantsAlignment;
+            ExpectRefusal(resources, frame, "the shader declares");
+
+            PipelineDesc draw = Renderer3D::MakeLitPipelineDesc();
+            draw.drawConstantsSize = 0;
+            ExpectRefusal(resources, draw, "the shader declares");
+
+            PipelineDesc noNormal = Renderer3D::MakeLitPipelineDesc();
+            noNormal.vertexLayout = {};
+            noNormal.vertexLayout.stride = sizeof(Vertex3D);
+            noNormal.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
+            noNormal.vertexLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, offsetof(Vertex3D, uv));
+            ExpectRefusal(resources, noNormal, "reads location 1");
+
+            // A rule every backend applies (ValidatePipelineDesc)
+            PipelineDesc noDepthFormat = Renderer3D::MakeLitPipelineDesc();
+            noDepthFormat.depthFormat = DepthFormat::None;
+            ExpectRefusal(resources, noDepthFormat, "no depth format");
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, ARenderPassIsMadeOnceForEachKey) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            struct ColorUse {
+                PassLoadOp loadOp;
+                VkImageLayout initialLayout;
+            };
+            const Array<ColorUse, 3> colors{ColorUse{PassLoadOp::Clear, VK_IMAGE_LAYOUT_UNDEFINED}, ColorUse{PassLoadOp::Load, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL},
+                                            ColorUse{PassLoadOp::DontCare, VK_IMAGE_LAYOUT_UNDEFINED}};
+            const Array<Optional<PassLoadOp>, 4> depths{Optional<PassLoadOp>{}, PassLoadOp::Clear, PassLoadOp::Load, PassLoadOp::DontCare};
+
+            Vector<VkRenderPass> made;
+            for (const ColorUse& color : colors) {
+                for (const Optional<PassLoadOp>& depth : depths) {
+                    for (const VkImageLayout finalLayout : {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}) {
+                        const VulkanGpuPassKey key{VulkanOffscreenOutput::kFormat, color.loadOp, color.initialLayout, finalLayout, depth};
+                        const VkRenderPass pass = resources.GetRenderPasses().Get(key);
+                        ASSERT_NE(pass, VkRenderPass{VK_NULL_HANDLE});
+                        EXPECT_EQ(resources.GetRenderPasses().Get(key), pass);
+                        for (const VkRenderPass other : made) {
+                            EXPECT_NE(pass, other);
+                        }
+                        made.push_back(pass);
+                    }
+                }
+            }
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, AReleasedObjectWaitsForTheNextFrameOfTheNewestSlot) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            const VulkanRetireQueue& queue = resources.GetRetireQueue();
+            resources.BeginFrame(0);
+            OneOfEach made = MakeOneOfEach(resources);
+            resources.BeginFrame(1);
+            made = {};
+            EXPECT_EQ(queue.GetPendingCount(), 3u);
+            // The frame of slot 1 may use them; the next one of slot 0 does not prove that it has finished
+            resources.BeginFrame(0);
+            EXPECT_EQ(queue.GetPendingCount(), 3u);
+            resources.BeginFrame(1);
+            EXPECT_EQ(queue.GetPendingCount(), 0u);
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, AnOwnerMadeInTheMiddleOfAFrameKeepsWhatIsReleasedForThatFrame) {
+        ForEachOffscreenBackend(kBackBufferSize, kBackBufferSize, [](VulkanRendererBackend& backend) {
+            VulkanGpuResources::Setup setup = SetupFor(backend);
+            setup.frameSlot = 1;
+            VulkanGpuResources resources;
+            ASSERT_TRUE(resources.Initialize(setup));
+            MakeOneOfEach(resources);
+            resources.BeginFrame(0);
+            EXPECT_EQ(resources.GetRetireQueue().GetPendingCount(), 3u);
+            resources.BeginFrame(1);
+            EXPECT_EQ(resources.GetRetireQueue().GetPendingCount(), 0u);
+        });
+    }
+
+    // The validation layer of the ctest entry reports an object that the device still has when it is destroyed
+    TEST(VulkanGpuResourceTest, ResourcesReleasedInAnyOrderLeaveNothingBehind) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            OneOfEach first = MakeOneOfEach(resources);
+            OneOfEach second = MakeOneOfEach(resources);
+            first.buffer = {};
+            second.pipeline = {};
+            first.depth = {};
+            second.buffer = {};
+            first.pipeline = {};
+            EXPECT_NE(second.Depth().GetImageView(), VkImageView{VK_NULL_HANDLE});
+            second.depth = {};
+            EXPECT_EQ(resources.GetRetireQueue().GetPendingCount(), 6u);
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, AResourceThatOutlivesItsOwnerAndTheDeviceIsHarmless) {
+        ForEachAdapter([](uint32_t adapter) {
+            const IntrusivePtr<VulkanRendererBackend> backend = New<VulkanRendererBackend>();
+            ASSERT_TRUE(backend->InitializeOffscreen(kBackBufferSize, kBackBufferSize, adapter).has_value());
+            VulkanGpuResources resources;
+            ASSERT_TRUE(resources.Initialize(SetupFor(*backend)));
+            OneOfEach made = MakeOneOfEach(resources);
+
+            resources.Destroy();
+            EXPECT_EQ(made.Buffer().GetVkBuffer(), VkBuffer{VK_NULL_HANDLE});
+            EXPECT_EQ(made.Depth().GetImageView(), VkImageView{VK_NULL_HANDLE});
+            EXPECT_EQ(made.Pipeline().GetVkPipeline(), VkPipeline{VK_NULL_HANDLE});
+            EXPECT_EQ(made.depth->GetWidth(), kDepthWidth);
+            EXPECT_FALSE(MakeBuffer(resources, BufferUsage::Vertex, sizeof(Vertex3D), {}));
+            EXPECT_FALSE(resources.CreateDepthTexture(kDepthWidth, kDepthHeight));
+            EXPECT_FALSE(resources.CreatePipeline(Renderer3D::MakeLitPipelineDesc()).has_value());
+
+            backend->Destroy();
+            made = {};
+        });
+    }
+
+}  // namespace BECore::Tests
