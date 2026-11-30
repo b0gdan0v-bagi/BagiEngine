@@ -23,7 +23,7 @@ namespace BECore {
         UIImageComponent() = default;
         ~UIImageComponent() override = default;
 
-        BE_REFLECT_FIELD PoolString sprite;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(sprite)) PoolString sprite;
         BE_REFLECT_FIELD UIColor tint{255, 255, 255, 255};
         BE_REFLECT_FIELD UIColor hoverTint;     ///< under the pointer; transparent: `tint` lightened
         BE_REFLECT_FIELD UIColor pressedTint;   ///< while pressed; transparent: `tint` darkened

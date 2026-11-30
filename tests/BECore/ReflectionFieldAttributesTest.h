@@ -16,7 +16,7 @@ namespace BECore {
             BE_CLASS(Annotated)
 
             BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1), step(0.05), tooltip("Share of the screen")) float _opacity = 0.5f;
-            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(-10, 1e3), step(0.5f)) int32_t count = 3;
+            BE_REFLECT_FIELD BE_FIELD_ATTRS(range(-10, 1e3), step(0.5f), drawer(dial)) int32_t count = 3;
             BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly, hidden, required) bool _flags = true;
             BE_REFLECT_FIELD BE_FIELD_ATTRS(tooltip("say \"hi\" \\ caf\xC3\xA9, (really)")) String _quoted;
             BE_REFLECT_FIELD int32_t plain = 7;

@@ -36,7 +36,7 @@
             <element type="PanelRow" id="textureRow" visible="sprites.hasSelection">
               <elements>
                 <element type="PanelText" id="textureLabel" text="Texture:"/>
-                <element type="PanelCombo" id="texture" bind="sprites.texture" items="sprites.textures" width="21.4" enableWhen="!sprites.packed"/>
+                <element type="PanelSlot" id="texture" name="spriteTexture"/>
                 <element type="PanelButton" id="rescan" icon="refresh-cw" command="spriteLibrary.rescan" tooltip="Rescan the assets folder for textures"/>
               </elements>
             </element>

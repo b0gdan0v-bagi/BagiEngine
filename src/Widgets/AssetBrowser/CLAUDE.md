@@ -16,7 +16,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 ## The texture list
 
-`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list of textures a panel offers to pick from: the Sprite Library's texture rows and the sprite renderer's inspector. Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and from the file watch: a mount is listed at its first read and then only on a rescan, asked in either panel and seen by both through the list's version. A new Sprite Library model lists the files again.
+`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list behind the Sprite Library view's `textures` rows; the pickers of the editor list through a catalog of their own (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and from the file watch: a mount is listed at its first read and then only on a rescan, which every reader sees through the list's version. A new Sprite Library model lists the files again.
 
 ## Model and refresh
 
@@ -41,7 +41,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 - **Sources.** A tile of the grid, of a draggable kind (`IsDraggableAsset`): `Texture`, `Font`, `Sound`, `UiDocument`, `Node`. A path that does not fit the payload starts no drag, because a cut path would name another file.
 - **Targets** name the kinds they take and no disabled item is one, so a read-only field and a locked node take nothing and show no highlight. A delivered payload is handed out as a copy: ImGui frees its bytes when the target ends.
-- **An inspector field** takes a file when it is a string marked `BE_FIELD_ATTRS(asset(<Kind>))` (a game's field the same way; `reflection-module.md`): `ImGuiPropertyVisitor` writes the virtual path. An unmarked string takes nothing, since a dropped path would silently spoil a free text. A custom inspector asks for the drop itself, as the sprite renderer's texture combo does (not while a sprite id locks it).
+- **An inspector field** takes a file when it is a string marked `BE_FIELD_ATTRS(asset(<Kind>))` (a game's field the same way; `reflection-module.md`): `ImGuiPropertyVisitor` writes the virtual path, and draws a picker of that kind's files beside it (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). An unmarked string takes nothing, since a dropped path would silently spoil a free text. A custom inspector asks for the drop itself, as the sprite renderer's texture field does (not while a sprite id locks it).
 - **The viewport** takes the kinds a scene makes a node of (`MakesSceneNode`: `Texture`, `Font`, `Sound`, `Node`; `widgets-module.md`, "Scene Editor Conventions"). The others have no one obvious component.
 
 ## Who uses a file

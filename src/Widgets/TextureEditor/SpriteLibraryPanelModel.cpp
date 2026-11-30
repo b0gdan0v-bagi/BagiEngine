@@ -286,6 +286,10 @@ namespace BECore {
         _notedRect = rect;
     }
 
+    void SpriteLibraryPanelModel::NoteTexture(PoolString texturePath) {
+        _notedTexture = texturePath;
+    }
+
     void SpriteLibraryPanelModel::NotePreviewClick(PoolString sprite) {
         _notedPreviewClick = sprite;
     }
@@ -297,6 +301,11 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::EndUpdate() {
+        // Before a click of the list changes the selection the picker was drawn for
+        if (_notedTexture) {
+            ApplyTexture(*_notedTexture);
+            _notedTexture.reset();
+        }
         if (_notedClick >= 0) {
             Select(std::exchange(_notedClick, -1));
         }
@@ -321,6 +330,17 @@ namespace BECore {
         }
         SpriteEntry changed = *entry;
         changed.srcRect = rect;
+        Library().AddOrUpdate(std::move(changed));
+        MarkDirty();
+    }
+
+    void SpriteLibraryPanelModel::ApplyTexture(PoolString texturePath) {
+        const SpriteEntry* entry = GetSelected();
+        if (entry == nullptr || IsPackedSprite(*entry) || entry->texturePath == texturePath) {
+            return;
+        }
+        SpriteEntry changed = *entry;
+        changed.texturePath = texturePath;
         Library().AddOrUpdate(std::move(changed));
         MarkDirty();
     }

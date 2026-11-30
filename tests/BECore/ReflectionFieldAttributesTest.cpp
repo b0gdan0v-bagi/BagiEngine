@@ -22,6 +22,7 @@ namespace BECore::Tests {
         static_assert(std::get<0>(AnnotatedFields).attributes.rangeMax == 1.0);
         static_assert(std::get<0>(AnnotatedFields).attributes.step == 0.05);
         static_assert(std::get<0>(AnnotatedFields).attributes.tooltip == "Share of the screen");
+        static_assert(std::get<1>(AnnotatedFields).attributes.drawer == "dial");
         static_assert(std::get<4>(AnnotatedFields).attributes == FieldAttributes{});
 
         template <typename State>

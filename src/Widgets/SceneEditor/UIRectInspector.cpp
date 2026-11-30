@@ -4,6 +4,7 @@
 #include <BECore/UI/UIElementDrag.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIRectEdit.h>
+#include <Widgets/FieldDrawers/AnchorGrid.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -14,20 +15,12 @@ namespace BECore {
 
         constexpr float kFieldWidth = 72.0f;
         constexpr float kPairWidth = 150.0f;
-        constexpr float kPresetCell = 30.0f;
-        constexpr float kPresetDotPad = 5.0f;  // a point anchor is drawn as a square of twice this
-        constexpr float kPresetInset = 4.0f;
         constexpr float kAnchorDragSpeed = 0.005f;
         constexpr float kPercentDragSpeed = 0.1f;
         constexpr float kUnitDragSpeed = 1.0f;
         constexpr float kFlexDragSpeed = 0.05f;
         constexpr float kUnitSwitchSpacing = 2.0f;  // between a number and its px / % button
         constexpr size_t kRegionBufferSize = 128;
-        constexpr ImU32 kCellColor = IM_COL32(60, 60, 66, 255);
-        constexpr ImU32 kCellCurrentColor = IM_COL32(60, 90, 140, 255);
-        constexpr ImU32 kCellHoverColor = IM_COL32(80, 80, 90, 255);
-        constexpr ImU32 kCellFrameColor = IM_COL32(150, 150, 160, 255);
-        constexpr ImU32 kCellAnchorColor = IM_COL32(240, 200, 80, 255);
 
         /// Drag fields in the mono font with their name after them in the UI font (ImGui draws the label of a drag field with
         /// the font of the field, so @p id is hidden: it starts with `##`). One to four floats; the width is the next item width.
@@ -61,50 +54,6 @@ namespace BECore {
                 }
             }
             return false;
-        }
-
-        void DrawPresetCell(ImDrawList& draw, const ImVec2& origin, const UIAnchorPreset& preset, bool current, bool hovered) {
-            const ImVec2 end(origin.x + kPresetCell, origin.y + kPresetCell);
-            draw.AddRectFilled(origin, end, current ? kCellCurrentColor : hovered ? kCellHoverColor : kCellColor);
-            const float inner = kPresetCell - 2.0f * kPresetInset;
-            const ImVec2 frameMin(origin.x + kPresetInset, origin.y + kPresetInset);
-            draw.AddRect(frameMin, ImVec2(frameMin.x + inner, frameMin.y + inner), kCellFrameColor);
-
-            // The anchors as a box: a point is a small square, a stretched axis a bar from min to max
-            auto axis = [&](float lo, float hi, float start) {
-                const float a = start + inner * lo;
-                const float b = start + inner * hi;
-                return lo == hi ? Pair<float, float>{a - kPresetDotPad * 0.5f, a + kPresetDotPad * 0.5f} : Pair<float, float>{a, b};
-            };
-            const auto [x0, x1] = axis(preset.anchorMin.x, preset.anchorMax.x, frameMin.x);
-            const auto [y0, y1] = axis(preset.anchorMin.y, preset.anchorMax.y, frameMin.y);
-            draw.AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), kCellAnchorColor);
-        }
-
-        /// The grid of presets in the open popup. @return the preset clicked, or nullptr
-        const UIAnchorPreset* DrawPresetGrid(const UIAnchorPreset* current) {
-            ImGui::TextDisabled("Shift: also the pivot, Alt: also the position");
-            const UIAnchorPreset* clicked = nullptr;
-            ImDrawList* draw = ImGui::GetWindowDrawList();
-            for (size_t row = 0; row < UIAnchorPresets::kRows; ++row) {
-                for (size_t column = 0; column < UIAnchorPresets::kColumns; ++column) {
-                    const UIAnchorPreset& preset = UIAnchorPresets::At(row, column);
-                    ImGui::PushID(static_cast<int>(row * UIAnchorPresets::kColumns + column));
-                    const ImVec2 origin = ImGui::GetCursorScreenPos();
-                    if (ImGui::InvisibleButton("##preset", ImVec2(kPresetCell, kPresetCell))) {
-                        clicked = &preset;
-                    }
-                    DrawPresetCell(*draw, origin, preset, current == &preset, ImGui::IsItemHovered());
-                    if (ImGui::IsItemHovered()) {
-                        ImGui::SetTooltip("%s", UIAnchorPresets::Name(preset));
-                    }
-                    ImGui::PopID();
-                    if (column + 1 < UIAnchorPresets::kColumns) {
-                        ImGui::SameLine();
-                    }
-                }
-            }
-            return clicked;
         }
 
         /// A number with its unit switch: px and % of the parent's extent on this axis. The switch converts the number so that the layout stays.
@@ -294,7 +243,8 @@ namespace BECore {
             ImGui::OpenPopup("##anchor_presets");
         }
         if (ImGui::BeginPopup("##anchor_presets")) {
-            if (const UIAnchorPreset* clicked = DrawPresetGrid(current)) {
+            ImGui::TextDisabled("Shift: also the pivot, Alt: also the position");
+            if (const UIAnchorPreset* clicked = DrawAnchorGrid(current)) {
                 const ImGuiIO& io = ImGui::GetIO();
                 const UIAnchorApplyMode mode{.setPivot = io.KeyShift, .setPosition = io.KeyAlt};
                 const UIRectEditResult result = UIAnchorPresets::Apply(box, spec, *clicked, mode);

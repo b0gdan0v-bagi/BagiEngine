@@ -49,6 +49,9 @@ namespace BECore {
     /// Whether the texts differ at most in the case of ASCII letters, which names the same file on macOS and Windows
     [[nodiscard]] bool EqualsIgnoreAsciiCase(StringView left, StringView right);
 
+    /// Whether @p text holds @p part, ASCII case ignored; every text holds an empty part
+    [[nodiscard]] bool ContainsIgnoreAsciiCase(StringView text, StringView part);
+
     /**
      * @brief The content files of the asset mounts, their kinds and their folder tree, as of the last `Rebuild`
      *

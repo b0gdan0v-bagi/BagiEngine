@@ -1,9 +1,24 @@
 #include "SpriteTextureCache.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 
 namespace BECore {
+
+    namespace {
+
+        /// A texture the cache has dropped dies with its last handle, and a frame that drew it may still be in flight
+        void Release(PoolString path, ResourceHandle<ITexture>& handle) {
+            if (handle && IsEvictedHandle(CoreManager::GetResourceManager().GetCache(), path, handle.Get())) {
+                if (const auto& renderer = CoreManager::GetRenderer()) {
+                    renderer->WaitIdle();
+                }
+            }
+            handle.Reset();
+        }
+
+    }  // namespace
 
     bool IsEvictedHandle(const ResourceCache& cache, PoolString path, const IResource* handle) {
         return handle != nullptr && !cache.Holds(path, handle);
@@ -24,6 +39,7 @@ namespace BECore {
     }
 
     void SpriteTextureCache::Load(PoolString path, Slot& slot) {
+        Release(path, slot.handle);
         slot.handle = CoreManager::GetResourceManager().Load<ITexture>(path.ToStringView());
         if (!slot.handle || slot.handle->GetState() != ResourceState::Loaded) {
             slot.handle.Reset();
@@ -42,6 +58,9 @@ namespace BECore {
     }
 
     void SpriteTextureCache::Clear() {
+        for (auto& [path, slot] : _slots) {
+            Release(path, slot.handle);
+        }
         _slots.clear();
     }
 

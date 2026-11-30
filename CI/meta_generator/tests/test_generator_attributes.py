@@ -14,11 +14,11 @@ def test_no_attributes_write_nothing():
 
 def test_every_attribute_in_declaration_order():
     attrs = FieldAttrs(has_range=True, range_min=-10.0, range_max=1000.0, step=0.05, tooltip='say \\"hi\\" café',
-                       readonly=True, hidden=True, required=True, asset='Texture')
+                       readonly=True, hidden=True, required=True, asset='Texture', drawer='sprite')
     assert format_field_attributes(attrs) == (
         '::BECore::FieldAttributes{ .hasRange = true, .rangeMin = -10.0, .rangeMax = 1000.0, .step = 0.05, '
         '.tooltip = ::BECore::StringView{"say \\"hi\\" café"}, .readOnly = true, .hidden = true, .required = true, '
-        '.asset = ::BECore::AssetKind::Texture }')
+        '.asset = ::BECore::AssetKind::Texture, .drawer = ::BECore::StringView{"sprite"} }')
 
 
 def test_only_the_set_ones_are_written():
@@ -26,6 +26,8 @@ def test_only_the_set_ones_are_written():
     assert format_field_attributes(FieldAttrs(asset='Font')) == (
         '::BECore::FieldAttributes{ .asset = ::BECore::AssetKind::Font }')
     assert format_field_attributes(FieldAttrs(step=1e-05)) == '::BECore::FieldAttributes{ .step = 1e-05 }'
+    assert format_field_attributes(FieldAttrs(drawer='node')) == (
+        '::BECore::FieldAttributes{ .drawer = ::BECore::StringView{"node"} }')
 
 
 # ---------------------------------------------------------------------------

@@ -31,7 +31,7 @@ namespace BECore::Demo {
         DemoControlsComponent() = default;
         ~DemoControlsComponent() override = default;
 
-        BE_REFLECT_FIELD BE_FIELD_ATTRS(tooltip("The node of the looping emitter that the emission slider drives")) PoolString _emitterNode;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(node), tooltip("The node of the looping emitter that the emission slider drives")) PoolString _emitterNode;
 
         bool HasOnDraw() const override {
             return false;

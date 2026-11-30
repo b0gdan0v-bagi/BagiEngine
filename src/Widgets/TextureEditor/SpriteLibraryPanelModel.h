@@ -89,9 +89,10 @@ namespace BECore {
      * `SpriteAtlasPanel::Sync` takes); a change of the library by them forgets the failed textures and marks it unsaved. The "Atlas preview" picture is
      * the slot `spriteAtlasPreview`, and the model keeps its mode.
      *
-     * `Initialize` registers the slots `spriteList` (the list drawer `SpriteLibraryPanel`), `spritePreview` (the texture, the slice overlay while the
+     * `Initialize` registers the slots `spriteList` (the list drawer `SpriteLibraryPanel`), `spriteTexture` (the shared picker of a texture file),
+     * `spritePreview` (the texture, the slice overlay while the
      * section is open, the rect and the drag-to-select) and `spriteAtlasPreview` (the picture of `SpriteAtlasPreviewPanel`) through `SpriteLibrarySlots`.
-     * **A slot notes, the model applies:** a clicked row, a drop, a finished drag and a clicked rect of the atlas preview are kept and applied by
+     * **A slot notes, the model applies:** a clicked row, a drop, a picked texture, a finished drag and a clicked rect of the atlas preview are kept and applied by
      * `EndUpdate`, after the walk, because applying them inside it would change the lists the interpreter is reading. A drop on a row replaces that
      * sprite at once; a drop on the free area opens the dialog. The accept goes through `ArtGenVariantDropEvent` (the Generate panel owns the accept),
      * and its answer is the view's drop message.
@@ -157,6 +158,8 @@ namespace BECore {
         void NoteListClick(int index);
         void NoteDrop(const SpriteLibraryDrop& drop);
         void NoteDraggedRect(const Rect& rect);
+        /// A texture picked for the selected entry (empty: none); a packed entry takes none
+        void NoteTexture(PoolString texturePath);
         void NoteSheet(PoolString texturePath, int width, int height);
         /// A sprite whose rect was clicked on the atlas preview: it is selected by `EndUpdate`
         void NotePreviewClick(PoolString sprite);
@@ -196,6 +199,7 @@ namespace BECore {
         void AddEntry();
         void DeleteEntry();
         void ApplyDraggedRect(const Rect& rect);
+        void ApplyTexture(PoolString texturePath);
         void ApplyDrop(const SpriteLibraryDrop& drop);
         /// Asks the Generate panel to accept the variant as @p sprite and shows its answer
         void AcceptDrop(const ArtGenDragPayload& payload, StringView sprite);
@@ -222,6 +226,7 @@ namespace BECore {
 
         int _notedClick = -1;
         Optional<Rect> _notedRect;
+        Optional<PoolString> _notedTexture;
         Optional<SpriteLibraryDrop> _notedDrop;
         PoolString _notedPreviewClick;
         PoolString _sheetPath;
