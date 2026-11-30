@@ -33,7 +33,8 @@ The engine checks the declared parameters before the callback, for a control req
 
 ## Lifetime
 
-- `SwitchTo` clears the registry before the old game's `Stop()` and calls the new game's hook after its `Start()`; `Shutdown` clears it before `Stop()`. The hook runs on every activation and nothing is carried over. A no-op switch and `ResetActive` leave the registry alone.
+- `SwitchTo` clears the registry before the old game's `Stop()` and calls the new game's hook after its `Start()`; `Shutdown` and a Stop of the play session clear it before `Stop()`. The hook runs on every activation and nothing is carried over. A no-op switch and `ResetActive` leave the registry alone.
+- **While the scenes are edited the registry is empty** (an editor starts so): no game is active, so a command is reached only during a Play, and the categories a game declares exist only then.
 - A registration is accepted in the hook and later while that game is active; `Start()` is too early. The registry cannot tell who calls, so a game that registers later does it only while it is the active one.
 - A callback may switch the game, which removes its own entry while it runs. Whoever calls a callback holds the entry's `IntrusivePtr` for the whole call and keeps no iterator over the lists across it, and nobody calls a callback of an entry that left the registry. `GetVersion()` grows on every change: a reader keeps a copy of the lists and rebuilds it when the number moves.
 

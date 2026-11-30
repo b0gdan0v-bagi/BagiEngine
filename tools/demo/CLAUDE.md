@@ -31,7 +31,7 @@ Moving a node does not move its caption.
 
 The contract of each is on its class.
 
-- **`DemoTweenComponent`** writes the transform as a change of what it added before (the delta rule), so an editor drag or a typed value is kept and the node moves around it; with `Animate` off the node stands without the addition. **Limit:** the transform is the node's one position, so a desktop Save (or a Duplicate) while a tween runs takes the pose of that moment: switch `Animate` off first.
+- **`DemoTweenComponent`** writes the transform as a change of what it added before (the delta rule), so an editor drag or a typed value is kept and the node moves around it; with `Animate` off the node stands without the addition. **Limit:** the transform is the node's one position, so a Duplicate, or a save of a run in the Game mode, while a tween runs takes the pose of that moment (the editor refuses a Save during Play, and nothing moves while it edits).
 - **`DemoControlsComponent`** is the game side of the panel (`UI/CLAUDE.md`: a widget owns no state): it sets `demoAnimate` from the toggle's action, and the slider's action sets the rate of the emitter named by `emitterNode`, from which `demoEmission` follows. A lower rate restarts that emitter's schedule, or it would stay silent (`Particles/CLAUDE.md`, "The simulation"). `Burst` needs no code: the button's action is `Sparks`' `burstAction`.
 - The names the XML shares with the code are in `DemoNames.h`.
 

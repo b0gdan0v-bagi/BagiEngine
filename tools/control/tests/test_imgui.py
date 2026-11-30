@@ -11,6 +11,7 @@ from bagi_session import GameSession, SessionError
 def editor(fake_game_exe):
     game = GameSession()
     game.launch(str(fake_game_exe), editor=True)
+    game.call("play")  # the fake shows the events it took in the game state
     yield game
     game.close()
 

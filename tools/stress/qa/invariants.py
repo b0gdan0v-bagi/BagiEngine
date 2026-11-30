@@ -41,8 +41,9 @@ KNOWN_DEVIATIONS: set[str] = set()
 # The editor runs with a content overlay, so Save never writes this file (relative to the folder with .claude/rules/qa-project.md): it is the "before" of the
 # compare with the overlay's saved copy, and the guard's second line (QaSession puts it back after a session and calls that a finding).
 EDITOR_CONTENT_FILES = ["tools/stress/config/SceneConfig.xml"]
-# Save writes the live tree: the nodes these components make at run time (StressSpritesComponent, StressEntitiesComponent, StressRmlUiComponent on `Field`) are in
-# the saved file, so the compare of a saved scene skips the children of `Field`. StressUi makes canvas elements, not nodes, and is not saved by a charter.
+# The children of `Field` belong to the component that makes them (StressSpritesComponent, StressEntitiesComponent, StressRmlUiComponent), so the compare of a
+# saved scene skips them; an editor that edits updates no component, so its Save has only the ones its file already held. StressUi makes canvas elements, not
+# nodes, and is not saved by a charter.
 EDITOR_GENERATED = {"StressSprites": ["Field"], "StressEntities": ["Field"], "StressRmlUi": ["Field"]}
 # The defaults of a TransformComponent that the writer adds or leaves out when it saves (it writes what differs from them; the shipped file spells x and y).
 EDITOR_ADDED_DEFAULTS = {"TransformComponent": {"x": "0", "y": "0", "rotation": "0", "pivotX": "0.5", "pivotY": "0.5"}}

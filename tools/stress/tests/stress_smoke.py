@@ -6,7 +6,7 @@ the bad values, screenshots that are not flat, `set_language` rewording the `ui`
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
 `wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
-`get_property`, `set_property`, `call_method`) and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, a screenshot is the whole window and differs from the Game mode's of the same game; the View menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers): a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
+`get_property`, `set_property`, `call_method`) and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the View menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `GameProcess`, because the check of the game's log needs the log's
 path and `smoke.play` keeps it to itself. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
@@ -541,6 +541,26 @@ def drive_editor_panels(client: BagiControlClient) -> None:
     check(after.rows != before.rows, f"the picture of the editor did not change after the button '{label}'")
 
 
+def check_starts_editing(client: BagiControlClient) -> None:
+    """A fresh editor edits its scenes: the game is selected, not running, so nothing answers for it until `play`."""
+    status = client.call("status")
+    check(status.get("playState") == "Edit", f"status.playState is {status.get('playState')!r} in a fresh editor")
+    games = client.call("list_games")
+    check("active" not in games, f"a fresh editor runs a game: {games}")
+    expect_error("no_active_game", lambda: client.call("get_state"), "get_state in a fresh editor")
+
+
+def play_and_stop_the_panels(client: BagiControlClient) -> None:
+    """The panels over a running game: its scene cannot be saved, the Game panel acts on it, and `stop` leaves the editor with nothing to save."""
+    check(client.call("play")["playState"] == "Play", "play did not answer Play")
+    check_state(client, "sprites", SPRITES_COUNT)
+    expect_error("save_failed", lambda: client.call("scene_save"), "scene_save while the game plays")
+    drive_editor_panels(client)
+    check(client.call("stop")["playState"] == "Edit", "stop did not answer Edit")
+    state = client.call("editor_state")
+    check(state["anyDirty"] is False, f"editor_state after stop: {state}")
+
+
 def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None:
     """The Editor run mode headless: the picture is the whole window, not the game alone, and `editor_state` names the overlay's file. A build without the editor runs Game and the scenario skips itself."""
     run_mode = client.call("status")["runMode"]
@@ -548,6 +568,7 @@ def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None
         print("editor: SKIPPED, status.runMode is Game (the build has no editor)", flush=True)
         return
     check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
+    check_starts_editing(client)
     client.call("step", {"frames": EDITOR_FRAMES})
     shot = take_screenshot(client, {"maxSize": max(EDITOR_WINDOW)})
     check((shot.width, shot.height) == EDITOR_WINDOW, f"the screenshot of the editor is {shot.width}x{shot.height}, the window is {EDITOR_WINDOW[0]}x{EDITOR_WINDOW[1]}")
@@ -558,7 +579,8 @@ def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None
     check(file_hash(STRESS_SCENE_FILE) == scene_hash, f"the run changed {STRESS_SCENE_FILE}")
     check(not (overlay / EDITOR_SCENE_PATH).exists(), "a run that saved nothing wrote the overlay's scene file")
     print("editor: the checkout's SceneConfig.xml is unchanged and the overlay holds no scene file", flush=True)
-    drive_editor_panels(client)
+    play_and_stop_the_panels(client)
+    check(file_hash(STRESS_SCENE_FILE) == scene_hash and not (overlay / EDITOR_SCENE_PATH).exists(), "a Play of the editor wrote a scene file")
 
 
 def editor_session_error(session: GameSession, error: Exception) -> SmokeFailure:
@@ -591,7 +613,6 @@ def check_config_editor_docked(session: GameSession) -> None:
 
 def drive_editor_cycle(session: GameSession, overlay: Path, scene_hash: str) -> None:
     check(editor.dirty(session) is False and editor.any_dirty(session) is False, "a fresh editor reports unsaved changes")
-    session.call("reset", {"scene": "entities", "count": 1})
     session.step(EDITOR_FRAMES)
     check_config_editor_docked(session)
     editor.widen_left_dock(session)

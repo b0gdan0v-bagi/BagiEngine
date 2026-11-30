@@ -9,8 +9,9 @@ temporary one, removed at the end.
 
 A scene is a panel, not the whole frame: a whole 1920x1080 editor at the tool's long side of about 640 is unreadable, and a one-pixel change of a panel hides
 in it. The picture is a crop of a full-resolution screenshot to the rect `imgui_find` gives the panel's window, shrunk to `PANEL_MAX_SIDE`; `editor-frame` is the
-whole window above the status bar at `FRAME_MAX_SIDE`, for the layout. The state is the one of the edit charter (`editor_charter.py`): the scene `entities`, the left dock widened,
-the Scene Editor open, the node `Run` selected, `TransformComponent` open. `editor-viewport` is taken last, after a `reset` to the scene `sprites` at a small count.
+whole window above the status bar at `FRAME_MAX_SIDE`, for the layout. The state is the one of the edit charter (`editor_charter.py`): the scene `entities` being edited, the left
+dock widened, the Scene Editor open, the node `Run` selected, `TransformComponent` open. `editor-viewport` is taken last, in a Play (only a running game makes its sprites), after
+a `reset` to the scene `sprites` at a small count.
 
 What is kept out of the pictures, so that two runs of one build are the same pixels (the diff's tolerance is 0): the status bar (it draws the control port,
 which is a free one each run, the frame rate and the GPU numbers), the pointer is parked outside the window (no
@@ -54,9 +55,8 @@ INVARIANTS = Path(__file__).resolve().with_name("invariants.py")
 CHARTER_TEXT = "The editor's panels for the screenshot set"
 LAYOUT_WINDOW = "1920x1080"  # the window the editor's default layout, and so `bagi_qa_editor`'s dock constants, are made for
 START_FLAGS = ["--stress-scene=entities", "--stress-count=1", f"--window={LAYOUT_WINDOW}"]
-RESET_ENTITIES = {"scene": "entities", "count": 1}  # as the edit charter has them (`editor_charter.py`: RESET_ENTITIES, EDITED_NODE, EDITED_COMPONENT)
 RESET_SPRITES = {"scene": "sprites", "count": 20}
-SELECTED_NODE = "Run"
+SELECTED_NODE = "Run"  # as the edit charter has them (`editor_charter.py`: EDITED_NODE, EDITED_COMPONENT)
 OPENED_COMPONENT = "TransformComponent"
 PARKED_POINTER = (-10.0, -10.0)  # outside the window: over no item, so nothing is hovered and no tooltip waits
 SETTLE_FRAMES = 3
@@ -81,7 +81,7 @@ class Scene:
     max_side: int
 
 
-# In the order they are taken: the viewport last, since its `reset` changes the scene the other panels show. The names are the set's, and the test of
+# In the order they are taken: the viewport last, since its Play and `reset` change the scene the other panels show. The names are the set's, and the test of
 # `test_stress_editor_shots.py` keeps this table and the JSON block of qa-project.md the same.
 SCENES: Mapping[str, Scene] = {
     SCENE_FRAME: Scene("the editor window at the default layout: Scene Editor with the node Run selected, TransformComponent open", None, FRAME_MAX_SIDE),
@@ -194,7 +194,6 @@ def crop_scene(session: QaSession, scene: Scene, picture: PngImage, scale: float
 def play(session: QaSession, names: Sequence[str], folder: Path) -> None:
     """Puts the editor in the state of the edit charter, takes the scenes in the order of `SCENES` and writes each picture as soon as it is cut."""
     if any(name in names for name in EDITOR_STATE_SCENES):
-        session.reset(**RESET_ENTITIES)
         editor.widen_left_dock(session)
         editor.open_panel(session, editor.SCENE_EDITOR)
         editor.select_node(session, SELECTED_NODE)
@@ -206,6 +205,7 @@ def play(session: QaSession, names: Sequence[str], folder: Path) -> None:
                 scene = SCENES[name]
                 save_picture(crop_scene(session, scene, picture, scale), folder / f"{name}.png", scene.max_side)
     if SCENE_VIEWPORT in names:
+        session.call("play")
         session.reset(**RESET_SPRITES)
         park_pointer(session)
         picture, scale = take_screenshot(session)

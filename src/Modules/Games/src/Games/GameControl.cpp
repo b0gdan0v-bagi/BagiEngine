@@ -18,17 +18,16 @@
 
 namespace BECore {
 
+    ControlError MakeNoActiveGameError() {
+        return MakeControlError(GameControlErrors::kNoActiveGame, CoreManager::GetPlaySession().IsEditing() ? "no game is active while the scenes are edited: call 'play' first" : "no game is active");
+    }
+
     namespace {
 
         struct ActiveGame {
             IGame* game = nullptr;
             IControllableGame* control = nullptr;
         };
-
-        ControlError MakeNoActiveGameError() {
-            return MakeControlError(GameControlErrors::kNoActiveGame,
-                                    CoreManager::GetPlaySession().IsEditing() ? "no game is active while the scenes are edited: call 'play' first" : "no game is active");
-        }
 
         /// The active game with its control interface, or the error to answer with
         std::expected<ActiveGame, ControlError> FindActiveControllable() {

@@ -14,7 +14,8 @@ it by one after N frames instead), step, screenshot (a 2x1 PNG; one frame on the
 clock, as the real game), warn (logs a line of the given level, "Warning" by default: {"level": "Error", "text": "..."}),
 log_mark, log_since, log_subscribe (a `log` push behind each `warn` while on), batch (runs `handle` per call), run_until (the frames of a wait tick the frame
 counter), imgui_find / imgui_input (only with `--editor`, else `no_imgui`: IMGUI_MATCHES filtered like the engine does; imgui_input keeps the
-events it took, `get_state` shows them as `imguiEvents`), quit (exits the process). Runs until quit, or until WATCHDOG_SECONDS have passed: on Windows the
+events it took, `get_state` shows them as `imguiEvents`), play / stop (only with `--editor`, else `not_editor`: an editor starts editing, where `list_games`
+names no active game and get_state, list_actions and perform_action are `no_active_game`), quit (exits the process). Runs until quit, or until WATCHDOG_SECONDS have passed: on Windows the
 tests start it through a .bat, and killing the .bat (GameProcess.stop) would leave this process listening.
 """
 
@@ -219,6 +220,7 @@ def main() -> int:
     log = {"lines": [], "warnings": 0, "errors": 0, "subscribed": False, "level": "warning"}  # lines: {sequence, level, time, message}, sequence from 1
     published: list[tuple[str, dict]] = []  # every push, for run_until's `event` condition
     editor_scene = {"dirty": False}  # the one scene document of `editor_state`; the action `edit_scene` makes it dirty
+    editing = {"now": "--editor" in args}
     imgui_events: list[dict] = []  # what imgui_input took, in order
     later: list[int] = []  # the frame count at which each "later" action raises the version
 
@@ -361,7 +363,15 @@ def main() -> int:
         if method == "ping":
             return {"pong": True, "protocol": 1}
         if method == "status":
-            return {"frame": frame["count"], "manualClock": manual_clock, "log": counts(), "runMode": "Editor" if "--editor" in args else "Game", "window": window_object(window, headless)}
+            return {"frame": frame["count"], "manualClock": manual_clock, "log": counts(), "runMode": "Editor" if "--editor" in args else "Game",
+                    "playState": "Edit" if editing["now"] else "Play", "window": window_object(window, headless)}
+        if method in ("play", "stop"):
+            if "--editor" not in args:
+                raise FakeError("not_editor", "the game does not run in the editor run mode")
+            editing["now"] = method == "stop"
+            return {"playState": "Edit" if editing["now"] else "Play"}
+        if editing["now"] and method in ("get_state", "list_actions", "perform_action"):
+            raise FakeError("no_active_game", "no game is active while the scenes are edited: call 'play' first")
         if method == "set_window":
             if not headless:
                 raise FakeError("not_headless", "the window of a real game cannot be simulated")
@@ -369,7 +379,8 @@ def main() -> int:
             tick()  # the answer waits one frame
             return window_object(window, headless)
         if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+            games = {"games": [{"name": "Fake", "controllable": True}]}
+            return games if editing["now"] else {"active": "Fake", **games}
         if method == "get_state":
             return {"game": "Fake", "version": state["version"], "state": {"flags": flags, "imguiEvents": list(imgui_events)}}
         if method == "list_actions":

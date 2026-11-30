@@ -109,9 +109,9 @@ def play(
         except SessionError as error:
             result.error = f"the game did not start: {error}"
             return result
-        if description.get("activeGame") != header.game:
+        if description.get("game") != header.game:
             result.failed_step = HEADER_STEP
-            result.failure = scenario.Failure("game", header.game, str(description.get("activeGame")))
+            result.failure = scenario.Failure("game", header.game, str(description.get("game")))
             return result
         if not _play_steps(session, steps, result, update, lenient, strict_step, base, failures_dir or default_failures_dir(Path("scenario"))):
             return result

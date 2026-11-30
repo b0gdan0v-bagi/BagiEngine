@@ -312,6 +312,12 @@ namespace BECore::Tests {
             EXPECT_NE(refused.ErrorMessage().find("'play'"), String::npos) << refused.ErrorMessage().c_str();
         }
 
+        for (const StringView method : {StringView("record_start"), StringView("replay")}) {
+            const ControlReply refused = Call(method, R"({"path":"play.jsonl"})");
+            EXPECT_EQ(refused.ErrorCode(), "no_active_game");
+            EXPECT_NE(refused.ErrorMessage().find("'play'"), String::npos) << refused.ErrorMessage().c_str();
+        }
+
         const ControlReply switched = Call("switch_game", R"({"name":"FakePlain"})");
         ASSERT_TRUE(switched.IsOk());
         EXPECT_EQ(StringOf(switched.Result(), "active"), "FakePlain");

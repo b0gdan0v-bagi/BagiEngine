@@ -30,14 +30,14 @@ The same program has an editor in it. Start it in the editor from the first fram
 build/macos-debug/bin/BagiDemo --editor
 ```
 
-Or press `Ctrl+Shift+E` in a running game to switch between the game and the editor. (A debug build has the editor. A release build may not: then `--editor` starts the game and writes one warning to the log.)
+Or press `Ctrl+Shift+E` in a running game to switch between the game and the editor. The game you switch from keeps playing in the editor: press **Stop** in the toolbar to get the scene back as it was loaded. (A debug build has the editor. A release build may not: then `--editor` starts the game and writes one warning to the log.)
 
 ![The editor: the hierarchy of the scene on the left, the viewport with the scene in the middle, the sprite library on the right](img/demo-editor.png)
 
 The three parts you need now:
 
 - **Hierarchy** (top left, in the tab Scene Editor): the tree of the scene. `Root` is the top of it, and under it are the groups of the demo: `Background`, `Text`, `Sprites` and so on.
-- **Viewport** (middle): the scene as the game draws it. The game runs live there, so the shapes and sparks move.
+- **Viewport** (middle): the scene as the game draws it. An editor starts with the game stopped, so the shapes stand still and there are no sparks. **Play** in the toolbar runs the game there, and **Stop** brings the scene back as it was.
 - **Inspector** (next to the hierarchy): the fields of the picked node.
 
 ## 3. Pick a node and change a field
@@ -50,7 +50,7 @@ The title in the viewport changes at once. Nothing is on disk yet: the change li
 
 ## 4. Save
 
-First click the `Animate` switch of the panel in the viewport, so that the moving shapes stop (section 5 says why). Then click `Save` at the top left of the Scene Editor tab. A note "Scene saved" appears at the bottom right. Hover the button to read what it does: it writes the active scene back to its config file.
+Click `Save` at the top left of the Scene Editor tab. A note "Scene saved" appears at the bottom right. Hover the button to read what it does: it writes the active scene back to its config file.
 
 The scene is in the file `tools/demo/config/SceneConfig.xml`, because `BagiDemo` is a small game whose own files are in `tools/demo/`. Save edits the scene `DemoScene` in that file and leaves the rest of the file as it was.
 
@@ -64,14 +64,14 @@ git status --short
 git diff
 ```
 
-You will see one changed file, `tools/demo/config/SceneConfig.xml`, and one changed line in it: the one with the text you typed. Save does not write the scene anew. It edits what is in the file, and only where the running scene differs from it, so:
+You will see one changed file, `tools/demo/config/SceneConfig.xml`, and one changed line in it: the one with the text you typed. Save does not write the scene anew. It edits what is in the file, and only where the scene in the editor differs from it, so:
 
 - what you did not change stays as it was written: the order of the attributes, the comments, a value that equals the default of its field (such as `x="0"`);
 - a field that you set back to its default leaves the file;
 - what is new, such as a node or a component that you added, is written in a short form that leaves the defaults out;
 - a sprite that you add with a sprite id is saved with the id alone, not with the texture file and the rectangle that the id stands for.
 
-One more thing to know. The tweens of the demo (`SlidingStar`, `TurningRing`, `BobbingArrow`) move their node by changing its position and its rotation. If you save while `Animate` is on, the diff also has the lines of these three nodes, with the pose of that moment. That is why you switched it off.
+One more thing to know. What the game does to the scene never gets into the file. The tweens of the demo (`SlidingStar`, `TurningRing`, `BobbingArrow`) move their node by changing its position and its rotation, but only while the game plays. During Play the `Save` button is greyed out, and `Stop` puts every node back where it was, which also drops what you changed since Play.
 
 To throw your change away:
 

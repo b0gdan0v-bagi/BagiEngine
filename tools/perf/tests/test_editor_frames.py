@@ -81,11 +81,11 @@ def moves(monkeypatch):
 
 def test_the_sequence_opens_the_panels_then_warms_up_then_measures_in_chunks(moves):
     result = editor_frames.measure(StubSession(moves), args_of())
-    assert [entry[0] for entry in moves][:10] == ["reset", "step", "widen_left_dock", "open_panel", "select_node", "open_component", "open_panel", "open_panel", "imgui_input", "step"]
-    assert moves[0] == ("reset", {"scene": "sprites", "count": 500})
+    assert [entry[0] for entry in moves][:11] == ["play", "reset", "step", "widen_left_dock", "open_panel", "select_node", "open_component", "open_panel", "open_panel", "imgui_input", "step"]
+    assert moves[:2] == [("play", None), ("reset", {"scene": "sprites", "count": 500})]
     assert [entry[1] for entry in moves if entry[0] == "open_panel"] == ["Scene Editor", "Viewport", "Game Panel"]
     assert ("select_node", "Run") in moves and ("open_component", "TransformComponent") in moves
-    assert moves[8][1] == [{"type": "move", "x": -10.0, "y": -10.0}]
+    assert moves[9][1] == [{"type": "move", "x": -10.0, "y": -10.0}]
     steps = [entry[1] for entry in moves if entry[0] == "step"]
     assert steps == [3, 3, 120, 240, 60]  # settle, settle after the pointer, warm-up, then 240 + 60 measured
     stats = [entry[1]["frames"] for entry in moves if entry[0] == "frame_stats"]
@@ -178,7 +178,7 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
 
 def test_a_game_resets_with_its_own_parameters_and_selects_its_own_node(moves):
     result = editor_frames.measure(StubSession(moves), args_of(reset={"seed": 1}, count=None, select="Table", component=""))
-    assert moves[0] == ("reset", {"seed": 1})
+    assert moves[1] == ("reset", {"seed": 1})
     assert ("select_node", "Table") in moves and not any(entry[0] == "open_component" for entry in moves)
     assert result["reset"] == {"seed": 1} and "scene" not in result and "count" not in result
     assert result["selected"] == "Table" and result["component"] == ""

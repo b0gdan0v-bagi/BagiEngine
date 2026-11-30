@@ -24,7 +24,9 @@ Knobs (the number is the 1-based count of `perform_action` calls):
                              the items `Save` (Scene Editor) and `Close` (in both windows, so a click on it is ambiguous); `imgui_input` answers like the real one,
                              and a click on `Save` clears the dirty flag and writes the text QA_FAKE_SAVE_TEXT: into `config/SceneConfig.xml` of the
                              `--content-overlay=<dir>` it was given, else (no overlay, or QA_FAKE_WRITE_CHECKOUT) into the file QA_FAKE_CONTENT_FILE;
-                             `editor_state` serves one `scene` document whose `file` is that target
+                             `editor_state` serves one `scene` document whose `file` is that target. The editor starts editing: `list_games` names no
+                             active game and get_state, list_actions, perform_action and reset are `no_active_game` until `play`, which starts the game anew
+                             (count 0, version 1); `stop` ends it
   QA_FAKE_DIRTY=1            the scene document starts dirty (an edit was made)
   QA_FAKE_WRITE_CHECKOUT=1   Save writes QA_FAKE_CONTENT_FILE even when an overlay was given (an engine that ignores the flag)
   QA_FAKE_ARGS_OUT=F         the game writes its command line arguments into the file F, one per line
@@ -81,6 +83,7 @@ def main() -> int:
     if overlay_seen_out:
         Path(overlay_seen_out).write_text(("yes" if overlay_file is not None and overlay_file.exists() else "no") + "\n", encoding="utf-8")
     dirty = [bool(os.environ.get("QA_FAKE_DIRTY"))]
+    editing = [editor and "--editor" in args]
     if editor_dir_out:
         Path(editor_dir_out).write_text(os.environ.get("BAGI_EDITOR_DIR", "") + "\n", encoding="utf-8")
 
@@ -127,7 +130,7 @@ def main() -> int:
     if window_served:
         served.append("set_window")
     if editor:
-        served += ["editor_state", "imgui_find", "imgui_input"]
+        served += ["editor_state", "imgui_find", "imgui_input", "play", "stop"]
 
     def save_target() -> Path | None:
         checkout = os.environ.get("QA_FAKE_CONTENT_FILE")
@@ -170,11 +173,20 @@ def main() -> int:
             answer = {"frame": state["frame"], "manualClock": "--manual-clock" in args, "runMode": "Editor" if editor else "Game"}
             if window_served:
                 answer["window"] = state["window"]
+            answer["playState"] = "Edit" if editing[0] else "Play"
             return answer
+        if editor and method in ("play", "stop"):
+            if method == "play" and editing[0]:
+                state.update(count=0, version=1)
+            editing[0] = method == "stop"
+            return {"playState": "Edit" if editing[0] else "Play"}
+        if editing[0] and method in ("get_state", "list_actions", "perform_action", "reset"):
+            raise FakeError("no_active_game", "no game is active while the scenes are edited: call 'play' first")
         if method == "list_methods":
             return {"methods": [{"name": name, "summary": "", "params": []} for name in sorted(served)]}
         if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+            games = {"games": [{"name": "Fake", "controllable": True}]}
+            return games if editing[0] else {"active": "Fake", **games}
         if method == "get_state":
             return full_state()
         if method == "list_actions":

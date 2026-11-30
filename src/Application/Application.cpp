@@ -9,6 +9,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlSettings.h>
 #include <BECore/Cook/CookCommand.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchSetting.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -34,6 +35,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
+#include <Games/ReplayControl.h>
 #include <TaskSystem/TaskManager.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/WebSocketServer.h>
@@ -205,6 +207,15 @@ namespace BECore {
 
         CoreManager::GetInstance().OnApplicationInit({});
 
+        // A program with the editor starts with its scenes edited. The Game mode plays them without being asked, a replay or a recording needs the game too
+        if constexpr (kEditorBuilt) {
+            PlaySession& play = CoreManager::GetPlaySession();
+            play.BeginEditing();
+            if (!controlSettings->replayPath.empty() || CoreManager::GetCommandLine().Find(kRecordArgument)) {
+                play.RequestPlay();
+            }
+        }
+
         // After OnApplicationInit: the game reads its configs and registers control methods.
         GameManager::GetInstance().Initialize();
         UpdateWindowTitle();
@@ -337,7 +348,7 @@ namespace BECore {
         if (!window) {
             return;
         }
-        const IGame* game = GameManager::GetInstance().GetActive();
+        const IGame* game = GameManager::GetInstance().GetSelected();
         const PoolString gameName = game != nullptr ? game->GetName() : PoolString();
         const bool editorMode = CoreManager::GetWidgetManager().GetMode() == RunMode::Editor;
         if (_titleApplied && gameName == _titleGame && editorMode == _titleEditor) {
