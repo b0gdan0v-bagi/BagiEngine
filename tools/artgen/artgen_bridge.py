@@ -29,6 +29,7 @@ import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_setup  # noqa: E402
+import artgen_spend  # noqa: E402
 import comfyui_check  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState, GeneratorStatus  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
@@ -80,11 +81,13 @@ def optional_int(request, key):
     return value
 
 
-def provider_row(spec, status):
-    """A provider as the poll lists it."""
+def provider_row(spec, generator, status, ledger):
+    """A provider as the poll lists it; a paid one with its price and what was spent."""
     model = status.details.get("model")
+    price = generator.price()
+    paid = {} if price is None else {"price": {"perImage": price}, "spend": artgen_spend.spend_status(ledger)}
     return {"name": spec.name, "title": spec.title, "state": status.state, "reason": status.reason, **({"model": model} if model else {}),
-            "capabilities": spec.capabilities.to_json(), "inputs": spec.inputs()}
+            "capabilities": spec.capabilities.to_json(), "inputs": spec.inputs(), **paid}
 
 
 def resolve_out_dir(game_root, out_dir):
@@ -130,8 +133,9 @@ class Bridge:
     reported. The client, the generators (artgen_providers.Providers, or a single generator) and the clock are injected, so a test
     drives it without sockets or a GPU."""
 
-    def __init__(self, client, generators, clock=time.monotonic, log=print, setup=None):
+    def __init__(self, client, generators, clock=time.monotonic, log=print, setup=None, ledger=None):
         self.client = client
+        self.ledger = ledger or artgen_spend.Ledger()  # of what paid providers spend
         self.providers = generators if isinstance(generators, artgen_providers.Providers) else artgen_providers.Providers([generators])
         self._probes = {}  # generator -> its StatusProbe: one generator may serve several providers
         self.setup = setup  # artgen_setup.LocalSetup or a fake; None refuses every setup action
@@ -175,7 +179,7 @@ class Bridge:
         self._status = {"state": status.state, "reason": status.reason, "generator": " ".join(str(v) for v in (info.get("name"), info.get("version")) if v)}
         # Whether the panel's Stop can end it: only a ComfyUI started by the setup actions, never one started by hand
         self._status["startedHere"] = bool(self.setup is not None and ready and self.setup.started_here())
-        self._status["providers"] = [provider_row(spec, statuses[generator]) for spec, generator in self.providers.all()]
+        self._status["providers"] = [provider_row(spec, generator, statuses[generator], self.ledger) for spec, generator in self.providers.all()]
         if not ready:
             self._choices = None
         elif self._choices is None:
@@ -245,6 +249,9 @@ class Bridge:
 
         def progress(event):
             if event["kind"] not in ("step", "image"):
+                line = artgen_spend.describe(event)  # the editor has no place for money yet; any other kind is dropped
+                if line:
+                    self.log(f"request {run_id}: {line}")
                 return
             report = {"id": run_id, "image": event["image"], "count": event["count"], "seed": event["seed"]}
             if event["kind"] == "step":
@@ -267,8 +274,9 @@ class Bridge:
             service_request = artgen_service.Request(
                 preset, request.get("subject", ""), int(request.get("count") or 1), request.get("seed"), out_dir, name,
                 request.get("reference"), Path(self.game_root), min_pass=optional_int(request, "minPass"), extra=optional_int(request, "extra"),
+                max_cost=request.get("maxCost"),
             )
-            artgen_service.generate(service_request, generator, progress, cancel)
+            artgen_service.generate(service_request, generator, progress, cancel, ledger=self.ledger)
         except Cancelled:
             done = {"id": run_id, "status": "cancelled"}
         except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError) as error:

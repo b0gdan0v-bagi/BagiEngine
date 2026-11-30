@@ -42,7 +42,7 @@ class FakeEditor:
             self.polls.append(params)
             answer = {"gameRoot": self.game_root}
             if self.run and self.run["state"] == "Queued":
-                answer["request"] = {k: self.run[k] for k in ("id", "preset", "presetName", "subject", "count", "seed", "outDir", "name", "reference", "minPass", "extra") if k in self.run}
+                answer["request"] = {k: self.run[k] for k in ("id", "preset", "presetName", "subject", "count", "seed", "outDir", "name", "reference", "minPass", "extra", "maxCost") if k in self.run}
                 self.run["state"] = "Running"
             elif self.run and self.run["state"] == "Running" and self.cancel_requested:
                 answer["cancel"] = self.run["id"]

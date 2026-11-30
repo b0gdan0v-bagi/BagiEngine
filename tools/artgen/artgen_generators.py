@@ -98,6 +98,15 @@ class Image:
     name: str  # the generator's own file name, for the log and the extension
 
 
+@dataclass(frozen=True)
+class Cost:
+    """What one run() of a paid provider cost."""
+
+    amount: float  # USD
+    usage: dict = field(default_factory=dict)  # what the provider counted
+    estimated: bool = False  # the amount is the estimate: the provider did not say what was used
+
+
 @dataclass
 class Output:
     """What one seed made."""
@@ -105,6 +114,7 @@ class Output:
     images: list  # of Image
     # The provider's own keys of the provenance record; its "reference" keys go into the record's "reference"
     provenance: dict = field(default_factory=dict)
+    cost: Cost | None = None  # of a paid session; None there: charged at the estimate
 
 
 class RequestError(Exception):
@@ -112,7 +122,13 @@ class RequestError(Exception):
 
 
 class GenerationError(Exception):
-    pass
+    """A run that failed. A paid session says what the failed call is charged: `billed=False` when it cannot have been billed (never
+    sent, or refused), `cost` when the answer said what it cost; with neither it is charged at the estimate, as any other error is."""
+
+    def __init__(self, message, billed=True, cost=None):
+        super().__init__(message)
+        self.billed = billed
+        self.cost = cost
 
 
 class Cancelled(Exception):
@@ -174,13 +190,18 @@ class ProviderSpec:
 class Session:
     """A job opened on a generator."""
 
+    def estimate(self):
+        """The most one run() can cost, in USD; None: free. Asked before start()."""
+        return None
+
     def start(self, status):
         """Called once, with the status of a ready generator and before anything is written: the refusals that need the status, and
         whatever the job sends once however many images it makes."""
 
     def run(self, seed, on_progress=None, cancel=None):
         """Blocks until the Output of `seed` is there; `on_progress(step, steps)` is called from the same thread, `cancel` (a
-        threading.Event or anything with `is_set()`) stops it with `Cancelled`."""
+        threading.Event or anything with `is_set()`) stops it with `Cancelled`. A paid session gets no `cancel`: a call that may be
+        billed is awaited."""
         raise NotImplementedError
 
 
@@ -199,6 +220,10 @@ class Generator:
     def info(self):
         """What goes into the provenance about the generator (name, version, address)."""
         return {"name": self.name}
+
+    def price(self):
+        """The estimate of one file with the default settings, in USD; None: free. Answers without a network."""
+        return None
 
     def open(self, job):
         """The Session of a job. Asked before the status: what is wrong with the job by the files alone is refused here."""

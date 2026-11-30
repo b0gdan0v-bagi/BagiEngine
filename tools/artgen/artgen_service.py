@@ -15,7 +15,8 @@ import artgen_checks
 import artgen_preset
 import artgen_providers
 import artgen_reference
-from artgen_generators import GeneratorState, Job, JobReference, RequestError, flac_info
+import artgen_spend
+from artgen_generators import Cancelled, GeneratorState, Job, JobReference, RequestError, flac_info
 
 PROVENANCE_FORMAT = 1
 PROVENANCE_SUFFIX = ".artgen.json"
@@ -45,6 +46,7 @@ class Request:
     # `regenerate` (artgen_preset.py), else `count` and no extra images.
     min_pass: int | None = None
     extra: int | None = None
+    max_cost: float | None = None  # USD this run may spend on a paid provider; can only lower the limit of a run (artgen_spend.py)
 
 
 @dataclass
@@ -66,6 +68,8 @@ def check_request(request):
         raise RequestError(f"count must be 1 to {MAX_COUNT}, not {request.count}")
     if request.seed is not None and not 0 <= request.seed < 2**63:
         raise RequestError("seed must be a non-negative integer below 2**63")
+    if request.max_cost is not None and not artgen_spend.is_amount(request.max_cost):
+        raise RequestError(f"max_cost must be a number of USD, 0 or more, not {request.max_cost!r}")
     for name, value in (("min_pass", request.min_pass), ("extra", request.extra)):
         if value is not None and type(value) is not int:
             raise RequestError(f"{name} must be an integer, not {value!r}")
@@ -141,8 +145,9 @@ def job_of(preset, subject, references=(), file_prefix="artgen"):
     )
 
 
-def provenance_of(request, job, seed, output, generator_info, now=None, reference=None):
-    """The record of the first image of `output`. `reference` is the checked reference of the run (prepare_reference)."""
+def provenance_of(request, job, seed, output, generator_info, now=None, reference=None, cost=None):
+    """The record of the first image of `output`. `reference` is the checked reference of the run (prepare_reference), `cost` what a
+    paid provider is charged for it."""
     preset = request.preset
     capabilities = artgen_providers.spec_of(preset.provider, preset.name).capabilities
     image = output.images[0]
@@ -168,6 +173,8 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
         "generatorFile": image.name,
         "date": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
     }
+    if cost is not None:
+        record["cost"] = artgen_spend.cost_record(cost)
     if reference:
         record["reference"] = {
             "mode": reference["mode"],
@@ -189,7 +196,15 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
     return record
 
 
-def generate(request, generator, on_progress=None, cancel=None, rng=random):
+def budget_of(request, session, ledger=None):
+    """The artgen_spend.Budget of a run on a paid session, None for a free one."""
+    estimate = session.estimate()
+    if estimate is None:
+        return None
+    return artgen_spend.Budget(ledger or artgen_spend.Ledger(), artgen_spend.load_limits(), estimate, request.max_cost)
+
+
+def generate(request, generator, on_progress=None, cancel=None, rng=random, ledger=None):
     """Runs the images one by one and writes each as soon as it is there, so a cancel keeps what was done.
 
     `on_progress(event)` gets dicts: {"kind": "step", "image": i, "count": n, "step": s, "steps": m, "seed": seed} while an
@@ -199,6 +214,12 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random):
     seed (artgen_service.free_seed); its events say "extra": true and a `count` of the images planned so far. Short at the limit is
     not an error: the verdicts are in the provenance. Returns the results; `Cancelled` and `GenerationError` of the generator pass
     through after the images done so far are written.
+
+    A paid session (`estimate()` not None) spends within artgen_spend.Budget over `ledger` (the machine's by default). A `count`
+    that cannot be paid is refused before anything is written. {"kind": "estimate", "perImage", "count", "maxExtra", "total"} goes
+    out before the first call and {"kind": "spent", "amount"} at the end, however the run ends. An extra that no longer fits is not
+    made: {"kind": "budget", "reason"}; a base image that no longer fits raises artgen_spend.OverBudget. A cancel waits for the call
+    in flight, whose file is written, and raises `Cancelled` then.
     """
     check_request(request)
     if not generator.serves(request.preset.provider):
@@ -212,12 +233,18 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random):
     status = generator.status()
     if status.state != GeneratorState.READY:
         raise RequestError(f"the generator is {status.state}: {status.reason}")
-    session.start(status)
-    first_seed = request.seed if request.seed is not None else rng.randrange(SEED_RANGE)
-    out_dir = Path(request.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    info = generator.info()
+    budget = budget_of(request, session, ledger)
+    min_pass, extra_limit = regeneration_of(request)
     results = []
+
+    def tell(event):
+        if on_progress:
+            on_progress(event)
+
+    def stop_if_cancelled():
+        """A paid session does not see the cancel, so it takes effect between the calls."""
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
 
     def make_image(seed, count, extra):
         """`count` is what the events say the run holds so far: the request's for a base image, the images planned up to this one
@@ -226,36 +253,64 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random):
         flag = {"extra": True} if extra else {}
 
         def step(value, steps):
-            if on_progress:
-                on_progress({"kind": "step", "image": index, "count": count, "step": value, "steps": steps, "seed": seed, **flag})
+            tell({"kind": "step", "image": index, "count": count, "step": value, "steps": steps, "seed": seed, **flag})
 
-        output = session.run(seed, on_progress=step, cancel=cancel)
-        image = output.images[0]
-        default_suffix = ".flac" if request.preset.kind == artgen_preset.KIND_AUDIO else ".png"
-        suffix = Path(image.name).suffix.lower() or default_suffix
-        path = out_dir / f"{stem}_{seed}{suffix}"
-        path.write_bytes(image.data)
-        provenance = provenance_of(request, job, seed, output, info, reference=reference)
-        provenance_path = path.with_name(path.stem + PROVENANCE_SUFFIX)
-        provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
-        results.append(Result(path, provenance_path, seed, provenance, extra))
-        if on_progress:
+        if budget:
+            stop_if_cancelled()
+            reservation = budget.reserve()
+        try:
+            output = session.run(seed, on_progress=step, cancel=None if budget else cancel)
+        except BaseException as error:  # Ctrl+C too: the reservation must be closed by what is known of the call
+            if budget:
+                budget.fail(reservation, error)
+            raise
+        cost = budget.charged(output.cost) if budget else None
+        try:
+            image = output.images[0]
+            default_suffix = ".flac" if request.preset.kind == artgen_preset.KIND_AUDIO else ".png"
+            suffix = Path(image.name).suffix.lower() or default_suffix
+            path = out_dir / f"{stem}_{seed}{suffix}"
+            path.write_bytes(image.data)
+            provenance = provenance_of(request, job, seed, output, info, reference=reference, cost=cost)
+            provenance_path = path.with_name(path.stem + PROVENANCE_SUFFIX)
+            provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+            results.append(Result(path, provenance_path, seed, provenance, extra))
             event = {"kind": "image", "image": index, "count": count, "seed": seed, "path": str(path), "output": request.preset.kind, **flag}
             if "checks" in provenance:
                 event["checks"] = {key: provenance["checks"][key] for key in EVENT_CHECK_KEYS if key in provenance["checks"]}
-            on_progress(event)
+            tell(event)
+        finally:  # after the file: what was paid for is kept even when the ledger cannot be written now
+            if budget:
+                budget.settle(reservation, cost)
+        if budget:
+            stop_if_cancelled()
 
-    for index in range(request.count):
-        make_image(first_seed + index, request.count, False)
-    min_pass, extra_limit = regeneration_of(request)
-    next_seed = first_seed + request.count
-    # One image at a time, so the run ends at the first one that makes enough pass
-    for _ in range(extra_limit):
-        if count_passing(results) >= min_pass:
-            break
-        seed = free_seed(out_dir, stem, next_seed)
-        if seed is None:
-            break
-        make_image(seed, len(results) + 1, True)
-        next_seed = seed + 1
+    if budget:
+        budget.check(request.count)
+        tell(budget.estimate_event(request.count, extra_limit))
+    try:
+        session.start(status)
+        first_seed = request.seed if request.seed is not None else rng.randrange(SEED_RANGE)
+        out_dir = Path(request.out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        info = generator.info()
+        for index in range(request.count):
+            make_image(first_seed + index, request.count, False)
+        next_seed = first_seed + request.count
+        # One image at a time, so the run ends at the first one that makes enough pass
+        for _ in range(extra_limit):
+            if count_passing(results) >= min_pass:
+                break
+            seed = free_seed(out_dir, stem, next_seed)
+            if seed is None:
+                break
+            try:
+                make_image(seed, len(results) + 1, True)
+            except artgen_spend.OverBudget as error:
+                tell({"kind": artgen_spend.BUDGET_EVENT, "reason": str(error)})
+                break
+            next_seed = seed + 1
+    finally:
+        if budget:
+            tell(budget.spent_event())
     return results

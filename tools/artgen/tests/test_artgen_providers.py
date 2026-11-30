@@ -140,9 +140,9 @@ def test_a_status_that_raises_is_reported_and_the_poll_goes_on(game):
 def test_the_bridge_ignores_an_event_it_does_not_know(game, monkeypatch):
     generate = artgen_bridge.artgen_service.generate
 
-    def chatty(request, generator, on_progress=None, cancel=None):
+    def chatty(request, generator, on_progress=None, cancel=None, **keys):
         on_progress({"kind": "something_new"})
-        return generate(request, generator, on_progress, cancel)
+        return generate(request, generator, on_progress, cancel, **keys)
 
     monkeypatch.setattr(artgen_bridge.artgen_service, "generate", chatty)
     editor = FakeEditor(game)

@@ -6,7 +6,7 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
     python3 tools/artgen/artgen.py presets  --game-root <game repository> [--json]
     python3 tools/artgen/artgen.py generate --game-root <game repository> --preset <name or file> --subject "white knight"
                                             [--count 4] [--seed N] [--out <folder>] [--name <stem>] [--json]
-                                            [--min-pass N] [--extra N]
+                                            [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
     python3 tools/artgen/artgen.py check    <png>... [--preset <name or file> [--game-root <game repository>]] [--json]
 
@@ -22,11 +22,15 @@ provider 0 when ready, else 1.
 
 `generate` runs on the provider of its preset (`--generator fake` stands for every one) and writes `<stem>_<seed>.png` and its
 `<stem>_<seed>.artgen.json` (the provenance) per image into `--out` (default `<game root>/artgen/out`); Ctrl+C cancels the
-run on the generator and keeps the images already written.
+run on the generator and keeps the images already written. A paid provider says the price before the first call and what was spent
+at the end, within the limits of artgen_spend.py (`--max-cost` can only lower the run's); there the first Ctrl+C waits for the call
+in flight and keeps its image, a second abandons it.
 """
 
 import argparse
+import contextlib
 import json
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -37,6 +41,7 @@ import artgen_checks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
+import artgen_spend  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
 EXIT_OK = 0
@@ -109,25 +114,48 @@ def reference_of_args(args):
     return reference
 
 
+@contextlib.contextmanager
+def soft_interrupt(cancel):
+    """Yields what a paid run calls to change Ctrl+C: the first then sets `cancel`, so the call in flight, which is paid for either
+    way, is awaited; the second interrupts as usual."""
+    usual = signal.getsignal(signal.SIGINT)
+
+    def ask_to_cancel(signum, frame):
+        signal.signal(signal.SIGINT, usual)
+        cancel.set()
+        print("cancelling after the paid call in flight (Ctrl+C again abandons it, charged at the estimate)", file=sys.stderr, flush=True)
+
+    try:
+        yield lambda: signal.signal(signal.SIGINT, ask_to_cancel)
+    finally:
+        if signal.getsignal(signal.SIGINT) is ask_to_cancel:
+            signal.signal(signal.SIGINT, usual)
+
+
 def cmd_generate(args):
     preset = load_named_preset(args.game_root, args.preset)
     out_dir = Path(args.out) if args.out else Path(args.game_root) / "artgen" / "out"
     request = artgen_service.Request(
         preset, args.subject, args.count, args.seed, out_dir, args.name, reference_of_args(args), Path(args.game_root),
-        min_pass=args.min_pass, extra=args.extra,
+        min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost,
     )
     cancel = threading.Event()
 
     def progress(event):
+        if event["kind"] == artgen_spend.ESTIMATE_EVENT:
+            wait_for_paid_calls()
         if args.json:
             print(json.dumps(event), flush=True)
         elif event["kind"] == "image":
             print(f"[{event['image'] + 1}/{event['count']}] {event['path']}" + (" (extra)" if event.get("extra") else ""), flush=True)
         elif event["kind"] == "step" and (event["step"] == event["steps"] or event["step"] == 1):
             print(f"[{event['image'] + 1}/{event['count']}] seed {event['seed']}: step {event['step']}/{event['steps']}", flush=True)
+        elif artgen_spend.describe(event):
+            print(artgen_spend.describe(event), flush=True)
 
     try:
-        results = artgen_service.generate(request, generator_for(args, preset.provider), progress, cancel)
+        with soft_interrupt(cancel) as wait_for_paid_calls:
+            results = artgen_service.generate(request, generator_for(args, preset.provider), progress, cancel)
     except KeyboardInterrupt:
         cancel.set()
         print("cancelled", file=sys.stderr)
@@ -199,6 +227,7 @@ def main(argv=None):
             p.add_argument("--name", default="")
             p.add_argument("--min-pass", type=int, help="how many images must pass their checks (default: the preset's regenerate.minPass, else --count)")
             p.add_argument("--extra", type=int, help="the most extra images made when too few pass (default: the preset's regenerate.extra, else 0)")
+            p.add_argument("--max-cost", type=float, help="the most USD this run may spend on a paid provider (only lowers spendLimitPerRun)")
             p.add_argument("--reference-image", help="a picture to start from: under the game root, or an absolute path")
             p.add_argument("--reference-mode", help=f"how the picture is used (default {DEFAULT_REFERENCE_MODE})")
             p.add_argument("--reference-weight", type=float, help="how strongly the picture holds, above 0 and below 1 (higher keeps more)")
