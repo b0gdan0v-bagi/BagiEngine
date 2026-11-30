@@ -19,6 +19,7 @@ namespace BECore {
                 AddColorFieldDrawers(list);
                 AddVectorFieldDrawers(list);
                 AddAnchorFieldDrawers(list);
+                AddSpriteFieldDrawers(list);
                 return list;
             }();
             return drawers;

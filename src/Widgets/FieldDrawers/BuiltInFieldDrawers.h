@@ -21,6 +21,11 @@ namespace BECore {
             Set(FieldTypeId::Of<T>(), {}, Detail::EraseFieldDrawer<T>(std::move(func)));
         }
 
+        template <typename T>
+        void SetForName(StringView name, FieldDrawerFunc<T> func) {
+            Set(FieldTypeId::Of<T>(), name, Detail::EraseFieldDrawer<T>(std::move(func)));
+        }
+
     private:
         struct Drawer {
             FieldTypeId type;
@@ -42,5 +47,7 @@ namespace BECore {
     void AddVectorFieldDrawers(FieldDrawerList& drawers);
     /// `UIAnchor`
     void AddAnchorFieldDrawers(FieldDrawerList& drawers);
+    /// A `PoolString` marked `drawer(sprite)`
+    void AddSpriteFieldDrawers(FieldDrawerList& drawers);
 
 }  // namespace BECore

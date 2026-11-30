@@ -20,8 +20,8 @@ namespace BECore {
         }
         ~UIPanel() override = default;
 
-        BE_REFLECT_FIELD PoolString sprite;    ///< a TextureLibrary name; empty draws the fill only
-        BE_REFLECT_FIELD UIEdges sliceBorder;  ///< pixels of the sprite; all zero stretches the whole sprite over the rect
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(sprite)) PoolString sprite;  ///< a TextureLibrary name; empty draws the fill only
+        BE_REFLECT_FIELD UIEdges sliceBorder;                               ///< pixels of the sprite; all zero stretches the whole sprite over the rect
         BE_REFLECT_FIELD UIColor spriteTint{255, 255, 255, 255};
 
         /// The sprite cache: tests and code give a texture directly with `GetSprite().SetTexture()`

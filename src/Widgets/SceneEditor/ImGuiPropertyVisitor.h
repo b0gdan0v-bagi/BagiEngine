@@ -25,7 +25,8 @@ namespace BECore {
      * - `hidden`: the field is not drawn (the dispatch skips it: `ShowsHidden()` is false)
      * - `required`: not used here
      * - `asset(<Kind>)`: the text field takes a content file of that kind dragged onto it (`Widgets/AssetBrowser/AssetDrag.h`) and holds its
-     *   virtual path; not while it is disabled
+     *   virtual path; not while it is disabled. A button before it picks the file from a list (`Widgets/FieldDrawers/AssetPicker.h`); a
+     *   `readonly` field has none
      * - `drawer(<name>)`: the field is drawn by the field drawer registered under that name and the value's type
      * A drawer (`Widgets/FieldDrawers/FieldDrawers.h`), the field's named one or one of the value's type, draws a value in place of everything here. The
      * visitor does around it what it does around a widget of its own: the id, the field's name for the marks and the help, the disabled scope of

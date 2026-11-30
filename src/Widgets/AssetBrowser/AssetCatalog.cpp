@@ -65,15 +65,6 @@ namespace BECore {
             return text.size() >= suffix.size() && EqualsIgnoreAsciiCase(text.substr(text.size() - suffix.size()), suffix);
         }
 
-        bool ContainsIgnoreCase(StringView text, StringView needle) {
-            for (size_t start = 0; start + needle.size() <= text.size(); ++start) {
-                if (EqualsIgnoreAsciiCase(text.substr(start, needle.size()), needle)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// What the file of the top layer says a `.xml` under `config` is
         AssetKind KindOfConfigFile(const FileSystem& fileSystem, StringView path) {
             // The name alone tells a scene file, so it is not read
@@ -86,6 +77,15 @@ namespace BECore {
 
     bool EqualsIgnoreAsciiCase(StringView left, StringView right) {
         return left.size() == right.size() && eastl::equal(left.begin(), left.end(), right.begin(), [](char a, char b) { return ToLowerAscii(a) == ToLowerAscii(b); });
+    }
+
+    bool ContainsIgnoreAsciiCase(StringView text, StringView part) {
+        for (size_t start = 0; start + part.size() <= text.size(); ++start) {
+            if (EqualsIgnoreAsciiCase(text.substr(start, part.size()), part)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     Span<const PoolString> GetAssetMounts() {
@@ -199,7 +199,7 @@ namespace BECore {
                 if (filter != AssetTypeFilter::All && !IsSameValue(filter, _files[i].kind)) {
                     continue;
                 }
-                if (!ContainsIgnoreCase(PathFilename(path), search)) {
+                if (!ContainsIgnoreAsciiCase(PathFilename(path), search)) {
                     continue;
                 }
             }

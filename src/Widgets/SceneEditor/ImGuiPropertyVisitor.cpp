@@ -6,6 +6,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
@@ -43,6 +44,21 @@ namespace BECore {
 
         void MakeLabel(char* buf, size_t bufSize, StringView name, int id) {
             snprintf(buf, bufSize, "%.*s##%d", static_cast<int>(name.size()), name.data(), id);
+        }
+
+        /// Ahead of the text field of a content file, unless it is `readonly`: the picker, which the field makes room for. @p tooltip is the field's
+        Optional<PoolString> PickAsset(const FieldAttributes& attributes, StringView name, int id, StringView current, const char* tooltip) {
+            if (attributes.asset == AssetKind::None || attributes.readOnly) {
+                return {};
+            }
+            char button[128];
+            snprintf(button, sizeof(button), "%.*s_pick%d", static_cast<int>(name.size()), name.data(), id);
+            const float width = ImGui::CalcItemWidth();
+            const Optional<PoolString> picked = DrawAssetPicker(button, attributes.asset, current);
+            // Appends to the picture in the button's tooltip
+            WrappedItemTooltip(tooltip);
+            ContinueFieldAfterPicker(width);
+            return picked;
         }
 
         /// Draws the widgets of one field disabled when the field is `readonly`
@@ -286,8 +302,10 @@ namespace BECore {
         }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
+        const int id = NextId(name);
         char label[128];
-        MakeLabel(label, sizeof(label), name, NextId(name));
+        MakeLabel(label, sizeof(label), name, id);
+        const Optional<PoolString> picked = PickAsset(attributes, name, id, value.ToStringView(), TooltipText(attributes));
 
         char buf[256] = {};
         const StringView sv = value.ToStringView();
@@ -302,6 +320,10 @@ namespace BECore {
             value = PoolString::Intern(StringView(dropped->path));
             return Edited(true);
         }
+        if (picked) {
+            value = *picked;
+            return Edited(true);
+        }
         if (changed) {
             value = PoolString::Intern(StringView(buf));
         }
@@ -314,8 +336,10 @@ namespace BECore {
         }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
+        const int id = NextId(name);
         char label[128];
-        MakeLabel(label, sizeof(label), name, NextId(name));
+        MakeLabel(label, sizeof(label), name, id);
+        const Optional<PoolString> picked = PickAsset(attributes, name, id, value, TooltipText(attributes));
 
         char buf[256] = {};
         size_t copyLen = value.size() < sizeof(buf) - 1 ? value.size() : sizeof(buf) - 1;
@@ -327,6 +351,11 @@ namespace BECore {
         FieldTooltip(attributes);
         if (dropped) {
             value.assign(dropped->path);
+            return Edited(true);
+        }
+        if (picked) {
+            const StringView path = picked->ToStringView();
+            value.assign(path.data(), path.size());
             return Edited(true);
         }
         if (changed) {

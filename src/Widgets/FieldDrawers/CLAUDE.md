@@ -19,10 +19,20 @@ A file per kind with one `Add...FieldDrawers` function (`BuiltInFieldDrawers.h`)
 | `Color`, `UIColor` | a swatch that opens a picker, and the four channels. A value is written only when a channel changes, so nothing drifts. A `UIColor` shows its theme token, and an edit drops it (`UIColor::VisitProperties`) |
 | `Vec2`, `Vec3`, `Rect` | one row of `DrawNumber` (the axis tint, the name drag, the field's `range` and `step`), each number under its own id `##<id>_<name>` |
 | `UIAnchor` | a combo whose popup is the anchor grid, with the cells that have a shorthand. It writes the field alone: the apply that keeps the element where it is is the "Rect" inspector's |
+| `PoolString`, `drawer(sprite)` | the sprite picker, then the name as free text (a sprite may not be in the library yet); a `readonly` field has the text alone |
 
 The grid is one widget, `DrawAnchorGrid` (`AnchorGrid.h`), which the "Rect" inspector draws with all of `UIAnchorPresets`.
 
 A `VisitProperties` that hands a `Color` or a `Vec2` to `PropVisit::Visit` gets the drawer; one that opens the compound itself does not.
+
+## Pickers
+
+`AssetPicker.h` is the contract: `DrawAssetPicker` (the content files of one `AssetKind`) and `DrawSpritePicker` (the `TextureLibrary`), each a button with its popup, for a drawer, a custom inspector or a panel slot. `ContinueFieldAfterPicker` puts a text field behind the button. A field marked `asset(<Kind>)` is no drawer's: `ImGuiPropertyVisitor` draws its text field and drop target and the picker before them.
+
+- **Files are listed** into an `AssetCatalog` when a popup opens and on its Rescan, never per frame; a Rescan also tries the failed textures again. The sprite list follows the library by itself (`LibraryListKey`).
+- **Only a row in view loads a texture** (the list is clipped).
+- **Who owns the textures.** One picker session per ImGui context, made at the first popup or preview and held through two context hooks. A frame that starts releases the list whose popup the frame before did not draw (closed, or its field gone) and the preview nobody hovered; the context's shutdown releases the rest. So no handle outlives the editor's `ImGuiWidget`, which dies before the renderer, and nothing else may keep one: a handle in a drawer's closure would live in a static list and be released after the renderer.
+- A texture the resource cache has dropped dies with its last handle, so `SpriteTextureCache` waits for the GPU before it lets such a handle go.
 
 ## A game's drawer
 
