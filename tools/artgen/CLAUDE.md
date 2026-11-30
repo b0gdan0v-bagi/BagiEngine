@@ -2,34 +2,36 @@
 
 ## Overview
 
-The image generator of the games' art is **ComfyUI**, today on the owner's Windows PC (RTX 3070, 8 GB VRAM). This folder installs, starts and checks it on any supported machine and holds the service that turns a game's style preset and a subject into images. The editor and the agent (skill `/artgen`) reach the generator only through that service, over HTTP and WebSocket. Nothing here is linked into the engine: ComfyUI (GPL-3.0) is a separate program, and its models stay on that PC, never in git. Python 3.10+, standard library only.
+The image generator of the games' art is **ComfyUI**, today on the owner's Windows PC (RTX 3070, 8 GB VRAM); **Gemini**, paid and in the cloud, is a second provider (`gemini/CLAUDE.md`). This folder installs, starts and checks it on any supported machine and holds the service that turns a game's style preset and a subject into images. The editor and the agent (skill `/artgen`) reach the generator only through that service, over HTTP and WebSocket. Nothing here is linked into the engine: ComfyUI (GPL-3.0) is a separate program, and its models stay on that PC, never in git. Python 3.10+, standard library only.
 
 | File | Purpose |
 |------|---------|
-| `comfyui/manifest.json` | What is installed: the pinned ComfyUI version and commit, a variant per platform (a portable release asset with URL, size, SHA256; or a source install with its PyTorch index) and every model and custom node (folder, pinned Hugging Face commit URL or git commit, size, SHA256, licence, source). Where a version or a model is changed |
+| `comfyui/manifest.json` | What is installed: ComfyUI's pinned version, a variant per platform, and every model and custom node, pinned, hashed and with its licence. Where a version or a model is changed |
 | `artgen_setup.py` | The setup pipeline: `detect` (the platform key), `install` (plan, consent, downloads checked against the manifest; idempotent), `start` / `stop` (a background ComfyUI on the address of `local.json`), `status` |
 | `comfyui/start-local.bat` | Starts a portable ComfyUI on `127.0.0.1:8188` by hand, in a window (the installer copies it into the root); extra arguments go to ComfyUI |
-| `comfyui/CLAUDE.md` | The setup commands and platforms, what may enter the manifest (licences, pinned commits, the gated audio models, the style node), the install's consent, pinning and no-overwrite rules, the health check and the panel's setup actions |
+| `comfyui/CLAUDE.md` | The setup, what may enter the manifest, the health check and the panel's setup actions |
 | `comfyui_check.py` | The health check: reachable, version, devices, every manifest model present; `--generate` makes one image; `--json` for the service and the editor panel |
 | `artgen_bridge.py` | The link to the editor's Generate panel: a control API client that pulls requests (`artgen_poll`) and reports progress, images and the end |
-| `headless_check.py` | The flow of the skill `/artgen` run in a headless editor (`--editor --headless --manual-clock --control`, a temp `BAGI_EDITOR_DIR`) with the bridge on `--generator fake`: Generate, a set, a pick, and with `--accept SPRITE` / `--accept-sound NAME` an Accept (undone afterwards, the game's library included); no `step` is made. Exit 0 / 1, 77 (no executable, a build without the editor) |
-| `artgen.py` | The service on the command line: `status [--provider NAME]`, `presets`, `generate` (`--json` prints one progress event per line, then `done`; `--min-pass` / `--extra`; `--reference-image` with `--reference-mode` / `--reference-weight`, the image alone meaning `init`; `--max-cost`), `check <png>... [--preset NAME]` (the verdict of files on disk; exit 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened) |
+| `headless_check.py` | The flow of the skill `/artgen` in a headless editor with the bridge on `--generator fake`: Generate, a set, a pick, and with `--accept SPRITE` / `--accept-sound NAME` an Accept (undone afterwards, the game's library included). Exit 0 / 1, 77 (no executable, a build without the editor) |
+| `artgen.py` | The service on the command line: `status [--provider NAME]`, `presets`, `generate` (`--json` prints one progress event per line, then `done`; `--min-pass` / `--extra`; `--reference-image` with `--reference-mode` / `--reference-weight`, the image alone meaning `init`; `--max-cost`), `check <png>... [--preset NAME]` (the verdict of files on disk) |
 | `artgen_service.py` | `generate(request, generator, on_progress, cancel)`: N images of one preset and subject, each written with its provenance as soon as it is there |
 | `artgen_preset.py` | Presets: load and check them (`parse_preset` on a file's content or a draft's), find them in the game and the engine (`find_presets`) |
 | `artgen_providers.py` | The providers a preset can name (`SPECS`, `spec_of`) and a run's generators (`Providers`, `make_providers`) |
 | `artgen_spend.py` | What a paid provider may spend: limits, the day ledger, `cost` (`gemini/CLAUDE.md`, "Spend") |
 | `artgen_reference.py` | The reference picture of a run: `MODES` (`init`, `style`, `structure`), `parse_reference`, `reference_of`, `resolve_image` |
-| `artgen_alpha.py`, `artgen_checks.py` | The alpha of a PNG without PIL (`read_alpha`: `None` when it has none) and the checks of a cut-out over it (`DEFAULTS`: every threshold and what it means; `check_png`: the verdict) |
+| `artgen_alpha.py`, `artgen_checks.py` | A PNG without PIL (`read_alpha`: `None` when it has no alpha; `read_colour`) and the checks of a cut-out over its alpha (`DEFAULTS`: every threshold and what it means; `check_png`: the verdict) |
+| `artgen_jpeg.py`, `artgen_cutout.py` | A JPEG decoder and the cut-out of a key background, for a generator that paints no alpha (`gemini/CLAUDE.md`) |
+| `artgen_gemini.py`, `artgen_gemini_api.py` | The Gemini provider (its spec, price and files) and its API client (key, status); the API's facts are `gemini/model.json` |
 | `artgen_generators.py` | The provider-neutral interface (`ProviderSpec`, `Capabilities`, `Generator`, `Job`, `Session`, `Output`), `FakeGenerator` (tests, `--generator fake`) |
 | `artgen_comfyui.py` | The ComfyUI provider: its spec, its workflows (`load_workflow`, `find_workflows`, `effective_workflow`, `Workflow.describe`), `ComfyUIPlan` (what a job is for it, from files alone), `build_graph`, `models_of`, `ComfyUIGenerator` (the server's client) |
-| `presets/` | The engine's starter presets (`sprite`: one object cut out on a transparent background, `icon`: a flat icon; `sfx`: a short sound effect on `sao_sfx`), so a game without presets can generate at once |
+| `presets/` | The engine's starter presets (`sprite`: one object cut out on a transparent background, `icon`: a flat icon; `sfx`: a short sound effect on `sao_sfx`; `sprite_gemini` and `icon_gemini`: the first two on Gemini), so a game without presets can generate at once |
 | `artgen_ws.py` | A WebSocket client for ComfyUI's progress stream (the codec of `tools/control/bagi_control_client.py`) |
 | `workflows/` | The engine's ComfyUI workflows and their input maps (`workflows/CLAUDE.md`) |
-| `tests/` | pytest over fakes (ComfyUI with a real WebSocket stream, platforms, a download server) |
+| `tests/` | pytest over fakes (ComfyUI with a real WebSocket stream, Gemini, platforms, a download server); `conftest.py` keeps all of it off the cloud |
 
 ## Setup and models
 
-`artgen_setup.py install` plans, asks and installs the pinned ComfyUI and the manifest's models (hash-checked). `comfyui_check.py` says what the running ComfyUI can make (`kinds`). The commands, platforms, consent, pin, model kinds, health check and the panel's setup actions are in `tools/artgen/comfyui/CLAUDE.md`.
+`comfyui_check.py` says what the running ComfyUI can make (`kinds`). The commands, platforms, consent, pin, model kinds, health check and the panel's setup actions are in `tools/artgen/comfyui/CLAUDE.md`.
 
 ## Presets
 

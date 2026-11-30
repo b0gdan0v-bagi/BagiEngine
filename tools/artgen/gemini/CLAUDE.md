@@ -19,6 +19,16 @@ Any paid provider (a session whose `estimate()` is not `None`) runs under `artge
 
 **What is told.** `estimate` before the first call, `spent` at the end however it ends: the command line prints both (`--json`: as events), the bridge logs them. The provenance of each file gets `cost: {currency, amount, estimated, usage}`; a failed call has no file, so only `spent` and the ledger count it. The poll's `providers[]` row of a paid provider has `price: {perImage}` and `spend: {today, perRun, perDay}` (`{error}` when limits or ledger cannot be read).
 
+## The provider
+
+`../artgen_gemini.py` (`"provider": "gemini"`; starters `sprite_gemini`, `icon_gemini`). It makes pictures only, takes no negative prompt and no reference picture, has nothing to set up on the machine, and a seed reproduces nothing: it is not sent and only names the file. **The prompt, with the subject, leaves the machine for Google**, and every picture carries Google's invisible SynthID watermark.
+
+- **Preset.** `size` (default 1024x1024) is one the API makes (`model.json`: each aspect ratio at 1K, and twice that at 2K); another is refused with the nearest named, and nothing is rescaled. `negative` is refused: describe the scene positively. `params`: `background` (`transparent`, the default, or `opaque`), `keyColour` (`green`, the default; `magenta` for a green subject), `thinking` (the API's levels, the lowest by default).
+- **Request.** The final prompt; a `transparent` one also gets the instruction for a flat key background (`sent_prompt`), so a preset's prompt asks for no background of its own.
+- **Files.** Always a PNG: the answer's picture (JPEG or PNG by its bytes) is decoded, then cut out (`transparent`) or written as RGB (`opaque`, so the checks do not apply). The provenance adds `model` (the answer's), `models`, `sentPrompt` and `interaction`.
+- **Failures.** An answer without a picture (blocked, failed, incomplete, text only) is a `GenerationError` with the status, the code and the model's text; a picture that cannot be decoded fails the run by name. Both are charged by the usage.
+- **Cost.** `price_of` prices the answer's `usage` at the facts' prices. Usage it cannot price (missing, or no image tokens named though a picture came) charges the estimate, `estimated: true`. The estimate is the picture's price at its size plus allowances for the thinking level and per picture sent (`THINKING_ALLOWANCE_TOKENS`, `PICTURE_ALLOWANCE_TOKENS`). The allowances are **our guesses**, not bounds the API states: a bill above the estimate means raising them, or the limits do not hold.
+
 ## The API client
 
 `../artgen_gemini_api.py` is the only code that talks to the service: `GeminiClient.create` (one interaction asking for one picture, back as an `Interaction`) and `GeminiClient.status`.

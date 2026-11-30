@@ -384,8 +384,8 @@ def test_the_poll_prices_a_paid_provider_and_the_bridge_logs_and_limits_its_runs
     bridge = artgen_bridge.Bridge(editor, Paid(), log=lines.append, ledger=money.ledger())
     money.spend(0.5)
     bridge.tick()
-    [row] = editor.polls[-1]["providers"]
-    assert row["price"] == {"perImage": 0.04} and row["spend"] == {"today": 0.5, "perRun": 0.5, "perDay": 2.0}
+    for row in editor.polls[-1]["providers"]:  # the one paid fake stands for every provider
+        assert row["price"] == {"perImage": 0.04} and row["spend"] == {"today": 0.5, "perRun": 0.5, "perDay": 2.0}
     editor.request("wood", "knight", count=2, maxCost=0.05)
     run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
     assert editor.run["state"] == "Failed" and "the run's limit is $0.0500" in editor.run["error"]

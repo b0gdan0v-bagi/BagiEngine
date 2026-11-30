@@ -67,7 +67,7 @@ def test_the_one_fake_stands_for_every_provider(stub, game):
     editor = FakeEditor(game)
     bridge = artgen_bridge.Bridge(editor, artgen_providers.make_providers("fake"), log=lambda *a: None)
     bridge.tick()
-    assert [(p["name"], p["state"]) for p in editor.polls[-1]["providers"]] == [("comfyui", "ready"), ("stub", "ready")]
+    assert [(p["name"], p["state"]) for p in editor.polls[-1]["providers"]] == [("comfyui", "ready"), ("gemini", "ready"), ("stub", "ready")]
 
 
 def test_a_request_runs_on_the_generator_of_its_presets_provider(stub, game):

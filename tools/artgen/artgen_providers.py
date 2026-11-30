@@ -4,11 +4,12 @@ an instance or a network, and the generators of one run of the service (`Provide
 """
 
 import artgen_comfyui
+import artgen_gemini
 import artgen_preset
 import comfyui_check
 from artgen_generators import FakeGenerator
 
-SPECS = {spec.name: spec for spec in (artgen_comfyui.SPEC,)}
+SPECS = {spec.name: spec for spec in (artgen_comfyui.SPEC, artgen_gemini.SPEC)}
 
 
 def spec_of(name, label):
@@ -44,5 +45,6 @@ def make_providers(kind="comfyui", url=None):
     if kind == "fake":
         return Providers([FakeGenerator()])
     if kind == "comfyui":
-        return Providers([artgen_comfyui.ComfyUIGenerator(comfyui_check.resolve_url(url), artgen_comfyui.default_install_root())])
+        comfyui = artgen_comfyui.ComfyUIGenerator(comfyui_check.resolve_url(url), artgen_comfyui.default_install_root())
+        return Providers([comfyui, artgen_gemini.GeminiGenerator()])
     raise ValueError(f"unknown generator '{kind}' (comfyui, fake)")

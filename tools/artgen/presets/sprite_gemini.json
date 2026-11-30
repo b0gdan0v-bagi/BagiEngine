@@ -1,0 +1,8 @@
+{
+  "preset": 1,
+  "title": "Sprite on a transparent background (Gemini, paid)",
+  "provider": "gemini",
+  "prompt": "{subject}, a single game sprite, one object, centered, the whole of it in view, clean silhouette, crisp edges, soft studio light",
+  "size": [1024, 1024],
+  "params": {"background": "transparent", "keyColour": "green", "thinking": "minimal"}
+}
