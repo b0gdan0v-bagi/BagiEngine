@@ -253,7 +253,6 @@ class ComfyUISpec(ProviderSpec):
         return kind, workflow
 
     def check_preset_reference(self, mode, settings, label):
-        super().check_preset_reference(mode, settings, label)
         try:
             effective_workflow(settings, mode, settings.game_root)
         except artgen_preset.PresetError as error:

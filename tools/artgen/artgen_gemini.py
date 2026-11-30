@@ -8,9 +8,10 @@ from dataclasses import dataclass
 
 import artgen_cutout
 import artgen_preset
+import artgen_reference
 from artgen_gemini_api import FACTS, GeminiClient
 from artgen_generators import (
-    SIZE_INPUTS, Capabilities, Cost, GenerationError, Generator, Image, Output, ProviderSpec, Session,
+    SIZE_INPUTS, Capabilities, Cost, GenerationError, Generator, Image, Output, ProviderSpec, RequestError, Session,
 )
 
 NAME = "gemini"
@@ -34,6 +35,25 @@ KEY_INSTRUCTION = (
     "every side. The background is one even colour with no shadow, no gradient and no texture, and no {colour} appears on the "
     "subject itself."
 )
+# The API has no field for what a picture sent along is for, so words say it
+MODE_INSTRUCTIONS = {
+    "init": (
+        "Redraw the attached picture as described above: keep its subject, composition and pose, and change what the description "
+        "asks for."
+    ),
+    artgen_reference.KIND_STYLE: (
+        "What is attached shows a style only: make a new picture of the subject described above in that style (palette, line, "
+        "shading, material and level of detail). Do not copy an attached picture or its subject."
+    ),
+    artgen_reference.KIND_STRUCTURE: (
+        "Keep the shape and the outline of what the attached picture shows: the same silhouette, proportions, pose and place in the "
+        "frame. Colours, material and detail come from the description above."
+    ),
+}
+# Beside the key instruction when pictures are attached: their own backgrounds must not win over the key
+KEY_OVER_REFERENCES = "This background replaces any background of an attached picture."
+# By the extension a reference picture's first bytes gave it (artgen_reference.resolve_image)
+MIME_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
 
 # What a call may cost beside its picture, in tokens at the facts' prices, so that the estimate stays above the bill: the prompt,
 # the thinking and any text answered, by the thinking level; and each picture sent along
@@ -56,6 +76,9 @@ SIZES = _sizes()  # (width, height) -> (the API's aspect ratio, its image size)
 
 CAPABILITIES = Capabilities(
     kinds=(artgen_preset.KIND_IMAGE,),
+    reference_modes=tuple(MODE_INSTRUCTIONS),
+    reference_weight=False,
+    max_references=FACTS["input"]["maxPictures"],
     negative=False,
     seed_reproduces=False,
     alpha_output=True,  # by the cut-out of a key background
@@ -112,12 +135,26 @@ class GeminiSpec(ProviderSpec):
 SPEC = GeminiSpec()
 
 
-def sent_prompt(prompt, settings):
-    """What the model is asked: the job's prompt, and for a transparent picture the key background."""
-    if settings.background != TRANSPARENT:
-        return prompt
-    colour, code = KEY_COLOURS[settings.key_colour]
-    return f"{prompt}\n\n{KEY_INSTRUCTION.format(colour=colour, code=code)}"
+def sent_prompt(prompt, settings, mode=None):
+    """What the model is asked: the job's prompt, with pictures what their reference `mode` makes of them, and for a transparent
+    picture the key background, last so that it holds over the pictures."""
+    parts = [prompt]
+    if mode:
+        parts.append(MODE_INSTRUCTIONS[mode])
+    if settings.background == TRANSPARENT:
+        colour, code = KEY_COLOURS[settings.key_colour]
+        key = KEY_INSTRUCTION.format(colour=colour, code=code)
+        parts.append(f"{key} {KEY_OVER_REFERENCES}" if mode else key)
+    return "\n\n".join(parts)
+
+
+def inline_pictures(references):
+    """A job's reference pictures as the API takes them, (mime type, bytes) in order; refused when one request cannot hold them."""
+    total, most = sum(len(picture.data) for picture in references), FACTS["input"]["maxInlineBytes"]
+    if total > most:
+        raise RequestError(f"the reference pictures are {total} bytes together: one request to Gemini holds {most} at most (use fewer "
+                           "or smaller pictures)")
+    return [(MIME_TYPES[picture.extension], picture.data) for picture in references]
 
 
 def _usd(tokens, price):
@@ -165,15 +202,17 @@ class GeminiSession(Session):
     def __init__(self, client, job):
         self.client = client
         self.settings = job.settings
-        self.prompt = sent_prompt(job.prompt, job.settings)
+        self.pictures = inline_pictures(job.references)
+        self.prompt = sent_prompt(job.prompt, job.settings, job.references[0].mode if job.references else None)
 
     def estimate(self):
-        return estimate_of(self.settings)
+        return estimate_of(self.settings, len(self.pictures))
 
     def run(self, seed, on_progress=None, cancel=None):
         """One call, which tells no progress. The seed is not sent (the API promises nothing for one): it only names the file."""
         ratio, image_size = SIZES[self.settings.size]
-        answer = self.client.create(self.prompt, aspect_ratio=ratio, image_size=image_size, thinking=self.settings.thinking)
+        answer = self.client.create(self.prompt, self.pictures, aspect_ratio=ratio, image_size=image_size,
+                                    thinking=self.settings.thinking)
         amount = price_of(answer.usage, len(answer.images))
         cost = Cost(self.estimate() if amount is None else amount, answer.usage, estimated=amount is None)
         if not answer.images:

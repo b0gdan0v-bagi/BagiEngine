@@ -1,6 +1,8 @@
 """The Gemini provider from a preset to the files on disk, through the service, the command line and the bridge, over a fake API on
 this machine (fake_gemini.py): what is asked, what is written and recorded, what a call costs and what stops it."""
 
+import base64
+import hashlib
 import json
 import math
 import threading
@@ -14,6 +16,7 @@ import artgen_gemini
 import artgen_gemini_api
 import artgen_preset
 import artgen_providers
+import artgen_reference
 import artgen_service
 import artgen_spend
 import comfyui_check
@@ -21,7 +24,7 @@ from artgen_alpha import read_alpha, read_colour
 from artgen_cutout import encode_png
 from artgen_gemini import GeminiGenerator, GeminiSettings, estimate_of
 from artgen_gemini_api import GeminiClient
-from artgen_generators import Cancelled, GenerationError, GeneratorState, RequestError
+from artgen_generators import Cancelled, GenerationError, GeneratorState, RequestError, tiny_png
 from fake_gemini import KEY, MODEL, USAGE, Answer, interaction, refusal
 from test_artgen import game, write_preset  # noqa: F401
 from test_artgen_bridge import FakeEditor, run_until
@@ -34,6 +37,11 @@ GREEN_DISC = (40, 150, 70)  # for a magenta key
 COST = (100 * 1.50 + 1120 * 30.00) / 1e6
 ESTIMATE = (1120 * 30.00 + 1000 * 7.50) / 1e6  # of the default settings
 GEMINI = {"preset": 1, "provider": "gemini", "prompt": "a {subject}, carved wood"}
+ROOK = tiny_png(8, 8, (10, 20, 30))
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 pretend"
+# Reference pictures of the game: path -> (mime type, bytes)
+PICTURES = {"art/rook.png": ("image/png", ROOK), "art/king.jpg": ("image/jpeg", JPEG), "art/queen.webp": ("image/webp", WEBP)}
+SAYS = {"init": "Redraw the attached picture", "style": "shows a style only", "structure": "Keep the shape and the outline"}
 
 
 def disc_png(key=(14, 236, 24), colour=DISC):
@@ -152,7 +160,6 @@ def test_a_picture_without_a_key_background_fails_the_checks_and_stays(api, game
     ({"params": {"background": "grey"}}, "\"background\" must be one of transparent, opaque"),
     ({"params": {"keyColour": ["green"]}}, "\"keyColour\" must be one of green, magenta"),
     ({"params": {"thinking": "low"}}, "\"thinking\" must be one of minimal, medium, high"),
-    ({"reference": {"mode": "init", "image": "a.png"}}, r"cannot run the reference mode 'init' \(its modes: none\)"),
 ])
 def test_what_gemini_cannot_do_is_refused_naming_the_preset(api, game, change, message):
     path = write_preset(game, "bad", {**GEMINI, **change})
@@ -161,18 +168,14 @@ def test_what_gemini_cannot_do_is_refused_naming_the_preset(api, game, change, m
     assert str(path) in str(error.value) and api.requests == []
 
 
-def test_a_requests_reference_is_refused_before_anything_is_asked(api, game):
-    with pytest.raises(artgen_preset.PresetError, match="cannot run the reference mode"):
-        run(game, reference={"mode": "style", "image": "a.png"})
-    assert api.requests == [] and written(game) == []
-
-
 def test_the_sizes_are_those_of_the_facts_and_the_description_exposes_the_settings(game):
     sizes = artgen_gemini.SIZES
     assert len(sizes) == 2 * len(artgen_gemini_api.FACTS["aspectRatios"])
     for width, height in [size for size, (_, tier) in sizes.items() if tier == "1K"]:
         assert sizes[(2 * width, 2 * height)] == (sizes[(width, height)][0], "2K")
-    assert artgen_gemini.SPEC.capabilities.to_json()["referenceModes"] == []
+    capabilities = artgen_gemini.SPEC.capabilities.to_json()
+    assert capabilities["referenceModes"] == list(artgen_reference.MODES) and capabilities["referenceWeight"] is False
+    assert capabilities["maxReferences"] == artgen_gemini_api.FACTS["input"]["maxPictures"]
     assert artgen_gemini.SPEC.inputs() == {
         "width": {"default": 1024},
         "height": {"default": 1024},
@@ -182,6 +185,146 @@ def test_the_sizes_are_those_of_the_facts_and_the_description_exposes_the_settin
     }
     for no_size in ({"title": "No size"}, {"size": None}, {"negative": ""}):
         assert preset_named(game, "plain", **no_size).settings == GeminiSettings()
+
+
+# --- reference pictures
+
+
+@pytest.fixture
+def pictured(game):
+    """The game with the reference pictures in it."""
+    for name, (_, data) in PICTURES.items():
+        (game / name).parent.mkdir(parents=True, exist_ok=True)
+        (game / name).write_bytes(data)
+    return game
+
+
+def inline(name):
+    mime, data = PICTURES[name]
+    return {"type": "image", "mime_type": mime, "data": base64.b64encode(data).decode("ascii")}
+
+
+def recorded(name):
+    return {"image": name, "hash": hashlib.sha256(PICTURES[name][1]).hexdigest()}
+
+
+def refer(game, reference, **keys):
+    return run(game, reference=reference, game_root=game, **keys)
+
+
+def style_of(*more):
+    return {"mode": "style", "image": "art/rook.png", "moreImages": list(more)}
+
+
+@pytest.mark.parametrize("mode", list(SAYS))
+def test_each_mode_sends_its_instruction_the_key_request_after_it_and_the_picture(api, pictured, mode):
+    api.answers.append(interaction(disc_png()))
+    [result] = refer(pictured, {"mode": mode, "image": "art/rook.png"})
+    text, picture = api.posts()[0].body["input"]
+    record = result.provenance
+    assert text == {"type": "text", "text": record["sentPrompt"]} and picture == inline("art/rook.png")
+    said = text["text"]
+    assert said.startswith(record["prompt"]) and [other for other, words in SAYS.items() if words in said] == [mode]
+    assert said.index(SAYS[mode]) < said.index("(#00FF00)"), "the key request holds over the picture"
+    assert said.endswith(artgen_gemini.KEY_OVER_REFERENCES)
+    assert record["reference"] == {"mode": mode, **recorded("art/rook.png"), "weight": None}
+
+
+def test_an_opaque_picture_with_a_reference_asks_for_no_key(api, pictured):
+    api.answers.append(interaction(disc_png()))
+    preset = preset_named(pictured, "mine", params={"background": "opaque"}, reference={"mode": "init", "image": "art/rook.png"})
+    [result] = run(pictured, preset, game_root=pictured)
+    assert result.provenance["sentPrompt"] == f"{result.provenance['prompt']}\n\n{artgen_gemini.MODE_INSTRUCTIONS['init']}"
+
+
+def test_a_style_takes_several_pictures_in_order_and_the_estimate_counts_them(api, pictured):
+    api.answers += [interaction(disc_png()), interaction(disc_png())]
+    preset = preset_named(pictured, "mine", reference=style_of("art/king.jpg", "art/queen.webp"))
+    events = []
+    [result] = run(pictured, preset, events=events, game_root=pictured)
+    assert api.posts()[0].body["input"][1:] == [inline(name) for name in PICTURES]
+    assert events[0]["perImage"] == pytest.approx(estimate_of(preset.settings, len(PICTURES)))
+    assert result.provenance["reference"] == {
+        "mode": "style", **recorded("art/rook.png"), "weight": None,
+        "moreImages": [recorded("art/king.jpg"), recorded("art/queen.webp")],
+    }
+    with pytest.raises(artgen_spend.OverBudget, match="the run's limit"):
+        run(pictured, preset, game_root=pictured, max_cost=estimate_of(preset.settings, 1))
+    [alone] = run(pictured, preset, game_root=pictured, reference=style_of())
+    assert len(api.posts()[1].body["input"]) == 2, "the request's reference replaces the preset's pictures too"
+    assert "moreImages" not in alone.provenance["reference"]
+
+
+def test_as_many_pictures_as_one_request_takes_and_not_one_more(api, pictured):
+    most = artgen_gemini_api.FACTS["input"]["maxPictures"]
+    api.answers.append(interaction(disc_png()))
+    refer(pictured, style_of(*["art/rook.png"] * (most - 1)))
+    assert len(api.posts()[0].body["input"]) == 1 + most
+    over = style_of(*["art/rook.png"] * most)
+    message = f"names {most} pictures: the provider 'gemini' takes {most - 1} beside"
+    with pytest.raises(artgen_preset.PresetError, match=message):
+        refer(pictured, over)
+    with pytest.raises(artgen_preset.PresetError, match=message):
+        preset_named(pictured, "mine", reference=over)
+    assert len(api.posts()) == 1
+
+
+def test_pictures_too_big_for_one_request_are_refused_before_anything_is_asked(api, pictured, monkeypatch):
+    reference, total = style_of("art/king.jpg"), len(ROOK) + len(JPEG)
+    monkeypatch.setitem(artgen_gemini_api.FACTS["input"], "maxInlineBytes", total - 1)
+    with pytest.raises(RequestError, match=f"{total} bytes together"):
+        refer(pictured, reference)
+    assert api.requests == [] and written(pictured) == [] and spent() == 0
+    monkeypatch.setitem(artgen_gemini_api.FACTS["input"], "maxInlineBytes", total)
+    api.answers.append(interaction(disc_png()))
+    assert len(refer(pictured, reference)) == 1
+
+
+@pytest.mark.parametrize("image", ["../outside.png", "art/../../outside.png"])
+def test_a_further_picture_outside_the_game_root_is_refused_before_any_request(api, pictured, image):
+    (pictured.parent / "outside.png").write_bytes(ROOK)
+    with pytest.raises(RequestError, match="without '..'"):
+        refer(pictured, style_of("art/king.jpg", image))
+    assert api.requests == [] and written(pictured) == [] and spent() == 0
+
+
+@pytest.mark.parametrize("weight", [0.5, None])
+def test_a_written_weight_is_refused_in_a_preset_and_in_a_request(api, pictured, weight):
+    reference = {"mode": "style", "image": "art/rook.png", "weight": weight}
+    path = write_preset(pictured, "heavy", {**GEMINI, "reference": reference})
+    with pytest.raises(artgen_preset.PresetError, match="has no reference weight: remove \"reference.weight\"") as error:
+        artgen_preset.load_preset(path, pictured)
+    assert str(path) in str(error.value)
+    with pytest.raises(artgen_preset.PresetError, match="the request: the provider 'gemini' has no reference weight"):
+        refer(pictured, reference)
+    assert api.requests == [] and written(pictured) == []
+
+
+@pytest.mark.parametrize("mode, more, message", [
+    ("init", ["art/king.jpg"], "is for the mode 'style' only"),
+    ("structure", [], "is for the mode 'style' only"),
+    ("style", "art/king.jpg", "must be a list of paths"),
+    ("style", ["art/king.jpg", ""], "must be a list of paths"),
+    ("style", [3], "must be a list of paths"),
+])
+def test_more_pictures_are_a_list_of_a_style_only(api, pictured, mode, more, message):
+    with pytest.raises(artgen_preset.PresetError, match=f"the request: \"reference.moreImages\" {message}"):
+        refer(pictured, {"mode": mode, "image": "art/rook.png", "moreImages": more})
+    assert api.requests == []
+
+
+def test_comfyui_keeps_its_default_weight_and_takes_one_picture(pictured):
+    wood = {"preset": 1, "workflow": "sdxl_basic", "prompt": "a {subject}"}
+    reference = {"mode": "style", "image": "art/rook.png"}
+    write_preset(pictured, "wood", {**wood, "reference": reference})
+    preset = artgen_preset.find_preset("wood", pictured)
+    assert preset.reference == {**reference, "weight": artgen_reference.MODES["style"].default_weight}
+    for more in (["art/king.jpg"], []):
+        write_preset(pictured, "many", {**wood, "reference": style_of(*more)})
+        with pytest.raises(artgen_preset.PresetError, match="the provider 'comfyui' takes one reference picture"):
+            artgen_preset.find_preset("many", pictured)
+        with pytest.raises(artgen_preset.PresetError, match="the request: .*takes one reference picture"):
+            artgen_reference.reference_of(preset, style_of(*more))
 
 
 # --- cost

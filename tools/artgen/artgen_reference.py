@@ -1,9 +1,10 @@
 """
-The reference picture of a run (tools/artgen/CLAUDE.md, "Presets"): what a `reference` says, its modes and the reading of its
-picture. `reference` is {"mode": "init", "image": "<path>", "weight": 0.4}; a mode is a key of `MODES`. Which providers run a mode
-and how is theirs.
+The reference of a run (tools/artgen/CLAUDE.md, "Presets"): what a `reference` says, its modes and the reading of its pictures.
+`reference` is {"mode": "init", "image": "<path>", "weight": 0.4}, a style one optionally with "moreImages": ["<path>", ...]; a
+mode is a key of `MODES`. What a provider takes of it is its spec's capabilities; how it runs a mode is the provider's.
 
-This module and `artgen_preset` use each other only inside functions, so either can be imported first.
+This module and `artgen_preset` use each other only inside functions, so either can be imported first; `artgen_providers` builds
+on this module and is imported where it is used.
 """
 
 import hashlib
@@ -12,9 +13,11 @@ from pathlib import Path
 
 import artgen_preset
 
-REFERENCE_KEYS = ("mode", "image", "weight")
+# The key of the pictures beside `image`
+MORE_IMAGES_KEY = "moreImages"
+REFERENCE_KEYS = ("mode", "image", "weight", MORE_IMAGES_KEY)
 MAX_REFERENCE_BYTES = 16 * 1024 * 1024
-# The first bytes that make a file a picture ComfyUI's LoadImage reads, by what it is and not by its name: (offset, bytes, extension)
+# The first bytes that make a file a picture every provider reads, by what it is and not by its name: (offset, bytes, extension)
 IMAGE_MAGIC = (
     (0, b"\x89PNG\r\n\x1a\n", ".png"),
     (0, b"\xff\xd8\xff", ".jpg"),
@@ -65,9 +68,32 @@ def _is_number(value):
     return type(value) in (int, float)
 
 
-def parse_reference(data, label):
-    """Checks the shape of a `reference` and returns {"mode", "image", "weight"} with the default weight filled in. `label`
-    names the owner (a preset file, the request) in every error; the image itself is `resolve_image`'s."""
+def _is_path(value):
+    return isinstance(value, str) and bool(value)
+
+
+def _more_images(data, mode, label, spec):
+    """The paths of "moreImages", which only a style takes and only as far as the provider takes pictures."""
+    where = f"{label}: \"reference.{MORE_IMAGES_KEY}\""
+    if mode != KIND_STYLE:
+        raise artgen_preset.PresetError(f"{where} is for the mode '{KIND_STYLE}' only: '{mode}' starts from the one \"image\"")
+    most = None if spec is None else spec.capabilities.max_references
+    if most is not None and most <= 1:
+        raise artgen_preset.PresetError(f"{where}: the provider '{spec.name}' takes one reference picture")
+    paths = data[MORE_IMAGES_KEY]
+    if not isinstance(paths, list) or not all(_is_path(path) for path in paths):
+        raise artgen_preset.PresetError(f"{where} must be a list of paths of pictures")
+    if most is not None and len(paths) > most - 1:
+        raise artgen_preset.PresetError(f"{where} names {len(paths)} pictures: the provider '{spec.name}' takes {most - 1} beside "
+                                        "\"image\" at most")
+    return list(paths)
+
+
+def parse_reference(data, label, spec=None):
+    """Checks a `reference` and returns {"mode", "image", "weight"} with the default weight filled in, and "moreImages" when it
+    names any. `spec` (an artgen_generators.ProviderSpec) holds it to what that provider takes: its modes, how many pictures, and
+    a weight, which a provider without weights refuses and returns as None; without a spec only the shape is checked. `label` names
+    the owner (a preset file, the request) in every error; the pictures themselves are `resolve_image`'s."""
     if not isinstance(data, dict):
         raise artgen_preset.PresetError(f"{label}: \"reference\" must be an object {{\"mode\", \"image\", \"weight\"}}")
     for key in data:
@@ -76,21 +102,41 @@ def parse_reference(data, label):
     mode = data.get("mode")
     if not isinstance(mode, str) or mode not in MODES:
         raise artgen_preset.PresetError(f"{label}: \"reference.mode\" must be one of {', '.join(MODES)}")
+    if spec is not None:
+        spec.check_reference_mode(mode, label)
     image = data.get("image")
-    if not isinstance(image, str) or not image:
+    if not _is_path(image):
         raise artgen_preset.PresetError(f"{label}: \"reference.image\" must be the path of a picture")
-    weight = data.get("weight", MODES[mode].default_weight)
-    low, high = MODES[mode].weight_range
-    if not _is_number(weight) or not low < weight < high:
-        raise artgen_preset.PresetError(f"{label}: \"reference.weight\" of the mode '{mode}' must be a number above {low} and below {high}")
-    return {"mode": mode, "image": image, "weight": float(weight)}
+    more = _more_images(data, mode, label, spec) if MORE_IMAGES_KEY in data else []
+    if spec is not None and not spec.capabilities.reference_weight:
+        if "weight" in data:
+            raise artgen_preset.PresetError(f"{label}: the provider '{spec.name}' has no reference weight: remove \"reference.weight\"")
+        weight = None
+    else:
+        weight = data.get("weight", MODES[mode].default_weight)
+        low, high = MODES[mode].weight_range
+        if not _is_number(weight) or not low < weight < high:
+            raise artgen_preset.PresetError(f"{label}: \"reference.weight\" of the mode '{mode}' must be a number above {low} and below {high}")
+        weight = float(weight)
+    reference = {"mode": mode, "image": image, "weight": weight}
+    if more:
+        reference[MORE_IMAGES_KEY] = more
+    return reference
+
+
+def images_of(reference):
+    """The paths of a parsed reference's pictures, in the order a provider gets them."""
+    return (reference["image"], *reference.get(MORE_IMAGES_KEY, ()))
 
 
 def reference_of(preset, request_reference):
     """The reference of a run: the request's replaces the preset's whole (no key-by-key merge); None when neither has one. A
     sound has none."""
+    import artgen_providers  # a provider's module builds on this one
+
     if request_reference is not None:
-        reference = parse_reference(request_reference, "the request")
+        spec = artgen_providers.spec_of(preset.provider, "the request")
+        reference = parse_reference(request_reference, "the request", spec)
     else:
         reference = preset.reference
     if reference is not None and preset.kind != artgen_preset.KIND_IMAGE:

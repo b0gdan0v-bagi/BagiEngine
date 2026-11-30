@@ -40,7 +40,7 @@ class Request:
     seed: int | None = None  # None: a random one; image i takes seed + i
     out_dir: Path = Path(".")
     name: str = ""  # the file name stem; the subject's slug by default
-    reference: dict | None = None  # {"mode", "image", "weight"?}: replaces the preset's own whole
+    reference: dict | None = None  # a `reference` as artgen_reference.py reads it: replaces the preset's own whole
     game_root: Path | None = None  # what a relative reference image is read from
     # Regeneration: more images on the next seeds while fewer than `min_pass` of them pass their checks. None takes the preset's
     # `regenerate` (artgen_preset.py), else `count` and no extra images.
@@ -116,19 +116,17 @@ def free_seed(out_dir, stem, start):
 
 def prepare_reference(request):
     """The reference of a request as (reference, pictures of the job): (None, ()) without one. Everything that can be wrong with its
-    shape and its picture is found here, from the files only, before the generator is asked anything and before anything is
+    shape and its pictures is found here, from the files only, before the generator is asked anything and before anything is
     written."""
     reference = artgen_reference.reference_of(request.preset, request.reference)
     if reference is None:
         return None, ()
-    if request.reference is not None:  # the preset's own was checked when it was loaded
-        artgen_providers.spec_of(request.preset.provider, "the request").check_reference_mode(reference["mode"], "the request")
     try:
-        resolved = artgen_reference.resolve_image(request.game_root, reference["image"])
+        resolved = [artgen_reference.resolve_image(request.game_root, image) for image in artgen_reference.images_of(reference)]
     except artgen_reference.ReferenceImageError as error:
         raise RequestError(str(error)) from error
-    picture = JobReference(resolved.data, resolved.sha256, resolved.extension, reference["mode"], reference["weight"])
-    return reference, (picture,)
+    mode, weight = reference["mode"], reference["weight"]
+    return reference, tuple(JobReference(picture.data, picture.sha256, picture.extension, mode, weight) for picture in resolved)
 
 
 def job_of(preset, subject, references=(), file_prefix="artgen"):
@@ -183,6 +181,11 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
             "weight": reference["weight"],
             **provider_reference,
         }
+        more = reference.get(artgen_reference.MORE_IMAGES_KEY)
+        if more:
+            record["reference"][artgen_reference.MORE_IMAGES_KEY] = [
+                {"image": image, "hash": picture.sha256} for image, picture in zip(more, job.references[1:])
+            ]
     if preset.kind == artgen_preset.KIND_AUDIO:
         # The asked length and what the file holds (FLAC: read from its STREAMINFO)
         record["duration"] = preset.duration

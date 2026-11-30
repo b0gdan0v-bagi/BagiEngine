@@ -139,7 +139,7 @@ def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURC
     if REFERENCE_KEY in data:
         if kind != KIND_IMAGE:
             raise PresetError(f"{label}: a sound has no \"{REFERENCE_KEY}\"")
-        reference = artgen_reference.parse_reference(data[REFERENCE_KEY], label)
+        reference = artgen_reference.parse_reference(data[REFERENCE_KEY], label, spec)
         spec.check_preset_reference(reference["mode"], settings, label)
     checks = None
     if kind == KIND_IMAGE and data.get(CHECKS_KEY) is not False:

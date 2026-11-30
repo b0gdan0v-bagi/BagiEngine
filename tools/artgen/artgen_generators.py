@@ -73,7 +73,7 @@ class JobReference:
     sha256: str
     extension: str
     mode: str
-    weight: float
+    weight: float | None  # None for a provider without weights
 
 
 @dataclass
@@ -178,8 +178,8 @@ class ProviderSpec:
             raise artgen_preset.PresetError(f"{label}: the provider '{self.name}' cannot run the reference mode '{mode}' (its modes: {has})")
 
     def check_preset_reference(self, mode, settings, label):
-        """The mode of a preset's own reference, with the settings check_preset returned."""
-        self.check_reference_mode(mode, label)
+        """What only the settings check_preset returned can tell of the mode of a preset's own reference; the capabilities are
+        artgen_reference.parse_reference's to hold it to."""
 
     def inputs(self):
         """What a preset's form offers for this provider, in the shape of artgen_comfyui.Workflow.describe's inputs:
