@@ -31,6 +31,18 @@ The Asset Browser is also the place to drag a file onto the viewport: that adds 
 
 There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shift+P`), Pool Strings (the engine's table of names), File changes, Field Help (the texts of the tooltips), Activity (who is talking to the control API), Generate (pictures and sounds from an art service), Export, Attach (to another running game), History (`Edit` menu; section 5) and Preferences (`Ctrl+,`). Each has a `CLAUDE.md` next to its code, in `src/Widgets/`, for the exact rules.
 
+### The editors of a field
+
+Most rows of the inspector are a number, a checkbox, a line of text or a list. Some fields get an editor that knows what they mean:
+
+- **A colour** is a swatch that opens a picker, with the four channels beside it. An edit of a colour that takes its value from the UI theme makes it a plain colour.
+- **A point, a size or a rectangle** is one row of numbers that you drag. The **anchor** of a UI element is a list that opens as a grid of the nine points and Stretch.
+- **A file** (a texture, a sound, a font) has a button before its text that opens a searchable list of the files of that kind. A texture shows its picture in the list and when you hover the button. You can also drag a file from the Asset Browser onto the field, or type a path (the sprite renderer's inspector only picks and takes a drop).
+- **A sprite** has the same kind of button over the sprite library, with a picture of each sprite.
+- **A node** has a button that opens the tree of the scene. The demo has one: `emitterNode` of the `DemoControlsComponent` on the node `Panel`. The field holds the node's name only, so the list and the button's tooltip warn you when no node, or more than one, has that name.
+
+The same editors appear in the Config Editor's typed view. A field gets one by its type (a colour, a point) or by a mark in the code: `asset(Texture)`, `drawer(sprite)` or `drawer(node)` in its `BE_FIELD_ATTRS` ([Config and reflection](config-and-reflection.md)). A game adds an editor of its own with `RegisterFieldDrawer`, for a type or for a name that a field asks for; `src/Widgets/FieldDrawers/CLAUDE.md` shows how.
+
 ## 3. A small task: make the fountain stronger
 
 The demo's fountain of sparks makes 40 sparks a second. You will raise it, look at what the engine says, find the sprite it draws, and save.

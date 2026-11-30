@@ -1,16 +1,14 @@
 #include "SceneControlNode.h"
 
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlProperty.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 
 namespace BECore {
 
     namespace {
-
-        constexpr StringView kNodeParam = "node";
 
         SceneNode* FindBelow(SceneNode& root, uint64_t id) {
             for (const auto& child : root.GetChildren()) {
@@ -23,8 +21,16 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<SceneNodeRef, ControlError> RequireParamNode(JsonView params) {
-        if (const Optional<JsonView> member = FindParam(params, kNodeParam)) {
+    std::expected<Scene*, ControlError> RequireActiveScene(SceneProvider& activeScene) {
+        Scene* const scene = activeScene ? activeScene() : nullptr;
+        if (scene == nullptr) {
+            return std::unexpected(MakeControlError(SceneControlErrors::kNoScene, "there is no active scene"));
+        }
+        return scene;
+    }
+
+    std::expected<SceneNodeRef, ControlError> RequireParamNode(JsonView params, StringView key) {
+        if (const Optional<JsonView> member = FindParam(params, key)) {
             SceneNodeRef ref;
             if (member->ReadText(ref.path)) {
                 return ref;
@@ -34,10 +40,10 @@ namespace BECore {
                 return ref;
             }
         }
-        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a path (a string) or the id of a node (an integer of 1 or more)", kNodeParam)));
+        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a path (a string) or the id of a node (an integer of 1 or more)", key)));
     }
 
-    std::expected<NamedSceneNode, ControlError> RequireSceneNode(Scene& scene, SceneNodeRef ref) {
+    std::expected<NamedSceneNode, ControlError> RequireSceneNode(Scene& scene, SceneNodeRef ref, StringView key) {
         if (ref.id != 0) {
             SceneNode* const node = FindBelow(scene.GetRootNode(), ref.id);
             if (node == nullptr) {
@@ -49,12 +55,33 @@ namespace BECore {
         }
         const auto found = FindSceneNodeByPath(scene.GetRootNode(), ref.path);
         if (!found) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': {}", kNodeParam, found.error())));
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': {}", key, found.error())));
         }
         if (*found == nullptr) {
             return std::unexpected(MakeControlError(SceneControlErrors::kNodeNotFound, Format("there is no node '{}' in scene '{}'", ShownClientText(ref.path), scene.GetName().ToStringView())));
         }
         return NamedSceneNode{*found, (*found)->GetRuntimeId(), std::move(ref.path)};
+    }
+
+    std::expected<void, ControlError> RequireAuthoredNode(const NamedSceneNode& named) {
+        for (const SceneNode* node = named.node; node != nullptr; node = node->GetParent()) {
+            if (node->IsGenerated()) {
+                return std::unexpected(MakeControlError(SceneControlErrors::kGeneratedNode,
+                                                        Format("node '{}' is made at run time, or is below such a node: a save would leave the edit out", ShownClientText(named.path))));
+            }
+        }
+        return {};
+    }
+
+    std::expected<PoolString, ControlError> RequireClientName(StringView name, bool authoring) {
+        if (const Optional<PoolString> known = PoolString::Find(name)) {
+            return *known;
+        }
+        if (!authoring) {
+            return std::unexpected(MakePropertyControlError(
+                {PropertyErrorCode::interning, "outside the editor run mode a node takes only a name the program already knows, so that a client cannot grow the string pool"}));
+        }
+        return PoolString::Intern(name);
     }
 
 }  // namespace BECore

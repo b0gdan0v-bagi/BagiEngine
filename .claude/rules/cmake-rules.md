@@ -171,6 +171,10 @@ BECoreModule must be first (provides PCH):
 - Clang/GCC: `-include "BECore/pch.h"`; exceptions off with `-fno-exceptions`
 - The project sets no `/W4` or `-Wall -Wextra` of its own for engine targets; `COMPILER_CLANG` / `COMPILER_GCC` / `COMPILER_MSVC` are defined globally
 
+## Shaders
+
+`src/Modules/Vulkan/CMakeLists.txt` turns every shader into SPIR-V at build time and embeds it in a header of the module's build folder (`cmake/SpvToHeader.cmake`, target `VulkanShaders`); no `.spv` is committed. `compile_shader` takes a GLSL file of the module (`glslc`), `compile_slang_shader` one entry point of a `.slang` file of `BECore/Renderer/Render3D/Shaders/` (`slangc`), where a shader lives that more than one backend will compile. A new shader is one such line plus its header in the target's `DEPENDS`. Both compilers come from `VULKAN_SDK`, else `PATH`, and a configure without either fails. The Slang step tracks the one file it is given: a shader that includes another file needs that file in its `DEPENDS`.
+
 ## Dependency Notes
 
 - Keep SDL_image wired after SDL in root dependency setup to avoid missing SDL linkage during texture-related builds.

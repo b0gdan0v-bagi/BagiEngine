@@ -4,9 +4,13 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/ScenePickControl.h>
@@ -40,6 +44,7 @@ namespace BECore::Fuzz {
     <node name="Cell"><components><component type="ChangeToRandomColorDebugComponent"/></components></node>
   </children></node>
   <node name="Sparks"><components><component type="ParticleEmitterComponent"/></components></node>
+  <node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>
 </nodes></scene></scenes></SceneManager>)";
 
         IntrusivePtr<SceneManager> MakeScene() {
@@ -103,6 +108,7 @@ namespace BECore::Fuzz {
         }
 
         IntrusivePtr<SceneManager> scenes;  // before the service: its handlers ask for it. Made on the first request that does
+        SceneEditHistory history;           // before the service too, for the same reason
 
         // Before the service too: the documents behind the doc methods. One is open, one is not, one refuses to open; none has a file
         ProbeState documentState = MakeFilledProbe();
@@ -129,6 +135,10 @@ namespace BECore::Fuzz {
         };
         RegisterSceneControl(service, activeScene);
         RegisterSceneNodeControl(service, activeScene);
+        // Never authoring, here and for scene_set: a request must not grow the pool
+        RegisterSceneStructureControl(service, activeScene, [] { return false; }, history);
+        RegisterSceneComponentsControl(service, activeScene, history);
+        RegisterSceneListsControl(service, activeScene, history);
         RegisterScenePickControl(service, activeScene, [] { return true; });
         // No config manager: a request must never write a file
         RegisterSceneSaveControl(service, activeScene, []() -> ConfigManager* { return nullptr; });

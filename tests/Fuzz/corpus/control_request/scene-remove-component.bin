@@ -1,0 +1,1 @@
+{"id":68,"method":"scene_remove_component","params":{"component":"QuadRendererComponent","index":0,"node":"Board"}}

@@ -1,6 +1,7 @@
 #include "VulkanTextureUpload.h"
 
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanTexture.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
@@ -8,58 +9,6 @@
 namespace BECore {
 
     namespace {
-
-        struct StagingBuffer {
-            VkBuffer buffer = VK_NULL_HANDLE;
-            VkDeviceMemory memory = VK_NULL_HANDLE;
-        };
-
-        StagingBuffer CreateStagingBuffer(VkDevice device, const VulkanDevice& vkDevice, VkDeviceSize size, const void* data) {
-            StagingBuffer staging{};
-
-            VkBufferCreateInfo bufInfo{};
-            bufInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-            bufInfo.size = size;
-            bufInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-            bufInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-
-            if (vkCreateBuffer(device, &bufInfo, nullptr, &staging.buffer) != VK_SUCCESS) {
-                return staging;
-            }
-
-            VkMemoryRequirements memReqs{};
-            vkGetBufferMemoryRequirements(device, staging.buffer, &memReqs);
-
-            const uint32_t memType = vkDevice.FindMemoryType(memReqs.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-
-            if (memType == UINT32_MAX) {
-                vkDestroyBuffer(device, staging.buffer, nullptr);
-                staging.buffer = VK_NULL_HANDLE;
-                return staging;
-            }
-
-            VkMemoryAllocateInfo allocInfo{};
-            allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-            allocInfo.allocationSize = memReqs.size;
-            allocInfo.memoryTypeIndex = memType;
-
-            if (vkAllocateMemory(device, &allocInfo, nullptr, &staging.memory) != VK_SUCCESS) {
-                vkDestroyBuffer(device, staging.buffer, nullptr);
-                staging.buffer = VK_NULL_HANDLE;
-                return staging;
-            }
-
-            void* mapped = nullptr;
-            if (vkBindBufferMemory(device, staging.buffer, staging.memory, 0) != VK_SUCCESS || vkMapMemory(device, staging.memory, 0, size, 0, &mapped) != VK_SUCCESS) {
-                vkDestroyBuffer(device, staging.buffer, nullptr);
-                vkFreeMemory(device, staging.memory, nullptr);
-                return StagingBuffer{};
-            }
-            memcpy(mapped, data, static_cast<size_t>(size));
-            vkUnmapMemory(device, staging.memory);
-
-            return staging;
-        }
 
         void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout) {
             VkImageMemoryBarrier barrier{};
@@ -108,7 +57,7 @@ namespace BECore {
         VkCommandPool commandPool = backend.GetCommandPool();
         VulkanTexturePipeline& pipeline = backend.GetTexturePipeline();
 
-        StagingBuffer staging = CreateStagingBuffer(vkDevice, deviceObj, imageSize, rgba);
+        const VulkanBufferMemory staging = CreateStagingBuffer(deviceObj, {reinterpret_cast<const std::byte*>(rgba), static_cast<size_t>(imageSize)}, imageSize);
 
         if (staging.buffer == VK_NULL_HANDLE) {
             LOG_ERROR("VulkanTextureUpload: failed to create staging buffer for '{}'", path.ToStringView());
@@ -246,7 +195,7 @@ namespace BECore {
             return texture;
         }
 
-        texture->SetLoaded(path, vkDevice, allocation.pool, image, imageMemory, imageView, allocation.set, static_cast<float>(texWidth), static_cast<float>(texHeight));
+        texture->SetLoaded(path, backend.GetTexturePipeline(), vkDevice, allocation.pool, image, imageMemory, imageView, allocation.set, static_cast<float>(texWidth), static_cast<float>(texHeight));
         backend.CountTextureUpload(texWidth, texHeight);
 
         LOG_INFO("VulkanTextureUpload: uploaded texture '{}' ({}x{})", path.ToStringView(), texWidth, texHeight);

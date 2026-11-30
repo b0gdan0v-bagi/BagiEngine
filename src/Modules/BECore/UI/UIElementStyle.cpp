@@ -37,18 +37,9 @@ namespace BECore {
             return changed;
         }
 
-        bool VisitVec2(IPropertyVisitor& v, StringView key, Vec2& value) {
-            bool changed = false;
-            if (v.BeginCompound(key)) {
-                changed |= PropVisit::Visit(v, value.x, "x");
-                changed |= PropVisit::Visit(v, value.y, "y");
-                v.EndCompound();
-            }
-            return changed;
-        }
-
+        /// A value that is there only: the style offers no way to add one. Through the dispatch as a `Vec2`, so a visitor is offered it by type
         bool VisitOptionalVec2(IPropertyVisitor& v, StringView key, Optional<Vec2>& value) {
-            return value && VisitVec2(v, key, *value);
+            return value && PropVisit::Visit(v, *value, key);
         }
 
         bool VisitOptionalLength(IPropertyVisitor& v, StringView key, Optional<UILength>& length) {

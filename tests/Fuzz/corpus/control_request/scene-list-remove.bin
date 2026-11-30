@@ -1,0 +1,1 @@
+{"id":72,"method":"scene_list_remove","params":{"at":0,"component":"UICanvasComponent","node":"Hud","path":"elements"}}

@@ -6,9 +6,11 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlAnswers.h>
 #include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <Events/SceneEvents.h>
@@ -22,82 +24,11 @@ namespace BECore {
 
         /// What the handlers of one registration share
         struct SceneSource : RefCounted {
-            explicit SceneSource(SceneProvider provider) : find(std::move(provider)) {}
+            SceneSource(SceneProvider provider, SceneAuthoringProvider authoringProvider) : find(std::move(provider)), authoring(std::move(authoringProvider)) {}
 
             SceneProvider find;
+            SceneAuthoringProvider authoring;
         };
-
-        std::unexpected<ControlError> Refused(StringView code, String message) {
-            return std::unexpected(MakeControlError(code, std::move(message)));
-        }
-
-        std::expected<Scene*, ControlError> RequireScene(SceneSource& source) {
-            Scene* scene = source.find ? source.find() : nullptr;
-            if (scene == nullptr) {
-                return Refused(SceneControlErrors::kNoScene, "there is no active scene");
-            }
-            return scene;
-        }
-
-        /// The integer member @p key from @p smallest to @p largest, @p fallback when the member is absent
-        std::expected<size_t, ControlError> ReadCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
-            if (!FindParam(params, key)) {
-                return fallback;
-            }
-            const Optional<int64_t> number = GetParamInt(params, key);
-            if (!number || *number < static_cast<int64_t>(smallest) || *number > static_cast<int64_t>(largest)) {
-                return Refused(ControlErrors::kInvalidParams, Format("'{}' has to be an integer from {} to {}", key, smallest, largest));
-            }
-            return static_cast<size_t>(*number);
-        }
-
-        /// The component a request names: its node's `component`-th one of that type (`index`, 0 by default)
-        struct ComponentRequest {
-            SceneNodeRef node;
-            String component;
-            size_t index = 0;
-        };
-
-        std::expected<ComponentRequest, ControlError> ReadComponentRequest(JsonView params) {
-            auto node = RequireParamNode(params);
-            if (!node) {
-                return std::unexpected(std::move(node.error()));
-            }
-            auto component = RequireParamString(params, "component");
-            if (!component) {
-                return std::unexpected(std::move(component.error()));
-            }
-            const auto index = ReadCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
-            if (!index) {
-                return std::unexpected(index.error());
-            }
-            return ComponentRequest{std::move(*node), std::move(*component), *index};
-        }
-
-        struct ComponentTarget {
-            Scene* scene = nullptr;
-            NamedSceneNode node;
-            IComponent* component = nullptr;
-        };
-
-        std::expected<ComponentTarget, ControlError> RequireComponent(SceneSource& source, const ComponentRequest& request) {
-            const auto scene = RequireScene(source);
-            if (!scene) {
-                return std::unexpected(scene.error());
-            }
-            auto node = RequireSceneNode(**scene, request.node);
-            if (!node) {
-                return std::unexpected(node.error());
-            }
-            size_t left = request.index;
-            for (const auto& component : node->node->GetComponents()) {
-                if (component->GetTypeMeta().typeName == StringView(request.component) && left-- == 0) {
-                    return ComponentTarget{*scene, std::move(*node), component.Get()};
-                }
-            }
-            return Refused(SceneControlErrors::kComponentNotFound,
-                           Format("node '{}' has no component '{}' at index {}", ShownClientText(node->path), ShownClientText(request.component), request.index));
-        }
 
         /// The nodes of a subtree as `scene_tree` lists them
         class TreeListing {
@@ -156,7 +87,7 @@ namespace BECore {
         };
 
         /// The write of `scene_set`. The hidden field `enabled`, which the generic write refuses, goes through SetEnabled() and so through the component's hook
-        std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value) {
+        std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring) {
             if (path == kEnabledPath) {
                 const bool* const enabled = std::get_if<bool>(&value);
                 if (enabled == nullptr) {
@@ -165,10 +96,19 @@ namespace BECore {
                 component.SetEnabled(*enabled);
                 return {};
             }
-            // A written PoolString is interned and the pool never frees: only a text it holds already costs it nothing
+            // A written PoolString is interned and the pool never frees. A text it holds already costs it nothing; a new one is content only while the
+            // program is authored, and a longer one than the readers take would not load back
             const String* const text = std::get_if<String>(&value);
-            const SetOptions options{.allowInterning = text != nullptr && PoolString::Find(StringView(*text)).has_value()};
+            const SetOptions options{.allowInterning = text != nullptr && ((authoring && text->size() <= ReaderLimits::kMaxPoolStringBytes) || PoolString::Find(StringView(*text)).has_value())};
             return SetProperty(TypedRef::Of(component), path, value, options);
+        }
+
+        /// Why WriteComponentField() did not let a text into the pool
+        String InterningRefusal(bool authoring) {
+            if (authoring) {
+                return Format("a new name is at most {} bytes: a longer one would not load back", ReaderLimits::kMaxPoolStringBytes);
+            }
+            return "outside the editor run mode a name field takes only a text the program already knows, so that a client cannot grow the string pool";
         }
 
         /// `{component, id, node, path, value}`. By hand: `value` is a `PropertyValue`, written as the bare scalar
@@ -184,7 +124,7 @@ namespace BECore {
         }
 
         void HandleSceneTree(ControlCall& call, SceneSource& source) {
-            const auto limit = ReadCount(call.Params(), "limit", SceneControlLimits::kDefaultTreeNodes, 1, SceneControlLimits::kMaxTreeNodes);
+            const auto limit = ReadParamCount(call.Params(), "limit", SceneControlLimits::kDefaultTreeNodes, 1, SceneControlLimits::kMaxTreeNodes);
             if (!limit) {
                 call.Fail(limit.error());
                 return;
@@ -198,7 +138,7 @@ namespace BECore {
                 }
                 startRef = std::move(*ref);
             }
-            const auto scene = RequireScene(source);
+            const auto scene = RequireActiveScene(source.find);
             if (!scene) {
                 call.Fail(scene.error());
                 return;
@@ -234,7 +174,7 @@ namespace BECore {
                 }
                 path = std::move(*text);
             }
-            const auto target = RequireComponent(source, *request);
+            const auto target = RequireComponent(source.find, *request);
             if (!target) {
                 call.Fail(target.error());
                 return;
@@ -275,14 +215,15 @@ namespace BECore {
                 call.Fail(value.error());
                 return;
             }
-            const auto target = RequireComponent(source, *request);
+            const auto target = RequireComponent(source.find, *request);
             if (!target) {
                 call.Fail(target.error());
                 return;
             }
-            if (const auto written = WriteComponentField(*target->component, *path, *value); !written) {
+            const bool authoring = source.authoring && source.authoring();
+            if (const auto written = WriteComponentField(*target->component, *path, *value, authoring); !written) {
                 if (written.error().code == PropertyErrorCode::interning) {
-                    call.Fail(MakePropertyControlError({PropertyErrorCode::interning, "the field takes only a text the program already knows, so that a client cannot grow the string pool"}));
+                    call.Fail(MakePropertyControlError({PropertyErrorCode::interning, InterningRefusal(authoring)}));
                 } else {
                     call.Fail(MakePropertyControlError(written.error()));
                 }
@@ -304,8 +245,8 @@ namespace BECore {
 
     }  // namespace
 
-    void RegisterSceneControl(ControlService& service, SceneProvider activeScene) {
-        const IntrusivePtr<SceneSource> source = New<SceneSource>(std::move(activeScene));
+    void RegisterSceneControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring) {
+        const IntrusivePtr<SceneSource> source = New<SceneSource>(std::move(activeScene), std::move(authoring));
         service.RegisterHandler("scene_tree", [source](ControlCall& call) { HandleSceneTree(call, *source); });
         service.RegisterHandler("scene_get", [source](ControlCall& call) { HandleSceneGet(call, *source); });
         service.RegisterHandler("scene_set", [&service, source](ControlCall& call) { HandleSceneSet(call, service, *source); });
@@ -326,7 +267,7 @@ namespace BECore {
                                               component,
                                               index,
                                               {"path", "string", true, "The field, as in set_property"},
-                                              {"value", "any", true, "A boolean, a number or a string; a name field takes only a text the program knows"}}});
+                                              {"value", "any", true, "A boolean, a number or a string; outside the editor run mode a name field takes only a text the program knows"}}});
     }
 
     void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field) {

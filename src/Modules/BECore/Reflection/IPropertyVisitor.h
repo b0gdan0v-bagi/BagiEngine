@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/FieldAttributes.h>
+#include <BECore/Reflection/FieldTypeId.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -10,6 +11,8 @@ namespace BECore {
 
     class Context;
     class ContextDecl;
+    class IDeserializer;
+    class ISerializer;
     struct ValueExplanation;
 
     /// What a container field lets its visitor do (IPropertyVisitor::BeginList)
@@ -19,6 +22,8 @@ namespace BECore {
         bool canAdd = false;
         /// An element can be removed: a resizable container or a map that is not empty
         bool canRemove = false;
+        /// A map: its entries stand under keys, so there is no position to insert at
+        bool keyed = false;
     };
 
     /**
@@ -33,18 +38,54 @@ namespace BECore {
         FunctionRef<void(const Context&, const ContextDecl&, ValueExplanation&)> explain;
     };
 
-    CORE_ENUM(ListAction, uint8_t, None, Add, Remove)
+    CORE_ENUM(ListAction, uint8_t, None, Add, Remove, Insert)
 
     /**
      * @brief What a visitor asks of a container during its visit
      *
      * Advisory: the dispatch applies it once, after `EndList` (never while the elements are visited, so no element moves under
      * a visit), and drops it when the `ListInfo` of the list did not allow it. Add appends a default element (a map: a default
-     * value under the key of `VisitNewKey`); Remove takes out the element at `index`, its position in the visit.
+     * value under the key of `VisitNewKey`); Remove takes out the element at `index`, its position in the visit; Insert puts a
+     * default element at position `index`, which may be the size (a sequence that `canAdd`, never a map).
      */
     struct ListRequest {
         ListAction action = ListAction::None;
         size_t index = 0;
+    };
+
+    /// What `IPointerList::Insert` did; everything but `Inserted` changed nothing
+    CORE_ENUM(PointerInsertResult, uint8_t, Inserted, Full, TypeRequired, TypeNotTaken, UnknownType, NotMakeable)
+
+    /**
+     * @brief A resizable list of intrusive pointers as a visitor edits it, whatever the element class (`IPropertyVisitor::VisitPointerList`)
+     *
+     * Valid during that call only. The positions are the caller's to check: an insert takes one up to `Size()`, the others one below it.
+     */
+    class IPointerList {
+    public:
+        [[nodiscard]] virtual size_t Size() const = 0;
+
+        /**
+         * @brief Puts a new element at @p at, made and initialized as a load makes one
+         * @param type The class of a list whose element class has a factory, one of the names of that factory; empty for another list. Never interns
+         *
+         * `NotMakeable`: the element class is abstract with no factory, or reads more of its own element at a load (`Initialize(IDeserializer&)`).
+         */
+        [[nodiscard]] virtual PointerInsertResult Insert(size_t at, StringView type) = 0;
+
+        virtual void Erase(size_t at) = 0;
+
+        /// Writes the element at @p at, with its class, as an object of the open scope of @p serializer; nothing for a null element
+        virtual void Save(size_t at, ISerializer& serializer) const = 0;
+
+        /// Puts the element `Save` wrote at @p at (null when it wrote nothing); false, with nothing changed, when the list is full or no object can be made of the data
+        [[nodiscard]] virtual bool InsertSaved(size_t at, IDeserializer& deserializer) = 0;
+
+    protected:
+        IPointerList() = default;
+        ~IPointerList() = default;
+        IPointerList(const IPointerList&) = default;
+        IPointerList& operator=(const IPointerList&) = default;
     };
 
     /**
@@ -90,6 +131,19 @@ namespace BECore {
          * @return true if the selection was changed; the default changes nothing
          */
         virtual bool VisitEnum(StringView name, const StringView* enumNames, size_t enumCount, size_t& selectedIndex) {
+            return false;
+        }
+
+        /**
+         * @brief A reflected enum or a compound value (a type with `VisitProperties` or `AcceptPropertyVisitor`) is about to be visited: a visitor may take it over, told its type
+         * @param value An object of exactly @p type (a class derived from a type has its own id); not kept past the call
+         * @param changed Comes in false; a visitor that takes the value sets it when it changed the value
+         * @return true when the visitor handled the value: no other call is made for it. The default answers false, and a visitor that answers false leaves the value as it is
+         *
+         * Offered for a field, a container element and the value of an `Optional` alike, before `VisitEnum` or `BeginCompound`. Strings, numbers, containers and the object behind
+         * an `IntrusivePtr` get no offer.
+         */
+        virtual bool VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) {
             return false;
         }
 
@@ -168,6 +222,20 @@ namespace BECore {
         virtual bool VisitAlternative(StringView name, size_t count, size_t& index) {
             return false;
         }
+
+        /**
+         * @brief A resizable sequence of intrusive pointers (`Vector<IntrusivePtr<T>>` and its fixed forms), before its compound opens under the same name
+         * @return true when the visitor changed the list; the default changes nothing, so a visitor that overrides it not only edits the objects
+         */
+        virtual bool VisitPointerList(StringView name, IPointerList& list) {
+            return false;
+        }
+
+        /**
+         * @brief A sequence whose elements no visit reaches (the variants of a canvas have no property visit), so only their number can change
+         * @param request What the visitor writes here is applied right after the call, when @p info allows it; the default asks for nothing
+         */
+        virtual void VisitSealedList(StringView name, const ListInfo& info, ListRequest& request) {}
 
         /**
          * @brief A `Value<T>` field (a literal, a read of a context or a formula) opens its compound: what it is, before its literal is visited

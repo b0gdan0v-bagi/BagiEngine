@@ -1,19 +1,16 @@
 #include "ComponentInspectors.h"
 
-#include <BECore/FileSystem/MountPoints.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Reflection/ClassMeta.h>
-#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/ChangeToRandomColorDebugComponent.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <EASTL/unordered_map.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
-#include <Widgets/AssetBrowser/TextureAssetList.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
@@ -89,38 +86,15 @@ namespace BECore {
         bool InspectSpriteRenderer(SpriteRendererComponent& s) {
             bool changed = false;
 
-            const auto& entries = CoreManager::GetTextureLibrary().GetAll();
-
-            int currentSpriteIndex = -1;
-            for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
-                if (entries[i].name == s._spriteId) {
-                    currentSpriteIndex = i;
-                    break;
-                }
+            const float spriteWidth = ImGui::CalcItemWidth();
+            if (const Optional<PoolString> picked = DrawSpritePicker("sprite_id_pick", s._spriteId.ToStringView())) {
+                s._spriteId = *picked;
+                s.ReloadTexture();
+                changed = true;
             }
-
-            const char* spritePreview = currentSpriteIndex >= 0 ? entries[currentSpriteIndex].name.CStr() : "(none)";
-            if (ImGui::BeginCombo("Sprite##sprite_id", spritePreview)) {
-                if (ImGui::Selectable("(none)", currentSpriteIndex < 0)) {
-                    s._spriteId = PoolString{};
-                    s.ReloadTexture();
-                    changed = true;
-                    currentSpriteIndex = -1;
-                }
-                for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
-                    const bool isSelected = (currentSpriteIndex == i);
-                    if (ImGui::Selectable(entries[i].name.CStr(), isSelected)) {
-                        s._spriteId = entries[i].name;
-                        s.ReloadTexture();
-                        changed = true;
-                        currentSpriteIndex = i;
-                    }
-                    if (isSelected) {
-                        ImGui::SetItemDefaultFocus();
-                    }
-                }
-                ImGui::EndCombo();
-            }
+            ShowFieldHelp("spriteId");
+            ContinueFieldAfterPicker(spriteWidth);
+            DrawPickedValue("Sprite##sprite_id", s._spriteId.ToStringView());
             ShowFieldHelp("spriteId");
 
             ImGui::Separator();
@@ -131,43 +105,21 @@ namespace BECore {
                 ImGui::BeginDisabled();
             }
 
-            const Vector<PoolString>& textures = TextureAssetList::GetInstance().Read(MountPoints::assets).paths;
-
-            int currentIndex = -1;
-            for (int i = 0; i < static_cast<int>(textures.size()); ++i) {
-                if (textures[i] == s._texturePath) {
-                    currentIndex = i;
-                    break;
-                }
+            const float textureWidth = ImGui::CalcItemWidth();
+            if (const Optional<PoolString> picked = DrawAssetPicker("sprite_texture_pick", AssetKind::Texture, s._texturePath.ToStringView())) {
+                s._texturePath = *picked;
+                s.ReloadTexture();
+                changed = true;
             }
-
-            // The path itself: a dropped file may be one the cached list does not have
-            if (ImGui::BeginCombo("Texture##sprite_texture", s._texturePath.Empty() ? "(none)" : s._texturePath.CStr())) {
-                for (int i = 0; i < static_cast<int>(textures.size()); ++i) {
-                    const bool isSelected = (currentIndex == i);
-                    if (ImGui::Selectable(textures[i].CStr(), isSelected)) {
-                        s._texturePath = textures[i];
-                        s.ReloadTexture();
-                        changed = true;
-                        currentIndex = i;
-                    }
-                    if (isSelected) {
-                        ImGui::SetItemDefaultFocus();
-                    }
-                }
-                ImGui::EndCombo();
-            }
+            ShowFieldHelp("texturePath");
+            ContinueFieldAfterPicker(textureWidth);
+            DrawPickedValue("Texture##sprite_texture", s._texturePath.ToStringView());
             if (const Optional<AssetDragPayload> dropped = AcceptAssetDrop(AssetKind::Texture)) {
                 s._texturePath = PoolString::Intern(StringView(dropped->path));
                 s.ReloadTexture();
                 changed = true;
             }
             ShowFieldHelp("texturePath");
-
-            ImGui::SameLine();
-            if (IconButton(ICON_LC_REFRESH_CW, "Rescan the assets folder for textures", "tex_refresh")) {
-                TextureAssetList::GetInstance().Rescan(MountPoints::assets);
-            }
 
             ImGui::TextUnformatted("Source Rect:");
             ShowFieldHelp("srcRect");

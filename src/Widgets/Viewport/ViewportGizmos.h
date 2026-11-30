@@ -3,6 +3,7 @@
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Types/Types.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/Viewport/GizmoDrag.h>
 #include <Widgets/Viewport/ViewportCamera.h>
 #include <Widgets/Viewport/ViewportEvents.h>
@@ -10,6 +11,10 @@
 #include <imgui.h>
 
 namespace BECore {
+
+    namespace SceneEvents {
+        struct SceneStructureEditedEvent;
+    }  // namespace SceneEvents
 
     class Scene;
     class SceneNode;
@@ -104,10 +109,12 @@ namespace BECore {
      * where something differs from the last one; Finish() ends at the release with a @c Commit when something moved and with a @c Cancel when nothing did, so a subscriber always
      * gets an end; Abort() gives the nodes their start values back and tells @c Cancel. The session keeps raw node pointers and a node is never touched before it is found in the tree
      * of the active scene, so a node deleted by anything else ends the drag (CanContinue()) instead of being written to; a replaced scene has nothing left to give back, and its
-     * @c Cancel carries no edits.
+     * @c Cancel carries no edits. A client's structural edit (SceneEvents::SceneStructureEditedEvent) that takes a node or its transform away aborts the drag at once.
      */
-    class GizmoEditSession {
+    class GizmoEditSession : public SubscriptionHolder {
     public:
+        GizmoEditSession();
+
         /// Starts the drag and tells @c Begin. False (nothing started) for no nodes, mismatched sizes or Handle::None
         bool Begin(Scene& scene, Span<SceneNode* const> nodes, Span<const Gizmo::Item> items, Gizmo::Tool tool, Gizmo::Space space, Gizmo::Handle handle, Vec2 point, const Gizmo::SnapSettings& snap);
 
@@ -140,6 +147,7 @@ namespace BECore {
 
     private:
         void Emit(NodeTransformEditPhase phase) const;
+        void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
 
         // One walk of the tree of @p scene: every node of the drag is in it and still has a transform
         bool ConfirmNodes(Scene& scene);

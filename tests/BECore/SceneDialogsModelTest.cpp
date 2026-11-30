@@ -8,6 +8,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/SceneEditor/SceneDialogsModel.h>
@@ -165,6 +166,21 @@ namespace BECore::Tests {
         ASSERT_TRUE(View().addNodeOpen);
 
         _scene->GetRootNode().RemoveChild(&branch);
+        EXPECT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
+
+        EXPECT_FALSE(View().addNodeOpen);
+        EXPECT_EQ(_events.nodesAdded, 0);
+    }
+
+    TEST_F(SceneDialogsModelTest, ANodeMadeAtTheAddressOfATargetAClientRemovedGetsNoChild) {
+        // A nested node: the scene's list of loaded nodes keeps a top-level one alive after its removal
+        const SceneNode* const removed = &Node("Leaf");
+        RequestAddNode(&Node("Leaf"));
+
+        ASSERT_TRUE(History().RemoveNode(*_scene, Node("Leaf")));
+        SceneEvents::SceneStructureEditedEvent::Emit(_scene);
+        const IntrusivePtr<SceneNode> made = History().AddNode(*_scene, "Leaf"_intern, &Node("Branch"));
+        ASSERT_EQ(made.Get(), removed) << "the pool no longer reuses the address, so this case shows nothing";
         EXPECT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
 
         EXPECT_FALSE(View().addNodeOpen);

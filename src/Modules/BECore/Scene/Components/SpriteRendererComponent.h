@@ -20,7 +20,7 @@ namespace BECore {
             return false;
         }
 
-        BE_REFLECT_FIELD PoolString _spriteId;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(sprite)) PoolString _spriteId;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Texture)) PoolString _texturePath;
         BE_REFLECT_FIELD Rect _srcRect{};
         BE_REFLECT_FIELD SpriteFit _fit = SpriteFit::Stretch;

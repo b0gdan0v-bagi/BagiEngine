@@ -53,7 +53,7 @@ namespace BECore {
      * The picture is what the renderer presents at the end of one frame that has a clock step of zero seconds: on the manual
      * clock that is a frame of its own, on the real clock the frame in which the request is handled. Nothing moves in it, so
      * a screenshot after an action shows the action's result. `capture_failed` when the renderer cannot read its output
-     * back (the Vulkan backend) or no frame was presented. The method looks the renderer up on every call.
+     * back or no frame was presented. The method looks the renderer up on every call.
      */
     void RegisterScreenshotControl(ControlService& service);
 

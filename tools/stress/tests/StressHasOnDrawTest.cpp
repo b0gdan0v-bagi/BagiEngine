@@ -1,4 +1,5 @@
 #include <BECore/Scene/SceneNode.h>
+#include <Stress/Components/StressCubeComponent.h>
 #include <Stress/Components/StressEntitiesComponent.h>
 #include <Stress/Components/StressLifeComponent.h>
 #include <Stress/Components/StressRunComponent.h>
@@ -13,8 +14,9 @@
 
 namespace BECore::Stress::Tests {
 
-    TEST(StressHasOnDrawTest, TheShapeOfAMixedFieldDrawsItself) {
+    TEST(StressHasOnDrawTest, TheShapeOfAMixedFieldAndTheCubeDrawThemselves) {
         EXPECT_TRUE(StressShapeComponent().HasOnDraw());
+        EXPECT_TRUE(StressCubeComponent().HasOnDraw());
     }
 
     /// Components that never draw stay out of the scene's draw list

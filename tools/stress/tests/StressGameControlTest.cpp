@@ -22,11 +22,11 @@ namespace BECore::Stress::Tests {
 
         /// The scenes `get_state` lists, in the order of the enum; `rmlui` only in a build with the RmlUi host
 #ifdef STRESS_WITH_RMLUI
-        constexpr size_t kSceneCount = 4;
-        constexpr StringView kSceneListText = R"(["sprites","entities","ui","rmlui"])";
+        constexpr size_t kSceneCount = 5;
+        constexpr StringView kSceneListText = R"(["sprites","entities","ui","cube","rmlui"])";
 #else
-        constexpr size_t kSceneCount = 3;
-        constexpr StringView kSceneListText = R"(["sprites","entities","ui"])";
+        constexpr size_t kSceneCount = 4;
+        constexpr StringView kSceneListText = R"(["sprites","entities","ui","cube"])";
 #endif
 
         String ErrorCodeOf(const ControlError& error) {
@@ -127,8 +127,9 @@ namespace BECore::Stress::Tests {
         ASSERT_EQ(actions.Root().Size(), otherScenes + 3);
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 0), SetScene("entities")));
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 1), SetScene("ui")));
+        EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 2), SetScene("cube")));
 #ifdef STRESS_WITH_RMLUI
-        EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 2), SetScene("rmlui")));
+        EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 3), SetScene("rmlui")));
 #endif
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), otherScenes), SetCount("50")));
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), otherScenes + 1), SetCount("200")));
@@ -347,8 +348,8 @@ namespace BECore::Stress::Tests {
 #else
         constexpr StringView rmlUiAction = "";
 #endif
-        EXPECT_EQ(WrittenActions(control), Format(R"([{{"scene":"entities","type":"set_scene"}},{{"scene":"ui","type":"set_scene"}},{}{{"count":50,"type":"set_count"}},)"
-                                                  R"({{"count":200,"type":"set_count"}},{{"language":"ru","type":"set_language"}}])",
+        EXPECT_EQ(WrittenActions(control), Format(R"([{{"scene":"entities","type":"set_scene"}},{{"scene":"ui","type":"set_scene"}},{{"scene":"cube","type":"set_scene"}},{})"
+                                                  R"({{"count":50,"type":"set_count"}},{{"count":200,"type":"set_count"}},{{"language":"ru","type":"set_language"}}])",
                                                   rmlUiAction));
     }
 
