@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 from typing import Callable
 
@@ -223,7 +224,7 @@ def check_ui_tree(client: BagiControlClient) -> None:
 
 def check_scene_methods(client: BagiControlClient) -> None:
     """The scene by name: the tree with an id per node, a transform read and written back as it is and read again by the node's id (when a node has one), a path
-    and an id that lead nowhere."""
+    and an id that lead nowhere, and the edits of its shape."""
     tree = client.call("scene_tree")
     check(isinstance(tree.get("scene"), str) and isinstance(tree.get("nodes"), list), f"scene_tree has no scene and nodes: {tree}")
     ids = [node.get("id") for node in tree["nodes"]]
@@ -239,6 +240,23 @@ def check_scene_methods(client: BagiControlClient) -> None:
         check((by_id["value"], by_id["id"], by_id["node"]) == (value, placed["id"], placed["path"]), f"scene_get by the id of '{placed['path']}' answered {by_id}")
     expect_error("node_not_found", lambda: client.call("scene_get", {"node": "NoSuchNode/Below", "component": TRANSFORM}), "scene_get of a node that does not exist")
     expect_error("node_not_found", lambda: client.call("scene_get", {"node": UNUSED_NODE_ID, "component": TRANSFORM}), "scene_get of an id no node has")
+    check_scene_shape(client, tree)
+
+
+def check_scene_shape(client: BagiControlClient, tree: dict) -> None:
+    """A node (under a name the program knows, when the tree lists one) with a component, both taken away again, which leaves `tree` as it was; in the Game mode
+    a name no program holds is refused."""
+    name = next((node["name"] for node in tree["nodes"] if node["name"].strip()), None)
+    if name is not None:
+        added = client.call("scene_add_node", {"name": name})
+        node = {"node": added["id"]}
+        client.call("scene_add_component", {**node, "type": TRANSFORM})
+        client.call("scene_remove_component", {**node, "component": TRANSFORM})
+        client.call("scene_remove_node", node)
+        after = client.call("scene_tree")
+        check(after == tree, f"a node added and removed left the tree changed: {tree} became {after}")
+    if client.call("status")["runMode"] == "Game":
+        expect_error("interning", lambda: client.call("scene_add_node", {"name": f"smoke-{uuid.uuid4().hex}"}), "a node of a name no program holds")
 
 
 def safe_area_of(top: float) -> dict:

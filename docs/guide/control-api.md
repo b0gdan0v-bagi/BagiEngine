@@ -54,6 +54,10 @@ A path says where a node is, so it can lead to another node after one is added, 
 
 A write the game refuses changes nothing and raises a `ControlError` whose `code` you can test: here `not_found`, because `TextComponent` has no field `nope`. A wrong type is `type_mismatch`, a number outside a field's range is `out_of_range`. The game's refusal is always a `ControlError`; a `SessionError` is the session's own (no game, a lost connection, a missing executable).
 
+You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`, `scene_move_node` and `scene_rename_node` edit the node tree. `scene_add_component` and `scene_remove_component` edit the components of a node. `scene_list_insert` and `scene_list_remove` add and remove the elements of a list, such as the elements of a UI canvas. In the editor each of these is a step you can undo.
+
+A new name is accepted only in the editor run mode (`--editor`). In the Game mode a name has to be one the game already knows, else the call is refused with `interning`. So you build new content in the editor, and keep it with `scene_save`.
+
 ## Click and look
 
 <!-- source: docs/guide/scripts/drive_the_demo.py -->
