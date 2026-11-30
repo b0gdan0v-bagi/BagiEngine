@@ -14,6 +14,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/GamePause.h>
+#include <BECore/Time/Time.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -280,9 +281,11 @@ namespace BECore::Tests {
         const AudioHandle sound = CoreManager::GetAudio().Play(*clip, AudioBus::Sfx);
         ASSERT_TRUE(CoreManager::GetAudio().IsPlaying(sound));
         CoreManager::GetPause().SetPaused(true);
+        CoreManager::GetTime().SetTimeScale(Time::kMaxTimeScale);
 
         _session.Stop();
 
+        EXPECT_EQ(CoreManager::GetTime().GetTimeScale(), Time::kNormalTimeScale);
         EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
         EXPECT_EQ(callbacks, 0);
         EXPECT_FALSE(CoreManager::GetUIVars().Has("score"_intern));

@@ -8,6 +8,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/GamePause.h>
+#include <BECore/Time/Time.h>
 #include <BECore/UI/UIVars.h>
 
 namespace BECore {
@@ -45,6 +46,7 @@ namespace BECore {
         CoreManager::GetTweens().Clear();
         CoreManager::GetAudio().StopAll();
         CoreManager::GetUIVars().Clear();
+        CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
         if (!CoreManager::GetControlService().IsManualClock()) {
             CoreManager::GetPause().SetPaused(false);
         }

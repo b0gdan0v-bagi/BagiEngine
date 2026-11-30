@@ -169,6 +169,26 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
+def play() -> dict[str, Any]:
+    """Starts the game of an editor (launch_game with editor=True) from the scenes being edited and answers {playState: "Play"}.
+
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running game; step to let it move. A game in the Game run mode answers
+    not_editor: it always plays.
+    """
+    return session.call("play")
+
+
+@server.tool()
+@reports_errors
+def stop() -> dict[str, Any]:
+    """Stops the game of an editor and brings the scenes back as they were at play, dropping what the game and the edits made meanwhile did to them. Answers
+    {playState}: "Edit", or "Play" for an editor that never was in Edit. A game in the Game run mode answers not_editor.
+    """
+    return session.call("stop")
+
+
+@server.tool()
+@reports_errors
 def set_window(
     width: int,
     height: int,

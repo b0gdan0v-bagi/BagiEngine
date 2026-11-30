@@ -8,6 +8,7 @@
 #include <BECore/Control/ControlWindow.h>
 #include <BECore/Control/ControlWindowStatus.h>
 #include <BECore/Control/ReflectionControl.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Time/Time.h>
@@ -106,7 +107,9 @@ namespace BECore {
             answer.log.warnings = service.Log().GetWarnings();
             answer.manualClock = service.IsManualClock();
             answer.paused = pause != nullptr && pause->IsPaused();
+            answer.playState = EnumUtils<PlayState>::ToPoolString(CoreManager::GetPlaySession().GetState());
             answer.runMode = EnumUtils<RunMode>::ToPoolString(CoreManager::GetWidgetManager().GetMode());
+            answer.timeScale = CoreManager::GetTime().GetTimeScale();
             answer.window = ControlWindowStatus::Read();
             call.ReplyObject(answer);
         }

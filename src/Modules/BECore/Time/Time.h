@@ -21,6 +21,9 @@ namespace BECore {
      *
      * Frame time is clamped to kMaxFrameTime, so a pause in a debugger or a window drag does not make the game
      * jump ahead and does not queue hundreds of fixed steps.
+     *
+     * The time scale stretches the measured time of Tick() only: a frame time given as a number (a step, the manual
+     * clock, a replay, a test) is what it says.
      */
     class Time {
     public:
@@ -31,6 +34,10 @@ namespace BECore {
 
         /// Longest frame the clock reports, in seconds
         static constexpr double kMaxFrameTime = 0.25;
+
+        static constexpr double kNormalTimeScale = 1.0;
+        static constexpr double kMinTimeScale = 0.05;
+        static constexpr double kMaxTimeScale = 8.0;
 
         /**
          * @brief Advance by the real time since the previous Tick().
@@ -69,8 +76,16 @@ namespace BECore {
          */
         void Rebase(Clock::time_point now = Clock::now());
 
-        /// Back to the state before the first frame; keeps the fixed step
+        /// Back to the state before the first frame, at the normal time scale; keeps the fixed step
         void Reset();
+
+        /**
+         * @brief How many seconds of game time a measured second is, kMinTimeScale to kMaxTimeScale: a value outside is brought to the nearer end, a NaN is
+         * ignored. Applied before the clamp to kMaxFrameTime. Takes effect from the next Tick()
+         */
+        void SetTimeScale(double scale);
+
+        [[nodiscard]] double GetTimeScale() const;
 
         /// Set the fixed step; a value that is not positive is ignored. Takes effect from the next Advance()
         void SetFixedDeltaTime(double seconds);
@@ -97,6 +112,7 @@ namespace BECore {
         double _fixedDeltaTime = kDefaultFixedDeltaTime;
         double _accumulator = 0.0;
         double _totalTime = 0.0;
+        double _timeScale = kNormalTimeScale;
         float _deltaTime = 0.0f;
         uint64_t _frameCount = 0;
         uint32_t _fixedStepCount = 0;

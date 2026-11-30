@@ -13,6 +13,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/PlayControl.h>
 #include <BECore/Device/Device.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -192,6 +193,7 @@ namespace BECore {
         RegisterAudioControl(*_controlService, *_audioManager);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
+        RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>) {
