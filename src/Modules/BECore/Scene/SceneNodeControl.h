@@ -7,10 +7,11 @@
 
 namespace BECore {
 
-    /// The answer of `scene_set_node`. `node` looks at the text of the request
+    /// The answer of `scene_set_node`. `node` looks at the path of the NamedSceneNode (SceneControlNode.h) the handler resolved
     struct SceneSetNodeAnswer {
         BE_CLASS(SceneSetNodeAnswer)
 
+        BE_REFLECT_FIELD uint64_t id = 0;
         BE_REFLECT_FIELD int32_t layer = 0;
         BE_REFLECT_FIELD TextView node;
     };

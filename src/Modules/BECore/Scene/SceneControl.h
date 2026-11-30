@@ -28,7 +28,8 @@ namespace BECore {
     using SceneProvider = MoveOnlyFunction<Scene*()>;
 
     /**
-     * @brief Registers the control API methods that reach the nodes of a scene by path (SceneNodePath.h): `scene_tree`, `scene_get` and `scene_set`.
+     * @brief Registers the control API methods that reach the nodes of a scene: `scene_tree`, `scene_get` and `scene_set`. They take a node by its
+     * path (a string, SceneNodePath.h) or by its id (an integer, SceneNode::GetRuntimeId()).
      *
      * Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handlers.
      */

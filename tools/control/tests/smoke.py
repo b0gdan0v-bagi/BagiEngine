@@ -52,6 +52,7 @@ NOTCH_TOP = 40.0  # window units of the safe-area inset the window step sets at 
 SCREENSHOT_LIMIT = 4096  # the longest side `screenshot` can be asked for: no shrinking of a picture of the window step
 BAD_USER_SCALE = 100.0
 TRANSFORM = "TransformComponent"
+UNUSED_NODE_ID = 2**63 - 1  # the largest id the wire takes, far past what a game makes
 WINDOW_FLAGS_SCENARIO = ["--manual-clock", f"--window={WINDOW_SIZE}x{WINDOW_SIZE}", f"--density={HIGH_DENSITY:g}"]
 HEADLESS_ONLY_FLAGS = ("--window=", "--density=")  # the game stops at start-up when it gets one without --headless
 
@@ -220,16 +221,23 @@ def check_ui_tree(client: BagiControlClient) -> None:
 
 
 def check_scene_methods(client: BagiControlClient) -> None:
-    """The scene by path: the tree, a transform read and written back as it is (when a node has one) and a path that leads nowhere."""
+    """The scene by name: the tree with an id per node, a transform read and written back as it is and read again by the node's id (when a node has one), a path
+    and an id that lead nowhere."""
     tree = client.call("scene_tree")
     check(isinstance(tree.get("scene"), str) and isinstance(tree.get("nodes"), list), f"scene_tree has no scene and nodes: {tree}")
+    ids = [node.get("id") for node in tree["nodes"]]
+    check(all(type(node_id) is int and node_id >= 1 for node_id in ids), f"a node of scene_tree has no id of 1 or more: {ids}")
+    check(len(set(ids)) == len(ids), f"scene_tree gave one id to two nodes: {ids}")
     placed = next((node for node in tree["nodes"] if TRANSFORM in node["components"]), None)
     if placed is not None:
         field = {"node": placed["path"], "component": TRANSFORM, "path": "x"}
         value = client.call("scene_get", field)["value"]
         written = client.call("scene_set", {**field, "value": value})
         check(written["value"] == value, f"scene_set of {value} to '{placed['path']}' left {written['value']}")
+        by_id = client.call("scene_get", {**field, "node": placed["id"]})
+        check((by_id["value"], by_id["id"], by_id["node"]) == (value, placed["id"], placed["path"]), f"scene_get by the id of '{placed['path']}' answered {by_id}")
     expect_error("node_not_found", lambda: client.call("scene_get", {"node": "NoSuchNode/Below", "component": TRANSFORM}), "scene_get of a node that does not exist")
+    expect_error("node_not_found", lambda: client.call("scene_get", {"node": UNUSED_NODE_ID, "component": TRANSFORM}), "scene_get of an id no node has")
 
 
 def safe_area_of(top: float) -> dict:

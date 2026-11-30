@@ -40,7 +40,7 @@ namespace BECore {
             color = reference;
         }
 
-        /// An edit of the colour in the inspector leaves the token, as for a UIColor field (PropVisit::Visit of UIColor)
+        /// An edit of the colour in the inspector leaves the token, as for a UIColor (UIColor::VisitProperties)
         bool VisitShadow(IPropertyVisitor& v, StringView key, UIShadowSpec& shadow, PoolString& token) {
             bool changed = false;
             if (v.BeginCompound(key)) {

@@ -412,6 +412,9 @@ namespace BECore::Fuzz {
             add("scene-set-name.bin", Request("56", "scene_set", R"({"node":"Board/Cell[1]","component":"ChangeToRandomColorDebugComponent","path":"actionFilter","value":""})"));
             add("scene-set-interning.bin", Request("55", "scene_set", R"({"node":"Board/Cell[1]","component":"ChangeToRandomColorDebugComponent","path":"actionFilter","value":"fuzz_seed_action"})"));
             add("scene-set-node.bin", Request("57", "scene_set_node", R"({"node":"Board/Cell","layer":-2147483648})"));
+            add("scene-tree-by-id.bin", Request("47", "scene_tree", R"({"node":1,"limit":2})"));
+            add("scene-get-by-id.bin", Request("48", "scene_get", R"({"node":2,"component":"ChangeToRandomColorDebugComponent"})"));
+            add("scene-set-node-bad-id.bin", Request("49", "scene_set_node", R"({"node":18446744073709551615,"layer":1})"));
             add("scene-pick.bin", Request("58", "scene_pick", R"({"x":0.5,"y":1})"));
             add("scene-pick-outside.bin", Request("59", "scene_pick", R"({"x":-1e999,"y":18446744073709551615})"));
             add("scene-save.bin", Request("60", "scene_save"));

@@ -29,23 +29,33 @@ The names from below the scene root down to the node, joined by `/`: `Board/Cell
 - Over `SceneNodePathLimits` (bytes, segments) a path is bad.
 - A path names a place, not an object: after a node was added, removed or renamed it may name another node or none.
 
+## Node ids (`Scene/SceneControlNode.h`)
+
+The param `node` of `scene_tree`, `scene_get`, `scene_set` and `scene_set_node` is a path (a JSON string) or an id (a JSON integer, `SceneNode::GetRuntimeId()`). The JSON type alone tells them apart: `"7"` is the path of a node named `7`.
+
+- An id names one node, not a place: it stays while the scene stays loaded, through adds, removes, moves and renames, and is never given to another node.
+- It is not saved: a reloaded or duplicated node has a new one, and an id means nothing in another run of the program, so a scenario file names nodes by path.
+- It is looked up below the root of the **active** scene. An id of no node there (a removed node or one under it, even while the program still holds it; a node of another scene; the root) is `node_not_found`.
+- A `node` that is neither a string nor an integer of 1 or more that fits `int64` is `invalid_params`.
+- A node too deep or long for a path is still reached by its id; the `node` of that answer is its whole path, which no request reads back.
+
 ## Methods
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `scene_tree` | `{node?, limit?}` | `{nodes: [{components: [type], layer, name, path}], scene, truncated}` |
-| `scene_get` | `{node, component, index?, path?}` | with `path`: `{component, node, path, value}`; without: `{component, fields, node}` |
-| `scene_set` | `{node, component, index?, path, value}` | `{component, node, path, value}`: what the field holds after the write |
-| `scene_set_node` | `{node, layer}` | `{layer, node}` |
-| `scene_pick` | `{x, y}` | `{hit, node}` |
+| `scene_tree` | `{node?, limit?}` | `{nodes: [{components: [type], id, layer, name, path}], scene, truncated}` |
+| `scene_get` | `{node, component, index?, path?}` | with `path`: `{component, id, node, path, value}`; without: `{component, fields, id, node}` |
+| `scene_set` | `{node, component, index?, path, value}` | `{component, id, node, path, value}`: what the field holds after the write |
+| `scene_set_node` | `{node, layer}` | `{id, layer, node}` |
+| `scene_pick` | `{x, y}` | `{hit, id, node}` |
 | `scene_save` | none | `{file, notes, persistent, scene}` |
 
 `scene_tree`, `scene_get` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, `scene_save`) are not.
 
-- `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be. Every listed `path` reads back to its node.
+- `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be (so is a `node` given by id that is one). Every listed `path` and `id` names its node.
 - `component` is a type name (`TransformComponent`); `index` picks among several of that type on one node, from 0.
 - `path` of `scene_get` and `scene_set` is a property path as in `get_property` (`color.r`, `viewWidth`) with its rules (`Reflection/CLAUDE.md`, "Reflection methods"); `fields` is every reflected field of the component as saved.
-- `node` of an answer is the text of the request.
+- An answer names the node both ways, `id` and the string `node`: the text of a request by path, the node's path now for a request by id.
 
 ## Writing (`scene_set`)
 
@@ -78,7 +88,7 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 
 - `x` and `y` are **fractions of the screen** from 0 to 1, from its left and top: of the render output, so of a `screenshot` at any `maxSize`, the bars of a view size included. A client needs no output size.
 - The answer is the node of the topmost thing there by `ScenePick::PickAt` over the scene's last `Draw()` (`Scene::GetDrawOutputSize()`), as a click in the editor's viewport picks; for a canvas element it is the canvas's node. A locked node is picked, a hidden one is not.
-- A miss is `hit: false` with `node: ""` (an empty `node` with `hit: true` is a top-level node with an empty name): nothing under the point, a scene that never drew, or a node no path can name (the root, a node past the limits of a path).
+- A miss is `hit: false` with `id: 0` and `node: ""` (an empty `node` with `hit: true` is a top-level node with an empty name): nothing under the point, a scene that never drew, or a node no path can name (the root, a node past the limits of a path).
 - The screen is the scene only in the **Game** run mode. A program in the Editor mode draws the scene into its viewport's target and its screenshot is the editor window: `not_screen_view`. The mode is asked on every request.
 
 ## Saving (`scene_save`)
@@ -91,4 +101,4 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 
 ## Codes
 
-`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).
+`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path or id, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).
