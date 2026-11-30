@@ -1,4 +1,5 @@
 #include <BECore/Config/XmlConfig.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
@@ -40,8 +41,9 @@ namespace BECore::Tests {
         // setting): the example is checked at 1.0, which every scale mode and every window of the matrix passes
         constexpr StringView kLargeUserScale = " x1.5";
 
+        /// Absolute: `__FILE__` is relative to the build folder with a ccache `base_dir`, and the engine's `FileSystem` refuses a relative path with `..`
         Path EngineRoot() {
-            return Path(__FILE__).Parent().Parent().Parent();
+            return AbsoluteNormalPath(Path(__FILE__).Parent().Parent().Parent());
         }
 
         Path UiScreenFolder() {
@@ -121,6 +123,8 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(LoadScene(scene));
             ASSERT_NO_FATAL_FAILURE(UseCanvas("Settings"_intern, "DemoScene"_intern));
             Draw("DemoScene"_intern);  // the parameters of a canvas reach its layout on the first draw
+            // a refused screen leaves an empty canvas, over which the matrix and theme checks pass
+            ASSERT_NE(FindElement("Plate"), nullptr) << "the screen was not built from " << String(screenFile).c_str();
         }
 
         void LoadUiScreen() {
