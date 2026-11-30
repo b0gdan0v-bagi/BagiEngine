@@ -220,7 +220,8 @@ namespace BECore {
                 _clipboard->Update();  // the answers of the reads and the pastes of the page, after the input that asked for them
                 _fileWatcher->Update();
             }
-            _controlService->Drain();  // commands of the control API see this frame's input and run before the tasks and the logic
+            _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
+            _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)
@@ -250,6 +251,12 @@ namespace BECore {
     }
 
     void CoreManager::UpdateGame(FrameKind kind) {
+        if (_playSession->IsEditing()) {
+            // No game runs, but what the editor loads finishes through tasks, in a pause too
+            BE_PROFILE_SCOPE("Tasks");
+            TaskManager::GetInstance().Update(PassKey<CoreManager>{});
+            return;
+        }
         if (kind == FrameKind::Held) {
             return;  // a paused game: a task that finished on a worker reaches the game with the next game frame
         }

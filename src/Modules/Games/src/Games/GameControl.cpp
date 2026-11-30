@@ -6,6 +6,8 @@
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonViewOps.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/Time.h>
 #include <Games/GameControlAnswers.h>
 #include <Games/GameManager.h>
@@ -23,11 +25,16 @@ namespace BECore {
             IControllableGame* control = nullptr;
         };
 
+        ControlError MakeNoActiveGameError() {
+            return MakeControlError(GameControlErrors::kNoActiveGame,
+                                    CoreManager::GetPlaySession().IsEditing() ? "no game is active while the scenes are edited: call 'play' first" : "no game is active");
+        }
+
         /// The active game with its control interface, or the error to answer with
         std::expected<ActiveGame, ControlError> FindActiveControllable() {
             IGame* game = GameManager::GetInstance().GetActive();
             if (game == nullptr) {
-                return std::unexpected(MakeControlError(GameControlErrors::kNoActiveGame, "no game is active"));
+                return std::unexpected(MakeNoActiveGameError());
             }
             IControllableGame* control = game->AsControllable();
             if (control == nullptr) {
@@ -54,6 +61,11 @@ namespace BECore {
             explicit StateChangeWatcher(ControlService& service) : _service(service) {}
 
             void OnFrameEnd() {
+                // Asked first: with no game, as in every frame of an editing editor, the error of FindActiveControllable() would be made only to be dropped
+                if (GameManager::GetInstance().GetActive() == nullptr) {
+                    _seen.reset();
+                    return;
+                }
                 const auto active = FindActiveControllable();
                 if (!active) {
                     _seen.reset();
@@ -141,7 +153,7 @@ namespace BECore {
             GameManager& manager = GameManager::GetInstance();
             for (const IntrusivePtr<IGame>& game : manager.GetAll()) {
                 if (game->GetName().ToStringView() == StringView(name->c_str(), name->size())) {
-                    if (manager.GetActive() != game.Get() && SessionRecorder::GetInstance().IsRecording()) {
+                    if (manager.GetSelected() != game.Get() && SessionRecorder::GetInstance().IsRecording()) {
                         // A file is of one game
                         LOG_INFO("The recording ended: the game switches to '{}'", game->GetName().ToStringView());
                         SessionRecorder::GetInstance().Stop();
@@ -159,7 +171,7 @@ namespace BECore {
         void HandleReset(ControlCall& call) {
             IGame* game = GameManager::GetInstance().GetActive();
             if (game == nullptr) {
-                call.Fail(GameControlErrors::kNoActiveGame, "no game is active");
+                call.Fail(MakeNoActiveGameError());
                 return;
             }
 
@@ -560,7 +572,8 @@ namespace BECore {
                                  }});
 
         service.DescribeMethod("list_games", {"The registered games and the active one", {}, /*quiet=*/true});
-        service.DescribeMethod("switch_game", {"Makes another game the active one", {{"name", "string", true, "The name of the game, as list_games gives it"}}});
+        service.DescribeMethod("switch_game", {"Makes another game the active one; while the scenes are edited it is only selected, and play starts it",
+                                               {{"name", "string", true, "The name of the game, as list_games gives it"}}});
         service.DescribeMethod("reset", {"Starts the active game again; the parameters are the game's own", {}});
         service.DescribeMethod("get_state", {"The state of the active game and its version", {}, /*quiet=*/true});
         service.DescribeMethod("list_actions", {"The actions the active game accepts now", {}, /*quiet=*/true});

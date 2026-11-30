@@ -22,7 +22,19 @@ namespace BECore::Tests {
     }
 
     PoolString FakeControllableGame::GetSceneName() const {
-        return PoolString();  // no scene: the tests have no SceneManager
+        return sceneName;
+    }
+
+    void FakeControllableGame::Start() {
+        ++startCalls;
+    }
+
+    void FakeControllableGame::Stop() {
+        ++stopCalls;
+    }
+
+    bool FakeControllableGame::IsReplayable() const {
+        return replayable;
     }
 
     void FakeControllableGame::Reset() {
@@ -136,7 +148,11 @@ namespace BECore::Tests {
     }
 
     PoolString FakePlainGame::GetSceneName() const {
-        return PoolString();
+        return sceneName;
+    }
+
+    void FakePlainGame::Start() {
+        ++startCalls;
     }
 
     void FakePlainGame::Reset() {

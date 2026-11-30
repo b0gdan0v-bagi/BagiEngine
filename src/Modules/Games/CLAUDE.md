@@ -27,7 +27,7 @@ A program or a model plays a game through `IControllableGame` (`Games/IControlla
 | Method | Params | Result |
 |--------|--------|--------|
 | `list_games` | none | `{"active": name, "games": [{"name", "scene", "controllable"}]}`; `active` is left out when no game is active |
-| `switch_game` | `{"name"}` | `{"active"}` |
+| `switch_game` | `{"name"}` | `{"active"}` (while editing: the selected game, not started) |
 | `reset` | the game's options (e.g. a seed) | `{"game", "version"}`; a game that is not controllable gets a plain `IGame::Reset()` and no version |
 | `get_state` | none | `{"game", "version", "state"}` |
 | `list_actions` | none | `{"game", "version", "actions": [..]}` |
@@ -50,7 +50,7 @@ Writing the adapter of a game:
 
 ## Record and replay
 
-A recording is JSON lines of the accepted `reset`, `perform_action` and `set_state` calls; a game opts in with `IsReplayable()` and `WriteReplayStart()`, and is replayable only when all its randomness comes from the seed and its delayed tasks follow game time. `record_start` and `record_stop` are the reflected structs of `ReplayAnswers.h`; `replay` is a reflected `ReplayAnswer` (counts, clock and the `mismatch`, a `ReplayMismatchAnswer` of views of the mismatch's own texts: the entry, the outcome of the file and what the game wrote are JSON text; `ReplayMismatchText` writes it for tests, `ReplayWireTest` pins its bytes). The file format, the methods, the mismatch kinds and the adoption steps: `.claude/rules/games-replay.md`.
+A recording is JSON lines of the accepted `reset`, `perform_action` and `set_state` calls; a game opts in with `IsReplayable()` and `WriteReplayStart()`, and is replayable only when all its randomness comes from the seed and its delayed tasks follow game time. The answers are the reflected structs of `ReplayAnswers.h`. The file format, the methods, the mismatch kinds and the adoption steps: `.claude/rules/games-replay.md`.
 
 ## Moving a game to the view interface
 
@@ -64,7 +64,7 @@ A game written against the old DOM interface (`Json`) changes in five places and
 
 A seated game (`ISeatedGame`) moves the same way: `Start(seed, JsonView options)` and `PerformSeatAction(seat, JsonView action)` read with `ControlParams.h`, and `ChooseComputerAction(seat, JsonWriter&)` writes one object and returns true (false when the seat cannot act); its tests drive the calls with a text (`tests/Common/JsonDoc.h`, `StartText` / `PerformText` / `ChooseComputerText` of `tests/BECore/Rooms/FakeSeatedGame.h`). A game with a `RoomClient` passes its options and actions as JSON text and reads `GetViewText()` / `GetActionsText()`.
 
-A game's tests use `<Games/GameText.h>` for the text forms and `EXPECT_REPLAY_FINAL_STATE(game, path, expectedStateJson)` takes the final state as JSON text. A recording lists the keys of `params` in the order the caller sent them (the reader does not care, older files read unchanged).
+A game's tests use `<Games/GameText.h>` for the text forms and `EXPECT_REPLAY_FINAL_STATE(game, path, expectedStateJson)` takes the final state as JSON text.
 
 ## Seats (`ISeatedGame`)
 
@@ -95,9 +95,11 @@ Rules of the adapter:
 
 `Singleton<GameManager>`, driven by `Application`: `Initialize()` runs in `Application::Initialize()`, `Shutdown()` on exit.
 
-- `Initialize()` creates one instance of every registered `IGame`, reads an optional `GamesConfig.xml` (`<defaultGame name="Chess"/>`) through the reflected `GamesConfig` (`Games/GamesConfig.h`; errors of the file are logged as `Config 'GamesConfig': ...`) and activates the default, or the first registered game when none is configured. A game executable has exactly one registered game, so no `GamesConfig.xml` is needed.
-- `SwitchTo(name)`: `Stop()` on the old game → `SceneManager::SetActiveScene(GetSceneName())` → `Start()` on the new one. Unknown or already-active names are a no-op.
-- `ResetActive()` calls `IGame::Reset()`; `GetActive()` / `GetAll()` for lookups.
+- **Selected and active.** `GetSelected()` is the game the program is on, `GetActive()` the one that runs. They differ only while the scenes are edited (the manager is the `IPlayHost` of the `PlaySession`, `BECore/Edit/CLAUDE.md`, "Play session"): the selected game's scene is the active one, but its `Start()` has not run, it has no editor tools and no game is active. So a component writes a field the scene file holds only while its game is active, or a save keeps it.
+- `Initialize()` creates one instance of every registered `IGame`, reads an optional `GamesConfig.xml` (`<defaultGame name="Chess"/>`) through the reflected `GamesConfig` (`Games/GamesConfig.h`; errors of the file are logged as `Config 'GamesConfig': ...`) and selects the default, or the first registered game when none is configured; then a Play asked for at start-up begins. A game executable has exactly one registered game, so no `GamesConfig.xml` is needed.
+- `SwitchTo(name)`: `Stop()` on the old game → `SceneManager::SetActiveScene(GetSceneName())` → `Start()` on the new one; while editing only the selection and the scene change. Unknown or already-selected names are a no-op.
+- The end of a Play stops the game and ends its recording.
+- `ResetActive()` calls `IGame::Reset()`; `GetAll()` lists the games.
 
 ## Adding a game
 

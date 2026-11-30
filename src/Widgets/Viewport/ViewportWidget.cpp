@@ -1,5 +1,6 @@
 #include "ViewportWidget.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Reflection/IDeserializer.h>
@@ -598,9 +599,9 @@ namespace BECore {
         const ImGuiIO& io = ImGui::GetIO();
         const bool modifier = io.KeyAlt;
 
-        // A paused game gets no mouse: nothing is sent or kept, and a press that began before the pause is forgotten, so the
-        // first event after the resume is not a stray button-up. An edit click is the editor's, so it still goes through
-        if (CoreManager::GetPause().IsPaused()) {
+        // A game that is paused or not running gets no mouse: nothing is sent or kept, and a press that began before is forgotten, so the
+        // first event afterwards is not a stray button-up. An edit click is the editor's, so it still goes through
+        if (CoreManager::GetPlaySession().DropsGameInput()) {
             _pointer.Reset();
             if (ResolveTarget(inputMode, modifier) == ViewportInputTarget::Game) {
                 return;
