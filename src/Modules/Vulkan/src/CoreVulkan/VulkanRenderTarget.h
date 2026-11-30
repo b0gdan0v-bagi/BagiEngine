@@ -13,7 +13,8 @@ namespace BECore {
         VulkanRenderTarget() = default;
         ~VulkanRenderTarget() override;
 
-        bool Initialize(const VulkanDevice& vulkanDevice, VkFormat format, uint32_t width, uint32_t height);
+        /// @p registerWithImGui gives GetImGuiTextureId() its set; only where the ImGui Vulkan backend runs, else the id stays null
+        bool Initialize(const VulkanDevice& vulkanDevice, VkFormat format, uint32_t width, uint32_t height, bool registerWithImGui);
 
         uint32_t GetWidth()  const override { return _width; }
         uint32_t GetHeight() const override { return _height; }

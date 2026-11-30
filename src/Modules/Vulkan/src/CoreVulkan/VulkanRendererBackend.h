@@ -7,6 +7,7 @@
 #include <CoreVulkan/VulkanGeometryBuffer.h>
 #include <CoreVulkan/VulkanGeometryPipeline.h>
 #include <CoreVulkan/VulkanGpuTimer.h>
+#include <CoreVulkan/VulkanOffscreenOutput.h>
 #include <CoreVulkan/VulkanRectPipeline.h>
 #include <CoreVulkan/VulkanSwapchain.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
@@ -33,17 +34,23 @@ namespace BECore {
      *   RenderPresentEvent -> Present(): open the pass when nothing did (an empty frame still clears), end the pass and the command
      *                         buffer, submit, present
      * A skipped frame records nothing: every draw, SetRenderTarget and the ImGui render check that a frame is open.
+     *
+     * Without a window (InitializeOffscreen()) no event drives it: BeginFrame() opens the frame, the back buffer (the "swapchain pass" in the
+     * names) is a VulkanOffscreenOutput and Present() submits and serves RequestCapture(). There is no ImGui.
      */
     class VulkanRendererBackend : public IRenderer {
         BE_CLASS(VulkanRendererBackend)
 
+    public:
         static constexpr int kMaxFramesInFlight = 2;
 
-    public:
         VulkanRendererBackend() = default;
         ~VulkanRendererBackend() override = default;
 
         bool Initialize(IMainWindow& window) override;
+        /// Starts the backend without a window, with a back buffer of `width` x `height` pixels on the device `adapter` of
+        /// VulkanDevice::ListGraphicsDevices(). Call Destroy() after a failure too.
+        [[nodiscard]] std::expected<void, VulkanDeviceError> InitializeOffscreen(uint32_t width, uint32_t height, uint32_t adapter);
         void SetUncapped(bool uncapped) override {
             _swapchain.SetUncapped(uncapped);
         }
@@ -53,6 +60,8 @@ namespace BECore {
         void EndFrame() override;
         void Clear(const Color& color) override;
         void Present() override;
+        /// Served only without a window (the next Present() calls back); a windowed backend answers with the default error
+        void RequestCapture(CaptureCallback callback) override;
         void DrawFilledRect(float x, float y, float w, float h, const Color& color) override;
         using IRenderer::DrawTexture;
         void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override;
@@ -84,7 +93,7 @@ namespace BECore {
             return _device.GetGraphicsQueue();
         }
         VkRenderPass GetVkRenderPass() const {
-            return _swapchain.GetRenderPass();
+            return GetBackBufferRenderPass();
         }
         uint32_t GetGraphicsQueueFamily() const {
             return _device.GetQueueFamilies().graphicsFamily;
@@ -120,12 +129,21 @@ namespace BECore {
         // The descriptor set of a draw that has no texture: one white texel, made on first use. Null when it cannot be made.
         VkDescriptorSet GetWhiteTextureDescriptorSet();
 
+        // The back buffer: the current swapchain image, or the offscreen output
+        VkRenderPass GetBackBufferRenderPass() const;
+        VkFramebuffer GetBackBufferFramebuffer() const;
+        VkExtent2D GetBackBufferExtent() const;
+        VkFormat GetBackBufferFormat() const;
+
+        // What both ways of starting need once the device and the back buffer exist
+        bool InitializeFrameResources();
+
         bool CreateCommandPool();
         bool CreateCommandBuffers();
         bool CreateSyncObjects();
         /// Makes one render-finished semaphore per image of the current swapchain; the old ones go only after the new ones exist
         bool RemakeRenderFinishedSemaphores();
-        // A fresh image-available semaphore and a signaled fence for one frame slot (see AbandonFrame())
+        // A fresh signaled fence and, with a window, image-available semaphore for one frame slot (see AbandonFrame())
         bool RemakeSlotSyncObjects(uint32_t frameIdx);
 
         // False when `result` of a call the frame makes itself (`what`, for the log) means the frame must not go on.
@@ -136,12 +154,21 @@ namespace BECore {
         // (the slot does not advance), marks the swapchain dirty and makes the slot's sync objects again
         void AbandonFrame(uint32_t frameIdx);
 
-        // Acquires the next swapchain image and opens the command buffer. Rebuilds the swapchain first when the
-        // window's pixel size is not the one it was made for; a minimized window skips the frame (and sleeps a
-        // little, so that the loop does not spin).
-        // Called from OnNewFrame() — BEFORE the swapchain render pass begins so that
+        // Waits for the frame slot, acquires the next swapchain image (with a window) and opens the command buffer.
+        // Called from OnNewFrame(), or from BeginFrame() without a window — BEFORE the swapchain render pass begins so that
         // ViewportWidget can insert an offscreen render pass first.
         void AcquireFrame();
+
+        // Rebuilds the swapchain when the window's pixel size (returned in the arguments) is not the one it was made for.
+        // False when the frame is to be skipped: a minimized window (it sleeps a little, so that the loop does not spin)
+        // or a failed rebuild.
+        bool FollowWindow(int& pixelWidth, int& pixelHeight);
+
+        // Acquires into _currentImageIndex, rebuilding an out-of-date swapchain once. False when the frame is to be skipped.
+        bool AcquireSwapchainImage(uint32_t frameIdx, int pixelWidth, int pixelHeight);
+
+        // Waits for the submit of the slot, which holds the copy of the frame, and calls the capture request back
+        void ServeCapture(uint32_t frameIdx);
 
         // Waits for the GPU and rebuilds the swapchain for the pixel size. True when the new swapchain is in place;
         // false for a size of zero (minimized) or a failure, and then the swapchain is still marked dirty.
@@ -178,6 +205,8 @@ namespace BECore {
 
         VulkanDevice _device;
         VulkanSwapchain _swapchain;
+        // The back buffer without a window, instead of the swapchain
+        VulkanOffscreenOutput _offscreenOutput;
         VulkanRectPipeline _rectPipeline;
         VulkanTexturePipeline _texturePipeline;
         VulkanGeometryPipeline _geometryPipeline;
@@ -201,6 +230,12 @@ namespace BECore {
         VkExtent2D _requestedPixelExtent = {};
         // The swapchain must be rebuilt before the next frame (a window event, a suboptimal or out-of-date result)
         bool _swapchainDirty = false;
+        // Started by InitializeOffscreen(): no window, surface, swapchain or semaphores
+        bool _offscreen = false;
+        // The capture request not yet served (without a window only)
+        CaptureCallback _captureCallback;
+        // The submitted frame that Present() is about to finish copies its image for the request
+        bool _captureRecorded = false;
         bool _blendWarned = false;
 
         VkCommandPool _commandPool = VK_NULL_HANDLE;
@@ -242,7 +277,7 @@ namespace BECore {
         VulkanFramePolicy::ClearColorSlot _clearColor;
         // The colour BeginFrame() named for the swapchain pass; opaque black until the first BeginFrame()
         VkClearColorValue _frameClearColor{{0.0f, 0.0f, 0.0f, 1.0f}};
-        bool _linearColors = false;  // the swapchain is sRGB: every colour of the engine (an sRGB value) is made linear before it is written
+        bool _linearColors = false;  // the back buffer is sRGB: every colour of the engine (an sRGB value) is made linear before it is written
     };
 
 }  // namespace BECore
