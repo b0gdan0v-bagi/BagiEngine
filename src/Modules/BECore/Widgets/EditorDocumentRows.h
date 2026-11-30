@@ -29,6 +29,9 @@ namespace BECore {
     /// save would make it (both paths of the row are empty for an empty one)
     [[nodiscard]] EditorDocumentState MakeConfigFileDocument(const FileSystem& fileSystem, StringView name, bool dirty, const Path& file);
 
+    /// The row of the `.ui.xml` screen at the virtual path @p path, which is also its name
+    [[nodiscard]] EditorDocumentState MakeUIFileDocument(const FileSystem& fileSystem, PoolString path, bool dirty);
+
     /// The row of the node file @p ref (always dirty: it is listed only while edits wait for it), `path` as `SceneNodeFiles` resolves it
     [[nodiscard]] EditorDocumentState MakeNodeFileDocument(const FileSystem& fileSystem, PoolString ref);
 

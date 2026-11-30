@@ -13,10 +13,12 @@ namespace BECore {
         inline constexpr StringView kNotEditor = "not_editor";
     }  // namespace EditorControlErrors
 
-    /// What an editor document is: the active scene, a node file the pending UI edits patch, a selected config, a library (the Sprite Library)
-    CORE_ENUM(EditorDocumentKind, uint8_t, Scene, NodeFile, Config, Library)
+    /// What an editor document is: the active scene, a node file the pending UI edits patch, a selected config, a library (the Sprite Library), a
+    /// `.ui.xml` screen
+    CORE_ENUM(EditorDocumentKind, uint8_t, Scene, NodeFile, Config, Library, UIDocument)
 
-    /// The name of @p kind on the wire and in the ids (`scene`, `nodeFile`, `config`, `library`): lower camel case, which a reflected enum would not write
+    /// The name of @p kind on the wire and in the ids (`scene`, `nodeFile`, `config`, `library`, `uiDocument`): lower camel case, which a reflected
+    /// enum would not write
     [[nodiscard]] PoolString EditorDocumentKindName(EditorDocumentKind kind);
 
     /// One document of an editor panel as `editor_state` reports it (`.claude/rules/control-editor-api.md`)

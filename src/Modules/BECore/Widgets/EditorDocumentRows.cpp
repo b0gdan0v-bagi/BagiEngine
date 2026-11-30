@@ -63,6 +63,16 @@ namespace BECore {
         return state;
     }
 
+    EditorDocumentState MakeUIFileDocument(const FileSystem& fileSystem, PoolString path, bool dirty) {
+        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::UIDocument, path.ToStringView(), dirty);
+        state.path = String(path.ToStringView());
+        const Path resolved = fileSystem.ResolvePath(state.path);
+        if (!resolved.Empty()) {
+            state.file = String(fileSystem.WriteTarget(resolved).View());
+        }
+        return state;
+    }
+
     EditorDocumentState MakeNodeFileDocument(const FileSystem& fileSystem, PoolString ref) {
         EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::NodeFile, ref.ToStringView(), true);
         state.path = Format("{}/{}{}", kNodeFilesMountPoint, ref.ToStringView(), kNodeFileExtension);

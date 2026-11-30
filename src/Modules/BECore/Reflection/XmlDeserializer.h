@@ -132,6 +132,11 @@ namespace BECore {
     protected:
         void AddError(StringView path, StringView message, int32_t line) override;
 
+        /// The element the reads are in, for a subclass that places its errors in the document; empty before a load
+        [[nodiscard]] pugi::xml_node GetCurrentNode() const {
+            return _nodeStack.empty() ? pugi::xml_node() : _nodeStack.back();
+        }
+
     private:
         /**
          * @brief Drop the document and every node of it that a stack holds, before another one is loaded
