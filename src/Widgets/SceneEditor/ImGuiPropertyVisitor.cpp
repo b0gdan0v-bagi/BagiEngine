@@ -6,6 +6,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
@@ -164,6 +165,34 @@ namespace BECore {
         return *text != '\0' ? text : nullptr;
     }
 
+    const char* ImGuiPropertyVisitor::TooltipText(const FieldAttributes& attributes) const {
+        if (const char* const help = HelpText()) {
+            return help;
+        }
+        // A string literal of the generated code, so the view ends with a null
+        return attributes.tooltip.empty() ? nullptr : attributes.tooltip.data();
+    }
+
+    bool ImGuiPropertyVisitor::VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) {
+        const FieldAttributes& attributes = CurrentField();
+        ErasedFieldDrawer* const drawer = FindFieldDrawer(type, attributes.drawer);
+        if (drawer == nullptr) {
+            return false;
+        }
+        const DisabledScope disabled(attributes);
+        const int id = NextId(name);
+        const FieldDrawerContext context{name, id, attributes, TooltipText(attributes)};
+        // The pushed id keeps apart what a drawer labels alike in two values; the group is the one item the tooltip is shown over
+        ImGui::PushID(id);
+        ImGui::BeginGroup();
+        changed = Edited((*drawer)(context, value));
+        ImGui::EndGroup();
+        ImGui::PopID();
+        // Appends to a tooltip the drawer opened over an item of its own
+        WrappedItemTooltip(context.tooltip);
+        return true;
+    }
+
     void ImGuiPropertyVisitor::FieldTooltip(const FieldAttributes& attributes) const {
         if (const char* const help = HelpText()) {
             WrappedItemTooltip(help);
@@ -175,6 +204,9 @@ namespace BECore {
 
     template <typename T>
     bool ImGuiPropertyVisitor::VisitNumber(StringView name, T& value, int dataType) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         constexpr FieldPresentation::NumberKind kind = std::is_floating_point_v<T> ? FieldPresentation::NumberKind::Float : FieldPresentation::NumberKind::Integer;
         // The id first: the first widget of a top-level field is what names it for its help
         char id[kIdSize];
@@ -196,6 +228,9 @@ namespace BECore {
     }
 
     bool ImGuiPropertyVisitor::Visit(StringView name, bool& value) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
         char label[128];
@@ -246,6 +281,9 @@ namespace BECore {
     }
 
     bool ImGuiPropertyVisitor::Visit(StringView name, PoolString& value) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
         char label[128];
@@ -271,6 +309,9 @@ namespace BECore {
     }
 
     bool ImGuiPropertyVisitor::Visit(StringView name, String& value) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
         char label[128];

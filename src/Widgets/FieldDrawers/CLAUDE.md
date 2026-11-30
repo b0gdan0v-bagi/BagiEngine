@@ -1,0 +1,31 @@
+# Field drawers: an editor for a field, by its type or by name
+
+A field drawer draws one reflected value in place of the generic editor. One registry serves everything that draws through `ImGuiPropertyVisitor`: the component inspector of the Scene Editor, the typed Config Editor and the `PanelField` / `PanelFields` of a panel asset. The remote editor walks a schema and the Config Editor's text mode guesses no type, so neither uses it. A custom component inspector (`RegisterComponentInspector`) draws its own controls and gets none.
+
+## The registry
+
+`FieldDrawers.h` is the contract. A drawer is chosen for a value in this order: the one registered under the field's `drawer` attribute **and** the value's type, then the one of the type, then the generic editor. A name nothing is registered under changes nothing.
+
+- The dispatch offers a drawer of a type for reflected enums and compounds only (`IPropertyVisitor::VisitCustom`). A number, a `bool`, a `PoolString` and a `String` (any text field arrives as a `String`) take a named drawer only. A container takes none: its elements do, under the attributes of the container's field.
+- The type is exact: a drawer of `Color` does not draw a `UIColor`.
+- The inspector does around a drawer what it does around its own widgets (`ImGuiPropertyVisitor.h`): the default mark, the touch mark, the help tooltip, `readonly`, the undo step. A drawer writes the value, answers whether it changed it, and keeps no reference to it.
+
+## A game's drawer
+
+Register from a static initializer or at start-up, under `#if BE_WITH_EDITOR` (the folder is not built without the editor), in a module that links `RuntimeModule`:
+
+```cpp
+const bool _registeredStars = [] {
+    RegisterFieldDrawer<int32_t>("stars", [](const FieldDrawerContext& context, int32_t& value) {
+        char label[64];
+        snprintf(label, sizeof(label), "%.*s##%d", static_cast<int>(context.name.size()), context.name.data(), context.id);
+        return ImGui::SliderInt(label, &value, 0, 3);
+    });
+    return true;
+}();
+```
+
+The field asks for it with `BE_FIELD_ATTRS(drawer(stars))`; a module below `RuntimeModule` can only do that, and gets the drawer the program registered. The translation unit must be linked in: a file of a static library that holds nothing but the initializer needs `WHOLE_ARCHIVE` (a game's module has it).
+
+- A label made of the name and `context.id` is what the QA helpers find a field by.
+- The frame must not allocate once settled: labels on the stack, anything composed kept until its key moves.

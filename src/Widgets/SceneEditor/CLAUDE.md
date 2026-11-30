@@ -61,6 +61,10 @@ A number of the generic inspector and of the sprite's source rect is drawn by `D
 - The name is an item of its own, `<name>##label_<id>`, over the text and without room in the layout. The field keeps `##<id>`, which the QA helpers match, so the name's label never holds it.
 - A field named exactly `x`, `y` or `z`, at any depth (a transform, a `Vec2`, a `Rect`), has its frame mixed with the axis colour of the palette.
 
+## Field drawers
+
+A field of the generic inspector may be drawn by a drawer registered for its type or named by its `drawer` attribute (`src/Widgets/FieldDrawers/CLAUDE.md`).
+
 ## The sprite's texture combo
 
 It lists `TextureAssetList` (`src/Widgets/AssetBrowser/CLAUDE.md`, "The texture list"), so its rescan button and the Sprite Library's Rescan reach both panels.

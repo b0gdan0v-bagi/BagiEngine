@@ -26,6 +26,10 @@ namespace BECore {
      * - `required`: not used here
      * - `asset(<Kind>)`: the text field takes a content file of that kind dragged onto it (`Widgets/AssetBrowser/AssetDrag.h`) and holds its
      *   virtual path; not while it is disabled
+     * - `drawer(<name>)`: the field is drawn by the field drawer registered under that name and the value's type
+     * A drawer (`Widgets/FieldDrawers/FieldDrawers.h`), the field's named one or one of the value's type, draws a value in place of everything here. The
+     * visitor does around it what it does around a widget of its own: the id, the field's name for the marks and the help, the disabled scope of
+     * `readonly`, the tooltip and the note of an edit.
      * A value is constrained when the user edits it, not when it is shown: a value loaded outside the range stays as it is until touched.
      *
      * With a ComponentTouches, a top-level field that a client of the control API changed is marked once it is drawn: its flash over it and the line
@@ -75,6 +79,7 @@ namespace BECore {
         bool Visit(StringView name, String& value) override;
 
         bool VisitEnum(StringView name, const StringView* enumNames, size_t enumCount, size_t& selectedIndex) override;
+        bool VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) override;
 
         bool BeginCompound(StringView name) override;
         void EndCompound() override;
@@ -112,8 +117,15 @@ namespace BECore {
         bool Edited(bool changed);
         /// The help's tooltip of the open top-level field; null with no help, inside a nested field and before a widget named the field
         [[nodiscard]] const char* HelpText() const;
-        /// The tooltip of the open field for the last item: the help's, else its attribute's
+        /// The tooltip of the open field: the help's, else its attribute's; null: none
+        [[nodiscard]] const char* TooltipText(const FieldAttributes& attributes) const;
+        /// The tooltip of the open field for the last item
         void FieldTooltip(const FieldAttributes& attributes) const;
+        /// VisitCustom for a value the dispatch does not offer by type (a number, a bool, a string): only a field that names a drawer asks for one
+        template <typename T>
+        bool VisitNamed(StringView name, T& value, bool& changed) {
+            return !CurrentField().drawer.empty() && VisitCustom(name, FieldTypeId::Of<T>(), &value, changed);
+        }
         /// A reflected number: a slider with a `range`, a drag otherwise (`DrawNumber`)
         template <typename T>
         bool VisitNumber(StringView name, T& value, int dataType);

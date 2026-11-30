@@ -1,0 +1,80 @@
+#pragma once
+
+#include <BECore/Assert/AssertMacros.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/FieldAttributes.h>
+#include <BECore/Reflection/FieldTypeId.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+#include <type_traits>
+#include <utility>
+
+namespace BECore {
+
+    /// What the inspector tells a field drawer about the value it is to draw; valid during the call only
+    struct FieldDrawerContext {
+        /// The field's name, or the label of an element of a container
+        StringView name{};
+        /// The inspector's id of this value: the main item of a drawer is labelled `<name>##<id>`, as the inspector's own widgets are
+        int id = 0;
+        /// What `BE_FIELD_ATTRS(...)` says about the field, of an element about its container; `range` and `step` are the drawer's to apply
+        const FieldAttributes& attributes;
+        /// The text the inspector shows while anything the drawer drew is hovered (the field help's, else the attribute's), null for none. It is here
+        /// for a place that hover does not reach, such as a popup: a drawer that shows it over its own items shows it twice
+        const char* tooltip = nullptr;
+    };
+
+    /// Draws one value in place of the inspector's own editor and answers whether it changed it
+    template <typename T>
+    using FieldDrawerFunc = MoveOnlyFunction<bool(const FieldDrawerContext&, T&)>;
+
+    /// A registered drawer; the pointer is to an object of the type it was registered for
+    using ErasedFieldDrawer = MoveOnlyFunction<bool(const FieldDrawerContext&, void*)>;
+
+    namespace Detail {
+
+        void AddFieldDrawer(FieldTypeId type, StringView name, ErasedFieldDrawer drawer);
+        void RemoveFieldDrawer(FieldTypeId type, StringView name);
+
+        /// The wrapper is bigger than the function's buffer: one allocation per registration
+        template <typename T>
+        ErasedFieldDrawer EraseFieldDrawer(FieldDrawerFunc<T> func) {
+            return [f = std::move(func)](const FieldDrawerContext& context, void* value) -> bool { return f(context, *static_cast<T*>(value)); };
+        }
+
+    }  // namespace Detail
+
+    /**
+     * @brief The drawer of every value of the type @p T whose field asks for no other one by name: a reflected enum or a compound (`Color`, `Vec2`, a struct)
+     *
+     * Numbers, `bool` and strings are drawn by a drawer only in a field that names it, and containers and the object behind an `IntrusivePtr` by none
+     * (`IPropertyVisitor::VisitCustom`). A later registration for the same type replaces the earlier one. Main thread only, and safe from a static initializer.
+     */
+    template <typename T>
+    void RegisterFieldDrawer(FieldDrawerFunc<T> func) {
+        static_assert(!std::is_arithmetic_v<T> && !std::is_same_v<T, PoolString> && !std::is_same_v<T, String>, "a number, a bool and a string take a named drawer only");
+        Detail::AddFieldDrawer(FieldTypeId::Of<T>(), {}, Detail::EraseFieldDrawer<T>(std::move(func)));
+    }
+
+    /// The drawer of a value of the type @p T in a field marked `BE_FIELD_ATTRS(drawer(<name>))`; otherwise as the registration by type alone
+    template <typename T>
+    void RegisterFieldDrawer(StringView name, FieldDrawerFunc<T> func) {
+        ASSERT(!name.empty(), "a named field drawer needs a name");
+        Detail::AddFieldDrawer(FieldTypeId::Of<T>(), name, Detail::EraseFieldDrawer<T>(std::move(func)));
+    }
+
+    /// Takes back what RegisterFieldDrawer added for @p T under @p name (empty: the drawer of the type)
+    template <typename T>
+    void UnregisterFieldDrawer(StringView name = {}) {
+        Detail::RemoveFieldDrawer(FieldTypeId::Of<T>(), name);
+    }
+
+    /**
+     * @brief The drawer of a value of @p type in a field whose `drawer` attribute is @p name (empty: it has none)
+     *
+     * The one registered for this name and type, else the drawer of the type, else null: a name nothing is registered under changes nothing. Allocates
+     * nothing. The pointer holds until the next registration or removal, so a drawer does neither while it draws.
+     */
+    ErasedFieldDrawer* FindFieldDrawer(FieldTypeId type, StringView name);
+
+}  // namespace BECore
