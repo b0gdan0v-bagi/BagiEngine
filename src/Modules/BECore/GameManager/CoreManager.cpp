@@ -169,7 +169,9 @@ namespace BECore {
             SceneManager* scenes = FindSceneManager();
             return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
         };
-        RegisterSceneControl(*_controlService, activeScene);
+        // A client's new names are content only in the editor; a game keeps the pool closed to it
+        const auto authoring = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
+        RegisterSceneControl(*_controlService, activeScene, authoring);
         RegisterSceneNodeControl(*_controlService, activeScene);
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });

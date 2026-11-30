@@ -25,7 +25,7 @@ The names from below the scene root down to the node, joined by `/`: `Board/Cell
 - Inside a name `\/`, `\[` and `\\` stand for the character; any other `\` is a bad path.
 - A segment ending in an unescaped `[n]` is the n-th (from 0) child of that name; without it, the first. Brackets that hold no number are part of the name.
 - A node with an empty name is an empty segment.
-- Names are compared as text: no request interns anything.
+- Names are compared as text: reading a path interns nothing.
 - Over `SceneNodePathLimits` (bytes, segments) a path is bad.
 - A path names a place, not an object: after a node was added, removed or renamed it may name another node or none.
 
@@ -38,6 +38,15 @@ The param `node` of `scene_tree`, `scene_get`, `scene_set` and `scene_set_node` 
 - It is looked up below the root of the **active** scene. An id of no node there (a removed node or one under it, even while the program still holds it; a node of another scene; the root) is `node_not_found`.
 - A `node` that is neither a string nor an integer of 1 or more that fits `int64` is `invalid_params`.
 - A node too deep or long for a path is still reached by its id; the `node` of that answer is its whole path, which no request reads back.
+
+## Authoring mode
+
+While the program is authored, a client's new names may go into the `PoolString` pool, which never frees: new content needs names no file had yet.
+
+- It is the **editor run mode** (a headless `--editor` included), asked on every request, so a switch of the mode takes effect at once. A registration with no `SceneAuthoringProvider` never has it.
+- A new name is at most `ReaderLimits::kMaxPoolStringBytes` bytes (the readers refuse a longer one, so it would not load back); the size of a request bounds how many one call brings. A refused call interns nothing.
+- Outside it, and in the Game mode always, a scene method takes only a text the pool holds, else `interning`.
+- It does not reach the game roots of `set_property` / `call_method`: their state is a game's, not content, and each root keeps its own `allowInterning`.
 
 ## Methods
 
@@ -61,7 +70,7 @@ The param `node` of `scene_tree`, `scene_get`, `scene_set` and `scene_set_node` 
 
 - The value rules and refusals are those of `set_property` (`type_mismatch`, `out_of_range` with a field's `range`, `read_only`, `hidden`); a refused write changes nothing and reports nothing. It writes one leaf and adds or removes no node, component or list element; the layer of a node is `scene_set_node`'s.
 - `enabled` is the one hidden field it writes: `true` or `false` (else `type_mismatch`), through `IComponent::SetEnabled`, then as any successful write; `scene_get` reads it (`Scene/CLAUDE.md`, "Component lifecycle").
-- A name field (`PoolString`) takes only a text the pool already holds (a known sprite, action or path, or `""`), else `interning`: a client must not grow the pool.
+- A name field (`PoolString`) takes a text the pool already holds (a known sprite, action or path, or `""`); a new one only in the authoring mode ("Authoring mode"), else `interning`, whose message says why.
 - The editor's Locked and Hidden flags do not stop a write: they are the human editor's own state, and the method also works in the Game mode.
 - A successful write calls `IComponent::OnPropertyWritten(<top-level field>)`, reports a touch of the node with the component and that field (`control-activity.md`) and sends `SceneEvents::SceneNodeEditedEvent`. For it the Scene Editor marks the active scene unsaved, unless the node or one above it is generated (Save leaves it out).
 - A component rebuilds what it keeps from a field there: the sprite renderer its texture (`spriteId`, `texturePath`; a `texturePath` written while `spriteId` is set is replaced by the sprite's, which the answer shows), the audio source its clip (`clip`), a canvas its layout (`elements`). A component of a game overrides it for what it caches.

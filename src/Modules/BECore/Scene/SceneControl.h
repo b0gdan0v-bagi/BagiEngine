@@ -27,13 +27,17 @@ namespace BECore {
     /// The scene the methods work on, asked on every request; null while there is none
     using SceneProvider = MoveOnlyFunction<Scene*()>;
 
+    /// Whether the program is being authored, asked on every request that depends on it: only then does a client's new name go into the PoolString pool,
+    /// which never frees
+    using SceneAuthoringProvider = MoveOnlyFunction<bool()>;
+
     /**
      * @brief Registers the control API methods that reach the nodes of a scene: `scene_tree`, `scene_get` and `scene_set`. They take a node by its
-     * path (a string, SceneNodePath.h) or by its id (an integer, SceneNode::GetRuntimeId()).
+     * path (a string, SceneNodePath.h) or by its id (an integer, SceneNode::GetRuntimeId()). Without @p authoring it is never the authoring mode.
      *
      * Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handlers.
      */
-    void RegisterSceneControl(ControlService& service, SceneProvider activeScene);
+    void RegisterSceneControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring = {});
 
     /**
      * @brief Says that the control call of @p service running now touched @p node, or a component (its type name) and a field of it.

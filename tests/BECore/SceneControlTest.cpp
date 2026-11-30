@@ -9,6 +9,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -391,6 +392,13 @@ namespace BECore::Tests {
             T& Component() {
                 return Require(Node("Thing").GetComponent<T>());
             }
+
+            /// Registers the methods again, in the authoring mode while _authoring is true
+            void RegisterWithAuthoring() {
+                RegisterSceneControl(_service, [this] { return _active; }, [this] { return _authoring; });
+            }
+
+            bool _authoring = false;
         };
 
     }  // namespace
@@ -448,6 +456,50 @@ namespace BECore::Tests {
         EXPECT_EQ(Component<ClickableComponent>()._actionName, known);
         EXPECT_TRUE(Set("ClickableComponent", "actionName", R"("")").IsOk());
         EXPECT_TRUE(Component<ClickableComponent>()._actionName.Empty());
+    }
+
+    TEST_F(SceneControlSetTest, ANewNameGoesInOnlyWhileTheProgramIsAuthoredAsAskedByEachRequest) {
+        RegisterWithAuthoring();
+        const String authored = FreshText("sceneAuthored");
+        const String authoredValue = Format("\"{}\"", authored);
+
+        EXPECT_EQ(Set("ClickableComponent", "actionName", authoredValue).ErrorCode(), "interning");
+        EXPECT_FALSE(PoolString::Find(StringView(authored)).has_value());
+
+        _authoring = true;
+        const ControlReply written = Set("ClickableComponent", "actionName", authoredValue);
+        ASSERT_TRUE(written.IsOk()) << written.ErrorMessage().c_str();
+        EXPECT_EQ(Read("ClickableComponent", "actionName"), authoredValue);
+
+        _authoring = false;
+        const String late = FreshText("sceneLate");
+        EXPECT_EQ(Set("ClickableComponent", "actionName", Format("\"{}\"", late)).ErrorCode(), "interning");
+        EXPECT_FALSE(PoolString::Find(StringView(late)).has_value());
+    }
+
+    TEST_F(SceneControlSetTest, AnAuthoredNameIsNoLongerThanTheReadersTake) {
+        RegisterWithAuthoring();
+        _authoring = true;
+        String longest = FreshText("sceneLongName");
+        longest.resize(ReaderLimits::kMaxPoolStringBytes, 'a');
+        const String tooLong = longest + 'a';
+
+        EXPECT_EQ(Set("ClickableComponent", "actionName", Format("\"{}\"", tooLong)).ErrorCode(), "interning");
+        EXPECT_FALSE(PoolString::Find(StringView(tooLong)).has_value());
+        EXPECT_TRUE(Set("ClickableComponent", "actionName", Format("\"{}\"", longest)).IsOk());
+    }
+
+    TEST_F(SceneControlSetTest, AWriteTheFieldRefusesInternsNothingWhileAuthoring) {
+        RegisterWithAuthoring();
+        _authoring = true;
+        Node("Thing").AddComponent(New<EnabledProbeComponent>());
+        const String name = FreshText("sceneUnwritable");
+        const String value = Format("\"{}\"", name);
+
+        EXPECT_EQ(Set("EnabledProbeComponent", "fixedName", value).ErrorCode(), "read_only");
+        EXPECT_EQ(Set("EnabledProbeComponent", "secretName", value).ErrorCode(), "hidden");
+
+        EXPECT_FALSE(PoolString::Find(StringView(name)).has_value());
     }
 
     TEST_F(SceneControlSetTest, ASpriteReloadsItsTextureForTheFieldsThatNameItOnly) {
