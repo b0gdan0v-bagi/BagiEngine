@@ -40,5 +40,7 @@ namespace BECore {
     void AddColorFieldDrawers(FieldDrawerList& drawers);
     /// `Vec2`, `Vec3` and `Rect`
     void AddVectorFieldDrawers(FieldDrawerList& drawers);
+    /// `UIAnchor`
+    void AddAnchorFieldDrawers(FieldDrawerList& drawers);
 
 }  // namespace BECore
