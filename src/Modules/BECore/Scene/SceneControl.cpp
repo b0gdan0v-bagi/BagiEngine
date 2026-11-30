@@ -10,6 +10,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlAnswers.h>
 #include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <Events/SceneEvents.h>
@@ -28,70 +29,6 @@ namespace BECore {
             SceneProvider find;
             SceneAuthoringProvider authoring;
         };
-
-        std::unexpected<ControlError> Refused(StringView code, String message) {
-            return std::unexpected(MakeControlError(code, std::move(message)));
-        }
-
-        /// The integer member @p key from @p smallest to @p largest, @p fallback when the member is absent
-        std::expected<size_t, ControlError> ReadCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
-            if (!FindParam(params, key)) {
-                return fallback;
-            }
-            const Optional<int64_t> number = GetParamInt(params, key);
-            if (!number || *number < static_cast<int64_t>(smallest) || *number > static_cast<int64_t>(largest)) {
-                return Refused(ControlErrors::kInvalidParams, Format("'{}' has to be an integer from {} to {}", key, smallest, largest));
-            }
-            return static_cast<size_t>(*number);
-        }
-
-        /// The component a request names: its node's `component`-th one of that type (`index`, 0 by default)
-        struct ComponentRequest {
-            SceneNodeRef node;
-            String component;
-            size_t index = 0;
-        };
-
-        std::expected<ComponentRequest, ControlError> ReadComponentRequest(JsonView params) {
-            auto node = RequireParamNode(params);
-            if (!node) {
-                return std::unexpected(std::move(node.error()));
-            }
-            auto component = RequireParamString(params, "component");
-            if (!component) {
-                return std::unexpected(std::move(component.error()));
-            }
-            const auto index = ReadCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
-            if (!index) {
-                return std::unexpected(index.error());
-            }
-            return ComponentRequest{std::move(*node), std::move(*component), *index};
-        }
-
-        struct ComponentTarget {
-            Scene* scene = nullptr;
-            NamedSceneNode node;
-            IComponent* component = nullptr;
-        };
-
-        std::expected<ComponentTarget, ControlError> RequireComponent(SceneSource& source, const ComponentRequest& request) {
-            const auto scene = RequireActiveScene(source.find);
-            if (!scene) {
-                return std::unexpected(scene.error());
-            }
-            auto node = RequireSceneNode(**scene, request.node);
-            if (!node) {
-                return std::unexpected(node.error());
-            }
-            size_t left = request.index;
-            for (const auto& component : node->node->GetComponents()) {
-                if (component->GetTypeMeta().typeName == StringView(request.component) && left-- == 0) {
-                    return ComponentTarget{*scene, std::move(*node), component.Get()};
-                }
-            }
-            return Refused(SceneControlErrors::kComponentNotFound,
-                           Format("node '{}' has no component '{}' at index {}", ShownClientText(node->path), ShownClientText(request.component), request.index));
-        }
 
         /// The nodes of a subtree as `scene_tree` lists them
         class TreeListing {
@@ -187,7 +124,7 @@ namespace BECore {
         }
 
         void HandleSceneTree(ControlCall& call, SceneSource& source) {
-            const auto limit = ReadCount(call.Params(), "limit", SceneControlLimits::kDefaultTreeNodes, 1, SceneControlLimits::kMaxTreeNodes);
+            const auto limit = ReadParamCount(call.Params(), "limit", SceneControlLimits::kDefaultTreeNodes, 1, SceneControlLimits::kMaxTreeNodes);
             if (!limit) {
                 call.Fail(limit.error());
                 return;
@@ -237,7 +174,7 @@ namespace BECore {
                 }
                 path = std::move(*text);
             }
-            const auto target = RequireComponent(source, *request);
+            const auto target = RequireComponent(source.find, *request);
             if (!target) {
                 call.Fail(target.error());
                 return;
@@ -278,7 +215,7 @@ namespace BECore {
                 call.Fail(value.error());
                 return;
             }
-            const auto target = RequireComponent(source, *request);
+            const auto target = RequireComponent(source.find, *request);
             if (!target) {
                 call.Fail(target.error());
                 return;

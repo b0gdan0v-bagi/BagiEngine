@@ -14,9 +14,9 @@ paths:
   - "tests/BECore/SceneSaveControl*"
 ---
 
-# The scene by name over the control API (`scene_tree`, `scene_get`, `scene_set`, `scene_set_node`, the node methods, `scene_pick`, `scene_save`)
+# The scene by name over the control API (`scene_tree`, `scene_get`, `scene_set`, `scene_set_node`, the node and component methods, `scene_pick`, `scene_save`)
 
-Additive to protocol version 1. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_set_node`, the node methods, `scene_pick` and `scene_save` have registrations of their own over the same scene (`RegisterSceneNodeControl`, `RegisterSceneStructureControl` of `SceneControlStructure.h`, `RegisterScenePickControl`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and games feed: `control-activity.md`.
+Additive to protocol version 1. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_set_node`, the node methods, the component methods, `scene_pick` and `scene_save` have registrations of their own over the same scene (`RegisterSceneNodeControl`, `RegisterSceneStructureControl` of `SceneControlStructure.h`, `RegisterSceneComponentsControl` of `SceneControlComponents.h`, `RegisterScenePickControl`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and games feed: `control-activity.md`.
 
 ## Node paths (`Scene/SceneNodePath.h`)
 
@@ -60,10 +60,12 @@ While the program is authored, a client's new names may go into the `PoolString`
 | `scene_remove_node` | `{node}` | `{id, node}` |
 | `scene_move_node` | `{node, parent, index?}` | `{id, node}` |
 | `scene_rename_node` | `{node, name}` | `{id, node}` |
+| `scene_add_component` | `{node, type}` | `{component, id, node}` |
+| `scene_remove_component` | `{node, component, index?}` | `{component, id, node}` |
 | `scene_pick` | `{x, y}` | `{hit, id, node}` |
 | `scene_save` | none | `{file, notes, persistent, scene}` |
 
-`scene_tree`, `scene_get` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node methods, `scene_save`) are not.
+`scene_tree`, `scene_get` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node and component methods, `scene_save`) are not.
 
 - `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be (so is a `node` given by id that is one). Every listed `path` and `id` names its node.
 - `component` is a type name (`TransformComponent`); `index` picks among several of that type on one node, from 0.
@@ -98,9 +100,16 @@ While the program is authored, a client's new names may go into the `PoolString`
 - A move into the node itself or below it, and a change that would make the tree deeper than `SceneNodePathLimits::kMaxSegments`, are `invalid_params`.
 - The `node` of the answer is the node's path after the change; for a removal, the one the request named it by (as `scene_get` answers `node`).
 
+## Components (`scene_add_component`, `scene_remove_component`)
+
+- The history, the event, the refusals that leave no trace, the editor's flags and `generated_node` are as in "Editing the node tree".
+- `type` is a name of the component factory (`list_types` with `creatable`), looked up and never interned; else `unknown_type`. The component comes with its default fields, which `scene_set` then writes.
+- A node that holds the type already is `component_exists`: the history would replace the component, and an add destroys nothing.
+- `component` and `index` name a component as in `scene_get`, but only the first of a type is removed (a node and the undo address it by type): an `index` that names a later one is `invalid_params`.
+
 ## Who reports a touch
 
-`scene_set` and `scene_set_node` report theirs, and a node method the node it operated on, whether or not that changed anything (a removal: the removed id, which an undo brings back). Besides them, a call of a client reports (`control-activity.md`):
+`scene_set` and `scene_set_node` report theirs, a node method the node it operated on, whether or not that changed anything (a removal: the removed id, which an undo brings back), and a component method the node with the component. Besides them, a call of a client reports (`control-activity.md`):
 
 | Method | Node | Component, field |
 |--------|------|------------------|
@@ -126,4 +135,4 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 
 ## Codes
 
-`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path or id, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; the node methods have `invalid_params` (params, the rules of `name`, `index`, the two refusals of the tree), `no_scene`, `node_not_found` (the node or the parent; the root is no `node`), `generated_node` and, for a name, `interning`; `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).
+`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path or id, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; the node methods have `invalid_params` (params, the rules of `name`, `index`, the two refusals of the tree), `no_scene`, `node_not_found` (the node or the parent; the root is no `node`), `generated_node` and, for a name, `interning`; the component methods have `invalid_params`, `no_scene`, `node_not_found`, `generated_node`, and `unknown_type` and `component_exists` (an add) or `component_not_found` (a removal); `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).

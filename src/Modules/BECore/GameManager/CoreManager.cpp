@@ -36,6 +36,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -175,6 +176,7 @@ namespace BECore {
         RegisterSceneControl(*_controlService, activeScene, authoring);
         RegisterSceneNodeControl(*_controlService, activeScene);
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
+        RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
         RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });

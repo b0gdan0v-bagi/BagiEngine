@@ -1,0 +1,55 @@
+#include "SceneControlTarget.h"
+
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
+
+namespace BECore {
+
+    std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
+        if (!FindParam(params, key)) {
+            return fallback;
+        }
+        const Optional<int64_t> number = GetParamInt(params, key);
+        if (!number || *number < static_cast<int64_t>(smallest) || *number > static_cast<int64_t>(largest)) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be an integer from {} to {}", key, smallest, largest)));
+        }
+        return static_cast<size_t>(*number);
+    }
+
+    std::expected<ComponentRequest, ControlError> ReadComponentRequest(JsonView params) {
+        auto node = RequireParamNode(params);
+        if (!node) {
+            return std::unexpected(std::move(node.error()));
+        }
+        auto component = RequireParamString(params, "component");
+        if (!component) {
+            return std::unexpected(std::move(component.error()));
+        }
+        const auto index = ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
+        if (!index) {
+            return std::unexpected(index.error());
+        }
+        return ComponentRequest{std::move(*node), std::move(*component), *index};
+    }
+
+    std::expected<ComponentTarget, ControlError> RequireComponent(SceneProvider& activeScene, const ComponentRequest& request) {
+        const auto scene = RequireActiveScene(activeScene);
+        if (!scene) {
+            return std::unexpected(scene.error());
+        }
+        auto node = RequireSceneNode(**scene, request.node);
+        if (!node) {
+            return std::unexpected(node.error());
+        }
+        size_t left = request.index;
+        for (const auto& component : node->node->GetComponents()) {
+            if (component->GetTypeMeta().typeName == StringView(request.component) && left-- == 0) {
+                return ComponentTarget{*scene, std::move(*node), component.Get()};
+            }
+        }
+        return std::unexpected(MakeControlError(SceneControlErrors::kComponentNotFound,
+                                                Format("node '{}' has no component '{}' at index {}", ShownClientText(node->path), ShownClientText(request.component), request.index)));
+    }
+
+}  // namespace BECore
