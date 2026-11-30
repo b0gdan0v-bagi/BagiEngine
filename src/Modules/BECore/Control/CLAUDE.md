@@ -53,14 +53,12 @@ Error codes are strings and part of the protocol (`ControlErrors`): `parse_error
 - The handler table, the event sink and the hooks hold `MoveOnlyFunction`s. The handler that runs is moved out of its entry for the call and goes back after it unless the call replaced or removed it: a handler may do both, even to its own name, and its capture must outlive the call that is using it. A frame end hook is held the same way.
 - A handler ends in exactly one of `Reply()`, `Fail()`, `DeferFrames()`; one that does none gets `internal_error` and an error log line.
 - `DeferFrames(n, done)` answers later: `done` runs at the end of the frame in which the counter (starting at `n`, at least 1) reaches zero. `DeferFrames(n, secondsPerFrame, done)` also says how long each frame lasts, which only the manual clock uses (negative or not a number is zero; the default is `kDefaultStepSeconds`, 1/60). While a call is deferred it is a **barrier**: the requests behind it wait, so a pipelined `step` + `get_state` gives the state after the step. A method registered with `bypassBarrier` (`quit`) still runs, but cannot defer itself.
-- `SetFrameEndHook(name, hook)` runs `hook` at every `EndFrame()`, before a deferred call completes (the state-change push uses it). Setting a name again replaces its hook, so a module that registers twice (`GameManager::Initialize()` does, once per test) adds nothing. A hook that sets another one is fine: the new one runs in the same frame.
+- `SetFrameEndHook(name, hook)` runs `hook` at every `EndFrame()`, before a deferred call completes (the state-change push uses it). Setting a name again replaces its hook, so a module that registers twice adds nothing. A hook that sets another one is fine: the new one runs in the same frame.
 - `Shutdown()` (from `OnApplicationDeinit`) answers everything queued or deferred with `shutting_down`; a request posted later is answered at once on the posting thread. Stop the transport before it.
 - No `ASSERT` / `EXPECT` / `FATALERROR` on client data: a bad request is an error response, not an engine bug.
 - Method names live in a `HashMap<String, ...>`, not in `PoolString`: a client must not be able to grow the pool.
 
 ## JSON rules
-
-There is no DOM and no exception: JSON is read through a `JsonTape` and written with a `JsonWriter`, and nothing here aborts on client text.
 
 - **A handler reads `call.Params()`** (a `JsonView` into the request's tape; `.claude/rules/json-tape.md`) with `ControlParams.h`: every read is checked, a number must be finite (`1e999` reads as nothing, so the handler answers `invalid_params`). A reflected type is read with `JsonDeserializer::Load(view)`.
 - Keep the 1 MiB request limit (`ControlService::kMaxRequestBytes`) at every transport. A request nested deeper than `kMaxRequestDepth` (128) is `invalid_request` with `id: null` (`IsJsonNestedDeeperThan` runs before the tape, whose own limit is 256 and a `parse_error`).
@@ -113,6 +111,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Control/ReflectionControl` | `get_property` (`{root, path}`), `set_property` (`{root, path, value}`), `call_method` (`{root, method, arguments?}`) over a root; `list_types` (`{base?, recursive?, creatable?}`), `describe_type` (`{name}`), `schema`; shapes and codes in `Reflection/CLAUDE.md`, "Reflection methods" |
 | `BECore/FileSystem/FileWatchControl` | `files_rescan` (to `{changes}`), `files_apply` (`{paths?}` to `{applied}`); codes `not_watching`, `invalid_params`; `FileSystem/CLAUDE.md` |
 | `BECore/Widgets/EditorStateControl` | `editor_state` (to `{anyDirty, documents}`); code `not_editor` in the Game mode; `.claude/rules/control-editor-api.md` |
+| `BECore/Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save` (content files as documents; Editor mode; `.claude/rules/control-document-api.md`) |
 | `BECore/Audio/AudioControl` | `audio_state` (the backend, the levels, the last sounds asked for, played or not), `audio_set` (`{bus, volume?, muted?}`); `Audio/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Games/GameControl` | `list_games`, `switch_game`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay` (`Games/CLAUDE.md`; shape of `run_until`: `.claude/rules/control-qa-api.md`) |

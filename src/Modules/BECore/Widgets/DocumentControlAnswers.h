@@ -1,0 +1,44 @@
+#pragma once
+
+#include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Reflection/TextView.h>
+
+namespace BECore {
+
+    // The reflected answers of the `doc_*` methods; the texts are views into states the handler holds while it writes the answer
+
+    /// A row of `doc_list`, and the answer of `doc_open`; `kind` is lower camel case
+    struct DocumentRowAnswer {
+        BE_CLASS(DocumentRowAnswer)
+
+        BE_REFLECT_FIELD bool dirty = false;
+        BE_REFLECT_FIELD TextView file;
+        BE_REFLECT_FIELD TextView id;
+        BE_REFLECT_FIELD PoolString kind;
+        BE_REFLECT_FIELD TextView name;
+        /// Whether `doc_get` and the other methods that take a document reach it now
+        BE_REFLECT_FIELD bool open = false;
+        BE_REFLECT_FIELD TextView path;
+    };
+
+    /// `doc_list`
+    struct DocumentListAnswer {
+        BE_CLASS(DocumentListAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<DocumentRowAnswer> documents;
+    };
+
+    /// `doc_save`
+    struct DocumentSaveAnswer {
+        BE_CLASS(DocumentSaveAnswer)
+
+        BE_REFLECT_FIELD TextView document;
+        /// The real file of the document after the save: the content overlay's when one is set
+        BE_REFLECT_FIELD TextView file;
+        /// False when the file lives only as long as the program does
+        BE_REFLECT_FIELD bool persistent = true;
+    };
+
+}  // namespace BECore

@@ -8,6 +8,11 @@
 
 namespace BECore {
 
+    namespace EditorControlErrors {
+        /// What a method of the editor's documents answers outside the Editor run mode
+        inline constexpr StringView kNotEditor = "not_editor";
+    }  // namespace EditorControlErrors
+
     /// What an editor document is: the active scene, a node file the pending UI edits patch, a selected config, a library (the Sprite Library)
     CORE_ENUM(EditorDocumentKind, uint8_t, Scene, NodeFile, Config, Library)
 

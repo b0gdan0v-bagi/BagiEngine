@@ -1,0 +1,298 @@
+#include "DocumentControl.h"
+
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControlAnswers.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
+
+namespace BECore {
+
+    namespace {
+
+        struct DocumentContext : RefCounted {
+            DocumentContext(ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider) : documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
+
+            ContentDocuments& documents;
+            const EditorDocuments& panels;
+            EditorRunsProvider editorRuns;
+        };
+
+        /// What the methods that take a `document` work on
+        struct RequestedDocument {
+            String id;
+            ContentDocument* document = nullptr;
+        };
+
+        std::unexpected<ControlError> Refused(StringView code, String message) {
+            return std::unexpected(MakeControlError(code, std::move(message)));
+        }
+
+        /// Why nothing reaches the document of which @p matches picks the editor row: its kind has no source, or it is unknown, as @p unknown says
+        template <typename TMatches>
+        std::unexpected<ControlError> RefuseMissing(const DocumentContext& context, const TMatches& matches, String unknown) {
+            const Vector<EditorDocumentState> rows = context.panels.Collect();
+            const auto row = eastl::find_if(rows.begin(), rows.end(), matches);
+            if (row != rows.end() && !context.documents.Supports(row->kind)) {
+                return Refused(ContentDocumentErrors::kUnsupportedKind, Format("the '{}' documents are not edited through the doc methods", EditorDocumentKindName(row->kind).ToStringView()));
+            }
+            return Refused(ContentDocumentErrors::kUnknownDocument, std::move(unknown));
+        }
+
+        std::expected<RequestedDocument, ControlError> RequireDocument(const DocumentContext& context, JsonView params) {
+            std::expected<String, ControlError> id = RequireParamString(params, "document");
+            if (!id) {
+                return std::unexpected(std::move(id.error()));
+            }
+            ContentDocument* const document = context.documents.Find(*id);
+            if (document == nullptr) {
+                const StringView wanted(*id);
+                return RefuseMissing(
+                    context, [wanted](const EditorDocumentState& row) { return StringView(row.id) == wanted; },
+                    Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(wanted)));
+            }
+            return RequestedDocument{std::move(*id), document};
+        }
+
+        std::expected<ContentAddress, ControlError> RequireAddress(JsonView params) {
+            std::expected<String, ControlError> path = RequireParamString(params, "path");
+            if (!path) {
+                return std::unexpected(std::move(path.error()));
+            }
+            return ContentAddress{std::move(*path)};
+        }
+
+        /// The kind `doc_list` is asked for; nothing when the params name none
+        std::expected<Optional<EditorDocumentKind>, ControlError> ReadKind(JsonView params) {
+            if (!FindParam(params, "kind")) {
+                return std::nullopt;
+            }
+            const std::expected<String, ControlError> name = RequireParamString(params, "kind");
+            if (!name) {
+                return std::unexpected(name.error());
+            }
+            for (const EditorDocumentKind kind : EnumUtils<EditorDocumentKind>::Values()) {
+                if (EditorDocumentKindName(kind).ToStringView() == StringView(*name)) {
+                    return Optional<EditorDocumentKind>(kind);
+                }
+            }
+            return Refused(ControlErrors::kInvalidParams, Format("'{}' is no document kind", ShownClientText(*name)));
+        }
+
+        /// The answer's view of @p state, which outlives it
+        DocumentRowAnswer MakeRow(const EditorDocumentState& state, bool open) {
+            DocumentRowAnswer row;
+            row.dirty = state.dirty;
+            row.file = TextView(state.file);
+            row.id = TextView(state.id);
+            row.kind = EditorDocumentKindName(state.kind);
+            row.name = TextView(state.name);
+            row.open = open;
+            row.path = TextView(state.path);
+            return row;
+        }
+
+        void HandleList(ControlCall& call, DocumentContext& context) {
+            const auto kind = ReadKind(call.Params());
+            if (!kind) {
+                call.Fail(kind.error());
+                return;
+            }
+            Vector<EditorDocumentState> states = context.panels.Collect();
+            if (*kind) {
+                states.erase(eastl::remove_if(states.begin(), states.end(), [wanted = **kind](const EditorDocumentState& state) { return state.kind != wanted; }), states.end());
+            }
+            Vector<EditorDocumentState> files;
+            context.documents.AppendFiles(*kind, files);
+            // Of one id the row of the panel stays, with the flags of the panel
+            for (EditorDocumentState& file : files) {
+                const bool listed = eastl::any_of(states.begin(), states.end(), [&file](const EditorDocumentState& state) { return state.id == file.id; });
+                if (!listed) {
+                    states.push_back(std::move(file));
+                }
+            }
+            eastl::sort(states.begin(), states.end(), [](const EditorDocumentState& a, const EditorDocumentState& b) { return a.id < b.id; });
+
+            DocumentListAnswer answer;
+            answer.documents.reserve(states.size());
+            for (const EditorDocumentState& state : states) {
+                answer.documents.push_back(MakeRow(state, context.documents.Find(state.id) != nullptr));
+            }
+            call.ReplyObject(answer);
+        }
+
+        void HandleOpen(ControlCall& call, DocumentContext& context) {
+            const auto path = RequireParamString(call.Params(), "path");
+            if (!path) {
+                call.Fail(path.error());
+                return;
+            }
+            const std::expected<ContentDocument*, ControlError> opened = context.documents.Open(*path);
+            if (!opened) {
+                call.Fail(opened.error());
+                return;
+            }
+            if (*opened == nullptr) {
+                const StringView wanted(*path);
+                call.Fail(RefuseMissing(
+                              context, [wanted](const EditorDocumentState& row) { return StringView(row.path) == wanted; },
+                              Format("no document has the file '{}': doc_list lists them", ShownClientText(wanted)))
+                              .error());
+                return;
+            }
+            const EditorDocumentState state = (*opened)->GetInfo();
+            call.ReplyObject(MakeRow(state, /*open=*/true));
+        }
+
+        void HandleGet(ControlCall& call, DocumentContext& context) {
+            const auto address = RequireAddress(call.Params());
+            if (!address) {
+                call.Fail(address.error());
+                return;
+            }
+            const auto target = RequireDocument(context, call.Params());
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            const std::expected<PropertyValue, ControlError> value = target->document->Get(*address);
+            if (!value) {
+                call.Fail(value.error());
+                return;
+            }
+            call.Reply([&](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("document", StringView(target->id));
+                writer.Member("path", StringView(address->path));
+                writer.Key("value");
+                WritePropertyValue(writer, *value);
+                writer.EndObject();
+            });
+        }
+
+        void HandleSet(ControlCall& call, DocumentContext& context) {
+            const auto address = RequireAddress(call.Params());
+            if (!address) {
+                call.Fail(address.error());
+                return;
+            }
+            const auto value = ReadPropertyValue(call.Params());
+            if (!value) {
+                call.Fail(value.error());
+                return;
+            }
+            const auto target = RequireDocument(context, call.Params());
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            if (const auto written = target->document->Set(*address, *value); !written) {
+                call.Fail(written.error());
+                return;
+            }
+            // The answer is what the document holds now, which need not be the text of the request
+            const std::expected<PropertyValue, ControlError> readBack = target->document->Get(*address);
+            if (!readBack) {
+                call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
+                return;
+            }
+            const bool dirty = target->document->GetInfo().dirty;
+            call.Reply([&](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("dirty", dirty);
+                writer.Member("document", StringView(target->id));
+                writer.Member("path", StringView(address->path));
+                writer.Key("value");
+                WritePropertyValue(writer, *readBack);
+                writer.EndObject();
+            });
+        }
+
+        void HandleSnapshot(ControlCall& call, DocumentContext& context) {
+            ContentAddress address;
+            if (FindParam(call.Params(), "path")) {
+                auto named = RequireAddress(call.Params());
+                if (!named) {
+                    call.Fail(named.error());
+                    return;
+                }
+                address = std::move(*named);
+            }
+            const auto target = RequireDocument(context, call.Params());
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            call.TryReply([&](JsonWriter& writer) -> std::expected<void, ControlError> {
+                writer.BeginObject();
+                writer.Member("document", StringView(target->id));
+                writer.Key("value");
+                if (auto written = target->document->WriteSnapshot(address, writer); !written) {
+                    return written;
+                }
+                writer.EndObject();
+                return {};
+            });
+        }
+
+        void HandleSave(ControlCall& call, DocumentContext& context) {
+            const auto target = RequireDocument(context, call.Params());
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            if (const auto saved = target->document->Save(); !saved) {
+                call.Fail(saved.error());
+                return;
+            }
+            // Asked after the save: with a content overlay the file has moved to the copy
+            const EditorDocumentState state = target->document->GetInfo();
+            DocumentSaveAnswer answer;
+            answer.document = TextView(target->id);
+            answer.file = TextView(state.file);
+            answer.persistent = kSavedFilesPersist;
+            call.ReplyObject(answer);
+        }
+
+        void Register(ControlService& service, StringView method, const IntrusivePtr<DocumentContext>& context, void (*handle)(ControlCall&, DocumentContext&)) {
+            service.RegisterHandler(method, [context, handle](ControlCall& call) {
+                if (!context->editorRuns || !context->editorRuns()) {
+                    call.Fail(EditorControlErrors::kNotEditor, "the documents are those of the editor: they exist only in the Editor run mode");
+                    return;
+                }
+                handle(call, *context);
+            });
+        }
+
+    }  // namespace
+
+    void RegisterDocumentControl(ControlService& service, ContentDocuments& documents, const EditorDocuments& panels, EditorRunsProvider editorRuns) {
+        const IntrusivePtr<DocumentContext> context = New<DocumentContext>(documents, panels, std::move(editorRuns));
+        Register(service, "doc_list", context, &HandleList);
+        Register(service, "doc_open", context, &HandleOpen);
+        Register(service, "doc_get", context, &HandleGet);
+        Register(service, "doc_set", context, &HandleSet);
+        Register(service, "doc_snapshot", context, &HandleSnapshot);
+        Register(service, "doc_save", context, &HandleSave);
+
+        const ControlParamInfo document{"document", "string", true, "The id of an open document, as doc_open answers it"};
+        const ControlParamInfo path{"path", "string", true, "The property path in the document, as in get_property"};
+        service.DescribeMethod("doc_list", {"The documents of the editor and the content files that open as documents, with their unsaved and open flags",
+                                            {{"kind", "string", false, "Only the documents of this kind: scene, nodeFile, config or library"}},
+                                            /*quiet=*/true});
+        service.DescribeMethod(
+            "doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits", {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"}}});
+        service.DescribeMethod("doc_get", {"One value of an open document", {document, path}, /*quiet=*/true});
+        service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save",
+                                           {document, path, {"value", "any", true, "A boolean, a number or a string; a name field takes only a text the program knows"}}});
+        service.DescribeMethod("doc_snapshot", {"An open document, or what a path names in it, as JSON",
+                                                {document, {"path", "string", false, "The part to read; the whole document without it"}},
+                                                /*quiet=*/true});
+        service.DescribeMethod("doc_save", {"Saves the unsaved edits of an open document into its file", {document}});
+    }
+
+}  // namespace BECore

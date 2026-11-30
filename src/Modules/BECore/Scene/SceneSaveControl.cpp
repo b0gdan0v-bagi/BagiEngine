@@ -13,12 +13,6 @@ namespace BECore {
 
     namespace {
 
-#if PLATFORM_WEB
-        constexpr bool kSavedFilesPersist = false;
-#else
-        constexpr bool kSavedFilesPersist = true;
-#endif
-
         void HandleSceneSave(ControlCall& call, SceneProvider& activeScene, ConfigManagerProvider& configManager) {
             Scene* const scene = activeScene ? activeScene() : nullptr;
             if (scene == nullptr) {

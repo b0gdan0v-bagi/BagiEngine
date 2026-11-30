@@ -418,6 +418,14 @@ namespace BECore::Fuzz {
             add("scene-pick.bin", Request("58", "scene_pick", R"({"x":0.5,"y":1})"));
             add("scene-pick-outside.bin", Request("59", "scene_pick", R"({"x":-1e999,"y":18446744073709551615})"));
             add("scene-save.bin", Request("60", "scene_save"));
+            add("doc-list.bin", Request("62", "doc_list", R"({"kind":"config"})"));
+            add("doc-open.bin", Request("63", "doc_open", R"({"path":"config/Closed.xml"})"));
+            add("doc-open-scene.bin", Request("64", "doc_open", R"({"path":"config/SceneConfig.xml"})"));
+            add("doc-get.bin", Request("65", "doc_get", R"({"document":"config:Probe","path":"leaves[0].label"})"));
+            add("doc-set.bin", Request("66", "doc_set", R"({"document":"config:Probe","path":"i32","value":7})"));
+            add("doc-set-interning.bin", Request("67", "doc_set", R"({"document":"config:Probe","path":"name","value":"fuzz_seed_document"})"));
+            add("doc-snapshot.bin", Request("68", "doc_snapshot", R"({"document":"config:Probe"})"));
+            add("doc-save.bin", Request("69", "doc_save", R"({"document":"config:Probe"})"));
             add("frame-stats.bin", Request("17", "frame_stats", R"({"frames":10})"));
             add("profiler-dump.bin", Request("18", "profiler_dump", R"({"path":"trace.json"})"));
             add("zone-allocs.bin", Request("19", "zone_allocs", R"({"top":5,"reset":false})"));

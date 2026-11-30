@@ -1,0 +1,245 @@
+#include <BECore/Control/ControlService.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/Printers.h>
+#include <Fuzz/FuzzProbeAccess.h>
+#include <Fuzz/MemoryDocuments.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        using Fuzz::MemoryDocument;
+        using Fuzz::MemoryDocumentSource;
+
+        EditorDocumentState PanelRow(StringView id, EditorDocumentKind kind, StringView path, bool dirty) {
+            return {.id = String(id), .kind = kind, .name = String(id), .dirty = dirty, .path = String(path), .file = Format("/panel/{}", path)};
+        }
+
+        Vector<String> TextsOf(JsonView documents, StringView key) {
+            Vector<String> texts;
+            for (const JsonView item : documents.Items()) {
+                texts.push_back(StringOf(item, key));
+            }
+            return texts;
+        }
+
+    }  // namespace
+
+    /// The `doc_*` methods over a ControlService, sources and editor panels of the test's own
+    class DocumentControlTest : public ::testing::Test {
+    protected:
+        void SetUp() override {
+            RegisterDocumentControl(_service, _documents, _panels, [this] { return _editorRuns; });
+        }
+
+        /// The config source with the closed document `config:App`
+        MemoryDocument& AddConfig() {
+            _configHandle = _documents.Add(_configs);
+            return _configs.Add("App", Fuzz::MakeProbeRef(_state));
+        }
+
+        void AddPanelRow(EditorDocumentState row) {
+            _rows.push_back(std::move(row));
+            if (_rows.size() == 1) {
+                _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) {
+                    for (const EditorDocumentState& each : _rows) {
+                        out.push_back(each);
+                    }
+                });
+            }
+        }
+
+        ControlReply Call(StringView method, StringView params = {}) {
+            return CallControlText(_service, 1, method, params);
+        }
+
+        Fuzz::ProbeState _state = Fuzz::MakeFilledProbe();
+        Vector<EditorDocumentState> _rows;
+        bool _editorRuns = true;
+        MemoryDocumentSource _configs{EditorDocumentKind::Config};
+        // After the sources: a handle ends before its source
+        ContentDocuments _documents;
+        ContentDocumentsHandle _configHandle;
+        EditorDocuments _panels;
+        EditorDocumentsHandle _panelHandle;
+        ControlService _service;
+    };
+
+    TEST_F(DocumentControlTest, WithNoSourceEveryMethodAnswersCleanly) {
+        EXPECT_EQ(Call("doc_list").Result().Raw(), R"({"documents":[]})");
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/App.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:App","path":"i32"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_snapshot", R"({"document":"config:App"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", R"({"document":"config:App"})").ErrorCode(), "unknown_document");
+    }
+
+    TEST_F(DocumentControlTest, OutsideTheEditorEveryMethodAnswersNotEditor) {
+        AddConfig().opened = true;
+        _editorRuns = false;
+
+        for (const StringView method : {"doc_list", "doc_open", "doc_get", "doc_set", "doc_snapshot", "doc_save"}) {
+            EXPECT_EQ(Call(method, R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "not_editor") << method.data();
+        }
+        EXPECT_NE(_state.i32, 1);
+    }
+
+    TEST_F(DocumentControlTest, TheListMergesThePanelRowsWithTheFilesById) {
+        AddConfig();
+        _configs.Add("Zed", Fuzz::MakeProbeRef(_state)).opened = true;
+        AddPanelRow(PanelRow("scene:Main", EditorDocumentKind::Scene, "config/SceneConfig.xml", false));
+        // The same document as the file `config:App`: the row of the panel stays
+        AddPanelRow(PanelRow("config:App", EditorDocumentKind::Config, "config/App.xml", true));
+
+        const ControlReply reply = Call("doc_list");
+
+        const JsonView documents = MemberOf(reply.Result(), "documents");
+        EXPECT_EQ(TextsOf(documents, "id"), (Vector<String>{"config:App", "config:Zed", "scene:Main"}));
+        EXPECT_EQ(TextsOf(documents, "file"), (Vector<String>{"/panel/config/App.xml", "/memory/config/Zed.xml", "/panel/config/SceneConfig.xml"}));
+        Vector<bool> open;
+        Vector<bool> dirty;
+        for (const JsonView item : documents.Items()) {
+            open.push_back(BoolOf(item, "open").value_or(false));
+            dirty.push_back(BoolOf(item, "dirty").value_or(false));
+        }
+        EXPECT_EQ(open, (Vector<bool>{false, true, false}));
+        EXPECT_EQ(dirty, (Vector<bool>{true, false, false}));
+    }
+
+    TEST_F(DocumentControlTest, TheListOfAKindHoldsOnlyThatKind) {
+        AddConfig();
+        AddPanelRow(PanelRow("scene:Main", EditorDocumentKind::Scene, "config/SceneConfig.xml", false));
+
+        EXPECT_EQ(TextsOf(MemberOf(Call("doc_list", R"({"kind":"scene"})").Result(), "documents"), "id"), (Vector<String>{"scene:Main"}));
+        EXPECT_EQ(TextsOf(MemberOf(Call("doc_list", R"({"kind":"config"})").Result(), "documents"), "id"), (Vector<String>{"config:App"}));
+        EXPECT_EQ(Call("doc_list", R"({"kind":"library"})").Result().Raw(), R"({"documents":[]})");
+        EXPECT_EQ(Call("doc_list", R"({"kind":"Config"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_list", R"({"kind":2})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(DocumentControlTest, OpenAnswersTheRowAndMakesTheDocumentReachable) {
+        AddConfig();
+        ASSERT_EQ(Call("doc_get", R"({"document":"config:App","path":"i32"})").ErrorCode(), "unknown_document");
+
+        const ControlReply reply = Call("doc_open", R"({"path":"config/App.xml"})");
+
+        EXPECT_EQ(reply.Result().Raw(), R"({"dirty":false,"file":"/memory/config/App.xml","id":"config:App","kind":"config","name":"App","open":true,"path":"config/App.xml"})");
+        EXPECT_TRUE(Call("doc_get", R"({"document":"config:App","path":"i32"})").IsOk());
+    }
+
+    TEST_F(DocumentControlTest, ASetAnswersWhatTheDocumentHoldsAndASaveTheFileItWrote) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        document.savedFile = "/overlay/config/App.xml";
+
+        const ControlReply set = Call("doc_set", R"({"document":"config:App","path":"leaves[0].weight","value":2})");
+
+        EXPECT_EQ(set.Result().Raw(), R"({"dirty":true,"document":"config:App","path":"leaves[0].weight","value":2.0})");
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:App","path":"leaves[0].weight"})").Result().Raw(), R"({"document":"config:App","path":"leaves[0].weight","value":2.0})");
+
+        const ControlReply saved = Call("doc_save", R"({"document":"config:App"})");
+
+        EXPECT_EQ(saved.Result().Raw(), R"({"document":"config:App","file":"/overlay/config/App.xml","persistent":true})");
+        EXPECT_FALSE(document.info.dirty);
+    }
+
+    TEST_F(DocumentControlTest, ASnapshotTakesTheWholeDocumentOrWhatThePathNames) {
+        AddConfig().opened = true;
+
+        const ControlReply whole = Call("doc_snapshot", R"({"document":"config:App"})");
+        const ControlReply part = Call("doc_snapshot", R"({"document":"config:App","path":"i32"})");
+
+        EXPECT_EQ(IntOf(MemberOf(whole.Result(), "value"), "i32"), Optional<int64_t>(_state.i32));
+        EXPECT_EQ(IntOf(part.Result(), "value"), Optional<int64_t>(_state.i32));
+        // Nothing of the answer that was begun reaches the client
+        const ControlReply refused = Call("doc_snapshot", R"({"document":"config:App","path":"nowhere"})");
+        EXPECT_EQ(refused.ErrorCode(), "not_found");
+        EXPECT_FALSE(refused.Result().IsValid());
+    }
+
+    TEST_F(DocumentControlTest, TheCodesOfTheDocumentReachTheClient) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        document.saveRefusal = MakeControlError(ContentDocumentErrors::kSaveFailed, "the disk is full");
+        _configs.Add("Text", Fuzz::MakeProbeRef(_state)).openRefusal = MakeControlError(ControlErrors::kNotEditable, "edited as text");
+
+        const ControlReply refused = Call("doc_open", R"({"path":"config/Text.xml"})");
+        EXPECT_EQ(refused.ErrorCode(), "not_editable");
+        EXPECT_EQ(refused.ErrorMessage(), "edited as text");
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:App","path":"nowhere"})").ErrorCode(), "not_found");
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"i32","value":"text"})").ErrorCode(), "type_mismatch");
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"name","value":"a text no pool holds yet"})").ErrorCode(), "interning");
+        EXPECT_FALSE(document.info.dirty);
+        EXPECT_EQ(Call("doc_save", R"({"document":"config:App"})").ErrorCode(), "save_failed");
+    }
+
+    TEST_F(DocumentControlTest, ADocumentOfAKindWithNoSourceIsUnsupported) {
+        AddPanelRow(PanelRow("scene:Main", EditorDocumentKind::Scene, "config/SceneConfig.xml", false));
+        // A row of a kind that has a source, which does not have the document
+        AddPanelRow(PanelRow("config:Gone", EditorDocumentKind::Config, "config/Gone.xml", false));
+        AddConfig();
+
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/SceneConfig.xml"})").ErrorCode(), "unsupported_kind");
+        EXPECT_EQ(Call("doc_get", R"({"document":"scene:Main","path":"name"})").ErrorCode(), "unsupported_kind");
+        EXPECT_EQ(Call("doc_set", R"({"document":"scene:Main","path":"name","value":""})").ErrorCode(), "unsupported_kind");
+        EXPECT_EQ(Call("doc_snapshot", R"({"document":"scene:Main"})").ErrorCode(), "unsupported_kind");
+        EXPECT_EQ(Call("doc_save", R"({"document":"scene:Main"})").ErrorCode(), "unsupported_kind");
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/Gone.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", R"({"document":"config:Gone"})").ErrorCode(), "unknown_document");
+    }
+
+    TEST_F(DocumentControlTest, ParamsOfAWrongTypeOrMissingAreInvalid) {
+        AddConfig().opened = true;
+        const auto refuses = [this](StringView method, StringView params) { EXPECT_EQ(Call(method, params).ErrorCode(), "invalid_params") << method.data() << " " << params.data(); };
+
+        refuses("doc_open", R"({})");
+        refuses("doc_open", R"({"path":["config/App.xml"]})");
+        refuses("doc_get", R"({"path":"i32"})");
+        refuses("doc_get", R"({"document":"config:App"})");
+        refuses("doc_get", R"({"document":7,"path":"i32"})");
+        refuses("doc_set", R"({"document":"config:App","path":"i32"})");
+        refuses("doc_set", R"({"document":"config:App","path":"i32","value":null})");
+        refuses("doc_set", R"({"document":"config:App","path":3,"value":1})");
+        refuses("doc_snapshot", R"({"document":"config:App","path":false})");
+        refuses("doc_snapshot", R"({})");
+        refuses("doc_save", R"({"document":{}})");
+    }
+
+    TEST_F(DocumentControlTest, EachSourceAnswersItsOwnAndEndsWithItsHandle) {
+        AddConfig();
+        Fuzz::ProbeState other;
+        MemoryDocumentSource library(EditorDocumentKind::Library);
+        library.Add("Sprites", Fuzz::MakeProbeRef(other));
+        ContentDocumentsHandle libraryHandle = _documents.Add(library);
+
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/Sprites.xml"})").IsOk());
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/App.xml"})").IsOk());
+        ASSERT_TRUE(Call("doc_set", R"({"document":"library:Sprites","path":"i32","value":5})").IsOk());
+        EXPECT_EQ(other.i32, 5);
+        EXPECT_NE(_state.i32, 5);
+
+        ContentDocumentsHandle moved = std::move(libraryHandle);
+        EXPECT_TRUE(Call("doc_get", R"({"document":"library:Sprites","path":"i32"})").IsOk());
+        moved.Reset();
+
+        EXPECT_EQ(Call("doc_get", R"({"document":"library:Sprites","path":"i32"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(TextsOf(MemberOf(Call("doc_list").Result(), "documents"), "id"), (Vector<String>{"config:App"}));
+    }
+
+    TEST_F(DocumentControlTest, OnlyTheReadsStayOutOfTheActivityJournal) {
+        Vector<String> quiet;
+        Vector<String> acting;
+        for (const ControlMethodListing& method : _service.GetMethods()) {
+            ASSERT_NE(method.info, nullptr) << method.name.c_str();
+            (method.info->quiet ? quiet : acting).push_back(String(method.name));
+        }
+
+        EXPECT_EQ(quiet, (Vector<String>{"doc_get", "doc_list", "doc_snapshot"}));
+        EXPECT_EQ(acting, (Vector<String>{"doc_open", "doc_save", "doc_set"}));
+    }
+
+}  // namespace BECore::Tests

@@ -14,6 +14,7 @@ namespace BECore {
     class Clipboard;
     class CommandLine;
     class ConfigManager;
+    class ContentDocuments;
     class ControlService;
     class EventsProviderManager;
     class FileSystem;
@@ -181,6 +182,11 @@ namespace BECore {
             return *GetInstance()._editorDocuments;
         }
 
+        /// The sources of the documents that the `doc_*` control methods edit (`.claude/rules/control-document-api.md`). Main thread only
+        static ContentDocuments& GetContentDocuments() {
+            return *GetInstance()._contentDocuments;
+        }
+
         static SceneEditHistory& GetSceneEditHistory() {
             return *GetInstance()._sceneEditHistory;
         }
@@ -263,6 +269,7 @@ namespace BECore {
         UniquePtr<FileSystem> _fileSystem;
         UniquePtr<FileWatcher> _fileWatcher;            // after _fileSystem, which it resolves paths with; the handles of the services below must not outlive it
         UniquePtr<EditorDocuments> _editorDocuments;    // before every widget: their handles must not outlive it
+        UniquePtr<ContentDocuments> _contentDocuments;  // before every widget: their handles must not outlive it
         UniquePtr<SceneEditHistory> _sceneEditHistory;  // before every widget, which may record into it; it holds no object of a scene
         UniquePtr<ConfigManager> _configManager;
         IntrusivePtr<LoggerManager> _loggerManager;
