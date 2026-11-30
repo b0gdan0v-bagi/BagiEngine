@@ -4,11 +4,27 @@ Edits any loaded XML config. The panel is an asset, `config/panels/ConfigEditorP
 
 ## The model and its commands
 
-`ConfigEditorPanelModel` (an `IPanelModel`, source `editor`) owns the selection, the pending switch, the open edits (a `ReflectedConfigDocument` or `StagedChanges`, "Typed and text modes") with their history ("Undo and redo"), the flags "changed on disk" / own write and the `editor_state` document source (`EditorDocumentsHandle`). `HasUnsavedEdits` is the one answer both modes give to Save, the popups and `editor_state`. The asset binds only to its reflected view `ConfigEditorView` (flags such as `hasStaged`, `showTree`, `textMode`, `configMissing`, the two popup bools and their messages). The view is rebuilt when the selection, `ConfigManager::GetConfigCount()`, the unsaved flag or a notice changed, never per frame; `Update` asks for the unsaved flag, because the drawers change it while the slot is drawn.
+`ConfigEditorPanelModel` (an `IPanelModel`, source `editor`) is a view over the session of the selected config ("Sessions"). It owns the `ConfigDocumentStore`, the drawers, the gesture, the pending switch, the two popups, the `editor_state` document source (`EditorDocumentsHandle`) and the source of the `doc_*` methods ("The document source"). The asset binds only to its reflected view `ConfigEditorView` (flags such as `hasStaged`, `showTree`, `textMode`, `configMissing`, the two popup bools and their messages). The view is rebuilt when the selection, `ConfigManager::GetConfigCount()`, the unsaved flag, the session's open count or a notice changed, never per frame; `Update` asks for the first two of the session's, because the drawers change the one while the slot is drawn and the store reopens a config on its own.
 
 Commands are rows of the command table (`config.save` and `configEditor.select|reload|reloadDiscard|reloadCancel|switchDiscard|switchCancel`; the last six are not rebindable). Like every asset panel's commands they reach the model **only while the panel is open**, so `config.save` does not save the edits of a closed panel. `view.configEditor` is the asset's `command`. A popup is open while its bool in the view is true; its buttons run a command that clears the bool.
 
-`Initialize()` (the `IPanelModel` hook, once after registration) subscribes to `ConfigChangedEvent` (commands are not an event: `AssetPanelWidget::OnCommand` calls the model's `RunCommand` while the panel is open), adds the `editor_state` source and registers the slot `configTree`. Tests reach the model through `SelectConfig`, `SaveSelectedConfig`, `StageText`, `Undo`, `Redo`, `JumpTo`, `GetHistory`, `GetDocument`, `GetStagedChanges`, `HasUnsavedEdits`, `DropStagedForChange`, `ShowsChangedOnDiskNotice`, `AppendDocuments` and `UseConfigManager`.
+`Initialize()` (the `IPanelModel` hook, once after registration) initializes the store, adds the two sources and registers the slot `configTree`; commands are not an event: `AssetPanelWidget::OnCommand` calls the model's `RunCommand` while the panel is open. Tests reach the model through `SelectConfig`, `SaveSelectedConfig`, `StageText`, `Undo`, `Redo`, `JumpTo`, `GetHistory`, `GetDocument`, `GetStagedChanges`, `GetStore`, `HasUnsavedEdits`, `DropStagedForChange`, `ShowsChangedOnDiskNotice`, `AppendDocuments`, `GetDocumentSource` and `UseConfigManager`.
+
+## Sessions
+
+The edit state of one config is a `ConfigDocumentSession`: the document or the staged texts with the note that says why, their history, the failed-write flag, the "changed on disk" flag, and Save, Reload and discard (`Reset`). It needs no ImGui. `ConfigDocumentStore` holds at most one per config name over one `ConfigManager`, so whoever edits a config shares its edits and steps.
+
+- **Lifetime.** A session lives while it is selected, while it is held (`Hold`, for good: for an editor that is not the panel; `HoldTyped` holds only a config that opens as objects) or while it has unsaved edits. The selection leaving a clean, unheld one drops it, so with the panel alone a switch clears the steps.
+- **Changes under the editor.** The store listens to `ConfigChangedEvent` for every session, selected or not ("Unsaved edits"). Never keep a session pointer, or a handle into its document, across that event or a selection.
+- **What a drawer makes of a document** (labels, text buffers) is stale when `GetOpenCount` moved or another session is shown.
+
+## Access by path
+
+`ConfigDocumentAccess.h` reads and writes a session as a client of the control API names things (the addresses, leaves and codes are in the header; a client's write rules are `SetClientProperty`, `BECore/Control/ControlProperty.h`). It goes through the document, so a write shows in the panel and its Ctrl+Z takes it back: one write is one step, sealed on both sides. No ImGui, and no store: it works on whatever session it is given.
+
+## The document source
+
+`ConfigDocumentSource` makes the configs documents of the control API's `doc_*` methods (what a client sees: `.claude/rules/control-document-api.md`). It edits through the sessions of the panel's store, so client and panel share one document, history and Save. The sprite library's file is left to the Sprite Library's document. An open document is a held session: `editor_state` lists the selected config and every other held one with unsaved edits. A client's write or save changes what the view shows without moving anything `Update` compares (a save under a content overlay moves the file), so the source tells the model to rebuild it.
 
 ## Typed and text modes
 
@@ -33,23 +49,23 @@ A `ReflectedConfigDocument` given a `CommandHistory` (`SetHistory`; `src/Modules
 
 ## Undo and redo
 
-The model has one `CommandHistory`, of the open config; the scene's history is another and never takes a config's step.
+Every session has one `CommandHistory`, for its life: a reset clears it and never replaces it, because the History panel keys on the document name and the history's version. The scene's history is another and never takes a config's step. With nothing selected the model answers an empty one.
 
 - **Steps.** In typed mode those of the document (above). In text mode each confirmed value is one, with the text the field showed before and the one after; it never merges, and the value shown already is none. Applying it stages the same way and makes the tree forget what the field holds.
 - **The model is an undo target** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets"): `edit.undo` and `edit.redo` reach this history only while it is the target, in remote mode too, since the configs are local.
 - **A gesture is one step:** the slot asks `EditGesture` before it draws and seals the open step.
 - **After an undo, a redo or a jump** the labels of the objects are made again (a type may have changed) and the view is rebuilt.
 - **A Save keeps the steps** and marks the saved point, so a later gesture does not join the saved step. A typed document is not opened again: `Apply` left it consistent with the XML. A text config is read again, and when it now opens as objects the steps go, as no object takes a step of texts.
-- **Cleared** by a switch of config, a reload and a change of the config under the editor: the commands fit one document in one mode.
+- **Cleared** by a reload, a discard and a change of the config under the editor, and gone with a dropped session: the commands fit one document in one mode.
 - **The unsaved mark is by content**, not by the saved point: an undo back to the saved values is clean because nothing differs, in text mode as in typed.
 
 ## Unsaved edits
 
-Edits stay in memory until Save. Both kinds hold node handles into the config's document, so a `ConfigChangedEvent` for the **selected** config drops them, opens it again (`DropStagedForChange`) and shows "changed on disk"; the panel's own Save and Reload ignore the event they cause, and another config changes nothing. Reload and switching configs ask first when there are unsaved edits. A save that cannot write the file leaves the edits in the loaded XML, so the config then stays unsaved, whatever is undone or redone, until a save succeeds.
+Edits stay in memory until Save. Both kinds hold node handles into the config's document, so a `ConfigChangedEvent` drops the edits of that config's session and opens it again (`DropForChange`); a session that is neither selected nor held goes instead. The selected one then shows "changed on disk", another logs one warning. A session's own Save and Reload ignore the event they cause. Reload and switching configs ask first when there are unsaved edits, and "discard" discards the selected session's. A save that cannot write the file leaves the edits in the loaded XML, so the config then stays unsaved, whatever is undone or redone, until a save succeeds.
 
 ## Tests (only with `BE_WITH_EDITOR`)
 
-`ReflectedConfigDocumentTest` covers the document over copies of shipped configs. `ConfigEditorSaveTest` tests the save path without ImGui: the edit goes through the document and `Apply` on a copy, `XmlDocument::SaveToFile` writes a temporary file, and the file is loaded back into the real consumer; never test it through `ConfigManager::SaveConfig` on a shipped config, that overwrites the file in the repository. `ConfigEditorPanelModelTest` covers the model, `ConfigEditorUndoTest` its undo and redo, and `ConfigEditorAssetTest` draws the shipped asset through a real `AssetPanelWidget` over `ConfigEditorTestModel` (the model on a test's own `ConfigManager`).
+`ReflectedConfigDocumentTest` covers the document over copies of shipped configs. `ConfigEditorSaveTest` tests the save path without ImGui: the edit goes through the document and `Apply` on a copy, `XmlDocument::SaveToFile` writes a temporary file, and the file is loaded back into the real consumer; never test it through `ConfigManager::SaveConfig` on a shipped config, that overwrites the file in the repository. `ConfigDocumentStoreTest` covers the sessions' lifetime, `ConfigDocumentAccessTest` the access by path, `ConfigDocumentControlTest` the `doc_*` methods over a real model, `ConfigEditorPanelModelTest` the model, `ConfigEditorUndoTest` its undo and redo, and `ConfigEditorAssetTest` draws the shipped asset through a real `AssetPanelWidget` over `ConfigEditorTestModel` (the model on a test's own `ConfigManager`).
 
 ## The window id
 

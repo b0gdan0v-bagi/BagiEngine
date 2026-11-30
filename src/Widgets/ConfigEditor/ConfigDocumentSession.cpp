@@ -1,0 +1,164 @@
+#include "ConfigDocumentSession.h"
+
+#include <BECore/Config/ConfigManager.h>
+#include <Widgets/Feedback/ToastEvents.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The @p index-th child of @p parent of the type @p type, counted among those; empty when there is none
+        pugi::xml_node NthChild(pugi::xml_node parent, pugi::xml_node_type type, size_t index) {
+            for (pugi::xml_node child = parent.first_child(); child; child = child.next_sibling()) {
+                if (child.type() == type && index-- == 0) {
+                    return child;
+                }
+            }
+            return {};
+        }
+
+    }  // namespace
+
+    ConfigDocumentSession::ConfigDocumentSession(ConfigManager& manager, PoolString name, const ContentCookRegistry& registry) : _manager(manager), _registry(registry), _name(name) {
+        Open();
+    }
+
+    bool ConfigDocumentSession::HasUnsavedEdits() const {
+        return !_staged.IsEmpty() || _unwritten || (_document && _document->IsDirty());
+    }
+
+    void ConfigDocumentSession::Open() {
+        ++_openCount;
+        _document.reset();
+        _textModeNote.clear();
+        auto opened = ReflectedConfigDocument::Open(_name.ToStringView(), _manager.GetConfig(_name).GetPugiNode(), _registry);
+        if (opened) {
+            _document.emplace(std::move(*opened));
+            _document->SetHistory(&_history);
+        } else {
+            _textModeNote = Format("Edited as text: {}", opened.error());
+        }
+    }
+
+    void ConfigDocumentSession::Reset() {
+        _staged.Clear();
+        _history.Clear();
+        _unwritten = false;
+        Open();
+    }
+
+    void ConfigDocumentSession::Reload() {
+        _makingOwnChange = true;
+        _manager.ReloadConfig(_name);
+        _makingOwnChange = false;
+        _showChangedOnDisk = false;
+        Reset();
+    }
+
+    bool ConfigDocumentSession::Save() {
+        if (_document) {
+            _document->Apply();
+        } else if (const XmlNode rootNode = _manager.GetConfig(_name)) {
+            _staged.ApplyTo(rootNode.GetPugiNode());
+        }
+        _makingOwnChange = true;
+        const bool saved = _manager.SaveConfig(_name);
+        _makingOwnChange = false;
+        // Applying left a document clean and the XML holding the edits, so after a failed write nothing but this flag says what the file lacks
+        _unwritten = !saved;
+        if (!saved) {
+            EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(_name.ToStringView()));
+            return false;
+        }
+        _showChangedOnDisk = false;
+        _history.MarkSaved();
+        // The objects agree with the XML as `Apply` left them. A text config is read again: what was saved may open as objects now
+        if (!_document) {
+            _staged.Clear();
+            Open();
+            if (_document) {
+                // The steps are of texts, which no field of the objects takes
+                _history.Clear();
+            }
+        }
+        return true;
+    }
+
+    Optional<ConfigDocumentSession::TextValue> ConfigDocumentSession::FindTextValue(const ConfigTextAddress& address) const {
+        pugi::xml_node node = _manager.GetConfig(_name).GetPugiNode();
+        TextValue found;
+        found.key = node.name();
+        for (const uint32_t index : address.path) {
+            node = NthChild(node, pugi::node_element, index);
+            StagedChanges::AppendChildPath(found.key, node.name(), index);
+        }
+        if (address.attribute.empty()) {
+            found.text = NthChild(node, pugi::node_pcdata, address.textIndex);
+            StagedChanges::AppendTextKey(found.key, address.textIndex);
+        } else {
+            found.attribute = node.attribute(address.attribute.c_str());
+            StagedChanges::AppendAttributeKey(found.key, address.attribute);
+        }
+        if (!found.attribute && !found.text) {
+            return std::nullopt;
+        }
+        return found;
+    }
+
+    void ConfigDocumentSession::Stage(const TextValue& at, StringView value) {
+        if (value == StringView(at.attribute ? at.attribute.value() : at.text.value())) {
+            _staged.Remove(at.key);
+        } else if (at.attribute) {
+            _staged.Set(at.key, at.attribute, value);
+        } else {
+            _staged.SetText(at.key, at.text, value);
+        }
+    }
+
+    void ConfigDocumentSession::StageText(const ConfigTextAddress& address, StringView value) {
+        const Optional<TextValue> at = _document ? std::nullopt : FindTextValue(address);
+        if (!at) {
+            return;
+        }
+        const String* const staged = _staged.Get(at->key);
+        const String before = staged != nullptr ? *staged : String(at->attribute ? at->attribute.value() : at->text.value());
+        if (before == value) {
+            return;
+        }
+        // No merge target: every confirmed value is a step
+        EditStep step{Format("Edit {}", at->key), {}, {}};
+        step.commands.push_back(MakeUnique<ConfigTextCommand>(address, before, String(value.data(), value.size())));
+        Stage(*at, value);
+        _history.Push(eastl::move(step));
+    }
+
+    bool ConfigDocumentSession::ApplyText(const ConfigTextCommand& command, EditSide side, TextChanged textChanged) {
+        const Optional<TextValue> at = _document ? std::nullopt : FindTextValue(command.GetAddress());
+        if (!at) {
+            return false;
+        }
+        Stage(*at, command.GetText(side));
+        textChanged(at->key);
+        return true;
+    }
+
+    bool ConfigDocumentSession::ApplyEdit(const ConfigEditCommand& command, EditSide side, TextChanged textChanged) {
+        if (command.GetKind() == ConfigEditKind::Text) {
+            return ApplyText(static_cast<const ConfigTextCommand&>(command), side, textChanged);
+        }
+        return _document && _document->ApplyEdit(command, side);
+    }
+
+    EditResult ConfigDocumentSession::Undo(TextChanged textChanged) {
+        return _history.CanUndo() ? JumpTo(_history.GetPosition() - 1, textChanged) : EditResult::NothingToDo;
+    }
+
+    EditResult ConfigDocumentSession::Redo(TextChanged textChanged) {
+        return JumpTo(_history.GetPosition() + 1, textChanged);
+    }
+
+    EditResult ConfigDocumentSession::JumpTo(size_t position, TextChanged textChanged) {
+        return _history.JumpTo(position, [this, textChanged](IEditCommand& command, EditSide side) { return ApplyEdit(static_cast<const ConfigEditCommand&>(command), side, textChanged); });
+    }
+
+}  // namespace BECore

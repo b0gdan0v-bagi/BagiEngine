@@ -171,20 +171,9 @@ namespace BECore {
                 error = Format("the node file does not parse: {}", parsed.description());
                 return false;
             }
-            const pugi::xml_node root = out.document_element();
-            if (StringView{root.name()} != kNodeElementName) {
-                error = Format("the document element of the node file is '{}', not '{}'", root.name(), kNodeElementName);
+            if (auto checked = CheckNodeFileRoot(out.document_element(), versionLabel); !checked) {
+                error = std::move(checked.error());
                 return false;
-            }
-            if (root.attribute(kNodeRefAttribute.data())) {
-                error = "the node of a node file cannot be a reference itself";
-                return false;
-            }
-            if (!versionLabel.empty()) {
-                if (const auto version = CheckContentVersion(root, versionLabel); !version) {
-                    error = version.error();
-                    return false;
-                }
             }
             return true;
         }
@@ -235,6 +224,22 @@ namespace BECore {
                 found.binary = binary;
             }
             return found;
+        }
+
+        /// What the highest layer of `config` that has @p ref holds of it; nothing when no layer has it
+        NodeFileInLayer FindInLayers(const FileSystem& fs, StringView ref) {
+            const Vector<Path> layers = fs.GetMountLayers(MountPoints::config);
+            for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+                NodeFileInLayer found = FindInLayer(*layer, ref);
+                if (!found.xml.Empty() || !found.binary.Empty()) {
+                    return found;
+                }
+            }
+            return {};
+        }
+
+        String BothFormsReason(const NodeFileInLayer& found) {
+            return Format("'{}' and '{}' are both node files of one reference: keep one", found.xml.View(), found.binary.View());
         }
 
         Path FileOf(const Path& baseDirectory, StringView ref) {
@@ -396,25 +401,51 @@ namespace BECore {
                 error = "not a valid reference";
                 return false;
             }
-            const Vector<Path> layers = fs.GetMountLayers(MountPoints::config);
-            for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
-                const NodeFileInLayer found = FindInLayer(*layer, ref);
-                if (!found.xml.Empty() && !found.binary.Empty()) {
-                    error = Format("'{}' and '{}' are both node files of one reference: keep one", found.xml.View(), found.binary.View());
-                    return false;
-                }
-                if (!found.binary.Empty()) {
-                    return ReadNodeFileBinary(found.binary, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeBinaryExtension), out, error);
-                }
-                if (!found.xml.Empty()) {
-                    const String virtualPath = Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension);
-                    return ReadNodeFile(found.xml, out, error, virtualPath);
-                }
+            const NodeFileInLayer found = FindInLayers(fs, ref);
+            if (!found.xml.Empty() && !found.binary.Empty()) {
+                error = BothFormsReason(found);
+                return false;
             }
-            // No layer has it: what a mount that is not a layer of `config` resolves to, and the usual "does not exist"
+            if (!found.binary.Empty()) {
+                return ReadNodeFileBinary(found.binary, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeBinaryExtension), out, error);
+            }
             const String virtualPath = Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension);
-            return ReadNodeFile(fs.ResolvePath(virtualPath), out, error, virtualPath);
+            // No layer has it: what a mount that is not a layer of `config` resolves to, and the usual "does not exist"
+            return ReadNodeFile(found.xml.Empty() ? fs.ResolvePath(virtualPath) : found.xml, out, error, virtualPath);
         };
+    }
+
+    std::expected<Path, String> FindEditableNodeFile(const FileSystem& fs, StringView ref) {
+        if (!IsValidNodeRef(ref)) {
+            return std::unexpected(String("not a valid reference"));
+        }
+        NodeFileInLayer found = FindInLayers(fs, ref);
+        if (!found.xml.Empty() && !found.binary.Empty()) {
+            return std::unexpected(BothFormsReason(found));
+        }
+        if (!found.binary.Empty()) {
+            return std::unexpected(Format("'{}' is a cooked node file, which is read only", found.binary.View()));
+        }
+        if (found.xml.Empty()) {
+            found.xml = fs.ResolvePath(Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension));
+        }
+        if (found.xml.Empty()) {
+            return std::unexpected(String("the node file does not exist"));
+        }
+        return eastl::move(found.xml);
+    }
+
+    std::expected<void, String> CheckNodeFileRoot(pugi::xml_node root, StringView versionLabel) {
+        if (StringView{root.name()} != kNodeElementName) {
+            return std::unexpected(Format("the document element of the node file is '{}', not '{}'", root.name(), kNodeElementName));
+        }
+        if (root.attribute(kNodeRefAttribute.data())) {
+            return std::unexpected(String("the node of a node file cannot be a reference itself"));
+        }
+        if (!versionLabel.empty()) {
+            return CheckContentVersion(root, versionLabel);
+        }
+        return {};
     }
 
     NodeExpansion LoadSceneDocument(const Path& sceneConfigFile, pugi::xml_document& out) {

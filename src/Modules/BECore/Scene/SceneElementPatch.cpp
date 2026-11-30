@@ -149,6 +149,18 @@ namespace BECore {
             return pairs;
         }
 
+        /// The normal form of each element of @p file, held by @p holder; an empty node for one that loads as nothing
+        Vector<pugi::xml_node> NormalForms(Span<const pugi::xml_node> file, NodeNormalFormRef normalFormOf, pugi::xml_document& holder) {
+            Vector<pugi::xml_node> normals(file.size());
+            for (size_t i = 0; i < file.size(); ++i) {
+                pugi::xml_node entry = holder.append_child(kNodeElementName.data());
+                if (normalFormOf(file[i], entry)) {
+                    normals[i] = entry.first_child();
+                }
+            }
+            return normals;
+        }
+
         void PatchNode(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf);
 
         /// Patches a `<nodes>` or `<children>` element; true when a node of it was removed
@@ -157,14 +169,10 @@ namespace BECore {
             const Vector<pugi::xml_node> wanted = ElementsNamed(current, kNodeElementName);
 
             pugi::xml_document normalForms;
-            Vector<pugi::xml_node> normals(file.size());
+            const Vector<pugi::xml_node> normals = NormalForms(file, normalFormOf, normalForms);
+            // Taken before the list changes
             Vector<Block> blocks(file.size());
             for (size_t i = 0; i < file.size(); ++i) {
-                pugi::xml_node holder = normalForms.append_child(kNodeElementName.data());
-                if (normalFormOf(file[i], holder)) {
-                    normals[i] = holder.first_child();
-                }
-                // Taken before the list changes
                 blocks[i] = WithCommentsAbove(file[i]);
             }
 
@@ -331,7 +339,59 @@ namespace BECore {
                         [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node /*baseList*/) { return PatchNodeList(list, currentList, normalFormOf); });
         }
 
+        /// PatchComponentList for a file that may differ from @p base: only a component that differs between the normal forms is touched, and none is removed
+        bool MergeComponentList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base) {
+            const Vector<pugi::xml_node> file = ElementsNamed(target, kComponentElementName);
+            const Vector<pugi::xml_node> loaded = ElementsNamed(base, kComponentElementName);
+            const Vector<pugi::xml_node> wanted = ElementsNamed(current, kComponentElementName);
+
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                const StringView type = wanted[i].attribute(kTypeAttribute).value();
+                const size_t ordinal = OrdinalOfType(wanted, i);
+                const pugi::xml_node was = NthOfType(loaded, type, ordinal);
+                if (was && SameText(wanted[i], was)) {
+                    continue;
+                }
+                const pugi::xml_node element = NthOfType(file, type, ordinal);
+                if (was && element) {
+                    XmlFieldDiff::PatchChangedFields(wanted[i], was, element);
+                } else {
+                    target.append_copy(wanted[i]);
+                }
+            }
+            return false;
+        }
+
+        /// The same for a `<children>` element: a child that differs is merged into the element of the file that pairs with what it was
+        bool MergeNodeList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
+            const Vector<pugi::xml_node> file = ElementsNamed(target, kNodeElementName);
+            const Vector<pugi::xml_node> loaded = ElementsNamed(base, kNodeElementName);
+            const Vector<pugi::xml_node> wanted = ElementsNamed(current, kNodeElementName);
+
+            pugi::xml_document normalForms;
+            const Vector<size_t> pairs = PairNodes(loaded, NormalForms(file, normalFormOf, normalForms));
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                const bool known = i < loaded.size();
+                if (known && SameText(wanted[i], loaded[i])) {
+                    continue;
+                }
+                if (known && pairs[i] != kUnpaired) {
+                    PatchNodeElement(file[pairs[i]], wanted[i], loaded[i], normalFormOf);
+                } else {
+                    target.append_copy(wanted[i]);
+                }
+            }
+            return false;
+        }
+
     }  // namespace
+
+    void PatchNodeElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
+        PatchFieldsBesides(target, current, base, kNodeLists);
+        PatchListOf(target, current, base, kComponentsElementName, &MergeComponentList);
+        PatchListOf(target, current, base, kChildrenElementName,
+                    [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node baseList) { return MergeNodeList(list, currentList, baseList, normalFormOf); });
+    }
 
     void PatchSceneElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
         PatchFieldsBesides(target, current, base, kSceneLists);

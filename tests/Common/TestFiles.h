@@ -52,6 +52,28 @@ namespace BECore::Tests {
         return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
 
+    /// The lines of @p after that differ from the line of @p before at the same place; every line when their number differs
+    inline Vector<String> ChangedLines(StringView before, StringView after) {
+        const auto split = [](StringView text) {
+            Vector<StringView> lines;
+            while (!text.empty()) {
+                const size_t end = text.find('\n');
+                lines.push_back(text.substr(0, end));
+                text.remove_prefix(end == StringView::npos ? text.size() : end + 1);
+            }
+            return lines;
+        };
+        const Vector<StringView> old = split(before);
+        const Vector<StringView> now = split(after);
+        Vector<String> changed;
+        for (size_t i = 0; i < now.size(); ++i) {
+            if (old.size() != now.size() || old[i] != now[i]) {
+                changed.push_back(String(now[i]));
+            }
+        }
+        return changed;
+    }
+
     /// Makes @p path and the folders above it; a folder that cannot be made fails the test
     inline void MakeDirectory(const Path& path) {
         const auto made = CreateDirectories(path);

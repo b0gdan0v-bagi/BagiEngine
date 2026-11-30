@@ -48,16 +48,16 @@ namespace BECore {
         return {_path, String(attribute.data(), attribute.size()), textIndex};
     }
 
-    void ConfigTreeDrawer::Draw(const XmlNode& root, Confirm confirm) {
+    void ConfigTreeDrawer::Draw(const XmlNode& root, const StagedChanges& staged, Confirm confirm) {
         const ScratchScope scratch;
         ArenaString rootPath;
         rootPath.reserve(kPathReserve);
         rootPath.append(root.Name().data(), root.Name().size());
         _path.clear();
-        RenderXmlNode(root.GetPugiNode(), rootPath, confirm);
+        RenderXmlNode(root.GetPugiNode(), rootPath, staged, confirm);
     }
 
-    void ConfigTreeDrawer::RenderXmlNode(pugi::xml_node node, const ArenaString& nodePath, Confirm confirm) {
+    void ConfigTreeDrawer::RenderXmlNode(pugi::xml_node node, const ArenaString& nodePath, const StagedChanges& staged, Confirm confirm) {
         if (node.type() != pugi::node_element) {
             return;
         }
@@ -89,7 +89,7 @@ namespace BECore {
                         attrKey.append(path.data(), path.size());
                         StagedChanges::AppendAttributeKey(attrKey, attr.name());
                         const StringView attrKeyView(attrKey.data(), attrKey.size());
-                        const bool isStaged = _staged.Has(attrKeyView);
+                        const bool isStaged = staged.Has(attrKeyView);
 
                         ImGui::TableSetColumnIndex(0);
                         if (isStaged) {
@@ -100,7 +100,7 @@ namespace BECore {
 
                         ImGui::TableSetColumnIndex(1);
 
-                        const String* stagedPtr = _staged.Get(attrKeyView);
+                        const String* stagedPtr = staged.Get(attrKeyView);
                         const StringView currentValue = stagedPtr ? StringView{*stagedPtr} : StringView{attr.value()};
                         if (const char* entered = InputValue(attrKeyView, currentValue)) {
                             confirm(AddressOf(attr.name(), 0), entered);
@@ -121,7 +121,7 @@ namespace BECore {
                     childPath.append(path.data(), path.size());
                     StagedChanges::AppendChildPath(childPath, child.name(), childIndex);
                     _path.push_back(static_cast<uint32_t>(childIndex));
-                    RenderXmlNode(child, childPath, confirm);
+                    RenderXmlNode(child, childPath, staged, confirm);
                     _path.pop_back();
                     ++childIndex;
                 } else if (child.type() == pugi::node_pcdata) {
@@ -131,7 +131,7 @@ namespace BECore {
                     textKeyString.append(path.data(), path.size());
                     StagedChanges::AppendTextKey(textKeyString, textIndex);
                     const StringView textKey(textKeyString.data(), textKeyString.size());
-                    const String* stagedPtr = _staged.Get(textKey);
+                    const String* stagedPtr = staged.Get(textKey);
                     const StringView currentValue = stagedPtr ? StringView{*stagedPtr} : StringView{child.value()};
                     if (const char* entered = InputValue(textKey, currentValue)) {
                         confirm(AddressOf({}, textIndex), entered);

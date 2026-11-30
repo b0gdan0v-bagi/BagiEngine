@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -56,6 +57,7 @@ namespace BECore::Tests {
         BE_CLASS(ProbeDocumentRoot)
 
         BE_REFLECT_FIELD int32_t limit = 3;
+        BE_REFLECT_FIELD PoolString owner;
         BE_REFLECT_FIELD Vector<IntrusivePtr<ProbeDocumentItem>> items;
     };
 
