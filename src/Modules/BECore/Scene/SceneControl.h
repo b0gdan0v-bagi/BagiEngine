@@ -15,6 +15,7 @@ namespace BECore {
         inline constexpr StringView kNoScene = "no_scene";
         inline constexpr StringView kNodeNotFound = "node_not_found";
         inline constexpr StringView kComponentNotFound = "component_not_found";
+        inline constexpr StringView kGeneratedNode = "generated_node";
     }  // namespace SceneControlErrors
 
     namespace SceneControlLimits {

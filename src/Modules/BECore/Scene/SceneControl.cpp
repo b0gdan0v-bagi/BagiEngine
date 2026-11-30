@@ -33,14 +33,6 @@ namespace BECore {
             return std::unexpected(MakeControlError(code, std::move(message)));
         }
 
-        std::expected<Scene*, ControlError> RequireScene(SceneSource& source) {
-            Scene* scene = source.find ? source.find() : nullptr;
-            if (scene == nullptr) {
-                return Refused(SceneControlErrors::kNoScene, "there is no active scene");
-            }
-            return scene;
-        }
-
         /// The integer member @p key from @p smallest to @p largest, @p fallback when the member is absent
         std::expected<size_t, ControlError> ReadCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
             if (!FindParam(params, key)) {
@@ -83,7 +75,7 @@ namespace BECore {
         };
 
         std::expected<ComponentTarget, ControlError> RequireComponent(SceneSource& source, const ComponentRequest& request) {
-            const auto scene = RequireScene(source);
+            const auto scene = RequireActiveScene(source.find);
             if (!scene) {
                 return std::unexpected(scene.error());
             }
@@ -209,7 +201,7 @@ namespace BECore {
                 }
                 startRef = std::move(*ref);
             }
-            const auto scene = RequireScene(source);
+            const auto scene = RequireActiveScene(source.find);
             if (!scene) {
                 call.Fail(scene.error());
                 return;

@@ -14,9 +14,9 @@ paths:
   - "tests/BECore/SceneSaveControl*"
 ---
 
-# The scene by name over the control API (`scene_tree`, `scene_get`, `scene_set`, `scene_set_node`, `scene_pick`, `scene_save`)
+# The scene by name over the control API (`scene_tree`, `scene_get`, `scene_set`, `scene_set_node`, the node methods, `scene_pick`, `scene_save`)
 
-Additive to protocol version 1. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_set_node`, `scene_pick` and `scene_save` have registrations of their own over the same scene (`RegisterSceneNodeControl`, `RegisterScenePickControl`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and games feed: `control-activity.md`.
+Additive to protocol version 1. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_set_node`, the node methods, `scene_pick` and `scene_save` have registrations of their own over the same scene (`RegisterSceneNodeControl`, `RegisterSceneStructureControl` of `SceneControlStructure.h`, `RegisterScenePickControl`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and games feed: `control-activity.md`.
 
 ## Node paths (`Scene/SceneNodePath.h`)
 
@@ -31,7 +31,7 @@ The names from below the scene root down to the node, joined by `/`: `Board/Cell
 
 ## Node ids (`Scene/SceneControlNode.h`)
 
-The param `node` of `scene_tree`, `scene_get`, `scene_set` and `scene_set_node` is a path (a JSON string) or an id (a JSON integer, `SceneNode::GetRuntimeId()`). The JSON type alone tells them apart: `"7"` is the path of a node named `7`.
+The param `node` of every method that takes one, and `parent` of the node methods, is a path (a JSON string) or an id (a JSON integer, `SceneNode::GetRuntimeId()`). The JSON type alone tells them apart: `"7"` is the path of a node named `7`.
 
 - An id names one node, not a place: it stays while the scene stays loaded, through adds, removes, moves and renames, and is never given to another node.
 - It is not saved: a reloaded or duplicated node has a new one, and an id means nothing in another run of the program, so a scenario file names nodes by path.
@@ -56,10 +56,14 @@ While the program is authored, a client's new names may go into the `PoolString`
 | `scene_get` | `{node, component, index?, path?}` | with `path`: `{component, id, node, path, value}`; without: `{component, fields, id, node}` |
 | `scene_set` | `{node, component, index?, path, value}` | `{component, id, node, path, value}`: what the field holds after the write |
 | `scene_set_node` | `{node, layer}` | `{id, layer, node}` |
+| `scene_add_node` | `{name, parent?, index?}` | `{id, node}` |
+| `scene_remove_node` | `{node}` | `{id, node}` |
+| `scene_move_node` | `{node, parent, index?}` | `{id, node}` |
+| `scene_rename_node` | `{node, name}` | `{id, node}` |
 | `scene_pick` | `{x, y}` | `{hit, id, node}` |
 | `scene_save` | none | `{file, notes, persistent, scene}` |
 
-`scene_tree`, `scene_get` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, `scene_save`) are not.
+`scene_tree`, `scene_get` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node methods, `scene_save`) are not.
 
 - `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be (so is a `node` given by id that is one). Every listed `path` and `id` names its node.
 - `component` is a type name (`TransformComponent`); `index` picks among several of that type on one node, from 0.
@@ -80,11 +84,23 @@ While the program is authored, a client's new names may go into the `PoolString`
 
 - `layer` is the node's draw layer, an `int32`. It goes through `SceneNode::SetLayer()`, which a write of the reflected field would bypass, leaving the draw order stale.
 - The event, the unsaved mark and the editor's flags are as for `scene_set`; it reports a touch of the node as a whole.
-- A node's name has no method: it is a `PoolString`, so a new name would grow the pool with a client's text.
+- A node's name is `scene_rename_node`'s ("Editing the node tree").
+
+## Editing the node tree (`scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node`)
+
+- Each change is a step of the scene edit history (`CoreManager::GetSceneEditHistory()`, `Edit/CLAUDE.md`): an undo takes it back with the same ids, and the unsaved mark is its `IsDirty()`. After it comes `SceneEvents::SceneStructureEditedEvent`, never `SceneNodeEditedEvent`: for that one the Scene Editor marks a change outside the history, which no undo clears.
+- A refused call changes nothing, records no step, reports no touch, sends no event and interns nothing. A call that changes nothing (the same name, the same place) succeeds with no step and no event.
+- The editor's Locked and Hidden flags stop nothing, as for `scene_set`.
+- `parent` names a node, or is `null` for the scene root. `scene_add_node` takes the root without it too; `scene_move_node` requires it, so that an omitted member never sends a node to the top level.
+- `index` is a place among all children of the parent (generated ones count): an integer of 0 or more, clamped to their number, the last without it. `scene_move_node` counts it after the node left its old place (`Scene::MoveNode`).
+- `name` is 1 to `SceneNode::kMaxNameBytes` bytes, not all spaces, with no control character (below 0x20, or 0x7F); namesakes are allowed. One the pool lacks goes in only in the authoring mode.
+- `generated_node`: the node, the new parent, or a node above one of them is generated (`SceneNode::IsGenerated()`), so a save would leave the edit out.
+- A move into the node itself or below it, and a change that would make the tree deeper than `SceneNodePathLimits::kMaxSegments`, are `invalid_params`.
+- The `node` of the answer is the node's path after the change; for a removal, the one the request named it by (as `scene_get` answers `node`).
 
 ## Who reports a touch
 
-Besides `scene_set` and `scene_set_node`, a call of a client reports (`control-activity.md`):
+`scene_set` and `scene_set_node` report theirs, and a node method the node it operated on, whether or not that changed anything (a removal: the removed id, which an undo brings back). Besides them, a call of a client reports (`control-activity.md`):
 
 | Method | Node | Component, field |
 |--------|------|------------------|
@@ -110,4 +126,4 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 
 ## Codes
 
-`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path or id, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).
+`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path or id, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; the node methods have `invalid_params` (params, the rules of `name`, `index`, the two refusals of the tree), `no_scene`, `node_not_found` (the node or the parent; the root is no `node`), `generated_node` and, for a name, `interning`; `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).

@@ -28,8 +28,8 @@ namespace BECore {
         /// Binds to @p scene: the steps of another one are dropped, and unsaved changes of it stay as a change outside the history
         void Bind(Scene& scene);
 
-        /// A new authored node, the last child of @p parent (the root when null)
-        IntrusivePtr<SceneNode> AddNode(Scene& scene, PoolString name, SceneNode* parent = nullptr);
+        /// A new authored node under @p parent (the root when null), at @p index among its children as Scene::MoveNode counts it
+        IntrusivePtr<SceneNode> AddNode(Scene& scene, PoolString name, SceneNode* parent = nullptr, size_t index = Scene::kAppend);
         bool RemoveNode(Scene& scene, SceneNode& node);
         /// Scene::DuplicateNode
         IntrusivePtr<SceneNode> DuplicateNode(Scene& scene, SceneNode& node);

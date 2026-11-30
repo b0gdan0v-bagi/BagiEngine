@@ -104,13 +104,14 @@ namespace BECore {
         _steps.Push(eastl::move(step));
     }
 
-    IntrusivePtr<SceneNode> SceneEditHistory::AddNode(Scene& scene, PoolString name, SceneNode* parent) {
+    IntrusivePtr<SceneNode> SceneEditHistory::AddNode(Scene& scene, PoolString name, SceneNode* parent, size_t index) {
         Bind(scene);
         if (parent != nullptr && !IsInScene(scene, *parent)) {
             return {};
         }
         IntrusivePtr<SceneNode> node = scene.CreateNode(name, parent);
         node->SetGenerated(false);
+        scene.MoveNode(*node, parent, index);
         RecordAddedNode(scene, *node);
         return node;
     }

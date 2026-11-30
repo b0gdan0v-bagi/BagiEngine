@@ -14,7 +14,7 @@ namespace BECore {
 namespace BECore::HierarchyModel {
 
     /// A name the user types for a node is at most this many characters (the panel's rename buffer is one more, for the terminator)
-    inline constexpr size_t kMaxNodeNameLength = 255;
+    inline constexpr size_t kMaxNodeNameLength = SceneNode::kMaxNameBytes;
 
     /// Where a dragged row lands on the row under the pointer: Before = the sibling right above the target, Into = the last child of the target, After = the sibling right below it
     CORE_ENUM(DropPlace, uint8_t, Before, Into, After)
