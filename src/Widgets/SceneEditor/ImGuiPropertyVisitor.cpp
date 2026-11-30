@@ -14,6 +14,7 @@
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/NumberField.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -204,7 +205,11 @@ namespace BECore {
         changed = Edited((*drawer)(context, value));
         ImGui::EndGroup();
         ImGui::PopID();
-        // Appends to a tooltip the drawer opened over an item of its own
+        // ImGui times the tooltip of one item a frame, the one asked about last. So the group is asked about under the id of the drawer's item
+        // that asked, or that item's own tooltip would never open; this text is then appended to it
+        if (ImGuiContext& imgui = *ImGui::GetCurrentContext(); imgui.HoverItemDelayId != 0) {
+            imgui.LastItemData.ID = imgui.HoverItemDelayId;
+        }
         WrappedItemTooltip(context.tooltip);
         return true;
     }

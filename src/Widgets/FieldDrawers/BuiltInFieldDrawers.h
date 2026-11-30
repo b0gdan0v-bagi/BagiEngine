@@ -49,5 +49,7 @@ namespace BECore {
     void AddAnchorFieldDrawers(FieldDrawerList& drawers);
     /// A `PoolString` marked `drawer(sprite)`
     void AddSpriteFieldDrawers(FieldDrawerList& drawers);
+    /// A `PoolString` or a `String` marked `drawer(node)`
+    void AddNodeFieldDrawers(FieldDrawerList& drawers);
 
 }  // namespace BECore

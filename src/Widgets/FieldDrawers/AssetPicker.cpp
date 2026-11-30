@@ -6,6 +6,7 @@
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/FieldDrawers/PickerParts.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanel.h>
@@ -20,13 +21,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr const char* kPopupId = "##picker";
-        constexpr const char* kNoneLabel = "##picker_none";
-        constexpr StringView kNoneText = "(none)";
-
         // Sizes in em, so a picker follows the font scale
-        constexpr float kListWidthEm = 30.0f;
-        constexpr float kListHeightEm = 20.0f;
         constexpr float kRowPictureEm = 2.5f;
         constexpr float kPreviewEm = 12.0f;
         constexpr float kCheckerCellEm = 0.6f;
@@ -34,7 +29,6 @@ namespace BECore {
         constexpr float kIconShare = 0.6f;
         constexpr float kHalf = 0.5f;
 
-        constexpr size_t kSearchSize = 128;
         /// A longer path or name is cut in the row's ImGui label only
         constexpr size_t kRowLabelSize = 512;
         /// A longer value is cut where it is shown only
@@ -136,7 +130,7 @@ namespace BECore {
             /// Inside the popup @p popup, once per frame: the files of @p kind, listed when the popup starts to show
             Optional<PoolString> DrawFiles(ImGuiID popup, AssetKind kind, StringView current) {
                 const bool opened = Show(popup);
-                bool filter = DrawSearch(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x);
+                bool filter = DrawPickerSearch(_search, ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x);
                 ImGui::SameLine();
                 const bool rescan = IconButton(ICON_LC_REFRESH_CW, "List the files again", "picker_rescan");
                 if (opened || rescan) {
@@ -169,7 +163,7 @@ namespace BECore {
             /// Inside the popup @p popup, once per frame: the sprites of the library
             Optional<PoolString> DrawSprites(ImGuiID popup, StringView current) {
                 const bool opened = Show(popup);
-                bool filter = DrawSearch(0.0f);
+                bool filter = DrawPickerSearch(_search, 0.0f);
                 const TextureLibrary& library = CoreManager::GetTextureLibrary();
                 const Vector<SpriteEntry>& sprites = library.GetAll();
                 // The library changes under an open list too (the control API, an accepted picture)
@@ -241,20 +235,11 @@ namespace BECore {
                 return opened;
             }
 
-            /// The search box, @p reserved pixels short of the list's width; @return whether the text changed
-            bool DrawSearch(float reserved) {
-                if (ImGui::IsWindowAppearing()) {
-                    ImGui::SetKeyboardFocusHere();
-                }
-                ImGui::SetNextItemWidth(ImGui::GetFontSize() * kListWidthEm - reserved);
-                return ImGui::InputTextWithHint("##picker_search", "Search", _search, sizeof(_search));
-            }
-
             /// "(none)" and the rows of `_shown`, only those in view; @p drawShown answers the value of a clicked row
             Optional<PoolString> DrawList(StringView current, FunctionRef<Optional<PoolString>(size_t)> drawShown) {
                 Optional<PoolString> chosen;
                 const float em = ImGui::GetFontSize();
-                if (ImGui::BeginChild("##picker_list", ImVec2(em * kListWidthEm, em * kListHeightEm), ImGuiChildFlags_Borders)) {
+                if (BeginPickerList()) {
                     ImGuiListClipper clipper;
                     clipper.Begin(static_cast<int>(_shown.size() + 1), em * kRowPictureEm + ImGui::GetStyle().ItemSpacing.y);
                     while (clipper.Step()) {
@@ -263,7 +248,7 @@ namespace BECore {
                                 if (Optional<PoolString> clicked = drawShown(static_cast<size_t>(row - 1))) {
                                     chosen = clicked;
                                 }
-                            } else if (DrawRow(kNoneLabel, current.empty(), kNoneText, [](ImVec2, float) {})) {
+                            } else if (DrawRow(kPickerNoneId, current.empty(), kPickerNoneText, [](ImVec2, float) {})) {
                                 chosen = PoolString{};
                             }
                         }
@@ -280,7 +265,7 @@ namespace BECore {
 
             ImGuiID _popup = 0;  ///< the popup whose list is held; 0: none
             int _popupFrame = 0;
-            char _search[kSearchSize] = {};
+            char _search[kPickerSearchSize] = {};
             AssetCatalog _catalog;
             Vector<uint32_t> _shown;  ///< indices into the catalog's files or the library's sprites
             uint64_t _libraryKey = 0;
@@ -291,46 +276,16 @@ namespace BECore {
             SpriteTextureCache _preview;
         };
 
-        /// The button, its tooltip and its popup; @p drawList draws the popup's content and answers the clicked value
-        Optional<PoolString> DrawPicker(const char* id, const char* icon, StringView current, FunctionRef<void()> drawTooltip, FunctionRef<Optional<PoolString>(ImGuiID)> drawList) {
-            ImGui::PushID(id);
-            const ImGuiID popup = ImGui::GetID(kPopupId);
-            ImGui::PopID();
-            const bool clicked = IconButton(icon, nullptr, id);
-            const bool disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
-            // Appended to, not set: whoever draws the field may add a text of its own to the same tooltip
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled) && ImGui::BeginTooltip()) {
-                drawTooltip();
-                ImGui::EndTooltip();
-            }
-
-            Optional<PoolString> picked;
-            ImGui::PushID(id);
-            if (clicked) {
-                // Lists the files again even when the list of this popup is still held from the frame before
-                PickerSession::Get().CloseList();
-                ImGui::OpenPopup(kPopupId);
-            }
-            if (ImGui::BeginPopup(kPopupId)) {
-                if (disabled) {
-                    ImGui::CloseCurrentPopup();
-                } else if (const Optional<PoolString> chosen = drawList(popup)) {
-                    if (chosen->ToStringView() != current) {
-                        picked = chosen;
-                    }
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::EndPopup();
-            }
-            ImGui::PopID();
-            return picked;
+        /// A click that opens a list lists anew, even when the session still holds the list of that popup from the frame before
+        void DropHeldList() {
+            PickerSession::Get().CloseList();
         }
 
     }  // namespace
 
     Optional<PoolString> DrawAssetPicker(const char* id, AssetKind kind, StringView current) {
         ASSERT(kind != AssetKind::None, "a picker needs the kind of file it lists");
-        return DrawPicker(
+        return DrawPickerButton(
             id, ICON_LC_FOLDER_SEARCH, current,
             [kind, current] {
                 if (current.empty()) {
@@ -342,11 +297,11 @@ namespace BECore {
                 }
                 ImGui::Text("%s %.*s", IconOfAssetKind(kind), static_cast<int>(current.size()), current.data());
             },
-            [kind, current](ImGuiID popup) { return PickerSession::Get().DrawFiles(popup, kind, current); });
+            DropHeldList, [kind, current](ImGuiID popup) { return PickerSession::Get().DrawFiles(popup, kind, current); });
     }
 
     Optional<PoolString> DrawSpritePicker(const char* id, StringView current) {
-        return DrawPicker(
+        return DrawPickerButton(
             id, ICON_LC_IMAGES, current,
             [current] {
                 if (current.empty()) {
@@ -364,7 +319,7 @@ namespace BECore {
                     ImGui::TextColored(GetImGuiPalette().warning, "Not in the sprite library");
                 }
             },
-            [current](ImGuiID popup) { return PickerSession::Get().DrawSprites(popup, current); });
+            DropHeldList, [current](ImGuiID popup) { return PickerSession::Get().DrawSprites(popup, current); });
     }
 
     void ContinueFieldAfterPicker(float fieldWidth) {
@@ -375,7 +330,7 @@ namespace BECore {
     }
 
     void DrawPickedValue(const char* label, StringView value) {
-        const StringView shown = value.empty() ? kNoneText : value;
+        const StringView shown = value.empty() ? kPickerNoneText : value;
         char text[kShownValueSize];
         snprintf(text, sizeof(text), "%.*s", static_cast<int>(shown.size()), shown.data());
         ImGui::InputText(label, text, sizeof(text), ImGuiInputTextFlags_ReadOnly);
