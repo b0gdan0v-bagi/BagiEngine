@@ -11,7 +11,9 @@ or Edge through Playwright for Python and checks that the game starts and answer
 The checks, in this order:
   1. the page loads: HTTP 200 for the page, no uncaught page error;
   2. the first frame renders: the canvas exists and a screenshot of it is not one flat color (polled until --timeout: a wasm takes
-     a while to start);
+     a while to start). On a page of the web shell (known by its `template#module-script`) no shot is taken before the module has run
+     (`Module.calledRun`) and the shell's loading and error panels are hidden: they lie over the canvas and a shot of it shows them,
+     so a loading panel is not flat either. One --timeout covers that wait and the drawn frame; any other page is not waited for;
   3. a click on the canvas reaches the game: a screenshot after the click differs from the one taken right before it (--click X,Y in
      pixels from the top left corner of the canvas, the middle of the canvas without it; --touch makes it a tap, which SDL turns
      into a mouse event). The pointer is moved to the click point first (a hover effect is shown before the shots, so it cannot
@@ -36,8 +38,9 @@ The checks, in this order:
      answers with no error, the page is reloaded, the game draws again, and the file is read back byte for byte. (b) and (c): the page
      with IndexedDB made to throw on `open`, and with `open` that never answers (the start then waits for the time-out of saves.js):
      the page still starts (a drawn frame), the state is "memory", a file can still be written, and the console has no error outside the
-     allow-list. A dist whose page has no `Module.bagiSaves` or no `Module.FS` (built before saves.js, or without it) fails. The
-     --selftest page has no module, and --no-saves-check leaves the check out.
+     allow-list. Every drawn frame here, and in (9), is waited for as in (2): the file system is not used before the module has run.
+     A dist whose page has no `Module.bagiSaves` or no `Module.FS` (built before saves.js, or without it) fails. The --selftest page
+     has no module, and --no-saves-check leaves the check out.
 
   9. (only with --stats, for a `web-release-stats` build) the profiler overlay and its export: after the page prints the console line
      "Profiler: stats build", Ctrl+Shift+P makes the canvas differ from the shot before it (the overlay is drawn), and Ctrl+Shift+T
@@ -178,6 +181,18 @@ UPLOAD_PAGE_SCRIPT = """async ([path, body, timeoutMs, pollMs]) => {
         await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
 }"""
+# Run in the page (page.evaluate): whether a shot of the canvas can show the game. The web shell, known by its template of the module
+# script, lays its loading and error panels over the canvas; a page without that template is not waited for
+GAME_SHOWN_SCRIPT = """() => {
+    if (!document.querySelector("template#module-script")) {
+        return true;
+    }
+    const hidden = (id) => {
+        const panel = document.getElementById(id);
+        return !!panel && panel.hidden;
+    };
+    return !!(window.Module && window.Module.calledRun) && hidden("loading") && hidden("error");
+}"""
 # Run in the page (page.evaluate): the state of the save folder and, when it is persistent, a write through Module.FS and a flush
 SAVES_WRITE_SCRIPT = """async ([path, bytes, timeoutMs]) => {
     const saves = window.Module && window.Module.bagiSaves;
@@ -264,6 +279,7 @@ class BrowserRun:
 
     status: int | None = None
     first_png: bytes | None = None  # the first drawn frame (check 2)
+    not_shown: str | None = None  # check 2 took no shot because the game never could be on screen: its only reason
     idle_png: bytes | None = None  # the first shot with the pointer on the click point: no later shot before the click may differ
     before_png: bytes | None = None  # the last shot before the click: what the one after it is compared with
     second_png: bytes | None = None  # after the click
@@ -477,12 +493,15 @@ def evaluate(run: BrowserRun, allow_console: list[str] | None = None, expect_con
         problems.append(f"(1) uncaught error in the page: {error}")
 
     first = None
-    try:
-        first = decode(run.first_png, "(2) first frame")
-        if is_flat(first):
-            problems.append(f"(2) the first frame is one flat color {first.pixel(0, 0)}: nothing was drawn")
-    except SmokeFailure as error:
-        problems.append(str(error))
+    if run.not_shown:
+        problems.append(run.not_shown)
+    else:
+        try:
+            first = decode(run.first_png, "(2) first frame")
+            if is_flat(first):
+                problems.append(f"(2) the first frame is one flat color {first.pixel(0, 0)}: nothing was drawn")
+        except SmokeFailure as error:
+            problems.append(str(error))
 
     # The shot after the click is taken only after a drawn first frame, a still canvas and a click; when the run stopped before,
     # problems say why. It is compared with the shot right before the click, not with the first frame: a game that is still
@@ -547,7 +566,7 @@ def check_saves(persist: SavesPersistRun, refused: list[SavesRefusedRun], allow_
     elif persist.flush is not None:
         problems.append(f"{label}: Module.bagiSaves.flush did not succeed: {persist.flush}")
     elif not persist.restarted:
-        problems.append(f"{label}: the game did not draw a frame after the reload")
+        problems.append(f"{label}: the game did not draw a frame after the reload (the module may not have run)")
     elif persist.state_after != "persistent":
         problems.append(f"{label}: Module.bagiSaves.state is {persist.state_after!r} after the reload, not 'persistent'")
     elif persist.read_back is None:
@@ -561,7 +580,8 @@ def check_saves(persist: SavesPersistRun, refused: list[SavesRefusedRun], allow_
         if run.error:
             problems.append(f"{label}: {run.error}")
         elif not run.started:
-            problems.append(f"{label}: the page did not start (no frame was drawn): a refused IndexedDB must not stop the game")
+            problems.append(f"{label}: the page did not start (no frame was drawn, the module may not have run): a refused IndexedDB "
+                            "must not stop the game")
         elif run.state != "memory":
             problems.append(f"{label}: Module.bagiSaves.state is {run.state!r}, not 'memory'")
         problems.extend(console_error_problems(label + ":", run.console, run.page_errors, allow))
@@ -997,11 +1017,12 @@ def run_browser(playwright_api, url: str, options: Options, upload_store: Path |
             # headers never draws, and this is the only reading that run gets
             run.early_info = read_page_info(page)
 
-            # The polls wait with the page's own timer: the sync API handles the console and pageerror events only inside its calls
-            sleep = lambda seconds: page.wait_for_timeout(seconds * 1000)  # noqa: E731
-            run.first_png, drawn = poll(canvas.screenshot, png_is_drawn, options.timeout, sleep=sleep)
+            run.first_png, drawn = wait_for_game(page, canvas, options.timeout)
+            if run.first_png is None:
+                run.not_shown = (f"(2) the game was not on screen within {options.timeout:g} s: the module did not run, or the loading or "
+                                 "error panel of the web shell still covers the canvas")
             if not drawn:
-                return run  # evaluate() reports the flat or unreadable first frame
+                return run  # evaluate() reports why: not shown, or a flat or unreadable first frame
             run.page_info = read_page_info(page)
             if upload_store is not None and options.upload_check:
                 run.upload_problems = check_upload(lambda path, body: page.evaluate(
@@ -1027,6 +1048,7 @@ def run_browser(playwright_api, url: str, options: Options, upload_store: Path |
 
             # A canvas that moves by itself cannot show whether a click did anything. Watch it with no click for as long as it is
             # watched after the click, and stop at the first shot that differs from the first one
+            sleep = page_sleep(page)
             run.idle_png = canvas.screenshot()
             try:
                 idle = decode(run.idle_png, "(3) the shot before the click")
@@ -1065,13 +1087,34 @@ def open_game_page(browser, url: str, options: Options, console: list[ConsoleEnt
     return page, page.locator(CANVAS_SELECTOR).first
 
 
+def page_sleep(page) -> Callable[[float], None]:
+    """The `sleep` of a poll in a browser: the page's own timer, because the sync API handles the console and pageerror events only
+    inside its calls."""
+    return lambda seconds: page.wait_for_timeout(seconds * 1000)
+
+
+def game_can_show(page) -> bool:
+    try:
+        return page.evaluate(GAME_SHOWN_SCRIPT) is True
+    except Exception:  # the page is between two documents (the shell reloads itself when it gets no WebGL context): not yet
+        return False
+
+
+def wait_for_game(page, canvas, timeout: float) -> tuple[bytes | None, bool]:
+    """Waits at most `timeout` seconds for the game to be on screen (GAME_SHOWN_SCRIPT) with a frame that is not one flat color.
+
+    Returns the shot of the last try and whether it is such a frame; the shot is None when the game could not be on screen then."""
+    return poll(lambda: canvas.screenshot() if game_can_show(page) else None, lambda png: png is not None and png_is_drawn(png),
+                timeout, sleep=page_sleep(page))
+
+
 def game_draws(page, canvas, timeout: float) -> bool:
-    """Waits (with the page's timer) for a frame that is not one flat color."""
+    """Waits for the canvas to be visible, then for a drawn frame of the game (wait_for_game)."""
     try:
         canvas.wait_for(state="visible", timeout=timeout * 1000)
     except Exception:
         return False
-    _, drawn = poll(canvas.screenshot, png_is_drawn, timeout, sleep=lambda seconds: page.wait_for_timeout(seconds * 1000))
+    _, drawn = wait_for_game(page, canvas, timeout)
     return drawn
 
 
@@ -1080,7 +1123,7 @@ def run_saves_persistence(browser, url: str, options: Options) -> SavesPersistRu
     run = SavesPersistRun(written=list(secrets.token_bytes(SAVES_FILE_SIZE)))
     page, canvas = open_game_page(browser, url, options, run.console, run.page_errors)
     if not game_draws(page, canvas, options.timeout):
-        run.error = "the game did not draw a frame, so the save folder was not tried"
+        run.error = "the game did not draw a frame (the module may not have run), so the save folder was not tried"
         return run
     answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, run.written, SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
     if "error" in answer:
@@ -1132,9 +1175,9 @@ def run_stats_check(browser, url: str, options: Options) -> StatsRun:
     """Check 9: show the overlay, then save the trace until it is good or the attempts are gone."""
     run = StatsRun()
     page, canvas = open_game_page(browser, url, options, run.console, run.page_errors)
-    sleep = lambda seconds: page.wait_for_timeout(seconds * 1000)  # noqa: E731
+    sleep = page_sleep(page)
     if not game_draws(page, canvas, options.timeout):
-        run.error = "the game did not draw a frame, so the overlay was not tried"
+        run.error = "the game did not draw a frame (the module may not have run), so the overlay was not tried"
         return run
     wait_for_expected_console(page, run, [STATS_CONSOLE_PATTERN], options.timeout)
     run.started = not unmatched_patterns(run.console, [STATS_CONSOLE_PATTERN])
