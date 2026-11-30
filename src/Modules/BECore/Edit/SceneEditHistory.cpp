@@ -1,0 +1,320 @@
+#include "SceneEditHistory.h"
+
+#include <BECore/Edit/SceneEditCommands.h>
+#include <BECore/Edit/SceneEditEvents.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <EASTL/algorithm.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The root counts too
+        bool IsInScene(Scene& scene, const SceneNode& node) {
+            return &node == &scene.GetRootNode() || node.IsDescendantOf(scene.GetRootNode());
+        }
+
+        /// In the tree and not the root: what can be removed, moved or renamed
+        bool IsBelowRoot(Scene& scene, const SceneNode& node) {
+            return node.IsDescendantOf(scene.GetRootNode());
+        }
+
+        /// The rect of one canvas element at both ends of a run of steps
+        struct RectChange {
+            ComponentAddress component;
+            const UIElementPath* path = nullptr;
+            PoolString firstName;
+            PoolString lastName;
+            UIRectSpec first;
+            UIRectSpec last;
+            bool touched = false;  ///< a step of the run changed the rect, whatever the ends say
+        };
+
+        /// Follows the element through @p command: by its component, its path and the name the step before left it with
+        void FollowRects(const ComponentEditCommand& command, Vector<RectChange>& changes) {
+            const ComponentAddress& address = command.GetAddress();
+            for (const EditedElement& element : command.GetEdit().elements) {
+                auto change = eastl::find_if(changes.begin(), changes.end(), [&](const RectChange& known) {
+                    // Not by the index: a step between the two may have added or removed a component ahead of the canvas
+                    return known.component.node == address.node && known.component.type == address.type && *known.path == element.path && known.lastName == element.nameBefore;
+                });
+                if (change == changes.end()) {
+                    changes.push_back({address, &element.path, element.nameBefore, element.nameBefore, element.rectBefore, element.rectBefore, false});
+                    change = changes.end() - 1;
+                }
+                change->lastName = element.nameAfter;
+                change->last = element.rectAfter;
+                change->touched = change->touched || !(element.rectBefore == element.rectAfter);
+            }
+        }
+
+        UIElement* FindElementOf(Scene& scene, const RectChange& change, PoolString name) {
+            const SceneNode* const node = FindNodeByRuntimeId(scene.GetRootNode(), change.component.node);
+            if (node == nullptr) {
+                return nullptr;
+            }
+            const IntrusivePtr<IComponent> component = node->GetComponent(change.component.type);
+            UICanvasComponent* const canvas = component ? component->Cast<UICanvasComponent>() : nullptr;
+            UIElement* const element = canvas != nullptr ? FindElementAt(canvas->GetRoot(), *change.path) : nullptr;
+            return element != nullptr && element->name == name ? element : nullptr;
+        }
+
+        /**
+         * Adds to @p out the elements whose rect the steps [@p from, @p to) change; the scene is at @p to when @p sceneAtEnd, else at @p from.
+         * @p onlyDiffering leaves out a rect that is the same at both ends
+         */
+        void CollectRects(Scene& scene, const CommandHistory& steps, size_t from, size_t to, bool sceneAtEnd, bool onlyDiffering, Vector<IntrusivePtr<UIElement>>& out) {
+            Vector<RectChange> changes;
+            for (size_t i = from; i < to; ++i) {
+                for (const UniquePtr<IEditCommand>& command : steps.GetStep(i).commands) {
+                    if (const auto* const edit = dynamic_cast<const ComponentEditCommand*>(command.get())) {
+                        FollowRects(*edit, changes);
+                    }
+                }
+            }
+            for (const RectChange& change : changes) {
+                if (onlyDiffering ? change.first == change.last : !change.touched) {
+                    continue;
+                }
+                const IntrusivePtr<UIElement> element(FindElementOf(scene, change, sceneAtEnd ? change.lastName : change.firstName));
+                if (element && eastl::find(out.begin(), out.end(), element) == out.end()) {
+                    out.push_back(element);
+                }
+            }
+        }
+
+    }  // namespace
+
+    void SceneEditHistory::Bind(Scene& scene) {
+        const uint64_t root = scene.GetRootNode().GetRuntimeId();
+        if (root == _scene) {
+            return;
+        }
+        if (IsDirty()) {
+            MarkChangedOutside();
+        }
+        _steps.Clear();
+        _scene = root;
+    }
+
+    void SceneEditHistory::Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget) {
+        EditStep step{eastl::move(label), String(mergeTarget.data(), mergeTarget.size()), {}};
+        step.commands.push_back(eastl::move(command));
+        _steps.Push(eastl::move(step));
+    }
+
+    IntrusivePtr<SceneNode> SceneEditHistory::AddNode(Scene& scene, PoolString name, SceneNode* parent) {
+        Bind(scene);
+        if (parent != nullptr && !IsInScene(scene, *parent)) {
+            return {};
+        }
+        IntrusivePtr<SceneNode> node = scene.CreateNode(name, parent);
+        node->SetGenerated(false);
+        RecordAddedNode(scene, *node);
+        return node;
+    }
+
+    bool SceneEditHistory::RecordAddedNode(Scene& scene, SceneNode& node) {
+        Bind(scene);
+        if (!IsBelowRoot(scene, node)) {
+            return false;
+        }
+        Record("Add {}"_format(node.GetName().CStr()), MakeUnique<SceneNodePresenceCommand>(node, true));
+        return true;
+    }
+
+    bool SceneEditHistory::RemoveNode(Scene& scene, SceneNode& node) {
+        Bind(scene);
+        if (!IsBelowRoot(scene, node)) {
+            return false;
+        }
+        String label = "Delete {}"_format(node.GetName().CStr());
+        UniquePtr<SceneNodePresenceCommand> removal = MakeUnique<SceneNodePresenceCommand>(node, false);
+        SceneEditEffect effect;
+        if (!removal->Apply(scene, EditSide::After, effect)) {
+            return false;
+        }
+        Record(eastl::move(label), eastl::move(removal));
+        return true;
+    }
+
+    IntrusivePtr<SceneNode> SceneEditHistory::DuplicateNode(Scene& scene, SceneNode& node) {
+        Bind(scene);
+        IntrusivePtr<SceneNode> copy = scene.DuplicateNode(node);
+        if (copy) {
+            Record("Duplicate {}"_format(node.GetName().CStr()), MakeUnique<SceneNodePresenceCommand>(*copy, true));
+        }
+        return copy;
+    }
+
+    bool SceneEditHistory::MoveNode(Scene& scene, SceneNode& node, SceneNode* newParent, size_t index) {
+        Bind(scene);
+        const NodePlace before = PlaceOf(node);
+        return scene.MoveNode(node, newParent, index) && RecordMovedNode(scene, node, before);
+    }
+
+    bool SceneEditHistory::RecordMovedNode(Scene& scene, SceneNode& node, const NodePlace& before) {
+        Bind(scene);
+        if (!IsBelowRoot(scene, node) || PlaceOf(node) == before) {
+            return false;
+        }
+        Record("Move {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeMoveCommand>(node.GetRuntimeId(), before, PlaceOf(node)));
+        return true;
+    }
+
+    bool SceneEditHistory::AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component) {
+        Bind(scene);
+        if (!IsInScene(scene, node) || !component || component->TryGetNode() != nullptr) {
+            return false;
+        }
+        const StringView type = component->GetTypeMeta().typeName;
+        EditStep step{"Add {} to {}"_format(type, node.GetName().CStr()), {}, {}};
+        if (const IntrusivePtr<IComponent> replaced = node.GetComponent(type)) {
+            UniquePtr<SceneComponentPresenceCommand> removal = MakeUnique<SceneComponentPresenceCommand>(*replaced, false);
+            SceneEditEffect effect;
+            if (!removal->Apply(scene, EditSide::After, effect)) {
+                return false;
+            }
+            step.commands.push_back(eastl::move(removal));
+        }
+        node.AddComponent(component);
+        step.commands.push_back(MakeUnique<SceneComponentPresenceCommand>(*component, true));
+        _steps.Push(eastl::move(step));
+        return true;
+    }
+
+    bool SceneEditHistory::RemoveComponent(Scene& scene, SceneNode& node, StringView typeName) {
+        Bind(scene);
+        const IntrusivePtr<IComponent> component = node.GetComponent(typeName);
+        if (!IsInScene(scene, node) || !component) {
+            return false;
+        }
+        UniquePtr<SceneComponentPresenceCommand> removal = MakeUnique<SceneComponentPresenceCommand>(*component, false);
+        SceneEditEffect effect;
+        if (!removal->Apply(scene, EditSide::After, effect)) {
+            return false;
+        }
+        Record("Remove {} from {}"_format(typeName, node.GetName().CStr()), eastl::move(removal));
+        return true;
+    }
+
+    bool SceneEditHistory::RenameNode(Scene& scene, SceneNode& node, PoolString name, StringView mergeTarget) {
+        Bind(scene);
+        const PoolString before = node.GetName();
+        if (!IsBelowRoot(scene, node) || name == before) {
+            return false;
+        }
+        node.SetName(name);
+        Record("Rename to {}"_format(name.CStr()), MakeUnique<SceneNodeNameCommand>(node.GetRuntimeId(), before, name), mergeTarget);
+        return true;
+    }
+
+    bool SceneEditHistory::SetNodeLayer(Scene& scene, SceneNode& node, int32_t layer, StringView mergeTarget) {
+        Bind(scene);
+        const int32_t before = node.GetLayer();
+        if (!IsBelowRoot(scene, node) || layer == before) {
+            return false;
+        }
+        node.SetLayer(layer);
+        Record("Set the layer of {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeLayerCommand>(node.GetRuntimeId(), before, layer), mergeTarget);
+        return true;
+    }
+
+    void SceneEditHistory::BeginEdit(Scene& scene, SceneEditCapture& capture, Span<IComponent* const> components) {
+        Bind(scene);
+        capture._targets.resize(components.size());
+        for (size_t i = 0; i < components.size(); ++i) {
+            SceneEditCapture::Target& target = capture._targets[i];
+            target.component = IntrusivePtr<IComponent>(components[i]);
+            target.state.Capture(*components[i]);
+        }
+        capture._scene = _scene;
+    }
+
+    bool SceneEditHistory::CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget) {
+        Bind(scene);
+        if (eastl::exchange(capture._scene, uint64_t{0}) != _scene) {
+            return false;
+        }
+        EditStep step{String(label.data(), label.size()), String(mergeTarget.data(), mergeTarget.size()), {}};
+        for (const SceneEditCapture::Target& target : capture._targets) {
+            IComponent& component = *target.component;
+            const SceneNode* const node = component.TryGetNode();
+            if (node == nullptr || !IsInScene(scene, *node)) {
+                continue;
+            }
+            ComponentEdit edit = target.state.Diff(component);
+            if (edit.elementTreeChanged) {
+                MarkChangedOutside();
+            }
+            if (!edit.fields.empty()) {
+                step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
+            }
+        }
+        if (step.commands.empty()) {
+            return false;
+        }
+        _steps.Push(eastl::move(step));
+        return true;
+    }
+
+    EditResult SceneEditHistory::Undo(Scene& scene) {
+        Bind(scene);
+        return _steps.CanUndo() ? JumpTo(scene, _steps.GetPosition() - 1) : EditResult::NothingToDo;
+    }
+
+    EditResult SceneEditHistory::Redo(Scene& scene) {
+        Bind(scene);
+        return JumpTo(scene, _steps.GetPosition() + 1);
+    }
+
+    EditResult SceneEditHistory::JumpTo(Scene& scene, size_t position) {
+        Bind(scene);
+        SceneEditEffect effect;
+        const EditResult result = _steps.JumpTo(position, [&](IEditCommand& command, EditSide side) { return ApplySceneEditCommand(scene, command, side, effect); });
+        if (result != EditResult::NothingToDo) {
+            SceneEditAppliedEvent::Emit(&scene, effect.node, effect.treeChanged);
+        }
+        return result;
+    }
+
+    void SceneEditHistory::MarkChangedOutside() {
+        if (!_changedOutside) {
+            _changedOutside = true;
+            ++_outsideVersion;
+        }
+    }
+
+    void SceneEditHistory::MarkSaved() {
+        if (_changedOutside) {
+            _changedOutside = false;
+            ++_outsideVersion;
+        }
+        _steps.MarkSaved();
+    }
+
+    void SceneEditHistory::Clear() {
+        if (_changedOutside) {
+            _changedOutside = false;
+            ++_outsideVersion;
+        }
+        _steps.Clear();
+        _scene = 0;
+    }
+
+    void SceneEditHistory::CollectUnsavedRects(Scene& scene, Vector<IntrusivePtr<UIElement>>& out) const {
+        out.clear();
+        if (scene.GetRootNode().GetRuntimeId() != _scene) {
+            return;
+        }
+        const size_t position = _steps.GetPosition();
+        if (const Optional<size_t> saved = _steps.GetSavedPosition()) {
+            CollectRects(scene, _steps, eastl::min(position, *saved), eastl::max(position, *saved), position > *saved, true, out);
+            return;
+        }
+        CollectRects(scene, _steps, 0, position, true, false, out);
+        CollectRects(scene, _steps, position, _steps.GetStepCount(), false, false, out);
+    }
+
+}  // namespace BECore

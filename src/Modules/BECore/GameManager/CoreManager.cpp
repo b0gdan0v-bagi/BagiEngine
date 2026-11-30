@@ -14,6 +14,7 @@
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Device/Device.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchControl.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -68,8 +69,8 @@ namespace BECore {
 
     CoreManager::CoreManager()
         : _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()),
-          _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
+          _sceneEditHistory(MakeUnique<SceneEditHistory>()), _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
+          _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _textureLibrary(MakeUnique<TextureLibrary>()),
           _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),

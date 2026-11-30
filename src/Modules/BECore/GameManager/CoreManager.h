@@ -31,6 +31,7 @@ namespace BECore {
     class PoolStringMonitor;
     class RendererManager;
     class ResourceManager;
+    class SceneEditHistory;
     class SceneManager;
     class TaskManager;
     class TestManager;
@@ -180,6 +181,10 @@ namespace BECore {
             return *GetInstance()._editorDocuments;
         }
 
+        static SceneEditHistory& GetSceneEditHistory() {
+            return *GetInstance()._sceneEditHistory;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
@@ -256,8 +261,9 @@ namespace BECore {
         // services in this order and the order comments below still hold
         UniquePtr<CommandLine> _commandLine;
         UniquePtr<FileSystem> _fileSystem;
-        UniquePtr<FileWatcher> _fileWatcher;          // after _fileSystem, which it resolves paths with; the handles of the services below must not outlive it
-        UniquePtr<EditorDocuments> _editorDocuments;  // before every widget: their handles must not outlive it
+        UniquePtr<FileWatcher> _fileWatcher;            // after _fileSystem, which it resolves paths with; the handles of the services below must not outlive it
+        UniquePtr<EditorDocuments> _editorDocuments;    // before every widget: their handles must not outlive it
+        UniquePtr<SceneEditHistory> _sceneEditHistory;  // before every widget, which may record into it; it holds no object of a scene
         UniquePtr<ConfigManager> _configManager;
         IntrusivePtr<LoggerManager> _loggerManager;
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;

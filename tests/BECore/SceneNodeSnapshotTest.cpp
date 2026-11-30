@@ -5,7 +5,6 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
-#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/SceneEventsTest.h>
 #include <BECore/SceneGeneratedNodesTypes.h>
 #include <Common/EngineEnvironment.h>
@@ -63,14 +62,8 @@ namespace BECore::Tests {
             return Require(node);
         }
 
-        /// Every node of the scene with all its fields: what a save writes, and the fields it leaves out
         String Written() const {
-            pugi::xml_document document;
-            pugi::xml_node nodes = document.append_child("nodes");
-            for (const auto& child : _scene->GetRootNode().GetChildren()) {
-                AppendNodeElement(nodes, *child, NodeWriteOptions{.skipGenerated = true, .keepUnsavedFields = true});
-            }
-            return XmlText(nodes);
+            return AuthoredNodesText(_scene->GetRootNode());
         }
 
         /// Every node of the scene as "name:id:flags:generated:sourceRef", the generated ones left out

@@ -1,0 +1,120 @@
+#pragma once
+
+#include <BECore/Edit/CommandHistory.h>
+#include <BECore/Edit/ComponentEditCommand.h>
+#include <BECore/Edit/SceneSnapshot.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class IComponent;
+
+    /// What applying commands did to a scene, for whoever shows it (SceneEditAppliedEvent)
+    struct SceneEditEffect {
+        uint64_t node = 0;
+        bool treeChanged = false;
+    };
+
+    /// A command of a SceneEditHistory but the change of a component's fields (ComponentEditCommand): it finds what it names in the scene it is given
+    class SceneEditCommand : public IEditCommand {
+    public:
+        /// Brings what the command names in @p scene to @p side; false, with nothing changed, when it is not there to be brought
+        [[nodiscard]] virtual bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) = 0;
+    };
+
+    /// A node that one side of the command has and the other has not: an addition or a removal
+    class SceneNodePresenceCommand : public SceneEditCommand {
+    public:
+        /// Of @p node, which is in the scene now. @p presentAfter says it was added; false that applying `After` removes it
+        SceneNodePresenceCommand(const SceneNode& node, bool presentAfter) : _node(node.GetRuntimeId()), _presentAfter(presentAfter) {}
+
+        [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+    private:
+        uint64_t _node;
+        bool _presentAfter;
+        /// Taken at each removal, so what comes back is the node as it left
+        NodeSnapshot _snapshot;
+    };
+
+    /// A component that one side of the command has and the other has not
+    class SceneComponentPresenceCommand : public SceneEditCommand {
+    public:
+        /// Of @p component, which is attached to a node now. @p presentAfter as in SceneNodePresenceCommand
+        SceneComponentPresenceCommand(const IComponent& component, bool presentAfter);
+
+        [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+    private:
+        ComponentAddress _address;
+        bool _presentAfter;
+        ComponentSnapshot _snapshot;
+    };
+
+    class SceneNodeMoveCommand : public SceneEditCommand {
+    public:
+        SceneNodeMoveCommand(uint64_t node, const NodePlace& before, const NodePlace& after) : _node(node), _before(before), _after(after) {}
+
+        [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+        [[nodiscard]] bool HasNoChange() const override {
+            return _before == _after;
+        }
+
+    private:
+        uint64_t _node;
+        NodePlace _before;
+        NodePlace _after;
+    };
+
+    /// A value of a node that is written through @p Set
+    template <typename TValue, void (SceneNode::*Set)(TValue)>
+    class SceneNodeValueCommand : public SceneEditCommand {
+    public:
+        SceneNodeValueCommand(uint64_t node, TValue before, TValue after) : _node(node), _before(before), _after(after) {}
+
+        [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override {
+            SceneNode* const node = FindNodeByRuntimeId(scene.GetRootNode(), _node);
+            if (node == nullptr) {
+                return false;
+            }
+            (node->*Set)(side == EditSide::Before ? _before : _after);
+            effect.node = _node;
+            return true;
+        }
+
+        [[nodiscard]] bool Absorb(IEditCommand& newer) override {
+            auto* const other = dynamic_cast<SceneNodeValueCommand*>(&newer);
+            if (other == nullptr || other->_node != _node) {
+                return false;
+            }
+            _after = other->_after;
+            return true;
+        }
+
+        [[nodiscard]] bool HasNoChange() const override {
+            return _before == _after;
+        }
+
+    private:
+        uint64_t _node;
+        TValue _before;
+        TValue _after;
+    };
+
+    using SceneNodeNameCommand = SceneNodeValueCommand<PoolString, &SceneNode::SetName>;
+    using SceneNodeLayerCommand = SceneNodeValueCommand<int32_t, &SceneNode::SetLayer>;
+
+    /// The component at @p address in @p scene; null when the node is gone or holds something else at that place
+    [[nodiscard]] IComponent* FindComponentAt(Scene& scene, const ComponentAddress& address);
+
+    /// The address of @p component, which is attached to a node
+    [[nodiscard]] ComponentAddress AddressOf(const IComponent& component);
+
+    /// Applies one command a SceneEditHistory holds, of either kind, to @p scene; false when it no longer resolves
+    [[nodiscard]] bool ApplySceneEditCommand(Scene& scene, IEditCommand& command, EditSide side, SceneEditEffect& effect);
+
+}  // namespace BECore

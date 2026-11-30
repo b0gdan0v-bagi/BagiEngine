@@ -27,6 +27,18 @@ A field edit is a state diff, so one mechanism serves whatever writes a componen
 An undo makes a removed node or component again from data (`SceneSnapshot.h`), through the loader: deserialize, then wire, the lifecycle a scene load has. A node kept alive detached would keep its subscriptions and sounds running.
 
 - **A node comes back under its parent, at its index, with its runtime ids**, editor flags, generated flags and source references, so a later step that names it resolves.
-- **Lost:** state outside reflected fields, a pointer somebody held into the removed objects, and generated descendants, which their components make anew (under new ids). An element a canvas loaded from its `source` file comes back as the file has it.
+- **Lost:** state outside reflected fields, a pointer somebody held into the removed objects, and generated descendants, which their components make anew (under new ids). A canvas comes back as a file would load it: without the elements code added, and with those of its `source` file as that file has them.
 
-Tests: `tests/BECore/CommandHistoryTest.cpp`, `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`.
+## The scene history
+
+`SceneEditHistory` (`CoreManager::GetSceneEditHistory()`) does the edits of a scene and records them, so one undo takes back whatever went through it, whoever made it.
+
+- **One scene at a time**, named by the runtime id of its root. A call for another one drops the steps; unsaved changes stay as the mark of a change outside.
+- **A step names, it never points:** a node by runtime id, a component by node, index and type, a canvas element by path and name.
+- **An edit of fields** is `BeginEdit` on a `SceneEditCapture` of the caller's, the writes (by anything), then `CommitEdit`; several components make one step. Each user keeps its own capture: edits that overlap in time (a drag over frames, a panel that captures every frame) must not share one.
+- **Other edits:** the history makes them (`AddNode`, `RemoveNode`, ...). For a node that other code added or moved it records what was done.
+- **Unsaved** (`IsDirty`): away from the saved point, or `MarkChangedOutside` since the last `MarkSaved`: a write that is no step, such as a canvas element added during an edit.
+- **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.
+- **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
+
+Tests: `tests/BECore/CommandHistoryTest.cpp`, `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.

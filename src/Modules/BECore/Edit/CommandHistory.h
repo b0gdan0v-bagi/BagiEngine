@@ -95,8 +95,17 @@ namespace BECore {
             return _position;
         }
 
-        /// The label of the step @p index, the oldest being 0; the view lives until the history changes
-        [[nodiscard]] StringView GetLabel(size_t index) const;
+        /// The step @p index, the oldest being 0; the reference and its texts live until the history changes
+        [[nodiscard]] const EditStep& GetStep(size_t index) const;
+
+        [[nodiscard]] StringView GetLabel(size_t index) const {
+            return GetStep(index).label;
+        }
+
+        /// The position that is the saved document; empty while none is
+        [[nodiscard]] Optional<size_t> GetSavedPosition() const {
+            return _savedPosition;
+        }
 
         /// The document at the current position is the saved one
         void MarkSaved();

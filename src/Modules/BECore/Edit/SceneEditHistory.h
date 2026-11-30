@@ -1,0 +1,114 @@
+#pragma once
+
+#include <BECore/Edit/CommandHistory.h>
+#include <BECore/Edit/SceneEditCapture.h>
+#include <BECore/Edit/SceneSnapshot.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Types/Types.h>
+#include <cstddef>
+#include <cstdint>
+
+namespace BECore {
+
+    class UIElement;
+
+    /**
+     * @brief Does or records the edits of a scene, takes them back and knows whether the scene is saved. `CoreManager::GetSceneEditHistory()`.
+     *
+     * It is bound to one scene, named by the runtime id of its root node. A call that is given another scene binds it first (Bind). It holds data only, no
+     * object of a scene. The editor lock (EditorFlags::Locked) is not asked here: whoever starts an edit asks it. The contract: `CLAUDE.md` of this folder.
+     *
+     * The edits answer false (an empty pointer), with nothing recorded, for a node that is not in the tree of the scene, for the root where the root cannot
+     * take them, and when nothing would change.
+     */
+    class SceneEditHistory {
+    public:
+        /// Binds to @p scene: the steps of another one are dropped, and unsaved changes of it stay as a change outside the history
+        void Bind(Scene& scene);
+
+        /// A new authored node, the last child of @p parent (the root when null)
+        IntrusivePtr<SceneNode> AddNode(Scene& scene, PoolString name, SceneNode* parent = nullptr);
+        bool RemoveNode(Scene& scene, SceneNode& node);
+        /// Scene::DuplicateNode
+        IntrusivePtr<SceneNode> DuplicateNode(Scene& scene, SceneNode& node);
+        /// Scene::MoveNode, with its arguments
+        bool MoveNode(Scene& scene, SceneNode& node, SceneNode* newParent, size_t index = Scene::kAppend);
+
+        /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo
+        bool AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component);
+        bool RemoveComponent(Scene& scene, SceneNode& node, StringView typeName);
+
+        /// With a @p mergeTarget, the renames of one gesture are one step (CommandHistory)
+        bool RenameNode(Scene& scene, SceneNode& node, PoolString name, StringView mergeTarget = {});
+        bool SetNodeLayer(Scene& scene, SceneNode& node, int32_t layer, StringView mergeTarget = {});
+
+        /// Records a node that other code has just added
+        bool RecordAddedNode(Scene& scene, SceneNode& node);
+        /// Records a move that other code has made: @p before is PlaceOf() of the node ahead of it
+        bool RecordMovedNode(Scene& scene, SceneNode& node, const NodePlace& before);
+
+        /// Takes the state of @p components, which are attached in @p scene, ahead of whatever may write them
+        void BeginEdit(Scene& scene, SceneEditCapture& capture, Span<IComponent* const> components);
+
+        /**
+         * @brief Records, as one step, what changed in the components of @p capture since BeginEdit, and closes it
+         *
+         * A component that left its node meanwhile is passed over. An element or a UI component of a canvas that was added, removed or moved cannot be
+         * taken back and counts as a change outside the history. False when no step was recorded: nothing changed, or the edit was open on another scene
+         * or not at all.
+         */
+        bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
+
+        /// The open top step takes nothing more: call it where a gesture ends
+        void SealStep() {
+            _steps.Seal();
+        }
+
+        EditResult Undo(Scene& scene);
+        EditResult Redo(Scene& scene);
+        /// Undoes or redoes up to @p position of GetSteps()
+        EditResult JumpTo(Scene& scene, size_t position);
+
+        /// Whether the scene differs from the saved one: changed outside the history, or not at the saved point
+        [[nodiscard]] bool IsDirty() const {
+            return _changedOutside || !_steps.IsAtSavedPoint();
+        }
+
+        /// The scene holds a change that no step takes back, until the next save
+        void MarkChangedOutside();
+
+        void MarkSaved();
+
+        /// Drops the steps, the binding and the unsaved mark
+        void Clear();
+
+        /// The steps, the position and the saved point, to show them
+        [[nodiscard]] const CommandHistory& GetSteps() const {
+            return _steps;
+        }
+
+        /// Moves with every change of the steps and of the unsaved mark
+        [[nodiscard]] uint64_t Version() const {
+            return _steps.Version() + _outsideVersion;
+        }
+
+        /**
+         * @brief The canvas elements of @p scene whose `style.rect` the steps say the saved scene may hold differently
+         *
+         * Those whose rect differs between the saved point and the current position; with no saved point to compare with, every one a step changed the rect
+         * of. Each once. @p out is replaced. Nothing for a scene the history is not bound to.
+         */
+        void CollectUnsavedRects(Scene& scene, Vector<IntrusivePtr<UIElement>>& out) const;
+
+    private:
+        void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {});
+
+        CommandHistory _steps;
+        uint64_t _scene = 0;  // the runtime id of the root of the bound scene; 0 while bound to none
+        uint64_t _outsideVersion = 0;
+        bool _changedOutside = false;
+    };
+
+}  // namespace BECore

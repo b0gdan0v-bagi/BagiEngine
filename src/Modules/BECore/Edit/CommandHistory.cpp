@@ -119,9 +119,9 @@ namespace BECore {
         _savedPosition.reset();
     }
 
-    StringView CommandHistory::GetLabel(size_t index) const {
+    const EditStep& CommandHistory::GetStep(size_t index) const {
         ASSERT(index < _steps.size());
-        return _steps[index].label;
+        return _steps[index];
     }
 
     void CommandHistory::MarkSaved() {
