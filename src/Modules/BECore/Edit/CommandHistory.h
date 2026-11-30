@@ -1,0 +1,134 @@
+#pragma once
+
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <cstddef>
+#include <cstdint>
+
+namespace BECore {
+
+    /// The side of a command to bring what it names to: an undo applies `Before`, a redo `After`
+    CORE_ENUM(EditSide, uint8_t, Before, After)
+
+    /// What a call of CommandHistory that applies steps did
+    CORE_ENUM(EditResult, uint8_t, NothingToDo, Applied, StepDropped)
+
+    /**
+     * @brief One change inside a step of a CommandHistory: what it takes to bring one thing to either side
+     *
+     * A command is data. It names what it changes (an id, a path) and never points at it: the object may be gone, or made again, between two calls. The
+     * history knows nothing about what a command acts on: its owner derives from this class and applies a command in the function it hands to `Undo`,
+     * `Redo` and `JumpTo`, which is where the object acted on comes from.
+     */
+    class IEditCommand {
+    public:
+        IEditCommand() = default;
+        IEditCommand(const IEditCommand&) = delete;
+        IEditCommand& operator=(const IEditCommand&) = delete;
+        virtual ~IEditCommand() = default;
+
+        /**
+         * @brief Takes @p newer, made right after this command, into this one: `Before` stays and `After` becomes the newer one's
+         *
+         * False, with nothing changed, when @p newer is about something else (another thing, or a command of another class). The history then keeps both,
+         * the newer one applied after the older ones, so commands that can meet in one merged step must not depend on that order.
+         */
+        [[nodiscard]] virtual bool Absorb(IEditCommand& /*newer*/) {
+            return false;
+        }
+
+        /// Whether both sides are the same, so that applying either would change nothing
+        [[nodiscard]] virtual bool HasNoChange() const {
+            return false;
+        }
+    };
+
+    /// What one undo takes back
+    struct EditStep {
+        String label;
+        /// What the step changes, as a key of its owner's choice: a step with the same non-empty target as the open top step joins it. Empty never merges
+        String mergeTarget;
+        Vector<UniquePtr<IEditCommand>> commands;
+    };
+
+    /**
+     * @brief The steps of an edited document, for undo and redo, with the place where it was saved
+     *
+     * A position is the number of steps that are applied: 0 is the document before the oldest step held, `GetStepCount()` the newest state. The contract:
+     * `CLAUDE.md` of this folder.
+     */
+    class CommandHistory {
+    public:
+        static constexpr size_t kMaxSteps = 256;
+
+        /// Brings what a command names to one side; false when it cannot. It must not call the history that runs it
+        using ApplyCommand = FunctionRef<bool(IEditCommand&, EditSide)>;
+
+        /// Records a step that is already applied: the history only keeps it
+        void Push(EditStep step);
+
+        /// The open top step takes nothing more: call it where a gesture ends
+        void Seal() {
+            _isTopOpen = false;
+        }
+
+        EditResult Undo(ApplyCommand apply);
+        EditResult Redo(ApplyCommand apply);
+
+        /// Undoes or redoes step by step up to @p position. `NothingToDo` for the current one and for one past the last step
+        EditResult JumpTo(size_t position, ApplyCommand apply);
+
+        [[nodiscard]] bool CanUndo() const {
+            return _position > 0;
+        }
+
+        [[nodiscard]] bool CanRedo() const {
+            return _position < _steps.size();
+        }
+
+        [[nodiscard]] size_t GetStepCount() const {
+            return _steps.size();
+        }
+
+        [[nodiscard]] size_t GetPosition() const {
+            return _position;
+        }
+
+        /// The label of the step @p index, the oldest being 0; the view lives until the history changes
+        [[nodiscard]] StringView GetLabel(size_t index) const;
+
+        /// The document at the current position is the saved one
+        void MarkSaved();
+
+        /// No position is the saved one until the next `MarkSaved`
+        void ForgetSavedPoint();
+
+        [[nodiscard]] bool IsAtSavedPoint() const {
+            return _savedPosition == _position;
+        }
+
+        /// Drops every step; the document as it is counts as saved, as in a new history
+        void Clear();
+
+        /// Moves on every change of the steps, the position or the saved point, so a view is made again only then
+        [[nodiscard]] uint64_t Version() const {
+            return _version;
+        }
+
+    private:
+        void Merge(EditStep newer);
+        void Append(EditStep step);
+        /// Applies every command of the step, the last one first for `Before`; false when any failed
+        [[nodiscard]] bool ApplyStep(size_t index, EditSide side, ApplyCommand apply);
+        void DropStep(size_t index);
+
+        Vector<EditStep> _steps;  // oldest first
+        size_t _position = 0;
+        /// Empty when no position the history can reach is the saved document
+        Optional<size_t> _savedPosition = size_t{0};
+        uint64_t _version = 0;
+        bool _isTopOpen = false;
+    };
+
+}  // namespace BECore
