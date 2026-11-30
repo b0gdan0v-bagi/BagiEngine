@@ -1,0 +1,377 @@
+// A node file as a document: read, written by address, undone and saved with no scene and no control service, over a content root of the test's own.
+
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Scene/NodeFileDocument.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        // Written by hand: a comment block, its own attribute order, an explicit default and a component this program does not know
+        constexpr const char* kNode = R"(<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The box the tests edit.
+-->
+<node name="Box" layer="1" contentVersion="{}">
+  <components>
+    <!-- where it is -->
+    <component type="TransformComponent" y="20" x="10" width="30" height="40" rotation="0" />
+    <component type="QuadRendererComponent">
+      <color r="1" g="2" b="3" a="4" />
+    </component>
+    <component type="ParticleEmitterComponent">
+      <effect rate="10" burstCount="5" />
+    </component>
+    <component type="UICanvasComponent" space="SceneView">
+      <elements>
+        <!-- the score, top left -->
+        <element type="UIElement" name="Score" x="12" y="8" width="160" height="24" />
+      </elements>
+    </component>
+    <component type="SomeoneElsesComponent" power="9" />
+  </components>
+  <children>
+    <node name="Lid">
+      <components>
+        <component type="TransformComponent" x="1" y="2" />
+      </components>
+    </node>
+    <node name="Tag" layer="2" />
+  </children>
+</node>
+)";
+
+        constexpr StringView kTransform = "TransformComponent";
+        constexpr StringView kQuad = "QuadRendererComponent";
+
+        PropertyValue Number(int64_t value) {
+            return PropertyValue(std::in_place_type<int64_t>, value);
+        }
+
+        PropertyValue Flag(bool value) {
+            return PropertyValue(std::in_place_type<bool>, value);
+        }
+
+        ContentAddress At(StringView path, StringView component = {}, StringView node = {}) {
+            ContentAddress address;
+            address.path = String(path);
+            if (!component.empty()) {
+                address.component = String(component);
+            }
+            if (!node.empty()) {
+                address.node = SceneNodeRef{String(node), 0};
+            }
+            return address;
+        }
+
+        /// @p text with the one occurrence of @p from replaced by @p to
+        String Replaced(String text, StringView from, StringView to) {
+            const size_t found = text.find(from.data(), 0, from.size());
+            if (found == String::npos) {
+                ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
+                return text;
+            }
+            text.replace(found, from.size(), to.data(), to.size());
+            return text;
+        }
+
+    }  // namespace
+
+    class NodeFileDocumentTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            _folder = TestTempDirectory("BagiEngineNodeFileDocumentTest");
+            RemoveDirectory(_folder);
+            _original = Format(kNode, kContentVersion);
+            WriteFile(File(), _original);
+            _fileSystem.AddContentRoot(_folder / "root");
+        }
+
+        void TearDown() override {
+            RemoveDirectory(_folder);
+        }
+
+        Path File() const {
+            return _folder / "root" / "config" / "nodes" / "Box.xml";
+        }
+
+        Path OverlayFile() const {
+            return _folder / "overlay" / "config" / "nodes" / "Box.xml";
+        }
+
+        /// The document, with the content overlay when @p overlay. Use through ASSERT_NO_FATAL_FAILURE
+        void Start(bool overlay = false) {
+            if (overlay) {
+                ASSERT_TRUE(_fileSystem.SetContentOverlay(_folder / "overlay"));
+            }
+            _fileSystem.Initialize();
+            _document = MakeUnique<NodeFileDocument>(_fileSystem, "nodes/Box"_intern);
+        }
+
+        /// The value as JSON, or the code of the refusal
+        String Read(const ContentAddress& address) {
+            const std::expected<PropertyValue, ControlError> value = _document->Get(address);
+            if (!value) {
+                return String(value.error().code);
+            }
+            String text;
+            JsonWriter writer(text);
+            WritePropertyValue(writer, *value);
+            return text;
+        }
+
+        /// Empty, or the code of the refusal
+        String Write(const ContentAddress& address, const PropertyValue& value) {
+            const std::expected<void, ControlError> written = _document->Set(address, value);
+            return written ? String() : String(written.error().code);
+        }
+
+        /// The notes of a save that has to succeed
+        Vector<String> Save() {
+            std::expected<Vector<String>, ControlError> saved = _document->Save();
+            if (!saved) {
+                ADD_FAILURE() << saved.error().message.c_str();
+                return {};
+            }
+            return std::move(*saved);
+        }
+
+        Optional<EditResult> Undo() {
+            const auto result = _document->Undo();
+            return result ? Optional<EditResult>(*result) : Optional<EditResult>();
+        }
+
+        Optional<EditResult> Redo() {
+            const auto result = _document->Redo();
+            return result ? Optional<EditResult>(*result) : Optional<EditResult>();
+        }
+
+        Path _folder;
+        String _original;
+        FileSystem _fileSystem;
+        UniquePtr<NodeFileDocument> _document;
+    };
+
+    TEST_F(NodeFileDocumentTest, TheNodeAndTheNodesBelowItAreReadByPath) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Read(At("x", kTransform)), "10.0");
+        EXPECT_EQ(Read(At("x", kTransform, "Lid")), "1.0");
+        EXPECT_EQ(Read(At("name")), "\"Box\"");
+        EXPECT_EQ(Read(At("layer", {}, "Tag")), "2");
+        String snapshot;
+        JsonWriter writer(snapshot);
+        ASSERT_TRUE(_document->WriteSnapshot(At("color", kQuad), writer).has_value());
+        EXPECT_EQ(snapshot, R"({"a":4,"b":3,"g":2,"r":1})");
+
+        EXPECT_EQ(Read(At("layer", {}, "Nobody")), "node_not_found");
+        EXPECT_EQ(Read(At("x", "ClipRectComponent")), "component_not_found");
+        ContentAddress byId = At("layer");
+        byId.node = SceneNodeRef{String(), 7};
+        EXPECT_EQ(Read(byId), "invalid_params");
+        EXPECT_EQ(Write(At("name"), PropertyValue(std::in_place_type<String>, "Chest")), "read_only");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File()), _original);
+    }
+
+    TEST_F(NodeFileDocumentTest, ASaveChangesTheLineOfTheEditedFieldAlone) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+        EXPECT_TRUE(_document->GetInfo().dirty);
+        EXPECT_EQ(ReadFile(File()), _original);
+
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" width="30" height="40" rotation="0" />)"}));
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+    }
+
+    TEST_F(NodeFileDocumentTest, ADefaultWrittenBackTakesTheAttributeOutOfTheElement) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Write(At("x", kTransform), Number(0)), "");
+        EXPECT_TRUE(Save().empty());
+
+        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" width="30" height="40" rotation="0" />)"}));
+    }
+
+    TEST_F(NodeFileDocumentTest, ChildNodesLayersEnabledAndCanvasRectsAreSaved) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Write(At("x", kTransform, "Lid"), Number(5)), "");
+        ASSERT_EQ(Write(At("layer", {}, "Tag"), Number(4)), "");
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+        ASSERT_EQ(Write(At("enabled", kQuad), Flag(false)), "");
+        ASSERT_EQ(Write(At("elements[0].style.x.value", "UICanvasComponent"), Number(40)), "");
+        EXPECT_EQ(Read(At("enabled", kQuad)), "false");
+        EXPECT_TRUE(Save().empty());
+
+        const String saved = ReadFile(File());
+        EXPECT_EQ(ChangedLines(_original, saved), (Vector<String>{
+                                                      Format(R"(<node name="Box" layer="3" contentVersion="{}">)", kContentVersion),
+                                                      R"(    <component type="QuadRendererComponent" enabled="false">)",
+                                                      R"(        <element type="UIElement" name="Score" x="40" y="8" width="160" height="24" />)",
+                                                      R"(        <component type="TransformComponent" x="5" y="2" />)",
+                                                      R"(    <node name="Tag" layer="4" />)",
+                                                  }));
+    }
+
+    TEST_F(NodeFileDocumentTest, AnEffectFieldRewritesTheEffectAndNothingAroundIt) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Write(At("effect.burstCount", "ParticleEmitterComponent"), Number(8)), "");
+        EXPECT_TRUE(Save().empty());
+
+        const String saved = ReadFile(File());
+        const size_t effect = _original.find("<effect");
+        const StringView after = StringView(_original).substr(_original.find("</component>", effect));
+        EXPECT_TRUE(StringView(saved).starts_with(StringView(_original).substr(0, effect))) << saved.c_str();
+        EXPECT_TRUE(StringView(saved).ends_with(after)) << saved.c_str();
+        NodeFileDocument fresh(_fileSystem, "nodes/Box"_intern);
+        for (const auto& [path, value] : {Pair<StringView, int64_t>{"effect.burstCount", 8}, Pair<StringView, int64_t>{"effect.rate", 10}}) {
+            const auto read = fresh.Get(At(path, "ParticleEmitterComponent"));
+            ASSERT_TRUE(read.has_value()) << read.error().message.c_str();
+            EXPECT_TRUE(*read == Number(value) || *read == PropertyValue(std::in_place_type<double>, static_cast<double>(value))) << String(path).c_str();
+        }
+    }
+
+    TEST_F(NodeFileDocumentTest, AWriteIsOneStepAndAnUndoAfterASaveIsUnsavedAgain) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Write(At("x", kTransform), Number(10)), "");  // the value it holds
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Read(At("layer")), "1");
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+        EXPECT_TRUE(Save().empty());
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Redo(), EditResult::Applied);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File()), _original);
+        EXPECT_EQ(Redo(), EditResult::Applied);
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+    }
+
+    TEST_F(NodeFileDocumentTest, WithAContentOverlayTheCopyTakesTheSaveAndTheCheckoutStays) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        EXPECT_TRUE(Save().empty());
+
+        EXPECT_EQ(ReadFile(File()), _original);
+        const String first = ReadFile(OverlayFile());
+        EXPECT_EQ(ChangedLines(_original, first).size(), 1u);
+        EXPECT_EQ(_document->GetInfo().file, String(OverlayFile().View()));
+        // The copy is the file now: the next save edits it, and what was saved stays
+        ASSERT_EQ(Write(At("layer"), Number(3)), "");
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ChangedLines(first, ReadFile(OverlayFile())).size(), 1u);
+        EXPECT_EQ(ReadFile(File()), _original);
+    }
+
+    TEST_F(NodeFileDocumentTest, AFileChangedWithNothingUnsavedIsReadAgainAndTheStepsGo) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        EXPECT_TRUE(Save().empty());
+
+        WriteFile(File(), Replaced(ReadFile(File()), R"(y="20")", R"(y="21")"));
+
+        EXPECT_EQ(Read(At("y", kTransform)), "21.0");
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+    }
+
+    TEST_F(NodeFileDocumentTest, UnsavedEditsMoveOntoAChangedFileAndKeepWhatTheOtherWriterDid) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        ASSERT_EQ(Write(At("x", kTransform, "Lid"), Number(5)), "");
+
+        // Another attribute of an edited component, a rect as the Scene Editor writes it, and in the children another field of the edited node, a
+        // component added to it and a change of the node next to it
+        String theirs = Replaced(_original, R"(y="20")", R"(y="21")");
+        theirs = Replaced(std::move(theirs), R"(x="12" y="8")", R"(x="13" y="9")");
+        theirs = Replaced(std::move(theirs), R"(        <component type="TransformComponent" x="1" y="2" />)",
+                          "        <component type=\"TransformComponent\" x=\"1\" y=\"6\" />\n        <component type=\"ClipRectComponent\" />");
+        theirs = Replaced(std::move(theirs), R"(<node name="Tag" layer="2" />)", R"(<node name="Tag" layer="9" />)");
+        WriteFile(File(), theirs);
+
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+        EXPECT_EQ(Read(At("y", kTransform)), "21.0");
+        EXPECT_EQ(Read(At("x", kTransform, "Lid")), "5.0");
+        EXPECT_EQ(Read(At("y", kTransform, "Lid")), "6.0");
+        EXPECT_EQ(Read(At("layer", {}, "Tag")), "9");
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+
+        EXPECT_TRUE(Save().empty());
+        String expected = Replaced(std::move(theirs), R"(x="10")", R"(x="77")");
+        expected = Replaced(std::move(expected), R"(x="1" y="6")", R"(x="5" y="6")");
+        EXPECT_EQ(ReadFile(File()), expected);
+    }
+
+    TEST_F(NodeFileDocumentTest, AFileThatIsGoneOrDoesNotLoadRefusesAndKeepsTheEdits) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+
+        for (const String& bad : {String(), String("<node name=\"Box\">"), String("<SceneManager />"), Format(R"(<node name="Box" contentVersion="{}" />)", kContentVersion + 1)}) {
+            WriteFile(File(), bad);
+            EXPECT_EQ(Read(At("x", kTransform)), "not_editable") << bad.c_str();
+            const auto saved = _document->Save();
+            ASSERT_FALSE(saved.has_value()) << bad.c_str();
+            EXPECT_EQ(saved.error().code, "not_editable");
+            EXPECT_EQ(ReadFile(File()), bad);
+        }
+        RemoveFileIfPresent(File());
+        EXPECT_EQ(Read(At("x", kTransform)), "not_editable");
+        EXPECT_FALSE(PathExists(File()));
+        EXPECT_FALSE(Undo().has_value());
+
+        WriteFile(File(), _original);
+        EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+    }
+
+    TEST_F(NodeFileDocumentTest, AnEmptyFileIsRefusedAtTheFirstRead) {
+        WriteFile(File(), "");
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Read(At("layer")), "not_editable");
+    }
+
+    TEST_F(NodeFileDocumentTest, AFileThatCannotBeWrittenStaysUnsaved) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+        MakeDirectory(OverlayFile());  // where the save would write
+
+        const auto saved = _document->Save();
+
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_EQ(saved.error().code, "save_failed");
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+        EXPECT_EQ(ReadFile(File()), _original);
+    }
+
+}  // namespace BECore::Tests
