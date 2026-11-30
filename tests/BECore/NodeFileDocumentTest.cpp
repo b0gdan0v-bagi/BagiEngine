@@ -83,6 +83,15 @@ namespace BECore::Tests {
             return text;
         }
 
+        /// Its patch edits nothing, so the file never loads as the document does after it
+        class UnpatchedNodeFileDocument final : public NodeFileDocument {
+        public:
+            using NodeFileDocument::NodeFileDocument;
+
+        private:
+            void PatchRoot(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/) override {}
+        };
+
     }  // namespace
 
     class NodeFileDocumentTest : public ::testing::Test {
@@ -273,6 +282,31 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(File()), _original);
         EXPECT_EQ(Redo(), EditResult::Applied);
         EXPECT_EQ(Read(At("x", kTransform)), "77.0");
+    }
+
+    TEST_F(NodeFileDocumentTest, APatchThatFallsShortRewritesTheNodeWholeWithANote) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _document = MakeUnique<UnpatchedNodeFileDocument>(_fileSystem, "nodes/Box"_intern);
+        ASSERT_EQ(Write(At("x", kTransform), Number(77)), "");
+
+        const Vector<String> notes = Save();
+
+        ASSERT_EQ(notes.size(), 1u);
+        EXPECT_NE(notes.front().find("rewritten whole"), String::npos) << notes.front().c_str();
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        const String saved = ReadFile(File());
+        EXPECT_NE(saved.find(Format(R"(contentVersion="{}")", kContentVersion)), String::npos) << saved.c_str();
+        // The normal form: the order of reflection, no explicit default
+        EXPECT_NE(saved.find(R"(<component type="TransformComponent" x="77" y="20" width="30" height="40" />)"), String::npos) << saved.c_str();
+        NodeFileDocument fresh(_fileSystem, "nodes/Box"_intern);
+        String freshNode;
+        String documentNode;
+        JsonWriter freshWriter(freshNode);
+        JsonWriter documentWriter(documentNode);
+        ASSERT_TRUE(fresh.WriteSnapshot({}, freshWriter).has_value());
+        ASSERT_TRUE(_document->WriteSnapshot({}, documentWriter).has_value());
+        EXPECT_EQ(freshNode, documentNode);
+        EXPECT_NE(freshNode.find(R"("x":77.0)"), String::npos) << freshNode.c_str();
     }
 
     TEST_F(NodeFileDocumentTest, WithAContentOverlayTheCopyTakesTheSaveAndTheCheckoutStays) {

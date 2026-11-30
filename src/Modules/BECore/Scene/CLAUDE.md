@@ -69,11 +69,11 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 ## Node file documents
 
-`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`).
+`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`). State, history, save and re-read are `XmlFileDocument`'s (`BECore/Widgets/`), the base of the documents over one XML file.
 
-- It keeps the file's normal form and the current one (unsaved while they differ); a request loads a detached node, a write is a step of its history.
-- A save patches the file as "Saving" does (a changed field whole), into the content overlay if set.
-- A file changed on disk is read again with the unsaved fields moved onto it (`PatchNodeElement`: neither writer undoes the other); the steps are dropped.
+- A request loads a detached node from the current normal form.
+- A save patches the file as "Saving" does (a changed field whole).
+- A file changed on disk is read again with the unsaved fields moved onto it (`PatchNodeElement`: neither writer undoes the other).
 
 ## Editing the tree
 

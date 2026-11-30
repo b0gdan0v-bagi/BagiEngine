@@ -1,0 +1,148 @@
+#include "XmlFileDocument.h"
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Control/ControlProperty.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <EASTL/algorithm.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// What a step of the history holds: the current form on each side of one write
+        struct XmlFormCommand final : IEditCommand {
+            XmlFormCommand(String beforeForm, String afterForm) : before(std::move(beforeForm)), after(std::move(afterForm)) {}
+
+            String before;
+            String after;
+        };
+
+    }  // namespace
+
+    void XmlFileDocument::ParseForm(pugi::xml_document& out, StringView form) {
+        [[maybe_unused]] const pugi::xml_parse_result parsed = out.load_buffer(form.data(), form.size(), pugi::parse_default, pugi::encoding_utf8);
+        ASSERT(parsed);
+    }
+
+    String XmlFileDocument::DescribeParseError(StringView /*text*/) const {
+        return "it does not parse";
+    }
+
+    std::expected<void, ControlError> XmlFileDocument::Refresh() {
+        if (auto read = ReadFile(); !read) {
+            return std::unexpected(std::move(read.error()));
+        }
+        return {};
+    }
+
+    std::expected<Path, ControlError> XmlFileDocument::ReadFile() {
+        const auto refuse = [this](StringView reason) { return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("{} cannot be edited: {}", ClientName(), reason))); };
+        std::expected<Path, String> file = FindFile();
+        if (!file) {
+            return refuse(file.error());
+        }
+        Optional<String> text = XmlDocument::ReadFileBytes(*file);
+        if (!text) {
+            return refuse("it cannot be read");
+        }
+        // Before the first read there is no text to compare with, and an empty file must still be refused
+        if (!_fileText.empty() && *text == _fileText) {
+            return std::move(*file);
+        }
+        XmlDocument document;
+        if (!document.LoadFromString(*text)) {
+            return refuse(DescribeParseError(*text));
+        }
+        const pugi::xml_node root = document.GetRoot().GetPugiNode();
+        std::expected<String, String> loaded = LoadForm(root, *text);
+        if (!loaded) {
+            return refuse(loaded.error());
+        }
+        _current = HasUnsavedEdits() ? TakeInChange(root, _current, _base, *loaded) : *loaded;
+        _base = std::move(*loaded);
+        _fileText = std::move(*text);
+        // The steps hold forms of the old file: applying one would take the other writer's change back
+        _history.Clear();
+        return std::move(*file);
+    }
+
+    void XmlFileDocument::Commit(String form, StringView label) {
+        if (form == _current) {
+            return;
+        }
+        EditStep step;
+        step.label = String(label);
+        step.commands.push_back(MakeUnique<XmlFormCommand>(_current, form));
+        _history.Push(std::move(step));
+        _current = std::move(form);
+    }
+
+    void XmlFileDocument::NoteForNextSave(StringView note) {
+        if (eastl::find(_pendingNotes.begin(), _pendingNotes.end(), note) == _pendingNotes.end()) {
+            _pendingNotes.push_back(String(note));
+        }
+    }
+
+    std::expected<Vector<String>, ControlError> XmlFileDocument::Save() {
+        const std::expected<Path, ControlError> file = ReadFile();
+        if (!file) {
+            return std::unexpected(file.error());
+        }
+        if (!HasUnsavedEdits()) {
+            return std::exchange(_pendingNotes, {});
+        }
+        XmlDocument document;
+        [[maybe_unused]] const bool parsed = document.LoadFromString(_fileText);
+        ASSERT(parsed);
+        const pugi::xml_node root = document.GetRoot().GetPugiNode();
+        PatchRoot(root, _current, _base);
+        Vector<String> notes;
+        // The patch reads the file as the writers spell it, the loader may take more: only its own reading says that nothing is lost
+        if (const std::expected<String, String> patched = LoadForm(root, _fileText); !patched || *patched != _current) {
+            Optional<String> rewritten = RewriteRoot(root, _current);
+            if (!rewritten) {
+                return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does", ClientName())));
+            }
+            LOG_WARNING("{}: {}", LogName(), *rewritten);
+            notes.push_back(std::move(*rewritten));
+        }
+        const Path target = PrepareConfigWrite(_fileSystem, *file);
+        if (!document.SaveToFile(target)) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be written", ClientName())));
+        }
+        // Read back, because the text keeps the layout of the file; one that cannot be read is taken in by the next operation
+        if (Optional<String> text = XmlDocument::ReadFileBytes(target)) {
+            _fileText = std::move(*text);
+        }
+        _base = _current;
+        LOG_INFO("{}: saved to {}", LogName(), target.View());
+        for (String& note : _pendingNotes) {
+            notes.push_back(std::move(note));
+        }
+        _pendingNotes.clear();
+        AppendSaveNotes(notes);
+        return notes;
+    }
+
+    std::expected<EditResult, ControlError> XmlFileDocument::Undo() {
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        return _history.Undo([this](IEditCommand& command, EditSide side) { return Apply(command, side); });
+    }
+
+    std::expected<EditResult, ControlError> XmlFileDocument::Redo() {
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        return _history.Redo([this](IEditCommand& command, EditSide side) { return Apply(command, side); });
+    }
+
+    bool XmlFileDocument::Apply(IEditCommand& command, EditSide side) {
+        const XmlFormCommand& forms = static_cast<const XmlFormCommand&>(command);
+        _current = side == EditSide::Before ? forms.before : forms.after;
+        return true;
+    }
+
+}  // namespace BECore
