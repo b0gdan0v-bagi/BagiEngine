@@ -6,12 +6,15 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/FieldDrawers/AssetPicker.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/NumberField.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -42,6 +45,21 @@ namespace BECore {
 
         void MakeLabel(char* buf, size_t bufSize, StringView name, int id) {
             snprintf(buf, bufSize, "%.*s##%d", static_cast<int>(name.size()), name.data(), id);
+        }
+
+        /// Ahead of the text field of a content file, unless it is `readonly`: the picker, which the field makes room for. @p tooltip is the field's
+        Optional<PoolString> PickAsset(const FieldAttributes& attributes, StringView name, int id, StringView current, const char* tooltip) {
+            if (attributes.asset == AssetKind::None || attributes.readOnly) {
+                return {};
+            }
+            char button[128];
+            snprintf(button, sizeof(button), "%.*s_pick%d", static_cast<int>(name.size()), name.data(), id);
+            const float width = ImGui::CalcItemWidth();
+            const Optional<PoolString> picked = DrawAssetPicker(button, attributes.asset, current);
+            // Appends to the picture in the button's tooltip
+            WrappedItemTooltip(tooltip);
+            ContinueFieldAfterPicker(width);
+            return picked;
         }
 
         /// Draws the widgets of one field disabled when the field is `readonly`
@@ -164,6 +182,38 @@ namespace BECore {
         return *text != '\0' ? text : nullptr;
     }
 
+    const char* ImGuiPropertyVisitor::TooltipText(const FieldAttributes& attributes) const {
+        if (const char* const help = HelpText()) {
+            return help;
+        }
+        // A string literal of the generated code, so the view ends with a null
+        return attributes.tooltip.empty() ? nullptr : attributes.tooltip.data();
+    }
+
+    bool ImGuiPropertyVisitor::VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) {
+        const FieldAttributes& attributes = CurrentField();
+        ErasedFieldDrawer* const drawer = FindFieldDrawer(type, attributes.drawer);
+        if (drawer == nullptr) {
+            return false;
+        }
+        const DisabledScope disabled(attributes);
+        const int id = NextId(name);
+        const FieldDrawerContext context{name, id, attributes, TooltipText(attributes)};
+        // The pushed id keeps apart what a drawer labels alike in two values; the group is the one item the tooltip is shown over
+        ImGui::PushID(id);
+        ImGui::BeginGroup();
+        changed = Edited((*drawer)(context, value));
+        ImGui::EndGroup();
+        ImGui::PopID();
+        // ImGui times the tooltip of one item a frame, the one asked about last. So the group is asked about under the id of the drawer's item
+        // that asked, or that item's own tooltip would never open; this text is then appended to it
+        if (ImGuiContext& imgui = *ImGui::GetCurrentContext(); imgui.HoverItemDelayId != 0) {
+            imgui.LastItemData.ID = imgui.HoverItemDelayId;
+        }
+        WrappedItemTooltip(context.tooltip);
+        return true;
+    }
+
     void ImGuiPropertyVisitor::FieldTooltip(const FieldAttributes& attributes) const {
         if (const char* const help = HelpText()) {
             WrappedItemTooltip(help);
@@ -175,6 +225,9 @@ namespace BECore {
 
     template <typename T>
     bool ImGuiPropertyVisitor::VisitNumber(StringView name, T& value, int dataType) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         constexpr FieldPresentation::NumberKind kind = std::is_floating_point_v<T> ? FieldPresentation::NumberKind::Float : FieldPresentation::NumberKind::Integer;
         // The id first: the first widget of a top-level field is what names it for its help
         char id[kIdSize];
@@ -196,6 +249,9 @@ namespace BECore {
     }
 
     bool ImGuiPropertyVisitor::Visit(StringView name, bool& value) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
         char label[128];
@@ -246,10 +302,15 @@ namespace BECore {
     }
 
     bool ImGuiPropertyVisitor::Visit(StringView name, PoolString& value) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
+        const int id = NextId(name);
         char label[128];
-        MakeLabel(label, sizeof(label), name, NextId(name));
+        MakeLabel(label, sizeof(label), name, id);
+        const Optional<PoolString> picked = PickAsset(attributes, name, id, value.ToStringView(), TooltipText(attributes));
 
         char buf[256] = {};
         const StringView sv = value.ToStringView();
@@ -264,6 +325,10 @@ namespace BECore {
             value = PoolString::Intern(StringView(dropped->path));
             return Edited(true);
         }
+        if (picked) {
+            value = *picked;
+            return Edited(true);
+        }
         if (changed) {
             value = PoolString::Intern(StringView(buf));
         }
@@ -271,10 +336,15 @@ namespace BECore {
     }
 
     bool ImGuiPropertyVisitor::Visit(StringView name, String& value) {
+        if (bool changed = false; VisitNamed(name, value, changed)) {
+            return changed;
+        }
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
+        const int id = NextId(name);
         char label[128];
-        MakeLabel(label, sizeof(label), name, NextId(name));
+        MakeLabel(label, sizeof(label), name, id);
+        const Optional<PoolString> picked = PickAsset(attributes, name, id, value, TooltipText(attributes));
 
         char buf[256] = {};
         size_t copyLen = value.size() < sizeof(buf) - 1 ? value.size() : sizeof(buf) - 1;
@@ -286,6 +356,11 @@ namespace BECore {
         FieldTooltip(attributes);
         if (dropped) {
             value.assign(dropped->path);
+            return Edited(true);
+        }
+        if (picked) {
+            const StringView path = picked->ToStringView();
+            value.assign(path.data(), path.size());
             return Edited(true);
         }
         if (changed) {

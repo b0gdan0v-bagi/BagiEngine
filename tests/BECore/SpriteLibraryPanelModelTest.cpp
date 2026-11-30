@@ -247,6 +247,33 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().dirty);
     }
 
+    TEST_F(SpriteLibraryPanelModelTest, APickedTextureIsWrittenAtTheEndOfTheUpdateAndNotForAPackedEntry) {
+        SelectAndUpdate("rook");
+        _model->NoteTexture("assets/picked.png"_intern);
+        EXPECT_EQ(Entry("rook").texturePath, "assets/rook.png"_intern) << "applied after the walk";
+        _model->EndUpdate();
+        _model->Update();
+        EXPECT_EQ(Entry("rook").texturePath, "assets/picked.png"_intern);
+        EXPECT_EQ(View().texture, "assets/picked.png");
+        EXPECT_TRUE(View().dirty);
+
+        Pack("queen");
+        SelectAndUpdate("queen");
+        const PoolString atlas = Entry("queen").texturePath;
+        _model->NoteTexture("assets/other.png"_intern);
+        _model->EndUpdate();
+        EXPECT_EQ(Entry("queen").texturePath, atlas);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, APickOfTheTextureTheEntryHasChangesNothing) {
+        SelectAndUpdate("rook");
+        _model->NoteTexture("assets/rook.png"_intern);
+        _model->EndUpdate();
+        _model->Update();
+
+        EXPECT_FALSE(View().dirty);
+    }
+
     TEST_F(SpriteLibraryPanelModelTest, AnEditedRectIsWrittenIntoTheEntry) {
         SelectAndUpdate("rook");
         View().rectX = 5.5f;

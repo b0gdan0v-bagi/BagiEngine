@@ -166,6 +166,14 @@ def test_a_bad_asset_attribute_is_dropped_with_a_warning(parse, attr, type_name,
     assert expected_message in warnings[0].message
 
 
+@pytest.mark.parametrize("type_name", ["float", "bool", "PoolString", "Vector<PoolString>", "Math::Color"])
+def test_drawer_on_a_field_of_any_type(parse, type_name):
+    field, warnings = one_field(parse, f"BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer( sprite )) {type_name} _x;")
+    assert field.attributes == FieldAttrs(drawer="sprite")
+    assert not field.attributes.is_empty()
+    assert warnings == []
+
+
 # ---------------------------------------------------------------------------
 # cache
 # ---------------------------------------------------------------------------
@@ -177,6 +185,8 @@ def test_cache_round_trip(parse):
     assert again.attributes == field.attributes
     path_field, _ = one_field(parse, "BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Sound)) PoolString _p;")
     assert FieldData.from_dict(path_field.to_dict()).attributes == FieldAttrs(asset="Sound")
+    drawn_field, _ = one_field(parse, "BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(node)) String _n;")
+    assert FieldData.from_dict(drawn_field.to_dict()).attributes == FieldAttrs(drawer="node")
 
 
 def test_a_cache_entry_without_attributes_reads_as_none():
@@ -210,6 +220,12 @@ def test_a_cache_entry_without_attributes_reads_as_none():
     ("tooltip(name)", "'tooltip' takes one string literal", FieldAttrs()),
     ("readonly(1)", "'readonly' takes no arguments", FieldAttrs()),
     ("hidden(true), required", "'hidden' takes no arguments", FieldAttrs(required=True)),
+    ("drawer", "'drawer' takes one name", FieldAttrs()),
+    ("drawer()", "'drawer' takes one name", FieldAttrs()),
+    ("drawer(a, b)", "'drawer' takes one name", FieldAttrs()),
+    ("drawer(\"sprite\")", "'drawer' takes one name", FieldAttrs()),
+    ("drawer(a::b)", "'drawer' takes one name", FieldAttrs()),
+    ("drawer(a), drawer(b)", "duplicate attribute 'drawer'", FieldAttrs(drawer="a")),
     ("hidden, hidden", "duplicate attribute 'hidden'", FieldAttrs(hidden=True)),
     ("range(0, 1), range(5, 6)", "duplicate attribute 'range'",
      FieldAttrs(has_range=True, range_min=0.0, range_max=1.0)),

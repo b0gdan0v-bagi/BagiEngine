@@ -20,6 +20,7 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A gesture is one step.** Changes with one merge target (the node and the component, or the node and the property) join the open step until the widget's `Update` finds the gesture over (`EditGesture`, `src/Modules/BECore/Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for whatever it writes into reflected fields, the "UI elements" rect included (a field of the canvas's elements). State outside reflected fields is not seen: it is neither a step nor a mark of an unsaved scene. An element a card adds or removes only marks the scene unsaved.
 - A capture holds its component and the elements of a canvas, so the widget releases them with the selection, the scene and the drawn panel.
+- **A control client's structural edit** (`scene_add_node` and the like, `.claude/rules/control-scene-api.md`) is a step too, so `edit.undo` takes it back and the unsaved mark needs no event. After it comes `SceneEvents::SceneStructureEditedEvent`: **whoever keeps a pointer into the tree checks or drops it in that handler**, not at its next frame, where a node made meanwhile may have the dead one's address. The widget keeps the nodes that are left selected, drops the rename, the pending edit, the UI element and the card captures, and announces the selection and the element from the handler (also while the window is closed); a gizmo drag that lost a node and a dialog that lost its target end there as well.
 - **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps among the scene's steps through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
 
 ## Defaults
@@ -61,9 +62,13 @@ A number of the generic inspector and of the sprite's source rect is drawn by `D
 - The name is an item of its own, `<name>##label_<id>`, over the text and without room in the layout. The field keeps `##<id>`, which the QA helpers match, so the name's label never holds it.
 - A field named exactly `x`, `y` or `z`, at any depth (a transform, a `Vec2`, a `Rect`), has its frame mixed with the axis colour of the palette.
 
-## The sprite's texture combo
+## Field drawers
 
-It lists `TextureAssetList` (`src/Widgets/AssetBrowser/CLAUDE.md`, "The texture list"), so its rescan button and the Sprite Library's Rescan reach both panels.
+A field of the generic inspector may be drawn by a drawer registered for its type or named by its `drawer` attribute (`src/Widgets/FieldDrawers/CLAUDE.md`).
+
+## The sprite renderer's pickers
+
+Its sprite and its texture are the shared pickers (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"), each with the value as read-only text: `ReloadTexture` loads at every change of the value, so a typed name would load at every key. The texture also takes a drop; its picker and the drop are off while a sprite id gives the texture.
 
 ## Selection history
 

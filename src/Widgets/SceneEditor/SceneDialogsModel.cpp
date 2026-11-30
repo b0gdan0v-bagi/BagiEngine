@@ -6,6 +6,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <Events/SceneEvents.h>
 #include <Generated/SceneDialogsModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/IconTable.h>
@@ -24,6 +25,7 @@ namespace BECore {
     void SceneDialogsModel::Initialize() {
         Subscribe<SceneAddNodeRequestEvent, &SceneDialogsModel::OnAddNodeRequest>(this);
         Subscribe<SceneAddComponentRequestEvent, &SceneDialogsModel::OnAddComponentRequest>(this);
+        Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneDialogsModel::OnSceneStructureEdited>(this);
         BuildComponentRows();
     }
 
@@ -70,6 +72,11 @@ namespace BECore {
         _node = event.node;
         _view.addNodeOpen = false;
         _view.addComponentOpen = true;
+    }
+
+    void SceneDialogsModel::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
+        // A removed target is forgotten before a new node can take its address; the next Update() closes the dialog
+        static_cast<void>(ResolveTarget());
     }
 
     Scene* SceneDialogsModel::ResolveTarget() {

@@ -1,6 +1,7 @@
 // Undo and redo in the Scene Editor: the widget and its two shipped bars over a scene of this process, drawn in an ImGui context with no backend.
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -10,10 +11,13 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -80,6 +84,26 @@ namespace BECore::Tests {
             CommandHistory _history;
         };
 
+        /// What the panels that follow the selection were told last
+        class SelectionRecorder : public SubscriptionHolder {
+        public:
+            SelectionRecorder() {
+                Subscribe<SceneSelectionChangedEvent, &SelectionRecorder::OnSelection>(this);
+                Subscribe<UIElementSelectedEvent, &SelectionRecorder::OnElement>(this);
+            }
+
+            Vector<const SceneNode*> nodes;
+            const UIElement* element = nullptr;
+
+        private:
+            void OnSelection(const SceneSelectionChangedEvent& event) {
+                nodes.assign(event.nodes.begin(), event.nodes.end());
+            }
+            void OnElement(const UIElementSelectedEvent& event) {
+                element = event.element;
+            }
+        };
+
         /// The commands the hotkeys ran
         class CommandRecorder : public SubscriptionHolder {
         public:
@@ -123,6 +147,9 @@ namespace BECore::Tests {
             _manager = LoadSceneManager(document.GetRoot(), MakeDirectoryNodeLoader(_dir));
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);
+            const auto active = [this] { return _manager ? _manager->GetActiveScene() : nullptr; };
+            RegisterSceneStructureControl(_service, active, [] { return true; }, History());
+            RegisterSceneComponentsControl(_service, active, History());
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -319,6 +346,14 @@ namespace BECore::Tests {
             return Require(FindNodeBelow(ActiveScene().GetRootNode(), name));
         }
 
+        /// A call of a control client, answered with no frame of the editor in between
+        void ClientCall(StringView method, StringView params) {
+            ControlReply reply;
+            _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); });
+            _service.Drain();
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        }
+
         void Select(SceneNode& node) {
             SelectSceneNodeRequestEvent::Emit(&ActiveScene(), &node);
             Settle();
@@ -347,6 +382,7 @@ namespace BECore::Tests {
 
         Path _dir;
         Path _sceneFile;
+        ControlService _service;
         FileSystem _fileSystem;
         ConfigManager _config{_fileSystem};
         IntrusivePtr<SceneManager> _manager;
@@ -828,6 +864,82 @@ namespace BECore::Tests {
                 Frame();
             }
         });
+    }
+
+    TEST_F(SceneEditorUndoTest, ASelectedNodeStaysSelectedThroughAClientsRemovalOfASiblingAndItsRename) {
+        Select(Node("Token"));
+        const SceneNode* const token = &Node("Token");
+        const SelectionRecorder told;
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Hud"})"));
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_rename_node", R"({"node":"Token","name":"Coin"})"));
+        EXPECT_EQ(told.nodes, Vector<const SceneNode*>{token});
+        Settle();
+
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Coin"));
+        EXPECT_EQ(_editor->GetInspected().selectionCount, 1u);
+    }
+
+    TEST_F(SceneEditorUndoTest, AClientsRemovalOfTheSelectedNodeIsToldAtOnceAndUndoTakesItBack) {
+        const String loaded = SceneText();
+        Select(Node("Cell"));
+        const SelectionRecorder told;
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_add_node", R"({"name":"Extra"})"));
+        ASSERT_EQ(told.nodes.size(), 1u);
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Board/Cell"})"));
+        EXPECT_TRUE(told.nodes.empty()) << "a subscriber still points at the removed node";
+        Settle();
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+        EXPECT_TRUE(IsDirty());
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Cell"));
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, ANodeAClientMakesAtTheAddressOfARemovedSelectedOneIsNotSelected) {
+        Select(Node("Cell"));
+        const SceneNode* const removed = &Node("Cell");
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Board/Cell"})"));
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_add_node", R"({"name":"Cell","parent":"Board"})"));
+        ASSERT_EQ(&Node("Cell"), removed) << "the pool no longer reuses the address, so this case shows nothing";
+        Settle();
+
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+    }
+
+    TEST_F(SceneEditorUndoTest, AClientsRemovalOfTheCanvasDropsTheSelectedElementAtOnce) {
+        UIElement& panel = Require(Require(Node("Hud").GetComponent<UICanvasComponent>()).GetRoot().FindByName("Panel"_intern));
+        const SelectionRecorder told;
+        SelectUIElementRequestEvent::Emit(&ActiveScene(), &Node("Hud"), &panel);
+        Settle();
+        ASSERT_EQ(told.element, &panel);
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_component", R"({"node":"Hud","component":"UICanvasComponent"})"));
+
+        EXPECT_EQ(told.element, nullptr);
+        EXPECT_EQ(told.nodes, Vector<const SceneNode*>{&Node("Hud")});
+        Settle();
+        EXPECT_TRUE(IsDirty());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_TRUE(Node("Hud").GetComponent<UICanvasComponent>());
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, AGizmoDragEndsAtOnceWhenAClientRemovesItsNodeAndGoesOnThroughOtherEdits) {
+        SceneNode* const nodes[] = {&Node("Token")};
+        GizmoEditSession session;
+        ASSERT_NO_FATAL_FAILURE(MoveWithGizmo(session, nodes));
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Hud"})"));
+        ASSERT_TRUE(session.IsActive());
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Token"})"));
+
+        EXPECT_FALSE(session.IsActive());
     }
 
 }  // namespace BECore::Tests

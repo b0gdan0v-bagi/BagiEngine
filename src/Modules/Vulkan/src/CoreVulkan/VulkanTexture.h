@@ -5,10 +5,13 @@
 
 namespace BECore {
 
+    class VulkanTexturePipeline;
+
     /**
      * Vulkan implementation of ITexture.
      * Image, view and descriptor set (set 0) of one texture, all destroyed in the destructor: the GPU must be
-     * idle before the last reference is released. The sampler is the texture pipeline's one and outlives the texture.
+     * idle before the last reference is released. The sampler is the texture pipeline's one. A texture may outlive
+     * the backend: the pipeline's Destroy() takes its Vulkan objects, and it has no descriptor set from then on.
      */
     class VulkanTexture : public ITexture {
         BE_CLASS(VulkanTexture)
@@ -36,12 +39,17 @@ namespace BECore {
         }
 
     private:
+        friend class VulkanTexturePipeline;
         friend class VulkanTextureLoader;
         friend class VulkanTextureUpload;
 
-        void SetLoaded(PoolString path, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView, VkDescriptorSet descriptorSet, float width,
-                       float height);
+        void SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView,
+                       VkDescriptorSet descriptorSet, float width, float height);
         void SetFailed(PoolString path);
+        void DestroyGpuObjects();
+
+        // The one that keeps track of this texture; null before SetLoaded() and once it took the objects
+        VulkanTexturePipeline* _pipeline = nullptr;
 
         VkDevice _device = VK_NULL_HANDLE;
         VkDescriptorPool _descriptorPool = VK_NULL_HANDLE;

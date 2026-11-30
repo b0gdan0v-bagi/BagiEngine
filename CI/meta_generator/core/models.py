@@ -99,6 +99,7 @@ class FieldAttrs:
     hidden: bool = False
     required: bool = False
     asset: str = ""  # the AssetKind name of asset(<Kind>); empty: no asset field
+    drawer: str = ""  # the name of drawer(<name>); empty: the field asks for no editor
     # The generator's own flag: a pointer field of a factory base that is not a factory field (the scene tree). It is not a
     # FieldAttributes member, so it writes nothing into ReflectionTraits and does not make a field "have attributes".
     no_factory: bool = False
@@ -117,6 +118,7 @@ class FieldAttrs:
             "hidden": self.hidden,
             "required": self.required,
             "asset": self.asset,
+            "drawer": self.drawer,
             "no_factory": self.no_factory,
         }
 
@@ -132,6 +134,7 @@ class FieldAttrs:
             hidden=data.get("hidden", False),
             required=data.get("required", False),
             asset=data.get("asset", ""),
+            drawer=data.get("drawer", ""),
             no_factory=data.get("no_factory", False),
         )
 

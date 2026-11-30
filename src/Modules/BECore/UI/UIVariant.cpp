@@ -2,9 +2,9 @@
 
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
+#include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/UI/UIAttributeIO.h>
 #include <cctype>
-#include <limits>
 
 namespace BECore {
 
@@ -205,6 +205,13 @@ namespace BECore {
             }
         }
         LoadItems(d, overrides, OverridesKey, OverrideItem);
+    }
+
+    bool PropVisit::Visit(IPropertyVisitor& v, Vector<UIVariant>& variants, StringView key) {
+        const ListInfo info{variants.size(), true, !variants.empty(), false};
+        ListRequest request;
+        v.VisitSealedList(key, info, request);
+        return Detail::ApplyListRequest(variants, info, request);
     }
 
     void Ser::DataAccessor<Vector<UIVariant>>::Save(ISerializer& s, const Vector<UIVariant>& variants, StringView key) {

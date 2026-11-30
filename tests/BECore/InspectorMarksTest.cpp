@@ -1,10 +1,10 @@
 // The marks of what a client of the control API changed, as the component inspector shows and drops them, in an ImGui context with no backend.
 
 #include <BECore/Audio/AudioSourceComponent.h>
+#include <BECore/ComponentDefaultsTest.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/ClassMeta.h>
-#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
@@ -200,20 +200,20 @@ namespace BECore::Tests {
     }
 
     TEST_F(InspectorMarksTest, AChangeInsideACompoundMarksTheTopLevelFieldAndAnEditInsideDropsIt) {
-        const IntrusivePtr<QuadRendererComponent> quad = New<QuadRendererComponent>();
-        _component = quad.Get();
-        Touch(*quad, "color");
+        const IntrusivePtr<DefaultsProbeComponent> probe = New<DefaultsProbeComponent>();
+        _component = probe.Get();
+        Touch(*probe, "inner");
 
         EXPECT_EQ(CountOf(Drawn(), kMarkText), 1u) << _text.c_str();
-        Click("color##");  // opens the compound, which edits nothing
-        EXPECT_EQ(Mark(*quad, "color"), _agent.Get());
+        Click("inner##");  // opens the compound, which edits nothing
+        EXPECT_EQ(Mark(*probe, "inner"), _agent.Get());
         EXPECT_EQ(CountOf(Drawn(), kMarkText), 1u) << _text.c_str();
 
-        // The first channel is the item after the node of the compound
-        Drag(CenterOf(IndexOf("color##") + 1), -kDragDistance);
+        // The first field of the struct is the item after the node of the compound
+        Drag(CenterOf(IndexOf("inner##") + 1), -kDragDistance);
 
         EXPECT_TRUE(_changed);
-        EXPECT_EQ(Mark(*quad, "color"), nullptr);
+        EXPECT_EQ(Mark(*probe, "inner"), nullptr);
         EXPECT_EQ(CountOf(Drawn(), kMarkText), 0u) << _text.c_str();
     }
 

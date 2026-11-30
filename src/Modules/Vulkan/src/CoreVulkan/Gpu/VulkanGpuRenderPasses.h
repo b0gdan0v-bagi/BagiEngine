@@ -1,0 +1,60 @@
+#pragma once
+
+#include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Types/Containers.h>
+#include <vulkan/vulkan.h>
+
+namespace BECore {
+
+    /// What tells the render passes of the backend apart, those of GPU passes and those of the 2D passes (no depth). Passes of one colour
+    /// format that both have a depth attachment, or both have none, are compatible: a pipeline made against one draws in the other.
+    struct VulkanGpuPassKey {
+        VkFormat colorFormat = VK_FORMAT_UNDEFINED;
+        PassLoadOp colorLoadOp = PassLoadOp::Clear;
+        VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;  ///< of the colour image when the pass begins; not undefined with Load
+        VkImageLayout finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        Optional<PassLoadOp> depthLoadOp;  ///< none: no depth attachment. Attachment 1, a VulkanGpuDepthTexture
+
+        bool operator==(const VulkanGpuPassKey&) const = default;
+    };
+
+    /**
+     * The render pass of @p key; the caller destroys it. Null (logged) when it cannot be made. Attachment 0 is the colour, attachment 1 the
+     * depth, if any; both are stored.
+     *
+     * A pass orders itself after the attachment writes before it (another frame's into the same depth texture included) and the fragment
+     * samples of its colour image, and before the later draws, samples and copies of that image, so no barrier is needed around it for those.
+     */
+    [[nodiscard]] VkRenderPass CreateVulkanRenderPass(VkDevice device, const VulkanGpuPassKey& key);
+
+    /// The render passes of CreateVulkanRenderPass(), made on first use and kept
+    class VulkanGpuRenderPasses {
+    public:
+        VulkanGpuRenderPasses() = default;
+        ~VulkanGpuRenderPasses() = default;
+
+        VulkanGpuRenderPasses(const VulkanGpuRenderPasses&) = delete;
+        VulkanGpuRenderPasses& operator=(const VulkanGpuRenderPasses&) = delete;
+
+        void Initialize(VkDevice device) {
+            _device = device;
+        }
+
+        /// Null (logged) when the pass cannot be made or before Initialize()
+        [[nodiscard]] VkRenderPass Get(const VulkanGpuPassKey& key);
+
+        /// The GPU must be idle
+        void Destroy();
+
+    private:
+        struct Entry {
+            VulkanGpuPassKey key;
+            VkRenderPass pass = VK_NULL_HANDLE;
+        };
+
+        VkDevice _device = VK_NULL_HANDLE;
+        // A handful of variants, so a search in order
+        Vector<Entry> _passes;
+    };
+
+}  // namespace BECore

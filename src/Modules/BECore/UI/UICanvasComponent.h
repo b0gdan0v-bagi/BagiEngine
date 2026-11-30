@@ -82,7 +82,8 @@ namespace BECore {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(UiDocument)) PoolString _source;
 
         /// The elements and variants written inline in the scene file (`<elements><element type="UIPanel" .../></elements>`, `<variants>`). Initialize() hands them to
-        /// the layout; they stay here as the part of the screen that is saved back. Elements added in code are not in this list
+        /// the layout; they stay here as the part of the screen that is saved back. Elements added in code are not in this list. A change of which elements
+        /// this list holds reaches the layout through OnPropertyWritten("elements"); the variants are handed over once
         BE_REFLECT_FIELD Vector<IntrusivePtr<UIElement>> _elements;
         BE_REFLECT_FIELD Vector<UIVariant> _variants;
 
@@ -185,6 +186,8 @@ namespace BECore {
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
         void AdoptDocument();
+        /// Takes out of the layout what left `_elements` since it was handed over and puts in what is new, in its order; the rest of the root stays
+        void AlignAuthoredElements();
         /// The list is of another layout run than the tree is now, or of another root, or was never made
         [[nodiscard]] bool NeedsDrawListRebuild() const;
         void DrawTooltip(IRenderer& renderer);
@@ -224,12 +227,14 @@ namespace BECore {
         UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
         uint64_t _windowVersion = 0;  // bumped with _windowView
         UICanvasInput _input;
-        IntrusivePtr<UIElement> _hovered;  // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
-        IntrusivePtr<UIElement> _pressed;  // the interactive element the left button went down on and is not up yet
-        IntrusivePtr<UIElement> _popup;    // the open popup the last SyncPopups() saw
-        bool _extendWarned = false;        // the ignored `extendToOutput` of a Screen or World canvas was reported
-        bool _authoredAdopted = false;     // Initialize() has handed `_elements` and `_variants` to the layout
-        UITransitionRun _transition;       // the show / hide of the canvas, synced with `_visible` at every draw; runtime, not saved
+        IntrusivePtr<UIElement> _hovered;          // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
+        IntrusivePtr<UIElement> _pressed;          // the interactive element the left button went down on and is not up yet
+        IntrusivePtr<UIElement> _popup;            // the open popup the last SyncPopups() saw
+        bool _extendWarned = false;                // the ignored `extendToOutput` of a Screen or World canvas was reported
+        bool _authoredAdopted = false;             // Initialize() has handed `_elements` and `_variants` to the layout
+        Vector<IntrusivePtr<UIElement>> _adopted;  // `_elements` as the layout got them last
+        size_t _documentElements = 0;              // how many elements of `_source` stand ahead of them
+        UITransitionRun _transition;               // the show / hide of the canvas, synced with `_visible` at every draw; runtime, not saved
 
         UITooltip::Tracker _tooltip;
         IntrusivePtr<UIElement> _pointerOver;   // what the last pointer event was over, for the tooltip (a hover the game's drag does not count)

@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/FieldTypeId.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Types/Types.h>
@@ -18,7 +19,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -272,41 +272,6 @@ namespace BECore {
             {T::GetStaticTypeMeta()}->std::convertible_to<const ClassMeta&>;
         };
 
-        /// The name of `T` as the compiler spells it, cut out of the signature text of this function (`BECore::Vec2`)
-        template <typename T>
-        consteval auto OpaqueTypeNameText() {
-#if defined(__clang__)
-            // auto BECore::Detail::OpaqueTypeNameText() [T = BECore::Vec2]
-            constexpr std::string_view sv{__PRETTY_FUNCTION__};  //-NoStd: eastl::string_view::find_last_of is not constexpr
-            constexpr size_t last = sv.find_last_of(']');
-            constexpr size_t first = sv.find("T = ") + 4;
-#elif defined(_MSC_VER)
-            // auto __cdecl BECore::Detail::OpaqueTypeNameText<struct BECore::Vec2>(void)
-            constexpr std::string_view sv{__FUNCSIG__};  //-NoStd: as above  // NOLINT(clang-diagnostic-language-extension-token)
-            constexpr size_t last = sv.find_last_of('>');
-            constexpr size_t first = sv.find("NameText<") + 9;
-#else
-            // consteval auto BECore::Detail::OpaqueTypeNameText() [with T = BECore::Vec2]
-            constexpr std::string_view sv{__PRETTY_FUNCTION__};  //-NoStd: as above
-            constexpr size_t last = sv.find_last_of(']');
-            constexpr size_t first = sv.find("T = ") + 4;
-#endif
-            Array<char, last - first + 1> buf{};  // +1 '\0' terminated
-            for (size_t i = 0; i < last - first; ++i) {
-                buf[i] = sv[first + i];
-            }
-            return buf;
-        }
-
-        template <typename T>
-        inline constexpr auto kOpaqueTypeName{OpaqueTypeNameText<T>()};
-
-        /// The name of `T`, in static storage; the identity of an opaque type is the hash of it (`TypeDesc::opaqueHash`)
-        template <typename T>
-        constexpr StringView OpaqueTypeName() {
-            return StringView{kOpaqueTypeName<T>.data(), kOpaqueTypeName<T>.size() - 1};
-        }
-
         template <typename T>
         struct DescHolder;
 
@@ -408,7 +373,7 @@ namespace BECore {
                         desc.element = &DescHolder<typename T::ValueOf>::kValue;
                     }
                     desc.opaqueSize = sizeof(T);
-                    desc.opaqueName = OpaqueTypeName<T>();
+                    desc.opaqueName = CompilerTypeName<T>();
                     desc.opaqueHash = StringUtils::GetHash(desc.opaqueName);
                 }
             }

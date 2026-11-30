@@ -14,7 +14,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The one list of the texture files a panel offers to pick from, shared so that a rescan asked in one panel reaches every other
+     * @brief The one list of the texture files that views bind as choices, shared so that a rescan asked by one reader reaches every other
      *
      * Listed per mount from `CoreManager::GetFileSystem()` and kept until a rescan: a reader that makes something of the paths makes it again when
      * `version` moved. A test that mounts folders of its own rescans before it reads, or destroys the instance. Main thread only.

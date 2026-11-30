@@ -30,7 +30,10 @@ namespace BECore {
      * the viewport, no matrix has a variant per backend); the viewport and the scissor default to the whole target at the start of a pass.
      *
      * **Errors.** A call that breaks the contract (a draw without a pipeline, a block of the wrong size, a pipeline for another depth
-     * attachment) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules.
+     * attachment) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules. In a
+     * frame the renderer skips (a minimized window) the recording calls do nothing and say nothing.
+     *
+     * **Lifetime.** A caller may hold the device and its resources after the renderer's Destroy(): they make and record nothing from then on.
      */
     class IGpuDevice : public RefCounted {
     public:
@@ -45,7 +48,8 @@ namespace BECore {
         /// A depth attachment of the given size in pixels (DepthFormat::Depth32Float). Empty for a zero size or when the backend fails.
         [[nodiscard]] virtual IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) = 0;
 
-        /// Opens a pass; no pass may be open. Clears or loads the attachments as @p desc says.
+        /// Opens a pass; no pass may be open. Clears or loads the attachments as @p desc says; a load of an attachment nothing has written clears
+        /// it. The renderer draws nothing in 2D between this and EndPass(); after it the 2D draws go on into the output they were drawing into.
         virtual void BeginPass(const PassDesc& desc) = 0;
         virtual void EndPass() = 0;
 

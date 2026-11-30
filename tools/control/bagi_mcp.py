@@ -402,7 +402,8 @@ def scene_set(node: str | int, component: str, path: str, value: bool | int | fl
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
-    A name field (a sprite id, an action, a texture path) takes only a text the game already knows, or "": a new text is refused as interning.
+    A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
+    Game mode only a text the game already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, too_long, type_mismatch,
     out_of_range, read_only, hidden, interning. A refused write changes nothing.
     """

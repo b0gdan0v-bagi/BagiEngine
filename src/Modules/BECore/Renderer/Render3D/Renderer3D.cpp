@@ -6,10 +6,6 @@ namespace BECore {
 
     namespace {
 
-        struct Ids {
-            static constexpr auto lit = "Lit3D"_intern;
-        };
-
         constexpr uint32_t kLitTextureSlot = 0;
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
@@ -23,7 +19,7 @@ namespace BECore {
 
     PipelineDesc Renderer3D::MakeLitPipelineDesc() {
         PipelineDesc desc;
-        desc.shader = Ids::lit;
+        desc.shader = ShaderIds::lit3D;
         desc.vertexLayout = MakeVertex3DLayout();
         desc.cullMode = CullMode::Back;
         desc.depthTest = true;
@@ -33,7 +29,7 @@ namespace BECore {
         desc.depthFormat = DepthFormat::Depth32Float;
         desc.frameConstantsSize = sizeof(FrameConstants);
         desc.drawConstantsSize = sizeof(DrawConstants);
-        desc.debugName = Ids::lit;
+        desc.debugName = ShaderIds::lit3D;
         return desc;
     }
 
@@ -92,6 +88,9 @@ namespace BECore {
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
+        if (std::none_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; })) {
+            return {};
+        }
         std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {
             return std::unexpected(device.error());

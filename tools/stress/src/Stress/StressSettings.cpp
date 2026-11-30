@@ -7,9 +7,9 @@ namespace BECore::Stress {
     namespace {
 
 #ifdef STRESS_WITH_RMLUI
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "rmlui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "rmlui"};
 #else
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
         constexpr StringView kMeasureNames[] = {"work", "cpu"};

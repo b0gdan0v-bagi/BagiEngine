@@ -69,10 +69,8 @@ namespace BECore {
 
     namespace PropVisit {
 
-        /// The inspector does not edit variants: they are shown as nothing
-        inline bool Visit(IPropertyVisitor& /*v*/, Vector<UIVariant>& /*variants*/, StringView /*key*/) {
-            return false;
-        }
+        /// The inspector does not edit variants: they are shown as nothing, and a visitor can only change how many there are (VisitSealedList)
+        bool Visit(IPropertyVisitor& v, Vector<UIVariant>& variants, StringView key);
 
     }  // namespace PropVisit
 

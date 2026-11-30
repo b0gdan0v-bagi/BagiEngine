@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Renderer/BlendMode.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -16,6 +17,11 @@ namespace BECore {
     /// The name of a shader of the build. The backend resolves it to the blobs it compiled in; no GPU handle or shader language appears above the
     /// device.
     using ShaderId = PoolString;
+
+    /// The shaders of the build
+    struct ShaderIds {
+        static constexpr auto lit3D = "Lit3D"_intern;  ///< Render3D/Shaders/Lit3D.slang
+    };
 
     /// The type of one vertex attribute
     CORE_ENUM(VertexFormat, uint8_t, Float2, Float3, Float4,
@@ -127,7 +133,9 @@ namespace BECore {
 
     /// One pass: where it draws, what it does with the color on opening, and the optional depth attachment
     struct PassDesc {
-        IRenderTarget* target = nullptr;  ///< null is the back buffer
+        /// Null is the output being drawn into: the bound render target between IRenderer::SetRenderTarget() and UnsetRenderTarget(), else the
+        /// back buffer. Another target is drawn without being bound.
+        IRenderTarget* target = nullptr;
         PassLoadOp colorLoadOp = PassLoadOp::Clear;
         Color clearColor{0, 0, 0, 255};
         Optional<PassDepth> depth;  ///< none: no depth attachment

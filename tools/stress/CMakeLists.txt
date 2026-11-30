@@ -1,5 +1,5 @@
 # BagiStress
-# The engine's own 2D stress app: an IGame with no rules and three scenes (sprites, entities, ui; with ENGINE_UI_RMLUI a fourth, rmlui) chosen by argument (CLAUDE.md).
+# The engine's own stress app: an IGame with no rules and the scenes sprites, entities, ui, cube (with ENGINE_UI_RMLUI also rmlui) chosen by argument (CLAUDE.md).
 # The engine's own runnable program, in tools/. Not a game of its own repository, so there is no standalone block.
 
 be_add_module(Stress LINK
