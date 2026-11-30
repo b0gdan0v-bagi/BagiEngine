@@ -1,0 +1,96 @@
+#include "PlaySession.h"
+
+#include <BECore/Animation/TweenManager.h>
+#include <BECore/Audio/AudioManager.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/GamePause.h>
+#include <BECore/Time/Time.h>
+#include <BECore/UI/UIVars.h>
+
+namespace BECore {
+
+    void PlaySession::BeginEditing() {
+        ASSERT(!_snapshot, "A running Play ends with Stop()");
+        _state = PlayState::Edit;
+    }
+
+    void PlaySession::Play(bool fromEditor) {
+        if (_state != PlayState::Edit || _stopping) {
+            return;
+        }
+        const SceneManager* const scenes = CoreManager::FindSceneManager();
+        _snapshot = scenes != nullptr ? SceneStateSnapshot::Capture(*scenes) : SceneStateSnapshot{};
+        CoreManager::GetSceneEditHistory().OpenTrial();
+        _shownByEditor = fromEditor;
+        _state = PlayState::Play;
+        ScenesCapturedEvent::Emit();
+        if (_host != nullptr) {
+            _host->StartPlay();
+        }
+    }
+
+    void PlaySession::Stop() {
+        if (!_snapshot || _stopping) {
+            return;
+        }
+        _stopping = true;
+        ScenesWillRestoreEvent::Emit();
+        _state = PlayState::Edit;
+        if (_host != nullptr) {
+            _host->StopPlay();
+        }
+        // What the game left running would write into the restored scenes or go on sounding. After the host, whose game may still start some of it
+        CoreManager::GetTweens().Clear();
+        CoreManager::GetAudio().StopAll();
+        CoreManager::GetUIVars().Clear();
+        CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
+        if (!CoreManager::GetControlService().IsManualClock()) {
+            CoreManager::GetPause().SetPaused(false);
+        }
+        SceneManager* const scenes = CoreManager::FindSceneManager();
+        const bool restored = scenes == nullptr || _snapshot->Restore(*scenes);
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.DropTrial();
+        if (!restored) {
+            history.MarkChangedOutside();
+        }
+        _snapshot.reset();
+        _stopping = false;
+        ScenesRestoredEvent::Emit();
+    }
+
+    void PlaySession::ApplyRequests(RunMode mode) {
+        const bool inEditor = mode == RunMode::Editor;
+        if (const Optional<PlayState> requested = eastl::exchange(_requested, {})) {
+            if (*requested == PlayState::Play) {
+                Play(inEditor);
+            } else {
+                Stop();
+            }
+        }
+        if (!inEditor) {
+            Play(false);  // the Game mode has nothing to edit with: it runs the scenes as they are
+        } else if (_state == PlayState::Play) {
+            _shownByEditor = true;
+        }
+    }
+
+    bool PlaySession::DropsGameInput() const {
+        return IsEditing() || CoreManager::GetPause().IsPaused();
+    }
+
+    void PlaySession::Reset() {
+        CoreManager::GetSceneEditHistory().DropTrial();
+        _host = nullptr;
+        _snapshot.reset();
+        _requested.reset();
+        _state = PlayState::Play;
+        _shownByEditor = false;
+        _stopping = false;
+    }
+
+}  // namespace BECore

@@ -69,6 +69,17 @@ class _Recording:
     steps: list[scenario.Step]
 
 
+def selected_game(games: Any) -> str | None:
+    """The game a `list_games` answer is on: the active one, else the only one it lists. An editor whose scenes are edited runs no game, so the answer has no
+    `active` there; with several games the answer does not say which one is selected."""
+    if not isinstance(games, dict):
+        return None
+    if games.get("active"):
+        return games["active"]
+    listed = games.get("games") or []
+    return listed[0].get("name") if len(listed) == 1 else None
+
+
 def pointer_equals(pointer: str, equals: Any) -> dict[str, Any]:
     """A `run_until` condition: the JSON pointer into what get_state answers (`{game, version, state}`, e.g. "/state/score") equals `equals`."""
     return {"pointer": pointer, "equals": equals}
@@ -135,8 +146,9 @@ class GameSession:
 
         The game is given either as `exe` (a path) or as `preset` + `game` (build/<preset>/bin/<game>, see preset_executable); exactly one of the two.
         `window` ("WxH" in window units) and `density` are the start size and pixel density of a headless window (`--window=`, `--density=`), which
-        set_window changes later. `editor` starts the game in the Editor run mode (`--editor`; a build without the editor runs Game: `status.runMode` says which). `content_overlay` is a folder (made when missing) that
-        every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets and imgui.ini are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
+        set_window changes later. `editor` starts the game in the Editor run mode (`--editor`; a build without the editor runs Game: `status.runMode` says which).
+        An editor starts with its scenes edited (`status.playState` `Edit`): no game is active until `call("play")`, and the answer's `game` names the one it is on.
+        `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets and imgui.ini are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
         in a repository, and it is not part of a recording's header (a path of this machine). `extra` are more start flags for the game. `record` is the path of a scenario file to record the session to (start_recording).
         """
         by_path = bool(exe)
@@ -486,13 +498,13 @@ class GameSession:
             raise SessionError("no game is connected: call launch_game or connect first")
         if self._recording is not None:
             raise SessionError(f"already recording to {self._recording.path}; call record_stop first")
-        active = self._call_raw("list_games").get("active")
-        if not active:
+        game = selected_game(self._call_raw("list_games"))
+        if not game:
             raise SessionError("the game reports no active game, so the scenario header cannot name it")
         flags = self._flags if self._flags is not None else (["--manual-clock"] if self._call_raw("status").get("manualClock") else [])
-        header = scenario.Header(scenario.SCENARIO_VERSION, active, list(flags))
+        header = scenario.Header(scenario.SCENARIO_VERSION, game, list(flags))
         self._recording = _Recording(target.expanduser().resolve(), expect, header, scenario.VersionTracker(), [])
-        answer: dict[str, Any] = {"path": str(self._recording.path), "expect": expect, "game": active, "flags": header.flags}
+        answer: dict[str, Any] = {"path": str(self._recording.path), "expect": expect, "game": game, "flags": header.flags}
         if self._game is None:
             answer["note"] = "this game was not started by the session, so it may be past its start: the file replays from a fresh start of the game"
         elif self._calls_made > 0:
@@ -543,7 +555,7 @@ class GameSession:
 
     def _describe(self, port: int) -> dict[str, Any]:
         games = self._call_raw("list_games")
-        return {"port": port, "status": self._call_raw("status"), "activeGame": games.get("active"), "games": games.get("games", [])}
+        return {"port": port, "status": self._call_raw("status"), "game": selected_game(games), "activeGame": games.get("active"), "games": games.get("games", [])}
 
     @classmethod
     def _wait_timeout(cls, method: str, params: dict[str, Any] | None) -> float | None:

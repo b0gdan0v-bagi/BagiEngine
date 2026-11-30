@@ -35,6 +35,8 @@ def echo_handler(method: str, params: dict | None):
         return {"game": "Fake", "version": 4, "outcome": params}
     if method == "step":
         return {"frame": 8, "params": params}
+    if method in ("play", "stop"):
+        return {"playState": "Play" if method == "play" else "Edit"}
     if method == "screenshot":
         return {"width": 2, "height": 1, "png_base64": base64.b64encode(b"\x89PNG-fake").decode("ascii"), "params": params}
     if method == "ui_tree":
@@ -331,7 +333,7 @@ EXPECTED_TOOLS = {
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
-    "scene_tree", "scene_get", "scene_set",
+    "scene_tree", "scene_get", "scene_set", "play", "stop",
 }
 
 
@@ -364,6 +366,11 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
 
             stepped = await client.call_tool("step", {"frames": 2})
             assert not stepped.is_error
+
+            played = await client.call_tool("play", {})
+            assert not played.is_error and '"playState": "Play"' in played.content[0].text
+            stopped = await client.call_tool("stop", {})
+            assert not stopped.is_error and '"playState": "Edit"' in stopped.content[0].text
 
             tree = await client.call_tool("ui_tree", {})
             assert not tree.is_error and "canvases" in tree.content[0].text

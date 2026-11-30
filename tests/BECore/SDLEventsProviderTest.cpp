@@ -1,5 +1,6 @@
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Clipboard/FakeClipboard.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/FingerPointers.h>
 #include <BECore/Input/PointerId.h>
@@ -349,6 +350,7 @@ namespace BECore::Tests {
             _provider.Destroy();
             CoreManager::GetLifecycle().Reset();
             CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetPlaySession().Reset();
             CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
             if (ImGui::GetCurrentContext() != nullptr) {
                 ImGui::DestroyContext();
@@ -697,6 +699,31 @@ namespace BECore::Tests {
         EXPECT_EQ(raw.types, expected);
         // A viewport resize re-lays the scene while paused
         ASSERT_EQ(recorder.windowEvents.size(), 1u);
+    }
+
+    TEST_F(SDLEventsProviderTest, EditingDropsTheGameInputAndKeepsTheRawEvents) {
+        auto fake = New<FakeClipboard>("ABC");
+        const ScopedClipboardBackend clipboard{IntrusivePtr<IClipboardBackend>(fake)};
+        CoreManager::GetPlaySession().BeginEditing();
+        RawRecorder raw;
+        InputRecorder recorder;
+        MouseRecorder clicks;
+        PasteRecorder pastes;
+
+        ASSERT_NO_FATAL_FAILURE(PushMouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 1.0f, 2.0f));
+        ASSERT_NO_FATAL_FAILURE(PushKeyWithMod(SDLK_V, kPasteModifier));
+        ASSERT_NO_FATAL_FAILURE(PushText("a"));
+        fake->QueuePasted("lost");
+        _provider.ProcessEvents();
+        CoreManager::GetClipboard().Update();
+
+        const Vector<uint32_t> expected = {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_KEY_DOWN, SDL_EVENT_TEXT_INPUT};
+        EXPECT_EQ(raw.types, expected);
+        EXPECT_TRUE(clicks.clicks.empty());
+        EXPECT_TRUE(recorder.keyDowns.empty());
+        EXPECT_TRUE(recorder.texts.empty());
+        EXPECT_TRUE(pastes.pastes.empty());
+        EXPECT_EQ(fake->ReadCount(), 0);
     }
 
     TEST_F(SDLEventsProviderTest, InputPassesAgainAfterTheResumeAndNothingWasKept) {

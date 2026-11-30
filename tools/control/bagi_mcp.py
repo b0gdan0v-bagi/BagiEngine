@@ -87,6 +87,8 @@ def launch_game(
     window: "WxH" in window units (64 to 4096 each), the start size of the headless window instead of the one in the game's config, e.g. "390x844".
     density: the start pixel density (0.5 to 4, default 1): the pictures are round(size * density) pixels. Both need headless; set_window changes them later.
     editor: start in the editor run mode (--editor), headless too: a screenshot is the whole editor window; status.runMode says which mode runs (Game in a build without the editor).
+    An editor starts with its scenes edited (status.playState "Edit"): no game is active, and get_state, perform_action, reset and a game's editor commands are
+    refused with no_active_game until play.
     content_overlay: a folder (made when missing, outside every git repository) that every write through the config save, the node-file save and the mounted paths goes into instead of the content
     files, in either mode; the Generate panel's presets and sets and imgui.ini are not redirected. editor_state names the copy in `file` (needs editor).
     Answers the port, the clock status and the games the executable has.
@@ -165,6 +167,26 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
     On the real clock it waits for that many frames instead and ignores dt.
     """
     return session.step(frames, dt)
+
+
+@server.tool()
+@reports_errors
+def play() -> dict[str, Any]:
+    """Starts the game of an editor (launch_game with editor=True) from the scenes being edited and answers {playState: "Play"}.
+
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running game; step to let it move. A game in the Game run mode answers
+    not_editor: it always plays.
+    """
+    return session.call("play")
+
+
+@server.tool()
+@reports_errors
+def stop() -> dict[str, Any]:
+    """Stops the game of an editor and brings the scenes back as they were at play, dropping what the game and the edits made meanwhile did to them. Answers
+    {playState}: "Edit", or "Play" for an editor that never was in Edit. A game in the Game run mode answers not_editor.
+    """
+    return session.call("stop")
 
 
 @server.tool()

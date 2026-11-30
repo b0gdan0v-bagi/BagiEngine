@@ -13,7 +13,9 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/PlayControl.h>
 #include <BECore/Device/Device.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchControl.h>
@@ -77,7 +79,7 @@ namespace BECore {
 
     CoreManager::CoreManager()
         : _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()),
+          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()), _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()),
           _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()),
           _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()), _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()),
           _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()), _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()),
@@ -124,7 +126,8 @@ namespace BECore {
     }
 
     void CoreManager::OnTestEnvironmentDeinit(PassKey<Tests::EngineEnvironment>) {
-        _lifecycle->Reset();  // its Back handlers may point into a test's objects
+        _lifecycle->Reset();    // its Back handlers may point into a test's objects
+        _playSession->Reset();  // a state a test left behind, its host among it
         _audioManager->Shutdown();
         _tweenManager->Clear();  // no callbacks: what they point at may be gone
         _controlService->Shutdown();
@@ -205,6 +208,7 @@ namespace BECore {
         _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
         _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
         _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>) {
@@ -233,7 +237,8 @@ namespace BECore {
                 _clipboard->Update();  // the answers of the reads and the pastes of the page, after the input that asked for them
                 _fileWatcher->Update();
             }
-            _controlService->Drain();  // commands of the control API see this frame's input and run before the tasks and the logic
+            _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
+            _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)
@@ -263,6 +268,12 @@ namespace BECore {
     }
 
     void CoreManager::UpdateGame(FrameKind kind) {
+        if (_playSession->IsEditing()) {
+            // No game runs, but what the editor loads finishes through tasks, in a pause too
+            BE_PROFILE_SCOPE("Tasks");
+            TaskManager::GetInstance().Update(PassKey<CoreManager>{});
+            return;
+        }
         if (kind == FrameKind::Held) {
             return;  // a paused game: a task that finished on a worker reaches the game with the next game frame
         }

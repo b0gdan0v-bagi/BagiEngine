@@ -36,14 +36,17 @@ namespace BECore {
         BE_REFLECT_FIELD uint64_t warnings = 0;
     };
 
-    /// `status`: the clock, the log totals, whether the clock is manual, whether the game is paused, the window and the run mode that runs (`runMode`: `Editor` or `Game`)
+    /// `status`: the clock and its time scale, the log totals, whether the clock is manual, whether the game is paused, the window, the run mode that runs (`runMode`:
+    /// `Editor` or `Game`) and whether the game runs or its scenes are edited (`playState`: `Play` or `Edit`)
     struct ControlStatusAnswer : ControlClock {
         BE_CLASS(ControlStatusAnswer)
 
         BE_REFLECT_FIELD ControlLogTotals log;
         BE_REFLECT_FIELD bool manualClock = false;
         BE_REFLECT_FIELD bool paused = false;
+        BE_REFLECT_FIELD PoolString playState;
         BE_REFLECT_FIELD PoolString runMode;
+        BE_REFLECT_FIELD double timeScale = 1.0;
         BE_REFLECT_FIELD ControlWindowStatus window;
     };
 

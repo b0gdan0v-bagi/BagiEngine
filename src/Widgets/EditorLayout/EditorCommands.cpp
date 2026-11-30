@@ -45,6 +45,7 @@ namespace BECore {
                 {kGamePlay, "Play / Stop Game", std::nullopt, true},
                 {kGamePause, "Pause / Resume Game", kF6, true},
                 {kGameStep, "Step One Frame", kF7, true, true},
+                {kGameTimeScale, "Game Speed", std::nullopt, false},
                 {kViewportInputMode, "Toggle Viewport Input: Edit / Play", kF8, true},
                 {kViewportToolTranslate, "Viewport Tool: Move", std::nullopt, true},
                 {kViewportToolRotate, "Viewport Tool: Rotate", std::nullopt, true},

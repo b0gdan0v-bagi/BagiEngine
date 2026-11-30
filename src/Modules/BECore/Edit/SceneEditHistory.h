@@ -82,9 +82,9 @@ namespace BECore {
         /// Undoes or redoes up to @p position of GetSteps()
         EditResult JumpTo(Scene& scene, size_t position);
 
-        /// Whether the scene differs from the saved one: changed outside the history, or not at the saved point
+        /// Whether the scene differs from the saved one: changed outside the history, or not at the saved point. In a trial, what it was when the trial opened
         [[nodiscard]] bool IsDirty() const {
-            return _changedOutside || !_steps.IsAtSavedPoint();
+            return _setAside ? _setAside->dirty : _changedOutside || !_steps.IsAtSavedPoint();
         }
 
         /// The scene holds a change that no step takes back, until the next save
@@ -92,17 +92,31 @@ namespace BECore {
 
         void MarkSaved();
 
-        /// Drops the steps, the binding and the unsaved mark
+        /// Drops the steps, the binding and the unsaved mark; in a trial, those of the trial
         void Clear();
+
+        /**
+         * @brief Sets the steps, the binding and the unsaved mark aside and goes on with an empty history, for edits of a scene that will be thrown away (a Play)
+         *
+         * DropTrial() ends it. Nothing while a trial is open.
+         */
+        void OpenTrial();
+
+        /**
+         * @brief Throws away what the trial holds and brings back what OpenTrial() set aside: the caller has put the scene back to its state of that time
+         *
+         * After a MarkSaved() in the trial the file holds another state, so what comes back counts as changed outside. Nothing without a trial.
+         */
+        void DropTrial();
 
         /// The steps, the position and the saved point, to show them
         [[nodiscard]] const CommandHistory& GetSteps() const {
             return _steps;
         }
 
-        /// Moves with every change of the steps and of the unsaved mark
+        /// Moves with every change of the steps and of the unsaved mark, and with a trial that opens or ends
         [[nodiscard]] uint64_t Version() const {
-            return _steps.Version() + _outsideVersion;
+            return _steps.Version() + _versionOffset;
         }
 
         /**
@@ -114,13 +128,27 @@ namespace BECore {
         void CollectUnsavedRects(Scene& scene, Vector<IntrusivePtr<UIElement>>& out) const;
 
     private:
+        /// What a trial holds back until it ends
+        struct SetAside {
+            CommandHistory steps;
+            uint64_t scene = 0;
+            bool changedOutside = false;
+            bool dirty = false;
+            bool savedInTrial = false;
+        };
+
         /// Inserts at @p at (the end when empty), or removes there, which needs it
         std::expected<ListEditResult, PropertyError> EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type);
         void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {});
+        /// Makes Version() answer more than @p previous, whichever steps are held now
+        void ContinueVersion(uint64_t previous) {
+            _versionOffset = previous + 1 - _steps.Version();
+        }
 
         CommandHistory _steps;
-        uint64_t _scene = 0;  // the runtime id of the root of the bound scene; 0 while bound to none
-        uint64_t _outsideVersion = 0;
+        Optional<SetAside> _setAside;  // holds a value while a trial is open
+        uint64_t _scene = 0;           // the runtime id of the root of the bound scene; 0 while bound to none
+        uint64_t _versionOffset = 0;   // what Version() adds to the version of the steps
         bool _changedOutside = false;
     };
 

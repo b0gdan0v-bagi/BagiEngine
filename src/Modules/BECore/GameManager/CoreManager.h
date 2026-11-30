@@ -31,6 +31,7 @@ namespace BECore {
     class IRenderer;
     class LoggerManager;
     class MainWindowManager;
+    class PlaySession;
     class PoolStringMonitor;
     class RendererManager;
     class ResourceManager;
@@ -196,6 +197,11 @@ namespace BECore {
             return *GetInstance()._sceneEditHistory;
         }
 
+        /// Whether the game runs or its scenes are edited (`Edit/CLAUDE.md`, "Play session"). Main thread only
+        static PlaySession& GetPlaySession() {
+            return *GetInstance()._playSession;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
@@ -276,6 +282,7 @@ namespace BECore {
         UniquePtr<EditorDocuments> _editorDocuments;    // before every widget: their handles must not outlive it
         UniquePtr<ContentDocuments> _contentDocuments;  // before every widget: their handles must not outlive it
         UniquePtr<SceneEditHistory> _sceneEditHistory;  // before every widget, which may record into it; it holds no object of a scene
+        UniquePtr<PlaySession> _playSession;            // holds the scenes as data only
         UniquePtr<ConfigManager> _configManager;
         IntrusivePtr<LoggerManager> _loggerManager;
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;

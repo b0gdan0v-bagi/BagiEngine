@@ -65,6 +65,7 @@ EDITOR_OVERLAY_FOLDER = "content-overlay"
 RUN_MODE_EDITOR = "Editor"
 QA_PROJECT_RULES = Path(".claude") / "rules" / "qa-project.md"  # its folder is the root `EDITOR_CONTENT_FILES` is relative to
 NAME_CONTENT_FILE_WRITTEN = "editor.content_file_written"
+NO_ACTIVE_GAME_CODE = "no_active_game"
 REPEATS_KEY = "repeats"  # details of a finding: how many more times the same name and message showed
 
 
@@ -224,6 +225,8 @@ class QaSession:
         start, and a file that had to be put back is the finding `editor.content_file_written`: it covers what the overlay does not promise (the Generate
         panel's writes under the root, an engine older than the flag). An editor launch that has neither is refused with `SessionError` before the process
         starts. The executable must belong to the checkout of those files (the content roots are compiled into it). Without the editor nothing changes.
+
+        An editor starts with its scenes edited: until `call("play")` no game answers, so `state` and `reset` raise `ControlError` and `act` is refused.
         """
         if self._launched:
             raise SessionError("this session already launched a game; make another QaSession")
@@ -253,7 +256,7 @@ class QaSession:
             raise error
         self._launched = True
         self.content_overlay = overlay
-        self.game = description.get("activeGame")
+        self.game = description.get("game")
         self.flags = [HEADLESS_FLAG, MANUAL_CLOCK_FLAG, *([EDITOR_FLAG] if editor else []), *extra]
         if not replay:
             self._step(LAUNCH_SETTLE_FRAMES, None, ui=True)
@@ -268,10 +271,17 @@ class QaSession:
         """Performs an action, checks the answer (a listed action is accepted, the version holds) and the game's `check_action`, then the state.
 
         An action the charter invents may be refused on purpose: `expect_refusal=True` skips the listed-action check for it. A refusal is an
-        ActOutcome, not an exception.
+        ActOutcome, not an exception, also the one of an editor whose scenes are edited, where there is no state and no list to check against.
         """
-        before = self.current_state()
-        listed = [] if expect_refusal else self.listed_actions()
+        try:
+            before = self.current_state()
+            listed = [] if expect_refusal else self.listed_actions()
+        except ControlError as error:
+            if not self._is_editing(error):
+                raise
+            outcome = self._perform(action)  # sent all the same: a replay that lost its `play` must go on
+            self._check_log()
+            return outcome
         outcome = self._perform(action)
         index = self.calls
         self._add(checks.check_action_accepted(action, listed, outcome.error_code), index)
@@ -361,8 +371,17 @@ class QaSession:
         return actions
 
     def check(self, ui: bool = False) -> None:
-        """Every check but the action ones: the state (version, `check_state`), the log and, with `ui`, the `ui_tree` (it needs a frame since the last change: `step` first)."""
-        self.state()
+        """Every check but the action ones: the state (version, `check_state`), the log and, with `ui`, the `ui_tree` (it needs a frame since the last change: `step` first).
+
+        An editor whose scenes are edited runs no game, so there is no state to check and no `ui_tree` either (the canvases are as authored, for a game to fill);
+        what was seen of the last game is forgotten, because the game of the next Play starts anew."""
+        try:
+            self.state()
+        except ControlError as error:
+            if not self._is_editing(error):
+                raise
+            self._state = self._version = self._listed = None
+            ui = False
         if ui:
             self._check_ui()
         self._check_log()
@@ -492,6 +511,10 @@ class QaSession:
         finally:
             self._check_log()
         return result
+
+    def _is_editing(self, error: ControlError) -> bool:
+        """Whether `error` is the answer of an editor that runs no game because its scenes are edited. In a game run the same code stays an error."""
+        return self.content_overlay is not None and error.code == NO_ACTIVE_GAME_CODE
 
     def _count_call(self) -> None:
         self.calls += 1

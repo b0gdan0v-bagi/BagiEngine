@@ -181,7 +181,7 @@ The line names the config, the place in the file and what is wrong. The game sti
 
 In a Debug build and in the editor the engine watches the `config` folder. The setting is `fileWatch` of `ApplicationConfig.xml`: `Auto` (the default) watches in the editor and in Debug builds, `On` and `Off` are as written, and the web build never watches. A game started with it says `File watching: on` once in its log.
 
-Try it on the running demo. Start it as above, with `--editor` and the copy in `$HOME/bagi-reflection`, then open `$HOME/bagi-reflection/config/SceneConfig.xml` in your editor of text, change `offsetX="640"` to `offsetX="300"` and save. Within a second or two the log has
+Try it on the running demo. Start it as above, with `--editor` and the copy in `$HOME/bagi-reflection`, press **Play** in the toolbar, then open `$HOME/bagi-reflection/config/SceneConfig.xml` in your editor of text, change `offsetX="640"` to `offsetX="300"` and save. Within a second or two the log has
 
 <!-- illustration: the log line of a reload; the time of day is whenever it happens -->
 ```text

@@ -47,7 +47,8 @@ namespace BECore {
      *
      * `SceneAddNodeRequestEvent` and `SceneAddComponentRequestEvent` open them. The model keeps the scene and the node as raw pointers and, every frame a dialog
      * is open, closes it when the scene is no longer the active one or the node is no longer in its tree (`HierarchyModel::ContainsNode`, which compares pointers
-     * only); a command checks the same before it touches the node, and so does a client's structural edit (SceneEvents::SceneStructureEditedEvent) at once. Add Node adds an authored child (Save
+     * only); a command checks the same before it touches the node, and so does a client's structural edit (SceneEvents::SceneStructureEditedEvent) at once. A restore of the scenes
+     * (ScenesWillRestoreEvent) closes the dialogs and forgets the target. Add Node adds an authored child (Save
      * writes it) and reports it with `SceneNodeAddedEvent`; Add Component adds a new component. Each is a step of `CoreManager::GetSceneEditHistory()`. A locked node gets no component.
      *
      * Commands (`EditorCommandIds`): `sceneDialogs.addNode`, `sceneDialogs.addComponent` (the class name is the argument) and `sceneDialogs.cancel`.
@@ -71,6 +72,7 @@ namespace BECore {
         void OnAddNodeRequest(const SceneAddNodeRequestEvent& event);
         void OnAddComponentRequest(const SceneAddComponentRequestEvent& event);
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
+        void OnScenesWillRestore();
         void BuildComponentRows();
         /// The scene when it is the active one and holds the node, else null (and the target is forgotten)
         [[nodiscard]] Scene* ResolveTarget();

@@ -49,10 +49,12 @@ namespace BECore::Tests {
             }
 
             Vector<PoolString> ids;
+            String lastArgument;
 
         private:
             void OnCommand(const EditorCommandEvent& event) {
                 ids.push_back(event.commandId);
+                lastArgument = event.argument;
             }
         };
 
@@ -61,6 +63,20 @@ namespace BECore::Tests {
             EditorWorkspace workspace;
             PoolString command;
         };
+        struct SpeedButton {
+            StringView label;
+            StringView argument;
+            double speed;
+        };
+        const Array<SpeedButton, 6> kSpeedButtons{{
+            {"0.1x", "0.1", 0.1},
+            {"0.25x", "0.25", 0.25},
+            {"0.5x", "0.5", 0.5},
+            {"1x", "1", 1.0},
+            {"2x", "2", 2.0},
+            {"4x", "4", 4.0},
+        }};
+
         const Array<WorkspaceButton, 4> kWorkspaceButtons{{
             {"Scene", EditorWorkspace::Scene, EditorCommandIds::kWorkspaceScene},
             {"UI", EditorWorkspace::UI, EditorCommandIds::kWorkspaceUI},
@@ -242,7 +258,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("play"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 1u);
 
-        _host->playModel.PressPlay();
+        _host->playModel.Sync(false, false, 1.0);
         Settle();
         EXPECT_EQ(Find("play"), nullptr);
         EXPECT_NE(Find("stop"), nullptr);
@@ -250,15 +266,47 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 2u);
     }
 
-    TEST_F(MainToolbarAssetTest, PauseRunsItsCommandAndIsDisabledWhenTheModelCannotPause) {
+    TEST_F(MainToolbarAssetTest, PauseIsDisabledWhileStoppedAndRunsItsCommandWhileTheGameRuns) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 0u) << "a disabled button gives no click";
 
-        _host->hasPlayModel = false;
+        _host->playModel.Sync(false, false, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u) << "a disabled button gives no click";
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
+    }
+
+    TEST_F(MainToolbarAssetTest, ASpeedButtonRunsTheCommandWithItsNumberOnlyWhileTheGameRuns) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        for (const SpeedButton& button : kSpeedButtons) {
+            ASSERT_NO_FATAL_FAILURE(ClickText(button.label));
+        }
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameTimeScale), 0u) << "a disabled button gives no click";
+
+        _host->playModel.Sync(false, false, 1.0);
+        Settle();
+        size_t clicks = 0;
+        for (const SpeedButton& button : kSpeedButtons) {
+            ASSERT_NO_FATAL_FAILURE(ClickText(button.label));
+            EXPECT_EQ(_commands.Count(EditorCommandIds::kGameTimeScale), ++clicks) << String(button.label).c_str();
+            EXPECT_EQ(StringView(_commands.lastArgument), button.argument);
+        }
+    }
+
+    TEST_F(MainToolbarAssetTest, OnlyTheButtonOfTheCurrentSpeedIsFilledAndNoneWhileStopped) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        for (const SpeedButton& button : kSpeedButtons) {
+            EXPECT_FALSE(IsFilled(button.label)) << String(button.label).c_str();
+        }
+        for (const SpeedButton& current : kSpeedButtons) {
+            _host->playModel.Sync(false, false, current.speed);
+            // The pointer is nowhere: a hovered button is painted differently
+            Settle();
+            for (const SpeedButton& button : kSpeedButtons) {
+                EXPECT_EQ(IsFilled(button.label), button.speed == current.speed) << String(button.label).c_str() << " at " << String(current.label).c_str();
+            }
+        }
     }
 
     TEST_F(MainToolbarAssetTest, StepIsDisabledUntilPausedAndRepeatsWhileTheButtonIsHeld) {
@@ -266,7 +314,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("step"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 0u);
 
-        _host->playModel.PressPause();
+        _host->playModel.Sync(false, true, 1.0);
         Settle();
         const ImGuiItemRecord* step = Find("step");
         ASSERT_NE(step, nullptr);
@@ -287,7 +335,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         const ImGuiItemRecord* first = FindText(kWorkspaceButtons.front().label);
         const ImGuiItemRecord* play = Find("play");
-        const ImGuiItemRecord* last = Find("step");
+        const ImGuiItemRecord* last = FindText(kSpeedButtons.back().label);
         ASSERT_NE(first, nullptr);
         ASSERT_NE(play, nullptr);
         ASSERT_NE(last, nullptr);
@@ -334,6 +382,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("play"), nullptr);
         EXPECT_EQ(Find("pause"), nullptr);
         EXPECT_EQ(Find("step"), nullptr);
+        EXPECT_EQ(FindText(kSpeedButtons.back().label), nullptr);
     }
 
     TEST_F(MainToolbarAssetTest, ASteadyFrameAllocatesNothing) {

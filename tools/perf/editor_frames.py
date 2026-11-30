@@ -5,7 +5,8 @@
     python3 engine/tools/perf/editor_frames.py --exe build/macos-release-editor/bin/BagiGame --reset '{"seed": 1}' --select Table --component ""
 
 Starts `BagiStress` as a headless editor (`--headless --editor --manual-clock`, a 1920x1080 window: the size the editor's default layout and
-the dock constants of `tools/qa/bagi_qa_editor.py` are made for) on the scene `sprites` at `--count` sprites, opens the panels a person
+the dock constants of `tools/qa/bagi_qa_editor.py` are made for), starts the game with `play` (an editor starts with its scenes edited)
+on the scene `sprites` at `--count` sprites, opens the panels a person
 edits with (Viewport, the Scene Editor with the left dock widened, the node `Run` selected and `TransformComponent` open, the Game panel),
 parks the pointer outside the window, steps `--warmup` frames and then `--frames` frames in chunks of at most `--chunk`, reading `frame_stats`
 after each chunk, and prints **one JSON line**: the nearest-rank p50 and p99 of `workMs` and `cpuMs`, the means of the draw calls and the
@@ -107,6 +108,7 @@ def reset_params(args: argparse.Namespace) -> dict[str, Any]:
 
 def open_editor_state(session: Any, args: argparse.Namespace) -> None:
     """Puts the editor in the state that is measured; a move that fails is a SessionError."""
+    session.call("play")  # the measured frame is the editor's over a running game, and `reset` needs one
     session.call("reset", reset_params(args))
     session.step(SETTLE_FRAMES, STEP_DT)  # the scene's nodes exist before the hierarchy is read
     editor.widen_left_dock(session)

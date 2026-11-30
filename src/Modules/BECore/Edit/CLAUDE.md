@@ -53,3 +53,22 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
 
 Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.
+
+## Play session
+
+A Play runs the game on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) holds the state and does the way both ways; the game is behind `IPlayHost`, since BECore knows no game.
+
+- **States.** A session starts in `Play` with nothing to go back to, so a game that never meets an editor just runs. `BeginEditing()` puts it in `Edit`. `Play()` goes from `Edit`; `Stop()` ends only a Play that `Play()` began.
+- **When.** `Play` and `Stop` replace scene objects, so they are called between the parts of a frame. A widget only asks (`RequestPlay` / `RequestStop`), and `ApplyRequests(runMode)` does it at the safe point of the frame: `CoreManager::OnGameCycle`, after the control requests and before the update (and `GameManager::Initialize` for a Play asked for at start-up). In the Game run mode `ApplyRequests` plays whatever is edited.
+- **Play:** captures the scenes, opens a trial of the history, says `Play`, sends `ScenesCapturedEvent` (a panel notes what it is to show again after the Stop), then `StartPlay()`.
+- **Stop, in this order:** `ScenesWillRestoreEvent` (every holder of a pointer into a scene drops it), `Edit`, `StopPlay()`; the tweens are cleared without callbacks, every sound and the music stop, `UIVars` are cleared, the time scale goes back to normal and the pause is released unless the manual clock holds it; the scenes are restored, the trial is dropped (a restore that was not complete marks the history changed outside), `ScenesRestoredEvent`. A handler or the host cannot start or end a Play from inside it. Anything else a game changed (the language, the theme, its own services) stays.
+- **The save** is blocked (`IsSaveBlocked()`) while a Play that `Play()` began is one an editor started or `ApplyRequests(Editor)` saw, until its Stop is done. `SaveSceneToConfig` refuses then, which covers every caller of it.
+- **Input** of the window stays away from the game while `DropsGameInput()`: editing or paused.
+
+**The snapshot** (`SceneStateSnapshot`) holds every loaded scene as data: a `NodeSnapshot` of each authored top-level node, and the active scene's name. `Restore` removes all top-level nodes of those scenes, the generated ones too, makes the captured ones again in their order and activates that scene. A node that cannot come back is one `LOG_ERROR`, the rest is restored and the call answers false.
+
+- **Comes back:** the authored nodes with their reflected fields, runtime ids, editor flags and source references, so a step recorded before the capture still resolves.
+- **Every object is new:** whoever keeps a pointer into the scenes drops it before a restore, and state outside reflected fields is gone.
+- **Not restored:** a generated node that no component makes when it is attached (one that does makes it under a new id); canvas elements that code added; **elements of a canvas's `source` file, which come back as the file has them**, so an edit of one made before the capture is lost too; the root node of a scene (its components and flags) and the fields of the scene itself.
+
+**The trial** of the scene history (`OpenTrial` / `DropTrial`) keeps edits made during a Play apart. It starts empty; the steps, the binding, the saved point and the unsaved mark are set aside and come back whole. Meanwhile `IsDirty()` answers what it did when the trial opened, and `Version()` never repeats. A save in a trial wrote a state that is about to be thrown away, so the history comes back changed outside.

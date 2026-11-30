@@ -39,6 +39,10 @@ namespace BECore::Tests {
             // The map finds the command by its chord, so no other command holds the same one
             EXPECT_EQ(map.Find(*command->defaultChord), id);
         }
+        // Play has no chord of its own (F5 would reload a browser editor's page), and the speed takes an argument a chord cannot give
+        EXPECT_FALSE(Require(FindEditorCommand(kGamePlay)).defaultChord.has_value());
+        EXPECT_TRUE(Require(FindEditorCommand(kGamePlay)).rebindable);
+        EXPECT_FALSE(Require(FindEditorCommand(kGameTimeScale)).rebindable);
         // Only the step repeats while held
         EXPECT_FALSE(Require(FindEditorCommand(kGamePause)).repeats);
         EXPECT_TRUE(Require(FindEditorCommand(kGameStep)).repeats);

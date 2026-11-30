@@ -24,6 +24,15 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A control client's `doc_set`** of the scene is a step as well, with no event: the cards read the live values (`.claude/rules/control-document-api.md`).
 - **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps among the scene's steps through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
 
+## Play and Stop
+
+A Stop of the play session makes every node of the loaded scenes anew (`src/Modules/BECore/Edit/CLAUDE.md`, "Play session"), while the `Scene` objects stay, so no panel notices by comparing scenes.
+
+- **Whoever keeps a pointer to a node, a component or a canvas element drops it at `ScenesWillRestoreEvent`**, also while its window is closed, and also a pointer it only compares (a new node may take its address). The widget announces an empty selection and element there, so the panels that follow the selection let go too; the Add dialogs close.
+- **The selection** of the moment of the Play (`ScenesCapturedEvent`) is selected again at `ScenesRestoredEvent` by runtime id; a widget made during the Play takes the one it has at the Stop. A node the game made is gone; the selected canvas element is not brought back.
+- **The node files:** the rects waiting for a Save are noted again from the restored history, as after an undo.
+- **Save** is refused while the session blocks it (`IsSaveBlocked`): the Save button is disabled, and `scene.save` (Ctrl+S) writes neither the scene nor a node file and says to Stop first. The inspector stays editable; what it changes is gone at the Stop.
+
 ## Defaults
 
 `ComponentDefaults` (`ComponentDefaults.h`) says what differs from a fresh component and restores it field by field; the contract is in the header. It is a member of `SceneEditorWidget`, so the prototypes die with the widget. Only top-level fields are compared: a change inside a struct or a list marks the whole field, and a reset replaces it whole. A reset runs `OnPropertyWritten` and nothing else, so a component that derives one field from another does it there.

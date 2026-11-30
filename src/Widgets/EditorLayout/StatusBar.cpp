@@ -183,7 +183,7 @@ namespace BECore {
             FormatControlStatus(_controlStatus.listening, _controlStatus.port, _controlStatus.clients, _controlText);
         }
 
-        const IGame* game = GameManager::GetInstance().GetActive();
+        const IGame* game = GameManager::GetInstance().GetSelected();
         CopyIfChanged(game ? game->GetName() : PoolString(), _seenGame, _game);
         const Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
         CopyIfChanged(scene ? scene->GetName() : PoolString(), _seenScene, _scene);

@@ -23,7 +23,8 @@ namespace BECore::Tests {
         /// The text `status` answers for a service with no main window (the test environment has none) on the clock the fixture sets (two frames of
         /// kFrameSeconds); pinned from what the DOM wrote before the writer
         String StatusText(bool manualClock, bool paused) {
-            return Format(R"({{"deltaTime":0.125,"fixedDeltaTime":0.01666666753590107,"frame":2,"log":{{"errors":0,"warnings":0}},"manualClock":{},"paused":{},"runMode":"Game","totalTime":0.25,)"
+            return Format(R"({{"deltaTime":0.125,"fixedDeltaTime":0.01666666753590107,"frame":2,"log":{{"errors":0,"warnings":0}},"manualClock":{},"paused":{},)"
+                          R"("playState":"Play","runMode":"Game","timeScale":1.0,"totalTime":0.25,)"
                           R"("window":{{"density":1.0,"displayScale":1.0,"headless":false,"height":0,"outputHeight":0,"outputWidth":0,)"
                           R"("safeArea":{{"bottom":0.0,"left":0.0,"right":0.0,"top":0.0}},"userScale":1.0,"width":0}}}})",
                           manualClock, paused);

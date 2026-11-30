@@ -70,6 +70,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool overlayDesignRect = false;
         BE_REFLECT_FIELD bool overlayFindings = false;
         BE_REFLECT_FIELD ViewportInputMode inputMode = ViewportInputMode::Play;
+        /// The scenes are edited, so @c inputMode shows Edit whatever the choice and the choice cannot be flipped
+        BE_REFLECT_FIELD bool inputModeForced = false;
         /// There is an active scene (the "View: ..." text)
         BE_REFLECT_FIELD bool hasScene = false;
         /// The active scene has view variants (the view combo)
@@ -113,7 +115,9 @@ namespace BECore {
      * `viewport.gizmoSpace` and `viewport.snap` (all three snap switches off when any is on, otherwise all on) set the gizmo's choices, which are session state
      * like the keys that reach them through `SetTool` and `ToggleSpace`. The rows, the view text and the zoom text are
      * made again only when what they show changed, so a steady `Update` allocates nothing. The per-canvas switches and the checked devices are session state,
-     * never stored; a canvas switched off is kept by its node (compared, never dereferenced) until a canvas list of another scene comes.
+     * never stored; a canvas switched off is kept by its node (compared, never dereferenced) until a canvas list of another scene comes or the scenes are
+     * restored (ScenesWillRestoreEvent: the nodes are made anew). While the scenes are edited the view shows the input mode in effect (EffectiveInputMode) and
+     * `viewport.inputMode` does nothing; the choice stays and `GetInputMode` answers it.
      */
     class ViewportToolbarModel : public IPanelModel, public SubscriptionHolder, public IViewportToolbar {
         BE_CLASS(ViewportToolbarModel)
@@ -152,6 +156,7 @@ namespace BECore {
 
     private:
         void OnPreferencesChanged(const EditorPreferencesChangedEvent& event);
+        void OnScenesWillRestore();
 
         /// Takes the view, makes the rows of the active scene again when they moved and tells the editor what changed
         void Sync();
@@ -182,8 +187,9 @@ namespace BECore {
         ViewportGizmoSettings _gizmo;
         int32_t _writtenSizeRow = 0;
         int32_t _writtenSafeAreaRow = 0;
-        Optional<int32_t> _forcedView;  // the forced variant, -1 the default view, nullopt Auto
-        PoolString _forcedViewScene;    // the scene the choice was made in
+        ViewportInputMode _writtenInputMode = ViewportInputMode::Play;  // what the view last showed: another value is the user's
+        Optional<int32_t> _forcedView;                                  // the forced variant, -1 the default view, nullopt Auto
+        PoolString _forcedViewScene;                                    // the scene the choice was made in
         int32_t _writtenViewRow = 0;
         // What the view's scene part was made for: the scene, the names of its variants, the view it drew with
         const Scene* _itemsScene = nullptr;  // compared, never dereferenced

@@ -46,6 +46,7 @@ namespace BECore {
     void SceneEditorPanelModel::Refresh(const ISceneEditorHost* host) {
         const SceneInspectedNode inspected = host != nullptr ? host->GetInspected() : SceneInspectedNode{};
         _view.dirty = inspected.dirty;
+        _view.canSave = inspected.dirty && !inspected.saveBlocked;
         _view.hasSelection = inspected.hasSelection;
         _view.locked = inspected.locked;
         _view.nameReadOnly = inspected.locked || inspected.nameReadOnly;

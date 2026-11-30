@@ -2,11 +2,11 @@
 
 #include <Application/Application.h>
 #include <BECore/Clipboard/Clipboard.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
-#include <BECore/Time/GamePause.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLEvents.h>
 #include <Events/ApplicationEvents.h>
@@ -28,10 +28,10 @@ namespace BECore {
             return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureKeyboard;
         }
 
-        // A paused game gets no input of the window: dropped here, never queued, so a click made in the pause does not fire on resume.
-        // The raw SDLEventWrapper is not affected (ImGui and the editor chords read it), nor is injected input (the control API).
+        // A game that is paused, or not running because its scenes are edited, gets no input of the window: dropped here, never queued, so a click made then
+        // does not fire later. The raw SDLEventWrapper is not affected (ImGui and the editor chords read it), nor is injected input (the control API).
         bool DropsGameInput() {
-            return CoreManager::GetPause().IsPaused();
+            return CoreManager::GetPlaySession().DropsGameInput();
         }
 
         bool MouseReachesGame() {

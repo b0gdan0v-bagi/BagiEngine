@@ -21,6 +21,9 @@ namespace BECore {
     /// What the pointer is: a touch or a pen reaches the game with the `which` of the real window, so a game's touch regime sees it
     CORE_ENUM(ViewportPointerSource, uint8_t, Mouse, Touch, Pen)
 
+    /// The input mode in effect: @p chosen while a game runs, and Edit while the scenes are edited, when no game takes a press
+    [[nodiscard]] ViewportInputMode EffectiveInputMode(ViewportInputMode chosen, bool editingScenes);
+
     /// @return where a press goes: the mode's target, or the other one while the one-off modifier is held
     [[nodiscard]] ViewportInputTarget ResolveTarget(ViewportInputMode mode, bool oneOffModifier);
 

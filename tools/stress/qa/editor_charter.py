@@ -6,12 +6,12 @@
 Run from the root of the repository, with `--out` outside every git work tree. The charters (the moves are `tools/qa/bagi_qa_editor.py`, the checks the
 session's and `tools/qa/bagi_qa_scene_file.py`'s):
 
-- **edit**: start with `--stress-scene=entities --stress-count=1`, widen the left dock, select the node `Run`, change a number (`TransformComponent` x), the
+- **edit**: start with `--stress-scene=entities --stress-count=1` (the editor stays editing: no game runs, so the scene holds what its file holds), widen the left dock, select the node `Run`, change a number (`TransformComponent` x), the
   layer and the name through the inspector, see the unsaved-changes marker, Save, see it go, and compare the saved `SceneConfig.xml` with the one before
   (the edits are there, nothing else of the scene changed: the findings `editor.*`). Then **reload**: the game is started again on the same overlay,
   so it reads the saved copy, and the hierarchy must show the renamed node. Sessions `<out>/edit` and `<out>/reload`.
 - **panels**: open every panel of the View menu, a rebindable chord closes and opens the Game panel, the command palette opens, filters and closes, the
-  `ui` scene is shown in the editor, switch through the four workspaces (a panel of one that is not open is the finding
+  `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, switch through the four workspaces (a panel of one that is not open is the finding
   `editor.workspace_panel_missing`) and end on `Scene` after "Reset to Defaults", so the next run starts at the default layout; a picture of each.
   Nothing is saved, so a write of the content file is the finding `editor.content_file_written`.
   The `ui` scene's `ui_tree` is not checked: the canvas of the `Screen` space takes the shape of the viewport panel while the stress grid
@@ -65,7 +65,6 @@ SESSION_RELOAD = "reload"
 SESSION_PANELS = "panels"
 
 EDIT_FLAGS = ["--stress-scene=entities", "--stress-count=1"]
-RESET_ENTITIES = {"scene": "entities", "count": 1}
 RESET_UI = {"scene": "ui", "count": 5}
 SCENE_FILE_NAME = "StressEntities"  # the scene of `entities` in SceneConfig.xml
 EDITED_NODE = "Run"
@@ -143,7 +142,6 @@ def play_edit(exe: Path, out: Path, content_file: Path, invariants: checks.Invar
     saved: bytes | None = None
     try:
         before = content_file.read_bytes()
-        session.reset(**RESET_ENTITIES)
         editor.widen_left_dock(session)
         editor.open_panel(session, editor.SCENE_EDITOR)
         editor.select_node(session, EDITED_NODE)
@@ -189,7 +187,6 @@ def play_reload(exe: Path, out: Path, overlay: Path) -> Played:
     session = QaSession(out / SESSION_RELOAD, EDIT_TEXT + " (the start after the save)", INVARIANTS)
     launch(session, exe, EDIT_FLAGS, content_overlay=overlay)
     try:
-        session.reset(**RESET_ENTITIES)
         editor.widen_left_dock(session)
         found = editor.rows_matching(session, RENAMED_NODE)
         if RENAMED_NODE not in found:
@@ -197,7 +194,7 @@ def play_reload(exe: Path, out: Path, overlay: Path) -> Played:
         else:
             editor.select_node(session, RENAMED_NODE)
         generated = editor.rows_matching(session, GENERATED_NODE).count(GENERATED_NODE)
-        session.note(f"the second start shows {generated} '{GENERATED_NODE}' rows under Field (the saved file holds the one the first run made; the component makes its count again)")
+        session.note(f"the second start shows {generated} '{GENERATED_NODE}' rows under Field (an editor that edits makes none: these are the ones the saved file holds)")
         session.shot("reloaded", EDITOR_SHOT_SIZE)
     except SessionError as error:
         move_failed(session, error)
@@ -221,10 +218,7 @@ def play_panels(exe: Path, out: Path) -> Played:
         session.note(f"opened {len(known)} panels from the View menu: {known}")
         chord(session)
         palette(session)
-        session.reset(**RESET_UI)
-        session.step(SETTLE_FRAMES)
-        session.shot("ui-scene", EDITOR_SHOT_SIZE)
-        session.note("the ui scene shown in the editor; its ui_tree is not checked (the canvas takes the shape of the viewport panel, see qa-project.md)")
+        ui_scene(session)
         workspaces(session)
     except SessionError as error:
         move_failed(session, error)
@@ -232,6 +226,16 @@ def play_panels(exe: Path, out: Path) -> Played:
         abandon(session)
         raise
     return finish(SESSION_PANELS, session)
+
+
+def ui_scene(session: QaSession) -> None:
+    """Only the running game shows another scene, so this one is played for its picture and stopped."""
+    session.call("play")
+    session.reset(**RESET_UI)
+    session.step(SETTLE_FRAMES)
+    session.shot("ui-scene", EDITOR_SHOT_SIZE)
+    session.call("stop")
+    session.note("the ui scene shown in the editor; its ui_tree is not checked (the canvas takes the shape of the viewport panel, see qa-project.md)")
 
 
 def chord(session: QaSession) -> None:

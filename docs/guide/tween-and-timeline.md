@@ -77,7 +77,7 @@ Open `$HOME/bagi-tween/config/SceneConfig.xml` and change the slider: `duration=
 Two things to know when you edit:
 
 - **A run starts over when a field changes**, and starts from the node's own place, so a change shows from its first moment.
-- **A node you move by hand while it moves keeps your move.** The component writes only the change it made itself: drag the star in the editor, and it carries on around the new place. The rule is in `tools/demo/CLAUDE.md` ("The two components"), with its one limit: save while a tween runs and the file gets the pose of that moment.
+- **A node you move by hand while it moves keeps your move.** The component writes only the change it made itself: press **Play** in the editor, change the star's `x` in the inspector, and it carries on around the new place (**Stop** puts it back where it was at Play). The rule is in `tools/demo/CLAUDE.md` ("The two components"), with its one limit: a save while a tween runs gets the pose of that moment, which is why the editor refuses one during Play.
 
 The demo's own scene has a toggle, `Animate`, that stops all its tweens. It belongs to the demo's panel; the example has no panel, so its tweens always run.
 

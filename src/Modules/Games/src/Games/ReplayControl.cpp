@@ -40,7 +40,7 @@ namespace BECore {
 
             IGame* game = GameManager::GetInstance().GetActive();
             if (game == nullptr) {
-                call.Fail(GameControlErrors::kNoActiveGame, "no game is active");
+                call.Fail(MakeNoActiveGameError());
                 return;
             }
             if (auto started = SessionRecorder::GetInstance().Start(*path, *game, title); !started) {
@@ -169,7 +169,7 @@ namespace BECore {
             }
             IGame* game = GameManager::GetInstance().GetActive();
             if (game == nullptr) {
-                call.Fail(GameControlErrors::kNoActiveGame, "no game is active");
+                call.Fail(MakeNoActiveGameError());
                 return;
             }
             const IControllableGame* control = game->AsControllable();

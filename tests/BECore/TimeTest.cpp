@@ -7,6 +7,7 @@
 #include <Events/SceneEvents.h>
 #include <Generated/TimeTest.gen.hpp>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -226,6 +227,55 @@ namespace BECore::Tests {
         time.TickAt(Time::Clock::now() + std::chrono::hours(1));
 
         EXPECT_EQ(time.GetDeltaTime(), 0.0f);
+    }
+
+    TEST(TimeTest, TheTimeScaleStretchesWhatTickMeasuresAndTheClampComesAfterIt) {
+        using std::chrono::milliseconds;
+        Time time;
+        time.SetFixedDeltaTime(kFixedStep);
+        Time::Clock::time_point now = Time::Clock::now();
+        time.TickAt(now);
+        const auto tick = [&](milliseconds elapsed) {
+            now += elapsed;
+            time.TickAt(now);
+        };
+
+        time.SetTimeScale(2.0);
+        tick(milliseconds(125));
+        EXPECT_FLOAT_EQ(time.GetDeltaTime(), 0.25f);
+        EXPECT_EQ(time.GetFixedStepCount(), 16u);
+        tick(milliseconds(250));
+        EXPECT_FLOAT_EQ(time.GetDeltaTime(), static_cast<float>(Time::kMaxFrameTime));
+
+        // A second at an eighth of the speed is a frame within the limit
+        time.SetTimeScale(0.125);
+        tick(milliseconds(1000));
+        EXPECT_FLOAT_EQ(time.GetDeltaTime(), 0.125f);
+        EXPECT_EQ(time.GetFixedStepCount(), 8u);
+    }
+
+    TEST(TimeTest, TheTimeScaleDoesNotTouchAFrameTimeGivenAsANumber) {
+        Time time;
+        time.SetTimeScale(4.0);
+
+        time.Advance(0.0625);
+
+        EXPECT_EQ(time.GetDeltaTime(), 0.0625f);
+    }
+
+    TEST(TimeTest, TheTimeScaleKeepsItsRangeAndResetSetsItBack) {
+        Time time;
+        EXPECT_EQ(time.GetTimeScale(), Time::kNormalTimeScale);
+
+        time.SetTimeScale(0.0);
+        EXPECT_EQ(time.GetTimeScale(), Time::kMinTimeScale);
+        time.SetTimeScale(1000.0);
+        EXPECT_EQ(time.GetTimeScale(), Time::kMaxTimeScale);
+        time.SetTimeScale(std::numeric_limits<double>::quiet_NaN());
+        EXPECT_EQ(time.GetTimeScale(), Time::kMaxTimeScale);
+
+        time.Reset();
+        EXPECT_EQ(time.GetTimeScale(), Time::kNormalTimeScale);
     }
 
     /// Components read the frame from CoreManager::GetTime(), driven here by a fake clock instead of the game loop.

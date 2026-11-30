@@ -25,6 +25,8 @@ namespace BECore {
         PoolString sourceRef;
         /// The scene shown has unsaved changes: the active one, or in remote mode the attached program's
         bool dirty = false;
+        /// The local scene takes no save for now: it holds what a running game did (PlaySession::IsSaveBlocked)
+        bool saveBlocked = false;
         /// The code and the message of the last edit an attached program refused; empty when it refused none
         StringView refusalCode;
         StringView refusalMessage;

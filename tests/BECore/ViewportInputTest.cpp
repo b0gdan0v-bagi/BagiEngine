@@ -158,6 +158,13 @@ namespace BECore::Tests {
         EXPECT_EQ(ResolveTarget(ViewportInputMode::Edit, true), ViewportInputTarget::Game);
     }
 
+    TEST(ViewportInputTargetTest, WhileTheScenesAreEditedTheModeIsEditWhateverWasChosen) {
+        for (const ViewportInputMode chosen : {ViewportInputMode::Play, ViewportInputMode::Edit}) {
+            EXPECT_EQ(EffectiveInputMode(chosen, true), ViewportInputMode::Edit);
+            EXPECT_EQ(EffectiveInputMode(chosen, false), chosen);
+        }
+    }
+
     TEST(ViewportInputTargetTest, SelectionModifiersAreTheBitsOfTheKeysHeld) {
         EXPECT_EQ(SelectionModifiersOf(false, false), 0u);
         EXPECT_EQ(SelectionModifiersOf(true, false), kSelectionModifierCtrl);

@@ -1,5 +1,7 @@
 #include "Time.h"
 
+#include <cmath>
+
 namespace BECore {
 
     void Time::Tick(PassKey<Application>) {
@@ -9,7 +11,7 @@ namespace BECore {
     void Time::TickAt(Clock::time_point now) {
         const double elapsed = _lastTick ? std::chrono::duration<double>(now - *_lastTick).count() : 0.0;
         _lastTick = now;
-        AdvanceBy(elapsed);
+        AdvanceBy(elapsed * _timeScale);
     }
 
     void Time::Advance(double seconds) {
@@ -54,6 +56,17 @@ namespace BECore {
         _deltaTime = 0.0f;
         _frameCount = 0;
         _fixedStepCount = 0;
+        _timeScale = kNormalTimeScale;
+    }
+
+    void Time::SetTimeScale(double scale) {
+        if (!std::isnan(scale)) {
+            _timeScale = std::clamp(scale, kMinTimeScale, kMaxTimeScale);
+        }
+    }
+
+    double Time::GetTimeScale() const {
+        return _timeScale;
     }
 
     void Time::SetFixedDeltaTime(double seconds) {
