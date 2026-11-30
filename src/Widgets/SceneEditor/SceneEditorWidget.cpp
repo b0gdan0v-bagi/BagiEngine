@@ -144,6 +144,9 @@ namespace BECore {
             inspected.hasSelection = true;
             inspected.selectionCount = _selection.Count();
             inspected.locked = node->HasEditorFlag(EditorFlags::Locked);
+            // A scene file holds the root's children alone, and the history takes neither of these two edits of it
+            inspected.nameReadOnly = node == &_lastScene->GetRootNode();
+            inspected.layerReadOnly = inspected.nameReadOnly;
             inspected.name = node->GetName().ToStringView();
             inspected.layer = node->GetLayer();
             inspected.sourceRef = node->GetSourceRef();
@@ -156,8 +159,7 @@ namespace BECore {
         if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
             return;
         }
-        node->SetName(PoolString::Intern(name));
-        History().MarkChangedOutside();
+        _edits.RenameNode(*_lastScene, *node, PoolString::Intern(name));
     }
 
     void SceneEditorWidget::SetInspectedLayer(int32_t layer) {
@@ -169,8 +171,7 @@ namespace BECore {
         if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
             return;
         }
-        node->SetLayer(layer);
-        History().MarkChangedOutside();
+        _edits.SetNodeLayer(*_lastScene, *node, layer);
     }
 
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
@@ -250,6 +251,7 @@ namespace BECore {
             _hierarchy.ForgetNodes();
             _selection.Clear();
             ResetUISelection();
+            _edits.Release();
             _announcedSelection = {};
             _announcedNodesScene = nullptr;
             _announcedUIScene = nullptr;
@@ -274,6 +276,7 @@ namespace BECore {
         _selection.Clear();
         _selectionHistory.Clear();
         ResetUISelection();
+        _edits.Release();
         _uiFileSession.Clear();
         _lastScene = scene;
     }
@@ -524,6 +527,7 @@ namespace BECore {
         _hierarchy.Reset();
         _selection.Clear();
         ResetUISelection();
+        _edits.Release();
         AnnounceSelection(nullptr);
         AnnounceUIElement(nullptr);
     }
@@ -533,6 +537,7 @@ namespace BECore {
         if (Scene* const active = FindActiveScene()) {
             History().Bind(*active);
         }
+        _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
         if (remote != nullptr) {
             // Before the open check: the other panels let go of the local scene also while this window is closed
@@ -553,6 +558,7 @@ namespace BECore {
             _open = true;
         }
         if (!_open) {
+            _edits.Release();
             return;
         }
         ImGui::SetNextWindowSize(ImVec2(1000.0f, 600.0f), ImGuiCond_FirstUseEver);
@@ -561,6 +567,7 @@ namespace BECore {
             _focusRequested = false;
         }
         if (!ImGui::Begin("Scene Editor", &_open)) {
+            _edits.Release();
             ImGui::End();
             return;
         }
@@ -593,6 +600,9 @@ namespace BECore {
         ImGui::EndChild();
         SyncSelection(*scene);
         ApplyHierarchyAnswers(*scene);
+        if (_hierarchy.selected == nullptr) {
+            _edits.Release();
+        }
         _selectionHistory.Record(_hierarchy.selected != nullptr ? _hierarchy.selected->GetRuntimeId() : 0);
         AnnounceSelection(scene);
         AnnounceUIElement(scene);
@@ -711,21 +721,24 @@ namespace BECore {
             RemoteSceneView::DrawComponents(*remote);
             return;
         }
-        if (_hierarchy.selected == nullptr) {
+        SceneNode* const selected = _hierarchy.selected;
+        if (selected == nullptr || _lastScene == nullptr) {
             return;
         }
         // A locked node is read-only: the whole list is disabled
-        ImGui::BeginDisabled(_hierarchy.selected->HasEditorFlag(EditorFlags::Locked));
+        ImGui::BeginDisabled(selected->HasEditorFlag(EditorFlags::Locked));
 
         TouchHighlights& highlights = TouchHighlights::GetInstance();
-        const uint64_t nodeId = _hierarchy.selected->GetRuntimeId();
+        const uint64_t nodeId = selected->GetRuntimeId();
         const ComponentCardContext card{_componentDefaults, highlights, nodeId};
-        const auto& components = _hierarchy.selected->GetComponents();
+        const auto& components = selected->GetComponents();
+        _edits.InspectCards(*selected, components.size());
         PoolString componentToRemove;
         for (size_t i = 0; i < components.size(); ++i) {
             const auto& component = components[i];
             const auto& typeMeta = component->GetTypeMeta();
 
+            _edits.BeginCard(*_lastScene, i, *component);
             const ComponentCardAnswer answer = DrawComponentCard(static_cast<int>(i), *component, card, [&]() -> bool {
                 bool changed = false;
                 if (typeMeta.typeHash == UICanvasComponent::GetStaticTypeMeta().typeHash && RenderUIElements(static_cast<UICanvasComponent&>(*component.Get()))) {
@@ -737,7 +750,7 @@ namespace BECore {
                 return changed;
             });
             if (answer.changed) {
-                History().MarkChangedOutside();
+                _edits.CommitCard(*_lastScene, i, *component);
             }
 
             if (answer.remove) {
@@ -747,8 +760,8 @@ namespace BECore {
         }
 
         if (!componentToRemove.Empty()) {
-            _hierarchy.selected->RemoveComponent(componentToRemove);
-            History().MarkChangedOutside();
+            History().RemoveComponent(*_lastScene, *selected, componentToRemove.ToStringView());
+            _edits.Release();
         }
 
         ImGui::EndDisabled();

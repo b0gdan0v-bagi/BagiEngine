@@ -44,10 +44,10 @@ namespace BECore {
         /// The primary node of the selection, checked to be alive in the active scene at this call
         [[nodiscard]] virtual SceneInspectedNode GetInspected() const = 0;
 
-        /// Renames the inspected node and marks the scene unsaved; nothing for no selection, a locked node or a read-only name
+        /// Renames the inspected node, which leaves the scene unsaved; nothing for no selection, a locked node or a read-only name
         virtual void RenameInspected(StringView name) = 0;
 
-        /// Sets the draw layer of the inspected node and marks the scene unsaved; nothing for no selection, a locked node or a read-only layer
+        /// Sets the draw layer of the inspected node, which leaves the scene unsaved; nothing for no selection, a locked node or a read-only layer
         virtual void SetInspectedLayer(int32_t layer) = 0;
     };
 

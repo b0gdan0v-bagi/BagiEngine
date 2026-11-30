@@ -8,9 +8,12 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Scene/Components/ClickableComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -35,14 +38,21 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        /// Room for the whole card of a canvas
+        constexpr ImVec2 kTallDisplaySize{1280.0f, 2400.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 4;
+        constexpr int kSteadyFrames = 10;
+        constexpr int kDragFrames = 8;
+        constexpr float kDragPixels = 60.0f;
+        /// Long enough for a held button to repeat several times
+        constexpr int kHeldFrames = 60;
         constexpr StringView kToolbarAsset = "SceneEditorToolbarPanel";
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
 
         constexpr StringView kNodes =
-            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"/></children></node><node ref="nodes/UndoPanel"/>)";
+            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/>)";
         constexpr StringView kPanelFile =
             R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>)";
 
@@ -157,6 +167,80 @@ namespace BECore::Tests {
         void Run(PoolString command) {
             EditorCommandEvent::Emit(command);
             Settle();
+        }
+
+        /// The visible item whose label, or its part before `##`, is @p label
+        const ImGuiItemRecord* Find(StringView label) {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && item.MatchesLabel(label)) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        /// The visible item whose label holds @p text
+        const ImGuiItemRecord* FindText(StringView text) {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && StringView(item.label).find(text) != StringView::npos) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        void PressMouse(ImVec2 point) {
+            ImGui::GetIO().AddMousePosEvent(point.x, point.y);
+            Frame();
+            ImGui::GetIO().AddMouseButtonEvent(0, true);
+            Frame();
+        }
+
+        void ReleaseMouse() {
+            ImGui::GetIO().AddMouseButtonEvent(0, false);
+            Settle();
+        }
+
+        void Click(const ImGuiItemRecord* item) {
+            ASSERT_NE(item, nullptr);
+            PressMouse({item->CenterX(), item->CenterY()});
+            ReleaseMouse();
+        }
+
+        /// A press on @p item, a move to the right over several frames and the release
+        void Drag(const ImGuiItemRecord* item) {
+            ASSERT_NE(item, nullptr);
+            const ImVec2 start{item->CenterX(), item->CenterY()};
+            PressMouse(start);
+            for (int i = 1; i <= kDragFrames; ++i) {
+                ImGui::GetIO().AddMousePosEvent(start.x + kDragPixels * static_cast<float>(i) / kDragFrames, start.y);
+                Frame();
+            }
+            ReleaseMouse();
+        }
+
+        /// A character per frame, as a person types
+        void Type(StringView text) {
+            for (const char character : text) {
+                ImGui::GetIO().AddInputCharacter(static_cast<unsigned int>(character));
+                Frame();
+                Frame();
+            }
+        }
+
+        void PressEnter() {
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+            Frame();
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+            Settle();
+        }
+
+        [[nodiscard]] static size_t StepCount() {
+            return History().GetSteps().GetStepCount();
+        }
+
+        [[nodiscard]] float BoardX() {
+            return Require(Node("Board").GetComponent<TransformComponent>())._x;
         }
 
         [[nodiscard]] Scene& ActiveScene() {
@@ -326,6 +410,168 @@ namespace BECore::Tests {
         // The chord of mode.toggle is the application's to read
         press(ImGuiKey_E, true);
         EXPECT_EQ(recorder.commands, (Vector<PoolString>{EditorCommandIds::kEditUndo, EditorCommandIds::kEditRedo}));
+    }
+
+    TEST_F(SceneEditorUndoTest, ADragOverSeveralFramesIsOneStepAndTwoDragsAreTwo) {
+        Select(Node("Board"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+
+        ASSERT_NO_FATAL_FAILURE(Drag(Find("x")));
+        const float first = BoardX();
+        ASSERT_NE(first, 10.0f);
+        EXPECT_EQ(StepCount(), 1u);
+        ASSERT_NO_FATAL_FAILURE(Drag(Find("x")));
+        ASSERT_NE(BoardX(), first);
+        EXPECT_EQ(StepCount(), 2u);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(BoardX(), first);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(BoardX(), 10.0f);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, ATypedNameIsOneStep) {
+        Select(Node("Board"));
+        ASSERT_NO_FATAL_FAILURE(Click(Find("##node_name")));
+
+        Type("xyz");
+        PressEnter();
+
+        ASSERT_NE(_editor->GetInspected().name, StringView("Board"));
+        EXPECT_EQ(StepCount(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Board"));
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, AHeldLayerButtonIsOneStepAndTheNextClickAnother) {
+        Select(Node("Board"));
+        const ImGuiItemRecord* const plus = Find("+");
+        ASSERT_NE(plus, nullptr);
+
+        PressMouse({plus->CenterX(), plus->CenterY()});
+        for (int i = 0; i < kHeldFrames; ++i) {
+            Frame();
+        }
+        ReleaseMouse();
+        const int32_t held = Node("Board").GetLayer();
+        ASSERT_GT(held, 2) << "the button did not repeat";
+        EXPECT_EQ(StepCount(), 1u);
+        ASSERT_NO_FATAL_FAILURE(Click(Find("+")));
+        EXPECT_EQ(StepCount(), 2u);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(Node("Board").GetLayer(), held);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(Node("Board").GetLayer(), 1);
+    }
+
+    TEST_F(SceneEditorUndoTest, TypingInOneFieldAndThenInAnotherOfTheSameComponentIsTwoSteps) {
+        Select(Node("Board"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("TextComponent##card")));
+        const Vector<String> loaded = ComponentTexts(Node("Board"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(Find("text")));
+        Type("ab");
+        const Vector<String> typed = ComponentTexts(Node("Board"));
+        // The press that takes up the second field ends the first one's gesture in the same frame
+        ASSERT_NO_FATAL_FAILURE(Click(Find("fontFamily")));
+        Type("cd");
+        PressEnter();
+
+        ASSERT_NE(typed, loaded);
+        ASSERT_NE(ComponentTexts(Node("Board")), typed);
+        EXPECT_EQ(StepCount(), 2u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Board")), typed);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
+    }
+
+    TEST_F(SceneEditorUndoTest, TheResetArrowAndTheResetAndRemoveOfACardAreAStepEach) {
+        Select(Node("Board"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        const Vector<String> loaded = ComponentTexts(Node("Board"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##reset_x")));
+        ASSERT_EQ(BoardX(), 0.0f);
+        EXPECT_EQ(StepCount(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##card_menu")));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText(" Reset")));
+        ASSERT_NE(ComponentTexts(Node("Board")), loaded);
+        EXPECT_EQ(StepCount(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##card_menu")));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText(" Remove")));
+        ASSERT_FALSE(Node("Board").GetComponent<TransformComponent>());
+        EXPECT_EQ(StepCount(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, TheCheckboxOfACardAndAnEditOfACustomInspectorAreUndone) {
+        Select(Node("Cell"));
+        const Vector<String> loaded = ComponentTexts(Node("Cell"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("##card_enabled")));
+        ASSERT_FALSE(Require(Node("Cell").GetComponent<ClickableComponent>()).IsEnabled());
+        const Vector<String> disabled = ComponentTexts(Node("Cell"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("ClickableComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(Click(Find("Blocks input")));
+        ASSERT_NE(ComponentTexts(Node("Cell")), disabled);
+        EXPECT_EQ(StepCount(), 2u);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Cell")), disabled);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Cell")), loaded);
+        EXPECT_TRUE(Require(Node("Cell").GetComponent<ClickableComponent>()).IsEnabled());
+    }
+
+    TEST_F(SceneEditorUndoTest, ADragOfAnElementsRectInTheInspectorIsOneStepAndNotesItsNodeFile) {
+        UICanvasComponent& canvas = Require(Node("Hud").GetComponent<UICanvasComponent>());
+        UIElement& panel = Require(canvas.GetRoot().FindByName("Panel"_intern));
+        // The rect section of the inspector is for a canvas that has been laid out
+        canvas.UpdateLayout(kDisplaySize.x, kDisplaySize.y);
+        SelectUIElementRequestEvent::Emit(&ActiveScene(), &Node("Hud"), &panel);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
+        // The numbers of the rect lie below what the window shows at its first size
+        ImGui::GetIO().DisplaySize = kTallDisplaySize;
+        ImGui::SetWindowSize("Scene Editor", kTallDisplaySize);
+        Settle();
+        const UIRectSpec loaded = panel.style.rect;
+
+        // The first number of the rect section is X
+        ASSERT_NO_FATAL_FAILURE(Drag(Find("##value")));
+
+        ASSERT_NE(panel.style.rect, loaded);
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_EQ(UnsavedNodeFiles(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(panel.style.rect, loaded);
+        EXPECT_EQ(UnsavedNodeFiles(), 0u);
+    }
+
+    TEST_F(SceneEditorUndoTest, ASettledFrameWithASelectionAllocatesNothing) {
+        Select(Node("Hud"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
+        // The index keeps a record per item and is not what is measured
+        _index.Disarm();
+        Settle();
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
     }
 
 }  // namespace BECore::Tests

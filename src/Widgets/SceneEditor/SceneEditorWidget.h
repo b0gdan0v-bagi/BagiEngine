@@ -17,6 +17,7 @@
 #include <Widgets/SceneEditor/HierarchyPanel.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
+#include <Widgets/SceneEditor/SceneEditorEdits.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/SceneEditor/SelectionHistory.h>
@@ -87,8 +88,9 @@ namespace BECore {
         /**
          * @brief The "UI elements" section of a node with a canvas: the element tree and the rect inspector of the selected element
          *
-         * Edits the authored `style.rect` of the element, live, and sends UIRectEditEvent for each changed frame. Save writes the rect into the node file the node is an instance of when
-         * nothing else in the scene uses that file (UINodeFileSession); otherwise, and for a node written in the scene file, the edit is saved in the scene file (an instance: as an `<elements>`
+         * Edits the authored `style.rect` of the element, live, and sends UIRectEditEvent for each changed frame; undo takes it back with the rest of what the
+         * canvas's card changed. Save writes the rect into the node file the node is an instance of when nothing else in the scene uses that file
+         * (UINodeFileSession); otherwise, and for a node written in the scene file, the edit is saved in the scene file (an instance: as an `<elements>`
          * override). A `.ui.xml` is never edited. A drag of the element in the viewport (UIRectDragEvent) is noted for Save the same way, at its Commit (OnUIRectDrag).
          * @return true when an element changed
          */
@@ -163,7 +165,7 @@ namespace BECore {
         /// Answers the Add Node dialog: the scene is unsaved and the parent of the new node is revealed, when the scene is the active one
         void OnNodeAdded(const SceneNodeAddedEvent& event);
 
-        /// Answers a drag of a canvas element in the viewport: a Change is a UIRectEditEvent like the inspector's (an undo stack merges the frames) and tells whether the layout kept the spec exact, a
+        /// Answers a drag of a canvas element in the viewport: a Change is a UIRectEditEvent like the inspector's and tells whether the layout kept the spec exact, a
         /// Commit notes the element for the Save and marks the scene as changed, a Cancel forgets the inexact mark
         void OnUIRectDrag(const UIRectDragEvent& event);
 
@@ -192,7 +194,7 @@ namespace BECore {
 
         /// The slot `sceneComponents` of the inspector bar: a card per component of the selected node (ComponentCard) with the "UI elements" section and the
         /// inspectors in it, disabled for a locked node; in remote mode the list of `RemoteSceneView`. Drawn directly when no inspector bar is registered, so a game
-        /// without its asset line keeps the component list
+        /// without its asset line keeps the component list. What a card changes and its "Remove" are steps of the edit history (SceneEditorEdits)
         void DrawComponents();
 
         /**
@@ -207,6 +209,7 @@ namespace BECore {
         HierarchyState _hierarchy;  // the primary node, the rename and the pending tree edit of the hierarchy panel
         SceneSelection _selection;  // every selected node; its primary is `_hierarchy.selected`
         SelectionHistory _selectionHistory;
+        SceneEditorEdits _edits;
         ComponentDefaults _componentDefaults;
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};
