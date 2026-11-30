@@ -60,12 +60,14 @@ namespace BECore {
         inline constexpr auto kSceneEditorSelectionForward = "sceneEditor.selectionForward"_intern;
         inline constexpr auto kConfigSave = "config.save"_intern;
         inline constexpr auto kTextureSave = "texture.save"_intern;
-        /// Play / Stop of the main toolbar: `EditorPlayModel::PressPlay`, then the pause of the model is written to the engine (state only until `editor-play-in-editor`)
+        /// Play / Stop of the main toolbar: requests a Play of the PlaySession while the scenes are edited and a Stop while the game runs
         inline constexpr auto kGamePlay = "game.play"_intern;
         /// Pauses or resumes the game through the engine's GamePause (the same state as the toolbar's Pause button and the control API)
         inline constexpr auto kGamePause = "game.pause"_intern;
         /// One stepped frame while the game is paused; repeats while its hotkey is held
         inline constexpr auto kGameStep = "game.step"_intern;
+        /// The speed of the running game (argument: the number of game seconds per real second); the toolbar's speed buttons
+        inline constexpr auto kGameTimeScale = "game.timeScale"_intern;
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
         inline constexpr auto kViewportInputMode = "viewport.inputMode"_intern;
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:

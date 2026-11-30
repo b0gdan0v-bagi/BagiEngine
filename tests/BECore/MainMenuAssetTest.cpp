@@ -287,10 +287,27 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 0u) << "a disabled item gives no click";
 
         // The click left the menu open
-        _host->playModel.PressPause();
+        _host->playModel.Sync(false, true, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("step"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 1u);
+    }
+
+    TEST_F(MainMenuAssetTest, TheGameMenuPlaysAndStopsAndPausesOnlyARunningGame) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("pause"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 0u) << "a disabled item gives no click";
+
+        // The click left the menu open
+        _host->playModel.Sync(false, false, 1.0);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("pause"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
+
+        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("playStop"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 1u);
     }
 
     TEST_F(MainMenuAssetTest, WithoutALayoutsFolderTheThreeLayoutItemsAreDisabled) {

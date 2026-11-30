@@ -7,6 +7,12 @@
 
 namespace BECore::Tests {
 
+    namespace {
+
+        constexpr double kDoubleSpeed = 2.0;
+
+    }  // namespace
+
     /// The toolbar's model over a fake host whose play model the test drives, with no ImGui
     class MainToolbarModelTest : public ::testing::Test {
     protected:
@@ -45,16 +51,20 @@ namespace BECore::Tests {
         EXPECT_TRUE(stopped.stopped);
         EXPECT_FALSE(stopped.playing);
         EXPECT_FALSE(stopped.paused);
-        EXPECT_TRUE(stopped.canPause);
+        EXPECT_FALSE(stopped.canPause);
         EXPECT_FALSE(stopped.canStep);
+        EXPECT_FALSE(stopped.canSetSpeed);
 
-        _host->playModel.PressPlay();
+        _host->playModel.Sync(false, false, kDoubleSpeed);
         const MainToolbarView& playing = Updated();
         EXPECT_FALSE(playing.stopped);
         EXPECT_TRUE(playing.playing);
+        EXPECT_TRUE(playing.canPause);
         EXPECT_FALSE(playing.canStep);
+        EXPECT_TRUE(playing.canSetSpeed);
+        EXPECT_DOUBLE_EQ(playing.speed, kDoubleSpeed);
 
-        _host->playModel.PressPause();
+        _host->playModel.Sync(false, true, kDoubleSpeed);
         const MainToolbarView& paused = Updated();
         EXPECT_TRUE(paused.paused);
         EXPECT_FALSE(paused.stopped);
@@ -62,7 +72,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(MainToolbarModelTest, WithoutAHostOrAPlayModelTheGameIsStoppedAndNothingCanBePressed) {
-        _host->playModel.PressPause();
+        _host->playModel.Sync(false, true, kDoubleSpeed);
         ASSERT_TRUE(Updated().paused);
 
         _host->hasPlayModel = false;
@@ -71,6 +81,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(noModel.paused);
         EXPECT_FALSE(noModel.canPause);
         EXPECT_FALSE(noModel.canStep);
+        EXPECT_FALSE(noModel.canSetSpeed);
 
         _host->hasPlayModel = true;
         ASSERT_TRUE(Updated().paused);

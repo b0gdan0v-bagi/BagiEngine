@@ -2,35 +2,13 @@
 
 namespace BECore {
 
-    void EditorPlayModel::PressPlay() {
-        if (_state == EditorPlayState::Stopped) {
-            _state = EditorPlayState::Playing;
-        } else {
+    void EditorPlayModel::Sync(bool editing, bool paused, double timeScale) {
+        if (editing) {
             _state = EditorPlayState::Stopped;
+        } else {
+            _state = paused ? EditorPlayState::Paused : EditorPlayState::Playing;
         }
-        _stateBeforePause = _state;
-        _stepCount = 0;
-    }
-
-    void EditorPlayModel::PressPause() {
-        SetPaused(_state != EditorPlayState::Paused);
-    }
-
-    bool EditorPlayModel::PressStep() {
-        if (_state != EditorPlayState::Paused) {
-            return false;
-        }
-        ++_stepCount;
-        return true;
-    }
-
-    void EditorPlayModel::SetPaused(bool paused) {
-        if (paused && _state != EditorPlayState::Paused) {
-            _stateBeforePause = _state;
-            _state = EditorPlayState::Paused;
-        } else if (!paused && _state == EditorPlayState::Paused) {
-            _state = _stateBeforePause;
-        }
+        _timeScale = timeScale;
     }
 
 }  // namespace BECore

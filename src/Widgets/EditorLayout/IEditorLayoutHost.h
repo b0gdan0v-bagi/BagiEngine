@@ -28,8 +28,8 @@ namespace BECore {
         /// The named layouts; null when the system gives no per-user folder
         [[nodiscard]] virtual LayoutStore* GetLayouts() = 0;
 
-        /// The state behind the main toolbar's buttons; null when the host has none. The host owns it and changes it by the commands `game.play`, `game.pause`
-        /// and `game.step`, so a model only reads it
+        /// The state behind the main toolbar's buttons; null when the host has none. The host copies it from the engine, which the `game.*` commands change, so a
+        /// model only reads it
         [[nodiscard]] virtual const EditorPlayModel* GetPlayModel() const = 0;
 
         /// The workspace the editor is in, also while it is still on its way to the screen; nothing when the host has none. The host changes it by the commands

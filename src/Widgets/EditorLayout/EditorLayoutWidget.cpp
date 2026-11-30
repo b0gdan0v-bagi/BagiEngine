@@ -7,12 +7,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Time/GamePause.h>
+#include <BECore/Time/Time.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/EditorPlayCommands.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -82,6 +84,7 @@ namespace BECore {
         if (pause.IsPaused() && !CoreManager::GetControlService().IsManualClock()) {
             pause.SetPaused(false);
         }
+        CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
     }
 
     bool EditorLayoutWidget::Initialize(IDeserializer& /*deserializer*/) {
@@ -134,34 +137,9 @@ namespace BECore {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
-        } else if (event.commandId == kGamePlay) {
-            _playModel.PressPlay();
-            WritePauseToEngine();
-        } else if (event.commandId == kGamePause) {
-            TogglePause();
-        } else if (event.commandId == kGameStep) {
-            StepOnce();
+        } else {
+            RunEditorPlayCommand(event.commandId, event.argument);
         }
-    }
-
-    void EditorLayoutWidget::TogglePause() {
-        _playModel.PressPause();
-        WritePauseToEngine();
-    }
-
-    void EditorLayoutWidget::StepOnce() {
-        if (_playModel.PressStep()) {
-            CoreManager::GetPause().RequestSteps(1, kDefaultStepSeconds);
-        }
-    }
-
-    void EditorLayoutWidget::WritePauseToEngine() {
-        const bool paused = _playModel.GetState() == EditorPlayState::Paused;
-        // A manual clock is a pause that only `step` advances: the model catches up with it on the next frame
-        if (!paused && CoreManager::GetControlService().IsManualClock()) {
-            return;
-        }
-        CoreManager::GetPause().SetPaused(paused);
     }
 
     void EditorLayoutWidget::OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event) {
@@ -193,8 +171,8 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::Update() {
-        // The control API and the manual clock can pause too
-        _playModel.SetPaused(CoreManager::GetPause().IsPaused());
+        // The control API and the manual clock change the game too
+        _playModel = ReadEditorPlayModel();
         // Before the panels that draw them, which come after this widget
         TouchHighlights::GetInstance().Update(ImGui::GetIO().DeltaTime);
 
