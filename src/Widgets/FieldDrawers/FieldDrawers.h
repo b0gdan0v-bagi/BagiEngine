@@ -15,7 +15,7 @@ namespace BECore {
     struct FieldDrawerContext {
         /// The field's name, or the label of an element of a container
         StringView name{};
-        /// The inspector's id of this value: the main item of a drawer is labelled `<name>##<id>`, as the inspector's own widgets are
+        /// The inspector's id of this value: a drawer labels its widget `<name>##<id>`, as the inspector labels its own, and one of several widgets makes their ids of it
         int id = 0;
         /// What `BE_FIELD_ATTRS(...)` says about the field, of an element about its container; `range` and `step` are the drawer's to apply
         const FieldAttributes& attributes;
@@ -72,8 +72,9 @@ namespace BECore {
     /**
      * @brief The drawer of a value of @p type in a field whose `drawer` attribute is @p name (empty: it has none)
      *
-     * The one registered for this name and type, else the drawer of the type, else null: a name nothing is registered under changes nothing. Allocates
-     * nothing. The pointer holds until the next registration or removal, so a drawer does neither while it draws.
+     * The one for this name and type, else the drawer of the type, else null: a name nothing is registered under changes nothing. At each of the two
+     * steps a registered drawer wins over a built-in one of the editor. Allocates nothing after the first call. The pointer holds until the next
+     * registration or removal, so a drawer does neither while it draws.
      */
     ErasedFieldDrawer* FindFieldDrawer(FieldTypeId type, StringView name);
 

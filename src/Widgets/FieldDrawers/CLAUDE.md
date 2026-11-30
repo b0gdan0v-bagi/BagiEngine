@@ -4,11 +4,22 @@ A field drawer draws one reflected value in place of the generic editor. One reg
 
 ## The registry
 
-`FieldDrawers.h` is the contract. A drawer is chosen for a value in this order: the one registered under the field's `drawer` attribute **and** the value's type, then the one of the type, then the generic editor. A name nothing is registered under changes nothing.
+`FieldDrawers.h` is the contract. A drawer is chosen for a value in this order: the one for the field's `drawer` attribute **and** the value's type, then the one of the type, then the generic editor. A name nothing is registered under changes nothing. At each step a registered drawer wins over a built-in one.
 
 - The dispatch offers a drawer of a type for reflected enums and compounds only (`IPropertyVisitor::VisitCustom`). A number, a `bool`, a `PoolString` and a `String` (any text field arrives as a `String`) take a named drawer only. A container takes none: its elements do, under the attributes of the container's field.
 - The type is exact: a drawer of `Color` does not draw a `UIColor`.
 - The inspector does around a drawer what it does around its own widgets (`ImGuiPropertyVisitor.h`): the default mark, the touch mark, the help tooltip, `readonly`, the undo step. A drawer writes the value, answers whether it changed it, and keeps no reference to it.
+
+## Built-in drawers
+
+A file per kind with one `Add...FieldDrawers` function (`BuiltInFieldDrawers.h`), which `FieldDrawers.cpp` calls on the first lookup: a static initializer in a file nothing refers to is dropped by the linker.
+
+| Type | Editor |
+|------|--------|
+| `Color`, `UIColor` | a swatch that opens a picker, and the four channels. A value is written only when a channel changes, so nothing drifts. A `UIColor` shows its theme token, and an edit drops it (`UIColor::VisitProperties`) |
+| `Vec2`, `Vec3`, `Rect` | one row of `DrawNumber` (the axis tint, the name drag, the field's `range` and `step`), each number under its own id `##<id>_<name>` |
+
+A `VisitProperties` that hands a `Color` or a `Vec2` to `PropVisit::Visit` gets the drawer; one that opens the compound itself does not.
 
 ## A game's drawer
 

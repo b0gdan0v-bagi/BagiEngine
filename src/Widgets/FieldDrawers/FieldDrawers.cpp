@@ -1,50 +1,74 @@
 #include "FieldDrawers.h"
 
 #include <EASTL/algorithm.h>
+#include <Widgets/FieldDrawers/BuiltInFieldDrawers.h>
 
 namespace BECore {
 
     namespace {
 
-        struct Drawer {
-            FieldTypeId type;
-            String name;  ///< empty: the drawer of the type
-            ErasedFieldDrawer draw;
-        };
-
         // A function-local static: registrations come from static initializers of other files
-        Vector<Drawer>& Registered() {
-            static Vector<Drawer> drawers;
+        FieldDrawerList& Registered() {
+            static FieldDrawerList drawers;
             return drawers;
         }
 
-        Drawer* FindExact(Vector<Drawer>& drawers, FieldTypeId type, StringView name) {
-            const auto it = eastl::find_if(drawers.begin(), drawers.end(), [type, name](const Drawer& drawer) { return drawer.type == type && StringView(drawer.name) == name; });
-            return it != drawers.end() ? &*it : nullptr;
+        FieldDrawerList& BuiltIn() {
+            static FieldDrawerList drawers = [] {
+                FieldDrawerList list;
+                AddColorFieldDrawers(list);
+                AddVectorFieldDrawers(list);
+                return list;
+            }();
+            return drawers;
+        }
+
+        ErasedFieldDrawer* FindInBoth(FieldTypeId type, StringView name) {
+            ErasedFieldDrawer* const registered = Registered().Find(type, name);
+            return registered != nullptr ? registered : BuiltIn().Find(type, name);
         }
 
     }  // namespace
 
-    void Detail::AddFieldDrawer(FieldTypeId type, StringView name, ErasedFieldDrawer drawer) {
-        if (Drawer* const existing = FindExact(Registered(), type, name)) {
+    void FieldDrawerList::Set(FieldTypeId type, StringView name, ErasedFieldDrawer drawer) {
+        if (Drawer* const existing = FindDrawer(type, name)) {
             existing->draw = eastl::move(drawer);
             return;
         }
-        Registered().push_back(Drawer{type, String(name), eastl::move(drawer)});
+        _drawers.push_back(Drawer{type, String(name), eastl::move(drawer)});
+    }
+
+    void FieldDrawerList::Remove(FieldTypeId type, StringView name) {
+        if (const Drawer* const existing = FindDrawer(type, name)) {
+            _drawers.erase(existing);
+        }
+    }
+
+    ErasedFieldDrawer* FieldDrawerList::Find(FieldTypeId type, StringView name) {
+        Drawer* const drawer = FindDrawer(type, name);
+        return drawer != nullptr ? &drawer->draw : nullptr;
+    }
+
+    FieldDrawerList::Drawer* FieldDrawerList::FindDrawer(FieldTypeId type, StringView name) {
+        const auto it = eastl::find_if(_drawers.begin(), _drawers.end(), [type, name](const Drawer& drawer) { return drawer.type == type && StringView(drawer.name) == name; });
+        return it != _drawers.end() ? &*it : nullptr;
+    }
+
+    void Detail::AddFieldDrawer(FieldTypeId type, StringView name, ErasedFieldDrawer drawer) {
+        Registered().Set(type, name, eastl::move(drawer));
     }
 
     void Detail::RemoveFieldDrawer(FieldTypeId type, StringView name) {
-        if (const Drawer* const existing = FindExact(Registered(), type, name)) {
-            Registered().erase(existing);
-        }
+        Registered().Remove(type, name);
     }
 
     ErasedFieldDrawer* FindFieldDrawer(FieldTypeId type, StringView name) {
-        Drawer* found = name.empty() ? nullptr : FindExact(Registered(), type, name);
-        if (found == nullptr) {
-            found = FindExact(Registered(), type, {});
+        if (!name.empty()) {
+            if (ErasedFieldDrawer* const named = FindInBoth(type, name)) {
+                return named;
+            }
         }
-        return found != nullptr ? &found->draw : nullptr;
+        return FindInBoth(type, {});
     }
 
 }  // namespace BECore

@@ -243,6 +243,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("later other##"), nullptr);
     }
 
+    TEST_F(FieldDrawersTest, ARegisteredDrawerStandsInPlaceOfABuiltInOneUntilItIsRemoved) {
+        Color color{1, 2, 3, 4};
+        _draw = [this, &color] {
+            ImGuiPropertyVisitor visitor;
+            Field(visitor, {}, color, "color");
+        };
+        Settle();
+        ASSERT_EQ(Find("mine color##"), nullptr);
+
+        RegisterFieldDrawer<Color>([](const FieldDrawerContext& context, Color&) { return TaggedButton("mine", context); });
+        Settle();
+        EXPECT_NE(Find("mine color##"), nullptr);
+        EXPECT_EQ(Find("##X"), nullptr);
+
+        UnregisterFieldDrawer<Color>();
+        Settle();
+        EXPECT_EQ(Find("mine color##"), nullptr);
+        EXPECT_NE(Find("##X"), nullptr);
+    }
+
     TEST_F(FieldDrawersTest, ANamedDrawerServesANumberABoolAndAStringOnlyInAFieldThatNamesIt) {
         const PoolString picked = "picked"_intern;
         RegisterWriter<bool>(true);
