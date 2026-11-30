@@ -1,0 +1,115 @@
+#pragma once
+
+#include <BECore/Edit/CommandHistory.h>
+#include <BECore/File/Path.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <expected>
+#include <pugixml.hpp>
+
+namespace BECore {
+
+    class FileSystem;
+
+    /**
+     * @brief A document of the `doc_*` methods over one XML file, edited as data: what every such format shares
+     *
+     * The state is two **normal forms**, each the compact text of one element that the format writes for what an element loads as: that of the file and
+     * the current one, which holds the unsaved edits. Every operation reads the file again when its bytes changed. A write is one step of the document's
+     * own history. A save patches the file by what differs between the forms, loads the result to see that it gives the current form, and replaces the
+     * file atomically, in the content overlay if one is set. Main thread only.
+     */
+    class XmlFileDocument : public ContentDocument {
+    public:
+        /**
+         * @brief Reads the file, or takes in what changed in it since it was last read; every operation below does it first
+         *
+         * `not_editable`, with the reason, for a file that is gone or does not load; the document then keeps what it holds.
+         */
+        [[nodiscard]] std::expected<void, ControlError> Refresh();
+
+        /// Whether the document loads otherwise than the file did when last read
+        [[nodiscard]] bool HasUnsavedEdits() const {
+            return _current != _base;
+        }
+
+        [[nodiscard]] std::expected<Vector<String>, ControlError> Save() final;
+
+        /// Takes back the newest write that is applied; `NothingToDo` also after a change of the file, which drops the steps
+        [[nodiscard]] std::expected<EditResult, ControlError> Undo();
+
+        /// Applies the write the last Undo() took back
+        [[nodiscard]] std::expected<EditResult, ControlError> Redo();
+
+    protected:
+        /// @p fileSystem outlives the document. Nothing is read before the first Refresh() or operation
+        explicit XmlFileDocument(const FileSystem& fileSystem) : _fileSystem(fileSystem) {}
+
+        [[nodiscard]] const FileSystem& GetFileSystem() const {
+            return _fileSystem;
+        }
+
+        /// The current normal form; empty before the first read
+        [[nodiscard]] StringView GetForm() const {
+            return _current;
+        }
+
+        /// Parses a normal form, which the format wrote, into @p out
+        static void ParseForm(pugi::xml_document& out, StringView form);
+
+        /// Makes @p form the current one by a step of the history called @p label; the form held already is no step
+        void Commit(String form, StringView label);
+
+        /// A line the next Save() that succeeds answers, once however often it is added before that
+        void NoteForNextSave(StringView note);
+
+    private:
+        /// The document in a log line
+        [[nodiscard]] virtual String LogName() const = 0;
+
+        /// The document in a message for a client
+        [[nodiscard]] virtual String ClientName() const = 0;
+
+        /// The file to read, whose changes a save writes; the reason when there is none to edit
+        [[nodiscard]] virtual std::expected<Path, String> FindFile() const = 0;
+
+        /// The reason for a file whose bytes @p text are no XML
+        [[nodiscard]] virtual String DescribeParseError(StringView text) const;
+
+        /// The normal form of what @p root, the document element of a file with the bytes @p text, loads as; the reason when it is not to be edited
+        [[nodiscard]] virtual std::expected<String, String> LoadForm(pugi::xml_node root, StringView text) const = 0;
+
+        /// Edits @p root, the document element of a file, by what differs between the two forms
+        virtual void PatchRoot(pugi::xml_node root, StringView current, StringView base) = 0;
+
+        /**
+         * @brief Puts @p form in the place of @p root, for a patch that did not give it; @p root is not used afterwards
+         *
+         * Answers the note of the save, or nothing, with the file unchanged, for a format that is never rewritten whole: the save then fails.
+         */
+        [[nodiscard]] virtual Optional<String> RewriteRoot(pugi::xml_node root, StringView form) = 0;
+
+        /**
+         * @brief The current form for a file that changed while edits wait: @p root is its document element, which loads as @p loaded
+         *
+         * A format merges its edits (@p current against @p base) into it, or drops them by answering @p loaded. The steps are dropped either way.
+         */
+        [[nodiscard]] virtual String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) = 0;
+
+        /// Appends the notes of a save that wrote the file
+        virtual void AppendSaveNotes(Vector<String>& /*notes*/) {}
+
+        /// Refresh(), answering the file that was read
+        [[nodiscard]] std::expected<Path, ControlError> ReadFile();
+        bool Apply(IEditCommand& command, EditSide side);
+
+        const FileSystem& _fileSystem;
+        // The state is data: two normal forms
+        String _base;      ///< What the file loads as
+        String _current;   ///< The base with the unsaved edits
+        String _fileText;  ///< The bytes _base was read from; empty before the first read
+        Vector<String> _pendingNotes;
+        CommandHistory _history;
+    };
+
+}  // namespace BECore

@@ -7,11 +7,11 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Generated/FieldHelpPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/EditorLayout/EditorDocumentRows.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/FieldHelpEvents.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>

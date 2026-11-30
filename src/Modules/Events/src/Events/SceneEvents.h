@@ -68,7 +68,7 @@ namespace BECore::SceneEvents {
         explicit SceneStructureEditedEvent(const Scene* s) : scene(s) {}
     };
 
-    /// A client of the control API saved `scene` into SceneConfig (`scene_save`). Sent after the file is written, for who keeps track of unsaved changes
+    /// A client of the control API saved `scene` into SceneConfig (`scene_save`, `doc_save`). Sent after the file is written, for who keeps track of unsaved changes
     struct SceneSavedEvent : public EventBase<SceneSavedEvent> {
         const Scene* scene = nullptr;
 

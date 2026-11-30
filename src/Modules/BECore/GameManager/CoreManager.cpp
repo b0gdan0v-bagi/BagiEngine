@@ -35,10 +35,12 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlStructure.h>
+#include <BECore/Scene/SceneDocumentSource.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeControl.h>
@@ -51,9 +53,12 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIEnvironment.h>
+#include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -72,13 +77,13 @@ namespace BECore {
 
     CoreManager::CoreManager()
         : _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _sceneEditHistory(MakeUnique<SceneEditHistory>()), _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
-          _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
-          _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
-          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _textureLibrary(MakeUnique<TextureLibrary>()),
-          _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),
-          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>()), _frameStats(MakeUnique<FrameStatsCollector>()),
-          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
+          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()),
+          _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()),
+          _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()), _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()),
+          _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()), _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()),
+          _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()),
+          _pause(MakeUnique<GamePause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>()),
+          _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -190,6 +195,16 @@ namespace BECore {
         RegisterAudioControl(*_controlService, *_audioManager);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
+        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, [] { return GetWidgetManager().GetMode() == RunMode::Editor; });
+        _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
+        _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
+        _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);
+        _nodeFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_nodeFileDocuments));
+        // No panel holds these documents, so their unsaved edits reach editor_state from here
+        _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
+        _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
+        _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>) {

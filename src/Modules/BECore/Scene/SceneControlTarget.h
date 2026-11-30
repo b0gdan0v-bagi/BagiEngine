@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Types/Types.h>
@@ -23,6 +24,9 @@ namespace BECore {
     /// The members `node`, `component` and `index` of @p params, or the `invalid_params` of one that is missing or wrong
     [[nodiscard]] std::expected<ComponentRequest, ControlError> ReadComponentRequest(JsonView params);
 
+    /// The @p index-th component of the type @p type on @p node, or the `component_not_found` of none
+    [[nodiscard]] std::expected<IComponent*, ControlError> RequireNodeComponent(const NamedSceneNode& node, StringView type, size_t index);
+
     /// The component a ComponentRequest names in the scene of the moment
     struct ComponentTarget {
         Scene* scene = nullptr;
@@ -32,5 +36,13 @@ namespace BECore {
 
     /// The component @p request names in the scene of @p activeScene, or its `no_scene`, `node_not_found` or `component_not_found`
     [[nodiscard]] std::expected<ComponentTarget, ControlError> RequireComponent(SceneProvider& activeScene, const ComponentRequest& request);
+
+    /**
+     * @brief The write of a client into a component, by the rules of `SetClientProperty`
+     *
+     * The hidden field `enabled`, which the generic write refuses, takes a bool and goes through SetEnabled() and so through the component's hook. The
+     * caller tells the component of the write (OnPropertyWritten).
+     */
+    [[nodiscard]] std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring);
 
 }  // namespace BECore

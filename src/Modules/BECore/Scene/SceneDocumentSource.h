@@ -1,0 +1,39 @@
+#pragma once
+
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Widgets/ContentDocuments.h>
+
+namespace BECore {
+
+    class SceneDocument;
+    class SceneEditHistory;
+
+    /**
+     * @brief The active scene as a document of the `doc_*` methods (`.claude/rules/control-document-api.md`)
+     *
+     * One document, `scene:<name>` of the scene @p activeScene gives now, open as long as there is one. A write of an authored node is one step of the
+     * history, which an undo takes back with the unsaved mark; no SceneEvents::SceneNodeEditedEvent is sent, which would mark a change no undo clears.
+     * A save is that of `scene_save` (SaveSceneForClient).
+     */
+    class SceneDocumentSource final : public ContentDocumentSource {
+    public:
+        /// @p history and @p service outlive the source's use; @p configs may give null, and then the document has no file and no save
+        SceneDocumentSource(SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory& history, ConfigManagerProvider configs, ControlService& service);
+        ~SceneDocumentSource() override;
+
+        [[nodiscard]] EditorDocumentKind GetKind() const override {
+            return EditorDocumentKind::Scene;
+        }
+
+        void AppendFiles(Vector<EditorDocumentState>& out) override;
+        /// `no_scene` for the file of the scene config while there is no scene
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
+        [[nodiscard]] ContentDocument* Find(StringView id) override;
+
+    private:
+        UniquePtr<SceneDocument> _document;
+    };
+
+}  // namespace BECore

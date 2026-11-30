@@ -95,6 +95,19 @@ namespace BECore {
 
     }  // namespace
 
+    Path PrepareConfigWrite(const FileSystem& fileSystem, const Path& file) {
+        Path target = fileSystem.WriteTarget(file);
+        if (target != file && !GetFileInfo(target.View()).has_value()) {
+            // The first save into the overlay: SaveToFile lays the text out like the file that is there, so the original is copied first
+            if (const auto original = ReadFileBytes(file.View())) {
+                if (const auto copied = WriteFileAtomically(target.View(), Span<const uint8_t>(original->data(), original->size())); !copied) {
+                    LOG_WARNING("[ConfigManager] Cannot copy {} into the overlay, its layout is not kept: {}", file.View(), copied.error());
+                }
+            }
+        }
+        return target;
+    }
+
     const FileSystem& ConfigManager::GetFileSystem() const {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
     }
@@ -295,15 +308,7 @@ namespace BECore {
                 return false;
             }
             // With a content overlay the file is written into the overlay and the entry follows it: a reload and the watcher read the copy
-            const Path target = GetFileSystem().WriteTarget(entry.filePath);
-            if (target != entry.filePath && !GetFileInfo(target.View()).has_value()) {
-                // The first save into the overlay: SaveToFile lays the text out like the file that is there, so the original is copied first
-                if (const auto original = ReadFileBytes(entry.filePath.View())) {
-                    if (const auto copied = WriteFileAtomically(target.View(), Span<const uint8_t>(original->data(), original->size())); !copied) {
-                        LOG_WARNING("[ConfigManager] Cannot copy {} into the overlay, its layout is not kept: {}", entry.filePath.View(), copied.error());
-                    }
-                }
-            }
+            const Path target = PrepareConfigWrite(GetFileSystem(), entry.filePath);
             ok = entry.doc->SaveToFile(target);
             if (ok) {
                 entry.filePath = target;

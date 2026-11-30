@@ -1,9 +1,11 @@
 #pragma once
 
+#include <BECore/Control/ControlTypes.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Types/Types.h>
+#include <expected>
 
 namespace BECore {
 
@@ -29,6 +31,14 @@ namespace BECore {
 
     /// The manager whose `SceneConfig` the method saves into, asked on every request; null while there is none
     using ConfigManagerProvider = MoveOnlyFunction<ConfigManager*()>;
+
+    /**
+     * @brief The save of a client that `scene_save` and the scene document share: SaveSceneToConfig of @p scene into the manager of @p configs, then
+     * SceneEvents::SceneSavedEvent
+     *
+     * @return The notes of the writer, or `save_failed` with nothing sent
+     */
+    [[nodiscard]] std::expected<Vector<String>, ControlError> SaveSceneForClient(Scene& scene, ConfigManagerProvider& configs);
 
     /**
      * @brief Registers the control API method that saves a scene: `scene_save`, the scene of @p activeScene into its `<scene>` of `SceneConfig` by SaveSceneToConfig, as the editor's Save writes it.
