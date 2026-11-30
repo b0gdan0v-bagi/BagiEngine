@@ -5,18 +5,12 @@
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenInputValue.h>
+#include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <cstdint>
 #include <expected>
 
 namespace BECore {
-
-    /// One named input of a workflow as the service described it: the graph's own value and, for a combo, what the generator offers
-    struct ArtGenWorkflowInput {
-        String name;
-        ArtGenInputValue defaultValue;
-        Vector<ArtGenInputValue> choices;  // empty: a free value
-    };
 
     /// A workflow the game can use (tools/artgen/artgen_preset.py `Workflow.describe`); a broken one carries its error
     struct ArtGenWorkflow {
@@ -43,6 +37,7 @@ namespace BECore {
         String kind;  // "image" or "audio": its workflow's
         String error;
         String data;
+        String provider = String(kArtGenDefaultProvider);  // what makes its files
     };
 
     /// The named inputs the service fills itself, never a param of a preset (tools/artgen/CLAUDE.md, "Presets")

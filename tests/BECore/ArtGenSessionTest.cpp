@@ -41,6 +41,14 @@ namespace BECore::Tests {
             R"("workflows":[{"inputs":{"sampler":{"choices":["euler","ddim"],"default":"euler"},"steps":{"default":25}},"name":"sdxl_basic","source":"engine"},)"
             R"({"error":"no inputs","name":"broken","source":"game"}]})";
 
+        /// A bridge that lists its providers: a free local one and a paid cloud one without a key, a preset of each
+        constexpr StringView kProvidersPoll =
+            R"({"presets":[{"name":"wood","provider":"comfyui"},{"name":"coin","provider":"gemini"}],)"
+            R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"ready","reason":"","workflows":true,"capabilities":{"kinds":["image"],"localSetup":true},"inputs":{}},)"
+            R"({"name":"gemini","title":"Gemini","state":"no_key","reason":"no API key","model":"nano","workflows":false,)"
+            R"("capabilities":{"kinds":["image"],"referenceModes":["style"],"maxReferences":3,"sizes":[[64,64]]},"price":{"perImage":0.04},"spend":{"today":0.5,"perRun":0.5,"perDay":2.0}}],)"
+            R"("state":"ready"})";
+
         /// The catalog poll with the members @p raw (JSON text) of the saved preset `wood` at @p key (`accept`, `atlas`)
         String CatalogWithWood(StringView key, StringView raw) {
             return JsonWith(kCatalogPoll, Format("/presets/0/preset/{}", key), raw);
@@ -567,6 +575,44 @@ namespace BECore::Tests {
         ASSERT_TRUE(session.HandlePoll(JsonDoc(R"({"presets": [ {"name": "wood"} ]})")).has_value());
         EXPECT_GT(session.Version(), version);
         EXPECT_EQ(session.GetServiceStatus().presets.size(), 1u);
+    }
+
+    TEST_F(ArtGenSessionTest, TheStateTellsTheProvidersAndTheProviderOfEachPreset) {
+        Call("artgen_poll", kProvidersPoll);
+        EXPECT_EQ(Require(session.FindProvider("gemini")).state, "no_key");
+        EXPECT_EQ(session.FindProvider("nobody"), nullptr);
+        EXPECT_EQ(Require(session.FindPreset("coin")).provider, "gemini");
+        const ControlReply state = Call("artgen_state");
+        const JsonView service = MemberOf(state.Result(), "service");
+        EXPECT_EQ(StringOf(ItemAt(MemberOf(service, "presets"), 1), "provider"), "gemini");
+        const JsonView comfy = ItemAt(MemberOf(service, "providers"), 0);
+        EXPECT_EQ(SortedTextOf(comfy),
+                  R"({"capabilities":{"alphaOutput":false,"kinds":["image"],"localSetup":true,"maxReferences":0,"negative":false,"referenceModes":[],"referenceWeight":false,"seedReproduces":false},)"
+                  R"("name":"comfyui","reason":"","state":"ready","title":"ComfyUI"})");
+        EXPECT_EQ(
+            SortedTextOf(ItemAt(MemberOf(service, "providers"), 1)),
+            R"({"capabilities":{"alphaOutput":false,"kinds":["image"],"localSetup":false,"maxReferences":3,"negative":false,"referenceModes":["style"],"referenceWeight":false,"seedReproduces":false,"sizes":[[64,64]]},)"
+            R"("model":"nano","name":"gemini","price":{"perImage":0.04},"reason":"no API key","spend":{"perDay":2.0,"perRun":0.5,"today":0.5},"state":"no_key","title":"Gemini"})");
+    }
+
+    TEST_F(ArtGenSessionTest, AnUnchangedListOfProvidersKeepsTheVersionAndASpendThatMovedDoesNot) {
+        Call("artgen_poll", kProvidersPoll);
+        const uint64_t version = session.Version();
+        Call("artgen_poll", kProvidersPoll);
+        EXPECT_EQ(session.Version(), version);
+        EXPECT_EQ(session.GetServiceStatus().providers.size(), 2u);
+        Call("artgen_poll", JsonWith(kProvidersPoll, "/providers/1/spend/today", "0.54"));
+        EXPECT_GT(session.Version(), version);
+        EXPECT_DOUBLE_EQ(Require(Require(session.FindProvider("gemini")).spend).today, 0.54);
+    }
+
+    TEST_F(ArtGenSessionTest, APollWithoutTheListHasNoProviderAndItsPresetsAreOfTheDefaultOne) {
+        Call("artgen_poll", kProvidersPoll);
+        Call("artgen_poll", kReadyPoll);
+        EXPECT_TRUE(session.GetServiceStatus().providers.empty()) << "an older bridge took over";
+        EXPECT_EQ(Require(session.FindPreset("wood")).provider, "comfyui");
+        const ControlReply state = Call("artgen_state");
+        EXPECT_EQ(MemberOf(MemberOf(state.Result(), "service"), "providers").Size(), 0u);
     }
 
     TEST_F(ArtGenSessionTest, ACountThatIsNotAFiniteNumberIsInvalidParams) {

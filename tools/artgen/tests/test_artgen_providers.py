@@ -53,7 +53,7 @@ def test_the_poll_lists_every_provider_beside_the_state_of_comfyui(stub, game):
     assert (comfy["name"], comfy["state"], comfy["inputs"]) == ("comfyui", "ready", {})
     assert comfy["capabilities"]["localSetup"] is True and "sizes" not in comfy["capabilities"] and "model" not in comfy
     assert keyless == {
-        "name": "stub", "title": "Stub", "state": "no_key", "reason": "set STUB_KEY", "model": "stub-model",
+        "name": "stub", "title": "Stub", "state": "no_key", "reason": "set STUB_KEY", "model": "stub-model", "workflows": False,
         "capabilities": {"kinds": ["image"], "referenceModes": [], "referenceWeight": False, "maxReferences": 0, "negative": False,
                          "seedReproduces": False, "alphaOutput": False, "localSetup": False, "sizes": [[64, 64], [128, 64]]},
         "inputs": {"width": {"default": 64}, "height": {"default": 64}, "style": {"default": "flat", "choices": ["flat", "carved"]}},

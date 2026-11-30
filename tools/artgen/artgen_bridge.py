@@ -87,7 +87,7 @@ def provider_row(spec, generator, status, ledger):
     price = generator.price()
     paid = {} if price is None else {"price": {"perImage": price}, "spend": artgen_spend.spend_status(ledger)}
     return {"name": spec.name, "title": spec.title, "state": status.state, "reason": status.reason, **({"model": model} if model else {}),
-            "capabilities": spec.capabilities.to_json(), "inputs": spec.inputs(), **paid}
+            "workflows": spec.has_workflows, "capabilities": spec.capabilities.to_json(), "inputs": spec.inputs(), **paid}
 
 
 def resolve_out_dir(game_root, out_dir):

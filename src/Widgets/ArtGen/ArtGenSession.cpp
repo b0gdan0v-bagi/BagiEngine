@@ -15,7 +15,6 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
-#include <EASTL/sort.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
@@ -351,6 +350,15 @@ namespace BECore {
         return nullptr;
     }
 
+    const ArtGenProvider* ArtGenSession::FindProvider(StringView name) const {
+        for (const auto& provider : _status.providers) {
+            if (StringView(provider.name) == name) {
+                return &provider;
+            }
+        }
+        return nullptr;
+    }
+
     std::expected<String, String> ArtGenSession::SavePreset(StringView name, StringView presetText) {
         if (!IsValidSpriteName(name)) {
             return std::unexpected(String("a preset name is 1 to 64 of A-Z a-z 0-9 _ -"));
@@ -441,8 +449,10 @@ namespace BECore {
         const bool changed = status.state != _status.state || status.reason != _status.reason || status.generator != _status.generator || status.startedHere != _status.startedHere;
         status.presets = std::move(_status.presets);
         status.workflows = std::move(_status.workflows);
+        status.providers = std::move(_status.providers);
         _status = std::move(status);
         ReadCatalog(params);
+        ReadProviders(params);
         _lastPollSeconds = _clock();
         ++_pollCount;
         if (changed || !wasConnected) {
@@ -560,13 +570,6 @@ namespace BECore {
             return "[]";
         }
 
-        /// An input of a workflow: its name, in the order of the bytes of the name, the first of equal names
-        struct CatalogInput {
-            String name;
-            JsonView described;
-            size_t order = 0;
-        };
-
     }  // namespace
 
     void ArtGenSession::ReadCatalog(JsonView params) {
@@ -591,6 +594,7 @@ namespace BECore {
             preset.title = StringOr(item, "title", StringView(preset.name.data(), preset.name.size()));
             preset.source = StringOr(item, "source", "game");
             preset.kind = StringOr(item, "kind", "image");
+            preset.provider = StringOr(item, "provider", kArtGenDefaultProvider);
             preset.error = StringOr(item, "error");
             if (const Optional<JsonView> data = FindParam(item, "preset"); data && data->IsObject()) {
                 preset.data = SortedTextOf(*data);
@@ -609,44 +613,25 @@ namespace BECore {
             workflow.source = StringOr(item, "source", "engine");
             workflow.kind = StringOr(item, "kind", "image");
             workflow.error = StringOr(item, "error");
-            if (const Optional<JsonView> inputs = FindParam(item, "inputs"); inputs && inputs->IsObject()) {
-                // The form lists the inputs in the order of their names, not of the document
-                Vector<CatalogInput> ordered;
-                ordered.reserve(inputs->Size());
-                for (const JsonMember member : inputs->Members()) {
-                    CatalogInput& entry = ordered.emplace_back();
-                    member.key.ReadText(entry.name);
-                    entry.described = member.value;
-                    entry.order = ordered.size();
-                }
-                eastl::sort(ordered.begin(), ordered.end(), [](const CatalogInput& a, const CatalogInput& b) {
-                    const int byName = StringView(a.name).compare(StringView(b.name));
-                    return byName != 0 ? byName < 0 : a.order < b.order;
-                });
-                for (size_t i = 0; i < ordered.size(); ++i) {
-                    if (i > 0 && ordered[i].name == ordered[i - 1].name) {
-                        continue;
-                    }
-                    ArtGenWorkflowInput input;
-                    input.name = ordered[i].name;
-                    const JsonView described = ordered[i].described;
-                    if (described.IsObject()) {
-                        if (const Optional<JsonView> value = FindParam(described, "default")) {
-                            input.defaultValue = ArtGenInputValue::Read(*value);
-                        }
-                        if (const Optional<JsonView> choices = FindParam(described, "choices"); choices && choices->IsArray()) {
-                            for (const JsonView choice : choices->Items()) {
-                                input.choices.push_back(ArtGenInputValue::Read(choice));
-                            }
-                        }
-                    }
-                    workflow.inputs.push_back(std::move(input));
-                }
+            if (const Optional<JsonView> inputs = FindParam(item, "inputs")) {
+                workflow.inputs = ReadArtGenWorkflowInputs(*inputs);
             }
             if (!workflow.name.empty()) {
                 _status.workflows.push_back(std::move(workflow));
             }
         }
+        ++_version;
+    }
+
+    void ArtGenSession::ReadProviders(JsonView params) {
+        JsonView providers;
+        const StringView text = CatalogListText(params, "providers", providers);
+        // Cached apart from the lists of the catalog: this one changes with what was spent, and the presets are not read again for that
+        if (text == StringView(_catalogProviders)) {
+            return;
+        }
+        _catalogProviders.assign(text.data(), text.size());
+        _status.providers = ReadArtGenProviders(providers);
         ++_version;
     }
 
@@ -948,10 +933,14 @@ namespace BECore {
             row.title = preset.title;
             row.source = preset.source;
             row.kind = preset.kind;
+            row.provider = preset.provider;
             if (!preset.error.empty()) {
                 row.error = preset.error;
             }
             service.presets.push_back(std::move(row));
+        }
+        for (const auto& provider : _status.providers) {
+            service.providers.push_back(MakeArtGenProviderAnswer(provider));
         }
         for (const auto& workflow : _status.workflows) {
             ArtGenWorkflowRowAnswer row;

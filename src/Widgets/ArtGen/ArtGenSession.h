@@ -12,6 +12,7 @@
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSound.h>
+#include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <cstdint>
@@ -38,6 +39,7 @@ namespace BECore {
         String generator;
         Vector<ArtGenPreset> presets;      // the game's, then the engine's starters it does not override
         Vector<ArtGenWorkflow> workflows;  // what a preset may name, with the inputs the form shows
+        Vector<ArtGenProvider> providers;  // empty: a service that lists none (Provider/CLAUDE.md)
         bool startedHere = false;          // the running generator was started by a setup action, so Stop can end it
     };
 
@@ -215,6 +217,8 @@ namespace BECore {
         [[nodiscard]] const ArtGenWorkflow* FindWorkflow(StringView name) const;
         /// The preset the service reported by that name, or null
         [[nodiscard]] const ArtGenPreset* FindPreset(StringView name) const;
+        /// The provider the service described by that name, or null
+        [[nodiscard]] const ArtGenProvider* FindProvider(StringView name) const;
         /// Asks the service to stop the run; the images already made stay
         void Cancel();
 
@@ -390,6 +394,7 @@ namespace BECore {
         ArtGenRun* RunOf(JsonView params);
         std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference);
         void ReadCatalog(JsonView params);
+        void ReadProviders(JsonView params);
         [[nodiscard]] ArtGenSet* MutableSet(StringView name);
         /// The job of `_run` while it is Running (the run is the work of a set), else null
         [[nodiscard]] ArtGenSetJob* RunningJobOfRun(ArtGenSet*& set);
@@ -440,6 +445,7 @@ namespace BECore {
         bool _refreshCatalog = false;  // a preset was saved: the next poll asks the service to look at the files again
         String _catalogPresets;        // the raw text of the two lists of the last poll, so an unchanged list is not read again
         String _catalogWorkflows;
+        String _catalogProviders = "[]";  // the same for the list of providers; an absent list reads as this
         double _lastPollSeconds = -1.0;
         uint64_t _pollCount = 0;
         uint64_t _version = 0;

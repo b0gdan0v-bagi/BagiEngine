@@ -94,6 +94,12 @@ def test_the_first_poll_learns_the_game_and_the_next_reports_its_presets(game):
     assert workflows["sdxl_basic"]["inputs"]["sampler"]["choices"] == ["euler", "dpmpp_2m"], "the fake generator's choices"
 
 
+def test_the_poll_says_which_provider_takes_a_workflow(game):
+    editor = FakeEditor(game)
+    artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None).tick()
+    assert {row["name"]: row["workflows"] for row in editor.polls[0]["providers"]} == {"comfyui": True, "gemini": False}
+
+
 def test_a_draft_runs_with_its_content_in_the_provenance(game):
     editor = FakeEditor(game)
     bridge = artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None)

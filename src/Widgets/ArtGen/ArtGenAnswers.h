@@ -2,10 +2,13 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <cstdint>
 
 namespace BECore {
+
+    class JsonWriter;
 
     // The answers of the `artgen_*` control methods, written by the generated `WriteJson` (`ControlCall::ReplyObject`). What is written by hand and why:
     // src/Widgets/ArtGen/CLAUDE.md, "The contract". An empty `Optional` writes no member, so a member that is absent never means anything else.
@@ -219,6 +222,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<String> error;
         BE_REFLECT_FIELD String kind;
         BE_REFLECT_FIELD String name;
+        BE_REFLECT_FIELD String provider;
         BE_REFLECT_FIELD String source;
         BE_REFLECT_FIELD String title;
     };
@@ -233,6 +237,73 @@ namespace BECore {
         BE_REFLECT_FIELD String source;
     };
 
+    /// `[[width, height], ...]`, the shape of the service's poll, written by hand: the generated writer has no list of lists. Like a
+    /// `JsonPayload` it is only ever written
+    struct ArtGenSizesAnswer {
+        Vector<ArtGenPictureSize> sizes;
+
+        void WriteJson(JsonWriter& writer) const;
+
+        template <typename TSerializer>
+        void Serialize(TSerializer& /*serializer*/) const {}
+
+        template <typename TDeserializer>
+        void Deserialize(TDeserializer& /*deserializer*/) {}
+
+        template <typename TVisitor>
+        bool VisitProperties(TVisitor& /*visitor*/) {
+            return false;
+        }
+    };
+
+    /// What a provider can do: no `sizes` when it makes any size
+    struct ArtGenCapabilitiesAnswer {
+        BE_CLASS(ArtGenCapabilitiesAnswer)
+
+        BE_REFLECT_FIELD bool alphaOutput = false;
+        BE_REFLECT_FIELD Vector<String> kinds;
+        BE_REFLECT_FIELD bool localSetup = false;
+        BE_REFLECT_FIELD int32_t maxReferences = 0;
+        BE_REFLECT_FIELD bool negative = false;
+        BE_REFLECT_FIELD Vector<String> referenceModes;
+        BE_REFLECT_FIELD bool referenceWeight = false;
+        BE_REFLECT_FIELD bool seedReproduces = false;
+        BE_REFLECT_FIELD Optional<ArtGenSizesAnswer> sizes;
+    };
+
+    /// What one file of a paid provider or preset is expected to cost at most, USD
+    struct ArtGenPriceAnswer {
+        BE_CLASS(ArtGenPriceAnswer)
+
+        BE_REFLECT_FIELD double perImage = 0.0;
+    };
+
+    /// What a paid provider spent today and may spend, USD; only `error` when the service cannot tell
+    struct ArtGenSpendAnswer {
+        BE_CLASS(ArtGenSpendAnswer)
+
+        BE_REFLECT_FIELD Optional<String> error;
+        BE_REFLECT_FIELD Optional<double> perDay;
+        BE_REFLECT_FIELD Optional<double> perRun;
+        BE_REFLECT_FIELD Optional<double> today;
+    };
+
+    /// A provider of the list the service sent; a free one has no `price` and no `spend`
+    struct ArtGenProviderAnswer {
+        BE_CLASS(ArtGenProviderAnswer)
+
+        BE_REFLECT_FIELD ArtGenCapabilitiesAnswer capabilities;
+        BE_REFLECT_FIELD Optional<String> model;
+        BE_REFLECT_FIELD String name;
+        BE_REFLECT_FIELD Optional<ArtGenPriceAnswer> price;
+        BE_REFLECT_FIELD String reason;
+        BE_REFLECT_FIELD Optional<ArtGenSpendAnswer> spend;
+        BE_REFLECT_FIELD String state;
+        BE_REFLECT_FIELD String title;
+    };
+
+    [[nodiscard]] ArtGenProviderAnswer MakeArtGenProviderAnswer(const ArtGenProvider& provider);
+
     /// The `service` of `artgen_state`: what the generation service last said in a poll
     struct ArtGenServiceAnswer {
         BE_CLASS(ArtGenServiceAnswer)
@@ -241,6 +312,7 @@ namespace BECore {
         BE_REFLECT_FIELD String generator;
         BE_REFLECT_FIELD uint64_t polls = 0;
         BE_REFLECT_FIELD Vector<ArtGenPresetRowAnswer> presets;
+        BE_REFLECT_FIELD Vector<ArtGenProviderAnswer> providers;
         BE_REFLECT_FIELD String reason;
         BE_REFLECT_FIELD bool startedHere = false;
         BE_REFLECT_FIELD String state;
