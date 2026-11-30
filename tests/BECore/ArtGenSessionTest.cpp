@@ -1002,6 +1002,15 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(MemberOf(poll.Result(), "request"), "reference"), kReference);
     }
 
+    TEST_F(ArtGenSessionTest, TheFurtherPicturesOfAReferenceReachThePollAndTheState) {
+        Call("artgen_poll", kReadyPoll);
+        constexpr StringView kReference = R"({"image":"assets/artgen/pawn.png","mode":"style","moreImages":["assets/artgen/rook.png","sketches/king.png"]})";
+        ASSERT_TRUE(IntOf(Call("artgen_generate", Format(R"({{"count":1,"preset":"wood","reference":{},"subject":"rook"}})", kReference)).Result(), "id").has_value());
+        EXPECT_EQ(RawOf(MemberOf(Call("artgen_state").Result(), "run"), "reference"), kReference);
+        const ControlReply poll = Call("artgen_poll", kReadyPoll);
+        EXPECT_EQ(RawOf(MemberOf(poll.Result(), "request"), "reference"), kReference);
+    }
+
     TEST_F(ArtGenSessionTest, ARequestWithoutAReferenceLeavesTheKeyOut) {
         Call("artgen_poll", kReadyPoll);
         ASSERT_TRUE(session.Request("wood", "rook", 1, Optional<int64_t>(1)).has_value());
@@ -1026,6 +1035,8 @@ namespace BECore::Tests {
         };
         EXPECT_EQ(AnswerString(MakeArtGenReferenceAnswer(withWeight)), fileText(withWeight));
         EXPECT_EQ(AnswerString(MakeArtGenReferenceAnswer(withoutWeight)), fileText(withoutWeight));
+        const ArtGenReference withMore{"style", "a.png", Optional<double>(0.8), {"b.png", "c.png"}};
+        EXPECT_EQ(AnswerString(MakeArtGenReferenceAnswer(withMore)), fileText(withMore));
     }
 
     TEST_F(ArtGenSessionTest, TheStateOfARunHasItsSeedOnlyWhenTheRequestNamedOne) {

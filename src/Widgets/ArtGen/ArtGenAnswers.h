@@ -53,12 +53,13 @@ namespace BECore {
     };
 
     /// The reference picture of a run or a set: the same keys and values as `WriteArtGenReference` writes into a preset or a manifest file (a test holds them equal);
-    /// the file keeps its own writer, which `ReadArtGenReference` reads back. `weight` is absent when unset, in both
+    /// the file keeps its own writer, which `ReadArtGenReference` reads back. `weight` is absent when unset and `moreImages` when empty, in both
     struct ArtGenReferenceAnswer {
         BE_CLASS(ArtGenReferenceAnswer)
 
         BE_REFLECT_FIELD String image;
         BE_REFLECT_FIELD String mode;
+        BE_REFLECT_FIELD Optional<Vector<String>> moreImages;
         BE_REFLECT_FIELD Optional<double> weight;
     };
 

@@ -2765,7 +2765,7 @@ namespace BECore::Tests {
 
         /// The reference the set carries, as the writer writes it (members in byte order)
         String StyleReferenceText() {
-            return Format(R"({{"image":{},"mode":"style","weight":0.7}})", Str(kStyleSource));
+            return Format(R"({{"image":{},"mode":"style","moreImages":["assets/artgen/black_knight.png"],"weight":0.7}})", Str(kStyleSource));
         }
 
     }  // namespace
@@ -2797,6 +2797,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(session.FindSet("styled")->reference.has_value()) << "a reload of the sets keeps it";
         EXPECT_EQ(session.FindSet("styled")->reference->mode, "style");
         EXPECT_EQ(session.FindSet("styled")->reference->weight, Optional<double>(0.7));
+        EXPECT_EQ(session.FindSet("styled")->reference->moreImages, Vector<String>{"assets/artgen/black_knight.png"});
     }
 
     TEST_F(ArtGenSetSessionTest, RetryAndMoreVariantsRunWithTheReferenceOfTheSet) {

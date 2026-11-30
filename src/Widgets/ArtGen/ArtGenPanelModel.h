@@ -231,6 +231,9 @@ namespace BECore {
         BE_REFLECT_FIELD String image;
         /// The image's file name
         BE_REFLECT_FIELD String imageTip;
+        /// How many further pictures (`moreImages`) the reference has; no control edits them
+        BE_REFLECT_FIELD String moreText;
+        BE_REFLECT_FIELD bool hasMore = false;
         /// The mode's default while the form sets none; a mode change drops the form's
         BE_REFLECT_FIELD float weight = 0.0f;
         BE_REFLECT_FIELD bool canTake = false;
@@ -246,7 +249,7 @@ namespace BECore {
         /// Use file found no such file; kept until the text changes
         BE_REFLECT_FIELD bool fileMissing = false;
         BE_REFLECT_FIELD bool has = false;
-        /// The picture's file name
+        /// The picture's file name, and how many further pictures go with it
         BE_REFLECT_FIELD String name;
         BE_REFLECT_FIELD String mode;
         BE_REFLECT_FIELD int32_t modeIndex = -1;

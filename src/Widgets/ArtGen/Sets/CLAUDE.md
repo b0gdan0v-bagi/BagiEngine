@@ -29,7 +29,7 @@ A **set** is one preset applied to a list of subjects: one **job** per subject, 
 ```
 {"manifest": 1, "set", "created", "kind" ("image"|"audio"), "preset", "presetData" (a draft's content, else null),
  "count", "seed" (the first seed of every job), "processing" (an image set: null | {"settings", "frame"}),
- "reference" (null | {"mode", "image", "weight"?}), "atlas" (null | a group name),
+ "reference" (null | {"mode", "image", "moreImages"?, "weight"?}), "atlas" (null | a group name),
  "jobs": [{"name", "subject", "state", "error", "variants": [{"seed", "file", "provenance", "kind"}],
            "pick": seed|null, "accepted": null | {"as", "date", "kept"}, "more": null | {"seed", "count" (1..16)}}]}
 ```

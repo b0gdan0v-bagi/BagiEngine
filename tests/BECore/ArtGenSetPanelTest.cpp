@@ -779,6 +779,8 @@ namespace BECore::Tests {
         EXPECT_STREQ(summary, "knight.png (init, weight 0.25)");
         FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, summary, sizeof(summary));
         EXPECT_STREQ(summary, "knight.png (init, weight 0.40)") << "the mode's default weight";
+        FormatArtGenReferenceSummary(ArtGenReference{"style", "knight.png", {}, {"rook.png", "king.png"}}, summary, sizeof(summary));
+        EXPECT_STREQ(summary, "knight.png +2 more (style, weight 0.80)");
         char tiny[8];
         FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, tiny, sizeof(tiny));
         EXPECT_EQ(std::strlen(tiny), 7u) << "a small buffer is cut, never overrun";

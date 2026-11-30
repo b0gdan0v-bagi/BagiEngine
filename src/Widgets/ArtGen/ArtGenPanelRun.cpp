@@ -15,6 +15,7 @@ namespace BECore {
         constexpr StringView kSelectANodeTip = "Select a node in the Scene Editor first";
         constexpr StringView kNothingDrawn = "Nothing is drawn: Accept would refuse this picture";
         constexpr StringView kPlaceholderName = "<name>";
+        constexpr size_t kMoreSize = 32;
 
     }  // namespace
 
@@ -82,10 +83,7 @@ namespace BECore {
         const float shownWeight = static_cast<float>(slot->weight.value_or(row.defaultWeight));
         const bool modeMoved = view.modeIndex != ModeIndexOf(StringView(slot->mode)) && view.modeIndex >= 0 && static_cast<size_t>(view.modeIndex) < kArtGenReferenceModes.size();
         if (modeMoved) {
-            ArtGenReference changed = *slot;
-            changed.mode = String(kArtGenReferenceModes[view.modeIndex].mode);
-            changed.weight.reset();  // the default of the new mode
-            session.SetReferenceSlot(std::move(changed));
+            session.SetReferenceSlot(ArtGenReferenceWithMode(*slot, kArtGenReferenceModes[view.modeIndex].mode));
         } else if (view.weight != shownWeight) {
             ArtGenReference changed = *slot;
             changed.weight = static_cast<double>(std::clamp(view.weight, row.minWeight, row.maxWeight));
@@ -107,7 +105,9 @@ namespace BECore {
             return;
         }
         const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(slot->mode));
-        view.name = String(ArtGenReferenceFileName(StringView(slot->image)));
+        char more[kMoreSize];
+        FormatArtGenReferenceMore(*slot, more, sizeof(more));
+        view.name = Format("{}{}", ArtGenReferenceFileName(StringView(slot->image)), static_cast<const char*>(more));
         view.mode = slot->mode;
         view.modeIndex = ModeIndexOf(StringView(slot->mode));
         view.modeTip = String(row.tip);

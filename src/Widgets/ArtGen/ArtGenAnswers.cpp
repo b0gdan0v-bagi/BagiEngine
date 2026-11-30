@@ -9,6 +9,9 @@ namespace BECore {
         ArtGenReferenceAnswer answer;
         answer.image = reference.image;
         answer.mode = reference.mode;
+        if (!reference.moreImages.empty()) {
+            answer.moreImages = reference.moreImages;
+        }
         answer.weight = reference.weight;
         return answer;
     }

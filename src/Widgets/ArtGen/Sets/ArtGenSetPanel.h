@@ -53,7 +53,8 @@ namespace BECore {
     /// whose reference applies instead. Written into @p out, so the frame builds no string
     void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, char* out, size_t size);
 
-    /// `<file name> (<mode>, weight <w>)` of @p reference, the weight being the mode's default when the reference names none
+    /// `<file name> (<mode>, weight <w>)` of @p reference, the weight being the mode's default when the reference names none; `+<n> more`
+    /// follows the file name when it has further pictures
     void FormatArtGenReferenceSummary(const ArtGenReference& reference, char* out, size_t size);
 
     /// What the Set tab shares with the Generate tab: the preset it queues with (by name when saved and unchanged, else as a draft, as Generate

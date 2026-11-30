@@ -505,6 +505,26 @@ namespace BECore::Tests {
         EXPECT_EQ(form.GetReference()->image, "assets/artgen/king.png");
     }
 
+    TEST(ArtGenPresetFormTest, TheFurtherPicturesOfAFilesReferenceStayThroughASaveAndAnEdit) {
+        for (const StringView written : {StringView(R"({"mode":"style","image":"a.png","moreImages":["c.png","b.png"]})"), StringView(R"({"mode":"style","image":"a.png","moreImages":[]})")}) {
+            const ArtGenPreset preset = WoodPreset({{"reference", written}});
+            ArtGenPresetForm form;
+            form.Load(preset);
+            ASSERT_TRUE(form.GetReference().has_value());
+            EXPECT_FALSE(form.IsDirty());
+            EXPECT_EQ(FileOf(form.ToJsonText()), FileOf(preset.data)) << String(written).c_str();
+        }
+
+        const ArtGenPreset preset = WoodPreset({{"reference", R"({"mode":"style","image":"a.png","moreImages":["c.png","b.png"]})"}});
+        ArtGenPresetForm form;
+        form.Load(preset);
+        ArtGenReference edited = *form.GetReference();
+        edited.image = "king.png";
+        form.SetReference(edited);
+        EXPECT_TRUE(form.IsDirty());
+        EXPECT_EQ(MemberOf(form.ToJsonText(), "reference"), R"({"image":"king.png","mode":"style","moreImages":["c.png","b.png"]})");
+    }
+
     TEST(ArtGenPresetFormTest, TheEditedReferenceSurvivesADuplicateAndRevertGoesBackToTheFile) {
         const ArtGenPreset preset = WoodPreset({{"reference", R"({"mode":"init","image":"a.png"})"}});
         ArtGenPresetForm form;

@@ -680,6 +680,33 @@ namespace BECore::Tests {
         EXPECT_FALSE(PresetRef().canRemove);
     }
 
+    TEST_F(ArtGenPanelModelTest, TheFurtherPicturesOfAReferenceAreCountedAndAnotherModeDropsThem) {
+        Catalog();
+        ArtGenReference style = ArtGenReferenceOfSprite("knight", kArtGenReferenceStyleMode);
+        style.moreImages = {"assets/artgen/rook.png", "assets/artgen/king.png"};
+        session.SetReferenceSlot(style);
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        EXPECT_EQ(Ref().name, "knight.png +2 more");
+        EXPECT_TRUE(PresetRef().hasMore);
+        EXPECT_NE(PresetRef().moreText.find('2'), String::npos);
+
+        // A weight edit is of the same style, so the pictures stay
+        model.GetMutableView().presetRef.weight = 0.9f;
+        model.GetMutableView().ref.weight = 0.9f;
+        model.Update();
+        EXPECT_EQ(session.GetReferenceSlot()->moreImages, style.moreImages);
+        EXPECT_EQ(model.GetForm().GetReference()->moreImages, style.moreImages);
+
+        model.GetMutableView().presetRef.modeIndex = 0;
+        model.GetMutableView().ref.modeIndex = 0;
+        model.Update();
+        EXPECT_TRUE(session.GetReferenceSlot()->moreImages.empty());
+        EXPECT_TRUE(model.GetForm().GetReference()->moreImages.empty());
+        EXPECT_EQ(Ref().name, "knight.png");
+        EXPECT_FALSE(PresetRef().hasMore);
+        EXPECT_TRUE(PresetRef().moreText.empty());
+    }
+
     TEST_F(ArtGenPanelModelTest, AnUnreadableReferenceCanOnlyBeRemoved) {
         Catalog();
         Edit().index = 3;

@@ -218,9 +218,7 @@ namespace BECore {
             changed.image = view.image;
         }
         if (modeMoved) {
-            // The default weight of the new mode: a weight of the old one means something else there
-            changed.mode = String(kArtGenReferenceModes[view.modeIndex].mode);
-            changed.weight.reset();
+            changed = ArtGenReferenceWithMode(std::move(changed), kArtGenReferenceModes[view.modeIndex].mode);
         } else if (weightMoved) {
             const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(own->mode));
             changed.weight = static_cast<double>(std::clamp(view.weight, row.minWeight, row.maxWeight));
@@ -333,6 +331,7 @@ namespace BECore {
             view.modeTip.clear();
             view.image.clear();
             view.imageTip.clear();
+            view.moreText.clear();
         } else {
             const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(own->mode));
             view.mode = own->mode;
@@ -340,8 +339,10 @@ namespace BECore {
             view.modeTip = String(row.tip);
             view.image = own->image;
             view.imageTip = String(ArtGenReferenceFileName(StringView(own->image)));
+            view.moreText = own->moreImages.empty() ? String() : Format("And {} more picture(s) of the style", own->moreImages.size());
             view.weight = static_cast<float>(own->weight.value_or(row.defaultWeight));
         }
+        view.hasMore = !view.moreText.empty();
         _shownRefModeIndex = view.modeIndex;
         _shownRefWeight = view.weight;
     }

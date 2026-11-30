@@ -52,6 +52,7 @@ namespace BECore {
         // Squares behind a thumbnail, so a transparent background (a cut-out sprite) shows as transparent
         constexpr float kCheckerCell = 10.0f;
         constexpr size_t kLabelSize = 160;
+        constexpr size_t kMoreSize = 32;
         constexpr size_t kTipSize = 256;
         // A row's thumbnail is smaller than the Generate grid's, so a row of four fits the panel
         constexpr float kThumbnailSize = 112.0f;
@@ -215,7 +216,9 @@ namespace BECore {
     void FormatArtGenReferenceSummary(const ArtGenReference& reference, char* out, size_t size) {
         const StringView file = ArtGenReferenceFileName(StringView(reference.image.data(), reference.image.size()));
         const double weight = reference.weight ? *reference.weight : ArtGenReferenceDefaultWeight(StringView(reference.mode.data(), reference.mode.size()));
-        std::snprintf(out, size, "%.*s (%s, weight %.2f)", static_cast<int>(file.size()), file.data(), reference.mode.c_str(), weight);
+        char more[kMoreSize];
+        FormatArtGenReferenceMore(reference, more, sizeof(more));
+        std::snprintf(out, size, "%.*s%s (%s, weight %.2f)", static_cast<int>(file.size()), file.data(), more, reference.mode.c_str(), weight);
     }
 
     void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, char* out, size_t size) {
