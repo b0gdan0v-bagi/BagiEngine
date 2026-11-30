@@ -20,3 +20,12 @@ Any paid provider (a session whose `estimate()` is not `None`) runs under `artge
 **What is told.** `estimate` before the first call, `spent` at the end however it ends: the command line prints both (`--json`: as events), the bridge logs them. The provenance of each file gets `cost: {currency, amount, estimated, usage}`; a failed call has no file, so only `spent` and the ledger count it. The poll's `providers[]` row of a paid provider has `price: {perImage}` and `spend: {today, perRun, perDay}` (`{error}` when limits or ledger cannot be read).
 
 Tests point `comfyui_check.LOCAL_SETTINGS` and `artgen_spend.LEDGER_FILE` at temporary files (`tests/test_artgen_spend.py`).
+
+## JPEG
+
+The API's documented picture is a JPEG and the tools use the standard library only, so `../artgen_jpeg.py` decodes it: `decode(bytes)` gives a `Picture` (width, height, RGB bytes), a grey file included.
+
+- **Read:** 8-bit Huffman, baseline, extended sequential and progressive, grey or YCbCr, sampling factors 1 and 2, restart markers. Everything else is refused by name (arithmetic coding, other precisions, lossless, hierarchical, CMYK, an RGB file, DNL).
+- **Untrusted input:** damage that can be seen raises `JpegError`, never another exception. The size is bounded like a PNG's (`artgen_alpha.MAX_PIXELS`), the scans by a count, and a progressive file must refine each coefficient step by step, which also keeps its values in 16 bits. A cut file is refused, one without its end marker too (libjpeg would fill in grey). A changed byte inside the entropy data can still give a wrong picture: the format has no checksum.
+- **Pixels are libjpeg's:** its accurate integer inverse DCT, "fancy" chroma upsampling and 16-bit colour conversion, so the tests compare with `djpeg` exactly (`tests/fixtures/jpeg/README.md`). A change that "improves" any of the three needs a tolerance there.
+- **Speed:** the Huffman readers inline their bit buffer and a flat block skips the transform; keep both, pure Python has no room for a call per symbol.
