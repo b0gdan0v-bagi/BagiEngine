@@ -54,6 +54,10 @@ namespace BECore {
     /// for a provider without weights (@p takesWeight); `+<n> more` follows the file name when it has further pictures
     void FormatArtGenReferenceSummary(const ArtGenReference& reference, bool takesWeight, char* out, size_t size);
 
+    /// Why no waiting job of @p set can start, for the selected set: no service, or the state and reason of its preset's provider. False (and
+    /// @p out empty) when nothing of that holds it back
+    bool FormatArtGenSetWait(const ArtGenSession& session, const ArtGenSet& set, char* out, size_t size);
+
     /// What the Set tab shares with the Generate tab: the preset it queues with (by name when saved and unchanged, else as a draft, as Generate
     /// decides), whether it makes images (the slot goes only with those) and whether its provider takes a reference weight. The count and
     /// seed are the Set tab's own

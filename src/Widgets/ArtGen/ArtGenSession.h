@@ -12,6 +12,7 @@
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSound.h>
+#include <Widgets/ArtGen/Provider/ArtGenPrice.h>
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
@@ -172,7 +173,6 @@ namespace BECore {
         /// Seconds without a poll after which the service counts as gone
         static constexpr double kServiceTimeoutSeconds = 3.0;
         static constexpr int32_t kMaxCount = 16;
-        static constexpr int32_t kMaxRegenerateExtra = 16;
 
         using Clock = MoveOnlyFunction<double()>;
         /// Accepts a variant as the sprite @p sprite, cut and scaled by @p plan, and, when @p node is given, puts it on that node; the answer of
@@ -332,6 +332,16 @@ namespace BECore {
         [[nodiscard]] String ProviderOfPreset(StringView presetData, StringView preset) const;
         /// The same for a set, with nothing parsed: the view lives as long as the set and the catalog
         [[nodiscard]] StringView ProviderOfSet(const ArtGenSet& set) const;
+        /// A waiting job of @p set may start as far as the polls tell: the provider of its preset is known and ready
+        [[nodiscard]] bool CanStartJobOf(const ArtGenSet& set) const;
+
+        /// What @p runs runs of @p files files of the form's preset may cost, each sent as Generate sends it (by name when saved and unchanged,
+        /// else as a draft) with @p sent as its reference, or the preset's own when null. None for a free one (Provider/CLAUDE.md, "Price")
+        [[nodiscard]] Optional<ArtGenQuote> QuoteOfForm(const ArtGenPresetForm& form, int32_t runs, int32_t files, const ArtGenReference* sent) const;
+        /// The same for runs of @p files files of jobs of @p set
+        [[nodiscard]] Optional<ArtGenQuote> QuoteOfSet(const ArtGenSet& set, int32_t runs, int32_t files) const;
+        /// What the provider @p name says it spent and may spend; null for a free one and while nobody says
+        [[nodiscard]] const ArtGenSpend* SpendOf(StringView name) const;
 
         /// Queues a set (Sets/CLAUDE.md): validates like Request / RequestDraft, draws the shared seed when none is given, writes the manifest.
         /// The set's name, or why not. Jobs go out one per poll, first in first out
@@ -423,6 +433,8 @@ namespace BECore {
                                               Optional<double> maxCost);
         void ReadCatalog(JsonView params);
         void ReadProviders(JsonView params);
+        /// The quote of a request of the preset @p saved by name, or of a draft (null) on @p provider; @p facts are the sent content's
+        [[nodiscard]] Optional<ArtGenQuote> Quote(const ArtGenPreset* saved, ArtGenPriceFacts facts, StringView provider, int32_t runs, int32_t files, const ArtGenReference* sent) const;
         [[nodiscard]] ArtGenSet* MutableSet(StringView name);
         /// The job of `_run` while it is Running (the run is the work of a set), else null
         [[nodiscard]] ArtGenSetJob* RunningJobOfRun(ArtGenSet*& set);
@@ -444,8 +456,6 @@ namespace BECore {
         [[nodiscard]] String KindOfContent(JsonView preset) const;
         /// The kind of the set's preset (the catalog's) or of its draft's content; the set's own kind while the polls do not tell it
         [[nodiscard]] String KindOfSet(const ArtGenSet& set) const;
-        /// A job of @p set may start now: its provider is known and ready
-        [[nodiscard]] bool CanStartJobOf(const ArtGenSet& set) const;
         void StartJob(ArtGenSet& set, ArtGenSetJob& job);
         /// The run just ended: the job it was the work of takes its state (Done, Failed, Cancelled with @p cancelReason) and the manifest is written
         void EndSetJob(StringView cancelReason);

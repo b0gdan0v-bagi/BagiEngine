@@ -43,13 +43,6 @@ namespace BECore {
             }
         }
 
-        /// `regenerate.extra` of a preset's content; 0 without it and for a value the service refuses
-        int32_t RegenerateExtraOf(JsonView preset) {
-            const Optional<JsonView> regenerate = FindParam(preset, "regenerate");
-            const Optional<int64_t> extra = regenerate ? GetParamInt(*regenerate, "extra") : Optional<int64_t>();
-            return extra && *extra > 0 && *extra <= ArtGenSession::kMaxRegenerateExtra ? static_cast<int32_t>(*extra) : 0;
-        }
-
         /// A number of files a report may name
         Optional<int32_t> FileCountOf(JsonView params, StringView key) {
             const Optional<int64_t> count = GetParamInt(params, key);
@@ -431,7 +424,7 @@ namespace BECore {
         saved.provider = ArtGenProviderOfContent(preset);
         saved.kind = KindOfContent(preset);
         saved.data = String(presetText);
-        saved.regenerateExtra = RegenerateExtraOf(preset);
+        saved.priceFacts = ArtGenPriceFactsOf(preset);
         auto existing = std::find_if(_status.presets.begin(), _status.presets.end(), [&](const ArtGenPreset& known) { return StringView(known.name) == name; });
         if (existing != _status.presets.end()) {
             // The same content costs the same, and a service whose list does not change by this save is not read again
@@ -492,6 +485,33 @@ namespace BECore {
         }
         // A provider the list lacks: the service fails the run with its reason, where a job held back would wait for ever
         return true;
+    }
+
+    Optional<ArtGenQuote> ArtGenSession::Quote(const ArtGenPreset* saved, ArtGenPriceFacts facts, StringView provider, int32_t runs, int32_t files, const ArtGenReference* sent) const {
+        const Optional<ArtGenUnitPrice> unit = ArtGenUnitPriceOf(saved != nullptr ? saved->price : Optional<double>(), facts.referencePictures, FindProvider(provider));
+        if (!unit) {
+            return {};
+        }
+        return ArtGenQuote{*unit, runs, files, facts.regenerateExtra, sent != nullptr ? ArtGenPicturesOf(*sent) : facts.referencePictures};
+    }
+
+    Optional<ArtGenQuote> ArtGenSession::QuoteOfForm(const ArtGenPresetForm& form, int32_t runs, int32_t files, const ArtGenReference* sent) const {
+        // A request by name runs the file as the service has it now, so its row counts
+        const ArtGenPreset* saved = form.IsDirty() ? nullptr : FindPreset(StringView(form.GetBaseName()));
+        if (saved != nullptr) {
+            return Quote(saved, saved->priceFacts, StringView(saved->provider), runs, files, sent);
+        }
+        return Quote(nullptr, form.GetPriceFacts(), StringView(form.GetProvider()), runs, files, sent);
+    }
+
+    Optional<ArtGenQuote> ArtGenSession::QuoteOfSet(const ArtGenSet& set, int32_t runs, int32_t files) const {
+        const ArtGenPreset* saved = set.presetData.empty() ? FindPreset(StringView(set.preset)) : nullptr;
+        return Quote(saved, saved != nullptr ? saved->priceFacts : set.priceFacts, ProviderOfSet(set), runs, files, set.reference ? &*set.reference : nullptr);
+    }
+
+    const ArtGenSpend* ArtGenSession::SpendOf(StringView name) const {
+        const ArtGenProvider* provider = FindProvider(name);
+        return provider != nullptr && provider->spend ? &*provider->spend : nullptr;
     }
 
     String ArtGenSession::KindOfContent(JsonView preset) const {
@@ -679,7 +699,7 @@ namespace BECore {
             preset.error = StringOr(item, "error");
             if (const Optional<JsonView> data = FindParam(item, "preset"); data && data->IsObject()) {
                 preset.data = SortedTextOf(*data);
-                preset.regenerateExtra = RegenerateExtraOf(*data);
+                preset.priceFacts = ArtGenPriceFactsOf(*data);
             }
             if (const Optional<JsonView> price = FindParam(item, "price")) {
                 preset.price = ArtGenAmountOf(*price, "perImage");

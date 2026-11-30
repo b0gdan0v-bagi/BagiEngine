@@ -369,6 +369,10 @@ namespace BECore {
         set.presetData = std::move(request.presetData);
         if (draft) {
             set.provider = ProviderOfPreset(StringView(set.presetData), StringView(set.preset));
+            JsonTape tape;
+            if (tape.Parse(StringView(set.presetData))) {
+                set.priceFacts = ArtGenPriceFactsOf(JsonView(tape, 0));
+            }
         }
         set.count = request.count;
         set.seed = request.seed ? *request.seed : DrawSeed();

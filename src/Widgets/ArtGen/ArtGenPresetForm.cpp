@@ -199,6 +199,7 @@ namespace BECore {
         _provider = String(kArtGenDefaultProvider);
         _providerInFile = false;
         _workflow.clear();
+        _regenerateExtra = ArtGenPriceFactsOf(data).regenerateExtra;
         _params.clear();
         _extra.Clear();
         _accept = {};

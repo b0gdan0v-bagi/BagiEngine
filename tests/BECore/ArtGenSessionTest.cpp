@@ -670,7 +670,7 @@ namespace BECore::Tests {
         const String poll = Format(R"({{"presets":[{{"name":"coin","preset":{},"price":{{"perImage":0.04}},"source":"game"}},{{"name":"free"}}],"state":"ready"}})", content);
         Call("artgen_poll", poll);
         EXPECT_EQ(Require(session.FindPreset("coin")).price, Optional<double>(0.04));
-        EXPECT_EQ(Require(session.FindPreset("coin")).regenerateExtra, 3);
+        EXPECT_EQ(Require(session.FindPreset("coin")).priceFacts.regenerateExtra, 3);
         EXPECT_FALSE(Require(session.FindPreset("free")).price.has_value());
         const ControlReply state = Call("artgen_state");
         const JsonView rows = MemberOf(MemberOf(state.Result(), "service"), "presets");
@@ -684,7 +684,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(session.FindPreset("coin")).price, Optional<double>(0.04));
         ASSERT_TRUE(session.SavePreset("coin", R"({"preset":1,"prompt":"b {subject}","workflow":"sdxl_basic"})").has_value());
         EXPECT_FALSE(Require(session.FindPreset("coin")).price.has_value()) << "another content, a price the service has not said";
-        EXPECT_EQ(Require(session.FindPreset("coin")).regenerateExtra, 0);
+        EXPECT_EQ(Require(session.FindPreset("coin")).priceFacts.regenerateExtra, 0);
         RemoveDirectory(root);
     }
 

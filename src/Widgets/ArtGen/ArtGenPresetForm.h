@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenInputValue.h>
+#include <Widgets/ArtGen/Provider/ArtGenPrice.h>
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <cstdint>
@@ -39,7 +40,7 @@ namespace BECore {
         String data;
         String provider = String(kArtGenDefaultProvider);  // what makes its files
         Optional<double> price;                            // USD one file of it may cost at most; none: free, or the service has not said
-        int32_t regenerateExtra = 0;                       // the most extra files a run of it may make (`regenerate.extra` of its content)
+        ArtGenPriceFacts priceFacts;                       // what its content adds to the price of a request
     };
 
     /// The named inputs the service fills itself, never a param of a preset (tools/artgen/CLAUDE.md, "Presets")
@@ -160,6 +161,11 @@ namespace BECore {
             return _extra.Contains("reference");
         }
 
+        /// What the content adds to the price of a request, its own reference as the form holds it now
+        [[nodiscard]] ArtGenPriceFacts GetPriceFacts() const {
+            return {_regenerateExtra, _reference ? ArtGenPicturesOf(*_reference) : 0};
+        }
+
         /// Call after an edit of a field: the dirty check is made again only then
         void Touch() {
             ++_revision;
@@ -192,6 +198,7 @@ namespace BECore {
         String _provider = String(kArtGenDefaultProvider);
         bool _providerInFile = false;  // the file names its provider, so it stays written when it is the default one
         String _workflow;
+        int32_t _regenerateExtra = 0;  // of the loaded content, which the form keeps and does not edit
         Vector<Param> _params;
         JsonMemberMap _extra;  // keys of the file the form does not show, a malformed `accept` or `reference` among them
         ArtGenImageSettings _accept;

@@ -131,7 +131,7 @@ namespace BECore {
             return;
         }
         ArtGenRunView& view = _view.run;
-        if (session.IsBusy() || _form.IsEmpty() || view.subject.empty()) {
+        if (session.IsBusy() || _form.IsEmpty() || view.subject.empty() || IsGenerateGated()) {
             return;
         }
         const int32_t count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
@@ -149,7 +149,8 @@ namespace BECore {
         view.count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
         view.seed = std::max<int64_t>(view.seed, 0);
         view.images = PresetMakesImages();
-        view.canGenerate = !session.IsBusy() && !_form.IsEmpty() && !view.subject.empty();
+        view.gated = IsGenerateGated();
+        view.canGenerate = !session.IsBusy() && !_form.IsEmpty() && !view.subject.empty() && !view.gated;
         if (!view.images) {
             _referencePanel.DropThumbnail();
         }
@@ -158,6 +159,7 @@ namespace BECore {
             RefreshRunTexts();
             RefreshRef();
         }
+        UpdatePrice();
         const ArtGenRun& run = session.GetRun();
         if (run.setName.empty()) {
             SyncThumbnails(run);
@@ -167,6 +169,57 @@ namespace BECore {
         }
     }
 
+    bool ArtGenPanelModel::IsGenerateGated() const {
+        const ArtGenSession& session = GetSession();
+        // With no service a request waits for one, so it is not held here
+        return !_form.IsEmpty() && session.IsServiceConnected() && !session.IsProviderReady(StringView(_form.GetProvider()));
+    }
+
+    void ArtGenPanelModel::UpdatePrice() {
+        const ArtGenSession& session = GetSession();
+        const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
+        const ArtGenReference* sent = _view.run.images && slot ? &*slot : nullptr;
+        const Optional<ArtGenQuote> quote = _form.IsEmpty() ? Optional<ArtGenQuote>() : session.QuoteOfForm(_form, 1, _view.run.count, sent);
+        const ArtGenSpend* spend = quote ? session.SpendOf(StringView(_form.GetProvider())) : nullptr;
+        char text[kArtGenPriceTextSize] = {};
+        char spendText[kArtGenPriceTextSize] = {};
+        char overText[kArtGenPriceTextSize] = {};
+        ArtGenPriceView& view = _view.price;
+        view.shown = quote.has_value();
+        view.hasSpend = spend != nullptr;
+        view.spendUnknown = spend != nullptr && !spend->error.empty();
+        view.overLimit = false;
+        if (quote) {
+            FormatArtGenQuote(*quote, text, sizeof(text));
+        }
+        if (spend != nullptr) {
+            FormatArtGenSpend(*spend, spendText, sizeof(spendText));
+            view.overLimit = FormatArtGenOverLimit(*quote, *spend, overText, sizeof(overText));
+        }
+        // An assignment of the same text allocates nothing
+        view.text.assign(text);
+        view.spend.assign(spendText);
+        view.overText.assign(overText);
+    }
+
+    void ArtGenPanelModel::RefreshRunCost() {
+        const Optional<ArtGenRunCost>& cost = GetSession().GetRun().cost;
+        ArtGenRunView& view = _view.run;
+        view.hasEstimate = cost && cost->estimate;
+        view.estimateText.clear();
+        if (view.hasEstimate) {
+            const ArtGenEstimate& estimate = *cost->estimate;
+            view.estimateText = Format("This run costs up to ${:.4f}: {} file(s) at up to ${:.4f} each", estimate.total, estimate.count, estimate.perImage);
+            if (estimate.maxExtra > 0) {
+                view.estimateText += Format(", and up to {} extra", estimate.maxExtra);
+            }
+        }
+        view.hasBudgetNote = cost && !cost->budgetNote.empty();
+        view.budgetText = view.hasBudgetNote ? Format("Stopped for the budget: {}", cost->budgetNote) : String();
+        view.hasSpent = cost && cost->spent;
+        view.spentText = view.hasSpent ? Format("Spent: ${:.4f}", *cost->spent) : String();
+    }
+
     void ArtGenPanelModel::RefreshRunTexts() {
         ArtGenSession& session = GetSession();
         const ArtGenRun& run = session.GetRun();
@@ -174,6 +227,8 @@ namespace BECore {
         view.singleRunInWork = session.IsSingleRunInWork();
         view.cancelRequested = run.cancelRequested;
         view.setRunning = session.IsBusy() && !view.singleRunInWork;
+        view.setWaiting = view.setRunning && !session.IsRunInWork();
+        RefreshRunCost();
         view.requestError = _requestError;
         view.hasRequestError = !_requestError.empty();
         view.state = run.state;

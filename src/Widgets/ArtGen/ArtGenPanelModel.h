@@ -56,10 +56,10 @@ namespace BECore {
     }  // namespace ArtGenPanelArgs
 
     /// Which service line the panel shows: the control API is off, the bridge was started and has not polled yet, nothing polls, or a service polls
-    /// with its generator ready or not
+    /// with the form's provider ready or not
     CORE_ENUM(ArtGenServiceLine, uint8_t, ControlOff, Starting, NotConnected, Ready, NotReady)
 
-    /// The line above everything: whether the service talks to the editor and what its generator does
+    /// The line above everything: whether the service talks to the editor and what the form's provider does
     struct ArtGenServiceView {
         BE_CLASS(ArtGenServiceView)
 
@@ -81,6 +81,8 @@ namespace BECore {
         /// Why the generator is not ready, as the service said
         BE_REFLECT_FIELD String reason;
         BE_REFLECT_FIELD bool hasReason = false;
+        /// The form's provider is installed and run on the service's machine: setup, Start and Stop are of use
+        BE_REFLECT_FIELD bool localSetup = true;
         /// The generator was started by a setup action, so Stop can end it
         BE_REFLECT_FIELD bool startedHere = false;
         BE_REFLECT_FIELD bool setupBusy = false;
@@ -129,6 +131,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool notRunning = false;
         /// Set up and Start are off while a run is in work
         BE_REFLECT_FIELD bool canAct = false;
+        /// Set up or Start is shown and off
+        BE_REFLECT_FIELD bool blocked = false;
         BE_REFLECT_FIELD bool planShown = false;
         BE_REFLECT_FIELD Vector<ArtGenPlanRow> plan;
         BE_REFLECT_FIELD String platformText;
@@ -298,8 +302,12 @@ namespace BECore {
         /// A run of this tab is in work: Cancel is shown
         BE_REFLECT_FIELD bool singleRunInWork = false;
         BE_REFLECT_FIELD bool cancelRequested = false;
-        /// A job of a set holds the session: Generate is off until it ends
+        /// A set holds the session: Generate is off until it ends
         BE_REFLECT_FIELD bool setRunning = false;
+        /// That set has no job in work: it waits, for as long as what it waits for takes
+        BE_REFLECT_FIELD bool setWaiting = false;
+        /// A service polls and the form's provider is not ready: Generate is off
+        BE_REFLECT_FIELD bool gated = false;
         BE_REFLECT_FIELD String requestError;
         BE_REFLECT_FIELD bool hasRequestError = false;
         BE_REFLECT_FIELD ArtGenRunState state = ArtGenRunState::Idle;
@@ -315,6 +323,28 @@ namespace BECore {
         /// The variants are sounds: the sound list and its Accept instead of the grid
         BE_REFLECT_FIELD bool hasSounds = false;
         BE_REFLECT_FIELD bool hasImages = false;
+        /// What the service reported of a paid run's money: the most it may cost, why an extra file was left out, what it cost
+        BE_REFLECT_FIELD String estimateText;
+        BE_REFLECT_FIELD bool hasEstimate = false;
+        BE_REFLECT_FIELD String budgetText;
+        BE_REFLECT_FIELD bool hasBudgetNote = false;
+        BE_REFLECT_FIELD String spentText;
+        BE_REFLECT_FIELD bool hasSpent = false;
+    };
+
+    /// What the next Generate may cost, shown for a paid preset (Provider/CLAUDE.md, "Price")
+    struct ArtGenPriceView {
+        BE_CLASS(ArtGenPriceView)
+
+        BE_REFLECT_FIELD bool shown = false;
+        BE_REFLECT_FIELD String text;
+        /// What was spent today and the limits, or why that cannot be told
+        BE_REFLECT_FIELD String spend;
+        BE_REFLECT_FIELD bool hasSpend = false;
+        BE_REFLECT_FIELD bool spendUnknown = false;
+        /// Why the files asked do not fit what is left; Generate stays on, since the service is what refuses
+        BE_REFLECT_FIELD String overText;
+        BE_REFLECT_FIELD bool overLimit = false;
     };
 
     /// The Accept section of an image: the picked variant, what Accept would write of it, the sprite name and the answer
@@ -399,6 +429,7 @@ namespace BECore {
         BE_REFLECT_FIELD ArtGenPresetRefView presetRef;
         BE_REFLECT_FIELD ArtGenRefView ref;
         BE_REFLECT_FIELD ArtGenRunView run;
+        BE_REFLECT_FIELD ArtGenPriceView price;
         BE_REFLECT_FIELD ArtGenAcceptView accept;
         BE_REFLECT_FIELD ArtGenSoundView sound;
         BE_REFLECT_FIELD ArtGenSoundAcceptView soundAccept;
@@ -576,6 +607,10 @@ namespace BECore {
         /// The form of the run every frame (its checks read the typed subject), the run's texts when the session moved
         void UpdateRun(bool sessionMoved);
         void RefreshRunTexts();
+        void RefreshRunCost();
+        /// The price view of the next Generate, every frame without a string built
+        void UpdatePrice();
+        [[nodiscard]] bool IsGenerateGated() const;
         [[nodiscard]] bool PresetMakesImages() const;
         void UpdateAccept();
         void RunAccept(StringView argument);
@@ -615,6 +650,7 @@ namespace BECore {
         bool _bridgeWaitsForControl = false;  // Start the service turned the control API on: the bridge starts once it listens
         String _bridgeError;
         String _setupError;
+        String _serviceProvider;  // the provider the service view was made for
 
         // The preset being edited: loaded from the service's list, a new one, or a copy; Generate sends it inline while it is unsaved
         ArtGenPresetForm _form;

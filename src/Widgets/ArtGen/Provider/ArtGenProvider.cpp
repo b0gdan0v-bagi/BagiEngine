@@ -10,6 +10,20 @@ namespace BECore {
 
         constexpr size_t kSidesOfSize = 2;
 
+        struct StateWords {
+            StringView state;
+            StringView words;
+        };
+
+        constexpr Array<StateWords, 6> kStateWords = {{
+            {"no_key", "no API key"},
+            {"quota", "quota used up"},
+            {"billing", "billing problem"},
+            {"offline", "offline"},
+            {"not_installed", "not installed"},
+            {"not_running", "not running"},
+        }};
+
         String TextOf(JsonView object, StringView key) {
             return GetParamString(object, key).value_or(String());
         }
@@ -97,6 +111,15 @@ namespace BECore {
         }
 
     }  // namespace
+
+    StringView ArtGenStateWords(StringView state) {
+        for (const StateWords& known : kStateWords) {
+            if (known.state == state) {
+                return known.words;
+            }
+        }
+        return state;
+    }
 
     Vector<ArtGenProvider> ReadArtGenProviders(JsonView list) {
         Vector<ArtGenProvider> providers;

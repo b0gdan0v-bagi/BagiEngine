@@ -55,6 +55,11 @@ namespace BECore {
         constexpr size_t kMoreSize = 32;
         constexpr size_t kWeightSize = 32;
         constexpr size_t kTipSize = 256;
+        constexpr size_t kWaitSize = 512;
+        // A button's own tooltip with the price block under it
+        constexpr size_t kPricedTipSize = kTipSize + kArtGenPriceTextSize;
+        constexpr const char* kRetryTip = "Put the failed and cancelled jobs back in the queue; their earlier images are dropped";
+        constexpr const char* kRetryJobTip = "Put this job back in the queue; its earlier images are dropped";
         // A row's thumbnail is smaller than the Generate grid's, so a row of four fits the panel
         constexpr float kThumbnailSize = 112.0f;
         // The verdict's mark: a square of this many ems in the thumbnail's top-right corner, over a backing of the window colour
@@ -136,8 +141,8 @@ namespace BECore {
             return Format("{}; left out: {}", message, left);
         }
 
-        /// The tooltip of an enabled More variants: how many rows run, and that the others are left out
-        void FormatMoreTip(const ArtGenSet& set, int32_t count, char* out, size_t size) {
+        /// The tooltip of an enabled More variants: how many rows run, and that the others are left out. The number of those rows
+        int32_t FormatMoreTip(const ArtGenSet& set, int32_t count, char* out, size_t size) {
             int32_t running = 0;
             for (const ArtGenSetJob& job : set.jobs) {
                 running += ArtGenMoreSkipReason(job, count) == nullptr ? 1 : 0;
@@ -146,6 +151,38 @@ namespace BECore {
                 out, size,
                 "Make %d more variant(s) of each of %d row(s) on a fresh seed and add them to the ones they have. Kept, failed and cancelled rows are left out; the pick and the game stay as they are",
                 static_cast<int>(count), static_cast<int>(running));
+            return running;
+        }
+
+        /// @p tip, with what the click may cost under it for a paid preset; written into @p out
+        const char* PricedTip(const char* tip, const Optional<ArtGenQuote>& quote, const ArtGenSpend* spend, char (&out)[kPricedTipSize]) {
+            if (!quote) {
+                return tip;
+            }
+            char price[kArtGenPriceTextSize];
+            FormatArtGenPriceBlock(*quote, spend, price, sizeof(price));
+            std::snprintf(out, sizeof(out), "%s\n%s", tip, price);
+            return out;
+        }
+
+        /// What Queue may cost, said before the button: nothing for a free preset or no job
+        void DrawQueuePrice(const Optional<ArtGenQuote>& quote, const ArtGenSpend* spend) {
+            if (!quote || quote->runs == 0) {
+                return;
+            }
+            const auto& palette = GetImGuiPalette();
+            char text[kArtGenPriceTextSize];
+            FormatArtGenQuote(*quote, text, sizeof(text));
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(text);
+            if (spend != nullptr) {
+                FormatArtGenSpend(*spend, text, sizeof(text));
+                ImGui::TextColored(spend->error.empty() ? palette.textDisabled : palette.warning, "%s", text);
+                if (FormatArtGenOverLimit(*quote, *spend, text, sizeof(text))) {
+                    ImGui::TextColored(palette.warning, "%s", text);
+                }
+            }
+            ImGui::PopTextWrapPos();
         }
 
         /// The width of a field that is followed by @p label on the same line, in the room that is left
@@ -234,6 +271,37 @@ namespace BECore {
         }
     }
 
+    bool FormatArtGenSetWait(const ArtGenSession& session, const ArtGenSet& set, char* out, size_t size) {
+        if (size > 0) {
+            out[0] = '\0';
+        }
+        const bool inWork = session.IsRunInWork() && StringView(session.GetRun().setName) == StringView(set.name);
+        if (inWork || CountJobs(set, ArtGenSetJobState::Pending) == 0) {
+            return false;
+        }
+        if (!session.IsServiceConnected()) {
+            std::snprintf(out, size, "Its jobs wait for the generation service");
+            return true;
+        }
+        if (session.CanStartJobOf(set)) {
+            return false;
+        }
+        const StringView name = session.ProviderOfSet(set);
+        if (session.IsProviderReady(name)) {
+            std::snprintf(out, size, "Its jobs wait for the service to list the game's presets");
+            return true;
+        }
+        // The provider's own row, else what the service says of its generator
+        const ArtGenProvider* provider = session.FindProvider(name);
+        const ArtGenServiceStatus& status = session.GetServiceStatus();
+        const StringView title = provider != nullptr ? StringView(provider->title) : StringView("the generator");
+        const StringView state = ArtGenStateWords(StringView(provider != nullptr ? provider->state : status.state));
+        const String& reason = provider != nullptr ? provider->reason : status.reason;
+        std::snprintf(out, size, "Its jobs wait for %.*s: %.*s%s%s", static_cast<int>(title.size()), title.data(), static_cast<int>(state.size()), state.data(), reason.empty() ? "" : ". ",
+                      reason.c_str());
+        return true;
+    }
+
     void ArtGenSetPanel::DrawSubjectRows() {
         if (_subjectRows.empty()) {
             _subjectRows.emplace_back();
@@ -309,6 +377,10 @@ namespace BECore {
             ImGui::InputScalar("##setSeed", ImGuiDataType_S64, &_seed);
             _seed = std::max<int64_t>(_seed, 0);
         }
+
+        const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
+        const ArtGenReference* sent = form.makesImages && slot ? &*slot : nullptr;
+        DrawQueuePrice(session.QuoteOfForm(form.preset, ArtGenSubjectCount(_subjectRows), _count, sent), session.SpendOf(StringView(form.preset.GetProvider())));
 
         // A queued set clears the rows, so the button is off until the next subject is typed: it says so
         const char* blocker = ArtGenQueueBlocker(!form.preset.IsEmpty(), _subjectRows, nameValid);
@@ -431,15 +503,24 @@ namespace BECore {
             DrawRunProgress(run);
         }
 
+        char wait[kWaitSize];
+        if (FormatArtGenSetWait(session, set, wait, sizeof(wait))) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(GetImGuiPalette().warning, "%s", wait);
+            ImGui::PopTextWrapPos();
+        }
+
+        const ArtGenSpend* spend = session.SpendOf(session.ProviderOfSet(set));
         ImGui::BeginDisabled(!active);
         if (IconTextButton(ICON_LC_X, "Cancel set", active ? "Cancel every waiting job and the one in work; the images already made stay" : "Nothing is waiting or in work in this set")) {
             session.CancelSet(StringView(set.name));
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
+        char retryTip[kPricedTipSize];
+        const char* retry = failedOrCancelled > 0 ? PricedTip(kRetryTip, session.QuoteOfSet(set, failedOrCancelled, set.count), spend, retryTip) : "No job of this set failed or was cancelled";
         ImGui::BeginDisabled(failedOrCancelled == 0);
-        if (IconTextButton(ICON_LC_ROTATE_CCW, "Retry",
-                           failedOrCancelled > 0 ? "Put the failed and cancelled jobs back in the queue; their earlier images are dropped" : "No job of this set failed or was cancelled")) {
+        if (IconTextButton(ICON_LC_ROTATE_CCW, "Retry", retry)) {
             session.RetryJobs(StringView(set.name));
         }
         ImGui::EndDisabled();
@@ -454,11 +535,14 @@ namespace BECore {
         ImGui::SameLine();
         const char* blocker = ArtGenMoreBlocker(set, _moreCount);
         char tip[kTipSize];
+        char pricedTip[kPricedTipSize];
+        const char* more = blocker;
         if (blocker == nullptr) {
-            FormatMoreTip(set, _moreCount, tip, sizeof(tip));
+            const int32_t rows = FormatMoreTip(set, _moreCount, tip, sizeof(tip));
+            more = PricedTip(tip, session.QuoteOfSet(set, rows, _moreCount), spend, pricedTip);
         }
         ImGui::BeginDisabled(blocker != nullptr);
-        if (IconTextButton(ICON_LC_COPY_PLUS, "More variants", blocker != nullptr ? blocker : tip)) {
+        if (IconTextButton(ICON_LC_COPY_PLUS, "More variants", more)) {
             auto reply = session.MoreVariants(StringView(set.name), _moreCount);
             _acceptFailed = !reply.has_value();
             _acceptMessage = reply ? DescribeMore(*reply) : reply.error().message;
@@ -714,13 +798,16 @@ namespace BECore {
         ImGui::AlignTextToFramePadding();
         switch (job.state) {
             case ArtGenSetJobState::Failed:
-            case ArtGenSetJobState::Cancelled:
+            case ArtGenSetJobState::Cancelled: {
                 ImGui::TextColored(job.state == ArtGenSetJobState::Failed ? palette.error : palette.textDisabled, "%s", job.error.c_str());
                 ImGui::SameLine();
-                if (IconTextButton(ICON_LC_ROTATE_CCW, "Retry", "Put this job back in the queue; its earlier images are dropped")) {
+                char tip[kPricedTipSize];
+                const char* retry = PricedTip(kRetryJobTip, session.QuoteOfSet(set, 1, set.count), session.SpendOf(session.ProviderOfSet(set)), tip);
+                if (IconTextButton(ICON_LC_ROTATE_CCW, "Retry", retry)) {
                     session.RetryJobs(StringView(set.name), StringView(job.name));
                 }
                 break;
+            }
             case ArtGenSetJobState::Pending:
                 ImGui::TextDisabled("Waiting in the queue");
                 break;

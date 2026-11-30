@@ -53,6 +53,9 @@ namespace BECore {
         Optional<ArtGenSpend> spend;
     };
 
+    /// A provider's state as a line of the panel says it (`no_key`: "no API key"); a state it has no words for is itself
+    [[nodiscard]] StringView ArtGenStateWords(StringView state);
+
     /// The `providers` list of a poll, in its order. A row that is no object or has no name is left out, and so is a later row of a name;
     /// a member of a wrong type reads as absent
     [[nodiscard]] Vector<ArtGenProvider> ReadArtGenProviders(JsonView list);
