@@ -60,6 +60,8 @@ def format_field_attributes(attrs: FieldAttrs) -> str:
             parts.append(f'.{member} = true')
     if attrs.asset:
         parts.append(f'.asset = ::BECore::AssetKind::{attrs.asset}')
+    if attrs.drawer:
+        parts.append(f'.drawer = ::BECore::StringView{{"{attrs.drawer}"}}')
     return '::BECore::FieldAttributes{ ' + ', '.join(parts) + ' }'
 
 

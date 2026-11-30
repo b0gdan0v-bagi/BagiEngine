@@ -44,7 +44,7 @@ _RE_ATTR_NAME = re.compile(r'[A-Za-z_]\w*')
 _RE_ATTR_NUMBER = re.compile(r'[+-]?\s*(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fF]?')
 _RE_ATTR_STRING = re.compile(r'"[ \n]*"')
 _ATTR_FLAGS = ('readonly', 'hidden', 'required', 'no_factory')
-_ATTR_NAMES = ('range', 'step', 'tooltip', 'asset') + _ATTR_FLAGS
+_ATTR_NAMES = ('range', 'step', 'tooltip', 'asset', 'drawer') + _ATTR_FLAGS
 # The values of BECore::AssetKind a field can take: the kinds a string names by a file path that is dropped on it.
 _ATTR_ASSET_KINDS = ('Texture', 'Font', 'Sound', 'UiDocument')
 _RE_IDENT = re.compile(r'[A-Za-z_]\w*$')
@@ -553,6 +553,12 @@ def _parse_field_attrs(masked: str, raw: str, type_name: str, is_enum: bool) -> 
                 problems.append("'asset' ignored: it needs a string field")
             else:
                 attrs.asset = word
+        elif name == 'drawer':
+            word = masked[args[0][0]:args[0][1]].strip() if count == 1 else ''
+            if not _RE_IDENT.fullmatch(word):
+                problems.append("'drawer' takes one name: drawer(sprite)")
+            else:
+                attrs.drawer = word
         elif kind is not None:
             problems.append(f"'{name}' ignored: it has no meaning on {kind} field")
         elif name == 'range':
