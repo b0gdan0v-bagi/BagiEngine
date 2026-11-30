@@ -16,10 +16,6 @@ namespace BECore {
         constexpr StringView kMemorySlotName = "profilerMemory";
         constexpr StringView kZoneAllocsSlotName = "profilerZoneAllocs";
 
-        constexpr int kZoneRows = 50;
-        constexpr int kZoneAllocColumns = 5;
-        constexpr float kZoneAllocsHeight = 200.0f;
-
     }  // namespace
 
     void ProfilerSlots::Register() {
@@ -74,40 +70,11 @@ namespace BECore {
     }
 
     void ProfilerSlots::DrawMemory() {
-        const AllocTotals totals = AllocTracker::GetTotals();
-        ImGui::Text("Allocations %llu (%s), frees %llu", static_cast<unsigned long long>(totals.count), FormatBytes(totals.bytes).c_str(), static_cast<unsigned long long>(totals.frees));
-        ImGui::Text("Live %s, peak %s, largest %s", FormatBytes(totals.liveBytes).c_str(), FormatBytes(totals.peakLiveBytes).c_str(), FormatBytes(totals.largest).c_str());
-        ImGui::Text("Allocations in no-alloc scopes: %llu", static_cast<unsigned long long>(totals.noAllocViolations));
+        _memoryPanel.DrawMemory(_model.GetView().allocTracked, _model.GetHistory(), _model.GetArenas(), _model.GetPools());
     }
 
     void ProfilerSlots::DrawZoneAllocs() {
-        if (!ImGui::BeginTable("##zoneAllocs", kZoneAllocColumns, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_ScrollY, ImVec2(0.0f, kZoneAllocsHeight))) {
-            return;
-        }
-        ImGui::TableSetupColumn("Zone");
-        ImGui::TableSetupColumn("Calls");
-        ImGui::TableSetupColumn("Allocations");
-        ImGui::TableSetupColumn("Bytes");
-        ImGui::TableSetupColumn("Where");
-        ImGui::TableHeadersRow();
-        int rows = 0;
-        for (const ZoneAllocStats& stats : AllocTracker::GetZoneStats()) {
-            if (rows++ == kZoneRows) {
-                break;
-            }
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(stats.site->name);
-            ImGui::TableNextColumn();
-            ImGui::Text("%llu", static_cast<unsigned long long>(stats.calls));
-            ImGui::TableNextColumn();
-            ImGui::Text("%llu", static_cast<unsigned long long>(stats.count));
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(FormatBytes(stats.bytes).c_str());
-            ImGui::TableNextColumn();
-            ImGui::Text("%s:%u", stats.site->file, stats.site->line);
-        }
-        ImGui::EndTable();
+        _memoryPanel.DrawZoneTree(_model.GetAllocTree(), _model.GetAllocTreeDropped());
     }
 
 }  // namespace BECore

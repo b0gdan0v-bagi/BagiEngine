@@ -2,6 +2,7 @@
 
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/Profiler/ProfilerFramePlot.h>
+#include <Widgets/Profiler/ProfilerMemoryPanel.h>
 #include <Widgets/Profiler/ProfilerSpikePanel.h>
 #include <Widgets/Profiler/ProfilerTimelinePanel.h>
 #include <Widgets/Profiler/ProfilerZoneTablePanel.h>
@@ -12,7 +13,7 @@ namespace BECore {
 
     /**
      * @brief The drawers of `ProfilerPanel.xml` that the format cannot say: the frame bars, the timeline, the zone table, the list of frozen
-     * frames, the heap totals and the table of allocations per zone
+     * frames, the memory views and the allocation tree
      *
      * Owned by `ProfilerPanelModel`, which registers them in its `Initialize` and takes them back when it dies. The controls around them (budget, bar
      * mode, window, filter, the spike settings and buttons) are the asset's and reach a slot through the model's view; a slot reports its clicks back
@@ -25,6 +26,10 @@ namespace BECore {
 
         /// Registers the six slots in the global `PanelSlots`; the handles end with this object
         void Register();
+
+        [[nodiscard]] const ProfilerMemoryPanel& GetMemoryPanel() const {
+            return _memoryPanel;
+        }
 
     private:
         void DrawFrames();
@@ -39,6 +44,7 @@ namespace BECore {
         ProfilerTimelinePanel _timeline;
         ProfilerZoneTablePanel _zoneTable;
         ProfilerSpikePanel _spikePanel;
+        ProfilerMemoryPanel _memoryPanel;
         PanelSlotHandle _framesSlot;
         PanelSlotHandle _timelineSlot;
         PanelSlotHandle _zonesSlot;
