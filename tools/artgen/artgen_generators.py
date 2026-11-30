@@ -18,6 +18,11 @@ class GeneratorState:
     READY = "ready"
     NOT_RUNNING = "not_running"
     NOT_INSTALLED = "not_installed"
+    # Of a provider that is asked over a network with the user's own account
+    NO_KEY = "no_key"  # no key, or one the service refuses
+    QUOTA = "quota"
+    BILLING = "billing"
+    OFFLINE = "offline"
 
 
 @dataclass
@@ -43,6 +48,21 @@ class Capabilities:
     alpha_output: bool = False
     sizes: tuple | None = None  # the (width, height) it makes; None: any
     local_setup: bool = False  # installed, started and stopped on this machine (artgen_setup.py)
+
+    def to_json(self):
+        """For the editor; `sizes` is absent when any size is made."""
+        sizes = {} if self.sizes is None else {"sizes": [list(size) for size in self.sizes]}
+        return {
+            "kinds": list(self.kinds),
+            "referenceModes": list(self.reference_modes),
+            "referenceWeight": self.reference_weight,
+            "maxReferences": self.max_references,
+            "negative": self.negative,
+            "seedReproduces": self.seed_reproduces,
+            "alphaOutput": self.alpha_output,
+            "localSetup": self.local_setup,
+            **sizes,
+        }
 
 
 @dataclass(frozen=True)
@@ -166,12 +186,14 @@ class Session:
 
 class Generator:
     name = "generator"  # of the provider it runs
+    unanswered = GeneratorState.OFFLINE  # the state a caller that cannot wait for status() reports before its first answer
 
     def serves(self, provider):
         """Whether it runs the jobs of the presets of a provider."""
         return provider == self.name
 
     def status(self):
+        """May wait for a network, and is called from any thread, also while a run is in work."""
         raise NotImplementedError
 
     def info(self):
@@ -334,14 +356,3 @@ class FakeGenerator(Generator):
             return [Image(tiny_flac(min(float(seconds), FAKE_MAX_SECONDS), 220.0 + seed % 440), f"fake_{seed}.flac")]
         rgb = (seed % 256, (seed // 256) % 256, 128)
         return [Image(tiny_png(8, 8, rgb), f"fake_{seed}.png")]
-
-
-def make_generator(kind="comfyui", url=None):
-    if kind == "fake":
-        return FakeGenerator()
-    if kind == "comfyui":
-        import artgen_comfyui  # it builds on this module
-        import comfyui_check
-
-        return artgen_comfyui.ComfyUIGenerator(comfyui_check.resolve_url(url), artgen_comfyui.default_install_root())
-    raise ValueError(f"unknown generator '{kind}' (comfyui, fake)")

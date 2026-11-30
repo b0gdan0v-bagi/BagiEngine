@@ -2,7 +2,7 @@
 """
 The art generation service on the command line (tools/artgen/CLAUDE.md). Standard library only.
 
-    python3 tools/artgen/artgen.py status   [--generator comfyui|fake] [--url URL] [--json]
+    python3 tools/artgen/artgen.py status   [--provider NAME] [--generator comfyui|fake] [--url URL] [--json]
     python3 tools/artgen/artgen.py presets  --game-root <game repository> [--json]
     python3 tools/artgen/artgen.py generate --game-root <game repository> --preset <name or file> --subject "white knight"
                                             [--count 4] [--seed N] [--out <folder>] [--name <stem>] [--json]
@@ -16,8 +16,11 @@ channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot 
 `generate` makes up to `--extra` more images (on the next seeds) while fewer than `--min-pass` pass their checks; both default to
 the preset's `regenerate`, and a run still short at the limit exits 0 (the verdicts are in the provenance).
 
-`status` exits 0 when the generator is ready, 1 when it is installed but not running or not ready, 2 when it is not
-installed (the editor offers setup then: entry `artgen-setup-pipelines`). `generate` writes `<stem>_<seed>.png` and its
+`status` is of one provider (default `comfyui`). For `comfyui` it exits 0 when the generator is ready, 1 when it is installed but
+not running or not ready, 2 when it is not installed (the editor offers setup then: entry `artgen-setup-pipelines`); for another
+provider 0 when ready, else 1.
+
+`generate` runs on the provider of its preset (`--generator fake` stands for every one) and writes `<stem>_<seed>.png` and its
 `<stem>_<seed>.artgen.json` (the provenance) per image into `--out` (default `<game root>/artgen/out`); Ctrl+C cancels the
 run on the generator and keeps the images already written.
 """
@@ -32,8 +35,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import artgen_checks  # noqa: E402
 import artgen_preset  # noqa: E402
+import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
-from artgen_generators import Cancelled, GenerationError, GeneratorState, make_generator  # noqa: E402
+from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -43,15 +47,26 @@ EXIT_CANCELLED = 130
 DEFAULT_REFERENCE_MODE = "init"
 
 
+def generator_for(args, provider):
+    generator = artgen_providers.make_providers(args.generator, args.url).get(provider)
+    if generator is None:
+        raise artgen_service.RequestError(f"no generator for the provider '{provider}'")
+    return generator
+
+
 def cmd_status(args):
-    status = make_generator(args.generator, args.url).status()
+    artgen_providers.spec_of(args.provider, "--provider")
+    generator = generator_for(args, args.provider)
+    status = generator.status()
     if args.json:
         print(json.dumps(status.to_json(), indent=2))
     else:
-        print(f"{args.generator}: {status.state}" + (f" ({status.reason})" if status.reason else ""))
+        print(f"{generator.name}: {status.state}" + (f" ({status.reason})" if status.reason else ""))
     if status.state == GeneratorState.READY:
         return EXIT_OK
-    return EXIT_NOT_INSTALLED if status.state == GeneratorState.NOT_INSTALLED else EXIT_FAILED
+    # Only a local provider has an install to be missing, and the editor and the skill read this code of it
+    not_installed = args.provider == artgen_preset.DEFAULT_PROVIDER and status.state == GeneratorState.NOT_INSTALLED
+    return EXIT_NOT_INSTALLED if not_installed else EXIT_FAILED
 
 
 def cmd_presets(args):
@@ -59,7 +74,7 @@ def cmd_presets(args):
     if args.json:
         print(json.dumps({
             name: ({"error": str(p), "source": getattr(p, "source", None)} if isinstance(p, Exception) else
-                   {"title": p.title, "source": p.source, "workflow": p.workflow.name if p.workflow else None,
+                   {"title": p.title, "source": p.source, "provider": p.provider, "workflow": p.workflow.name if p.workflow else None,
                     "size": [p.width, p.height] if p.width else None})
             for name, p in found.items()
         }, indent=2))
@@ -70,7 +85,7 @@ def cmd_presets(args):
             if isinstance(preset, Exception):
                 print(f"{name}: BROKEN: {preset}")
             else:
-                made_by = preset.workflow.name if preset.workflow else preset.provider
+                made_by = f"{preset.provider}, {preset.workflow.name}" if preset.workflow else preset.provider
                 print(f"{name}: {preset.title} ({made_by}, {preset.source})")
     return EXIT_FAILED if any(isinstance(p, Exception) for p in found.values()) else EXIT_OK
 
@@ -108,11 +123,11 @@ def cmd_generate(args):
             print(json.dumps(event), flush=True)
         elif event["kind"] == "image":
             print(f"[{event['image'] + 1}/{event['count']}] {event['path']}" + (" (extra)" if event.get("extra") else ""), flush=True)
-        elif event["step"] == event["steps"] or event["step"] == 1:
+        elif event["kind"] == "step" and (event["step"] == event["steps"] or event["step"] == 1):
             print(f"[{event['image'] + 1}/{event['count']}] seed {event['seed']}: step {event['step']}/{event['steps']}", flush=True)
 
     try:
-        results = artgen_service.generate(request, make_generator(args.generator, args.url), progress, cancel)
+        results = artgen_service.generate(request, generator_for(args, preset.provider), progress, cancel)
     except KeyboardInterrupt:
         cancel.set()
         print("cancelled", file=sys.stderr)
@@ -168,6 +183,8 @@ def main(argv=None):
     for name in ("status", "presets", "generate"):
         p = sub.add_parser(name)
         p.add_argument("--json", action="store_true")
+        if name == "status":
+            p.add_argument("--provider", default=artgen_preset.DEFAULT_PROVIDER, help=f"the provider asked (default {artgen_preset.DEFAULT_PROVIDER})")
         if name != "presets":
             p.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
             p.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")

@@ -6,10 +6,10 @@ pulls requests of the Generate panel and runs them with artgen_service.
     python3 tools/artgen/artgen_bridge.py [--host 127.0.0.1] [--port 8765] [--generator comfyui|fake] [--url URL] [--exit-with-editor]
 
 Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `artgen_poll` with the
-generator's status and the game's presets; the answer gives the game root, a new request once and a cancel once. A request runs on a
-worker thread; its progress, each image and the end go back as `artgen_progress`, `artgen_image` and `artgen_done`. A setup action
-of the panel (`setup`: Plan, Install, Start, Stop of the local generator, artgen_setup.py) runs the same way and reports with
-`artgen_setup_report`. The contract is the editor's (src/Widgets/ArtGen/CLAUDE.md in the engine). Ctrl+C stops the bridge and cancels a
+providers' statuses and the game's presets; the answer gives the game root, a new request once and a cancel once. A request runs on
+the generator of its preset's provider, on a worker thread; its progress, each image and the end go back as `artgen_progress`,
+`artgen_image` and `artgen_done`. A setup action of the panel (`setup`: Plan, Install, Start, Stop of the local generator,
+artgen_setup.py) runs the same way and reports with `artgen_setup_report`. The contract is the editor's (src/Widgets/ArtGen/CLAUDE.md in the engine). Ctrl+C stops the bridge and cancels a
 run in work; `--exit-with-editor` (the panel's Start the service) also ends it when the editor goes away.
 """
 
@@ -26,15 +26,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 import artgen_comfyui  # noqa: E402
 import artgen_preset  # noqa: E402
+import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_setup  # noqa: E402
 import comfyui_check  # noqa: E402
-from artgen_generators import Cancelled, GenerationError, make_generator  # noqa: E402
+from artgen_generators import Cancelled, GenerationError, GeneratorState, GeneratorStatus  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 
 POLL_S = 0.5
 BUSY_TICK_S = 0.1
 STATUS_REFRESH_S = 5.0
+# How long a refresh waits for the statuses, all of them together; far under the silence after which the editor counts the service gone
+STATUS_WAIT_S = 1.0
 RECONNECT_S = 2.0
 # How long a bridge started by the editor waits for that editor's control API before it gives up
 FIRST_CONNECT_S = 60.0
@@ -77,6 +80,13 @@ def optional_int(request, key):
     return value
 
 
+def provider_row(spec, status):
+    """A provider as the poll lists it."""
+    model = status.details.get("model")
+    return {"name": spec.name, "title": spec.title, "state": status.state, "reason": status.reason, **({"model": model} if model else {}),
+            "capabilities": spec.capabilities.to_json(), "inputs": spec.inputs()}
+
+
 def resolve_out_dir(game_root, out_dir):
     """The folder of a request's `outDir`: a relative, `/`-separated path of names under `<game root>/artgen/out`. Anything else (an
     absolute path, a drive, `..`, a backslash, an empty segment) is refused, so a request can never write outside the game's out folder."""
@@ -90,13 +100,40 @@ def resolve_out_dir(game_root, out_dir):
     return base.joinpath(*out_dir.split("/"))
 
 
-class Bridge:
-    """One editor connection. `tick()` is one pass: refresh the status when due, poll, start or cancel a run, forward what the worker
-    reported. The client, the generator and the clock are injected, so a test drives it without sockets or a GPU."""
+class StatusProbe:
+    """The status of one generator for the poll, which must not wait for it: status() runs on a thread of its own, one at a time, and
+    `latest` holds its last answer."""
 
-    def __init__(self, client, generator, clock=time.monotonic, log=print, setup=None):
-        self.client = client
+    def __init__(self, generator):
         self.generator = generator
+        self.latest = GeneratorStatus(generator.unanswered, "the status is not known yet")
+        self._thread = None
+
+    def start(self):
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = threading.Thread(target=self._ask, daemon=True)
+            self._thread.start()
+
+    def wait(self, deadline):
+        """After start(): until the answer is there, or the time.monotonic() of `deadline`."""
+        self._thread.join(max(0.0, deadline - time.monotonic()))
+
+    def _ask(self):
+        try:
+            self.latest = self.generator.status()
+        except Exception as error:  # a bug of one provider must not stop the polls of all
+            self.latest = GeneratorStatus(self.generator.unanswered, f"{type(error).__name__}: {error}")
+
+
+class Bridge:
+    """One editor connection. `tick()` is one pass: refresh the statuses when due, poll, start or cancel a run, forward what the worker
+    reported. The client, the generators (artgen_providers.Providers, or a single generator) and the clock are injected, so a test
+    drives it without sockets or a GPU."""
+
+    def __init__(self, client, generators, clock=time.monotonic, log=print, setup=None):
+        self.client = client
+        self.providers = generators if isinstance(generators, artgen_providers.Providers) else artgen_providers.Providers([generators])
+        self._probes = {}  # generator -> its StatusProbe: one generator may serve several providers
         self.setup = setup  # artgen_setup.LocalSetup or a fake; None refuses every setup action
         self.clock = clock
         self.log = log
@@ -118,16 +155,31 @@ class Bridge:
     def busy(self):
         return self._worker is not None or self._setup_worker is not None
 
+    def _statuses(self):
+        """{generator: the newest status there is} of every generator of a provider and of the default one."""
+        generators = dict.fromkeys([self.providers.default, *(generator for _, generator in self.providers.all())])
+        probes = {generator: self._probes.setdefault(generator, StatusProbe(generator)) for generator in generators}
+        for probe in probes.values():
+            probe.start()
+        deadline = time.monotonic() + STATUS_WAIT_S
+        for probe in probes.values():
+            probe.wait(deadline)
+        return {generator: probe.latest for generator, probe in probes.items()}
+
     def _refresh_status(self):
-        status = self.generator.status()
-        info = self.generator.info() if status.state == "ready" else {"name": getattr(self.generator, "name", "")}
+        statuses = self._statuses()
+        default = self.providers.default
+        status = statuses[default]
+        ready = status.state == GeneratorState.READY
+        info = default.info() if ready else {"name": default.name}
         self._status = {"state": status.state, "reason": status.reason, "generator": " ".join(str(v) for v in (info.get("name"), info.get("version")) if v)}
         # Whether the panel's Stop can end it: only a ComfyUI started by the setup actions, never one started by hand
-        self._status["startedHere"] = bool(self.setup is not None and status.state == "ready" and self.setup.started_here())
-        if status.state != "ready":
+        self._status["startedHere"] = bool(self.setup is not None and ready and self.setup.started_here())
+        self._status["providers"] = [provider_row(spec, statuses[generator]) for spec, generator in self.providers.all()]
+        if not ready:
             self._choices = None
         elif self._choices is None:
-            self._choices = self.generator.choices()
+            self._choices = default.choices()
         self._presets = []
         self._workflows = []
         if self.game_root:
@@ -136,9 +188,13 @@ class Bridge:
                     entry = {"name": name, "title": name, "source": getattr(preset, "source", "game"), "error": str(preset)}
                     if isinstance(getattr(preset, "data", None), dict):
                         entry["preset"] = preset.data
+                        provider = preset.data.get(artgen_preset.PROVIDER_KEY, artgen_preset.DEFAULT_PROVIDER)
+                        if isinstance(provider, str):
+                            entry["provider"] = provider
                     self._presets.append(entry)
                 else:
-                    self._presets.append({"name": name, "title": preset.title, "source": preset.source, "kind": preset.kind, "preset": preset.data})
+                    self._presets.append({"name": name, "title": preset.title, "source": preset.source, "kind": preset.kind,
+                                          "provider": preset.provider, "preset": preset.data})
             for name, workflow in artgen_comfyui.find_workflows(self.game_root).items():
                 if isinstance(workflow, Exception):
                     self._workflows.append({"name": name, "error": str(workflow)})
@@ -188,6 +244,8 @@ class Bridge:
         run_id = request["id"]
 
         def progress(event):
+            if event["kind"] not in ("step", "image"):
+                return
             report = {"id": run_id, "image": event["image"], "count": event["count"], "seed": event["seed"]}
             if event["kind"] == "step":
                 self._reports.put(("artgen_progress", {**report, "step": event["step"], "steps": event["steps"]}))
@@ -203,11 +261,14 @@ class Bridge:
             name = request.get("name")
             name = "" if name is None else check_name(name, "name")
             preset = load_request_preset(request, self.game_root)
+            generator = self.providers.get(preset.provider)
+            if generator is None:
+                raise artgen_service.RequestError(f"the service has no generator for the provider '{preset.provider}'")
             service_request = artgen_service.Request(
                 preset, request.get("subject", ""), int(request.get("count") or 1), request.get("seed"), out_dir, name,
                 request.get("reference"), Path(self.game_root), min_pass=optional_int(request, "minPass"), extra=optional_int(request, "extra"),
             )
-            artgen_service.generate(service_request, self.generator, progress, cancel)
+            artgen_service.generate(service_request, generator, progress, cancel)
         except Cancelled:
             done = {"id": run_id, "status": "cancelled"}
         except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError) as error:
@@ -275,7 +336,7 @@ class Bridge:
             self._reports = queue.Queue()
 
 
-def serve(host, port, generator, log=print, setup=None, exit_with_editor=False, clock=time.monotonic):
+def serve(host, port, generators, log=print, setup=None, exit_with_editor=False, clock=time.monotonic):
     announced = False
     waiting_since = clock()
     while True:
@@ -293,7 +354,7 @@ def serve(host, port, generator, log=print, setup=None, exit_with_editor=False, 
             continue
         log(f"connected to the editor on {host}:{port}")
         announced = False
-        bridge = Bridge(client, generator, log=log, setup=setup)
+        bridge = Bridge(client, generators, log=log, setup=setup)
         try:
             waiting_for_panel = False
             while True:
@@ -339,7 +400,8 @@ def main(argv=None):
         print(f"--- bridge {time.strftime('%Y-%m-%d %H:%M:%S')} for the editor on port {args.port}")
     setup = artgen_setup.LocalSetup(comfyui_check.resolve_url(args.url)) if args.generator == "comfyui" else None
     try:
-        serve(args.host, args.port, make_generator(args.generator, args.url), setup=setup, exit_with_editor=args.exit_with_editor)
+        providers = artgen_providers.make_providers(args.generator, args.url)
+        serve(args.host, args.port, providers, setup=setup, exit_with_editor=args.exit_with_editor)
     except KeyboardInterrupt:
         return 0
     return 0

@@ -406,6 +406,7 @@ def default_install_root(settings_path=comfyui_check.LOCAL_SETTINGS):
 
 class ComfyUIGenerator(Generator):
     name = "comfyui"
+    unanswered = GeneratorState.NOT_RUNNING
 
     def __init__(self, url, install_root=None, manifest=None):
         self.url = url.rstrip("/")

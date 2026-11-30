@@ -915,9 +915,10 @@ def test_cli_presets_lists_a_preset_without_a_workflow(stub, game, capsys):
     assert artgen.main(["presets", "--game-root", str(game), "--json"]) == artgen.EXIT_OK
     listed = json.loads(capsys.readouterr().out)
     assert listed["stubbed"]["workflow"] is None and listed["wood"]["workflow"] == "sdxl_basic"
+    assert listed["stubbed"]["provider"] == "stub" and listed["wood"]["provider"] == "comfyui"
     assert artgen.main(["presets", "--game-root", str(game)]) == artgen.EXIT_OK
     lines = capsys.readouterr().out.splitlines()
-    assert "stubbed: stubbed (stub, game)" in lines and "wood: Test (sdxl_basic, game)" in lines
+    assert "stubbed: stubbed (stub, game)" in lines and "wood: Test (comfyui, sdxl_basic, game)" in lines
 
 
 # --- the command line
@@ -1438,7 +1439,7 @@ def test_a_failure_of_the_generator_during_an_extra_passes_through(game, tmp_pat
 
 
 def cli_cutouts(game, tmp_path, monkeypatch, generator, *flags):
-    monkeypatch.setattr(artgen, "make_generator", lambda kind, url: generator)
+    monkeypatch.setattr(artgen_providers, "make_providers", lambda kind, url: artgen_providers.Providers([generator]))
     return ["generate", "--game-root", str(game), "--preset", "wood", "--subject", "pawn", "--count", "2", "--seed", "11",
             "--out", str(tmp_path / "o"), *flags]
 
