@@ -1,5 +1,6 @@
 #include "HierarchyModel.h"
 
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -175,28 +176,35 @@ namespace BECore::HierarchyModel {
         return {place == DropPlace::Into ? &target : target.GetParent(), DropIndex(dragged, target, place)};
     }
 
-    OperationResult ApplyOperation(Scene& scene, const Operation& operation) {
+    OperationResult ApplyOperation(Scene& scene, const Operation& operation, SceneEditHistory* history) {
         OperationResult result;
         SceneNode* const node = operation.node;
-        if (node == nullptr || node->GetParent() == nullptr || !node->IsDescendantOf(scene.GetRootNode())) {
+        if (node == nullptr || (node != &scene.GetRootNode() && !node->IsDescendantOf(scene.GetRootNode()))) {
             return result;
         }
-        // A locked node is neither removed nor moved, and nothing is moved into a locked parent (a copy of it is allowed: the copy is unlocked)
-        const bool locked = node->HasEditorFlag(EditorFlags::Locked);
-        const bool parentLocked = operation.parent != nullptr && operation.parent->HasEditorFlag(EditorFlags::Locked);
-        if ((operation.kind == OperationKind::Delete && locked) || (operation.kind == OperationKind::Move && (locked || parentLocked))) {
+        if (node->GetParent() == nullptr && operation.kind != OperationKind::AddComponent) {
+            return result;
+        }
+        // A copy of a locked node is allowed: the copy is unlocked
+        const bool locked = node->HasEditorFlag(EditorFlags::Locked) && operation.kind != OperationKind::Duplicate;
+        const bool parentLocked = operation.kind == OperationKind::Move && operation.parent != nullptr && operation.parent->HasEditorFlag(EditorFlags::Locked);
+        if (locked || parentLocked) {
             return result;
         }
         switch (operation.kind) {
             case OperationKind::Delete: {
                 SceneNode* const parent = node->GetParent();
-                parent->RemoveChild(node);
-                result.changed = true;
+                if (history != nullptr) {
+                    result.changed = history->RemoveNode(scene, *node);
+                } else {
+                    parent->RemoveChild(node);
+                    result.changed = true;
+                }
                 result.reveal = parent;
                 break;
             }
             case OperationKind::Duplicate: {
-                const IntrusivePtr<SceneNode> copy = scene.DuplicateNode(*node);
+                const IntrusivePtr<SceneNode> copy = history != nullptr ? history->DuplicateNode(scene, *node) : scene.DuplicateNode(*node);
                 if (copy) {
                     result.changed = true;
                     result.created = copy.Get();
@@ -205,9 +213,25 @@ namespace BECore::HierarchyModel {
                 break;
             }
             case OperationKind::Move:
-                if (scene.MoveNode(*node, operation.parent, operation.index)) {
+                if (history != nullptr ? history->MoveNode(scene, *node, operation.parent, operation.index) : scene.MoveNode(*node, operation.parent, operation.index)) {
                     result.changed = true;
                     result.reveal = node->GetParent();
+                }
+                break;
+            case OperationKind::Rename:
+                if (history != nullptr) {
+                    result.changed = history->RenameNode(scene, *node, operation.name);
+                } else if (node->GetName() != operation.name) {
+                    node->SetName(operation.name);
+                    result.changed = true;
+                }
+                break;
+            case OperationKind::AddComponent:
+                if (history != nullptr) {
+                    result.changed = history->AddComponent(scene, *node, operation.component);
+                } else if (operation.component && operation.component->TryGetNode() == nullptr) {
+                    node->AddComponent(operation.component);
+                    result.changed = true;
                 }
                 break;
             case OperationKind::None:

@@ -201,6 +201,50 @@ namespace BECore::Tests {
             Settle();
         }
 
+        void RightClick(const ImGuiItemRecord* item) {
+            ASSERT_NE(item, nullptr);
+            ImGui::GetIO().AddMousePosEvent(item->CenterX(), item->CenterY());
+            Frame();
+            for (const bool down : {true, false}) {
+                ImGui::GetIO().AddMouseButtonEvent(1, down);
+                Frame();
+            }
+            Settle();
+        }
+
+        void MouseOver(const ImGuiItemRecord* item) {
+            ASSERT_NE(item, nullptr);
+            ImGui::GetIO().AddMousePosEvent(item->CenterX(), item->CenterY());
+            Settle();
+        }
+
+        void PressKey(ImGuiKey key, bool ctrl = false) {
+            for (const bool down : {true, false}) {
+                ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, down && ctrl);
+                ImGui::GetIO().AddKeyEvent(key, down);
+                Settle();
+            }
+        }
+
+        /// The row of the hierarchy that shows @p name behind the icon of its node
+        const ImGuiItemRecord* FindRow(StringView name) {
+            const String suffix = Format(" {}", name);
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && StringView(item.label).ends_with(suffix)) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        [[nodiscard]] bool Exists(StringView name) {
+            return FindNodeBelow(ActiveScene().GetRootNode(), name) != nullptr;
+        }
+
+        [[nodiscard]] String SceneText() {
+            return AuthoredNodesText(ActiveScene().GetRootNode());
+        }
+
         void Click(const ImGuiItemRecord* item) {
             ASSERT_NE(item, nullptr);
             PressMouse({item->CenterX(), item->CenterY()});
@@ -558,6 +602,93 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kEditUndo);
         EXPECT_EQ(panel.style.rect, loaded);
         EXPECT_EQ(UnsavedNodeFiles(), 0u);
+    }
+
+    TEST_F(SceneEditorUndoTest, ADeleteAndADuplicateFromTheHierarchyKeysAreUndoneAndTheSelectionFollows) {
+        Select(Node("Cell"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+
+        PressKey(ImGuiKey_Delete);
+        ASSERT_FALSE(Exists("Cell"));
+        EXPECT_EQ(StepCount(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Cell"));
+        EXPECT_FALSE(IsDirty());
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_FALSE(Exists("Cell"));
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+        Run(EditorCommandIds::kEditUndo);
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+        PressKey(ImGuiKey_D, true);
+        const String copy(_editor->GetInspected().name);
+        ASSERT_NE(copy, "Cell");
+        EXPECT_EQ(StepCount(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_FALSE(Exists(copy));
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(_editor->GetInspected().name, StringView(copy));
+    }
+
+    TEST_F(SceneEditorUndoTest, ARenameAndAnAddedComponentFromTheHierarchyAreAStepEach) {
+        Select(Node("Cell"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+        const String loaded = SceneText();
+
+        PressKey(ImGuiKey_F2);
+        // The field starts with the whole name selected
+        Type("Tile");
+        PressEnter();
+        ASSERT_EQ(_editor->GetInspected().name, StringView("Tile"));
+        EXPECT_EQ(StepCount(), 1u);
+        const String renamed = SceneText();
+
+        ASSERT_NO_FATAL_FAILURE(RightClick(FindRow("Tile")));
+        ASSERT_NO_FATAL_FAILURE(MouseOver(FindRow("Add Component")));
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("TextComponent")));
+        ASSERT_TRUE(Node("Tile").GetComponent("TextComponent"));
+        EXPECT_EQ(StepCount(), 2u);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), renamed);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+        EXPECT_FALSE(IsDirty());
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(SceneText(), renamed);
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Tile"));
+    }
+
+    TEST_F(SceneEditorUndoTest, ARowDraggedOntoAnotherAndADroppedContentFileAreAStepEach) {
+        Select(Node("Cell"));
+        const String loaded = SceneText();
+        const ImGuiItemRecord* const cell = FindRow("Cell");
+        const ImGuiItemRecord* const hud = FindRow("Hud");
+        ASSERT_NE(cell, nullptr);
+        ASSERT_NE(hud, nullptr);
+
+        const ImVec2 target{hud->CenterX(), hud->CenterY()};
+        PressMouse({cell->CenterX(), cell->CenterY()});
+        ImGui::GetIO().AddMousePosEvent(target.x, target.y);
+        Settle();
+        ReleaseMouse();
+        ASSERT_EQ(Node("Cell").GetParent(), &Node("Hud"));
+        EXPECT_EQ(StepCount(), 1u);
+        const String moved = SceneText();
+
+        ViewportAssetDropEvent::Emit(AssetKind::Sound, "assets/undo_probe_click.wav"_intern, 0.0f, 0.0f);
+        Settle();
+        ASSERT_EQ(_editor->GetInspected().name, StringView("undo_probe_click"));
+        EXPECT_EQ(StepCount(), 2u);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), moved);
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Cell"));
+        EXPECT_FALSE(IsDirty());
     }
 
     TEST_F(SceneEditorUndoTest, ASettledFrameWithASelectionAllocatesNothing) {

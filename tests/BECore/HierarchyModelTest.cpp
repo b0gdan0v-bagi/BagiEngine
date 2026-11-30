@@ -1,6 +1,8 @@
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/AllocCheck.h>
@@ -468,12 +470,34 @@ namespace BECore::Tests {
         EXPECT_EQ(branch.GetChildren()[0].Get(), &Node("A"));
     }
 
+    TEST_F(HierarchyModelTest, EveryOperationGivenAHistoryIsOneStepThatUndoTakesBack) {
+        SceneEditHistory history;
+        const auto expectOneStep = [&](const Operation& operation) {
+            SCOPED_TRACE(static_cast<int>(operation.kind));
+            history.Clear();
+            const String before = AuthoredNodesText(Root());
+            ASSERT_TRUE(ApplyOperation(*_scene, operation, &history).changed);
+            ASSERT_NE(AuthoredNodesText(Root()), before);
+            EXPECT_EQ(history.GetSteps().GetStepCount(), 1u);
+            EXPECT_EQ(history.Undo(*_scene), EditResult::Applied);
+            EXPECT_EQ(AuthoredNodesText(Root()), before);
+        };
+
+        // Each argument finds its node again: an undo of a removal makes a new object
+        expectOneStep({OperationKind::Delete, &Node("B1"), nullptr, 0});
+        expectOneStep({OperationKind::Duplicate, &Node("B1"), nullptr, 0});
+        expectOneStep({OperationKind::Move, &Node("A"), &Node("Branch"), 0});
+        expectOneStep({OperationKind::Rename, &Node("A"), nullptr, 0, "Renamed"_intern});
+        expectOneStep({OperationKind::AddComponent, &Node("A"), nullptr, 0, {}, New<ClickableComponent>()});
+    }
+
     TEST_F(HierarchyModelTest, ARefusedOperationChangesNothing) {
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, &Root(), nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Duplicate, &Root(), nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Move, &Node("Branch"), &Node("B1"), 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::None, &Node("A"), nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, nullptr, nullptr, 0}).changed);
+        EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Rename, &Root(), nullptr, 0, "Renamed"_intern}).changed);
         EXPECT_EQ(Root().GetChildren().size(), 3u);
         EXPECT_NE(FindNodeBelow(Root(), "Leaf"), nullptr);
     }
@@ -483,6 +507,8 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Delete, &Node("A"), nullptr, 0}).changed);
         EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Move, &Node("A"), &Node("Branch"), 0}).changed);
+        EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::Rename, &Node("A"), nullptr, 0, "Renamed"_intern}).changed);
+        EXPECT_FALSE(ApplyOperation(*_scene, {OperationKind::AddComponent, &Node("A"), nullptr, 0, {}, New<ClickableComponent>()}).changed);
         EXPECT_EQ(Root().GetChildren().size(), 3u);
 
         const OperationResult copy = ApplyOperation(*_scene, {OperationKind::Duplicate, &Node("A"), nullptr, 0});

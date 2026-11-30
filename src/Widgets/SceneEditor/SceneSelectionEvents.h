@@ -53,7 +53,7 @@ namespace BECore {
     };
 
     /**
-     * @brief A panel other than the scene editor changed the scene (the Generate panel put a sprite on a node): the scene editor marks it unsaved
+     * @brief Something other than the scene editor changed the scene outside the edit history, so no step takes the change back: the scene editor marks it unsaved
      *
      * SceneEditorWidget acts only when @c scene is the active scene. Emitted, not enqueued.
      */

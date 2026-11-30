@@ -145,8 +145,8 @@ namespace BECore {
         void OnViewportBoxSelect(const ViewportBoxSelectEvent& event);
 
         /**
-         * @brief Answers a content file dropped onto the viewport: AddSceneNodeOfAsset puts its node into the active scene at the pointer, the node is selected and
-         * revealed and the scene is unsaved. A file that makes no node is one error line
+         * @brief Answers a content file dropped onto the viewport: AddSceneNodeOfAsset puts its node into the active scene at the pointer, as a step of the edit
+         * history, and the node is selected and revealed. A file that makes no node is one error line
          */
         void OnViewportAssetDrop(const ViewportAssetDropEvent& event);
 
@@ -162,7 +162,7 @@ namespace BECore {
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void OnFieldHelpSaved(const FieldHelpSavedEvent& event);
 
-        /// Answers the Add Node dialog: the scene is unsaved and the parent of the new node is revealed, when the scene is the active one
+        /// Answers the Add Node dialog: the parent of the new node is revealed, when the scene is the active one
         void OnNodeAdded(const SceneNodeAddedEvent& event);
 
         /// Answers a drag of a canvas element in the viewport: a Change is a UIRectEditEvent like the inspector's and tells whether the layout kept the spec exact, a
@@ -183,7 +183,7 @@ namespace BECore {
         /// The breadcrumbs of the primary node at the top of the inspector, nothing without a selection; a click on an ancestor selects and reveals it
         void DrawSelectionPath(Scene& scene);
 
-        /// Takes what the hierarchy panel asked for in the last Draw(): the unsaved mark, the forgotten UI selection of a removed subtree, the "Add Node" dialog (asked of
+        /// Takes what the hierarchy panel asked for in the last Draw(): the forgotten UI selection of a removed subtree, the "Add Node" dialog (asked of
         /// `SceneDialogsModel` by SceneAddNodeRequestEvent)
         void ApplyHierarchyAnswers(Scene& scene);
 

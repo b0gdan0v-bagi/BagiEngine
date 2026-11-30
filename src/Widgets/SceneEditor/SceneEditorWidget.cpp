@@ -399,7 +399,7 @@ namespace BECore {
             LOG_ERROR("SceneEditor: nothing dropped into scene '{}': {}", scene->GetName().CStr(), added.error());
             return;
         }
-        History().MarkChangedOutside();
+        History().RecordAddedNode(*scene, **added);
         if (HierarchyPanel::Reveal(*scene, _hierarchy, scene, *added)) {
             _focusRequested = true;
             SyncSelection(*scene);
@@ -443,7 +443,6 @@ namespace BECore {
 
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
         if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene()) {
-            History().MarkChangedOutside();
             _hierarchy.revealNode = event.parent;
         }
     }
@@ -595,7 +594,7 @@ namespace BECore {
         const float leftPanelWidth = 300.0f;
         ImGui::BeginChild("##hierarchy", ImVec2(leftPanelWidth, 0.0f), true);
 
-        HierarchyPanel::Draw(*scene, _hierarchy, _selection);
+        HierarchyPanel::Draw(*scene, _hierarchy, _selection, History());
 
         ImGui::EndChild();
         SyncSelection(*scene);
@@ -641,10 +640,6 @@ namespace BECore {
     }
 
     void SceneEditorWidget::ApplyHierarchyAnswers(Scene& scene) {
-        if (_hierarchy.dirty) {
-            History().MarkChangedOutside();
-            _hierarchy.dirty = false;
-        }
         if (_hierarchy.nodeRemoved) {
             // A removed subtree may have held the canvas element in the inspector (the dialogs find their node again every frame)
             ResetUISelection();

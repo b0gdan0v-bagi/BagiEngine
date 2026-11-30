@@ -8,8 +8,8 @@ namespace BECore {
     /**
      * @brief What the hierarchy panel shows and asks for, owned by SceneEditorWidget (which keeps the selection and the navigation)
      *
-     * The panel changes the scene only through one pending Operation per frame, applied after the walk of the tree. The fields below
-     * @c dirty are the answers the widget reads after Draw() and clears.
+     * The panel changes the scene only through one pending Operation per frame, applied after the walk of the tree. The fields from
+     * @c clickedNode on are the answers the widget reads after Draw() and clears.
      */
     struct HierarchyState {
         SceneNode* selected = nullptr;      ///< the primary node of the selection; the widget keeps it equal to SceneSelection::Primary() after each Draw()
@@ -32,7 +32,6 @@ namespace BECore {
         // Answers to the widget
         SceneNode* clickedNode = nullptr;    ///< a row was clicked: the widget applies the click to its SceneSelection (@c clickModifiers) and clears this
         uint32_t clickModifiers = 0;         ///< the kSelectionModifier* bits held with that click
-        bool dirty = false;                  ///< the scene changed
         bool nodeRemoved = false;            ///< a subtree is gone: the widget drops what it kept of the nodes (the UI selection)
         bool addNodeRequested = false;       ///< the widget opens its "Add Node" popup
         SceneNode* addNodeParent = nullptr;  ///< ... under this node, the root when null
@@ -54,10 +53,10 @@ namespace BECore {
          */
         void Draw(IHierarchySource& source, HierarchyState& state);
 
-        /// The section for a scene of this process: the same, with F2 / Delete / Ctrl+D while the window is focused, the Add Node button and the change the panel asked for applied. Needs a frame in
-        /// progress. Every row of @p selection is highlighted; a click on a row only sets state.selected, clickedNode and clickModifiers (Ctrl or Cmd toggles), the widget changes the selection.
-        /// F2, Delete, Ctrl+D, the context menu and a drag act on state.selected, the primary node, alone
-        void Draw(Scene& scene, HierarchyState& state, const SceneSelection& selection);
+        /// The section for a scene of this process: the same, with F2 / Delete / Ctrl+D while the window is focused, the Add Node button and the change the panel asked for applied and recorded as a
+        /// step of @p history. Needs a frame in progress. Every row of @p selection is highlighted; a click on a row only sets state.selected, clickedNode and clickModifiers (Ctrl or Cmd toggles),
+        /// the widget changes the selection. F2, Delete, Ctrl+D, the context menu and a drag act on state.selected, the primary node, alone
+        void Draw(Scene& scene, HierarchyState& state, const SceneSelection& selection, SceneEditHistory& history);
 
         /**
          * @brief Selects @p node and prepares the next Draw() to show it: its ancestors open, its row scrolls into view, a filter that hides it is cleared
@@ -70,7 +69,7 @@ namespace BECore {
         /// Clears the filter of @p state when it hides @p row of @p source
         void ClearHidingFilter(const IHierarchySource& source, HierarchyState& state, HierarchyRow row);
 
-        /// Starts renaming @p node: its row shows a text field with the current name. A locked node (EditorFlags::Locked) is not renamed
+        /// Starts renaming @p node: its row shows a text field with the current name. Not a locked node (EditorFlags::Locked), nor the root, whose name no file holds
         void BeginRename(HierarchyState& state, SceneNode& node);
 
     }  // namespace HierarchyPanel

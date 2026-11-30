@@ -1,5 +1,6 @@
 #include "SceneDialogsModel.h"
 
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/IComponent.h>
@@ -10,7 +11,6 @@
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
-#include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
 
@@ -119,10 +119,10 @@ namespace BECore {
             return;
         }
         SceneNode& parent = *_node;
-        // AddChild makes a generated node; this one is authored content, so Save writes it
-        const IntrusivePtr<SceneNode> node = parent.AddChild(PoolString::Intern(StringView(_view.nodeName.data(), _view.nodeName.size())));
-        node->SetGenerated(false);
-        SceneNodeAddedEvent::Emit(scene, &parent, node.Get());
+        const PoolString name = PoolString::Intern(StringView(_view.nodeName.data(), _view.nodeName.size()));
+        if (const IntrusivePtr<SceneNode> node = CoreManager::GetSceneEditHistory().AddNode(*scene, name, &parent)) {
+            SceneNodeAddedEvent::Emit(scene, &parent, node.Get());
+        }
         Close();
     }
 
@@ -148,8 +148,7 @@ namespace BECore {
         if (!component) {
             return;
         }
-        _node->AddComponent(std::move(component));
-        SceneEditedEvent::Emit(scene);
+        CoreManager::GetSceneEditHistory().AddComponent(*scene, *_node, std::move(component));
         Close();
     }
 
