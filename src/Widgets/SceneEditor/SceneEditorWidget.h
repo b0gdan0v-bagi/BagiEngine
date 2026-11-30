@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Edit/SceneEditCapture.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneNode.h>
@@ -9,6 +10,7 @@
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/RemoteEditor/RemoteSceneView.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
@@ -17,6 +19,7 @@
 #include <Widgets/SceneEditor/HierarchyPanel.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
+#include <Widgets/SceneEditor/SceneEditorEdits.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/SceneEditor/SelectionHistory.h>
@@ -32,6 +35,7 @@ namespace BECore {
     class ConfigManager;
     class UICanvasComponent;
     struct FieldHelpSavedEvent;
+    struct SceneEditAppliedEvent;
 
     namespace ConfigEvents {
         struct ConfigChangedEvent;
@@ -46,8 +50,10 @@ namespace BECore {
      * @brief ImGui panel for live scene editing: the hierarchy tree on the left, the inspector of the selected node
      * and its components on the right. Edits apply at once, without staging. It is the `ISceneEditorHost` of the models of its panel assets.
      *
-     * In remote mode (`RemoteSessionRegistry::GetRemote`) it shows the attached program through `RemoteSceneView`, holds no node of the local scene,
-     * ignores what would edit or save it (`scene.save` saves the attached program's scene, by the program), and keeps its unsaved flag for the return.
+     * Undo, redo and the unsaved mark are `CoreManager::GetSceneEditHistory()`, which the widget keeps bound to the active scene.
+     *
+     * In remote mode (`RemoteSessionRegistry::GetRemote`) it shows the attached program through `RemoteSceneView`, holds no node of the local scene
+     * and ignores what would edit, undo or save it (`scene.save` saves the attached program's scene, by the program).
      */
     class SceneEditorWidget : public IWidget, public ISceneEditorHost, public IEditorPanel {
         BE_CLASS(SceneEditorWidget)
@@ -84,8 +90,9 @@ namespace BECore {
         /**
          * @brief The "UI elements" section of a node with a canvas: the element tree and the rect inspector of the selected element
          *
-         * Edits the authored `style.rect` of the element, live, and sends UIRectEditEvent for each changed frame. Save writes the rect into the node file the node is an instance of when
-         * nothing else in the scene uses that file (UINodeFileSession); otherwise, and for a node written in the scene file, the edit is saved in the scene file (an instance: as an `<elements>`
+         * Edits the authored `style.rect` of the element, live, and sends UIRectEditEvent for each changed frame; undo takes it back with the rest of what the
+         * canvas's card changed. Save writes the rect into the node file the node is an instance of when nothing else in the scene uses that file
+         * (UINodeFileSession); otherwise, and for a node written in the scene file, the edit is saved in the scene file (an instance: as an `<elements>`
          * override). A `.ui.xml` is never edited. A drag of the element in the viewport (UIRectDragEvent) is noted for Save the same way, at its Commit (OnUIRectDrag).
          * @return true when an element changed
          */
@@ -98,10 +105,25 @@ namespace BECore {
         void ResetUISelection();
 
         /**
-         * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `sceneEditor.addComponent`
-         * (asks for the Add Component dialog of the selected node, when it is alive and not locked) and the two steps through the selection history
+         * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `edit.undo` and
+         * `edit.redo` (StepEditHistory), `sceneEditor.addComponent` (asks for the Add Component dialog of the selected node, when it is alive and not locked) and the two steps through the selection
+         * history
          */
         void OnCommand(const EditorCommandEvent& event);
+
+        /// Takes back, or with @p redo repeats, one step of the edit history in the active scene; nothing in remote mode and while another document is the undo
+        /// target (EditorUndoRegistry)
+        void StepEditHistory(bool redo);
+
+        /**
+         * @brief Answers an undo or a redo: the canvas rects that now differ from the saved scene wait for the node files again, and the node the step was on is selected and revealed
+         *
+         * The window is not brought to the front. After a change of the tree no kept pointer of a node or an element is used again.
+         */
+        void OnSceneEditApplied(const SceneEditAppliedEvent& event);
+
+        /// Drops what was kept of another scene, once per replaced scene
+        void AdoptScene(Scene* scene);
 
         /// Selects and reveals the node of the previous, or with @p forward the next, entry of `_selectionHistory`; nothing without such a live node
         void StepSelectionHistory(bool forward);
@@ -127,12 +149,12 @@ namespace BECore {
         void OnViewportBoxSelect(const ViewportBoxSelectEvent& event);
 
         /**
-         * @brief Answers a content file dropped onto the viewport: AddSceneNodeOfAsset puts its node into the active scene at the pointer, the node is selected and
-         * revealed and the scene is unsaved. A file that makes no node is one error line
+         * @brief Answers a content file dropped onto the viewport: AddSceneNodeOfAsset puts its node into the active scene at the pointer, as a step of the edit
+         * history, and the node is selected and revealed. A file that makes no node is one error line
          */
         void OnViewportAssetDrop(const ViewportAssetDropEvent& event);
 
-        /// Answers the end of a gizmo drag: a Commit marks the scene as changed (Begin, Change and Cancel leave the nodes as the drag found them or put them back)
+        /// Answers a gizmo drag: the transforms are captured at Begin, ahead of the first write, a Commit records the drag as one step and a Cancel records nothing
         void OnTransformEdit(const NodeTransformEditEvent& event);
         void OnSceneEdited(const SceneEditedEvent& event);
         /// A field a control client wrote is unsaved like one the inspector edits, unless Save leaves its node out
@@ -144,11 +166,11 @@ namespace BECore {
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void OnFieldHelpSaved(const FieldHelpSavedEvent& event);
 
-        /// Answers the Add Node dialog: the scene is unsaved and the parent of the new node is revealed, when the scene is the active one
+        /// Answers the Add Node dialog: the parent of the new node is revealed, when the scene is the active one
         void OnNodeAdded(const SceneNodeAddedEvent& event);
 
-        /// Answers a drag of a canvas element in the viewport: a Change is a UIRectEditEvent like the inspector's (an undo stack merges the frames) and tells whether the layout kept the spec exact, a
-        /// Commit notes the element for the Save and marks the scene as changed, a Cancel forgets the inexact mark
+        /// Answers a drag of a canvas element in the viewport: the canvas is captured at Begin, a Change is a UIRectEditEvent like the inspector's and tells whether the layout
+        /// kept the spec exact, a Commit records the drag as one step and notes the element for the Save, a Cancel records nothing and forgets the inexact mark
         void OnUIRectDrag(const UIRectDragEvent& event);
 
         /// Brings the selection and HierarchyState::selected back in line after the hierarchy panel or a handler changed one of them: applies the clicked row, drops the nodes
@@ -165,7 +187,7 @@ namespace BECore {
         /// The breadcrumbs of the primary node at the top of the inspector, nothing without a selection; a click on an ancestor selects and reveals it
         void DrawSelectionPath(Scene& scene);
 
-        /// Takes what the hierarchy panel asked for in the last Draw(): the dirty mark, the forgotten UI selection of a removed subtree, the "Add Node" dialog (asked of
+        /// Takes what the hierarchy panel asked for in the last Draw(): the forgotten UI selection of a removed subtree, the "Add Node" dialog (asked of
         /// `SceneDialogsModel` by SceneAddNodeRequestEvent)
         void ApplyHierarchyAnswers(Scene& scene);
 
@@ -176,11 +198,11 @@ namespace BECore {
 
         /// The slot `sceneComponents` of the inspector bar: a card per component of the selected node (ComponentCard) with the "UI elements" section and the
         /// inspectors in it, disabled for a locked node; in remote mode the list of `RemoteSceneView`. Drawn directly when no inspector bar is registered, so a game
-        /// without its asset line keeps the component list
+        /// without its asset line keeps the component list. What a card changes and its "Remove" are steps of the edit history (SceneEditorEdits)
         void DrawComponents();
 
         /**
-         * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved flag stays when that fails
+         * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails
          */
         void SaveScene();
 
@@ -191,6 +213,10 @@ namespace BECore {
         HierarchyState _hierarchy;  // the primary node, the rename and the pending tree edit of the hierarchy panel
         SceneSelection _selection;  // every selected node; its primary is `_hierarchy.selected`
         SelectionHistory _selectionHistory;
+        SceneEditorEdits _edits;
+        FocusArrival _focusArrival;
+        SceneEditCapture _gizmoCapture;  // open between the Begin and the end of a gizmo drag
+        SceneEditCapture _rectCapture;   // the same for a drag of a canvas element
         ComponentDefaults _componentDefaults;
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};
@@ -207,8 +233,7 @@ namespace BECore {
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
         ConfigManager* _configManager = nullptr;    // null: the program's
         IntrusivePtr<UIElement> _inexactUIElement;  // the element whose last edit the layout limits kept from being exact (the inspector warns)
-        bool _isDirty = false;
-        bool _focusRequested = false;  // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
+        bool _focusRequested = false;               // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
 
         // What UIElementSelectedEvent last told: compared, never dereferenced
         const Scene* _announcedUIScene = nullptr;

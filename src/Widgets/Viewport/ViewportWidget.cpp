@@ -169,6 +169,7 @@ namespace BECore {
             _remoteView.Release();
         }
         if (!_open) {
+            _focusArrival.Reset();
             return;
         }
         if (remote != nullptr) {
@@ -196,15 +197,23 @@ namespace BECore {
 
     void ViewportWidget::DrawRemoteWindow(RemoteSession& session) {
         ImGui::SetNextWindowSize({800.0f, 600.0f}, ImGuiCond_FirstUseEver);
-        if (ImGui::Begin("Viewport", &_open)) {
+        if (BeginViewportWindow()) {
             _remoteView.Draw(session);
         }
         ImGui::End();
     }
 
+    bool ViewportWidget::BeginViewportWindow() {
+        const bool shown = ImGui::Begin("Viewport", &_open);
+        if (_focusArrival.Update()) {
+            EditorUndoRegistry::GetInstance().FocusScene();
+        }
+        return shown;
+    }
+
     void ViewportWidget::DrawViewportWindow() {
         ImGui::SetNextWindowSize({800.0f, 600.0f}, ImGuiCond_FirstUseEver);
-        if (!ImGui::Begin("Viewport", &_open)) {
+        if (!BeginViewportWindow()) {
             ImGui::End();
             return;
         }

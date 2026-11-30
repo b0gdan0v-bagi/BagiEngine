@@ -1,9 +1,15 @@
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/EditorLayoutHostProbe.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/MainMenuModel.h>
 #include <gtest/gtest.h>
 
@@ -16,6 +22,28 @@ namespace BECore::Tests {
         constexpr StringView kUnsaved = "Gamma";
         constexpr StringView kTraversal = "../preferences";
         constexpr StringView kLayoutText = "text";
+
+        class AnyEditCommand final : public IEditCommand {};
+
+        /// A document that is not the scene
+        class OtherUndoTarget final : public IUndoTarget {
+        public:
+            [[nodiscard]] const CommandHistory& GetHistory() const override {
+                return history;
+            }
+            [[nodiscard]] bool TakesSteps() const override {
+                return takesSteps;
+            }
+            EditResult JumpTo(size_t /*position*/) override {
+                return EditResult::NothingToDo;
+            }
+            [[nodiscard]] StringView GetDocumentName() const override {
+                return "Other";
+            }
+
+            CommandHistory history;
+            bool takesSteps = true;
+        };
 
     }  // namespace
 
@@ -75,6 +103,56 @@ namespace BECore::Tests {
         EXPECT_EQ(View().layouts.size(), 2u);
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsMenuOpened));
         EXPECT_EQ(View().layouts.size(), 3u);
+    }
+
+    TEST_F(MainMenuModelTest, UndoAndRedoAreOfferedOnlyWhileTheSceneHistoryHasThatStep) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText("").c_str()));
+        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
+        scenes->Deserialize(deserializer);
+        scenes->Initialize();
+        Scene* const scene = scenes->GetActiveScene();
+        ASSERT_NE(scene, nullptr);
+        _model->Update();
+        EXPECT_FALSE(View().canUndo);
+        EXPECT_FALSE(View().canRedo);
+
+        ASSERT_TRUE(history.AddNode(*scene, "Added"_intern));
+        _model->Update();
+        EXPECT_TRUE(View().canUndo);
+        EXPECT_FALSE(View().canRedo);
+
+        history.Undo(*scene);
+        _model->Update();
+        EXPECT_FALSE(View().canUndo);
+        EXPECT_TRUE(View().canRedo);
+        history.Clear();
+    }
+
+    TEST_F(MainMenuModelTest, UndoAndRedoFollowAnUndoTargetThatIsNotTheScene) {
+        CoreManager::GetSceneEditHistory().Clear();
+        OtherUndoTarget target;
+        EditStep step{"Edit", {}, {}};
+        step.commands.push_back(MakeUnique<AnyEditCommand>());
+        target.history.Push(eastl::move(step));
+        _model->Update();
+        ASSERT_FALSE(View().canUndo);
+
+        EditorUndoRegistry::GetInstance().Focus(target);
+        _model->Update();
+        EXPECT_TRUE(View().canUndo);
+        EXPECT_FALSE(View().canRedo);
+
+        target.history.Undo([](IEditCommand&, EditSide) { return true; });
+        _model->Update();
+        EXPECT_FALSE(View().canUndo);
+        EXPECT_TRUE(View().canRedo);
+
+        target.takesSteps = false;
+        _model->Update();
+        EXPECT_FALSE(View().canRedo);
     }
 
     TEST_F(MainMenuModelTest, DeleteRemovesTheFileAndTheNameFromTheList) {

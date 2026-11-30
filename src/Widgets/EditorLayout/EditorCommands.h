@@ -24,6 +24,8 @@ namespace BECore {
         Optional<KeyChord> defaultChord;
         bool rebindable = true;  // false: the chord is fixed and not in the map's reach (mode.toggle)
         bool repeats = false;    // the hotkey fires again while the chord is held (game.step)
+        /// A fixed chord that DispatchEditorHotkeys runs all the same, once no text field has the keyboard and no item is active (edit.undo)
+        bool idleOnly = false;
     };
 
     /// Every command of the editor in the order the palette lists them when the query is empty
@@ -39,6 +41,9 @@ namespace BECore {
     namespace EditorCommandIds {
         inline constexpr auto kFileQuit = "file.quit"_intern;
         inline constexpr auto kViewCommandPalette = "view.commandPalette"_intern;
+        /// Take back and repeat an edit of the undo target (EditorUndo.h): the scene's by SceneEditorWidget, nothing in remote mode; a config's by ConfigEditorPanelModel
+        inline constexpr auto kEditUndo = "edit.undo"_intern;
+        inline constexpr auto kEditRedo = "edit.redo"_intern;
         inline constexpr auto kViewPreferences = "view.preferences"_intern;
         inline constexpr auto kViewResetLayout = "view.resetLayout"_intern;
         inline constexpr auto kViewSaveLayout = "view.saveLayout"_intern;
@@ -149,6 +154,10 @@ namespace BECore {
         inline constexpr auto kActivityClear = "activity.clear"_intern;
         /// The button of a row of the Activity panel: ActivityPanelModel selects the node the argument names (its runtime id), only while its panel is open
         inline constexpr auto kActivitySelectNode = "activity.selectNode"_intern;
+        /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
+        inline constexpr auto kViewHistory = "view.history"_intern;
+        /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
+        inline constexpr auto kHistoryJump = "history.jump"_intern;
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
         /// The Field Help panel's rows and buttons. FieldHelpPanelModel owns them and runs them only while its panel is open; select takes the name of a

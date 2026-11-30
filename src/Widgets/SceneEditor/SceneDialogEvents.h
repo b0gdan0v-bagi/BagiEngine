@@ -37,8 +37,7 @@ namespace BECore {
     /**
      * @brief The Add Node dialog added the authored node @c node under @c parent (never null: the root when the request named none)
      *
-     * SceneEditorWidget answers with the unsaved mark and the reveal of @c parent. The pointers are
-     * valid for the frame of the event. A component added by the Add Component dialog is reported with SceneEditedEvent.
+     * SceneEditorWidget answers with the reveal of @c parent. The pointers are valid for the frame of the event.
      */
     struct SceneNodeAddedEvent : public EventBase<SceneNodeAddedEvent> {
         const Scene* scene = nullptr;

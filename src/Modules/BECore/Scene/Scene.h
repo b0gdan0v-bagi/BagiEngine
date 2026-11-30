@@ -193,6 +193,15 @@ namespace BECore {
         IntrusivePtr<SceneNode> InstantiateNode(const XmlNode& reference, SceneNode* parent = nullptr, size_t index = kAppend);
 
         /**
+         * @brief Puts @p node, which was never in a scene (DeserializeNode), under @p parent (the root when null) at @p index and wires it as InstantiateNode() does
+         *
+         * @p index is clamped to the number of children, kAppend is the last. The node keeps its flags, so the caller says whether it is generated.
+         * False, with nothing changed, for an empty pointer, a node that has a parent or a scene (the root of a scene, and a node RemoveChild() took
+         * out: its components were attached once) and a parent that is not in the tree of this scene.
+         */
+        bool InsertNode(IntrusivePtr<SceneNode> node, SceneNode* parent = nullptr, size_t index = kAppend);
+
+        /**
          * @brief Moves @p node under @p newParent (the root when null) at @p index among its children, in this scene
          *
          * @p index counts the children of the new parent **after @p node has left its old place**, so moving a node down inside one parent to

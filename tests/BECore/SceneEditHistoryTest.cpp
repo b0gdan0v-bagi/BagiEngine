@@ -1,0 +1,406 @@
+// The edits a scene history makes and records, taken back and made again, and what it knows about the saved scene (Edit/SceneEditHistory).
+
+#include <BECore/Edit/SceneEditEvents.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/SceneEventsTest.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kEditedScene = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="A"><components>
+      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="SceneEventCounter"/>
+    </components></node>
+    <node name="B" layer="2"><components><component type="TransformComponent" x="5"/></components><children>
+      <node name="B1"><components><component type="QuadRendererComponent"/></components></node>
+      <node name="B2"/>
+    </children></node>
+    <node name="C"/>
+    <node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>
+  </nodes></scene>
+  <scene type="Scene" name="Other"><nodes><node name="Foreign"/></nodes></scene>
+</scenes></SceneManager>)";
+
+        constexpr float kMovedX = 40.0f;
+
+        struct AppliedLog : SubscriptionHolder {
+            AppliedLog() {
+                Subscribe<SceneEditAppliedEvent, &AppliedLog::OnApplied>(this);
+            }
+
+            void OnApplied(const SceneEditAppliedEvent& event) {
+                ++count;
+                node = event.node;
+                treeChanged = event.treeChanged;
+            }
+
+            int32_t count = 0;
+            uint64_t node = 0;
+            bool treeChanged = false;
+        };
+
+    }  // namespace
+
+    class SceneEditHistoryTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(kEditedScene));
+            _manager = New<SceneManager>();
+            _manager->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            _manager->Initialize();
+            _scene = _manager->GetSceneByName("Main"_intern);
+            ASSERT_NE(_scene, nullptr);
+            _history.Bind(*_scene);
+        }
+
+        void TearDown() override {
+            _manager.Reset();
+        }
+
+        SceneNode& Node(const char* name) {
+            SceneNode* node = FindNodeBelow(_scene->GetRootNode(), name);
+            EXPECT_NE(node, nullptr) << name;
+            return Require(node);
+        }
+
+        TransformComponent& Transform(const char* name) {
+            return Require(Node(name).GetComponent<TransformComponent>());
+        }
+
+        String Written() const {
+            return AuthoredNodesText(_scene->GetRootNode());
+        }
+
+        /// The change @p edit makes to @p component as one step
+        template <typename TEdit>
+        bool EditComponent(IComponent& component, TEdit&& edit, StringView mergeTarget = {}) {
+            IComponent* const components[] = {&component};
+            _history.BeginEdit(*_scene, _capture, components);
+            edit();
+            return _history.CommitEdit(*_scene, _capture, "Edit", mergeTarget);
+        }
+
+        UICanvasComponent& Canvas() {
+            return Require(Node("Hud").GetComponent<UICanvasComponent>());
+        }
+
+        /// The element of the canvas, found again: a restored canvas holds new ones
+        UIElement& Panel() {
+            return Require(At(Canvas().GetRoot().children, 0));
+        }
+
+        void MovePanel(float x) {
+            ASSERT_TRUE(EditComponent(Canvas(), [&] { Panel().style.rect.x = UILength::Px(x); }));
+        }
+
+        Vector<IntrusivePtr<UIElement>> UnsavedRects() {
+            Vector<IntrusivePtr<UIElement>> rects;
+            _history.CollectUnsavedRects(*_scene, rects);
+            return rects;
+        }
+
+        IntrusivePtr<SceneManager> _manager;
+        Scene* _scene = nullptr;
+        SceneEditHistory _history;
+        SceneEditCapture _capture;
+    };
+
+    TEST_F(SceneEditHistoryTest, EveryEditIsTakenBackAndMadeAgain) {
+        const auto check = [this](const char* what, auto&& edit) {
+            SCOPED_TRACE(what);
+            const String before = Written();
+            const size_t steps = _history.GetSteps().GetStepCount();
+            edit();
+            const String after = Written();
+            ASSERT_NE(after, before);
+            ASSERT_EQ(_history.GetSteps().GetStepCount(), steps + 1);
+            // Twice: the second round runs on what the first one made anew
+            for (int32_t round = 0; round < 2; ++round) {
+                ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+                EXPECT_EQ(Written(), before);
+                ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+                EXPECT_EQ(Written(), after);
+            }
+        };
+        const String start = Written();
+
+        check("add node", [&] { ASSERT_TRUE(_history.AddNode(*_scene, "New"_intern, &Node("B"))); });
+        check("add component", [&] { ASSERT_TRUE(_history.AddComponent(*_scene, Node("New"), New<TransformComponent>())); });
+        check("edit component", [&] { ASSERT_TRUE(EditComponent(Transform("New"), [&] { Transform("New")._x = kMovedX; })); });
+        check("replace component", [&] { ASSERT_TRUE(_history.AddComponent(*_scene, Node("A"), New<TransformComponent>())); });
+        check("remove component", [&] { ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("A"), "SceneEventCounter")); });
+        check("rename", [&] { ASSERT_TRUE(_history.RenameNode(*_scene, Node("B1"), "Renamed"_intern)); });
+        check("layer", [&] { ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("Renamed"), 7)); });
+        check("move", [&] { ASSERT_TRUE(_history.MoveNode(*_scene, Node("A"), &Node("B"), 1)); });
+        check("move within a parent", [&] { ASSERT_TRUE(_history.MoveNode(*_scene, Node("Renamed"), &Node("B"), Scene::kAppend)); });
+        check("duplicate", [&] { ASSERT_TRUE(_history.DuplicateNode(*_scene, Node("B"))); });
+        check("remove subtree", [&] { ASSERT_TRUE(_history.RemoveNode(*_scene, Node("B"))); });
+        check("a node other code added", [&] {
+            const IntrusivePtr<SceneNode> added = _scene->CreateNode("Dropped"_intern);
+            added->SetGenerated(false);
+            ASSERT_TRUE(_history.RecordAddedNode(*_scene, *added));
+        });
+        check("a node other code moved", [&] {
+            const NodePlace place = PlaceOf(Node("C"));
+            ASSERT_TRUE(_scene->MoveNode(Node("C"), nullptr, 0));
+            ASSERT_TRUE(_history.RecordMovedNode(*_scene, Node("C"), place));
+        });
+
+        // All the way, so the older steps find the nodes and components that the undo of the younger ones made again
+        const String end = Written();
+        ASSERT_EQ(_history.JumpTo(*_scene, 0), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+        ASSERT_EQ(_history.JumpTo(*_scene, _history.GetSteps().GetStepCount()), EditResult::Applied);
+        EXPECT_EQ(Written(), end);
+    }
+
+    TEST_F(SceneEditHistoryTest, AnEditOfSeveralComponentsIsOneStep) {
+        const String before = Written();
+        IComponent* const both[] = {&Transform("A"), &Transform("B")};
+        _history.BeginEdit(*_scene, _capture, both);
+        Transform("A")._x = kMovedX;
+        Transform("B")._x = kMovedX;
+        ASSERT_TRUE(_history.CommitEdit(*_scene, _capture, "Move two"));
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), before);
+    }
+
+    TEST_F(SceneEditHistoryTest, AnEditThatIsNotOpenOrChangedNothingRecordsNothing) {
+        EXPECT_FALSE(EditComponent(Transform("A"), [] {}));
+        Transform("A")._x = kMovedX;
+        EXPECT_FALSE(_history.CommitEdit(*_scene, _capture, "Twice"));
+        IComponent* const components[] = {&Transform("A")};
+        _history.BeginEdit(*_scene, _capture, components);
+        _capture.Release();
+        Transform("A")._x = 0.0f;
+        EXPECT_FALSE(_history.CommitEdit(*_scene, _capture, "Released"));
+
+        EXPECT_FALSE(_history.RenameNode(*_scene, Node("A"), "A"_intern));
+        EXPECT_FALSE(_history.SetNodeLayer(*_scene, Node("A"), 0));
+        EXPECT_FALSE(_history.MoveNode(*_scene, Node("Hud"), nullptr, Scene::kAppend)) << "it is the last already";
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, WhatIsNotBelowTheRootOfTheSceneIsNotEdited) {
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        SceneNode& foreign = Require(FindNodeBelow(other.GetRootNode(), "Foreign"));
+        const IntrusivePtr<SceneNode> removed(&Node("C"));
+        _scene->GetRootNode().RemoveChild(removed.Get());
+        const String before = Written();
+
+        EXPECT_FALSE(_history.RemoveNode(*_scene, _scene->GetRootNode()));
+        EXPECT_FALSE(_history.RemoveNode(*_scene, foreign));
+        EXPECT_FALSE(_history.RenameNode(*_scene, *removed, "Gone"_intern));
+        EXPECT_FALSE(_history.AddNode(*_scene, "Under"_intern, removed.Get()));
+        EXPECT_FALSE(_history.AddComponent(*_scene, foreign, New<TransformComponent>()));
+        EXPECT_FALSE(_history.DuplicateNode(*_scene, foreign));
+        EXPECT_FALSE(_history.RemoveComponent(*_scene, Node("A"), "QuadRendererComponent"));
+
+        EXPECT_EQ(Written(), before);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(SceneEditHistoryTest, TheRenamesAndLayersOfOneGestureMerge) {
+        const uint64_t id = Node("A").GetRuntimeId();
+        const auto node = [&]() -> SceneNode& { return Require(FindNodeByRuntimeId(_scene->GetRootNode(), id)); };
+
+        ASSERT_TRUE(_history.RenameNode(*_scene, node(), "Ab"_intern, "name"));
+        ASSERT_TRUE(_history.RenameNode(*_scene, node(), "Abc"_intern, "name"));
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        _history.SealStep();
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, node(), 3, "layer"));
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, node(), 4, "layer"));
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
+        // Back to where the gesture began: no step is left of it
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, node(), 0, "layer"));
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(node().GetName(), "A"_intern);
+    }
+
+    TEST_F(SceneEditHistoryTest, TheSceneIsDirtyAwayFromTheSavedPointAndAfterAChangeFromOutside) {
+        EXPECT_FALSE(_history.IsDirty());
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Saved"_intern));
+        EXPECT_TRUE(_history.IsDirty());
+        _history.MarkSaved();
+        EXPECT_FALSE(_history.IsDirty());
+        _history.Undo(*_scene);
+        EXPECT_TRUE(_history.IsDirty());
+        _history.Redo(*_scene);
+        EXPECT_FALSE(_history.IsDirty());
+
+        const uint64_t version = _history.Version();
+        _history.MarkChangedOutside();
+        EXPECT_TRUE(_history.IsDirty());
+        EXPECT_NE(_history.Version(), version);
+        _history.Undo(*_scene);
+        _history.Redo(*_scene);
+        EXPECT_TRUE(_history.IsDirty()) << "no step takes an outside change back";
+        _history.MarkSaved();
+        EXPECT_FALSE(_history.IsDirty());
+
+        // A push below the saved point drops the way back to it
+        _history.Undo(*_scene);
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Else"_intern));
+        _history.Undo(*_scene);
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, AStepWhoseNodeIsGoneIsDroppedAndTheSceneStaysDirty) {
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Doomed"_intern));
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { Transform("A")._x = kMovedX; }));
+        _history.MarkSaved();
+        _scene->GetRootNode().RemoveChild(&Node("Doomed"));
+        Node("A").RemoveComponent("TransformComponent"_intern);
+
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::StepDropped);
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::StepDropped);
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, AnotherSceneClearsTheStepsAndKeepsTheUnsavedMark) {
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        _history.Bind(other);
+        EXPECT_FALSE(_history.IsDirty()) << "a clean history switches clean";
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Edited"_intern));
+
+        EXPECT_EQ(_history.Undo(other), EditResult::NothingToDo);
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(_history.IsDirty());
+        EXPECT_EQ(Node("Edited").GetName(), "Edited"_intern);
+        _history.MarkSaved();
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, AnEditOpenAcrossASceneSwitchIsDropped) {
+        Scene& other = Require(_manager->GetSceneByName("Other"_intern));
+        IComponent* const components[] = {&Transform("A")};
+        _history.BeginEdit(*_scene, _capture, components);
+        Transform("A")._x = kMovedX;
+
+        EXPECT_FALSE(_history.CommitEdit(other, _capture, "Late"));
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(SceneEditHistoryTest, EachUndoAndRedoTellsWhatItTouched) {
+        const AppliedLog log;
+        const uint64_t id = Node("B").GetRuntimeId();
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("B"), "Box"_intern));
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("Box")));
+        EXPECT_EQ(log.count, 0) << "an edit that is made tells nobody";
+
+        _history.Undo(*_scene);
+        EXPECT_EQ(log.count, 1);
+        EXPECT_EQ(log.node, id);
+        EXPECT_TRUE(log.treeChanged);
+        _history.Undo(*_scene);
+        EXPECT_EQ(log.node, id);
+        EXPECT_FALSE(log.treeChanged);
+        _history.Undo(*_scene);
+        EXPECT_EQ(log.count, 2) << "nothing to undo";
+
+        _history.JumpTo(*_scene, 2);
+        EXPECT_EQ(log.count, 3) << "once for the whole jump";
+        EXPECT_EQ(log.node, 0u) << "the last step took the node out";
+        EXPECT_TRUE(log.treeChanged);
+    }
+
+    TEST_F(SceneEditHistoryTest, ARectThatDiffersFromTheSavedPointIsNamed) {
+        MovePanel(10.0f);
+        EXPECT_EQ(UnsavedRects(), Vector<IntrusivePtr<UIElement>>{IntrusivePtr<UIElement>(&Panel())});
+        _history.MarkSaved();
+        EXPECT_TRUE(UnsavedRects().empty());
+
+        _history.Undo(*_scene);
+        EXPECT_EQ(UnsavedRects().size(), 1u) << "undone below the save";
+        _history.Redo(*_scene);
+        EXPECT_TRUE(UnsavedRects().empty());
+
+        MovePanel(20.0f);
+        MovePanel(10.0f);
+        EXPECT_TRUE(UnsavedRects().empty()) << "moved and moved back";
+        ASSERT_TRUE(EditComponent(Canvas(), [&] { Panel().color = UIColor{1, 2, 3, 4}; }));
+        EXPECT_TRUE(UnsavedRects().empty()) << "no rect changed";
+    }
+
+    TEST_F(SceneEditHistoryTest, ARectOfACanvasThatCameBackIsNamedWithItsNewElement) {
+        const UIRectSpec loaded = Panel().style.rect;
+        MovePanel(10.0f);
+        const IntrusivePtr<UIElement> old(&Panel());
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("Hud")));
+        EXPECT_TRUE(UnsavedRects().empty()) << "the element is not in the scene";
+
+        _history.Undo(*_scene);
+
+        const Vector<IntrusivePtr<UIElement>> rects = UnsavedRects();
+        ASSERT_EQ(rects.size(), 1u);
+        EXPECT_NE(rects.front(), old);
+        EXPECT_EQ(rects.front().Get(), &Panel());
+        // And the older step finds the element of the new canvas
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Panel().style.rect, loaded);
+    }
+
+    TEST_F(SceneEditHistoryTest, WithNoSavedPointEveryChangedRectIsNamed) {
+        MovePanel(10.0f);
+        _history.MarkSaved();
+        _history.Undo(*_scene);
+        // Drops the tail that holds the saved point
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Else"_intern));
+        EXPECT_TRUE(UnsavedRects().empty()) << "no step that is left changed a rect";
+
+        MovePanel(30.0f);
+        MovePanel(0.0f);
+
+        EXPECT_EQ(UnsavedRects().size(), 1u);
+        _history.Undo(*_scene);
+        _history.Undo(*_scene);
+        EXPECT_EQ(UnsavedRects().size(), 1u) << "from the redo tail too";
+    }
+
+    TEST_F(SceneEditHistoryTest, AnElementAddedDuringAnEditCannotBeTakenBack) {
+        EXPECT_FALSE(EditComponent(Canvas(), [&] { Canvas().GetRoot().AddChild("Late"_intern); }));
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, BeginningTheSameEditAgainAllocatesNothing) {
+        IComponent* const components[] = {&Transform("A"), &Require(Node("B1").GetComponent<QuadRendererComponent>())};
+        _history.BeginEdit(*_scene, _capture, components);
+
+        ExpectNoAllocations([&] { _history.BeginEdit(*_scene, _capture, components); });
+    }
+
+}  // namespace BECore::Tests

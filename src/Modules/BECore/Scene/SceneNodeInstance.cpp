@@ -186,6 +186,25 @@ namespace BECore {
         return DeserializeNode(deserializer, what);
     }
 
+    IntrusivePtr<IComponent> DeserializeComponent(pugi::xml_node componentEl, StringView what) {
+        XmlDeserializer deserializer;
+        StringView type;
+        IntrusivePtr<IComponent> component;
+        if (deserializer.LoadFromXmlNode(XmlNode{componentEl}) && deserializer.ReadAttributeView(kComponentTypeAttribute, type)) {
+            component = AbstractFactory<IComponent>::GetInstance().Create(type);
+        }
+        if (!component) {
+            LOG_ERROR("{}: no component of the type '{}'", what, type);
+            return {};
+        }
+        component->Deserialize(deserializer);
+        component->Initialize();
+        if (deserializer.HasErrors()) {
+            LogDeserializeErrors(what, deserializer);
+        }
+        return component;
+    }
+
     namespace {
 
         void AppendComponentElementWith(pugi::xml_node parent, const IComponent& component, const NodeWriteOptions& options, DefaultFieldsCache& defaults) {

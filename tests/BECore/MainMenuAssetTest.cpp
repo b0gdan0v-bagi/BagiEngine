@@ -1,12 +1,17 @@
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -72,6 +77,7 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
+            CoreManager::GetSceneEditHistory().Clear();
             _dir = TestTempDirectory("main_menu_config");
             _settingsDir = TestTempDirectory("main_menu_settings");
             MakeEmptyDirectory(_dir);
@@ -100,6 +106,7 @@ namespace BECore::Tests {
             SetActiveImGuiFonts({});
             _hostHandle.Reset();
             _host.reset();
+            CoreManager::GetSceneEditHistory().Clear();
             RemoveDirectory(_dir);
             RemoveDirectory(_settingsDir);
         }
@@ -209,6 +216,7 @@ namespace BECore::Tests {
     TEST_F(MainMenuAssetTest, TheMenusAreTitlesInTheBarAndQuitRunsItsCommandAfterFileOpens) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         EXPECT_NE(Find("file"), nullptr);
+        EXPECT_NE(Find("edit"), nullptr);
         EXPECT_NE(Find("game"), nullptr);
         EXPECT_NE(Find("view"), nullptr);
         EXPECT_EQ(Find("quit"), nullptr) << "a closed menu draws no items";
@@ -231,6 +239,38 @@ namespace BECore::Tests {
             EXPECT_GT(item->minY, previous) << String(id.data(), id.size()).c_str();
             previous = item->minY;
         }
+    }
+
+    TEST_F(MainMenuAssetTest, TheEditMenuTakesBackAndRepeatsOnlyWhatTheHistoryHoldsAndOpensItsPanel) {
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText("").c_str()));
+        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
+        scenes->Deserialize(deserializer);
+        scenes->Initialize();
+        Scene* const scene = scenes->GetActiveScene();
+        ASSERT_NE(scene, nullptr);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("edit"));
+        ASSERT_NO_FATAL_FAILURE(Click("undo"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kEditUndo), 0u) << "a disabled item gives no click";
+
+        // The click left the menu open
+        ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddNode(*scene, "Added"_intern));
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("redo"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kEditRedo), 0u);
+        ASSERT_NO_FATAL_FAILURE(Click("undo"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kEditUndo), 1u);
+
+        // Nothing here answers the command, so the step is taken back by hand
+        CoreManager::GetSceneEditHistory().Undo(*scene);
+        ASSERT_NO_FATAL_FAILURE(Click("edit"));
+        ASSERT_NO_FATAL_FAILURE(Click("redo"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kEditRedo), 1u);
+
+        ASSERT_NO_FATAL_FAILURE(Click("edit"));
+        ASSERT_NO_FATAL_FAILURE(Click("history"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewHistory), 1u);
     }
 
     TEST_F(MainMenuAssetTest, TheGameMenuOpensTheAttachPanel) {

@@ -208,7 +208,8 @@ namespace BECore {
     /// without a batch
     void NoteAtlasRewrittenForAccept();
 
-    /// Puts the sprite on @p node's SpriteRendererComponent and reloads it; fails when the node has none
+    /// Puts the sprite on @p node's SpriteRendererComponent and reloads it, as one step of the scene edit history (@p node is in the active scene);
+    /// fails when the node has none
     std::expected<void, String> UseSpriteOn(SceneNode& node, PoolString sprite);
 
     /// Where an accepted sound goes: `assets/artgen/<name>.wav` (a sprite name's rules), or over the game's clip at `clip`, a fixed path its
@@ -246,14 +247,14 @@ namespace BECore {
     /**
      * @brief The editor's ArtGenSession::SoundAcceptor: WriteSoundIntoAssets into the game's assets, the old clip of that path evicted from
      * the resource cache and every AudioSourceComponent of the active scene that names it reloaded; with @p node, the clip put on its
-     * AudioSourceComponent (the scene editor is told the scene changed).
+     * AudioSourceComponent, as one step of the scene edit history, which takes back the node's clip and none of the files.
      *
      * Answers the sound members of `ArtGenAcceptAnswer`; a failure is `artgen_accept_failed`.
      */
     std::expected<ArtGenAcceptAnswer, ControlError> AcceptSoundForControl(const ArtGenVariant& variant, const ArtGenSoundTarget& target, const ArtGenSoundSettings& settings, SceneNode* node);
 
     /**
-     * @brief The editor's ArtGenSession::Acceptor: AcceptVariant, then UseSpriteOn @p node when one is given (the scene editor is told the scene changed).
+     * @brief The editor's ArtGenSession::Acceptor: AcceptVariant, then UseSpriteOn @p node when one is given.
      *
      * Answers the image members of `ArtGenAcceptAnswer` (the size is the written file's); a failure is `artgen_accept_failed` with the reason.
      */

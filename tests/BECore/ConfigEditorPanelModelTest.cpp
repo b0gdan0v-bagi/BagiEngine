@@ -312,7 +312,7 @@ namespace BECore::Tests {
         EXPECT_NE(View().textModeNote.find("no reflected type"), String::npos);
     }
 
-    TEST_F(ConfigEditorTypedModelTest, AnEditedObjectIsUnsavedAndSaveWritesItAndOpensTheConfigAgain) {
+    TEST_F(ConfigEditorTypedModelTest, AnEditedObjectIsUnsavedAndSaveWritesIt) {
         Select(kTypedConfig);
         SetSinkPriority(4);
 

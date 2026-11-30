@@ -43,8 +43,8 @@ namespace BECore {
      *
      * `SceneAddNodeRequestEvent` and `SceneAddComponentRequestEvent` open them. The model keeps the scene and the node as raw pointers and, every frame a dialog
      * is open, closes it when the scene is no longer the active one or the node is no longer in its tree (`HierarchyModel::ContainsNode`, which compares pointers
-     * only); a command checks the same before it touches the node. Add Node adds an authored child (`SetGenerated(false)`: Save writes it) and reports it with
-     * `SceneNodeAddedEvent`; Add Component adds a new component and reports the scene with `SceneEditedEvent`. A locked node gets no component.
+     * only); a command checks the same before it touches the node. Add Node adds an authored child (Save writes it) and reports it with `SceneNodeAddedEvent`;
+     * Add Component adds a new component. Each is a step of `CoreManager::GetSceneEditHistory()`. A locked node gets no component.
      *
      * Commands (`EditorCommandIds`): `sceneDialogs.addNode`, `sceneDialogs.addComponent` (the class name is the argument) and `sceneDialogs.cancel`.
      */

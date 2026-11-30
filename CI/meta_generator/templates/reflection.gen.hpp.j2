@@ -352,9 +352,10 @@ void {{ cls.full_qualified_name }}::Deserialize(::BECore::IDeserializer& d) {
 // Visits all reflected fields for in-place editing (e.g. ImGui inspector)
 bool {{ cls.full_qualified_name }}::AcceptPropertyVisitor(::BECore::IPropertyVisitor& propertyVisitor) {
 {% if cls.parent_has_be_class %}
-    {{ cls.parent_full_qualified_name }}::AcceptPropertyVisitor(propertyVisitor);
-{% endif %}
+    bool changed = {{ cls.parent_full_qualified_name }}::AcceptPropertyVisitor(propertyVisitor);
+{% else %}
     bool changed = false;
+{% endif %}
 {% for field in cls.fields %}
 {% set xml_name = field.name[1:] if field.name.startswith('_') else field.name %}
     changed |= ::BECore::PropVisit::VisitField(propertyVisitor, std::get<{{ loop.index0 }}>(::BECore::ReflectionTraits<{{ cls.qualified_name }}>::fields).attributes,

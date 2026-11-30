@@ -1,0 +1,53 @@
+# Edit: undo and redo
+
+The history of an editor's changes. No ImGui, no window: a test records and applies without either. In every build.
+
+## CommandHistory
+
+`CommandHistory.h`: a stack of `EditStep` (a label for a list, a merge target, commands). It knows no scene and no config, so one class serves every edited document.
+
+- **A step is data.** A command names what it changes and never keeps a pointer to it. The history applies nothing by itself: `Undo`, `Redo` and `JumpTo` take a function that applies one command to one `EditSide`, so the owner of the history hands over the object acted on at that moment and casts the command to its own base class. That function must not call the history back.
+- **Push records, it does not apply**: the change is already made. A step that changes nothing is ignored and leaves the redo tail alone; any other push below the top drops the tail.
+- **Merging** makes one step of a gesture: a step with the same non-empty target as the open top step joins it (`IEditCommand::Absorb`, so the step goes from the earliest `Before` to the latest `After`). The top step is open until `Seal`, an undo, a redo or a jump, and the step at the saved point takes nothing. A joined step that ends where it began is removed, and the step under it stays sealed.
+- **The saved point** is a position, so undo and redo come back to it. It is unreachable once its state cannot be reached: its step was in a dropped tail, fell off the cap (`kMaxSteps`, the oldest step goes), or a step failed.
+- **A failed command** (what it names is gone) drops its whole step after the step's other commands have run, with one warning, and the call answers `StepDropped`. A jump goes on and ends at the state it was asked for. The document then matches no saved point until the next save.
+- `Version()` moves with whatever a list of the steps shows, so a view is rebuilt only then; `Seal` and calls that change nothing leave it.
+
+## Gestures
+
+An editor makes one step of what one active item of its UI does (a drag, the typing into a field): its edits push one merge target, and `EditGesture` (`EditGesture.h`: it takes the id of the active item) says when to seal. It is asked once a frame, ahead of what the frame may edit; an item taken up since the last time keeps the step open, because it is what made it.
+
+## The state of an object
+
+A field edit is a state diff, so one mechanism serves whatever writes an object (an inspector, a gizmo, code of a game): capture before something may write it, diff after, and make a command of the answer. `ReflectedEditState` does it for any reflected object, `LoadReflectedField` writes one side of a field back.
+
+- **What is captured:** every field with both `save` and `load`, hidden and readonly ones too, as the XML its `save` writes. `load` replaces a field whole, so an emptied list or `Optional` comes back, and a field that holds object pointers comes back as new objects. State outside reflected fields is not seen. A field whose load reads a scope (a `Value<T>` and its context) needs the caller to open it.
+- **Cost:** the state is kept and captured again; only a field whose hash moved is serialized (`Reflection/HashSerializer.h`), so an unchanged object costs no allocation. The first capture serializes every field.
+
+## The state of a component
+
+`ComponentEditState::Capture` before something may write a component, `Diff` after, and a `ComponentEditCommand` of the answer.
+
+- **A canvas** is captured per element under `GetRoot()` (loaded from its `source` and added by code too) and per UI component, in place of its `elements` field. An edit is applied in place, so a held element pointer stays good. An element or a UI component added, removed or moved is not undoable: `ComponentEdit::elementTreeChanged`.
+- **A command is data:** the component by `ComponentAddress`, an element by its child-index path and name. Its owner finds the component and calls `Apply`; the order of values and hooks is in the header.
+
+## What was removed
+
+An undo makes a removed node or component again from data (`SceneSnapshot.h`), through the loader: deserialize, then wire, the lifecycle a scene load has. A node kept alive detached would keep its subscriptions and sounds running.
+
+- **A node comes back under its parent, at its index, with its runtime ids**, editor flags, generated flags and source references, so a later step that names it resolves.
+- **Lost:** state outside reflected fields, a pointer somebody held into the removed objects, and generated descendants, which their components make anew (under new ids). A canvas comes back as a file would load it: without the elements code added, and with those of its `source` file as that file has them.
+
+## The scene history
+
+`SceneEditHistory` (`CoreManager::GetSceneEditHistory()`) does the edits of a scene and records them, so one undo takes back whatever went through it, whoever made it.
+
+- **One scene at a time**, named by the runtime id of its root. A call for another one drops the steps; unsaved changes stay as the mark of a change outside.
+- **A step names, it never points:** a node by runtime id, a component by node, index and type, a canvas element by path and name.
+- **An edit of fields** is `BeginEdit` on a `SceneEditCapture` of the caller's, the writes (by anything), then `CommitEdit`; several components make one step. Each user keeps its own capture: edits that overlap in time (a drag over frames, a panel that captures every frame) must not share one.
+- **Other edits:** the history makes them (`AddNode`, `RemoveNode`, ...). For a node that other code added or moved it records what was done.
+- **Unsaved** (`IsDirty`): away from the saved point, or `MarkChangedOutside` since the last `MarkSaved`: a write that is no step, such as a canvas element added during an edit.
+- **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.
+- **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
+
+Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.

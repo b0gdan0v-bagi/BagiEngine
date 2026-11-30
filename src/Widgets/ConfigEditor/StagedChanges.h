@@ -2,7 +2,9 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <EASTL/iterator.h>
 #include <EASTL/unordered_map.h>
+#include <cstddef>
 #include <pugixml.hpp>
 
 namespace BECore {
@@ -13,10 +15,32 @@ namespace BECore {
      * Holds new attribute/text values without modifying the live pugixml DOM.
      * Stores pugixml handles so that ApplyTo() can flush all staged edits at once.
      *
-     * Key format: "<nodePath>@<attrName>" for attributes, "<nodePath>#text" for text nodes.
+     * Key format: "<nodePath>@<attrName>" for attributes, "<nodePath>#text" for text nodes (`#text[n]` for the further ones of an element),
+     * where the path is the name of the document element and "/<name>[n]" per element child below it. The `Append...` functions write it.
      */
     class StagedChanges {
     public:
+        /// Appends to the path of an element the step to its element child number @p index
+        template <typename TString>
+        static void AppendChildPath(TString& path, StringView name, size_t index) {
+            FormatTo(eastl::back_inserter(path), "/{}[{}]", name, index);
+        }
+
+        /// Makes the path of an element the key of its attribute
+        template <typename TString>
+        static void AppendAttributeKey(TString& path, StringView attribute) {
+            FormatTo(eastl::back_inserter(path), "@{}", attribute);
+        }
+
+        /// Makes the path of an element the key of its text node number @p index
+        template <typename TString>
+        static void AppendTextKey(TString& path, size_t index) {
+            path += "#text";
+            if (index > 0) {
+                FormatTo(eastl::back_inserter(path), "[{}]", index);
+            }
+        }
+
         /**
          * @brief Stage a new value for an XML attribute
          * @param key Unique key identifying the field
@@ -32,6 +56,9 @@ namespace BECore {
          * @param newValue New string value to apply on save
          */
         void SetText(StringView key, pugi::xml_node textNode, StringView newValue);
+
+        /// Takes the staged value of @p key back, so that the file's stands again; nothing for a key that holds none
+        void Remove(StringView key);
 
         /**
          * @brief Get staged value for a key, or nullptr if not staged

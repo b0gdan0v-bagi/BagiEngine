@@ -3,9 +3,11 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
@@ -89,6 +91,8 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
+            // The unsaved mark is the history's, which lasts as long as the process
+            CoreManager::GetSceneEditHistory().Clear();
             _endpoint = MakeUnique<FakeControlEndpoint>(Nodes());
             _session = MakeUnique<RemoteSession>(_endpoint->Factory());
             _sessionHandle = RemoteSessionRegistry::GetInstance().Register(*_session);
@@ -144,6 +148,7 @@ namespace BECore::Tests {
             _session.reset();
             _endpoint.reset();
             RemoveDirectory(_dir);
+            CoreManager::GetSceneEditHistory().Clear();
         }
 
         void StartBar(IntrusivePtr<AssetPanelWidget>& widget, StringView asset) {

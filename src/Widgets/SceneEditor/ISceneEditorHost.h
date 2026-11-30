@@ -33,7 +33,7 @@ namespace BECore {
     /**
      * @brief What the panel assets of the Scene Editor need of `SceneEditorWidget`: the inspected node and the two edits of its frame
      *
-     * The widget owns the selection and the unsaved flag; `SceneEditorWidget::Initialize` registers it in `SceneEditorHostRegistry` for its lifetime. A model
+     * The widget owns the selection (the unsaved mark is the scene edit history's); `SceneEditorWidget::Initialize` registers it in `SceneEditorHostRegistry` for its lifetime. A model
      * asks the registry for the host in each call and keeps neither the host nor a node between calls (the node may die with the next tree edit), and a
      * test serves it with a fake (`tests/BECore/SceneEditorHostProbe.h`). Main thread only.
      */
@@ -44,10 +44,10 @@ namespace BECore {
         /// The primary node of the selection, checked to be alive in the active scene at this call
         [[nodiscard]] virtual SceneInspectedNode GetInspected() const = 0;
 
-        /// Renames the inspected node and marks the scene unsaved; nothing for no selection, a locked node or a read-only name
+        /// Renames the inspected node, which leaves the scene unsaved; nothing for no selection, a locked node or a read-only name
         virtual void RenameInspected(StringView name) = 0;
 
-        /// Sets the draw layer of the inspected node and marks the scene unsaved; nothing for no selection, a locked node or a read-only layer
+        /// Sets the draw layer of the inspected node, which leaves the scene unsaved; nothing for no selection, a locked node or a read-only layer
         virtual void SetInspectedLayer(int32_t layer) = 0;
     };
 

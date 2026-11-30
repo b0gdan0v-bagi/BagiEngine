@@ -81,7 +81,7 @@ The control API cannot drop a handler and the panel is re-created at every switc
 - **Files.** `ArtGenGameFile` is the one path builder the panel's text uses. The processed PNG (next section) and its `.artgen.json` (the generation's record plus `accepted`) go to `<game assets>/artgen/<sprite>.png` and `.artgen.json`, replacing an earlier accept of the name. After Keep that file also holds `"kept": {seed, date}`; a later write of the name replaces the file whole, so only a kept row has it. A sprite name: `IsValidSpriteName`.
 - **Library.** The entry `{sprite, assets/artgen/<sprite>.png, the written size}` is added or replaced and the game's `TextureLibrary.xml` saved. An Accept changes only the `<sprite>` lines of the file (`Resource/CLAUDE.md`). A sprite in an **atlas group keeps its link** (`AcceptedSpriteEntry`); a **packed** one keeps its place in the atlas and only its `atlas.source` becomes the new PNG, then `AcceptIntoLibrary` repacks the group. A group named by the plan (`atlas`: the preset's, the call's or the set's) makes the sprite a member and packs the group; a packed member of another group is refused (`ArtGenAtlasAccept.h`). A set saves the library once, inside one `ArtGenLibraryBatch` (`Sets/CLAUDE.md`, "Accept all"). Every step saves through `SaveGameLibraryForAccept`: with a batch open nothing writes `TextureLibrary.xml` before `EndAcceptBatch`.
 - **Reload.** The PNG path and, after a repack, the atlas path are evicted from the resource cache; every `SpriteRendererComponent` of the active scene that names the sprite or the PNG path is reloaded, and so is every one that names another member of the repacked atlas. A canvas image, a `ParticleEmitterComponent` and the Sprite Library notice the evict themselves (`ResourceCache::Holds`); RmlUi's `<img>` and another scene's sprites do not follow.
-- **Use on selected.** The session keeps the scene editor's primary selection (`SceneSelectionChangedEvent`; found alive in the active scene before use). The sprite goes into its `SpriteRendererComponent::_spriteId` (a node without one is refused), and `SceneEditedEvent` marks the scene unsaved.
+- **Use on selected.** The session keeps the scene editor's primary selection (`SceneSelectionChangedEvent`; found alive in the active scene before use). The sprite goes into its `SpriteRendererComponent::_spriteId` (a node without one is refused). This write, and a sound's clip, is a step of the scene edit history; an undo leaves the accepted files and library entry.
 
 ## Accept of an image
 
@@ -100,4 +100,4 @@ The control API cannot drop a handler and the panel is re-created at every switc
 
 ## Tests
 
-`tests/BECore/ArtGen*Test.cpp` call the methods as the service does, with a fake acceptor; the service side is `tools/artgen/tests/test_artgen_bridge.py`.
+`tests/BECore/ArtGen*Test.cpp`; the service side: `tools/artgen/tests/test_artgen_bridge.py`.

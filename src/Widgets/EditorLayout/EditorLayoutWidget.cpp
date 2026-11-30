@@ -14,6 +14,7 @@
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/GitBranch.h>
+#include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
@@ -215,7 +216,7 @@ namespace BECore {
         DrawMenuBar();
         MainToolbar::Draw();
         CloseItemGap();
-        DispatchHotkeys();
+        DispatchEditorHotkeys(_settings->GetHotkeys());
         GameEditorTools* const gameTools = ActiveGameTools();
         _gameCommands.Sync(gameTools);
         _gameRunner.SetTools(gameTools);
@@ -302,25 +303,6 @@ namespace BECore {
         const EditorPreferences& preferences = _settings->GetPreferences();
         EditorPreferencesChangedEvent::Emit(preferences.viewportGrid, preferences.viewportGridStep, preferences.viewportPreview, preferences.viewportInputMode, preferences.externalEditor,
                                             preferences.consoleHistory);
-    }
-
-    void EditorLayoutWidget::DispatchHotkeys() {
-        // A menu, the palette or a modal popup is open: the keys belong to it
-        if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
-            return;
-        }
-        const HotkeyMap& hotkeys = _settings->GetHotkeys();
-        for (const EditorCommand& command : GetEditorCommands()) {
-            // The fixed command (mode.toggle) is read by Application from the raw SDL event, before ImGui
-            if (!command.rebindable) {
-                continue;
-            }
-            const Optional<KeyChord> chord = hotkeys.GetChord(command.id);
-            const ImGuiInputFlags flags = command.repeats ? ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_Repeat : ImGuiInputFlags_RouteGlobal;
-            if (chord && ImGui::Shortcut(chord->ToImGui(), flags)) {
-                EditorCommandEvent::Emit(command.id);
-            }
-        }
     }
 
     void EditorLayoutWidget::LoadLayout(StringView name) {

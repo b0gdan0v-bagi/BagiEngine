@@ -15,6 +15,7 @@ namespace BECore {
             {ImGuiKey_X, kChordModCtrl},
             {ImGuiKey_Y, kChordModCtrl},
             {ImGuiKey_Z, kChordModCtrl},
+            {ImGuiKey_Z, kChordModCtrl | kChordModShift},
             {ImGuiKey_Tab, kChordModCtrl},
         };
 

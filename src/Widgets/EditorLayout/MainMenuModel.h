@@ -8,10 +8,14 @@ namespace BECore {
 
     class IEditorLayoutHost;
 
-    /// What `MainMenuPanel.xml` binds to: the saved layouts the View menu offers
+    /// What `MainMenuPanel.xml` binds to: whether the Edit menu has a step to take, and the saved layouts the View menu offers
     struct MainMenuView {
         BE_CLASS(MainMenuView)
 
+        /// The undo target (EditorUndoRegistry) has a step `edit.undo` would take back; false while it takes none, as the scene's in remote mode
+        BE_REFLECT_FIELD bool canUndo = false;
+        /// The same for `edit.redo`
+        BE_REFLECT_FIELD bool canRedo = false;
         /// The host has a layouts folder; the three layout items are disabled without one
         BE_REFLECT_FIELD bool hasStore = false;
         /// At least one layout is saved (`layouts` is not empty)
@@ -21,12 +25,12 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the editor's menu bar (an asset of the window kind `Bar`): the saved layouts and the commands on them
+     * @brief The model of the editor's menu bar (an asset of the window kind `Bar`): what the Edit menu can do, the saved layouts and the commands on them
      *
      * The folder is read when the first `Update` finds a layouts folder and again on `layouts.menuOpened`, the `openCommand` of the two layout menus, so an open menu
      * never scans on a draw and a layout saved or deleted elsewhere shows the next time the menu opens. `layouts.load` hands the name to the host
      * (`IEditorLayoutHost::LoadLayout`), `layouts.delete` removes the file; both do nothing for an empty name or a layout that is not saved. The other commands of the menus
-     * (quit, the panels, `game.pause`) are the editor's, not the model's.
+     * (quit, undo and redo, the panels, `game.pause`) are the editor's, not the model's.
      */
     class MainMenuModel : public IPanelModel {
         BE_CLASS(MainMenuModel)

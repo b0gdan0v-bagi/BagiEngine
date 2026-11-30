@@ -1,6 +1,8 @@
 #include "SceneEditorWidget.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/SceneEditEvents.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Renderer/ITexture.h>
@@ -48,8 +50,26 @@ namespace BECore {
             return RemoteSessionRegistry::GetInstance().GetRemote();
         }
 
+        Scene* FindActiveScene() {
+            SceneManager* const sceneManager = CoreManager::FindSceneManager();
+            return sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+        }
+
+        /// What holds the unsaved mark of the local scene and the steps back to its saved state
+        SceneEditHistory& History() {
+            return CoreManager::GetSceneEditHistory();
+        }
+
         /// The serialized field of a canvas that an edit of an element's rect writes
         constexpr StringView kCanvasElementsField = "elements";
+
+        /// What the history calls the step of a gizmo drag over @p edits, which is not empty
+        String TransformStepLabel(Span<const NodeTransformEdit> edits) {
+            if (edits.size() == 1) {
+                return "Transform {}"_format(edits.front().node->GetName().CStr());
+            }
+            return "Transform {} nodes"_format(edits.size());
+        }
 
         /// A drag of the gizmo is the user's edit of the fields it moved, so their marks go
         void DismissMovedFieldMarks(const NodeTransformEdit& edit) {
@@ -89,6 +109,7 @@ namespace BECore {
         Subscribe<SceneEvents::SceneSavedEvent, &SceneEditorWidget::OnSceneSaved>(this);
         Subscribe<SceneNodeAddedEvent, &SceneEditorWidget::OnNodeAdded>(this);
         Subscribe<UIRectDragEvent, &SceneEditorWidget::OnUIRectDrag>(this);
+        Subscribe<SceneEditAppliedEvent, &SceneEditorWidget::OnSceneEditApplied>(this);
         Subscribe<ConfigEvents::ConfigChangedEvent, &SceneEditorWidget::OnConfigChanged>(this);
         Subscribe<FieldHelpSavedEvent, &SceneEditorWidget::OnFieldHelpSaved>(this);
         _fieldHelp.Reload();
@@ -113,8 +134,7 @@ namespace BECore {
         if (FindRemote() != nullptr) {
             return nullptr;
         }
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+        Scene* const scene = FindActiveScene();
         if (scene == nullptr || scene != _lastScene || _hierarchy.selected == nullptr) {
             return nullptr;
         }
@@ -126,13 +146,15 @@ namespace BECore {
             return RemoteSceneView::Inspect(*remote);
         }
         SceneInspectedNode inspected;
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        inspected.hasScene = sceneManager != nullptr && sceneManager->GetActiveScene() != nullptr;
-        inspected.dirty = _isDirty;
+        inspected.hasScene = FindActiveScene() != nullptr;
+        inspected.dirty = History().IsDirty();
         if (const SceneNode* const node = FindInspected()) {
             inspected.hasSelection = true;
             inspected.selectionCount = _selection.Count();
             inspected.locked = node->HasEditorFlag(EditorFlags::Locked);
+            // A scene file holds the root's children alone, and the history takes neither of these two edits of it
+            inspected.nameReadOnly = node == &_lastScene->GetRootNode();
+            inspected.layerReadOnly = inspected.nameReadOnly;
             inspected.name = node->GetName().ToStringView();
             inspected.layer = node->GetLayer();
             inspected.sourceRef = node->GetSourceRef();
@@ -145,8 +167,7 @@ namespace BECore {
         if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
             return;
         }
-        node->SetName(PoolString::Intern(name));
-        _isDirty = true;
+        _edits.RenameNode(*_lastScene, *node, PoolString::Intern(name));
     }
 
     void SceneEditorWidget::SetInspectedLayer(int32_t layer) {
@@ -158,15 +179,12 @@ namespace BECore {
         if (node == nullptr || node->HasEditorFlag(EditorFlags::Locked)) {
             return;
         }
-        node->SetLayer(layer);
-        _isDirty = true;
+        _edits.SetNodeLayer(*_lastScene, *node, layer);
     }
 
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
-        if (SceneManager* const sceneManager = CoreManager::FindSceneManager()) {
-            if (Scene* const scene = sceneManager->GetActiveScene()) {
-                AppendSceneDocuments(out, Configs(), *scene, _isDirty, _uiFileSession);
-            }
+        if (Scene* const scene = FindActiveScene()) {
+            AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(), _uiFileSession);
         }
     }
 
@@ -178,9 +196,15 @@ namespace BECore {
         if (event.commandId == EditorCommandIds::kSceneSave) {
             if (RemoteSession* const remote = FindRemote()) {
                 RemoteSceneView::Save(*remote);
-            } else if (_isDirty) {
+            } else if (History().IsDirty()) {
                 SaveScene();
             }
+        }
+        if (event.commandId == EditorCommandIds::kEditUndo) {
+            StepEditHistory(false);
+        }
+        if (event.commandId == EditorCommandIds::kEditRedo) {
+            StepEditHistory(true);
         }
         if (event.commandId == EditorCommandIds::kSceneEditorAddComponent) {
             SceneNode* const node = FindInspected();
@@ -196,9 +220,77 @@ namespace BECore {
         }
     }
 
+    void SceneEditorWidget::StepEditHistory(bool redo) {
+        Scene* const scene = FindActiveScene();
+        if (scene == nullptr || FindRemote() != nullptr || !EditorUndoRegistry::GetInstance().IsSceneTarget()) {
+            return;
+        }
+        // A step that no longer fits the scene is dropped by the history, which says so in the log
+        if (redo) {
+            History().Redo(*scene);
+        } else {
+            History().Undo(*scene);
+        }
+    }
+
+    void SceneEditorWidget::OnSceneEditApplied(const SceneEditAppliedEvent& event) {
+        Scene* const scene = FindActiveScene();
+        if (scene == nullptr || event.scene != scene) {
+            return;
+        }
+        // Ahead of the selection: an Update that meets the scene for the first time would drop what is selected and noted here
+        AdoptScene(scene);
+
+        if (!History().IsDirty()) {
+            _uiFileSession.Clear();
+        } else {
+            Vector<IntrusivePtr<UIElement>> unsaved;
+            History().CollectUnsavedRects(*scene, unsaved);
+            for (IntrusivePtr<UIElement>& element : unsaved) {
+                _uiFileSession.Note(eastl::move(element));
+            }
+        }
+        if (FindRemote() != nullptr) {
+            return;
+        }
+
+        if (event.treeChanged) {
+            // A node that is made again is a new object, which may have the address of one that is gone: a kept pointer could pass for alive
+            _hierarchy.ForgetNodes();
+            _selection.Clear();
+            ResetUISelection();
+            _edits.Release();
+            _announcedSelection = {};
+            _announcedNodesScene = nullptr;
+            _announcedUIScene = nullptr;
+        }
+        _inexactUIElement = nullptr;
+        const SceneNode* const node = FindNodeByRuntimeId(scene->GetRootNode(), event.node);
+        if (node != nullptr && HierarchyPanel::Reveal(*scene, _hierarchy, scene, node)) {
+            // A selection of several nodes that holds this one stays as it is
+            if (!_selection.Contains(node)) {
+                _selection.Set(_hierarchy.selected);
+            }
+            _hierarchy.selected = _selection.Primary();
+        }
+    }
+
+    void SceneEditorWidget::AdoptScene(Scene* scene) {
+        if (scene == _lastScene) {
+            return;
+        }
+        // A replaced scene frees its nodes: the selection would dangle
+        _hierarchy.Reset();
+        _selection.Clear();
+        _selectionHistory.Clear();
+        ResetUISelection();
+        _edits.Release();
+        _uiFileSession.Clear();
+        _lastScene = scene;
+    }
+
     void SceneEditorWidget::StepSelectionHistory(bool forward) {
-        SceneManager* const sceneManager = CoreManager::FindSceneManager();
-        Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+        Scene* const scene = FindActiveScene();
         // The history of a replaced scene is cleared only by the next Update
         if (scene == nullptr || scene != _lastScene || FindRemote() != nullptr) {
             return;
@@ -315,7 +407,9 @@ namespace BECore {
             LOG_ERROR("SceneEditor: nothing dropped into scene '{}': {}", scene->GetName().CStr(), added.error());
             return;
         }
-        _isDirty = true;
+        History().RecordAddedNode(*scene, **added);
+        // The drag started in another panel, yet the step is the scene's: the chords take it back at once
+        EditorUndoRegistry::GetInstance().FocusScene();
         if (HierarchyPanel::Reveal(*scene, _hierarchy, scene, *added)) {
             _focusRequested = true;
             SyncSelection(*scene);
@@ -323,17 +417,41 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnTransformEdit(const NodeTransformEditEvent& event) {
-        if (event.phase == NodeTransformEditPhase::Commit && !event.edits.empty() && FindRemote() == nullptr) {
-            _isDirty = true;
-            for (const NodeTransformEdit& edit : event.edits) {
-                DismissMovedFieldMarks(edit);
-            }
+        Scene* const scene = FindActiveScene();
+        const bool local = scene != nullptr && scene == event.scene && FindRemote() == nullptr;
+        switch (event.phase) {
+            case NodeTransformEditPhase::Begin:
+                if (local) {
+                    Vector<IComponent*> transforms;
+                    transforms.reserve(event.edits.size());
+                    for (const NodeTransformEdit& edit : event.edits) {
+                        if (const IntrusivePtr<TransformComponent> transform = edit.node->GetComponent<TransformComponent>()) {
+                            transforms.push_back(transform.Get());
+                        }
+                    }
+                    History().BeginEdit(*scene, _gizmoCapture, transforms);
+                }
+                break;
+            case NodeTransformEditPhase::Change:
+                break;
+            case NodeTransformEditPhase::Commit:
+                if (local && !event.edits.empty()) {
+                    History().CommitEdit(*scene, _gizmoCapture, TransformStepLabel(event.edits));
+                    for (const NodeTransformEdit& edit : event.edits) {
+                        DismissMovedFieldMarks(edit);
+                    }
+                }
+                _gizmoCapture.Release();
+                break;
+            case NodeTransformEditPhase::Cancel:
+                _gizmoCapture.Release();
+                break;
         }
     }
 
     void SceneEditorWidget::OnSceneEdited(const SceneEditedEvent& event) {
         if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene()) {
-            _isDirty = true;
+            History().MarkChangedOutside();
         }
     }
 
@@ -346,29 +464,39 @@ namespace BECore {
                 return;
             }
         }
-        _isDirty = true;
+        History().MarkChangedOutside();
     }
 
     void SceneEditorWidget::OnSceneSaved(const SceneEvents::SceneSavedEvent& event) {
-        if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene() && _uiFileSession.PendingCount() == 0) {
-            _isDirty = false;
+        Scene* const scene = FindActiveScene();
+        if (scene != nullptr && event.scene == scene && _uiFileSession.PendingCount() == 0) {
+            History().Bind(*scene);
+            History().MarkSaved();
         }
     }
 
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
         if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene()) {
-            _isDirty = true;
             _hierarchy.revealNode = event.parent;
         }
     }
 
     void SceneEditorWidget::OnUIRectDrag(const UIRectDragEvent& event) {
         if (FindRemote() != nullptr) {
+            _rectCapture.Release();
             return;
         }
         const bool selected = event.element != nullptr && event.element == _selectedUIElement.Get();
+        // The node is alive in the active scene at Begin and Commit (the session ends a drag that lost it)
+        Scene* const scene = FindActiveScene();
+        SceneNode* const node = scene != nullptr && scene == event.scene ? HierarchyModel::FindNode(scene->GetRootNode(), event.node) : nullptr;
+        const IntrusivePtr<UICanvasComponent> canvas = node != nullptr ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
         switch (event.phase) {
             case UIRectDragPhase::Begin:
+                if (canvas) {
+                    IComponent* const edited[] = {canvas.Get()};
+                    History().BeginEdit(*scene, _rectCapture, edited);
+                }
                 break;
             case UIRectDragPhase::Change:
                 UIRectEditEvent::Emit(event.scene, event.node, event.element, event.before, event.after);
@@ -376,19 +504,17 @@ namespace BECore {
                     _inexactUIElement = event.exact ? IntrusivePtr<UIElement>() : _selectedUIElement;
                 }
                 break;
-            case UIRectDragPhase::Commit: {
-                _isDirty = true;
-                // The node is alive in the active scene for a Commit (the session ends a drag that lost it); the element is found in its canvas by pointer, never dereferenced before
-                Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
-                SceneNode* const node = scene && scene == event.scene ? HierarchyModel::FindNode(scene->GetRootNode(), event.node) : nullptr;
-                const IntrusivePtr<UICanvasComponent> canvas = node ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
+            case UIRectDragPhase::Commit:
+                // The element is found in its canvas by pointer, never dereferenced before
                 if (UIElement* const element = canvas ? ScenePick::FindElement(*canvas, event.element) : nullptr) {
+                    History().CommitEdit(*scene, _rectCapture, "Edit the rect of {}"_format(element->name.CStr()));
                     _uiFileSession.Note(IntrusivePtr<UIElement>(element));
                     TouchHighlights::GetInstance().Dismiss(node->GetRuntimeId(), canvas->GetTypeMeta().typeName, kCanvasElementsField);
                 }
+                _rectCapture.Release();
                 break;
-            }
             case UIRectDragPhase::Cancel:
+                _rectCapture.Release();
                 if (selected) {
                     _inexactUIElement = nullptr;
                 }
@@ -441,11 +567,17 @@ namespace BECore {
         _hierarchy.Reset();
         _selection.Clear();
         ResetUISelection();
+        _edits.Release();
         AnnounceSelection(nullptr);
         AnnounceUIElement(nullptr);
     }
 
     void SceneEditorWidget::Update() {
+        // Also while the window is closed: the steps of a scene end when another one becomes active
+        if (Scene* const active = FindActiveScene()) {
+            History().Bind(*active);
+        }
+        _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
         if (remote != nullptr) {
             // Before the open check: the other panels let go of the local scene also while this window is closed
@@ -466,6 +598,8 @@ namespace BECore {
             _open = true;
         }
         if (!_open) {
+            _focusArrival.Reset();
+            _edits.Release();
             return;
         }
         ImGui::SetNextWindowSize(ImVec2(1000.0f, 600.0f), ImGuiCond_FirstUseEver);
@@ -473,7 +607,12 @@ namespace BECore {
             ImGui::SetNextWindowFocus();
             _focusRequested = false;
         }
-        if (!ImGui::Begin("Scene Editor", &_open)) {
+        const bool shown = ImGui::Begin("Scene Editor", &_open);
+        if (_focusArrival.Update()) {
+            EditorUndoRegistry::GetInstance().FocusScene();
+        }
+        if (!shown) {
+            _edits.Release();
             ImGui::End();
             return;
         }
@@ -486,16 +625,7 @@ namespace BECore {
 
         auto& sceneManager = CoreManager::GetSceneManager();
         auto* scene = sceneManager.GetActiveScene();
-
-        if (scene != _lastScene) {
-            // A replaced scene frees its nodes: the selection would dangle
-            _hierarchy.Reset();
-            _selection.Clear();
-            _selectionHistory.Clear();
-            ResetUISelection();
-            _uiFileSession.Clear();
-            _lastScene = scene;
-        }
+        AdoptScene(scene);
 
         if (!scene) {
             AnnounceSelection(nullptr);
@@ -510,11 +640,14 @@ namespace BECore {
         const float leftPanelWidth = 300.0f;
         ImGui::BeginChild("##hierarchy", ImVec2(leftPanelWidth, 0.0f), true);
 
-        HierarchyPanel::Draw(*scene, _hierarchy, _selection);
+        HierarchyPanel::Draw(*scene, _hierarchy, _selection, History());
 
         ImGui::EndChild();
         SyncSelection(*scene);
         ApplyHierarchyAnswers(*scene);
+        if (_hierarchy.selected == nullptr) {
+            _edits.Release();
+        }
         _selectionHistory.Record(_hierarchy.selected != nullptr ? _hierarchy.selected->GetRuntimeId() : 0);
         AnnounceSelection(scene);
         AnnounceUIElement(scene);
@@ -553,10 +686,6 @@ namespace BECore {
     }
 
     void SceneEditorWidget::ApplyHierarchyAnswers(Scene& scene) {
-        if (_hierarchy.dirty) {
-            _isDirty = true;
-            _hierarchy.dirty = false;
-        }
         if (_hierarchy.nodeRemoved) {
             // A removed subtree may have held the canvas element in the inspector (the dialogs find their node again every frame)
             ResetUISelection();
@@ -633,21 +762,24 @@ namespace BECore {
             RemoteSceneView::DrawComponents(*remote);
             return;
         }
-        if (_hierarchy.selected == nullptr) {
+        SceneNode* const selected = _hierarchy.selected;
+        if (selected == nullptr || _lastScene == nullptr) {
             return;
         }
         // A locked node is read-only: the whole list is disabled
-        ImGui::BeginDisabled(_hierarchy.selected->HasEditorFlag(EditorFlags::Locked));
+        ImGui::BeginDisabled(selected->HasEditorFlag(EditorFlags::Locked));
 
         TouchHighlights& highlights = TouchHighlights::GetInstance();
-        const uint64_t nodeId = _hierarchy.selected->GetRuntimeId();
+        const uint64_t nodeId = selected->GetRuntimeId();
         const ComponentCardContext card{_componentDefaults, highlights, nodeId};
-        const auto& components = _hierarchy.selected->GetComponents();
+        const auto& components = selected->GetComponents();
+        _edits.InspectCards(*selected, components.size());
         PoolString componentToRemove;
         for (size_t i = 0; i < components.size(); ++i) {
             const auto& component = components[i];
             const auto& typeMeta = component->GetTypeMeta();
 
+            _edits.BeginCard(*_lastScene, i, *component);
             const ComponentCardAnswer answer = DrawComponentCard(static_cast<int>(i), *component, card, [&]() -> bool {
                 bool changed = false;
                 if (typeMeta.typeHash == UICanvasComponent::GetStaticTypeMeta().typeHash && RenderUIElements(static_cast<UICanvasComponent&>(*component.Get()))) {
@@ -659,7 +791,7 @@ namespace BECore {
                 return changed;
             });
             if (answer.changed) {
-                _isDirty = true;
+                _edits.CommitCard(*_lastScene, i, *component);
             }
 
             if (answer.remove) {
@@ -669,8 +801,8 @@ namespace BECore {
         }
 
         if (!componentToRemove.Empty()) {
-            _hierarchy.selected->RemoveComponent(componentToRemove);
-            _isDirty = true;
+            History().RemoveComponent(*_lastScene, *selected, componentToRemove.ToStringView());
+            _edits.Release();
         }
 
         ImGui::EndDisabled();
@@ -686,7 +818,8 @@ namespace BECore {
         _uiFileSession.Save(*scene);
 
         if (SaveSceneToConfig(Configs(), *scene)) {
-            _isDirty = false;
+            History().Bind(*scene);
+            History().MarkSaved();
         } else {
             EditorToastEvent::Emit(ToastLevel::Error, kSaveFailedText);
         }
