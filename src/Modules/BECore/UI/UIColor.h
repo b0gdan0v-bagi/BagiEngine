@@ -37,6 +37,16 @@ namespace BECore {
         [[nodiscard]] constexpr bool operator==(const UIColor& other) const {
             return r == other.r && g == other.g && b == other.b && a == other.a && token == other.token;
         }
+
+        /// The inspector edits the channels; an edit makes it a literal colour, so the token that would overwrite the channels at the next draw is dropped (an edit of a token is a
+        /// decision to leave it). A member, so the dispatch finds the rule for a field and for an element of a container whatever the include order
+        bool VisitProperties(IPropertyVisitor& v) {
+            const bool changed = Color::VisitProperties(v);
+            if (changed) {
+                token = PoolString{};
+            }
+            return changed;
+        }
     };
 
     /// @p color with every channel moved by @p delta (clamped to 0..255), the alpha kept: the lighter and darker states of a control are derived with it
@@ -89,23 +99,5 @@ namespace BECore {
         };
 
     }  // namespace Ser
-
-    namespace PropVisit {
-
-        /// The inspector edits the channels of a UIColor; an edit makes it a literal colour, so the token that would overwrite the channels at the next draw is dropped (an edit of a
-        /// token is a decision to leave it). Like the Color it derives from, the channels are one group of four numbers
-        inline bool Visit(IPropertyVisitor& v, UIColor& value, StringView key) {
-            bool changed = false;
-            if (v.BeginCompound(key)) {
-                changed = value.VisitProperties(v);
-                v.EndCompound();
-            }
-            if (changed) {
-                value.token = PoolString{};
-            }
-            return changed;
-        }
-
-    }  // namespace PropVisit
 
 }  // namespace BECore
