@@ -24,6 +24,9 @@ namespace BECore {
     /// The members `node`, `component` and `index` of @p params, or the `invalid_params` of one that is missing or wrong
     [[nodiscard]] std::expected<ComponentRequest, ControlError> ReadComponentRequest(JsonView params);
 
+    /// The @p index-th component of the type @p type on @p node, or the `component_not_found` of none
+    [[nodiscard]] std::expected<IComponent*, ControlError> RequireNodeComponent(const NamedSceneNode& node, StringView type, size_t index);
+
     /// The component a ComponentRequest names in the scene of the moment
     struct ComponentTarget {
         Scene* scene = nullptr;

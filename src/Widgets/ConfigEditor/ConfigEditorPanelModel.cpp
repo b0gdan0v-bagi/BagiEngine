@@ -2,9 +2,9 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/ConfigEditorPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/EditorLayout/EditorDocumentRows.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 

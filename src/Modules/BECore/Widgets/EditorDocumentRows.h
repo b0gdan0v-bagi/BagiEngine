@@ -10,12 +10,15 @@ namespace BECore {
     class ConfigManager;
     class FileSystem;
 
+    /// A row with the id `<kind>:<name>` and no file
+    [[nodiscard]] EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty);
+
     /**
      * @brief The `editor_state` row of a document that is a config of @p manager (the scene file, the selected config, the sprite library)
      *
      * `id` is `<kind>:<name>`. `path` is the virtual path of the config's file, `file` the real file a save writes (`FileSystem::WriteTarget`: the
-     * overlay's with `--content-overlay`, also before the first save); both are empty for a config the manager does not know. No ImGui: the panels pass
-     * the flags they already keep.
+     * overlay's with `--content-overlay`, also before the first save); both are empty for a config the manager does not know. No ImGui: the caller
+     * passes the flags it already keeps.
      */
     [[nodiscard]] EditorDocumentState MakeConfigDocument(const ConfigManager& manager, EditorDocumentKind kind, StringView name, bool dirty, PoolString config);
 

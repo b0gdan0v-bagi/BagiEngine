@@ -440,6 +440,13 @@ namespace BECore::Fuzz {
             add("doc-get-component.bin", Request("81", "doc_get", R"({"document":"config:Probe","node":"Board/Cell[1]","component":"TransformComponent","index":0,"path":"x"})"));
             add("doc-set-node.bin", Request("82", "doc_set", R"({"document":"config:Probe","node":18446744073709551615,"path":"layer","value":1})"));
             add("doc-snapshot-component.bin", Request("83", "doc_snapshot", R"({"document":"config:Probe","node":"Board","component":"TransformComponent","index":4294967295})"));
+            add("doc-open-library.bin", Request("84", "doc_open", R"({"path":"config/TextureLibrary.xml"})"));
+            add("doc-scene-get.bin", Request("85", "doc_get", R"({"document":"scene:Fuzz","node":"Board","component":"QuadRendererComponent","path":"color.r"})"));
+            add("doc-scene-set.bin", Request("86", "doc_set", R"({"document":"scene:Fuzz","node":"Hud","component":"UICanvasComponent","path":"elements[0].name","value":""})"));
+            add("doc-scene-set-layer.bin", Request("87", "doc_set", R"({"document":"scene:Fuzz","node":2,"path":"layer","value":-2147483648})"));
+            add("doc-scene-snapshot.bin", Request("88", "doc_snapshot", R"({"document":"scene:Fuzz"})"));
+            add("doc-scene-snapshot-part.bin", Request("89", "doc_snapshot", R"({"document":"scene:Fuzz","node":"Hud","component":"UICanvasComponent","path":"elements[0]"})"));
+            add("doc-scene-save.bin", Request("90", "doc_save", R"({"document":"scene:Fuzz"})"));
             add("frame-stats.bin", Request("17", "frame_stats", R"({"frames":10})"));
             add("profiler-dump.bin", Request("18", "profiler_dump", R"({"path":"trace.json"})"));
             add("zone-allocs.bin", Request("19", "zone_allocs", R"({"top":5,"reset":false})"));

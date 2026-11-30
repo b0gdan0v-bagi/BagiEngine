@@ -11,6 +11,7 @@
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlStructure.h>
+#include <BECore/Scene/SceneDocumentSource.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/ScenePickControl.h>
@@ -121,7 +122,8 @@ namespace BECore::Fuzz {
         // A row of a kind with no source
         EditorDocuments panels;
         const EditorDocumentsHandle panelHandle = panels.Add([](Vector<EditorDocumentState>& out) {
-            out.push_back({.id = "scene:Fuzz", .kind = EditorDocumentKind::Scene, .name = "Fuzz", .dirty = true, .path = "config/SceneConfig.xml", .file = "/memory/config/SceneConfig.xml"});
+            out.push_back(
+                {.id = "library:Sprites", .kind = EditorDocumentKind::Library, .name = "Sprites", .dirty = true, .path = "config/TextureLibrary.xml", .file = "/memory/config/TextureLibrary.xml"});
         });
 
         ControlService service;
@@ -143,6 +145,9 @@ namespace BECore::Fuzz {
         // No config manager: a request must never write a file
         RegisterSceneSaveControl(service, activeScene, []() -> ConfigManager* { return nullptr; });
         RegisterDocumentControl(service, documents, panels, [] { return true; });
+        // The scene of the scene methods as a document: no config manager and never authoring, for the reasons above
+        SceneDocumentSource sceneDocuments(activeScene, [] { return false; }, history, []() -> ConfigManager* { return nullptr; }, service);
+        const ContentDocumentsHandle sceneHandle = documents.Add(sceneDocuments);
 
         // Real data for `get_property`, `set_property` and `call_method`; neither root allows interning, so a request cannot grow the pool
         ProbeState state = MakeFilledProbe();

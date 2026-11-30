@@ -15,6 +15,7 @@ namespace BECore {
     class CommandLine;
     class ConfigManager;
     class ContentDocuments;
+    class ContentDocumentsHandle;
     class ControlService;
     class EventsProviderManager;
     class FileSystem;
@@ -32,6 +33,7 @@ namespace BECore {
     class PoolStringMonitor;
     class RendererManager;
     class ResourceManager;
+    class SceneDocumentSource;
     class SceneEditHistory;
     class SceneManager;
     class TaskManager;
@@ -302,6 +304,8 @@ namespace BECore {
         UniquePtr<FrameStatsCollector> _frameStats;
         UniquePtr<PoolStringMonitor> _poolStringMonitor;  // before _controlService, whose methods read it
         UniquePtr<ControlService> _controlService;
+        UniquePtr<SceneDocumentSource> _sceneDocuments;           // after the services it refers to; made with the control methods
+        UniquePtr<ContentDocumentsHandle> _sceneDocumentsHandle;  // after its source, and so after ContentDocuments
     };
 
 }  // namespace BECore

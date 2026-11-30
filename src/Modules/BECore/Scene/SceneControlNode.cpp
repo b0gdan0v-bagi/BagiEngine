@@ -44,21 +44,25 @@ namespace BECore {
     }
 
     std::expected<NamedSceneNode, ControlError> RequireSceneNode(Scene& scene, SceneNodeRef ref, StringView key) {
+        return RequireNodeBelow(scene.GetRootNode(), std::move(ref), "scene", scene.GetName().ToStringView(), key);
+    }
+
+    std::expected<NamedSceneNode, ControlError> RequireNodeBelow(SceneNode& root, SceneNodeRef ref, StringView treeKind, StringView treeName, StringView key) {
         if (ref.id != 0) {
-            SceneNode* const node = FindBelow(scene.GetRootNode(), ref.id);
+            SceneNode* const node = FindBelow(root, ref.id);
             if (node == nullptr) {
-                return std::unexpected(MakeControlError(SceneControlErrors::kNodeNotFound, Format("there is no node with id {} in scene '{}'", ref.id, scene.GetName().ToStringView())));
+                return std::unexpected(MakeControlError(SceneControlErrors::kNodeNotFound, Format("there is no node with id {} in {} '{}'", ref.id, treeKind, treeName)));
             }
             NamedSceneNode named{node, ref.id, {}};
             AppendSceneNodePath(named.path, *node);
             return named;
         }
-        const auto found = FindSceneNodeByPath(scene.GetRootNode(), ref.path);
+        const auto found = FindSceneNodeByPath(root, ref.path);
         if (!found) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': {}", key, found.error())));
         }
         if (*found == nullptr) {
-            return std::unexpected(MakeControlError(SceneControlErrors::kNodeNotFound, Format("there is no node '{}' in scene '{}'", ShownClientText(ref.path), scene.GetName().ToStringView())));
+            return std::unexpected(MakeControlError(SceneControlErrors::kNodeNotFound, Format("there is no node '{}' in {} '{}'", ShownClientText(ref.path), treeKind, treeName)));
         }
         return NamedSceneNode{*found, (*found)->GetRuntimeId(), std::move(ref.path)};
     }

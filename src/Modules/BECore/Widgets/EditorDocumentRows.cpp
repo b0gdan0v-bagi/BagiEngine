@@ -25,15 +25,6 @@ namespace BECore {
             return Format("{}/{}", PoolString(MountPoints::config).ToStringView(), file.Relative(*best).View());
         }
 
-        EditorDocumentState MakeRow(EditorDocumentKind kind, StringView name, bool dirty) {
-            EditorDocumentState state;
-            state.kind = kind;
-            state.name = String(name);
-            state.dirty = dirty;
-            state.id = Format("{}:{}", EditorDocumentKindName(kind).ToStringView(), name);
-            return state;
-        }
-
         void SetConfigPaths(EditorDocumentState& state, const FileSystem& fileSystem, const Path& file) {
             if (!file.Empty()) {
                 state.path = ConfigVirtualPath(fileSystem, file);
@@ -43,20 +34,29 @@ namespace BECore {
 
     }  // namespace
 
+    EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty) {
+        EditorDocumentState state;
+        state.kind = kind;
+        state.name = String(name);
+        state.dirty = dirty;
+        state.id = Format("{}:{}", EditorDocumentKindName(kind).ToStringView(), name);
+        return state;
+    }
+
     EditorDocumentState MakeConfigDocument(const ConfigManager& manager, EditorDocumentKind kind, StringView name, bool dirty, PoolString config) {
-        EditorDocumentState state = MakeRow(kind, name, dirty);
+        EditorDocumentState state = MakeDocumentRow(kind, name, dirty);
         SetConfigPaths(state, manager.GetFileSystem(), manager.GetConfigFilePath(config));
         return state;
     }
 
     EditorDocumentState MakeConfigFileDocument(const FileSystem& fileSystem, StringView name, bool dirty, const Path& file) {
-        EditorDocumentState state = MakeRow(EditorDocumentKind::Config, name, dirty);
+        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::Config, name, dirty);
         SetConfigPaths(state, fileSystem, file);
         return state;
     }
 
     EditorDocumentState MakeNodeFileDocument(const FileSystem& fileSystem, PoolString ref) {
-        EditorDocumentState state = MakeRow(EditorDocumentKind::NodeFile, ref.ToStringView(), true);
+        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::NodeFile, ref.ToStringView(), true);
         state.path = Format("{}/{}{}", kNodeFilesMountPoint, ref.ToStringView(), kNodeFileExtension);
         const Path resolved = fileSystem.ResolvePath(state.path);
         if (!resolved.Empty()) {

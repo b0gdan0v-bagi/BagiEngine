@@ -39,6 +39,7 @@
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlStructure.h>
+#include <BECore/Scene/SceneDocumentSource.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeControl.h>
@@ -193,6 +194,8 @@ namespace BECore {
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
         RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, [] { return GetWidgetManager().GetMode() == RunMode::Editor; });
+        _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
+        _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>) {

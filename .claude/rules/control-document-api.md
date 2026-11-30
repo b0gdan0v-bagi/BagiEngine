@@ -4,6 +4,8 @@ paths:
   - "src/Modules/BECore/Widgets/DocumentControl*"
   - "src/Modules/BECore/Widgets/ContentSnapshot*"
   - "src/Widgets/ConfigEditor/ConfigDocument*"
+  - "src/Modules/BECore/Scene/SceneDocument*"
+  - "tests/BECore/DocumentControlSceneTest.cpp"
   - "tests/BECore/DocumentControlTest.cpp"
   - "tests/BECore/ConfigDocument*"
   - "tests/Fuzz/MemoryDocuments.h"
@@ -41,8 +43,19 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 | `unknown_document` | No source has the file, or no open document has the id |
 | `unsupported_kind` | The path or id is of a document of a kind that no source edits (a content file, an `editor_state` row) |
 | `not_editable` | The file is known and takes no edit this way; the message says why |
+| `no_scene`, `node_not_found`, `component_not_found` | The scene kind, as in the scene methods (`control-scene-api.md`) |
 | `save_failed` | The file was not written; the document stays unsaved |
 | property codes | `get` and `set`: those of `set_property` (`src/Modules/BECore/Reflection/CLAUDE.md`, "Reflection methods"); `interning` for a new name over the limit |
+
+## The scene (kind `scene`)
+
+`SceneDocumentSource` (`BECore/Scene/`, every build, registered by `CoreManager` ahead of any panel's source).
+
+- **One document, the active scene:** `scene:<name>`, with the `path` and `file` of `SceneConfig`; `dirty` is `IsDirty()` of the scene edit history. It is open while there is an active scene, with no `doc_open`, which only names it by that path (`no_scene` without a scene).
+- **The address** (`SceneDocumentAccess.h`): `get` and `set` need `node`, a path or an id (`control-scene-api.md`, "Node ids"). With `component` (and `index`) `path` is a property of it, with the values, refusals and codes of `scene_get` / `scene_set`, `enabled` included. Without one, `path` is `layer` (an `int32`) or `name` (read only: a write is `read_only`).
+- **Snapshot:** without an address `{name, nodes}`, the live tree with its generated nodes; a node; with `component` its fields; with `path` what it names (past lists and objects: `not_a_value`).
+- **A write** is one step of the scene edit history and joins no other: an undo takes it back, with the unsaved mark. The value held already is no step; a change the history cannot capture marks the scene unsaved until a save. No `SceneNodeEditedEvent`: the Scene Editor would mark a change no undo clears. A generated node, or one below it, is written with no step and no mark. The editor's Locked and Hidden flags stop nothing. The touch is that of `scene_set` / `scene_set_node`.
+- **`doc_save`** is the save of `scene_save` ("Saving" there), written also with nothing unsaved; the Scene Editor clears the unsaved mark on its event. Node files and the UI rects that wait for them are not written.
 
 ## Configs (kind `config`)
 

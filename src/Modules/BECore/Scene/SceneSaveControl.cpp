@@ -19,27 +19,34 @@ namespace BECore {
                 call.Fail(SceneControlErrors::kNoScene, "there is no active scene");
                 return;
             }
-            ConfigManager* const configs = configManager ? configManager() : nullptr;
-            if (configs == nullptr) {
-                call.Fail(SceneSaveControlErrors::kSaveFailed, "there is no config manager");
-                return;
-            }
-            auto notes = SaveSceneToConfig(*configs, *scene);
+            auto notes = SaveSceneForClient(*scene, configManager);
             if (!notes) {
-                call.Fail(SceneSaveControlErrors::kSaveFailed, notes.error());
+                call.Fail(notes.error());
                 return;
             }
             SceneSaveAnswer answer;
-            // After the save: with a content overlay the config has moved to the copy
-            answer.file = String(configs->GetConfigFilePath(ConfigNames::scene).View());
+            // Asked after the save: with a content overlay the config has moved to the copy
+            answer.file = String(configManager()->GetConfigFilePath(ConfigNames::scene).View());
             answer.notes = std::move(*notes);
             answer.persistent = kSavedFilesPersist;
             answer.scene = TextView(scene->GetName().ToStringView());
-            SceneEvents::SceneSavedEvent::Emit(scene);
             call.ReplyObject(answer);
         }
 
     }  // namespace
+
+    std::expected<Vector<String>, ControlError> SaveSceneForClient(Scene& scene, ConfigManagerProvider& configs) {
+        ConfigManager* const manager = configs ? configs() : nullptr;
+        if (manager == nullptr) {
+            return std::unexpected(MakeControlError(SceneSaveControlErrors::kSaveFailed, "there is no config manager"));
+        }
+        auto notes = SaveSceneToConfig(*manager, scene);
+        if (!notes) {
+            return std::unexpected(MakeControlError(SceneSaveControlErrors::kSaveFailed, String(notes.error())));
+        }
+        SceneEvents::SceneSavedEvent::Emit(&scene);
+        return std::move(*notes);
+    }
 
     void RegisterSceneSaveControl(ControlService& service, SceneProvider activeScene, ConfigManagerProvider configs) {
         service.RegisterHandler("scene_save", [scene = std::move(activeScene), manager = std::move(configs)](ControlCall& call) mutable { HandleSceneSave(call, scene, manager); });

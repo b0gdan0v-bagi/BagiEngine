@@ -104,7 +104,7 @@ Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a 
 
 The components are the truth: reflection, the XML and the inspector build on `SceneNode` + `IComponent`. Each subsystem keeps a dense list derived from them and rebuilt only when its key moved (`SceneUpdateList`, `SceneDrawList`, the particle pools).
 
-- It is **not** a pure ECS: component fields have no setter hooks, so a stored copy would be refreshed every frame. Only a write by name (`scene_set`, a list edit, an undo) calls `IComponent::OnPropertyWritten(field)`.
+- It is **not** a pure ECS: component fields have no setter hooks, so a stored copy would be refreshed every frame. Only a write by name (`scene_set`/`doc_set`, list edit, undo) calls `IComponent::OnPropertyWritten(field)`.
 
 ## View size
 

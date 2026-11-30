@@ -3,7 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Scene/Scene.h>
-#include <Widgets/EditorLayout/EditorDocumentRows.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Widgets/SceneEditor/UINodeFileSession.h>
 
 namespace BECore {

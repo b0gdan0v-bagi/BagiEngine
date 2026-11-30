@@ -5,10 +5,10 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/SpriteLibraryPanelModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/AssetBrowser/TextureAssetList.h>
-#include <Widgets/EditorLayout/EditorDocumentRows.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {

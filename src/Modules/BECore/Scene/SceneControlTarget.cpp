@@ -50,14 +50,22 @@ namespace BECore {
         if (!node) {
             return std::unexpected(node.error());
         }
-        size_t left = request.index;
-        for (const auto& component : node->node->GetComponents()) {
-            if (component->GetTypeMeta().typeName == StringView(request.component) && left-- == 0) {
-                return ComponentTarget{*scene, std::move(*node), component.Get()};
+        const auto component = RequireNodeComponent(*node, request.component, request.index);
+        if (!component) {
+            return std::unexpected(component.error());
+        }
+        return ComponentTarget{*scene, std::move(*node), *component};
+    }
+
+    std::expected<IComponent*, ControlError> RequireNodeComponent(const NamedSceneNode& node, StringView type, size_t index) {
+        size_t left = index;
+        for (const auto& component : node.node->GetComponents()) {
+            if (component->GetTypeMeta().typeName == type && left-- == 0) {
+                return component.Get();
             }
         }
-        return std::unexpected(MakeControlError(SceneControlErrors::kComponentNotFound,
-                                                Format("node '{}' has no component '{}' at index {}", ShownClientText(node->path), ShownClientText(request.component), request.index)));
+        return std::unexpected(
+            MakeControlError(SceneControlErrors::kComponentNotFound, Format("node '{}' has no component '{}' at index {}", ShownClientText(node.path), ShownClientText(type), index)));
     }
 
     std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring) {

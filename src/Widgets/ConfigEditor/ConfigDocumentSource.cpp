@@ -4,9 +4,9 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
-#include <Widgets/EditorLayout/EditorDocumentRows.h>
 
 namespace BECore {
 

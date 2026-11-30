@@ -21,7 +21,7 @@ namespace BECore {
         uint64_t id = 0;  // 0 for a path: no node has that id
     };
 
-    /// The node a SceneNodeRef names in a scene
+    /// The node a SceneNodeRef names
     struct NamedSceneNode {
         SceneNode* node = nullptr;
         uint64_t id = 0;
@@ -42,6 +42,11 @@ namespace BECore {
      * is `invalid_params`, whose message calls the member @p key.
      */
     [[nodiscard]] std::expected<NamedSceneNode, ControlError> RequireSceneNode(Scene& scene, SceneNodeRef ref, StringView key = "node");
+
+    /**
+     * @brief RequireSceneNode() below any root: a refusal calls the tree @p treeKind and @p treeName (`scene 'Main'`)
+     */
+    [[nodiscard]] std::expected<NamedSceneNode, ControlError> RequireNodeBelow(SceneNode& root, SceneNodeRef ref, StringView treeKind, StringView treeName, StringView key = "node");
 
     /// The `generated_node` of a node that a save leaves out with what is done to it: itself or one above it is generated (SceneNode::IsGenerated())
     [[nodiscard]] std::expected<void, ControlError> RequireAuthoredNode(const NamedSceneNode& named);
