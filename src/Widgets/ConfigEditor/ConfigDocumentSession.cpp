@@ -19,7 +19,7 @@ namespace BECore {
 
     }  // namespace
 
-    ConfigDocumentSession::ConfigDocumentSession(ConfigManager& manager, PoolString name) : _manager(manager), _name(name) {
+    ConfigDocumentSession::ConfigDocumentSession(ConfigManager& manager, PoolString name, const ContentCookRegistry& registry) : _manager(manager), _registry(registry), _name(name) {
         Open();
     }
 
@@ -31,7 +31,7 @@ namespace BECore {
         ++_openCount;
         _document.reset();
         _textModeNote.clear();
-        auto opened = ReflectedConfigDocument::Open(_name.ToStringView(), _manager.GetConfig(_name).GetPugiNode());
+        auto opened = ReflectedConfigDocument::Open(_name.ToStringView(), _manager.GetConfig(_name).GetPugiNode(), _registry);
         if (opened) {
             _document.emplace(std::move(*opened));
             _document->SetHistory(&_history);

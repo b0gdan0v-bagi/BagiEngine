@@ -18,6 +18,10 @@ The edit state of one config is a `ConfigDocumentSession`: the document or the s
 - **Changes under the editor.** The store listens to `ConfigChangedEvent` for every session, selected or not ("Unsaved edits"). Never keep a session pointer, or a handle into its document, across that event or a selection.
 - **What a drawer makes of a document** (labels, text buffers) is stale when `GetOpenCount` moved or another session is shown.
 
+## Access by path
+
+`ConfigDocumentAccess.h` reads and writes a session as a client of the control API names things (the addresses, leaves and codes are in the header; a client's write rules are `SetClientProperty`, `BECore/Control/ControlProperty.h`). It goes through the document, so a write shows in the panel and its Ctrl+Z takes it back: one write is one step, sealed on both sides. No ImGui, and no store: it works on whatever session it is given.
+
 ## Typed and text modes
 
 A selected config opens as **reflected objects** when `ReflectedConfigDocument::Open` takes it, and as its **XML tree** otherwise, with a line saying why (`textModeNote`). Both are drawn in the slot `configTree`; the slot stays C++ because neither fits an asset without a language. The slot's controls keep their own `PushID`s; the ids of the control API are the chain of the asset's element ids followed by them. A frame without an edit allocates nothing of the panel's own.
@@ -57,7 +61,7 @@ Edits stay in memory until Save. Both kinds hold node handles into the config's 
 
 ## Tests (only with `BE_WITH_EDITOR`)
 
-`ReflectedConfigDocumentTest` covers the document over copies of shipped configs. `ConfigEditorSaveTest` tests the save path without ImGui: the edit goes through the document and `Apply` on a copy, `XmlDocument::SaveToFile` writes a temporary file, and the file is loaded back into the real consumer; never test it through `ConfigManager::SaveConfig` on a shipped config, that overwrites the file in the repository. `ConfigDocumentStoreTest` covers the sessions' lifetime, `ConfigEditorPanelModelTest` the model, `ConfigEditorUndoTest` its undo and redo, and `ConfigEditorAssetTest` draws the shipped asset through a real `AssetPanelWidget` over `ConfigEditorTestModel` (the model on a test's own `ConfigManager`).
+`ReflectedConfigDocumentTest` covers the document over copies of shipped configs. `ConfigEditorSaveTest` tests the save path without ImGui: the edit goes through the document and `Apply` on a copy, `XmlDocument::SaveToFile` writes a temporary file, and the file is loaded back into the real consumer; never test it through `ConfigManager::SaveConfig` on a shipped config, that overwrites the file in the repository. `ConfigDocumentStoreTest` covers the sessions' lifetime, `ConfigDocumentAccessTest` the access by path, `ConfigEditorPanelModelTest` the model, `ConfigEditorUndoTest` its undo and redo, and `ConfigEditorAssetTest` draws the shipped asset through a real `AssetPanelWidget` over `ConfigEditorTestModel` (the model on a test's own `ConfigManager`).
 
 ## The window id
 

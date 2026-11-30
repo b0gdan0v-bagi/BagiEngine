@@ -63,6 +63,16 @@ namespace BECore {
             value);
     }
 
+    std::expected<void, PropertyError> SetClientProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value) {
+        const String* const text = std::get_if<String>(&value);
+        const SetOptions options{.allowInterning = text != nullptr && PoolString::Find(StringView(*text)).has_value()};
+        std::expected<void, PropertyError> written = SetProperty(root, path, value, options);
+        if (!written && written.error().code == PropertyErrorCode::interning) {
+            written.error().message = "the field takes only a text the program already knows, so that a client cannot grow the string pool";
+        }
+        return written;
+    }
+
     ControlError MakePropertyControlError(const PropertyError& error) {
         const PropertyErrorCode code = error.code == PropertyErrorCode::too_long ? PropertyErrorCode::invalid_path : error.code;
         return MakeControlError(EnumUtils<PropertyErrorCode>::ToString(code), error.message);

@@ -27,8 +27,8 @@ namespace BECore {
         /// Takes the key (of `StagedChanges`) of a text value that a step changed
         using TextChanged = FunctionRef<void(StringView key)>;
 
-        /// Opens the config @p name of @p manager, which outlives the session
-        ConfigDocumentSession(ConfigManager& manager, PoolString name);
+        /// Opens the config @p name of @p manager as a type of @p registry; both outlive the session
+        ConfigDocumentSession(ConfigManager& manager, PoolString name, const ContentCookRegistry& registry = ContentCookRegistry::GetInstance());
         // The document records into the session's history by its address
         ConfigDocumentSession(const ConfigDocumentSession&) = delete;
         ConfigDocumentSession& operator=(const ConfigDocumentSession&) = delete;
@@ -127,6 +127,7 @@ namespace BECore {
         [[nodiscard]] bool ApplyText(const ConfigTextCommand& command, EditSide side, TextChanged textChanged);
 
         ConfigManager& _manager;
+        const ContentCookRegistry& _registry;
         PoolString _name;
         StagedChanges _staged;
         CommandHistory _history;                      // of the one mode the config is edited in
