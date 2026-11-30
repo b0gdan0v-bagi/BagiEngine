@@ -77,6 +77,9 @@ namespace BECore {
     /// A snapshot of every pool alive (allocates: never on a frame path)
     [[nodiscard]] Vector<PoolStatsEntry> GetPoolStats();
 
+    /// GetPoolStats into @p out, which keeps its capacity: a reader that asks every frame allocates only while the list grows
+    void GetPoolStatsInto(Vector<PoolStatsEntry>& out);
+
     /// The sums of the pools alive, without allocating (FrameStats takes them every frame)
     [[nodiscard]] PoolTotals GetPoolTotals();
 

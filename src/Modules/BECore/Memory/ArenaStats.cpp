@@ -1,6 +1,5 @@
 #include "ArenaStats.h"
 
-
 namespace BECore {
 
     namespace {
@@ -125,13 +124,18 @@ namespace BECore {
 
     Vector<ArenaStatsEntry> GetArenaStats() {
         Vector<ArenaStatsEntry> entries;
+        GetArenaStatsInto(entries);
+        return entries;
+    }
+
+    void GetArenaStatsInto(Vector<ArenaStatsEntry>& out) {
+        out.clear();
         for (const Slot& slot : g_slots) {
             ArenaStatsEntry entry;
             if (TryCopy(slot, entry)) {
-                entries.push_back(entry);
+                out.push_back(entry);
             }
         }
-        return entries;
     }
 
     ArenaTotals GetArenaTotals() {
