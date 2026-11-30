@@ -28,7 +28,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object 
 
 `ComponentEditState::Capture` before something may write a component, `Diff` after, and a `ComponentEditCommand` of the answer.
 
-- **A canvas** is captured per element under `GetRoot()` (loaded from its `source` and added by code too) and per UI component, in place of its `elements` field. An edit is applied in place, so a held element pointer stays good. An element or a UI component added, removed or moved is not undoable: `ComponentEdit::elementTreeChanged`.
+- **A canvas** is captured per element under `GetRoot()` (loaded from its `source` and added by code too) and per UI component, in place of its `elements` field. An edit is applied in place, so a held element pointer stays good. An element or a UI component added, removed or moved is no field change (`ComponentEdit::elementTreeChanged`): only one made through the scene history's list edits is undoable.
 - **A command is data:** the component by `ComponentAddress`, an element by its child-index path and name. Its owner finds the component and calls `Apply`; the order of values and hooks is in the header.
 
 ## What was removed
@@ -46,6 +46,7 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 - **A step names, it never points:** a node by runtime id, a component by node, index and type, a canvas element by path and name.
 - **An edit of fields** is `BeginEdit` on a `SceneEditCapture` of the caller's, the writes (by anything), then `CommitEdit`; several components make one step. Each user keeps its own capture: edits that overlap in time (a drag over frames, a panel that captures every frame) must not share one.
 - **Other edits:** the history makes them (`AddNode`, `RemoveNode`, ...). For a node that other code added or moved it records what was done.
+- **A list element** (`InsertListElement`, `RemoveListElement`, a property path of a component) is one step. In the element tree of a canvas (`elements`, an element's `children` and `components`) the step holds the element as saved data, taken at each removal, and brings back a new object. Any other list is a change of the field that holds it.
 - **Unsaved** (`IsDirty`): away from the saved point, or `MarkChangedOutside` since the last `MarkSaved`: a write that is no step, such as a canvas element added during an edit.
 - **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.

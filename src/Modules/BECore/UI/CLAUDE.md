@@ -1,6 +1,6 @@
 # UI Module Guidelines
 
-In-game UI drawn through `IRenderer`, in both backends and both run modes. ImGui is not involved (it is the tool UI: `.claude/rules/widgets-module.md`). Authoring decision: `AuthoringDecision.md`.
+In-game UI drawn through `IRenderer`, in both backends and run modes. ImGui is not involved (it is the tool UI: `.claude/rules/widgets-module.md`). Authoring decision: `AuthoringDecision.md`.
 
 **Adaptivity is the foundation.** Window size, aspect, orientation, safe area, pixel density and user scale are inputs of every layout; **every screen must pass `ValidateOnMatrix` before it is done**.
 
@@ -53,7 +53,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 ## Rules
 
 - **UI code reads the context, never the window.** `UICanvasLayout`, `UILayout`, `UICanvasScaler`, `UIVariants` and the validator stay pure (no scene, window or renderer).
-- **Edit the tree or an element's `components`, then `Invalidate()`.** The cache notices context and canvas-setting changes itself, not element edits. Until the call a stale draw list still draws a removed element (it holds it alive) and ignores a new clicker or transition. A reflected field changed in the inspector, `opacity` and a theme change are noticed on the next draw.
+- **Edit the tree or an element's `components`, then `Invalidate()`** (`_elements` itself: `OnPropertyWritten("elements")`). The cache notices context and canvas-setting changes itself, not element edits. Until the call a stale draw list still draws a removed element (it holds it alive) and ignores a new clicker or transition. A reflected field changed in the inspector, `opacity` and a theme change are noticed on the next draw.
 - **Opacity is paint only.** `UIElement::opacity` and `UICanvasComponent::_opacity` multiply into the alpha of every draw of a subtree (`ScopedOpacity`; the tooltip plate is outside the canvas's); an element at 0 is still laid out, hit and in `ui_tree`. The children of an open popup get the canvas opacity, not their ancestors'.
 - **Draw only in `OnDraw()`**, input only through `UIInput`; `OnDraw()` adds or removes no nodes or components.
 - `CoreManager` declares `_uiInput` and `_uiEnvironment` before `_sceneManager`: a canvas unregisters from `UIInput` in its destructor.
@@ -103,4 +103,4 @@ The viewport edits the same rect (`ViewportUIGizmos`, `widgets-module.md`, "UI e
 
 ## Not done
 
-Fonts and the shape values of `ui-shapes` (corner radius, border width, shadow offsets) as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons (the rect is the target), a tooltip style per game (`UITooltip`'s constants), a hover command in the control API. Button sounds, focus and keyboard / gamepad navigation, text input, scrolling, clipping of children, a vertical or range slider, a drag over the control API, OS language detection, plural forms, hot reload.
+Fonts and the shape values of `ui-shapes` (corner radius, border width, shadow offsets) as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons (the rect is the target), a tooltip style per game (`UITooltip`'s constants), a hover command in the control API. Button sounds, focus and keyboard / gamepad navigation, text input, scrolling, clipping, a vertical or range slider, a drag over the control API, OS language detection, plural forms, hot reload.

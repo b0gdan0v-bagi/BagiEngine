@@ -44,6 +44,8 @@ namespace BECore {
         static constexpr size_t kInlineComponents = 2;
         /// Children a node keeps without a heap block: nearly every node is a leaf and pays 8 B per slot, so one is all the inline list affords
         static constexpr size_t kInlineChildren = 1;
+        /// The longest name an edit gives a node, in bytes (the Scene Editor's rename field, the control API); a file may hold a longer one
+        static constexpr size_t kMaxNameBytes = 255;
 
         using ComponentList = SmallVector<IntrusivePtr<IComponent>, kInlineComponents>;
         using ChildList = SmallVector<IntrusivePtr<SceneNode>, kInlineChildren>;

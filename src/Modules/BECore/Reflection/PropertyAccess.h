@@ -8,6 +8,9 @@
 
 namespace BECore {
 
+    class IDeserializer;
+    class ISerializer;
+
     /**
      * @brief The value of a leaf field as a client sees it
      *
@@ -58,5 +61,35 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, PropertyError> SetProperty(TypedRef root, StringView path, const PropertyValue& value, const SetOptions& options = {});
     [[nodiscard]] std::expected<void, PropertyError> SetProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value, const SetOptions& options = {});
+
+    /// What an edit of a list did: the position the element went in at or came out of, and the elements the list holds after it
+    struct ListEditResult {
+        size_t at = 0;
+        size_t size = 0;
+    };
+
+    /**
+     * @brief Puts a new element into the sequence at @p path, at position @p at (the end when empty); a refused edit changes nothing
+     *
+     * The path ends at the list itself: a `Vector`, `SmallVector` or `FixedVector` of values or of intrusive pointers (`not_a_list` for a value, a
+     * struct or a map). The element is a default one. @p type is the class of a new object in a list whose element class has a factory, and empty for
+     * every other list: given or missing against the kind of the list it is `type_mismatch`, a name the factory does not know `unknown_type`. A
+     * position past the end, a fixed array and a full fixed container are `out_of_range`; a const root and a `readonly` or `hidden` field on the path
+     * refuse as a write does, and `read_only` also answers a list whose elements only a load can make. Never interns.
+     */
+    [[nodiscard]] std::expected<ListEditResult, PropertyError> InsertListElement(TypedRef root, StringView path, Optional<size_t> at = {}, StringView type = {});
+
+    /**
+     * @brief Takes the element at @p at out of the sequence at @p path; the refusals are those of `InsertListElement`
+     * @param removed When given, gets the element ahead of the removal, for `RestoreListElement`; for a list of objects only (`type_mismatch`)
+     */
+    [[nodiscard]] std::expected<ListEditResult, PropertyError> RemoveListElement(TypedRef root, StringView path, size_t at, ISerializer* removed = nullptr);
+
+    /**
+     * @brief Makes the object that `RemoveListElement` wrote again, as a load does, and puts it at @p at of the list of objects at @p path
+     *
+     * Data that makes no object, and a list that holds no objects, are `type_mismatch`. What the load reports stays in @p saved.
+     */
+    [[nodiscard]] std::expected<ListEditResult, PropertyError> RestoreListElement(TypedRef root, StringView path, size_t at, IDeserializer& saved);
 
 }  // namespace BECore

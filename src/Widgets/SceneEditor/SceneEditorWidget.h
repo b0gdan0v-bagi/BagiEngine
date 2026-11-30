@@ -44,6 +44,7 @@ namespace BECore {
     namespace SceneEvents {
         struct SceneNodeEditedEvent;
         struct SceneSavedEvent;
+        struct SceneStructureEditedEvent;
     }  // namespace SceneEvents
 
     /**
@@ -121,6 +122,15 @@ namespace BECore {
          * The window is not brought to the front. After a change of the tree no kept pointer of a node or an element is used again.
          */
         void OnSceneEditApplied(const SceneEditAppliedEvent& event);
+
+        /**
+         * @brief Answers a client's change of what the adopted scene is made of: the nodes that are left stay selected, everything else kept of the tree is let go of, and the
+         * selection and the UI element are announced anew before the call returns, so a subscriber drops its own pointers. The unsaved mark is the history's. Nothing in remote mode
+         */
+        void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
+
+        /// Lets go of what the hierarchy panel, the UI element selection and the cards keep of the tree, and forgets what was announced, so the next announcement is made whatever it holds
+        void ForgetTreePointers();
 
         /// Drops what was kept of another scene, once per replaced scene
         void AdoptScene(Scene* scene);

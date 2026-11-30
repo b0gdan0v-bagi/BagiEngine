@@ -1,0 +1,1 @@
+{"id":70,"method":"scene_list_insert","params":{"component":"UICanvasComponent","node":"Hud","path":"elements[0].components","type":"UITextComponent"}}

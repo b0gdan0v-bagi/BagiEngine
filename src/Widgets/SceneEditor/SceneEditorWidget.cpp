@@ -107,6 +107,7 @@ namespace BECore {
         Subscribe<SceneEditedEvent, &SceneEditorWidget::OnSceneEdited>(this);
         Subscribe<SceneEvents::SceneNodeEditedEvent, &SceneEditorWidget::OnNodeEdited>(this);
         Subscribe<SceneEvents::SceneSavedEvent, &SceneEditorWidget::OnSceneSaved>(this);
+        Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneEditorWidget::OnSceneStructureEdited>(this);
         Subscribe<SceneNodeAddedEvent, &SceneEditorWidget::OnNodeAdded>(this);
         Subscribe<UIRectDragEvent, &SceneEditorWidget::OnUIRectDrag>(this);
         Subscribe<SceneEditAppliedEvent, &SceneEditorWidget::OnSceneEditApplied>(this);
@@ -256,13 +257,8 @@ namespace BECore {
 
         if (event.treeChanged) {
             // A node that is made again is a new object, which may have the address of one that is gone: a kept pointer could pass for alive
-            _hierarchy.ForgetNodes();
+            ForgetTreePointers();
             _selection.Clear();
-            ResetUISelection();
-            _edits.Release();
-            _announcedSelection = {};
-            _announcedNodesScene = nullptr;
-            _announcedUIScene = nullptr;
         }
         _inexactUIElement = nullptr;
         const SceneNode* const node = FindNodeByRuntimeId(scene->GetRootNode(), event.node);
@@ -273,6 +269,28 @@ namespace BECore {
             }
             _hierarchy.selected = _selection.Primary();
         }
+    }
+
+    void SceneEditorWidget::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event) {
+        // Of a scene that was not adopted nothing is kept that AdoptScene() would not drop
+        if (event.scene == nullptr || event.scene != _lastScene || FindRemote() != nullptr) {
+            return;
+        }
+        // Now and not at the next frame: the pool gives a dead node's address to the next node made, and a kept pointer would then pass for that one
+        _selection.Prune(*_lastScene);
+        ForgetTreePointers();
+        _hierarchy.selected = _selection.Primary();
+        AnnounceSelection(_lastScene);
+        AnnounceUIElement(_lastScene);
+    }
+
+    void SceneEditorWidget::ForgetTreePointers() {
+        _hierarchy.ForgetNodes();
+        ResetUISelection();
+        _edits.Release();
+        _announcedSelection = {};
+        _announcedNodesScene = nullptr;
+        _announcedUIScene = nullptr;
     }
 
     void SceneEditorWidget::AdoptScene(Scene* scene) {

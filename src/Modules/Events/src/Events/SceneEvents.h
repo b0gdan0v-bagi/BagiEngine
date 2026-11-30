@@ -55,6 +55,19 @@ namespace BECore::SceneEvents {
         SceneNodeEditedEvent(const Scene* s, const SceneNode* n) : scene(s), node(n) {}
     };
 
+    /**
+     * @brief A client of the control API changed what `scene` is made of (its nodes, their names, components or list elements) through the scene edit history.
+     *
+     * Sent synchronously right after the change, before anything else is made: a node or a component a subscriber points at may be gone, and its address
+     * not yet given to another. The unsaved mark is the history's, so an undo clears it.
+     */
+    struct SceneStructureEditedEvent : public EventBase<SceneStructureEditedEvent> {
+        const Scene* scene = nullptr;
+
+        SceneStructureEditedEvent() = default;
+        explicit SceneStructureEditedEvent(const Scene* s) : scene(s) {}
+    };
+
     /// A client of the control API saved `scene` into SceneConfig (`scene_save`). Sent after the file is written, for who keeps track of unsaved changes
     struct SceneSavedEvent : public EventBase<SceneSavedEvent> {
         const Scene* scene = nullptr;

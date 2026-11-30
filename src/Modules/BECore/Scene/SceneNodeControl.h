@@ -19,7 +19,7 @@ namespace BECore {
     /**
      * @brief Registers the control API method that writes what a node of a scene holds itself: `scene_set_node`, its draw layer.
      *
-     * A node's name has no method: it is a `PoolString`, and a new name would grow the pool with a client's text.
+     * A node's name is written by `scene_rename_node` (SceneControlStructure.h).
      * Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handler.
      */
     void RegisterSceneNodeControl(ControlService& service, SceneProvider activeScene);

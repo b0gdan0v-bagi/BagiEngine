@@ -2,14 +2,13 @@
 
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Scene/SceneControl.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
 
 namespace BECore {
-
-    class Scene;
-    class SceneNode;
 
     /**
      * @brief The `node` member of a scene method as the client wrote it: a path (a JSON string, SceneNodePath.h) or an id (a JSON integer,
@@ -30,15 +29,28 @@ namespace BECore {
         String path;
     };
 
-    /// The `node` member of @p params, or the `invalid_params` of a member that is absent or neither form
-    [[nodiscard]] std::expected<SceneNodeRef, ControlError> RequireParamNode(JsonView params);
+    /// The scene of @p activeScene now, or the `no_scene` of none
+    [[nodiscard]] std::expected<Scene*, ControlError> RequireActiveScene(SceneProvider& activeScene);
+
+    /// The member @p key of @p params that names a node, or the `invalid_params` of a member that is absent or neither form
+    [[nodiscard]] std::expected<SceneNodeRef, ControlError> RequireParamNode(JsonView params, StringView key = "node");
 
     /**
      * @brief The node @p ref names below the root of @p scene
      *
      * The root itself has no name here: an id of it is `node_not_found`, as is the id of a node that is not in this scene's tree. A bad path
-     * is `invalid_params`.
+     * is `invalid_params`, whose message calls the member @p key.
      */
-    [[nodiscard]] std::expected<NamedSceneNode, ControlError> RequireSceneNode(Scene& scene, SceneNodeRef ref);
+    [[nodiscard]] std::expected<NamedSceneNode, ControlError> RequireSceneNode(Scene& scene, SceneNodeRef ref, StringView key = "node");
+
+    /// The `generated_node` of a node that a save leaves out with what is done to it: itself or one above it is generated (SceneNode::IsGenerated())
+    [[nodiscard]] std::expected<void, ControlError> RequireAuthoredNode(const NamedSceneNode& named);
+
+    /**
+     * @brief The PoolString of a name a client gave: one the pool holds, or, while @p authoring, a new one; else `interning`, with nothing interned
+     *
+     * The pool never frees: a handler has bounded the length of @p name and calls this after every other check of its request.
+     */
+    [[nodiscard]] std::expected<PoolString, ControlError> RequireClientName(StringView name, bool authoring);
 
 }  // namespace BECore

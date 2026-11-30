@@ -163,6 +163,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(expectedVariants == content.variants);
     }
 
+    TEST_F(UIDocumentTest, AnInlineElementPutInLaterStandsBehindTheElementsOfTheFile) {
+        const String path = _temp.Write("hud.ui.xml", DocumentXml(kScreenBody));
+        const auto canvas = LoadCanvas(SourceAttribute(path), R"(<elements><element type="UIElement" name="Inline"/></elements>)");
+        ASSERT_TRUE(canvas);
+
+        canvas->_elements.insert(canvas->_elements.begin(), New<UIElement>());
+        canvas->OnPropertyWritten("elements");
+
+        const Vector<IntrusivePtr<UIElement>>& shown = canvas->GetRoot().children;
+        ASSERT_EQ(shown.size(), 3u);
+        EXPECT_EQ(shown[0]->name, "Panel"_intern);
+        EXPECT_EQ(shown[1], canvas->_elements[0]);
+        EXPECT_EQ(shown[2], canvas->_elements[1]);
+    }
+
     TEST_F(UIDocumentTest, TheDocumentLaysOutLikeTheInlineScreen) {
         const String path = _temp.Write("hud.ui.xml", DocumentXml(kScreenBody));
         const auto canvas = LoadCanvas(SourceAttribute(path), "");
