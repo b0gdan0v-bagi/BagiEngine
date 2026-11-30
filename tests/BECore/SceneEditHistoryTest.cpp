@@ -8,6 +8,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/SceneEditHistoryTest.h>
 #include <BECore/SceneEventsTest.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/AllocCheck.h>
@@ -15,6 +16,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Generated/SceneEditHistoryTest.gen.hpp>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -401,6 +403,141 @@ namespace BECore::Tests {
         _history.BeginEdit(*_scene, _capture, components);
 
         ExpectNoAllocations([&] { _history.BeginEdit(*_scene, _capture, components); });
+    }
+
+    // -------------------------------------------------------------------------
+    // Elements of a list of a component
+    // -------------------------------------------------------------------------
+
+    TEST_F(SceneEditHistoryTest, AnElementOfACanvasGoesInAsAStepAndTheShownTreeFollows) {
+        Canvas().GetRoot().AddChild("Code"_intern);
+        _history.MarkSaved();
+        const String start = Written();
+        MovePanel(30.0f);
+        const String moved = Written();
+
+        const auto inserted = _history.InsertListElement(*_scene, Canvas(), "elements", size_t{0}, "UIElement");
+        ASSERT_TRUE(inserted.has_value()) << inserted.error().message.c_str();
+        const String after = Written();
+        const auto expectShown = [this](size_t authored) {
+            const Vector<IntrusivePtr<UIElement>>& shown = Canvas().GetRoot().children;
+            ASSERT_EQ(Canvas()._elements.size(), authored);
+            ASSERT_EQ(shown.size(), authored + 1);
+            for (size_t i = 0; i < authored; ++i) {
+                EXPECT_EQ(shown[i], Canvas()._elements[i]) << i;
+            }
+            EXPECT_EQ(Back(shown)->name, "Code"_intern) << "an element that code added stays";
+        };
+        expectShown(2);
+
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), moved);
+        expectShown(1);
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied) << "the field step of the element that had moved to another position";
+        EXPECT_EQ(Written(), start);
+        EXPECT_FALSE(_history.IsDirty());
+
+        EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), after);
+        expectShown(2);
+        EXPECT_TRUE(_history.IsDirty());
+
+        ASSERT_TRUE(_history.RemoveListElement(*_scene, Canvas(), "elements", 1).has_value());
+        expectShown(1);
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), after);
+        expectShown(2);
+        ASSERT_EQ(Canvas()._elements.size(), 2u);
+        EXPECT_EQ(Canvas()._elements[1]->name, "Panel"_intern);
+    }
+
+    TEST_F(SceneEditHistoryTest, ARemovedElementComesBackWithItsFieldsComponentsAndChildren) {
+        _history.MarkSaved();
+        const String start = Written();
+        const auto insert = [this](StringView path, StringView type) {
+            const auto result = _history.InsertListElement(*_scene, Canvas(), path, {}, type);
+            ASSERT_TRUE(result.has_value()) << result.error().message.c_str();
+        };
+        insert("elements[0].children", "UIElement");
+        insert("elements[0].children[0].children", "UIElement");
+        insert("elements[0].children[0].components", "HistoryListPart");
+        // A list of values below an element is a change of a field
+        insert("elements[0].children[0].components[0].marks", {});
+        ASSERT_TRUE(EditComponent(Canvas(), [&] {
+            UIElement& child = Require(At(Panel().children, 0));
+            child.name = "Child"_intern;
+            child.opacity = 0.5f;
+        }));
+        const String full = Written();
+        ASSERT_NE(full.find("HistoryListPart"), String::npos) << full.c_str();
+
+        ASSERT_TRUE(_history.RemoveListElement(*_scene, Canvas(), "elements", 0).has_value());
+        EXPECT_TRUE(Canvas().GetRoot().children.empty());
+        const String empty = Written();
+        // The canvas itself comes back as new objects, which the steps before still reach
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("Hud")));
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), empty);
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), full);
+        EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), empty);
+
+        EXPECT_EQ(_history.JumpTo(*_scene, 0), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+        EXPECT_FALSE(_history.IsDirty());
+        // Up to the state ahead of the removal
+        EXPECT_EQ(_history.JumpTo(*_scene, _history.GetSteps().GetStepCount() - 2), EditResult::Applied);
+        EXPECT_EQ(Written(), full);
+        EXPECT_TRUE(_history.IsDirty());
+
+        ASSERT_TRUE(_history.RemoveListElement(*_scene, Canvas(), "elements[0].children[0].components", 0).has_value());
+        EXPECT_EQ(Written().find("HistoryListPart"), String::npos);
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), full);
+    }
+
+    TEST_F(SceneEditHistoryTest, TheVariantsOfACanvasAreInsertedAndRemovedAsSteps) {
+        _history.MarkSaved();
+        const String start = Written();
+        ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "variants").has_value());
+        const String one = Written();
+        EXPECT_EQ(Canvas()._variants.size(), 1u);
+        ASSERT_TRUE(_history.RemoveListElement(*_scene, Canvas(), "variants", 0).has_value());
+        EXPECT_EQ(Written(), start);
+
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), one);
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+        EXPECT_FALSE(_history.IsDirty());
+        EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), one);
+    }
+
+    TEST_F(SceneEditHistoryTest, ARefusedListEditChangesAndRecordsNothing) {
+        ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "elements[0].components", {}, "HistoryListPart").has_value());
+        _history.MarkSaved();
+        const String before = Written();
+        const size_t steps = _history.GetSteps().GetStepCount();
+        const auto expectRefused = [&](const std::expected<ListEditResult, PropertyError>& result, PropertyErrorCode code) {
+            ASSERT_FALSE(result.has_value());
+            EXPECT_EQ(result.error().code, code) << result.error().message.c_str();
+            EXPECT_EQ(Written(), before);
+            EXPECT_EQ(_history.GetSteps().GetStepCount(), steps);
+            EXPECT_FALSE(_history.IsDirty());
+        };
+
+        expectRefused(_history.InsertListElement(*_scene, Canvas(), "elements[0].components", {}, "HistoryListPart"), PropertyErrorCode::component_exists);
+        expectRefused(_history.InsertListElement(*_scene, Canvas(), "elements", {}, "NoSuchElement"), PropertyErrorCode::unknown_type);
+        expectRefused(_history.InsertListElement(*_scene, Canvas(), "elements[3].children", {}, "UIElement"), PropertyErrorCode::not_found);
+        expectRefused(_history.RemoveListElement(*_scene, Canvas(), "elements[0].children", 0), PropertyErrorCode::out_of_range);
+        expectRefused(_history.InsertListElement(*_scene, Canvas(), "elements[0]"), PropertyErrorCode::not_a_list);
+        expectRefused(_history.InsertListElement(*_scene, Canvas(), "elements["), PropertyErrorCode::invalid_path);
+
+        const IntrusivePtr<IComponent> loose = New<UICanvasComponent>();
+        expectRefused(_history.InsertListElement(*_scene, *loose, "elements", {}, "UIElement"), PropertyErrorCode::not_found);
     }
 
 }  // namespace BECore::Tests

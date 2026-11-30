@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditEvents.h>
+#include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <EASTL/algorithm.h>
@@ -18,6 +19,10 @@ namespace BECore {
         /// In the tree and not the root: what can be removed, moved or renamed
         bool IsBelowRoot(Scene& scene, const SceneNode& node) {
             return node.IsDescendantOf(scene.GetRootNode());
+        }
+
+        bool HoldsPart(const UIElement& element, StringView typeName) {
+            return eastl::any_of(element.components.begin(), element.components.end(), [&](const IntrusivePtr<UIComponent>& part) { return part && part->GetTypeMeta().typeName == typeName; });
         }
 
         /// The rect of one canvas element at both ends of a run of steps
@@ -198,6 +203,56 @@ namespace BECore {
         }
         Record("Remove {} from {}"_format(typeName, node.GetName().CStr()), eastl::move(removal));
         return true;
+    }
+
+    std::expected<ListEditResult, PropertyError> SceneEditHistory::InsertListElement(Scene& scene, IComponent& component, StringView path, Optional<size_t> at, StringView type) {
+        return EditList(scene, component, path, true, at, type);
+    }
+
+    std::expected<ListEditResult, PropertyError> SceneEditHistory::RemoveListElement(Scene& scene, IComponent& component, StringView path, size_t at) {
+        return EditList(scene, component, path, false, at, {});
+    }
+
+    std::expected<ListEditResult, PropertyError> SceneEditHistory::EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type) {
+        Bind(scene);
+        const SceneNode* const node = component.TryGetNode();
+        if (node == nullptr || !IsInScene(scene, *node)) {
+            return std::unexpected(PropertyError{PropertyErrorCode::not_found, "path '{}': the component is not in the scene"_format(path)});
+        }
+        const TypedRef object = TypedRef::Of(component);
+        const StringView typeName = component.GetTypeMeta().typeName;
+        String label = insert ? "Insert into {} of {}"_format(path, typeName) : "Remove from {} of {}"_format(path, typeName);
+        const auto parsed = ParsePropertyPath(path);
+        UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
+
+        if (canvas != nullptr && parsed && IsCanvasTreeList(*parsed)) {
+            if (insert && parsed->segments.back().text == "components") {
+                const UIElement* const owner = FindCanvasListOwner(*canvas, *parsed);
+                if (owner != nullptr && HoldsPart(*owner, type)) {
+                    return std::unexpected(PropertyError{PropertyErrorCode::component_exists, "path '{}': the element holds a component of that class already"_format(path)});
+                }
+            }
+            BinarySerializer removed;
+            const auto result = insert ? BECore::InsertListElement(object, path, at, type) : BECore::RemoveListElement(object, path, *at, &removed);
+            if (result) {
+                NotifyCanvasListChanged(*canvas, *parsed);
+                Record(eastl::move(label), MakeUnique<CanvasListElementCommand>(component, *parsed, result->at, insert, insert ? Vector<uint8_t>{} : removed.GetData()));
+            }
+            return result;
+        }
+
+        // Every other list is part of one field of the component or of an element of it, so a field change takes the edit back
+        SceneEditCapture capture;
+        IComponent* const edited[] = {&component};
+        BeginEdit(scene, capture, edited);
+        const auto result = insert ? BECore::InsertListElement(object, path, at, type) : BECore::RemoveListElement(object, path, *at);
+        if (result) {
+            component.OnPropertyWritten(parsed->segments.front().text);
+            if (!CommitEdit(scene, capture, label)) {
+                MarkChangedOutside();  // a field the history cannot capture
+            }
+        }
+        return result;
     }
 
     bool SceneEditHistory::RenameNode(Scene& scene, SceneNode& node, PoolString name, StringView mergeTarget) {

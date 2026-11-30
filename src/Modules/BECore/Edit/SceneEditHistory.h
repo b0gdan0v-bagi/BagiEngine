@@ -5,6 +5,7 @@
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
@@ -40,6 +41,16 @@ namespace BECore {
         bool AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component);
         bool RemoveComponent(Scene& scene, SceneNode& node, StringView typeName);
 
+        /**
+         * @brief BECore::InsertListElement on a component attached in @p scene, as a step: the element goes in, and the component hears OnPropertyWritten()
+         *
+         * The refusals are those of that function, with nothing recorded; a component that is not in the scene is `not_found`. A UI element of a canvas
+         * holds one component of each class: a second one is `component_exists`.
+         */
+        std::expected<ListEditResult, PropertyError> InsertListElement(Scene& scene, IComponent& component, StringView path, Optional<size_t> at = {}, StringView type = {});
+        /// The same for BECore::RemoveListElement; the undo brings the element back
+        std::expected<ListEditResult, PropertyError> RemoveListElement(Scene& scene, IComponent& component, StringView path, size_t at);
+
         /// With a @p mergeTarget, the renames of one gesture are one step (CommandHistory)
         bool RenameNode(Scene& scene, SceneNode& node, PoolString name, StringView mergeTarget = {});
         bool SetNodeLayer(Scene& scene, SceneNode& node, int32_t layer, StringView mergeTarget = {});
@@ -55,9 +66,9 @@ namespace BECore {
         /**
          * @brief Records, as one step, what changed in the components of @p capture since BeginEdit, and closes it
          *
-         * A component that left its node meanwhile is passed over. An element or a UI component of a canvas that was added, removed or moved cannot be
-         * taken back and counts as a change outside the history. False when no step was recorded: nothing changed, or the edit was open on another scene
-         * or not at all.
+         * A component that left its node meanwhile is passed over. An element or a UI component of a canvas that was added, removed or moved meanwhile is
+         * no field change: it counts as a change outside the history (InsertListElement and RemoveListElement make such a change a step). False when no step was recorded: nothing changed, or the edit
+         * was open on another scene or not at all.
          */
         bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
 
@@ -103,6 +114,8 @@ namespace BECore {
         void CollectUnsavedRects(Scene& scene, Vector<IntrusivePtr<UIElement>>& out) const;
 
     private:
+        /// Inserts at @p at (the end when empty), or removes there, which needs it
+        std::expected<ListEditResult, PropertyError> EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type);
         void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {});
 
         CommandHistory _steps;

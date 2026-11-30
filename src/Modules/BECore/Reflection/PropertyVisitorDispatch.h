@@ -238,6 +238,26 @@ namespace BECore {
                 container.erase(it);
             }
 
+            /// Does what @p request asks of a resizable sequence, when @p info allows it; whether the sequence changed
+            template <typename Container>
+            bool ApplyListRequest(Container& items, const ListInfo& info, const ListRequest& request) {
+                if (request.action == ListAction::Add && info.canAdd) {
+                    if constexpr (std::is_default_constructible_v<typename Container::value_type>) {
+                        items.emplace_back();
+                        return true;
+                    }
+                } else if (request.action == ListAction::Insert && info.canAdd && request.index <= items.size()) {
+                    if constexpr (std::is_default_constructible_v<typename Container::value_type>) {
+                        items.emplace(items.begin() + static_cast<ptrdiff_t>(request.index));
+                        return true;
+                    }
+                } else if (request.action == ListAction::Remove && info.canRemove && request.index < items.size()) {
+                    EraseAt(items, request.index);
+                    return true;
+                }
+                return false;
+            }
+
             /// @p Resizable: elements can be added and removed (an Array cannot); a fixed container that cannot overflow adds only while it has room
             template <bool Resizable, typename Container>
             bool VisitSequence(IPropertyVisitor& v, Container& items, StringView key) {
@@ -259,20 +279,7 @@ namespace BECore {
                 }
                 v.EndList(request);
                 if constexpr (Resizable) {
-                    if (request.action == ListAction::Add && info.canAdd) {
-                        if constexpr (std::is_default_constructible_v<Element>) {
-                            items.emplace_back();
-                            changed = true;
-                        }
-                    } else if (request.action == ListAction::Insert && info.canAdd && request.index <= items.size()) {
-                        if constexpr (std::is_default_constructible_v<Element>) {
-                            items.emplace(items.begin() + static_cast<ptrdiff_t>(request.index));
-                            changed = true;
-                        }
-                    } else if (request.action == ListAction::Remove && info.canRemove && request.index < items.size()) {
-                        EraseAt(items, request.index);
-                        changed = true;
-                    }
+                    changed |= ApplyListRequest(items, info, request);
                 }
                 return changed;
             }

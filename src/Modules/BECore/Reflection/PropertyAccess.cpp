@@ -264,6 +264,13 @@ namespace BECore {
                 return _list != nullptr && IsTarget(name) && EditPointerList(list);
             }
 
+            void VisitSealedList(StringView name, const ListInfo& info, ListRequest& request) override {
+                if (_list != nullptr && IsTarget(name) && TakeValueList(info)) {
+                    request = *_pending;
+                    _pending.reset();
+                }
+            }
+
             void BeginField(const FieldAttributes& attributes) override {
                 if (_openFields < _fields.size()) {
                     _fields[_openFields] = attributes;

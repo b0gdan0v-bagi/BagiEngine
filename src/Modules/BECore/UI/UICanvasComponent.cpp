@@ -12,6 +12,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <EASTL/algorithm.h>
 #include <Generated/UICanvasComponent.gen.hpp>
 
 namespace BECore {
@@ -101,6 +102,7 @@ namespace BECore {
         // Errors in the file are logged by Instantiate(); what could be read is used
         UIScreenContent content;
         static_cast<void>(document->Instantiate(content));
+        _documentElements = content.elements.size();
         for (const auto& element : content.elements) {
             _layout.root->children.push_back(element);
         }
@@ -119,6 +121,7 @@ namespace BECore {
         for (const auto& element : _elements) {
             _layout.root->children.push_back(element);
         }
+        _adopted = _elements;
         _layout.variants.insert(_layout.variants.end(), _variants.begin(), _variants.end());
         _layout.Invalidate();
     }
@@ -129,10 +132,34 @@ namespace BECore {
     }
 
     void UICanvasComponent::OnPropertyWritten(StringView field) {
-        // The layout shares the authored elements, so only it has to be told; the settings of the canvas it notices by itself
+        // The layout shares the authored elements, so it has to be told of an edit of one; the settings of the canvas it notices by itself
         if (field == "elements") {
+            if (_authoredAdopted && _elements != _adopted) {
+                AlignAuthoredElements();
+            }
             _layout.Invalidate();
         }
+    }
+
+    void UICanvasComponent::AlignAuthoredElements() {
+        Vector<IntrusivePtr<UIElement>>& shown = _layout.root->children;
+        for (const IntrusivePtr<UIElement>& old : _adopted) {
+            if (eastl::find(_elements.begin(), _elements.end(), old) == _elements.end()) {
+                shown.erase(eastl::remove(shown.begin(), shown.end(), old), shown.end());
+            }
+        }
+        // A new element goes behind the authored one ahead of it, or behind the elements of the source. One that code took out of the root stays out
+        size_t next = eastl::min(_documentElements, static_cast<size_t>(shown.size()));
+        for (const IntrusivePtr<UIElement>& element : _elements) {
+            const auto found = eastl::find(shown.begin(), shown.end(), element);
+            if (found != shown.end()) {
+                next = static_cast<size_t>(found - shown.begin()) + 1;
+            } else if (element && eastl::find(_adopted.begin(), _adopted.end(), element) == _adopted.end()) {
+                shown.insert(shown.begin() + static_cast<ptrdiff_t>(next), element);
+                ++next;
+            }
+        }
+        _adopted = _elements;
     }
 
     void UICanvasComponent::OnEnabledChanged() {

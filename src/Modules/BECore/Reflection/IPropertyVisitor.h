@@ -218,6 +218,12 @@ namespace BECore {
         }
 
         /**
+         * @brief A sequence whose elements no visit reaches (the variants of a canvas have no property visit), so only their number can change
+         * @param request What the visitor writes here is applied right after the call, when @p info allows it; the default asks for nothing
+         */
+        virtual void VisitSealedList(StringView name, const ListInfo& info, ListRequest& request) {}
+
+        /**
          * @brief A `Value<T>` field (a literal, a read of a context or a formula) opens its compound: what it is, before its literal is visited
          *
          * Called for every kind, inside the compound of the field and only when the compound is open (`BeginCompound` returned true), so a closed node costs nothing. The default does nothing.

@@ -4,6 +4,7 @@
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <cstdint>
@@ -11,6 +12,8 @@
 namespace BECore {
 
     class IComponent;
+    class UICanvasComponent;
+    class UIElement;
 
     /// What applying commands did to a scene, for whoever shows it (SceneEditAppliedEvent)
     struct SceneEditEffect {
@@ -107,6 +110,39 @@ namespace BECore {
 
     using SceneNodeNameCommand = SceneNodeValueCommand<PoolString, &SceneNode::SetName>;
     using SceneNodeLayerCommand = SceneNodeValueCommand<int32_t, &SceneNode::SetLayer>;
+
+    /**
+     * @brief An element of the element tree of a canvas that one side of the command has and the other has not: of `elements`, or of the `children`
+     * or `components` of an element below it
+     */
+    class CanvasListElementCommand : public SceneEditCommand {
+    public:
+        /**
+         * @brief Of the list at @p path of @p canvas, which is attached to a node
+         * @param presentAfter As in SceneNodePresenceCommand
+         * @param saved What the removal saved, when @p presentAfter is false
+         */
+        CanvasListElementCommand(const IComponent& canvas, PropertyPath path, size_t at, bool presentAfter, Vector<uint8_t> saved);
+
+        [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+    private:
+        ComponentAddress _address;
+        PropertyPath _path;
+        size_t _at;
+        bool _presentAfter;
+        /// Taken at each removal
+        Vector<uint8_t> _saved;
+    };
+
+    /// Whether @p path names a list of the element tree of a canvas, whose changes no field change of ComponentEditState covers
+    [[nodiscard]] bool IsCanvasTreeList(const PropertyPath& path);
+
+    /// The authored element of @p canvas whose list the tree path @p path ends at; null for `elements` itself and for a position past a list
+    [[nodiscard]] UIElement* FindCanvasListOwner(UICanvasComponent& canvas, const PropertyPath& path);
+
+    /// Tells @p canvas and the element concerned that the tree list at @p path has another number of elements
+    void NotifyCanvasListChanged(UICanvasComponent& canvas, const PropertyPath& path);
 
     /// The component at @p address in @p scene; null when the node is gone or holds something else at that place
     [[nodiscard]] IComponent* FindComponentAt(Scene& scene, const ComponentAddress& address);
