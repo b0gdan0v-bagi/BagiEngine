@@ -1,0 +1,141 @@
+#pragma once
+
+#include <BECore/Edit/CommandHistory.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <Widgets/ConfigEditor/ConfigEditCommands.h>
+#include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
+#include <Widgets/ConfigEditor/StagedChanges.h>
+#include <cstdint>
+#include <pugixml.hpp>
+
+namespace BECore {
+
+    class ConfigManager;
+
+    /**
+     * @brief The edit state of one config: its document, the history of its steps and the rules of Save, Reload and discard
+     *
+     * The config is edited as reflected objects (`ReflectedConfigDocument`) when it opens as them, and as texts staged over its XML (`StagedChanges`)
+     * otherwise, never both. Both hold node handles into the config's DOM, so whoever keeps a session calls `Reset` as soon as that DOM is replaced
+     * (`ConfigDocumentStore` does). The session keeps one `CommandHistory` for its life and clears it instead of replacing it, so a list keyed on its
+     * version follows a reset.
+     */
+    class ConfigDocumentSession {
+    public:
+        /// Takes the key (of `StagedChanges`) of a text value that a step changed
+        using TextChanged = FunctionRef<void(StringView key)>;
+
+        /// Opens the config @p name of @p manager, which outlives the session
+        ConfigDocumentSession(ConfigManager& manager, PoolString name);
+        // The document records into the session's history by its address
+        ConfigDocumentSession(const ConfigDocumentSession&) = delete;
+        ConfigDocumentSession& operator=(const ConfigDocumentSession&) = delete;
+
+        [[nodiscard]] PoolString GetName() const {
+            return _name;
+        }
+
+        /// The config as objects, or null while it is edited as text; replaced whenever the config is opened anew (`GetOpenCount`)
+        [[nodiscard]] ReflectedConfigDocument* GetDocument() {
+            return _document ? &*_document : nullptr;
+        }
+
+        /// Why the config is edited as text; empty while it is edited as objects
+        [[nodiscard]] const String& GetTextModeNote() const {
+            return _textModeNote;
+        }
+
+        /// The unsaved edits of a config edited as text: `StageText` and the steps stage into it
+        [[nodiscard]] StagedChanges& GetStagedChanges() {
+            return _staged;
+        }
+
+        [[nodiscard]] CommandHistory& GetHistory() {
+            return _history;
+        }
+
+        [[nodiscard]] const CommandHistory& GetHistory() const {
+            return _history;
+        }
+
+        /// Whether there are edits a Save would write
+        [[nodiscard]] bool HasUnsavedEdits() const;
+
+        /// Moves each time the config is opened anew: whatever was made of the document before is stale then. Never zero
+        [[nodiscard]] uint32_t GetOpenCount() const {
+            return _openCount;
+        }
+
+        /// Whether a change of the config under the editor dropped edits that nobody was told about yet; a Save and a Reload end it
+        [[nodiscard]] bool ShowsChangedOnDiskNotice() const {
+            return _showChangedOnDisk;
+        }
+
+        void SetChangedOnDiskNotice(bool shown) {
+            _showChangedOnDisk = shown;
+        }
+
+        /// While `Save` or `Reload` runs: a change of the config announced then is the session's own, and its document stays good
+        [[nodiscard]] bool IsMakingOwnChange() const {
+            return _makingOwnChange;
+        }
+
+        /// Drops the unsaved edits and the steps, and opens the config as the manager holds it now
+        void Reset();
+
+        /// Reads the file again, then `Reset`; a file that cannot be read leaves the loaded XML, which is opened instead
+        void Reload();
+
+        /**
+         * @brief Writes the edits into the config and saves its file, asking for an error toast when it cannot
+         *
+         * The steps stay, so a saved edit can be taken back; a text config that opens as objects after the save loses them. After a save that cannot write
+         * the file the config is unsaved until one succeeds.
+         * @return false when the file was not written
+         */
+        bool Save();
+
+        /**
+         * @brief Takes a value of a config edited as text, as one step
+         *
+         * A value equal to the file's is no staged edit, and the value the field shows already is no step. Nothing for a config edited as objects, or an
+         * address that names nothing in it.
+         */
+        void StageText(const ConfigTextAddress& address, StringView value);
+
+        /// Takes back the last step; `NothingToDo` without one
+        EditResult Undo(TextChanged textChanged);
+        EditResult Redo(TextChanged textChanged);
+        /// Undoes or redoes up to @p position of the history (`CommandHistory::JumpTo`)
+        EditResult JumpTo(size_t position, TextChanged textChanged);
+
+    private:
+        /// One value of the config's XML, as an address of a text edit finds it
+        struct TextValue {
+            String key;  ///< Of `StagedChanges`
+            pugi::xml_attribute attribute;
+            pugi::xml_node text;  ///< For a text node, with `attribute` empty
+        };
+
+        void Open();
+        [[nodiscard]] Optional<TextValue> FindTextValue(const ConfigTextAddress& address) const;
+        /// Makes @p value what a Save writes there: staged, or nothing staged when the file holds it
+        void Stage(const TextValue& at, StringView value);
+        [[nodiscard]] bool ApplyEdit(const ConfigEditCommand& command, EditSide side, TextChanged textChanged);
+        [[nodiscard]] bool ApplyText(const ConfigTextCommand& command, EditSide side, TextChanged textChanged);
+
+        ConfigManager& _manager;
+        PoolString _name;
+        StagedChanges _staged;
+        CommandHistory _history;                      // of the one mode the config is edited in
+        Optional<ReflectedConfigDocument> _document;  // holds node handles into the config's XML
+        String _textModeNote;
+        uint32_t _openCount = 0;
+        bool _unwritten = false;  // a save put the edits into the XML and could not write the file
+        bool _makingOwnChange = false;
+        bool _showChangedOnDisk = false;
+    };
+
+}  // namespace BECore
