@@ -7,10 +7,13 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/PassKey.h>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
 
+    class NodeSnapshot;
     class Scene;
 
     /// Editor-only state of a node (a bit set, so a plain enum with operators, not CORE_ENUM): never serialized, never saved, never copied by Scene::DuplicateNode
@@ -49,10 +52,10 @@ namespace BECore {
         ~SceneNode() override;
 
         /**
-         * @brief The number of this node at run time: from 1, unique in the process and never reused
+         * @brief The number of this node at run time: from 1, unique in the process and never given to another node
          *
          * Names a node where a pointer cannot, since the pool gives a dead node's address to a new one. No file and no copy keeps it: a duplicated or
-         * a reloaded node has a new one.
+         * a reloaded node has a new one. An undo of a removal makes the node anew and gives it the old number back (RestoreRuntimeId).
          */
         [[nodiscard]] uint64_t GetRuntimeId() const {
             return _runtimeId;
@@ -73,7 +76,17 @@ namespace BECore {
         IntrusivePtr<SceneNode> AddChild(PoolString name);
         void RemoveChild(SceneNode* child);
 
+        /// Gives a node that is in no scene yet the number of the removed node it stands for
+        void RestoreRuntimeId(uint64_t id, PassKey<NodeSnapshot>);
+
         void AddComponent(IntrusivePtr<IComponent> component);
+        /**
+         * @brief Puts a component that is initialized already (DeserializeComponent) at @p index among the components, clamped to their number
+         *
+         * Attached as AddComponent() attaches one, but without a second Initialize(), and it replaces nothing: false, with nothing changed, for an empty
+         * pointer, a component that has a node and a type this node holds already.
+         */
+        bool InsertComponent(IntrusivePtr<IComponent> component, size_t index);
         /// Takes the component of this type out and detaches it (IComponent::TryGetNode() is null afterwards)
         void RemoveComponent(PoolString typeName);
         IntrusivePtr<IComponent> GetComponent(StringView typeName) const;
@@ -150,7 +163,7 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString _sourceRef;
         Scene* _scene = nullptr;
         SceneNode* _parent = nullptr;
-        const uint64_t _runtimeId = NextRuntimeId();
+        uint64_t _runtimeId = NextRuntimeId();
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ComponentList _components;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ChildList _children;
     };

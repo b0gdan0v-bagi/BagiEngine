@@ -317,11 +317,8 @@ namespace BECore {
         }
 
         auto node = DeserializeNode(expanded.document_element(), Format("{} instance of {}", _name.CStr(), ref));
-        InvalidateDrawOrder();
         node->_generated = true;
-        node->WireToScene(this, target);
-        const size_t place = eastl::min(index, target->_children.size());
-        target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), node);
+        InsertNode(node, target, index);
         return node;
     }
 
@@ -345,6 +342,20 @@ namespace BECore {
             top = top->_parent;
         }
         return top == _rootNode.Get();
+    }
+
+    bool Scene::InsertNode(IntrusivePtr<SceneNode> node, SceneNode* parent, size_t index) {
+        SceneNode* const target = parent ? parent : _rootNode.Get();
+        if (!_rootNode || !node || node->_scene != nullptr || node->_parent != nullptr || !IsLiveNode(*target)) {
+            return false;
+        }
+
+        InvalidateDrawOrder();
+        node->WireToScene(this, target);
+        // Counted after the wiring: a component may have made children of the target meanwhile
+        const size_t place = eastl::min(index, target->_children.size());
+        target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), eastl::move(node));
+        return true;
     }
 
     bool Scene::MoveNode(SceneNode& node, SceneNode* newParent, size_t index) {

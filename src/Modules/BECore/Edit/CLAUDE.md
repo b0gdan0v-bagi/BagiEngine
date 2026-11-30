@@ -22,4 +22,11 @@ A field edit is a state diff, so one mechanism serves whatever writes a componen
 - **A command is data:** the component by `ComponentAddress`, an element by its child-index path and name. Its owner finds the component and calls `Apply`; the order of values and hooks is in the header.
 - **Cost:** the state is kept and captured again; only a field whose hash moved is serialized (`Reflection/HashSerializer.h`), so an unchanged component costs no allocation. The first capture of a component serializes every field.
 
-Tests: `tests/BECore/CommandHistoryTest.cpp`, `ComponentEditStateTest.cpp`.
+## What was removed
+
+An undo makes a removed node or component again from data (`SceneSnapshot.h`), through the loader: deserialize, then wire, the lifecycle a scene load has. A node kept alive detached would keep its subscriptions and sounds running.
+
+- **A node comes back under its parent, at its index, with its runtime ids**, editor flags, generated flags and source references, so a later step that names it resolves.
+- **Lost:** state outside reflected fields, a pointer somebody held into the removed objects, and generated descendants, which their components make anew (under new ids). An element a canvas loaded from its `source` file comes back as the file has it.
+
+Tests: `tests/BECore/CommandHistoryTest.cpp`, `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`.
