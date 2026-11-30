@@ -30,6 +30,9 @@ namespace BECore {
      */
     void ContinueFieldAfterPicker(float fieldWidth);
 
+    /// The value of a field that takes picks only, where a typed text is not wanted: a read-only text labelled @p label, "(none)" for an empty value
+    void DrawPickedValue(const char* label, StringView value);
+
     /// The files the pickers of the current ImGui context list, in place of the engine's (null: the engine's); @p fileSystem outlives that context
     void SetAssetPickerFileSystem(const FileSystem* fileSystem);
 

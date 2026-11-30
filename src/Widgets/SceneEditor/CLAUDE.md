@@ -65,9 +65,9 @@ A number of the generic inspector and of the sprite's source rect is drawn by `D
 
 A field of the generic inspector may be drawn by a drawer registered for its type or named by its `drawer` attribute (`src/Widgets/FieldDrawers/CLAUDE.md`).
 
-## The sprite's texture combo
+## The sprite renderer's pickers
 
-It lists `TextureAssetList` (`src/Widgets/AssetBrowser/CLAUDE.md`, "The texture list"), so its rescan button and the Sprite Library's Rescan reach both panels.
+Its sprite and its texture are the shared pickers (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"), each with the value as read-only text: `ReloadTexture` loads at every change of the value, so a typed name would load at every key. The texture also takes a drop; its picker and the drop are off while a sprite id gives the texture.
 
 ## Selection history
 

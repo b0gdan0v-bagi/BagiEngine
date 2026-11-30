@@ -37,6 +37,8 @@ namespace BECore {
         constexpr size_t kSearchSize = 128;
         /// A longer path or name is cut in the row's ImGui label only
         constexpr size_t kRowLabelSize = 512;
+        /// A longer value is cut where it is shown only
+        constexpr size_t kShownValueSize = 512;
 
         void DrawIcon(ImDrawList& drawList, const char* icon, const ImVec4& color, ImVec2 min, float side) {
             ImFont* font = ImGui::GetFont();
@@ -370,6 +372,13 @@ namespace BECore {
         const float taken = ImGui::GetItemRectSize().x + spacing;
         ImGui::SameLine(0.0f, spacing);
         ImGui::SetNextItemWidth(eastl::max(1.0f, fieldWidth - taken));
+    }
+
+    void DrawPickedValue(const char* label, StringView value) {
+        const StringView shown = value.empty() ? kNoneText : value;
+        char text[kShownValueSize];
+        snprintf(text, sizeof(text), "%.*s", static_cast<int>(shown.size()), shown.data());
+        ImGui::InputText(label, text, sizeof(text), ImGuiInputTextFlags_ReadOnly);
     }
 
     void SetAssetPickerFileSystem(const FileSystem* fileSystem) {

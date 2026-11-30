@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanelModel.h>
 #include <Widgets/TextureEditor/SpriteTextureCache.h>
@@ -12,9 +13,12 @@ namespace BECore {
     namespace {
 
         constexpr StringView kListSlotName = "spriteList";
+        constexpr StringView kTextureSlotName = "spriteTexture";
         constexpr StringView kPreviewSlotName = "spritePreview";
         constexpr StringView kAtlasPreviewSlotName = "spriteAtlasPreview";
 
+        /// The room of the texture's picker and path in em
+        constexpr float kTextureWidthEm = 21.4f;
         /// The longer side of the preview in screen pixels; a smaller texture is drawn at its own size
         constexpr float kPreviewMaxSize = 400.0f;
         constexpr float kRectThickness = 2.0f;
@@ -27,6 +31,7 @@ namespace BECore {
         PanelSlots& slots = PanelSlots::GetInstance();
         // The closures keep `this` only: they are called inside the frame and the handles end with this object
         _listSlot = slots.Register(kListSlotName, [this] { DrawList(); });
+        _textureSlot = slots.Register(kTextureSlotName, [this] { DrawTexture(); });
         _previewSlot = slots.Register(kPreviewSlotName, [this] { DrawPreview(); });
         _atlasPreviewSlot = slots.Register(kAtlasPreviewSlotName, [this] { DrawAtlasPreview(); });
     }
@@ -40,6 +45,21 @@ namespace BECore {
         if (const Optional<SpriteLibraryDrop> drop = list.TakeDrop()) {
             _model.NoteDrop(*drop);
         }
+    }
+
+    void SpriteLibrarySlots::DrawTexture() {
+        const SpriteEntry* entry = _model.GetSelected();
+        if (entry == nullptr) {
+            return;
+        }
+        // A packed sprite's texture is its atlas: it waits for Unpack
+        ImGui::BeginDisabled(IsPackedSprite(*entry));
+        if (const Optional<PoolString> picked = DrawAssetPicker("sprite_library_texture_pick", AssetKind::Texture, entry->texturePath.ToStringView())) {
+            _model.NoteTexture(*picked);
+        }
+        ContinueFieldAfterPicker(ImGui::GetFontSize() * kTextureWidthEm);
+        DrawPickedValue("##sprite_library_texture", entry->texturePath.ToStringView());
+        ImGui::EndDisabled();
     }
 
     void SpriteLibrarySlots::DrawPreview() {

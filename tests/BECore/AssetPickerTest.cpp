@@ -5,6 +5,7 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -15,6 +16,7 @@
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -149,7 +151,9 @@ namespace BECore::Tests {
             ImGui::SetNextWindowSize(ImVec2(500.0f, 200.0f));
             ImGui::Begin("Inspector");
             ImGui::BeginDisabled(_locked);
-            if (_drawField) {
+            if (_component != nullptr) {
+                _changed |= RenderComponentInspector(_component);
+            } else if (_drawField) {
                 ImGuiPropertyVisitor visitor;
                 visitor.BeginField(_attributes);
                 _changed |= visitor.Visit("path", _path);
@@ -214,6 +218,7 @@ namespace BECore::Tests {
         IntrusivePtr<PickerProbe> _card;
         FieldAttributes _attributes;
         PoolString _path;
+        IComponent* _component = nullptr;
         bool _drawField = true;
         bool _locked = false;
         bool _changed = false;
@@ -417,6 +422,34 @@ namespace BECore::Tests {
         _attributes.readOnly = true;
         Settle();
         EXPECT_EQ(Find(kPickButton), nullptr);
+    }
+
+    TEST_F(AssetPickerTest, TheSpriteInspectorPicksASpriteAndATextureAndLocksTheTextureUnderASprite) {
+        AddSprite(kSprite, kBoard);
+        const IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
+        _component = sprite.Get();
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_id_pick"));
+        ASSERT_NO_FATAL_FAILURE(Click("##picker_probe_sprite"));
+        EXPECT_EQ(sprite->_spriteId.ToStringView(), kSprite);
+        EXPECT_EQ(sprite->_texturePath.ToStringView(), kBoard) << "the library gives the path at once";
+        EXPECT_TRUE(_changed);
+
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_texture_pick"));
+        EXPECT_FALSE(IsOpen());
+
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_id_pick"));
+        ASSERT_NO_FATAL_FAILURE(Click(kNoneRow));
+        EXPECT_TRUE(sprite->_spriteId.Empty());
+
+        _changed = false;
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_texture_pick"));
+        ASSERT_NO_FATAL_FAILURE(Click(kCardRow));
+        EXPECT_EQ(sprite->_texturePath.ToStringView(), kCard);
+        EXPECT_TRUE(_changed);
+        ClickAway();
+        _component = nullptr;
     }
 
     TEST_F(AssetPickerTest, TheEnginesSpriteFieldsAskForTheSpritePicker) {

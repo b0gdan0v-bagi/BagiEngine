@@ -15,6 +15,7 @@
 #include <Generated/SpriteLibraryTestModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -209,18 +210,6 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        /// The texture combo: ImGui gives the index no label for a closed combo, so it is the item drawn just before Rescan
-        const ImGuiItemRecord* TextureCombo() {
-            const ImGuiItemRecord* previous = nullptr;
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, "##rescan")) {
-                    return previous;
-                }
-                previous = item.visible ? &item : previous;
-            }
-            return nullptr;
-        }
-
         void ClickAt(ImVec2 point) {
             ImGuiIO& io = ImGui::GetIO();
             io.AddMousePosEvent(point.x, point.y);
@@ -313,15 +302,33 @@ namespace BECore::Tests {
         EXPECT_EQ(View().name, "rookx");
     }
 
-    TEST_F(SpriteLibraryAssetTest, TheTextureComboOpensOnlyWhileTheEntryIsNotPacked) {
+    TEST_F(SpriteLibraryAssetTest, ATexturePickedForTheEntryIsWrittenAndMarksTheLibraryUnsaved) {
+        WriteFile(_dir / "content" / "assets" / "library_probe.png", "x");
+        ASSERT_TRUE(_fileSystem.Mount(MountPoints::assets, _dir / "content" / "assets"));
+        SetAssetPickerFileSystem(&_fileSystem);
+        Select("rook");
+
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_library_texture_pick"));
+        ASSERT_NO_FATAL_FAILURE(Click("##assets/library_probe.png"));
+
+        EXPECT_EQ(_library.GetSprite("rook"_intern)->texturePath, "assets/library_probe.png"_intern);
+        EXPECT_EQ(View().texture, "assets/library_probe.png");
+        EXPECT_TRUE(View().dirty);
+
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_library_texture_pick"));
+        ASSERT_NO_FATAL_FAILURE(Click("##picker_none"));
+        EXPECT_TRUE(_library.GetSprite("rook"_intern)->texturePath.Empty());
+    }
+
+    TEST_F(SpriteLibraryAssetTest, ThePickerOfAPackedEntryOpensNoList) {
         ASSERT_NO_FATAL_FAILURE(SetPacked("rook", true));
         Select("rook");
-        ASSERT_NO_FATAL_FAILURE(ClickItem(TextureCombo(), "the texture combo"));
-        EXPECT_EQ(Find("(none)"), nullptr) << "a packed entry's texture waits for Unpack";
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_library_texture_pick"));
+        EXPECT_EQ(Find("##picker_none"), nullptr) << "a packed entry's texture waits for Unpack";
 
         ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
-        ASSERT_NO_FATAL_FAILURE(ClickItem(TextureCombo(), "the texture combo"));
-        EXPECT_NE(Find("(none)"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("##sprite_library_texture_pick"));
+        EXPECT_NE(Find("##picker_none"), nullptr);
     }
 
     TEST_F(SpriteLibraryAssetTest, TheSliceSectionReportsItsStateAndItsControlsDriveTheSummary) {
