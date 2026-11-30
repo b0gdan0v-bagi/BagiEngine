@@ -1,4 +1,4 @@
-// The control methods that reach the nodes of a scene by path: `scene_tree`, `scene_get` and `scene_set`, over a scene loaded from a string.
+// The control methods that reach the nodes of a scene by path or id: `scene_tree`, `scene_get` and `scene_set`, over a scene loaded from a string.
 
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/AudioTestSupport.h>
@@ -93,6 +93,11 @@ namespace BECore::Tests {
                 return Call("scene_get", params);
             }
 
+            /// The request of @p method for the node with @p id; @p rest is more members, with the leading comma
+            ControlReply CallById(StringView method, uint64_t id, StringView rest = {}) {
+                return Call(method, Format(R"({{"node":{}{}}})", id, rest));
+            }
+
             /// The `path` of every node `scene_tree` lists for @p params, in its order
             Vector<String> TreePaths(StringView params = {}) {
                 const ControlReply reply = Call("scene_tree", params);
@@ -133,8 +138,13 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(first, "components"), R"(["TransformComponent","QuadRendererComponent"])");
     }
 
-    TEST_F(SceneControlTest, EveryPathOfTheTreeReadsBackToItsNode) {
+    TEST_F(SceneControlTest, EveryPathAndIdOfTheTreeNamesItsNode) {
         const Vector<String> paths = TreePaths();
+        const ControlReply tree = Call("scene_tree");
+        Vector<uint64_t> ids;
+        for (const JsonView node : MemberOf(tree.Result(), "nodes").Items()) {
+            ids.push_back(MemberOf(node, "id").AsUint64().value_or(0));
+        }
 
         // The tree is listed depth first: the same walk of the scene gives the node each path has to name
         Vector<const SceneNode*> nodes;
@@ -146,8 +156,10 @@ namespace BECore::Tests {
         };
         collect(collect, _scene->GetRootNode());
         ASSERT_EQ(paths.size(), nodes.size());
+        ASSERT_EQ(ids.size(), nodes.size());
         for (size_t i = 0; i < paths.size(); ++i) {
             EXPECT_EQ(&Node(paths[i]), nodes[i]) << paths[i].c_str();
+            EXPECT_EQ(ids[i], nodes[i]->GetRuntimeId()) << paths[i].c_str();
         }
     }
 
@@ -186,7 +198,70 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(all.Result(), "node"), "Board");
         EXPECT_EQ(StringOf(all.Result(), "component"), "QuadRendererComponent");
         EXPECT_EQ(IntOf(MemberOf(MemberOf(all.Result(), "fields"), "color"), "g"), 20);
-        EXPECT_EQ(nested.Text(), R"({"id":1,"ok":true,"result":{"component":"QuadRendererComponent","node":"Board","path":"color.g","value":20}})");
+        EXPECT_EQ(nested.Text(), Format(R"({{"id":1,"ok":true,"result":{{"component":"QuadRendererComponent","id":{},"node":"Board","path":"color.g","value":20}}}})", Node("Board").GetRuntimeId()));
+    }
+
+    TEST_F(SceneControlTest, ARequestByIdIsAnsweredAsTheOneByPath) {
+        const uint64_t id = Node("Board").GetRuntimeId();
+        constexpr StringView kQuad = R"(,"component":"QuadRendererComponent")";
+        constexpr StringView kGreen = R"(,"component":"QuadRendererComponent","path":"color.g")";
+
+        const ControlReply tree = CallById("scene_tree", id);
+        const ControlReply all = CallById("scene_get", id, kQuad);
+        const ControlReply one = CallById("scene_get", id, kGreen);
+
+        ASSERT_TRUE(all.IsOk()) << all.ErrorMessage().c_str();
+        EXPECT_EQ(MemberOf(all.Result(), "id").AsUint64(), id);
+        EXPECT_EQ(StringOf(all.Result(), "node"), "Board");
+        EXPECT_EQ(tree.Text(), Call("scene_tree", R"({"node":"Board"})").Text());
+        EXPECT_EQ(all.Text(), Get("Board", "QuadRendererComponent").Text());
+        EXPECT_EQ(one.Text(), Get("Board", "QuadRendererComponent", R"(,"path":"color.g")").Text());
+        // A string is always a path, whatever it spells
+        EXPECT_EQ(Call("scene_tree", Format(R"({{"node":"{}"}})", id)).ErrorCode(), "node_not_found");
+    }
+
+    TEST_F(SceneControlTest, AnIdKeepsNamingItsNodeWhileItsPathChanges) {
+        SceneNode& node = Node("Two");
+        const uint64_t id = node.GetRuntimeId();
+        const auto expectPath = [&](StringView path) {
+            const ControlReply reply = CallById("scene_get", id, R"(,"component":"TransformComponent","path":"x")");
+            EXPECT_EQ(StringOf(reply.Result(), "node"), path) << reply.ErrorMessage().c_str();
+            EXPECT_EQ(MemberOf(reply.Result(), "id").AsUint64(), id);
+            EXPECT_EQ(NumberOf(reply.Result(), "value"), 5.0);
+        };
+
+        const IntrusivePtr<SceneNode> namesake = _scene->CreateNode("Two"_intern);
+        ASSERT_TRUE(_scene->MoveNode(*namesake, nullptr, 0));
+        expectPath("Two[1]");
+        _scene->GetRootNode().RemoveChild(namesake.Get());
+        expectPath("Two");
+        node.SetName("Renamed/Two"_intern);
+        expectPath(R"(Renamed\/Two)");
+    }
+
+    TEST_F(SceneControlTest, TheIdOfARemovedNodeIsNotFoundAndGoesToNoOtherNode) {
+        const IntrusivePtr<SceneNode> cell(&Node("Board/Cell[1]"));
+        const IntrusivePtr<SceneNode> gem(&Node("Board/Cell[1]/Gem"));
+        SceneNode& board = Node("Board");
+
+        board.RemoveChild(cell.Get());
+        const IntrusivePtr<SceneNode> again = _scene->CreateNode("Cell"_intern, &board);
+
+        ASSERT_EQ(&Node("Board/Cell[1]"), again.Get());
+        EXPECT_NE(again->GetRuntimeId(), cell->GetRuntimeId());
+        for (const uint64_t id : {cell->GetRuntimeId(), gem->GetRuntimeId()}) {
+            EXPECT_EQ(CallById("scene_tree", id).ErrorCode(), "node_not_found") << id;
+            EXPECT_EQ(CallById("scene_get", id, R"(,"component":"TransformComponent")").ErrorCode(), "node_not_found") << id;
+        }
+    }
+
+    TEST_F(SceneControlTest, TheIdOfTheRootOrOfANodeOfAnotherSceneIsNotFound) {
+        const IntrusivePtr<SceneManager> other = _manager;
+        const uint64_t elsewhere = Node("Board").GetRuntimeId();
+        ASSERT_NO_FATAL_FAILURE(Load(kNodes));
+
+        EXPECT_EQ(CallById("scene_tree", elsewhere).ErrorCode(), "node_not_found");
+        EXPECT_EQ(CallById("scene_tree", _scene->GetRootNode().GetRuntimeId()).ErrorCode(), "node_not_found");
     }
 
     TEST_F(SceneControlTest, TheIndexPicksAmongTheComponentsOfOneType) {
@@ -216,10 +291,14 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(Call("scene_get", R"({"component":"TransformComponent"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("scene_get", R"({"node":"Board"})").ErrorCode(), "invalid_params");
-        EXPECT_EQ(Call("scene_get", R"({"node":1,"component":"TransformComponent"})").ErrorCode(), "invalid_params");
+        // Neither a string nor an integer of 1 or more that fits int64
+        for (const StringView node : {"0", "-1", "1.5", "true", "null", "[1]", "9223372036854775808"}) {
+            EXPECT_EQ(Call("scene_get", Format(R"({{"node":{},"component":"TransformComponent"}})", node)).ErrorCode(), "invalid_params") << String(node).c_str();
+            EXPECT_EQ(Call("scene_tree", Format(R"({{"node":{}}})", node)).ErrorCode(), "invalid_params") << String(node).c_str();
+        }
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"index":-1)").ErrorCode(), "invalid_params");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":3)").ErrorCode(), "invalid_params");
-        for (const StringView params : {StringView(R"({"limit":0})"), StringView(R"({"limit":1.5})"), StringView(R"({"node":false})")}) {
+        for (const StringView params : {StringView(R"({"limit":0})"), StringView(R"({"limit":1.5})")}) {
             EXPECT_EQ(Call("scene_tree", params).ErrorCode(), "invalid_params") << String(params).c_str();
         }
         EXPECT_EQ(Call("scene_tree", Format("{{\"limit\":{}}}", SceneControlLimits::kMaxTreeNodes + 1)).ErrorCode(), "invalid_params");
@@ -431,6 +510,25 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Set("EnabledProbeComponent", "enabled", "0", client).ErrorCode(), "type_mismatch");
         EXPECT_FALSE(probe->IsEnabled());
+    }
+
+    TEST_F(SceneControlSetTest, AWriteByIdTouchesAndEditsThatNode) {
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("tool");
+        const NodeEdits edits;
+        const SceneNode& node = Node("Thing");
+        const uint64_t id = node.GetRuntimeId();
+
+        ControlReply reply;
+        _service.Post(
+            MakeRequestText(1, "scene_set", Format(R"({{"node":{},"component":"QuadRendererComponent","path":"color.g","value":5}})", id)),
+            [&reply](const String& text) { reply = ControlReply(StringView(text)); }, client);
+        _service.Drain();
+
+        EXPECT_EQ(reply.Text(), Format(R"({{"id":1,"ok":true,"result":{{"component":"QuadRendererComponent","id":{},"node":"Thing","path":"color.g","value":5}}}})", id));
+        ASSERT_EQ(_service.Touches().Size(), 1u);
+        EXPECT_EQ(_service.Touches().At(0).nodeId, id);
+        ASSERT_EQ(edits.edits.size(), 1u);
+        EXPECT_EQ(edits.edits[0].second, &node);
     }
 
     TEST_F(SceneControlSetTest, AWriteIsATouchOfTheTopFieldAndAnEditOfTheNode) {

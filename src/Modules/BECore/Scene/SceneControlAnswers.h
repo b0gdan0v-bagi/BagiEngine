@@ -16,6 +16,8 @@ namespace BECore {
 
         /// The type names of its components, in their order
         BE_REFLECT_FIELD ArenaVector<TextView> components;
+        /// SceneNode::GetRuntimeId(): names the node while `path` may come to name another
+        BE_REFLECT_FIELD uint64_t id = 0;
         BE_REFLECT_FIELD int32_t layer = 0;
         BE_REFLECT_FIELD TextView name;
         BE_REFLECT_FIELD ArenaString path;
