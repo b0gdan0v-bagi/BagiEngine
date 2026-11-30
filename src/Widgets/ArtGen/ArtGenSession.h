@@ -439,7 +439,10 @@ namespace BECore {
         /// What the rows of an image set are written with: the set's own processing, else (the first Accept all) one measured now over every
         /// variant of every Done job; none (the identity plan) for a legacy set or settings that change nothing. Nothing is stored here
         [[nodiscard]] std::expected<Optional<ArtGenSetProcessing>, String> ProcessingOfSet(const ArtGenSet& set, const Path& root) const;
-        /// The kind of the set's preset or draft workflow from the service's catalog; the set's own kind while the catalog does not know it
+        /// What a preset of this content makes as far as the polls tell: its workflow's kind, without a workflow the one kind of its provider; empty
+        /// when they do not tell
+        [[nodiscard]] String KindOfContent(JsonView preset) const;
+        /// The kind of the set's preset (the catalog's) or of its draft's content; the set's own kind while the polls do not tell it
         [[nodiscard]] String KindOfSet(const ArtGenSet& set) const;
         /// A job of @p set may start now: its provider is known and ready
         [[nodiscard]] bool CanStartJobOf(const ArtGenSet& set) const;

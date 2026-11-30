@@ -15,6 +15,12 @@ A provider is what makes the files of a preset (`tools/artgen/CLAUDE.md`, "Gener
 - **Cached apart.** The list changes with what was spent, so the session compares its text apart from the presets and workflows, which are not read again for it.
 - **`artgen_state`** answers `service.providers: [{capabilities, model?, name, price?, reason, spend?, state, title}]` (no `workflows`, no `inputs`) and `provider` on each preset row.
 
+## A preset of a provider
+
+- **`provider`** of a preset (`ArtGenPresetForm`): absent is `comfyui`; written back when the file had it or it is another one. Only `comfyui` must name a `workflow` (`CheckArtGenPresetShape` holds the name, with no service to ask), and an empty one is not written: a provider without workflows refuses the key. So a form without a workflow is not an empty one (`IsEmpty`).
+- **A switch** (`SetProvider`) goes by the target's `usesWorkflows`, `inputs` and `capabilities`: what it cannot take is dropped from the form, since the service would refuse the saved leftovers. Revert brings the file's content back.
+- **The kind** of a saved row or a draft set without a workflow is the one kind of its provider; a provider of several says nothing, and the guess stays.
+
 ## Money
 
 The editor shows and passes on money; the limits and the sums are the service's (`tools/artgen/gemini/CLAUDE.md`, "Spend"). Every amount is USD, a finite number of 0 or more.

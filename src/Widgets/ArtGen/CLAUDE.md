@@ -11,7 +11,7 @@ The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenP
 | `Provider/` | What the editor knows of a provider and the reader of the poll's list (`Provider/CLAUDE.md`) |
 | `Reference/` | The reference picture of a run: `ArtGenReference`, its shape check, builders and slot (`Reference/CLAUDE.md`) |
 | `Sets/` | Sets: a preset over a list of subjects, run as a queue of jobs; the model, the manifest on disk, the Set tab (`ArtGenSetPanel`) (`Sets/CLAUDE.md`) |
-| `ArtGenPresetForm.{h,cpp}` | The preset form, no ImGui: the fields of one preset, its params as overrides of the workflow's defaults, dirty against what it was loaded with; `FormatArtGenPresetFile` (the file's key order), `CheckArtGenPresetShape` (what C++ checks before a save) |
+| `ArtGenPresetForm.{h,cpp}` | The preset form, no ImGui: the fields of one preset, its provider (`Provider/CLAUDE.md`), params as overrides of the defaults, dirty against what it was loaded with; `FormatArtGenPresetFile` (the file's key order), `CheckArtGenPresetShape` (what C++ checks before a save) |
 | `ArtGenImage.{h,cpp}` | An image's processing at Accept, pure, and the PNG read and write |
 | `ArtGenVerdict.{h,cpp}` | The verdict of the service's checks, pure: `ArtGenVerdictFromProvenance` and `ReadArtGenVerdict` (kind and tooltip text) from a `.artgen.json` |
 | `ArtGenAtlasAccept.{h,cpp}` | Accept into an atlas group (`ArtGenImagePlan::atlas`), no CoreManager in its logic; the rules are in its header |
@@ -56,7 +56,7 @@ The service **pulls**: a request made before the service connects is not lost, a
 - **Cancel.** A queued run is cancelled at once; a running one when the service, after it saw `cancel` in a poll, answers `artgen_done` `cancelled`.
 - **Setup actions** (`ArtGenSetup`) travel the same way and never beside a run (`RequestSetup` and `Request` refuse each other's time). Install is offered only under the plan: the service downloads without asking.
 - The panel and `artgen_generate` go through the same `ArtGenSession::Request` (by name) or `RequestDraft` (inline). A preset the service reported broken is refused by name; a draft is checked here only for its shape, the rest by the service, which fails the run with the reason.
-- **Save** (`SavePreset`, `artgen_save_preset`): the C++ side checks only the name and the shape; the file is written atomically in the docs' key order, shown at once as the game's, and the next poll asks the service to `refresh`, whose verdict comes back as the preset's `error`.
+- **Save** (`SavePreset`, `artgen_save_preset`): the C++ side checks only the name and the shape; the file is written atomically in the docs' key order, shown at once as the game's with its provider and kind, and the next poll asks the service to `refresh`, whose verdict comes back as the preset's `error`.
 
 ## Lifetime and threads
 

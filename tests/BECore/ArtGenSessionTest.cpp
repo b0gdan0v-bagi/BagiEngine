@@ -688,6 +688,29 @@ namespace BECore::Tests {
         RemoveDirectory(root);
     }
 
+    TEST_F(ArtGenSessionTest, APresetOfAProviderWithoutWorkflowsIsSavedAndQueuedWithTheKindOfItsProvider) {
+        // A provider that only makes sounds, so a kind taken from it differs from the default
+        Call("artgen_poll", R"({"providers":[{"name":"synth","state":"ready","workflows":false,"capabilities":{"kinds":["audio"]}}],"state":"ready"})");
+        constexpr StringView kContent = R"({"preset":1,"prompt":"{subject}","provider":"synth"})";
+        const Path root = TestTempDirectory("artgen_provider_save");
+        MakeEmptyDirectory(root);
+        session.SetGameRoot(root.View());
+
+        ASSERT_TRUE(session.SavePreset("beep", kContent).has_value());
+        EXPECT_EQ(Require(session.FindPreset("beep")).provider, "synth");
+        EXPECT_EQ(Require(session.FindPreset("beep")).kind, "audio");
+        EXPECT_EQ(ReadFile(root / "artgen" / "presets" / "beep.json").find("workflow"), String::npos);
+
+        ArtGenSetRequest request;
+        request.preset = "beep_form";
+        request.presetData = String(kContent);
+        request.subjects = Require(ParseArtGenSubjects("a"));
+        request.name = "beeps";
+        ASSERT_TRUE(session.EnqueueSet(std::move(request)).has_value());
+        EXPECT_EQ(Require(session.FindSet("beeps")).kind, "audio");
+        RemoveDirectory(root);
+    }
+
     TEST_F(ArtGenSessionTest, ACountThatIsNotAFiniteNumberIsInvalidParams) {
         Call("artgen_poll", kReadyPoll);
         const auto refused = session.HandleGenerate(JsonDoc(R"({"preset":"wood","subject":"knight","count":1e999})"));

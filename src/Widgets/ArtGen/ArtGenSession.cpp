@@ -428,9 +428,8 @@ namespace BECore {
         saved.name = String(name);
         saved.title = GetParamString(preset, "title").value_or(saved.name);
         saved.source = "game";
-        if (const ArtGenWorkflow* workflow = FindWorkflow(StringView(GetParamString(preset, "workflow").value_or(String()))); workflow != nullptr) {
-            saved.kind = workflow->kind;
-        }
+        saved.provider = ArtGenProviderOfContent(preset);
+        saved.kind = KindOfContent(preset);
         saved.data = String(presetText);
         saved.regenerateExtra = RegenerateExtraOf(preset);
         auto existing = std::find_if(_status.presets.begin(), _status.presets.end(), [&](const ArtGenPreset& known) { return StringView(known.name) == name; });
@@ -493,6 +492,16 @@ namespace BECore {
         }
         // A provider the list lacks: the service fails the run with its reason, where a job held back would wait for ever
         return true;
+    }
+
+    String ArtGenSession::KindOfContent(JsonView preset) const {
+        const String workflowName = GetParamString(preset, "workflow").value_or(String());
+        if (!workflowName.empty()) {
+            const ArtGenWorkflow* workflow = FindWorkflow(workflowName);
+            return workflow != nullptr ? workflow->kind : String();
+        }
+        const ArtGenProvider* provider = FindProvider(ArtGenProviderOfContent(preset));
+        return provider != nullptr && provider->capabilities.kinds.size() == 1 ? provider->capabilities.kinds.front() : String();
     }
 
     String ArtGenSession::ProviderOfPreset(StringView presetData, StringView preset) const {

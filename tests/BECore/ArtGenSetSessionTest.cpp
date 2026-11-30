@@ -647,7 +647,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenSetSessionTest, ADraftSetLoadedFromTheDiskWaitsForTheProviderItsContentNames) {
         ArtGenSetRequest request;
         request.preset = "coin_form";
-        request.presetData = R"({"preset":1,"prompt":"{subject}","provider":"gemini","workflow":"w"})";
+        request.presetData = R"({"preset":1,"prompt":"{subject}","provider":"gemini"})";
         request.subjects = Require(ParseArtGenSubjects("b"));
         request.name = "draft_set";
         ASSERT_TRUE(session.EnqueueSet(std::move(request)).has_value());

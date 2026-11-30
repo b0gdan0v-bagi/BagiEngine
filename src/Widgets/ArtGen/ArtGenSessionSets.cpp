@@ -415,12 +415,8 @@ namespace BECore {
     String ArtGenSession::KindOfSet(const ArtGenSet& set) const {
         if (!set.presetData.empty()) {
             JsonTape tape;
-            String workflowName;
-            if (tape.Parse(StringView(set.presetData))) {
-                workflowName = GetParamString(JsonView(tape, 0), "workflow").value_or(String());
-            }
-            const ArtGenWorkflow* workflow = FindWorkflow(workflowName);
-            return workflow != nullptr ? workflow->kind : set.kind;
+            String kind = tape.Parse(StringView(set.presetData)) ? KindOfContent(JsonView(tape, 0)) : String();
+            return kind.empty() ? set.kind : kind;
         }
         const ArtGenPreset* known = FindPreset(set.preset);
         return known != nullptr ? known->kind : set.kind;
