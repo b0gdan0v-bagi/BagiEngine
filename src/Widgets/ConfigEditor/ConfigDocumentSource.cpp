@@ -1,6 +1,7 @@
 #include "ConfigDocumentSource.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
@@ -10,6 +11,12 @@
 namespace BECore {
 
     namespace {
+
+        /// Whether the config @p name, of the document element @p root, is a file of this source: the sprite library and the content files are others'
+        bool IsSourceFile(PoolString name, const XmlNode& root) {
+            // No node for a `.bin`, which takes no edit
+            return root && name != ConfigNames::textureLibrary && !IsContentRoot(root.GetPugiNode().name());
+        }
 
         EditorDocumentState MakeState(const ConfigManager& manager, PoolString name, const ConfigDocumentSession* session) {
             return MakeConfigDocument(manager, EditorDocumentKind::Config, name.ToStringView(), session != nullptr && session->HasUnsavedEdits(), name);
@@ -85,9 +92,7 @@ namespace BECore {
     void ConfigDocumentSource::AppendFiles(Vector<EditorDocumentState>& out) {
         const ConfigManager& manager = _store.GetConfigManager();
         for (const PoolString name : manager.GetAllConfigNames()) {
-            // No node for a `.bin`, which takes no edit
-            const XmlNode root = manager.GetConfig(name);
-            if (root && !IsContentRoot(root.GetPugiNode().name())) {
+            if (IsSourceFile(name, manager.GetConfig(name))) {
                 out.push_back(MakeState(manager, name, _store.Find(name)));
             }
         }
@@ -96,9 +101,8 @@ namespace BECore {
     std::expected<ContentDocument*, ControlError> ConfigDocumentSource::Open(StringView path) {
         const ConfigManager& manager = _store.GetConfigManager();
         for (const PoolString name : manager.GetAllConfigNames()) {
-            const XmlNode root = manager.GetConfig(name);
-            // A content file is another source's, which may be asked after this one
-            if (!root || IsContentRoot(root.GetPugiNode().name()) || StringView(MakeState(manager, name, nullptr).path) != path) {
+            // Another source's file is left to it, whichever of the two is asked first
+            if (!IsSourceFile(name, manager.GetConfig(name)) || StringView(MakeState(manager, name, nullptr).path) != path) {
                 continue;
             }
             if (const auto session = _store.HoldTyped(name); !session) {
@@ -110,12 +114,12 @@ namespace BECore {
     }
 
     ContentDocument* ConfigDocumentSource::Find(StringView id) {
-        const StringView kind = EditorDocumentKindName(EditorDocumentKind::Config).ToStringView();
-        if (!id.starts_with(kind) || !id.substr(kind.size()).starts_with(':')) {
+        const Optional<StringView> text = DocumentIdName(EditorDocumentKind::Config, id);
+        if (!text) {
             return nullptr;
         }
         // Client text: looked up in the pool, never added to it
-        const Optional<PoolString> name = PoolString::Find(id.substr(kind.size() + 1));
+        const Optional<PoolString> name = PoolString::Find(*text);
         if (!name || _store.FindHeld(*name) == nullptr) {
             return nullptr;
         }

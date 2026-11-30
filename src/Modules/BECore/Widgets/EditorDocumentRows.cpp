@@ -43,6 +43,14 @@ namespace BECore {
         return state;
     }
 
+    Optional<StringView> DocumentIdName(EditorDocumentKind kind, StringView id) {
+        const StringView prefix = EditorDocumentKindName(kind).ToStringView();
+        if (!id.starts_with(prefix) || !id.substr(prefix.size()).starts_with(':')) {
+            return std::nullopt;
+        }
+        return id.substr(prefix.size() + 1);
+    }
+
     EditorDocumentState MakeConfigDocument(const ConfigManager& manager, EditorDocumentKind kind, StringView name, bool dirty, PoolString config) {
         EditorDocumentState state = MakeDocumentRow(kind, name, dirty);
         SetConfigPaths(state, manager.GetFileSystem(), manager.GetConfigFilePath(config));

@@ -101,11 +101,8 @@ namespace BECore {
     }
 
     ContentDocument* NodeFileDocumentSource::Find(StringView id) {
-        const StringView kind = EditorDocumentKindName(EditorDocumentKind::NodeFile).ToStringView();
-        if (!id.starts_with(kind) || !id.substr(kind.size()).starts_with(':')) {
-            return nullptr;
-        }
-        return FindOpen(id.substr(kind.size() + 1));
+        const Optional<StringView> ref = DocumentIdName(EditorDocumentKind::NodeFile, id);
+        return ref ? FindOpen(*ref) : nullptr;
     }
 
     void NodeFileDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {

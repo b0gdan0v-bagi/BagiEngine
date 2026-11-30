@@ -13,6 +13,9 @@ namespace BECore {
     /// A row with the id `<kind>:<name>` and no file
     [[nodiscard]] EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty);
 
+    /// The `<name>` of @p id when it is an id of a document of @p kind, as `MakeDocumentRow` spells it. A view into @p id, which is client text
+    [[nodiscard]] Optional<StringView> DocumentIdName(EditorDocumentKind kind, StringView id);
+
     /**
      * @brief The `editor_state` row of a document that is a config of @p manager (the scene file, the selected config, the sprite library)
      *

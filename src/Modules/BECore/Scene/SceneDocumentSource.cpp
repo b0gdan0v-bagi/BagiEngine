@@ -188,9 +188,8 @@ namespace BECore {
         if (scene == nullptr) {
             return nullptr;
         }
-        const StringView kind = EditorDocumentKindName(EditorDocumentKind::Scene).ToStringView();
-        const bool named = id.starts_with(kind) && id.substr(kind.size()).starts_with(':') && id.substr(kind.size() + 1) == scene->GetName().ToStringView();
-        return named ? _document.get() : nullptr;
+        const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Scene, id);
+        return name && *name == scene->GetName().ToStringView() ? _document.get() : nullptr;
     }
 
 }  // namespace BECore

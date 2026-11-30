@@ -4,6 +4,7 @@ paths:
   - "src/Modules/BECore/Widgets/DocumentControl*"
   - "src/Modules/BECore/Widgets/ContentSnapshot*"
   - "src/Widgets/ConfigEditor/ConfigDocument*"
+  - "src/Widgets/TextureEditor/SpriteLibraryDocument*"
   - "src/Modules/BECore/Scene/SceneDocument*"
   - "src/Modules/BECore/Scene/NodeFileDocument*"
   - "tests/BECore/NodeFileDocumentTest.cpp"
@@ -11,6 +12,7 @@ paths:
   - "tests/BECore/DocumentControlSceneTest.cpp"
   - "tests/BECore/DocumentControlTest.cpp"
   - "tests/BECore/ConfigDocument*"
+  - "tests/BECore/SpriteLibraryDocumentTest.cpp"
   - "tests/Fuzz/MemoryDocuments.h"
 ---
 
@@ -76,12 +78,23 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 
 `ConfigDocumentSource` (`src/Widgets/ConfigEditor/`, editor code), registered by the Config Editor's model over the sessions the panel edits (`src/Widgets/ConfigEditor/CLAUDE.md`, "Sessions"). Without that panel's model there is no source: `doc_list` holds the panels' rows only.
 
-- **Files:** every loaded XML config that is no content file (`IsContentRoot`) and no `.bin`; the id is `config:<stem>`.
-- **`doc_open`** takes a config that opens as reflected objects. One edited as text is `not_editable` with the panel's reason; a content file (a scene, a node file) is none of this source's.
+- **Files:** every loaded XML config that is no content file (`IsContentRoot`), no `.bin` and not `TextureLibrary` (the sprite library's document); the id is `config:<stem>`.
+- **`doc_open`** takes a config that opens as reflected objects. One edited as text is `not_editable` with the panel's reason; a content file (a scene, a node file) and the sprite library's file are none of this source's.
 - **Open** lasts as long as the panel's model: a mode switch ends it, with the unsaved edits. A change of the file on disk keeps the document open and drops its edits. The config the panel merely shows is not open.
 - **The address** is `path` alone, a property path (`ConfigDocumentAccess.h`): a path whose first name is a factory list of the root goes into an element (`sinks[0].minLevel`), any other into the root's object. `type` of an element is read only, `enabled` reads and writes a bool; no element is added or removed. A snapshot is the shape `JsonDeserializer` reads: root fields, and each list as an array of elements with `type`, `enabled` and fields.
 - **Shared with the panel:** a write shows there, is one undo step of the config's history, and Ctrl+Z takes it back. `doc_save` is the panel's Save (a failure also shows its toast); with nothing unsaved it writes nothing.
 
+## The sprite library (kind `library`)
+
+`SpriteLibraryDocumentSource` (`src/Widgets/TextureEditor/`, editor code), registered by the Sprite Library's model, which a headless editor has too. Without that model there is no source.
+
+- **One document,** `library:sprites`: the library in memory that the panel edits, with the `path` and `file` of the `TextureLibrary` config. It is open as long as the panel's model lives, with no `doc_open`, which only names it by that path. A mode switch ends it, with the client's steps and the unsaved mark; the library in memory keeps the values.
+- **The address** is `path` alone: `sprites[i]` and a property of that sprite, `i` its position in the list (`SpriteLibraryDocumentAccess.h`). Another first name or an index outside the list is `not_found`; `sprites` and `sprites[i]` alone are `not_a_value`. A snapshot with no path is `{sprites}` as the file holds them; with one, the list, a sprite or a part of it.
+- **Writes** follow the panel's rules. `name` renames in place (empty or taken: `out_of_range`). `atlas.name` puts the sprite into a group and `""` takes it out; it reads as `""` for a sprite with no atlas (a bad name: `out_of_range`). A packed sprite's `texturePath`, `srcRect` and `atlas` are `read_only` until it is unpacked, in the panel; `atlas.source` and `atlas.pack` are always `read_only`. No sprite is added or removed.
+- **A write** is one step of the history of the client's writes and joins no other; the value held already is none. The panel does not list the steps, its Ctrl+Z does not reach them and no method takes them back yet. A change by the panel drops them. A step whose sprite was changed since is dropped when applied, so an undo overwrites nothing.
+- **`dirty`:** the panel changed the library since the last save, or the client's history is away from its saved point.
+- **`doc_save`** is the panel's Save, of the changes of both; with nothing unsaved it writes nothing. It replaces `<sprites>` of the file with the library in memory: a change of the file on disk is not read into the library, so a save overwrites it. Sprites already on screen follow a write as they follow a panel edit.
+
 ## A new kind of document
 
-A `ContentDocumentSource` (`BECore/Widgets/ContentDocuments.h`) registered with `CoreManager::GetContentDocuments().Add(...)`, its handle a member declared after it. Its ids are those of `editor_state` (`<kind>:<name>`), so a row and its document are one; where no panel reports the unsaved documents, `CoreManager::GetEditorDocuments()` gets their rows too. `Open` answers null for a file that is not the source's, so the next one is asked, and an error for one it knows and refuses. Names and paths are client text: compare them, never intern them. A kind that takes a path alone refuses the rest of a `ContentAddress` with `RequirePathAddress`; a snapshot of a part that is more than a leaf is `WriteSnapshotPart` (`ContentSnapshot.h`).
+A `ContentDocumentSource` (`BECore/Widgets/ContentDocuments.h`) registered with `CoreManager::GetContentDocuments().Add(...)`, its handle a member declared after it. Its ids are those of `editor_state` (`<kind>:<name>`, read back by `DocumentIdName` of `EditorDocumentRows.h`), so a row and its document are one; where no panel reports the unsaved documents, `CoreManager::GetEditorDocuments()` gets their rows too. `Open` answers null for a file that is not the source's, so the next one is asked, and an error for one it knows and refuses. Names and paths are client text: compare them, never intern them. A kind that takes a path alone refuses the rest of a `ContentAddress` with `RequirePathAddress`; a snapshot of a part that is more than a leaf is `WriteSnapshotPart` (`ContentSnapshot.h`).

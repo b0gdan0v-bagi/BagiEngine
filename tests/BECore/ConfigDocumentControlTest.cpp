@@ -44,6 +44,7 @@ namespace BECore::Tests {
             _overlay = _base / "overlay";
             WriteFile(_root / "config" / "LoggerConfig.xml", ReadShippedConfig("LoggerConfig.xml"));
             WriteFile(_root / "config" / "DocTextConfig.xml", kTextText);
+            WriteFile(_root / "config" / "TextureLibrary.xml", "<TextureLibrary>\n  <sprites />\n</TextureLibrary>\n");
             WriteFile(_root / "config" / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"/>\n", kContentVersion));
             WriteFile(_root / "config" / "nodes" / "DocNode.xml", Format("<node name=\"DocNode\" contentVersion=\"{}\"/>\n", kContentVersion));
             MakeDirectory(_root / "assets");
@@ -258,6 +259,14 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(DirtyRows().empty());
         EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+    }
+
+    // The sprite library has a source of its own: whichever source is asked first, the file opens as one document
+    TEST_F(ConfigDocumentControlTest, TheSpriteLibraryFileIsNoConfigDocument) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/TextureLibrary.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Get(R"({"document":"config:TextureLibrary","path":"sprites"})"), "unknown_document");
     }
 
     TEST_F(ConfigDocumentControlTest, WhatDoesNotOpenSaysWhy) {

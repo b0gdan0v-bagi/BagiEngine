@@ -24,7 +24,7 @@ The edit state of one config is a `ConfigDocumentSession`: the document or the s
 
 ## The document source
 
-`ConfigDocumentSource` makes the configs documents of the control API's `doc_*` methods (what a client sees: `.claude/rules/control-document-api.md`). It edits through the sessions of the panel's store, so client and panel share one document, history and Save. An open document is a held session: `editor_state` lists the selected config and every other held one with unsaved edits. A client's write or save changes what the view shows without moving anything `Update` compares (a save under a content overlay moves the file), so the source tells the model to rebuild it.
+`ConfigDocumentSource` makes the configs documents of the control API's `doc_*` methods (what a client sees: `.claude/rules/control-document-api.md`). It edits through the sessions of the panel's store, so client and panel share one document, history and Save. The sprite library's file is left to the Sprite Library's document. An open document is a held session: `editor_state` lists the selected config and every other held one with unsaved edits. A client's write or save changes what the view shows without moving anything `Update` compares (a save under a content overlay moves the file), so the source tells the model to rebuild it.
 
 ## Typed and text modes
 

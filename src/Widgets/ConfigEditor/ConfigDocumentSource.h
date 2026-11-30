@@ -14,9 +14,9 @@ namespace BECore {
     /**
      * @brief The configs as documents of the `doc_*` methods (`.claude/rules/control-document-api.md`), over the sessions of a store
      *
-     * Lists every loaded XML config that is no content file (`IsContentRoot`). `Open` holds the session of a config that opens as objects, so its edits
-     * and steps are those of every editor of the store and stay while the panel shows another config; a config edited as text is `not_editable`; a
-     * content file is none of its files. An open document is a held session.
+     * Lists every loaded XML config that is no content file (`IsContentRoot`) and not the sprite library, a document of its own. `Open` holds the session of a config that opens as objects, so its
+     * edits and steps are those of every editor of the store and stay while the panel shows another config; a config edited as text is `not_editable`; a content file and the sprite library are none
+     * of its files. An open document is a held session.
      */
     class ConfigDocumentSource final : public ContentDocumentSource {
     public:
