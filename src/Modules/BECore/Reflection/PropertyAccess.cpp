@@ -52,8 +52,18 @@ namespace BECore {
             return "a string";
         }
 
+        /// The edit of the list a path names, made in place of a read or a write of a leaf
+        struct ListEdit {
+            ListAction action = ListAction::None;  // Insert or Remove
+            Optional<size_t> at;                   // empty: the end, for an insert
+            StringView type;
+            ISerializer* removed = nullptr;
+            IDeserializer* saved = nullptr;
+            ListEditResult result;
+        };
+
         /**
-         * Finds the one leaf the path names and reads or writes it. It opens only the scopes that match the next segment (a scope it
+         * Finds the one leaf the path names and reads or writes it, or the one list it names and edits it. It opens only the scopes that match the next segment (a scope it
          * does not open is skipped by the dispatch), so the work is the length of the path, not the size of the object.
          *
          * `_frames` has one entry per open scope and the root's: the segment the next label is compared with is the one at
@@ -62,6 +72,7 @@ namespace BECore {
         class PathVisitor final : public IPropertyVisitor {
         public:
             PathVisitor(const PropertyPath& path, const PropertyValue* value, const SetOptions& options) : _path(path), _value(value), _options(options) {}
+            PathVisitor(const PropertyPath& path, ListEdit& list) : _path(path), _value(nullptr), _list(&list) {}
 
             std::expected<void, PropertyError> Run(TypedRef root) {
                 const size_t count = _path.segments.size();
@@ -77,7 +88,7 @@ namespace BECore {
                 if (root.type->acceptVisitor == nullptr) {
                     return Refuse(PropertyErrorCode::no_visitor, Format("type '{}' has no property visitor", root.type->Name()));
                 }
-                if (Writing() && root.isConst) {
+                if ((Writing() || _list != nullptr) && root.isConst) {
                     return Refuse(PropertyErrorCode::read_only, "the object is const");
                 }
 
@@ -232,12 +243,25 @@ namespace BECore {
                 Close();
             }
 
-            bool BeginList(StringView name, const ListInfo& /*info*/) override {
+            bool BeginList(StringView name, const ListInfo& info) override {
+                if (_list != nullptr && !info.keyed && IsTarget(name)) {
+                    return TakeValueList(info);
+                }
                 return Open(name, true);
             }
 
-            void EndList(ListRequest& /*request*/) override {
+            void EndList(ListRequest& request) override {
+                // The list being edited opened no frame: its elements are only passed over
+                if (_pending.has_value()) {
+                    request = *_pending;
+                    _pending.reset();
+                    return;
+                }
                 Close();
+            }
+
+            bool VisitPointerList(StringView name, IPointerList& list) override {
+                return _list != nullptr && IsTarget(name) && EditPointerList(list);
             }
 
             void BeginField(const FieldAttributes& attributes) override {
@@ -331,6 +355,77 @@ namespace BECore {
                 }
             }
 
+            /// Whether @p label is the last segment of the path
+            [[nodiscard]] bool IsTarget(StringView label) const {
+                return Matches(label) && Position() + 1 == _path.segments.size();
+            }
+
+            /// The path ends at the list: it takes no other visit, and the edit is refused as a write of it would be. @p size elements are in it
+            bool TakeList(size_t size) {
+                NoteMatched();
+                _finished = true;
+                _reached = true;
+                if (!CheckWritable()) {
+                    return false;
+                }
+                const size_t at = _list->at.value_or(size);
+                if (_list->action == ListAction::Insert ? at > size : at >= size) {
+                    return Fail(PropertyErrorCode::out_of_range, Format("position {} is outside a list of {} elements", at, size));
+                }
+                _list->result = {at, _list->action == ListAction::Insert ? size + 1 : size - 1};
+                return true;
+            }
+
+            bool TakeValueList(const ListInfo& info) {
+                if (!TakeList(info.size)) {
+                    return false;
+                }
+                if (_list->removed != nullptr || _list->saved != nullptr) {
+                    return Fail(PropertyErrorCode::type_mismatch, "only an element of a list of objects can be saved and restored");
+                }
+                if (!_list->type.empty()) {
+                    return Fail(PropertyErrorCode::type_mismatch, "the list holds values, it takes no type");
+                }
+                if (_list->action == ListAction::Insert ? !info.canAdd : !info.canRemove) {
+                    return Fail(PropertyErrorCode::out_of_range, "the number of elements of this list cannot change that way");
+                }
+                // The dispatch applies it after the visit of the elements
+                _pending = ListRequest{_list->action, _list->result.at};
+                return true;
+            }
+
+            bool EditPointerList(IPointerList& list) {
+                if (!TakeList(list.Size())) {
+                    return false;
+                }
+                const size_t at = _list->result.at;
+                if (_list->action == ListAction::Remove) {
+                    if (_list->removed != nullptr) {
+                        list.Save(at, *_list->removed);
+                    }
+                    list.Erase(at);
+                    return true;
+                }
+                if (_list->saved != nullptr) {
+                    return list.InsertSaved(at, *_list->saved) || Fail(PropertyErrorCode::type_mismatch, "no element can be made of the saved data");
+                }
+                switch (list.Insert(at, _list->type)) {
+                    case PointerInsertResult::Inserted:
+                        return true;
+                    case PointerInsertResult::Full:
+                        return Fail(PropertyErrorCode::out_of_range, "the list is full");
+                    case PointerInsertResult::TypeRequired:
+                        return Fail(PropertyErrorCode::type_mismatch, "the list takes a new object by the name of its class, and none is given");
+                    case PointerInsertResult::TypeNotTaken:
+                        return Fail(PropertyErrorCode::type_mismatch, "the list holds objects of one class, it takes no type");
+                    case PointerInsertResult::UnknownType:
+                        return Fail(PropertyErrorCode::unknown_type, "the list takes no class of that name");
+                    case PointerInsertResult::NotMakeable:
+                        return Fail(PropertyErrorCode::read_only, "only a load can make an element of this list");
+                }
+                return false;
+            }
+
             /// A scope (a struct, a pair, a pointee, a variant, a list or a map) the next segment names
             bool Open(StringView label, bool elements) {
                 if (!Matches(label)) {
@@ -338,6 +433,9 @@ namespace BECore {
                 }
                 NoteMatched();
                 if (Position() + 1 >= _path.segments.size()) {
+                    if (_list != nullptr) {
+                        return Fail(PropertyErrorCode::not_a_list, Format("'{}' is a struct or a map, not a list", label));
+                    }
                     return Fail(PropertyErrorCode::not_a_value, Format("'{}' is a struct, a list or a map, not a value: name one of its members", label));
                 }
                 if (_frameCount >= _frames.size()) {
@@ -362,6 +460,9 @@ namespace BECore {
                 NoteMatched();
                 if (Position() + 1 < _path.segments.size()) {
                     return Fail(PropertyErrorCode::not_found, Format("'{}' is a value and has no members", label));
+                }
+                if (_list != nullptr) {
+                    return Fail(PropertyErrorCode::not_a_list, Format("'{}' is a value, not a list", label));
                 }
                 _finished = true;
                 _reached = true;
@@ -465,6 +566,9 @@ namespace BECore {
             const PropertyPath& _path;
             const PropertyValue* _value;
             SetOptions _options;
+            ListEdit* _list = nullptr;
+            /// What the list whose elements are being visited is asked for at its end
+            Optional<ListRequest> _pending;
 
             Array<Frame, kMaxPathSegments + 1> _frames{};
             size_t _frameCount = 1;
@@ -482,6 +586,18 @@ namespace BECore {
 
         std::unexpected<PropertyError> FromPathError(StringView text, const PathError& error) {
             return std::unexpected(PropertyError{error.code, Format("path '{}': {}", text, error.message)});
+        }
+
+        std::expected<ListEditResult, PropertyError> EditList(TypedRef root, StringView path, ListEdit edit) {
+            const auto parsed = ParsePropertyPath(path);
+            if (!parsed) {
+                return FromPathError(path, parsed.error());
+            }
+            PathVisitor visitor(*parsed, edit);
+            if (auto result = visitor.Run(root); !result) {
+                return std::unexpected(std::move(result.error()));
+            }
+            return edit.result;
         }
 
     }  // namespace
@@ -532,6 +648,18 @@ namespace BECore {
             return FromPathError(path, parsed.error());
         }
         return SetProperty(root, *parsed, value, options);
+    }
+
+    std::expected<ListEditResult, PropertyError> InsertListElement(TypedRef root, StringView path, Optional<size_t> at, StringView type) {
+        return EditList(root, path, ListEdit{ListAction::Insert, at, type, nullptr, nullptr, {}});
+    }
+
+    std::expected<ListEditResult, PropertyError> RemoveListElement(TypedRef root, StringView path, size_t at, ISerializer* removed) {
+        return EditList(root, path, ListEdit{ListAction::Remove, at, {}, removed, nullptr, {}});
+    }
+
+    std::expected<ListEditResult, PropertyError> RestoreListElement(TypedRef root, StringView path, size_t at, IDeserializer& saved) {
+        return EditList(root, path, ListEdit{ListAction::Insert, at, {}, nullptr, &saved, {}});
     }
 
 }  // namespace BECore

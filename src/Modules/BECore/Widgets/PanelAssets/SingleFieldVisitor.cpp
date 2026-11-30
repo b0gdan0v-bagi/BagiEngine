@@ -142,6 +142,10 @@ namespace BECore {
         }
     }
 
+    bool SingleFieldVisitor::VisitPointerList(StringView name, IPointerList& list) {
+        return Admits(name) && _inner.VisitPointerList(name, list);
+    }
+
     bool SingleFieldVisitor::ShowsHidden() const {
         return _inner.ShowsHidden();
     }

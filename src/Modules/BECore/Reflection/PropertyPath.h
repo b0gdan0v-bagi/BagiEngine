@@ -14,7 +14,7 @@ namespace BECore {
      *
      * The names are the error codes of the control protocol (`ToString` gives the wire text), so they stay snake case.
      */
-    CORE_ENUM(PropertyErrorCode, uint8_t, invalid_path, too_long, not_found, not_a_value, type_mismatch, out_of_range, read_only, hidden, interning, no_visitor, not_fixed)
+    CORE_ENUM(PropertyErrorCode, uint8_t, invalid_path, too_long, not_found, not_a_value, type_mismatch, out_of_range, read_only, hidden, interning, no_visitor, not_fixed, not_a_list, unknown_type)
 
     namespace PropertyPathLimits {
 

@@ -92,6 +92,10 @@ namespace BECore {
         template <typename Ptr, typename Alloc>
         requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::vector<Ptr, Alloc>& vec, StringView key);
 
+        // Its own overload: through the base above, the room limit of the fixed vector would be lost
+        template <typename Ptr, size_t N, bool Overflow, typename OverflowAlloc>
+        requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::fixed_vector<Ptr, N, Overflow, OverflowAlloc>& vec, StringView key);
+
         template <typename T>
         requires(!::BECore::Detail::IsIntrusivePtr<T> && !IsReflectedEnum<T> && !std::is_arithmetic_v<T> &&
                  requires(T & t, IPropertyVisitor& v) { {t.AcceptPropertyVisitor(v)}->std::same_as<bool>; }) bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
@@ -238,7 +242,7 @@ namespace BECore {
             template <bool Resizable, typename Container>
             bool VisitSequence(IPropertyVisitor& v, Container& items, StringView key) {
                 using Element = typename Container::value_type;
-                ListInfo info{items.size(), false, false};
+                ListInfo info{items.size(), false, false, false};
                 if constexpr (Resizable) {
                     info.canAdd = std::is_default_constructible_v<Element> && !Ser::Detail::IsFull(items);
                     info.canRemove = !items.empty();
@@ -258,6 +262,11 @@ namespace BECore {
                     if (request.action == ListAction::Add && info.canAdd) {
                         if constexpr (std::is_default_constructible_v<Element>) {
                             items.emplace_back();
+                            changed = true;
+                        }
+                    } else if (request.action == ListAction::Insert && info.canAdd && request.index <= items.size()) {
+                        if constexpr (std::is_default_constructible_v<Element>) {
+                            items.emplace(items.begin() + static_cast<ptrdiff_t>(request.index));
                             changed = true;
                         }
                     } else if (request.action == ListAction::Remove && info.canRemove && request.index < items.size()) {
@@ -326,7 +335,7 @@ namespace BECore {
                 using K = typename Map::key_type;
                 constexpr bool kKeyFromVisitor = (IsIntegerKey<K> || IsTextKey<K>) && std::is_default_constructible_v<typename Map::mapped_type>;
                 NewKey<K> newKey{};
-                ListInfo info{map.size(), false, !map.empty()};
+                ListInfo info{map.size(), false, !map.empty(), true};
                 if constexpr (kKeyFromVisitor) {
                     info.canAdd = !Ser::Detail::IsFull(map);
                     if constexpr (IsIntegerKey<K>) {
@@ -405,19 +414,117 @@ namespace BECore {
                 return changed;
             }
 
+            /// The object a saved element of a pointer list stands in
+            inline constexpr StringView kSavedElementKey = "element";
+
+            template <typename Container>
+            class PointerListOf final : public IPointerList {
+                using Ptr = typename Container::value_type;
+                using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+
+            public:
+                explicit PointerListOf(Container& items) : _items(items) {}
+
+                size_t Size() const override {
+                    return _items.size();
+                }
+
+                PointerInsertResult Insert(size_t at, StringView type) override {
+                    if (Ser::Detail::IsFull(_items)) {
+                        return PointerInsertResult::Full;
+                    }
+                    // Such an element is only whole after it has read its element of a file
+                    if constexpr (::BECore::Detail::HasInitializeFrom<Pointee>) {
+                        return PointerInsertResult::NotMakeable;
+                    } else {
+                        Ptr item;
+                        if constexpr (HasFactory<Pointee>) {
+                            if (type.empty()) {
+                                return PointerInsertResult::TypeRequired;
+                            }
+                            if (AbstractFactory<Pointee>::GetInstance().FindMeta(type) == nullptr) {
+                                return PointerInsertResult::UnknownType;
+                            }
+                            item = AbstractFactory<Pointee>::GetInstance().Create(type);
+                        } else {
+                            if (!type.empty()) {
+                                return PointerInsertResult::TypeNotTaken;
+                            }
+                            if constexpr (!std::is_abstract_v<Pointee>) {
+                                item = New<Pointee>();
+                            }
+                        }
+                        if (!item) {
+                            return PointerInsertResult::NotMakeable;
+                        }
+                        if constexpr (::BECore::Detail::HasInitialize<Pointee>) {
+                            item->Initialize();
+                        }
+                        Put(at, eastl::move(item));
+                        return PointerInsertResult::Inserted;
+                    }
+                }
+
+                void Erase(size_t at) override {
+                    EraseAt(_items, at);
+                }
+
+                void Save(size_t at, ISerializer& serializer) const override {
+                    const Ptr& item = _items[at];
+                    if (item && serializer.BeginObject(kSavedElementKey)) {
+                        Ser::Detail::SaveElement(serializer, item);
+                        serializer.EndObject();
+                    }
+                }
+
+                bool InsertSaved(size_t at, IDeserializer& deserializer) override {
+                    if (Ser::Detail::IsFull(_items)) {
+                        return false;
+                    }
+                    Ptr item;
+                    if (deserializer.BeginObject(kSavedElementKey)) {
+                        Ser::Detail::LoadElement(deserializer, item);
+                        deserializer.EndObject();
+                        if (!item) {
+                            return false;
+                        }
+                    }
+                    Put(at, eastl::move(item));
+                    return true;
+                }
+
+            private:
+                void Put(size_t at, Ptr item) {
+                    _items.insert(_items.begin() + static_cast<ptrdiff_t>(at), eastl::move(item));
+                }
+
+                Container& _items;
+            };
+
+            template <typename Container>
+            bool VisitPointerSequence(IPropertyVisitor& v, Container& items, StringView key) {
+                PointerListOf<Container> list(items);
+                bool changed = v.VisitPointerList(key, list);
+                if (v.BeginCompound(key)) {
+                    LabelBuffer label;
+                    for (size_t i = 0; i < items.size(); ++i) {
+                        changed |= Visit(v, items[i], FormatLabel(label, "[{}]", i));
+                    }
+                    v.EndCompound();
+                }
+                return changed;
+            }
+
         }  // namespace Detail
 
         template <typename Ptr, typename Alloc>
         requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::vector<Ptr, Alloc>& vec, StringView key) {
-            bool changed = false;
-            if (v.BeginCompound(key)) {
-                Detail::LabelBuffer label;
-                for (size_t i = 0; i < vec.size(); ++i) {
-                    changed |= Visit(v, vec[i], Detail::FormatLabel(label, "[{}]", i));
-                }
-                v.EndCompound();
-            }
-            return changed;
+            return Detail::VisitPointerSequence(v, vec, key);
+        }
+
+        template <typename Ptr, size_t N, bool Overflow, typename OverflowAlloc>
+        requires ::BECore::Detail::IsIntrusivePtr<Ptr> bool Visit(IPropertyVisitor& v, eastl::fixed_vector<Ptr, N, Overflow, OverflowAlloc>& vec, StringView key) {
+            return Detail::VisitPointerSequence(v, vec, key);
         }
 
         template <typename T, typename Alloc>

@@ -2,6 +2,8 @@
 
 #include "PropertyAccessTest.h"
 
+#include <BECore/Reflection/BinaryDeserializer.h>
+#include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
@@ -571,6 +573,180 @@ namespace BECore::Tests {
         const auto* transform = static_cast<const TransformComponent*>(made.Get());
         EXPECT_FLOAT_EQ(transform->_x, 2.5f);
         EXPECT_FLOAT_EQ(transform->_rotation, 90.0f);
+    }
+
+    // -------------------------------------------------------------------------
+    // Lists: insert, remove, restore
+    // -------------------------------------------------------------------------
+
+    namespace {
+
+        void ExpectInserted(TypedRef ref, StringView path, Optional<size_t> at, size_t position, size_t size, StringView type = {}) {
+            const auto result = InsertListElement(ref, path, at, type);
+            ASSERT_TRUE(result.has_value()) << String(path).c_str() << ": " << (result.has_value() ? String{} : result.error().message).c_str();
+            EXPECT_EQ(result->at, position) << String(path).c_str();
+            EXPECT_EQ(result->size, size) << String(path).c_str();
+        }
+
+        void ExpectRemoved(TypedRef ref, StringView path, size_t at, size_t size) {
+            const auto result = RemoveListElement(ref, path, at);
+            ASSERT_TRUE(result.has_value()) << String(path).c_str() << ": " << (result.has_value() ? String{} : result.error().message).c_str();
+            EXPECT_EQ(result->at, at) << String(path).c_str();
+            EXPECT_EQ(result->size, size) << String(path).c_str();
+        }
+
+        /// A refused list edit names the path and changes nothing
+        void ExpectListRefused(TypedRef ref, StringView path, const std::expected<ListEditResult, PropertyError>& result, const String& before, PropertyErrorCode code) {
+            ASSERT_FALSE(result.has_value()) << String(path).c_str();
+            EXPECT_EQ(result.error().code, code) << String(path).c_str() << ": " << result.error().message.c_str();
+            EXPECT_TRUE(Contains(result.error().message, path)) << result.error().message.c_str();
+            EXPECT_EQ(Snapshot(ref), before) << String(path).c_str();
+        }
+
+        void ExpectInsertRefused(TypedRef ref, StringView path, PropertyErrorCode code, Optional<size_t> at = {}, StringView type = {}) {
+            const String before = Snapshot(ref);
+            ExpectListRefused(ref, path, InsertListElement(ref, path, at, type), before, code);
+        }
+
+        void ExpectRemoveRefused(TypedRef ref, StringView path, PropertyErrorCode code, size_t at = 0) {
+            const String before = Snapshot(ref);
+            ExpectListRefused(ref, path, RemoveListElement(ref, path, at), before, code);
+        }
+
+    }  // namespace
+
+    TEST(PropertyAccessTest, AValueIsInsertedWhereAskedAndRemovedFromEveryResizableSequence) {
+        PaLists lists;
+        lists.numbers = {10, 20};
+        const TypedRef ref = Ref(lists);
+        ExpectInserted(ref, "numbers", size_t{0}, 0, 3);
+        ExpectInserted(ref, "numbers", size_t{2}, 2, 4);
+        ExpectInserted(ref, "numbers", {}, 4, 5);
+        EXPECT_EQ(lists.numbers, (Vector<int32_t>{0, 10, 0, 20, 0}));
+        ExpectRemoved(ref, "numbers", 1, 4);
+        EXPECT_EQ(lists.numbers, (Vector<int32_t>{0, 0, 20, 0}));
+
+        lists.small = {1, 2};
+        ExpectInserted(ref, "small", size_t{1}, 1, 3);
+        ASSERT_EQ(lists.small.size(), 3u);
+        EXPECT_EQ(lists.small[2], 2);
+
+        ExpectInserted(ref, "fixedList", {}, 0, 1);
+        ExpectRemoved(ref, "fixedList", 0, 0);
+
+        lists.maybeList.emplace();
+        ExpectInserted(ref, "maybeList", {}, 0, 1);
+    }
+
+    TEST(PropertyAccessTest, AStructElementComesWithItsDefaultsAndItsOwnListIsEditedByPath) {
+        PaLists lists;
+        lists.shelves.resize(2);
+        lists.shelves[0].id = 1;
+        lists.shelves[1].id = 2;
+        lists.shelves[1].list = {5};
+        const TypedRef ref = Ref(lists);
+
+        ExpectInserted(ref, "shelves", size_t{1}, 1, 3);
+        EXPECT_EQ(lists.shelves[1].id, PaShelf{}.id);
+        ExpectInserted(ref, "shelves[2].list", size_t{0}, 0, 2);
+        EXPECT_EQ(lists.shelves[2].list, (Vector<int32_t>{0, 5}));
+        ExpectRemoved(ref, "shelves", 1, 2);
+        EXPECT_EQ(lists.shelves[1].id, 2);
+        EXPECT_EQ(lists.shelves[1].list, (Vector<int32_t>{0, 5}));
+    }
+
+    TEST(PropertyAccessTest, AListThatCannotTakeThePositionRefusesAndKeepsItsElements) {
+        PaLists lists;
+        lists.numbers = {1, 2};
+        lists.fixedList = {1, 2};
+        lists.oneNode.push_back(New<PaNode>());
+        const TypedRef ref = Ref(lists);
+
+        ExpectInsertRefused(ref, "numbers", PropertyErrorCode::out_of_range, size_t{3});
+        ExpectRemoveRefused(ref, "numbers", PropertyErrorCode::out_of_range, 2);
+        ExpectInsertRefused(ref, "fixedList", PropertyErrorCode::out_of_range);
+        ExpectInsertRefused(ref, "oneNode", PropertyErrorCode::out_of_range);
+        ExpectInsertRefused(ref, "array", PropertyErrorCode::out_of_range);
+        ExpectRemoveRefused(ref, "array", PropertyErrorCode::out_of_range);
+        ExpectRemoveRefused(ref, "shapes", PropertyErrorCode::out_of_range);
+    }
+
+    TEST(PropertyAccessTest, WhatIsNoListAndWhatTakesNoWriteRefuseAListEdit) {
+        PaLists lists;
+        lists.shelves.resize(1);
+        lists.nodes.push_back(New<PaNode>());
+        lists.table.emplace(String("key"), 1);
+        lists._locked = {1};
+        lists._secret = {1};
+        const TypedRef ref = Ref(lists);
+
+        for (const StringView path : {"core.depth", "core", "shelves[0]", "nodes[0]", "table"}) {
+            ExpectInsertRefused(ref, path, PropertyErrorCode::not_a_list);
+            ExpectRemoveRefused(ref, path, PropertyErrorCode::not_a_list);
+        }
+        ExpectInsertRefused(ref, "nothing", PropertyErrorCode::not_found);
+        ExpectInsertRefused(ref, "maybeList", PropertyErrorCode::not_found);
+        ExpectInsertRefused(ref, "numbers..", PropertyErrorCode::invalid_path);
+        ExpectInsertRefused(ref, "locked", PropertyErrorCode::read_only);
+        ExpectRemoveRefused(ref, "locked", PropertyErrorCode::read_only);
+        ExpectInsertRefused(ref, "secret", PropertyErrorCode::hidden);
+        ExpectRemoveRefused(ref, "secret", PropertyErrorCode::hidden);
+
+        const TypedRef constRef{ref.object, ref.type, true};
+        ExpectInsertRefused(constRef, "numbers", PropertyErrorCode::read_only);
+    }
+
+    TEST(PropertyAccessTest, ANewObjectIsNamedByAClassOfTheFactoryAndOnlyThere) {
+        PaLists lists;
+        const TypedRef ref = Ref(lists);
+
+        ExpectInserted(ref, "shapes", {}, 0, 1, "PaCircle");
+        ASSERT_EQ(lists.shapes.size(), 1u);
+        ASSERT_TRUE(lists.shapes[0]);
+        EXPECT_TRUE(lists.shapes[0]->Is<PaCircle>());
+        EXPECT_TRUE(lists.shapes[0]->initialized);
+
+        ExpectInserted(ref, "nodes", {}, 0, 1);
+        ASSERT_TRUE(lists.nodes[0]);
+        EXPECT_EQ(lists.nodes[0]->id, PaNode{}.id);
+
+        const String unknown = FreshText("PaNoSuchShape");
+        ExpectInsertRefused(ref, "shapes", PropertyErrorCode::unknown_type, {}, unknown);
+        EXPECT_FALSE(PoolString::Find(StringView(unknown)).has_value());
+        ExpectInsertRefused(ref, "shapes", PropertyErrorCode::type_mismatch);
+        ExpectInsertRefused(ref, "nodes", PropertyErrorCode::type_mismatch, {}, "PaNode");
+        ExpectInsertRefused(ref, "numbers", PropertyErrorCode::type_mismatch, {}, "PaCircle");
+    }
+
+    TEST(PropertyAccessTest, ARemovedObjectIsMadeAgainFromWhatTheRemovalSaved) {
+        PaLists lists;
+        const IntrusivePtr<PaCircle> circle = New<PaCircle>();
+        circle->size = 4;
+        circle->radius = 9;
+        lists.shapes.push_back(New<PaShape>());
+        lists.shapes.push_back(circle);
+        lists.shapes.push_back(New<PaShape>());
+        const TypedRef ref = Ref(lists);
+        const String before = Snapshot(ref);
+
+        BinarySerializer saved;
+        ASSERT_TRUE(RemoveListElement(ref, "shapes", 1, &saved).has_value());
+        ASSERT_EQ(lists.shapes.size(), 2u);
+
+        BinaryDeserializer loaded;
+        const Vector<uint8_t> bytes = saved.GetData();
+        ASSERT_TRUE(loaded.LoadFromBuffer(bytes.data(), bytes.size()));
+        const auto restored = RestoreListElement(ref, "shapes", 1, loaded);
+        ASSERT_TRUE(restored.has_value()) << restored.error().message.c_str();
+        EXPECT_EQ(restored->size, 3u);
+        EXPECT_EQ(Snapshot(ref), before);
+        ASSERT_TRUE(lists.shapes[1]);
+        EXPECT_TRUE(lists.shapes[1]->Is<PaCircle>());
+
+        lists.numbers = {3};
+        BinarySerializer unused;
+        const String withNumbers = Snapshot(ref);
+        ExpectListRefused(ref, "numbers", RemoveListElement(ref, "numbers", 0, &unused), withNumbers, PropertyErrorCode::type_mismatch);
     }
 
 }  // namespace BECore::Tests
