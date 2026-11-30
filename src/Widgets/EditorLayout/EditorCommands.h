@@ -41,7 +41,7 @@ namespace BECore {
     namespace EditorCommandIds {
         inline constexpr auto kFileQuit = "file.quit"_intern;
         inline constexpr auto kViewCommandPalette = "view.commandPalette"_intern;
-        /// Take back and repeat an edit of the scene: SceneEditorWidget, through SceneEditHistory; nothing in remote mode
+        /// Take back and repeat an edit of the undo target (EditorUndo.h): the scene's by SceneEditorWidget, nothing in remote mode; a config's by ConfigEditorPanelModel
         inline constexpr auto kEditUndo = "edit.undo"_intern;
         inline constexpr auto kEditRedo = "edit.redo"_intern;
         inline constexpr auto kViewPreferences = "view.preferences"_intern;

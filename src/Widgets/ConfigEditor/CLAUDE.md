@@ -36,6 +36,7 @@ A `ReflectedConfigDocument` given a `CommandHistory` (`SetHistory`; `src/Modules
 The model has one `CommandHistory`, of the open config; the scene's history is another and never takes a config's step.
 
 - **Steps.** In typed mode those of the document (above). In text mode each confirmed value is one, with the text the field showed before and the one after; it never merges, and the value shown already is none. Applying it stages the same way and makes the tree forget what the field holds.
+- **The model is an undo target** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets"): `edit.undo` and `edit.redo` reach this history only while it is the target, in remote mode too, since the configs are local.
 - **A gesture is one step:** the slot asks `EditGesture` before it draws and seals the open step.
 - **After an undo, a redo or a jump** the labels of the objects are made again (a type may have changed) and the view is rebuilt.
 - **A Save keeps the steps** and marks the saved point, so a later gesture does not join the saved step. A typed document is not opened again: `Apply` left it consistent with the XML. A text config is read again, and when it now opens as objects the steps go, as no object takes a step of texts.

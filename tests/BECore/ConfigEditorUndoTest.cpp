@@ -1,8 +1,10 @@
 // Undo and redo of the Config Editor's model (Widgets/ConfigEditor), in both modes, with the unsaved mark and what clears the steps.
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/ConsoleSink.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <Common/AllocCheck.h>
@@ -13,6 +15,7 @@
 #include <Common/TestFiles.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -303,6 +306,48 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsUnsaved());
         SetSinkPriority(4);
         EXPECT_EQ(Steps(), 1u) << "the objects record into the same history";
+    }
+
+    TEST_F(ConfigEditorUndoTest, TheUndoCommandsStepTheConfigOnlyWhileItIsTheUndoTarget) {
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        const auto runs = [&](PoolString command) { return _model->RunCommand(command.ToStringView(), ""); };
+        Select(kTypedConfig);
+        SetSinkPriority(4);
+        registry.FocusScene();
+        EXPECT_FALSE(runs(EditorCommandIds::kEditUndo));
+        EXPECT_EQ(Sink().GetPriority(), 4);
+
+        _model->OnFocusGained();
+        ASSERT_TRUE(registry.IsTarget(*_model));
+        EXPECT_EQ(registry.GetTarget().GetDocumentName(), kTypedConfig.ToStringView());
+        const uint64_t sceneSteps = CoreManager::GetSceneEditHistory().Version();
+        EXPECT_TRUE(runs(EditorCommandIds::kEditUndo));
+        EXPECT_EQ(Sink().GetPriority(), 1);
+        EXPECT_FALSE(IsUnsaved());
+        EXPECT_TRUE(runs(EditorCommandIds::kEditRedo));
+        EXPECT_EQ(Sink().GetPriority(), 4);
+        EXPECT_EQ(CoreManager::GetSceneEditHistory().Version(), sceneSteps);
+
+        registry.FocusScene();
+        EXPECT_FALSE(runs(EditorCommandIds::kEditUndo));
+        EXPECT_EQ(Sink().GetPriority(), 4);
+    }
+
+    TEST_F(ConfigEditorUndoTest, AClosedPanelAndAModelThatDiesGiveTheUndoTargetBackToTheScene) {
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        _model->OnFocusGained();
+        const uint64_t revision = registry.Revision();
+        _model->OnFocusGained();
+        EXPECT_EQ(registry.Revision(), revision) << "the target did not change";
+
+        _model->OnOpenChanged(false);
+        EXPECT_TRUE(registry.IsSceneTarget());
+        EXPECT_NE(registry.Revision(), revision);
+
+        _model->OnFocusGained();
+        ASSERT_FALSE(registry.IsSceneTarget());
+        _model.Reset();
+        EXPECT_TRUE(registry.IsSceneTarget());
     }
 
     TEST_F(ConfigEditorUndoTest, ASteadyUpdateWithStepsAllocatesNothing) {

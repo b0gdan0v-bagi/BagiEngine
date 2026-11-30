@@ -10,6 +10,7 @@
 #include <Events/ConfigEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/Feedback/UIMotion.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelBars.h>
@@ -30,7 +31,7 @@ namespace BECore {
      * **Models.** Each `<source>` with a `model` is one `IPanelModel` made by `CreatePanelModel` and registered in the widget's own `PanelDataSources` (the
      * global one stands behind it), so two panels may both name a source `files`. A reload keeps the instance of a source whose name and model did not change.
      * While the panel is closed nothing is drawn and no command reaches a model (the open command apart), as with the panels it replaces. The models are
-     * told every change of the open flag (`IPanelModel::OnOpenChanged`) and the end of each drawn frame (`EndUpdate`).
+     * told every change of the open flag (`IPanelModel::OnOpenChanged`), the focus arriving at the window (`OnFocusGained`) and the end of each drawn frame (`EndUpdate`).
      *
      * A change of the asset's config is only noted by the event and applied at the next `Update` or at the end of the command being run: the event can
      * come from inside a model's own command (applying the panel's file), and a reload may drop that very model.
@@ -107,6 +108,8 @@ namespace BECore {
         void OnAssetChanged();
         void SyncModels();
         void NotifyOpenChanged();
+        /// Between `Begin` and `End` of the open window: tells the models when the focus has arrived at it
+        void NotifyFocus();
         void DrawBanner() const;
         void DrawBarBanner() const;
         /// A frame of a closed window that has not faded out yet; nothing once it has
@@ -138,6 +141,7 @@ namespace BECore {
         /// False when the editor's host does not offer the asset's `command`
         bool _offered = true;
         Fade _fade;
+        FocusArrival _focusArrival;
         /// The size of what the open window drew last, which the empty body of a fading one keeps
         float _contentWidth = 0.0f;
         float _contentHeight = 0.0f;

@@ -268,8 +268,30 @@ namespace BECore {
         _viewDirty = true;
     }
 
+    void ConfigEditorPanelModel::OnFocusGained() {
+        EditorUndoRegistry::GetInstance().Focus(*this);
+    }
+
+    void ConfigEditorPanelModel::OnOpenChanged(bool open) {
+        if (!open) {
+            EditorUndoRegistry::GetInstance().Release(*this);
+        }
+    }
+
     bool ConfigEditorPanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
+        if (is(EditorCommandIds::kEditUndo) || is(EditorCommandIds::kEditRedo)) {
+            if (!EditorUndoRegistry::GetInstance().IsTarget(*this)) {
+                return false;
+            }
+            // Both rebuild the view themselves
+            if (is(EditorCommandIds::kEditUndo)) {
+                Undo();
+            } else {
+                Redo();
+            }
+            return true;
+        }
         if (is(EditorCommandIds::kConfigSave)) {
             // The rule of the Save button: a config is selected and has unsaved edits
             if (!_selectedConfig.Empty() && HasUnsavedEdits()) {

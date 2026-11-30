@@ -222,7 +222,7 @@ namespace BECore {
 
     void SceneEditorWidget::StepEditHistory(bool redo) {
         Scene* const scene = FindActiveScene();
-        if (scene == nullptr || FindRemote() != nullptr) {
+        if (scene == nullptr || FindRemote() != nullptr || !EditorUndoRegistry::GetInstance().IsSceneTarget()) {
             return;
         }
         // A step that no longer fits the scene is dropped by the history, which says so in the log
@@ -408,6 +408,8 @@ namespace BECore {
             return;
         }
         History().RecordAddedNode(*scene, **added);
+        // The drag started in another panel, yet the step is the scene's: the chords take it back at once
+        EditorUndoRegistry::GetInstance().FocusScene();
         if (HierarchyPanel::Reveal(*scene, _hierarchy, scene, *added)) {
             _focusRequested = true;
             SyncSelection(*scene);
@@ -596,6 +598,7 @@ namespace BECore {
             _open = true;
         }
         if (!_open) {
+            _focusArrival.Reset();
             _edits.Release();
             return;
         }
@@ -604,7 +607,11 @@ namespace BECore {
             ImGui::SetNextWindowFocus();
             _focusRequested = false;
         }
-        if (!ImGui::Begin("Scene Editor", &_open)) {
+        const bool shown = ImGui::Begin("Scene Editor", &_open);
+        if (_focusArrival.Update()) {
+            EditorUndoRegistry::GetInstance().FocusScene();
+        }
+        if (!shown) {
             _edits.Release();
             ImGui::End();
             return;

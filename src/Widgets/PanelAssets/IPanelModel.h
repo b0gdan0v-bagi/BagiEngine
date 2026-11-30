@@ -39,6 +39,10 @@ namespace BECore {
         /// and could not see a close button by itself. A model made while the panel is open gets `true` right after `Initialize`
         virtual void OnOpenChanged(bool /*open*/) {}
 
+        /// The focus arrived at the panel's window (its child windows and popups included): told once, in the frame it arrives and after its `Update`, and again
+        /// after the focus left or the panel was closed. A `Bar` has no window and is never told
+        virtual void OnFocusGained() {}
+
         /// Runs @p id when this model owns it and returns true. @p argument is the text of the clicked button's `argument`, empty when it has none
         virtual bool RunCommand(StringView id, StringView argument) = 0;
     };

@@ -13,6 +13,7 @@
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDrawer.h>
 #include <Widgets/ConfigEditor/StagedChanges.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <pugixml.hpp>
@@ -66,13 +67,14 @@ namespace BECore {
      * nodes with staged text edits (`ConfigTreeDrawer`) otherwise; both are drawn in the slot `configTree`, registered by `Initialize`. Edits stay in
      * memory until Save; Reload and switching configs ask first when there are some. Both kinds of edits hold node handles into the config's XML, so a
      * change of the selected config under the editor drops them (`DropStagedForChange`) and opens it again. The edits of the open config are steps of a
-     * history of the model's own, which `Undo`, `Redo` and `JumpTo` walk.
+     * history of the model's own, which `Undo`, `Redo` and `JumpTo` walk. The model is an undo target (`EditorUndoRegistry`): it takes the focus with its
+     * window, gives it back when the panel closes, and runs `edit.undo` and `edit.redo` only while it has it.
      *
      * Commands (`EditorCommandIds`): `config.save`, `configEditor.select` (the argument is the name of a loaded config; any other text does nothing),
      * `configEditor.reload` and the four that answer the two popups. The view is rebuilt only when the selection, the number of configs, the unsaved flag or a
      * notice changed, so a steady frame allocates nothing.
      */
-    class ConfigEditorPanelModel : public IPanelModel, public SubscriptionHolder {
+    class ConfigEditorPanelModel : public IPanelModel, public SubscriptionHolder, public IUndoTarget {
         BE_CLASS(ConfigEditorPanelModel)
     public:
         ConfigEditorPanelModel() = default;
@@ -82,6 +84,8 @@ namespace BECore {
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
         bool RunCommand(StringView id, StringView argument) override;
+        void OnFocusGained() override;
+        void OnOpenChanged(bool open) override;
 
         /**
          * @brief The config of the panel's selection changed under it (the file was edited on disk, or a save / reload ran)
@@ -126,11 +130,20 @@ namespace BECore {
         EditResult Undo();
         EditResult Redo();
         /// Undoes or redoes up to @p position of the history (`CommandHistory::JumpTo`)
-        EditResult JumpTo(size_t position);
+        EditResult JumpTo(size_t position) override;
 
         /// The steps of the selected config; a selection, a reload and a change of the config clear them
-        [[nodiscard]] const CommandHistory& GetHistory() const {
+        [[nodiscard]] const CommandHistory& GetHistory() const override {
             return _history;
+        }
+
+        /// Also in remote mode: the configs are this machine's
+        [[nodiscard]] bool TakesSteps() const override {
+            return true;
+        }
+
+        [[nodiscard]] StringView GetDocumentName() const override {
+            return _selectedConfig.ToStringView();
         }
 
         /// The unsaved edits of a config edited as text: `StageText` and the steps stage into it; a test may stage through it, past the history

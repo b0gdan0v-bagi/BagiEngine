@@ -11,6 +11,8 @@
 #include <Common/TestFiles.h>
 #include <Generated/ConfigEditorTestModel.gen.hpp>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -425,6 +427,26 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Save"));
 
         EXPECT_TRUE(Contains(ReadFile(_dir / "AlphaConfig.xml"), "\"oney\""));
+    }
+
+    TEST_F(ConfigEditorAssetTest, AClickInTheWindowTakesTheUndoTargetAndTheCommandTakesTheEditBack) {
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        ASSERT_NO_FATAL_FAILURE(Click("colorEnabled##"));
+        ASSERT_TRUE(IsDirty("LoggerConfig"));
+        // The focus leaves the window and the scene is the target, as after work in the Scene Editor
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f)));
+        registry.FocusScene();
+        EditorCommandEvent::Emit(EditorCommandIds::kEditUndo);
+        Settle();
+        ASSERT_TRUE(IsDirty("LoggerConfig"));
+
+        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        EXPECT_TRUE(registry.IsTarget(Model()));
+        EditorCommandEvent::Emit(EditorCommandIds::kEditUndo);
+        Settle();
+
+        EXPECT_FALSE(IsDirty("LoggerConfig"));
     }
 
     TEST_F(ConfigEditorAssetTest, TheTypeComboMakesTheElementAnotherTypeAndReloadDiscardsIt) {

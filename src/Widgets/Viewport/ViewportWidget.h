@@ -13,6 +13,7 @@
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/RemoteEditor/RemoteViewportView.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
@@ -78,6 +79,9 @@ namespace BECore {
 
         /// The "Viewport" window in remote mode
         void DrawRemoteWindow(RemoteSession& session);
+
+        /// `Begin` of the "Viewport" window in either mode; the focus arriving at it makes the scene the undo target
+        [[nodiscard]] bool BeginViewportWindow();
 
         // The grid preference of the editor (EditorLayoutWidget sends it on its first frame and on every change)
         void OnPreferencesChanged(const EditorPreferencesChangedEvent& event);
@@ -158,6 +162,7 @@ namespace BECore {
         ViewportPointer _pointer;  // the held presses and where each goes
         RemoteViewportView _remoteView;
         EditorPanelHandle _panelHandle;
+        FocusArrival _focusArrival;
     };
 
 }  // namespace BECore

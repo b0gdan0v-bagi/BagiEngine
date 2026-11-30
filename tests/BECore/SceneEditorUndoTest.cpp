@@ -22,6 +22,7 @@
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/ImGuiFonts.h>
@@ -30,6 +31,7 @@
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -39,6 +41,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        constexpr ImVec2 kTitleBarPoint{500.0f, 8.0f};
         /// Room for the whole card of a canvas
         constexpr ImVec2 kTallDisplaySize{1280.0f, 2400.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
@@ -56,6 +59,26 @@ namespace BECore::Tests {
             R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/><node name="Token"><components><component type="TransformComponent" x="200" width="20" height="20"/></components></node>)";
         constexpr StringView kPanelFile =
             R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>)";
+
+        /// A document of another panel
+        class OtherUndoTarget final : public IUndoTarget {
+        public:
+            [[nodiscard]] const CommandHistory& GetHistory() const override {
+                return _history;
+            }
+            [[nodiscard]] bool TakesSteps() const override {
+                return true;
+            }
+            EditResult JumpTo(size_t /*position*/) override {
+                return EditResult::NothingToDo;
+            }
+            [[nodiscard]] StringView GetDocumentName() const override {
+                return "Other";
+            }
+
+        private:
+            CommandHistory _history;
+        };
 
         /// The commands the hotkeys ran
         class CommandRecorder : public SubscriptionHolder {
@@ -404,6 +427,38 @@ namespace BECore::Tests {
         EXPECT_NE(FindNodeBelow(ActiveScene().GetRootNode(), "Renamed"), nullptr);
         EXPECT_TRUE(History().GetSteps().CanUndo());
         session.Detach();
+    }
+
+    TEST_F(SceneEditorUndoTest, WhileAnotherDocumentIsTheUndoTargetTheCommandsLeaveTheSceneAndAClickInTheEditorTakesThemBack) {
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        ASSERT_TRUE(History().RenameNode(ActiveScene(), Node("Board"), "Renamed"_intern));
+        OtherUndoTarget other;
+        // The focus leaves the editor, as for work in another panel
+        PressMouse({kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f});
+        ReleaseMouse();
+        registry.Focus(other);
+
+        Run(EditorCommandIds::kEditUndo);
+
+        EXPECT_TRUE(Exists("Renamed"));
+        EXPECT_TRUE(registry.IsTarget(other));
+
+        PressMouse(kTitleBarPoint);
+        ReleaseMouse();
+        EXPECT_TRUE(registry.IsSceneTarget());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_TRUE(Exists("Board"));
+    }
+
+    TEST_F(SceneEditorUndoTest, AFileDroppedOntoTheViewportMakesTheSceneTheUndoTarget) {
+        OtherUndoTarget other;
+        EditorUndoRegistry::GetInstance().Focus(other);
+
+        ViewportAssetDropEvent::Emit(AssetKind::Sound, "assets/drop.wav"_intern, 10.0f, 10.0f);
+
+        // Ahead of the next frame, which brings the editor to the front
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
+        EXPECT_EQ(StepCount(), 1u);
     }
 
     TEST_F(SceneEditorUndoTest, TheUndoChordsRunOnlyWhileNoTextFieldHasTheKeyboardAndNoItemIsHeld) {

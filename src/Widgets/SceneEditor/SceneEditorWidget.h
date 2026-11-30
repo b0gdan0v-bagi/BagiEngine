@@ -10,6 +10,7 @@
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/RemoteEditor/RemoteSceneView.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
@@ -105,11 +106,13 @@ namespace BECore {
 
         /**
          * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `edit.undo` and
-         * `edit.redo`, `sceneEditor.addComponent` (asks for the Add Component dialog of the selected node, when it is alive and not locked) and the two steps through the selection history
+         * `edit.redo` (StepEditHistory), `sceneEditor.addComponent` (asks for the Add Component dialog of the selected node, when it is alive and not locked) and the two steps through the selection
+         * history
          */
         void OnCommand(const EditorCommandEvent& event);
 
-        /// Takes back, or with @p redo repeats, one step of the edit history in the active scene; nothing in remote mode
+        /// Takes back, or with @p redo repeats, one step of the edit history in the active scene; nothing in remote mode and while another document is the undo
+        /// target (EditorUndoRegistry)
         void StepEditHistory(bool redo);
 
         /**
@@ -211,6 +214,7 @@ namespace BECore {
         SceneSelection _selection;  // every selected node; its primary is `_hierarchy.selected`
         SelectionHistory _selectionHistory;
         SceneEditorEdits _edits;
+        FocusArrival _focusArrival;
         SceneEditCapture _gizmoCapture;  // open between the Begin and the end of a gizmo drag
         SceneEditCapture _rectCapture;   // the same for a drag of a canvas element
         ComponentDefaults _componentDefaults;
