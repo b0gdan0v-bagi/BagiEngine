@@ -2,7 +2,6 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
-#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
@@ -98,12 +97,9 @@ namespace BECore {
         const ConfigManager& manager = _store.GetConfigManager();
         for (const PoolString name : manager.GetAllConfigNames()) {
             const XmlNode root = manager.GetConfig(name);
-            if (!root || StringView(MakeState(manager, name, nullptr).path) != path) {
+            // A content file is another source's, which may be asked after this one
+            if (!root || IsContentRoot(root.GetPugiNode().name()) || StringView(MakeState(manager, name, nullptr).path) != path) {
                 continue;
-            }
-            if (IsContentRoot(root.GetPugiNode().name())) {
-                return std::unexpected(
-                    MakeControlError(ContentDocumentErrors::kUnsupportedKind, Format("'{}' is a content file (a scene or a node file), which the doc methods do not edit", ShownClientText(path))));
             }
             if (const auto session = _store.HoldTyped(name); !session) {
                 return std::unexpected(MakeControlError(ControlErrors::kNotEditable, session.error()));

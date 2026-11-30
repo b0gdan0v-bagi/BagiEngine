@@ -218,6 +218,11 @@ namespace BECore {
         }
         _base = _current;
         LOG_INFO("{}: saved to {}", what, target.View());
+        if (const size_t instances = _countInstances ? _countInstances(_ref) : 0; instances > 0) {
+            notes.push_back(Format("the active scene holds {} instance(s) of the node file: they keep the old values until the scene is loaded again, and a scene save before that "
+                                   "writes those values as their overrides",
+                                   instances));
+        }
         return notes;
     }
 

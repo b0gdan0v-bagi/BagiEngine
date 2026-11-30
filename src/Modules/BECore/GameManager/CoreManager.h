@@ -20,6 +20,7 @@ namespace BECore {
     class EventsProviderManager;
     class FileSystem;
     class EditorDocuments;
+    class EditorDocumentsHandle;
     class FileWatcher;
     class FontAtlasLibrary;
     class FrameStatsCollector;
@@ -33,6 +34,7 @@ namespace BECore {
     class PoolStringMonitor;
     class RendererManager;
     class ResourceManager;
+    class NodeFileDocumentSource;
     class SceneDocumentSource;
     class SceneEditHistory;
     class SceneManager;
@@ -306,6 +308,9 @@ namespace BECore {
         UniquePtr<ControlService> _controlService;
         UniquePtr<SceneDocumentSource> _sceneDocuments;           // after the services it refers to; made with the control methods
         UniquePtr<ContentDocumentsHandle> _sceneDocumentsHandle;  // after its source, and so after ContentDocuments
+        UniquePtr<NodeFileDocumentSource> _nodeFileDocuments;     // after the services it refers to; made with the control methods
+        UniquePtr<ContentDocumentsHandle> _nodeFileDocumentsHandle;
+        UniquePtr<EditorDocumentsHandle> _nodeFileRowsHandle;  // both handles after their source
     };
 
 }  // namespace BECore

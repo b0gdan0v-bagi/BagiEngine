@@ -5,6 +5,9 @@ paths:
   - "src/Modules/BECore/Widgets/ContentSnapshot*"
   - "src/Widgets/ConfigEditor/ConfigDocument*"
   - "src/Modules/BECore/Scene/SceneDocument*"
+  - "src/Modules/BECore/Scene/NodeFileDocument*"
+  - "tests/BECore/NodeFileDocumentTest.cpp"
+  - "tests/BECore/DocumentControlNodeFileTest.cpp"
   - "tests/BECore/DocumentControlSceneTest.cpp"
   - "tests/BECore/DocumentControlTest.cpp"
   - "tests/BECore/ConfigDocument*"
@@ -41,9 +44,9 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 | `not_editor` | The Game run mode |
 | `invalid_params` | A param missing or of a wrong type; a `kind` that is none; a `value` that is no boolean, number or string; an address member the kind does not take |
 | `unknown_document` | No source has the file, or no open document has the id |
-| `unsupported_kind` | The path or id is of a document of a kind that no source edits (a content file, an `editor_state` row) |
+| `unsupported_kind` | The path or id is of an `editor_state` row of a kind that no source edits |
 | `not_editable` | The file is known and takes no edit this way; the message says why |
-| `no_scene`, `node_not_found`, `component_not_found` | The scene kind, as in the scene methods (`control-scene-api.md`) |
+| `no_scene`, `node_not_found`, `component_not_found` | The scene and node file kinds (`no_scene`: the scene kind), as in the scene methods (`control-scene-api.md`) |
 | `save_failed` | The file was not written; the document stays unsaved |
 | property codes | `get` and `set`: those of `set_property` (`src/Modules/BECore/Reflection/CLAUDE.md`, "Reflection methods"); `interning` for a new name over the limit |
 
@@ -57,16 +60,28 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 - **A write** is one step of the scene edit history and joins no other: an undo takes it back, with the unsaved mark. The value held already is no step; a change the history cannot capture marks the scene unsaved until a save. No `SceneNodeEditedEvent`: the Scene Editor would mark a change no undo clears. A generated node, or one below it, is written with no step and no mark. The editor's Locked and Hidden flags stop nothing. The touch is that of `scene_set` / `scene_set_node`.
 - **`doc_save`** is the save of `scene_save` ("Saving" there), written also with nothing unsaved; the Scene Editor clears the unsaved mark on its event. Node files and the UI rects that wait for them are not written.
 
+## Node files (kind `nodeFile`)
+
+`NodeFileDocumentSource` (`BECore/Scene/`, every build, registered by `CoreManager`); a document is a `NodeFileDocument` (`src/Modules/BECore/Scene/CLAUDE.md`, "Node file documents").
+
+- **Files:** every loaded XML config whose root is `<node>`, and the open documents; the id is `nodeFile:<ref>`, `ref` as a `<node ref>` writes it.
+- **`doc_open`** takes `config/<ref>.xml`, spelled as the disk spells it, a file made after the start included. One that does not load (parse, content version, a `<node ref>` as the root, a cooked `.bin` above it) is `not_editable` with the reason and no document is kept; a file that does not parse cannot say its root, so this kind answers it. A document stays open, with its edits, until the program ends.
+- **The address** is that of the scene kind below the file's node: `node` is a path below it and, left out, that node itself; an id is `invalid_params`. A snapshot with no address is the file's node.
+- **A write** is one step of the document's own history, which no method takes back yet. It takes a new name. No component hook runs beyond what a load and a write of `enabled` run.
+- **A change of the file** on disk is taken in at the next operation: the unsaved fields stay over it, the steps are dropped. While the file is gone or does not load, every operation is `not_editable` and the edits wait.
+- **`editor_state`** has a row for a document with unsaved edits; the Scene Editor's pending rects of the same file are the same row.
+- **`doc_save`** writes the document's edits alone and keeps comments, layout and `contentVersion`; with nothing unsaved it writes nothing. The pending rects are the scene save's: each writer keeps what the other changed elsewhere (the Scene Editor writes the whole rect of an element it edited). `notes` say when the node had to be rewritten whole, and when the active scene holds instances of the file: they keep the old values until the scene is loaded again, and a scene save before that writes those values as their overrides.
+
 ## Configs (kind `config`)
 
 `ConfigDocumentSource` (`src/Widgets/ConfigEditor/`, editor code), registered by the Config Editor's model over the sessions the panel edits (`src/Widgets/ConfigEditor/CLAUDE.md`, "Sessions"). Without that panel's model there is no source: `doc_list` holds the panels' rows only.
 
 - **Files:** every loaded XML config that is no content file (`IsContentRoot`) and no `.bin`; the id is `config:<stem>`.
-- **`doc_open`** takes a config that opens as reflected objects. One edited as text is `not_editable` with the panel's reason; a content file (a scene, a node file) is `unsupported_kind`.
+- **`doc_open`** takes a config that opens as reflected objects. One edited as text is `not_editable` with the panel's reason; a content file (a scene, a node file) is none of this source's.
 - **Open** lasts as long as the panel's model: a mode switch ends it, with the unsaved edits. A change of the file on disk keeps the document open and drops its edits. The config the panel merely shows is not open.
 - **The address** is `path` alone, a property path (`ConfigDocumentAccess.h`): a path whose first name is a factory list of the root goes into an element (`sinks[0].minLevel`), any other into the root's object. `type` of an element is read only, `enabled` reads and writes a bool; no element is added or removed. A snapshot is the shape `JsonDeserializer` reads: root fields, and each list as an array of elements with `type`, `enabled` and fields.
 - **Shared with the panel:** a write shows there, is one undo step of the config's history, and Ctrl+Z takes it back. `doc_save` is the panel's Save (a failure also shows its toast); with nothing unsaved it writes nothing.
 
 ## A new kind of document
 
-A `ContentDocumentSource` (`BECore/Widgets/ContentDocuments.h`) registered with `CoreManager::GetContentDocuments().Add(...)`, its handle a member declared after it. Its ids are those of `editor_state` (`<kind>:<name>`), so a row and its document are one. `Open` answers null for a file that is not the source's, so the next one is asked, and an error for one it knows and refuses. Names and paths are client text: compare them, never intern them. A kind that takes a path alone refuses the rest of a `ContentAddress` with `RequirePathAddress`; a snapshot of a part that is more than a leaf is `WriteSnapshotPart` (`ContentSnapshot.h`).
+A `ContentDocumentSource` (`BECore/Widgets/ContentDocuments.h`) registered with `CoreManager::GetContentDocuments().Add(...)`, its handle a member declared after it. Its ids are those of `editor_state` (`<kind>:<name>`), so a row and its document are one; where no panel reports the unsaved documents, `CoreManager::GetEditorDocuments()` gets their rows too. `Open` answers null for a file that is not the source's, so the next one is asked, and an error for one it knows and refuses. Names and paths are client text: compare them, never intern them. A kind that takes a path alone refuses the rest of a `ContentAddress` with `RequirePathAddress`; a snapshot of a part that is more than a leaf is `WriteSnapshotPart` (`ContentSnapshot.h`).

@@ -6,7 +6,9 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/SceneDocumentAccess.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <cstddef>
 #include <expected>
 
 namespace BECore {
@@ -22,8 +24,12 @@ namespace BECore {
      */
     class NodeFileDocument final : public ContentDocument {
     public:
-        /// The document of the node file @p ref in @p fileSystem, which outlives it. Nothing is read before the first Refresh() or operation
-        NodeFileDocument(const FileSystem& fileSystem, PoolString ref) : _fileSystem(fileSystem), _ref(ref) {}
+        /// How many instances of a node file the active scene holds
+        using CountInstances = MoveOnlyFunction<size_t(PoolString ref)>;
+
+        /// The document of the node file @p ref in @p fileSystem, which outlives it. Nothing is read before the first Refresh() or operation. With
+        /// instances that @p countInstances finds, a save that writes the file notes that they keep the old values
+        NodeFileDocument(const FileSystem& fileSystem, PoolString ref, CountInstances countInstances = {}) : _fileSystem(fileSystem), _ref(ref), _countInstances(std::move(countInstances)) {}
 
         /**
          * @brief Reads the file, or takes in what changed in it since it was last read; every operation below but GetInfo() does it first
@@ -67,6 +73,7 @@ namespace BECore {
 
         const FileSystem& _fileSystem;
         PoolString _ref;
+        CountInstances _countInstances;
         // The state is data: two normal forms, each the compact text of a `<node>`
         String _base;      ///< What the file loads as
         String _current;   ///< The base with the unsaved edits

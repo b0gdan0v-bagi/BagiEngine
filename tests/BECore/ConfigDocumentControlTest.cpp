@@ -267,8 +267,9 @@ namespace BECore::Tests {
         EXPECT_EQ(text.ErrorCode(), "not_editable");
         EXPECT_NE(text.ErrorMessage().find("no reflected type"), String::npos) << text.ErrorMessage().c_str();
         EXPECT_EQ(_model->GetStore().Find(kTextConfig), nullptr) << "a refused open keeps no session";
-        EXPECT_EQ(Call("doc_open", R"({"path":"config/SceneConfig.xml"})").ErrorCode(), "unsupported_kind");
-        EXPECT_EQ(Call("doc_open", R"({"path":"config/nodes/DocNode.xml"})").ErrorCode(), "unsupported_kind");
+        // The content files are those of other sources
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/SceneConfig.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/nodes/DocNode.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"config/NoSuchConfig.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"LoggerConfig"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Get(R"({"document":"config:a name no pool holds yet","path":"x"})"), "unknown_document");
