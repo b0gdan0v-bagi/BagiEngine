@@ -1,3 +1,4 @@
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -199,6 +200,15 @@ namespace BECore::Tests {
         _model->Update();
 
         EXPECT_EQ(FindNodeBelow(_scene->GetRootNode(), kNewName), nullptr);
+        EXPECT_FALSE(View().addComponentOpen);
+    }
+
+    TEST_F(SceneDialogsModelTest, ARestoreOfTheScenesClosesTheDialogAtOnce) {
+        RequestAddComponent(&Node("Branch"));
+        ASSERT_TRUE(View().addComponentOpen);
+
+        ScenesWillRestoreEvent::Emit();
+
         EXPECT_FALSE(View().addComponentOpen);
     }
 

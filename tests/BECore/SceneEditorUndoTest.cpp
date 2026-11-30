@@ -1,7 +1,9 @@
-// Undo and redo in the Scene Editor: the widget and its two shipped bars over a scene of this process, drawn in an ImGui context with no backend.
+// Undo and redo in the Scene Editor, and what a Play and its Stop do to the editor panels: the widget and its two shipped bars over a scene of this process, drawn
+// in an ImGui context with no backend.
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -9,6 +11,8 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneControlComponents.h>
@@ -20,6 +24,7 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
@@ -29,6 +34,7 @@
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -37,6 +43,8 @@
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
+#include <Widgets/Viewport/ViewportToolbarModel.h>
+#include <Widgets/Viewport/ViewportWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -94,13 +102,58 @@ namespace BECore::Tests {
 
             Vector<const SceneNode*> nodes;
             const UIElement* element = nullptr;
+            /// An empty selection was told while the session still said Play: before a Stop replaced the nodes
+            bool toldNoneWhilePlaying = false;
 
         private:
             void OnSelection(const SceneSelectionChangedEvent& event) {
                 nodes.assign(event.nodes.begin(), event.nodes.end());
+                toldNoneWhilePlaying |= event.nodes.empty() && !CoreManager::GetPlaySession().IsEditing();
             }
             void OnElement(const UIElementSelectedEvent& event) {
                 element = event.element;
+            }
+        };
+
+        /// The warnings the editor showed
+        class WarningRecorder : public SubscriptionHolder {
+        public:
+            WarningRecorder() {
+                Subscribe<EditorToastEvent, &WarningRecorder::OnToast>(this);
+            }
+
+            size_t count = 0;
+
+        private:
+            void OnToast(const EditorToastEvent& event) {
+                count += event.level == ToastLevel::Warning ? 1 : 0;
+            }
+        };
+
+        class FakeRenderTarget final : public IRenderTarget {
+        public:
+            FakeRenderTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
+
+            uint32_t GetWidth() const override {
+                return _width;
+            }
+            uint32_t GetHeight() const override {
+                return _height;
+            }
+            void* GetImGuiTextureId() const override {
+                return const_cast<FakeRenderTarget*>(this);
+            }
+
+        private:
+            uint32_t _width;
+            uint32_t _height;
+        };
+
+        /// A recording renderer with render targets, so the Viewport runs its pass and draws its overlays
+        class TargetRenderer final : public RecordingRenderer {
+        public:
+            IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
+                return New<FakeRenderTarget>(width, height);
             }
         };
 
@@ -173,6 +226,9 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            // While the scenes and the editor are there: a Stop puts the scenes back
+            CoreManager::GetPlaySession().Stop();
+            CoreManager::GetPlaySession().Reset();
             _editor.Reset();
             _toolbar.Reset();
             _inspector.Reset();
@@ -361,6 +417,32 @@ namespace BECore::Tests {
 
         [[nodiscard]] bool IsDirty() const {
             return _editor->GetInspected().dirty;
+        }
+
+        /// A Play as the editor's button asks for it, from the scenes as they are edited
+        void Play() {
+            CoreManager::GetPlaySession().BeginEditing();
+            CoreManager::GetPlaySession().Play(true);
+            Settle();
+        }
+
+        void Stop() {
+            CoreManager::GetPlaySession().Stop();
+            Settle();
+        }
+
+        [[nodiscard]] UIElement& Panel() {
+            return Require(Require(Node("Hud").GetComponent<UICanvasComponent>()).GetRoot().FindByName("Panel"_intern));
+        }
+
+        /// A move of the element "Panel" as a drag in the viewport tells it, which is a step and waits for its node file
+        void MovePanel() {
+            SceneNode& hud = Node("Hud");
+            UIElement& panel = Panel();
+            const UIRectSpec before = panel.style.rect;
+            UIRectDragEvent::Emit(UIRectDragPhase::Begin, &ActiveScene(), &hud, &panel, before, before, true);
+            panel.style.rect.x.value += kDragPixels;
+            UIRectDragEvent::Emit(UIRectDragPhase::Commit, &ActiveScene(), &hud, &panel, before, panel.style.rect, true);
         }
 
         /// A press of the move gizmo on @p nodes and a drag of it to the right; the caller ends the session
@@ -943,6 +1025,132 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Token"})"));
 
         EXPECT_FALSE(session.IsActive());
+    }
+
+    TEST_F(SceneEditorUndoTest, AStopBringsBackTheSelectionOfThePlayAndTheStepsBeforeIt) {
+        const String authored = SceneText();
+        ASSERT_TRUE(History().RenameNode(ActiveScene(), Node("Token"), "Renamed"_intern));
+        const String edited = SceneText();
+        Select(Node("Board"));
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+        Frame();
+        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Renamed")));
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+        Settle();
+        ASSERT_EQ(_editor->GetInspected().selectionCount, 2u);
+        const SelectionRecorder selection;
+
+        Play();
+        ASSERT_TRUE(History().RenameNode(ActiveScene(), Node("Board"), "Played"_intern));
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_add_node", R"({"name":"Spawned"})"));
+        Select(Node("Spawned"));
+        Stop();
+
+        EXPECT_TRUE(selection.toldNoneWhilePlaying);
+        EXPECT_EQ(SceneText(), edited);
+        EXPECT_EQ(selection.nodes, (Vector<const SceneNode*>{&Node("Board"), &Node("Renamed")})) << "the nodes that were made again, the primary last";
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Renamed"));
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), authored);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, NothingOfThePlayedSceneIsHeldAfterAStop) {
+        Play();
+        IntrusivePtr<SceneNode> board(&Node("Board"));
+        const IntrusivePtr<TransformComponent> transform = board->GetComponent<TransformComponent>();
+        Select(*board);
+        // An open card holds a capture of its component
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        const IntrusivePtr<UICanvasComponent> canvas = Node("Hud").GetComponent<UICanvasComponent>();
+        const IntrusivePtr<UIElement> element(&Panel());
+        const auto elementHolders = element->GetRefCount();
+        MovePanel();
+        SelectUIElementRequestEvent::Emit(&ActiveScene(), &Node("Hud"), element.Get());
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
+        ASSERT_GT(element->GetRefCount(), elementHolders);
+
+        CoreManager::GetPlaySession().Stop();
+
+        // Ahead of the next frame, which would drop much of it anyway
+        EXPECT_EQ(board->GetRefCount(), 1);
+        // The node holds its components
+        board.Reset();
+        EXPECT_EQ(transform->GetRefCount(), 1);
+        EXPECT_EQ(canvas->GetRefCount(), 1);
+        EXPECT_LE(element->GetRefCount(), elementHolders);
+        EXPECT_FALSE(_editor->GetInspected().hasSelection) << "nothing was selected at the Play";
+        EXPECT_FALSE(IsDirty());
+        EXPECT_EQ(UnsavedNodeFiles(), 0u) << "the rect of the Play waits for no file";
+    }
+
+    TEST_F(SceneEditorUndoTest, TheViewportLetsGoOfTheCanvasesOfItsOverlaysAtAStop) {
+        const IntrusivePtr<TargetRenderer> renderer = New<TargetRenderer>();
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        {
+            const IntrusivePtr<ViewportToolbarModel> toolbar = New<ViewportToolbarModel>();
+            toolbar->Initialize();
+            PreviewSettings preview;
+            preview.overlays.elementRects = true;
+            EditorPreferencesChangedEvent::Emit(false, 0, preview, ViewportInputMode::Edit, String(), Vector<String>());
+            const IntrusivePtr<ViewportWidget> viewport = New<ViewportWidget>();
+            XmlDeserializer widgetConfig;
+            ASSERT_TRUE(viewport->Initialize(widgetConfig));
+            Play();
+            const IntrusivePtr<UICanvasComponent> canvas = Node("Hud").GetComponent<UICanvasComponent>();
+            const auto holders = canvas->GetRefCount();
+            for (int i = 0; i < kSettleFrames; ++i) {
+                ImGui::NewFrame();
+                viewport->Update();
+                ImGui::Render();
+            }
+            ASSERT_GT(canvas->GetRefCount(), holders) << "the overlays hold the canvases they show";
+
+            CoreManager::GetPlaySession().Stop();
+
+            EXPECT_EQ(canvas->GetRefCount(), 1);
+        }
+        CoreManager::GetRendererManager().SetRenderer({});
+    }
+
+    TEST_F(SceneEditorUndoTest, TheRectsThatWaitForTheirNodeFileWaitAgainAfterAStop) {
+        MovePanel();
+        const UIRectSpec moved = Panel().style.rect;
+        ASSERT_EQ(UnsavedNodeFiles(), 1u);
+
+        Play();
+        MovePanel();
+        Stop();
+
+        EXPECT_EQ(Panel().style.rect, moved);
+        EXPECT_TRUE(IsDirty());
+        EXPECT_EQ(UnsavedNodeFiles(), 1u);
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(UnsavedNodeFiles(), 0u);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, SaveIsRefusedAndDisabledWhileTheGamePlays) {
+        MovePanel();
+        const String loaded = ReadFile(_sceneFile);
+        const CommandRecorder commands;
+        const WarningRecorder warnings;
+        Play();
+
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("Save")));
+        EXPECT_TRUE(commands.commands.empty()) << "a disabled button gives no click";
+        Run(EditorCommandIds::kSceneSave);
+
+        EXPECT_EQ(warnings.count, 1u);
+        EXPECT_EQ(ReadFile(_sceneFile), loaded);
+        EXPECT_EQ(UnsavedNodeFiles(), 1u) << "the node files were not written either";
+
+        Stop();
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("Save")));
+        EXPECT_EQ(warnings.count, 1u);
+        EXPECT_NE(ReadFile(_sceneFile), loaded);
+        EXPECT_FALSE(IsDirty());
     }
 
 }  // namespace BECore::Tests

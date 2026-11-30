@@ -27,6 +27,10 @@ namespace BECore {
 
     }  // namespace
 
+    ViewportInputMode EffectiveInputMode(ViewportInputMode chosen, bool editingScenes) {
+        return editingScenes ? ViewportInputMode::Edit : chosen;
+    }
+
     ViewportInputTarget ResolveTarget(ViewportInputMode mode, bool oneOffModifier) {
         const bool toGame = (mode == ViewportInputMode::Play) != oneOffModifier;
         return toGame ? ViewportInputTarget::Game : ViewportInputTarget::Editor;

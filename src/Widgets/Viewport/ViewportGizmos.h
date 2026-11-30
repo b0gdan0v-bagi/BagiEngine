@@ -109,7 +109,8 @@ namespace BECore {
      * where something differs from the last one; Finish() ends at the release with a @c Commit when something moved and with a @c Cancel when nothing did, so a subscriber always
      * gets an end; Abort() gives the nodes their start values back and tells @c Cancel. The session keeps raw node pointers and a node is never touched before it is found in the tree
      * of the active scene, so a node deleted by anything else ends the drag (CanContinue()) instead of being written to; a replaced scene has nothing left to give back, and its
-     * @c Cancel carries no edits. A client's structural edit (SceneEvents::SceneStructureEditedEvent) that takes a node or its transform away aborts the drag at once.
+     * @c Cancel carries no edits. A client's structural edit (SceneEvents::SceneStructureEditedEvent) that takes a node or its transform away aborts the drag at once, and so
+     * does a restore of the scenes (ScenesWillRestoreEvent), after which the session keeps no node.
      */
     class GizmoEditSession : public SubscriptionHolder {
     public:
@@ -148,6 +149,7 @@ namespace BECore {
     private:
         void Emit(NodeTransformEditPhase phase) const;
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
+        void OnScenesWillRestore();
 
         // One walk of the tree of @p scene: every node of the drag is in it and still has a transform
         bool ConfirmNodes(Scene& scene);

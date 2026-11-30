@@ -71,8 +71,14 @@ namespace BECore::Tests {
         /// A holder of a node of the scene, as an editor panel is
         struct Listener : SubscriptionHolder {
             explicit Listener(PlaySessionTest& t) : test(t) {
+                Subscribe<ScenesCapturedEvent, &Listener::OnCaptured>(this);
                 Subscribe<ScenesWillRestoreEvent, &Listener::OnWillRestore>(this);
                 Subscribe<ScenesRestoredEvent, &Listener::OnRestored>(this);
+            }
+
+            void OnCaptured() {
+                test._order.push_back("captured");
+                EXPECT_FLOAT_EQ(test.Transform()._x, kAuthoredX) << "ahead of the game";
             }
 
             void OnWillRestore() {
@@ -174,7 +180,7 @@ namespace BECore::Tests {
 
         _session.Stop();
 
-        EXPECT_EQ(_order, (Vector<String>{"will restore", "stop", "restored"}));
+        EXPECT_EQ(_order, (Vector<String>{"captured", "will restore", "stop", "restored"}));
         EXPECT_EQ(_session.GetState(), PlayState::Edit);
         EXPECT_FLOAT_EQ(Transform()._x, kAuthoredX);
         EXPECT_EQ(Node().GetRuntimeId(), id);

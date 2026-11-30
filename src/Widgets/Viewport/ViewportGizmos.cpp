@@ -1,5 +1,6 @@
 #include "ViewportGizmos.h"
 
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -189,6 +190,17 @@ namespace BECore {
 
     GizmoEditSession::GizmoEditSession() {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &GizmoEditSession::OnSceneStructureEdited>(this);
+        Subscribe<ScenesWillRestoreEvent, &GizmoEditSession::OnScenesWillRestore>(this);
+    }
+
+    void GizmoEditSession::OnScenesWillRestore() {
+        SceneManager* const sceneManager = CoreManager::FindSceneManager();
+        Abort(sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr);
+        _scene = nullptr;
+        _nodes.clear();
+        _edits.clear();
+        _alive.clear();
+        _missing.clear();
     }
 
     void GizmoEditSession::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {

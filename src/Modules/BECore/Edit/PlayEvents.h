@@ -4,6 +4,9 @@
 
 namespace BECore {
 
+    /// PlaySession::Play() captured the scenes and the game has not started: whoever is to show the same again after the Stop notes it now
+    struct ScenesCapturedEvent : public EventBase<ScenesCapturedEvent> {};
+
     /**
      * @brief PlaySession::Stop() is going to restore the scenes: whoever keeps a pointer to a node, a component or an element of a scene drops it now
      *

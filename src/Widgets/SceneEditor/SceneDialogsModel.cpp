@@ -1,5 +1,6 @@
 #include "SceneDialogsModel.h"
 
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
@@ -26,6 +27,7 @@ namespace BECore {
         Subscribe<SceneAddNodeRequestEvent, &SceneDialogsModel::OnAddNodeRequest>(this);
         Subscribe<SceneAddComponentRequestEvent, &SceneDialogsModel::OnAddComponentRequest>(this);
         Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneDialogsModel::OnSceneStructureEdited>(this);
+        Subscribe<ScenesWillRestoreEvent, &SceneDialogsModel::OnScenesWillRestore>(this);
         BuildComponentRows();
     }
 
@@ -77,6 +79,12 @@ namespace BECore {
     void SceneDialogsModel::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
         // A removed target is forgotten before a new node can take its address; the next Update() closes the dialog
         static_cast<void>(ResolveTarget());
+    }
+
+    void SceneDialogsModel::OnScenesWillRestore() {
+        Close();
+        _scene = nullptr;
+        _node = nullptr;
     }
 
     Scene* SceneDialogsModel::ResolveTarget() {

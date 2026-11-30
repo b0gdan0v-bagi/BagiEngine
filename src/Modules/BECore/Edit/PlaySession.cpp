@@ -27,6 +27,7 @@ namespace BECore {
         CoreManager::GetSceneEditHistory().OpenTrial();
         _shownByEditor = fromEditor;
         _state = PlayState::Play;
+        ScenesCapturedEvent::Emit();
         if (_host != nullptr) {
             _host->StartPlay();
         }

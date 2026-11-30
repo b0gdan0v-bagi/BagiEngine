@@ -53,6 +53,9 @@ namespace BECore {
      *
      * Undo, redo and the unsaved mark are `CoreManager::GetSceneEditHistory()`, which the widget keeps bound to the active scene.
      *
+     * A Stop of the PlaySession makes every node of the scenes anew: the widget lets go of what it keeps of them before (ScenesWillRestoreEvent) and
+     * after it selects again, by runtime id, what was selected at the Play. While the session blocks the Save, `scene.save` writes nothing and says why.
+     *
      * In remote mode (`RemoteSessionRegistry::GetRemote`) it shows the attached program through `RemoteSceneView`, holds no node of the local scene
      * and ignores what would edit, undo or save it (`scene.save` saves the attached program's scene, by the program).
      */
@@ -131,6 +134,21 @@ namespace BECore {
 
         /// Lets go of what the hierarchy panel, the UI element selection and the cards keep of the tree, and forgets what was announced, so the next announcement is made whatever it holds
         void ForgetTreePointers();
+
+        /// Replaces @p out with the runtime ids of the selected nodes of the adopted scene that are alive, the primary last; none in remote mode
+        void CollectSelectedIds(Vector<uint64_t>& out);
+
+        /// Notes for the node files the canvas rects of @p scene that differ from the saved scene by the edit history, and forgets them all when it has no unsaved changes
+        void NoteUnsavedRects(Scene& scene);
+
+        /// Notes the selection a Stop brings back
+        void OnScenesCaptured();
+
+        /// Lets go of every node, component and element of the scene and announces that nothing is selected, while they are all alive
+        void OnScenesWillRestore();
+
+        /// Selects and reveals what is left of the selection noted for the Stop (a node the game made is gone) and notes the unsaved canvas rects again
+        void OnScenesRestored();
 
         /// Drops what was kept of another scene, once per replaced scene
         void AdoptScene(Scene* scene);
@@ -212,7 +230,8 @@ namespace BECore {
         void DrawComponents();
 
         /**
-         * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails
+         * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails. Not to be
+         * called while the PlaySession blocks the Save: the node files would get what the game did
          */
         void SaveScene();
 
@@ -225,8 +244,10 @@ namespace BECore {
         SelectionHistory _selectionHistory;
         SceneEditorEdits _edits;
         FocusArrival _focusArrival;
-        SceneEditCapture _gizmoCapture;  // open between the Begin and the end of a gizmo drag
-        SceneEditCapture _rectCapture;   // the same for a drag of a canvas element
+        SceneEditCapture _gizmoCapture;               // open between the Begin and the end of a gizmo drag
+        SceneEditCapture _rectCapture;                // the same for a drag of a canvas element
+        Optional<Vector<uint64_t>> _selectionAtPlay;  // noted when the scenes were captured; none for a widget made during a Play
+        Vector<uint64_t> _selectionToRestore;         // between the two events of a Stop
         ComponentDefaults _componentDefaults;
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};

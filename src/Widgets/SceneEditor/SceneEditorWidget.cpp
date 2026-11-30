@@ -1,6 +1,8 @@
 #include "SceneEditorWidget.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -41,6 +43,7 @@ namespace BECore {
     namespace {
         constexpr float kUITreeHeight = 160.0f;
         constexpr StringView kSaveFailedText = "Scene save failed";
+        constexpr StringView kSaveBlockedText = "Stop the game first: a scene is not saved while it plays";
         constexpr StringView kToolbarAsset = "SceneEditorToolbarPanel";
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
         constexpr StringView kComponentsSlot = "sceneComponents";
@@ -111,6 +114,9 @@ namespace BECore {
         Subscribe<SceneNodeAddedEvent, &SceneEditorWidget::OnNodeAdded>(this);
         Subscribe<UIRectDragEvent, &SceneEditorWidget::OnUIRectDrag>(this);
         Subscribe<SceneEditAppliedEvent, &SceneEditorWidget::OnSceneEditApplied>(this);
+        Subscribe<ScenesCapturedEvent, &SceneEditorWidget::OnScenesCaptured>(this);
+        Subscribe<ScenesWillRestoreEvent, &SceneEditorWidget::OnScenesWillRestore>(this);
+        Subscribe<ScenesRestoredEvent, &SceneEditorWidget::OnScenesRestored>(this);
         Subscribe<ConfigEvents::ConfigChangedEvent, &SceneEditorWidget::OnConfigChanged>(this);
         Subscribe<FieldHelpSavedEvent, &SceneEditorWidget::OnFieldHelpSaved>(this);
         _fieldHelp.Reload();
@@ -149,6 +155,7 @@ namespace BECore {
         SceneInspectedNode inspected;
         inspected.hasScene = FindActiveScene() != nullptr;
         inspected.dirty = History().IsDirty();
+        inspected.saveBlocked = CoreManager::GetPlaySession().IsSaveBlocked();
         if (const SceneNode* const node = FindInspected()) {
             inspected.hasSelection = true;
             inspected.selectionCount = _selection.Count();
@@ -193,10 +200,13 @@ namespace BECore {
         if (event.commandId == EditorCommandIds::kViewSceneEditor) {
             _open = !_open;
         }
-        // The same rule as the Save button: nothing to save while there are no unsaved changes
+        // The same rule as the Save button: nothing to save while there are no unsaved changes, and nothing while the game plays on the scene
         if (event.commandId == EditorCommandIds::kSceneSave) {
             if (RemoteSession* const remote = FindRemote()) {
                 RemoteSceneView::Save(*remote);
+            } else if (CoreManager::GetPlaySession().IsSaveBlocked()) {
+                // Told also with nothing unsaved: the chord would otherwise seem to have saved
+                EditorToastEvent::Emit(ToastLevel::Warning, kSaveBlockedText);
             } else if (History().IsDirty()) {
                 SaveScene();
             }
@@ -242,15 +252,7 @@ namespace BECore {
         // Ahead of the selection: an Update that meets the scene for the first time would drop what is selected and noted here
         AdoptScene(scene);
 
-        if (!History().IsDirty()) {
-            _uiFileSession.Clear();
-        } else {
-            Vector<IntrusivePtr<UIElement>> unsaved;
-            History().CollectUnsavedRects(*scene, unsaved);
-            for (IntrusivePtr<UIElement>& element : unsaved) {
-                _uiFileSession.Note(eastl::move(element));
-            }
-        }
+        NoteUnsavedRects(*scene);
         if (FindRemote() != nullptr) {
             return;
         }
@@ -291,6 +293,81 @@ namespace BECore {
         _announcedSelection = {};
         _announcedNodesScene = nullptr;
         _announcedUIScene = nullptr;
+    }
+
+    void SceneEditorWidget::CollectSelectedIds(Vector<uint64_t>& out) {
+        out.clear();
+        // Of another scene than the adopted one nothing is selected, and what is kept of it may be gone
+        if (_lastScene == nullptr || _lastScene != FindActiveScene() || FindRemote() != nullptr) {
+            return;
+        }
+        _selection.Prune(*_lastScene);
+        _hierarchy.selected = _selection.Primary();
+        for (const SceneNode* const node : _selection.Nodes()) {
+            out.push_back(node->GetRuntimeId());
+        }
+    }
+
+    void SceneEditorWidget::NoteUnsavedRects(Scene& scene) {
+        if (!History().IsDirty()) {
+            _uiFileSession.Clear();
+            return;
+        }
+        Vector<IntrusivePtr<UIElement>> unsaved;
+        History().CollectUnsavedRects(scene, unsaved);
+        for (IntrusivePtr<UIElement>& element : unsaved) {
+            _uiFileSession.Note(eastl::move(element));
+        }
+    }
+
+    void SceneEditorWidget::OnScenesCaptured() {
+        CollectSelectedIds(_selectionAtPlay.emplace());
+    }
+
+    void SceneEditorWidget::OnScenesWillRestore() {
+        if (_selectionAtPlay) {
+            _selectionToRestore = eastl::move(*_selectionAtPlay);
+            _selectionAtPlay.reset();
+        } else {
+            CollectSelectedIds(_selectionToRestore);
+        }
+        // Announced before the trackers are reset below, so every panel that holds a node of the selection hears that there is none
+        _selection.Clear();
+        _hierarchy.selected = nullptr;
+        ResetUISelection();
+        AnnounceSelection(nullptr);
+        AnnounceUIElement(nullptr);
+        ForgetTreePointers();
+        _gizmoCapture.Release();
+        _rectCapture.Release();
+        _uiFileSession.Clear();
+        _announcedNodes.clear();
+        _boxHits.clear();
+        _pathAncestors.clear();
+    }
+
+    void SceneEditorWidget::OnScenesRestored() {
+        Scene* const scene = FindActiveScene();
+        if (scene == nullptr) {
+            return;
+        }
+        AdoptScene(scene);
+        NoteUnsavedRects(*scene);
+        if (FindRemote() != nullptr) {
+            return;
+        }
+        for (const uint64_t id : _selectionToRestore) {
+            if (SceneNode* const node = FindNodeByRuntimeId(scene->GetRootNode(), id)) {
+                _selection.Add(node);
+            }
+        }
+        _selectionToRestore.clear();
+        _hierarchy.selected = _selection.Primary();
+        if (_hierarchy.selected != nullptr) {
+            HierarchyPanel::Reveal(*scene, _hierarchy, scene, _hierarchy.selected);
+        }
+        AnnounceSelection(scene);
+        AnnounceUIElement(scene);
     }
 
     void SceneEditorWidget::AdoptScene(Scene* scene) {

@@ -69,6 +69,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(_host.renames.empty()) << "a name typed with no node shown is no edit";
     }
 
+    TEST_F(SceneEditorPanelModelTest, SaveIsOfferedForUnsavedChangesThatNothingBlocks) {
+        _host.inspected.hasScene = true;
+        for (const bool dirty : {false, true}) {
+            for (const bool blocked : {false, true}) {
+                _host.inspected.dirty = dirty;
+                _host.inspected.saveBlocked = blocked;
+                const SceneEditorPanelView& view = Updated();
+                EXPECT_EQ(view.canSave, dirty && !blocked) << "dirty " << dirty << ", blocked " << blocked;
+                EXPECT_EQ(view.dirty, dirty);
+            }
+        }
+    }
+
     TEST_F(SceneEditorPanelModelTest, OneNodeShowsItsNameLayerAndNoInstanceLine) {
         _host.SelectOne(kFirstNode);
         _host.inspected.layer = 3;

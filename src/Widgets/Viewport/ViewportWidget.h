@@ -48,6 +48,8 @@ namespace BECore {
     // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
     // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands.
     // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent.
+    // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
+    // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
     // In remote mode (RemoteSessionRegistry::GetRemote) the window is RemoteViewportView's: the attached program's picture, on which a click selects; no scene pass, no input to a game, no drag.
     class ViewportWidget : public IWidget, public IEditorPanel {
         BE_CLASS(ViewportWidget)
@@ -77,6 +79,9 @@ namespace BECore {
         /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo or UI drag is cancelled, held presses are forgotten
         void DropLocalInput();
 
+        /// Ends the drags and lets go of the selection and the canvases of the overlays, while the nodes are alive
+        void OnScenesWillRestore();
+
         /// The "Viewport" window in remote mode
         void DrawRemoteWindow(RemoteSession& session);
 
@@ -98,8 +103,9 @@ namespace BECore {
         // rectangle, the findings; one tooltip per frame: a finding, a touch target, the element under the pointer, an outline of ViewportUIShapes, a region), the selected element in the checked
         // shapes of other devices (ViewportUIShapes). The canvases are the ones the pass just laid out for this target; their list goes to @p toolbar for the switches, whose
         // answers it takes. @p outputSize is the target's size, @p hovered the pointer is over the image
-        /// The "Paused" mark in the top-left corner of the image while the game is paused (CoreManager::GetPause())
-        void DrawPausedMark(const ImVec2& imageMin, const ImVec2& imageMax) const;
+        /// The marks in the top-left corner of the image, one under the other: "Paused" while the game is paused (CoreManager::GetPause()) and "Playing" while it runs
+        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
+        void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax) const;
         void DrawOverlays(Scene* scene, const ViewportFrame& frame, const ImVec2& outputSize, const PreviewOverlays& overlays, IViewportToolbar& toolbar, bool hovered);
 
         // The simulated safe area (in target pixels) as an outline over the image, so it is clear what the canvases were given
@@ -125,7 +131,7 @@ namespace BECore {
 
         // Mouse input of the image as the scene's input, or an edit click (with the selection keys held): @p frame says where the image is, @p hovered is the hover of the
         // hit area, @p pressTaken that a pan or a gizmo took this frame's press, which then is no edit click
-        void ForwardMouse(const ViewportFrame& frame, ViewportInputMode inputMode, bool hovered, bool pressTaken);
+        void ForwardMouse(const ViewportFrame& frame, ViewportInputMode inputMode, bool oneOffModifier, bool hovered, bool pressTaken);
 
         // The badge of the effective input mode in the top-right corner of the image, and in Edit an outline around the image
         void DrawInputModeMark(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputTarget target) const;
