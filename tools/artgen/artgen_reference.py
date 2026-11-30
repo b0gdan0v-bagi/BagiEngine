@@ -1,8 +1,7 @@
 """
-The reference picture of a run (tools/artgen/CLAUDE.md, "Presets"): what a `reference` says, which workflow runs it and how its
-weight reaches the graph. `reference` is {"mode": "init", "image": "<path>", "weight": 0.4}; a mode is a key of `MODES`, and a
-workflow's `.inputs.json` maps each mode it can run to the workflow that runs it (`"reference": {"init": "sdxl_img2img"}`), so a
-preset names the plain workflow and never knows which variant serves the reference.
+The reference picture of a run (tools/artgen/CLAUDE.md, "Presets"): what a `reference` says, its modes and the reading of its
+picture. `reference` is {"mode": "init", "image": "<path>", "weight": 0.4}; a mode is a key of `MODES`. Which providers run a mode
+and how is theirs.
 
 This module and `artgen_preset` use each other only inside functions, so either can be imported first.
 """
@@ -149,25 +148,6 @@ def resolve_image(game_root, image):
     if extension is None:
         raise ReferenceImageError(f"the reference image '{image}' is not a PNG, JPEG or WebP picture")
     return ResolvedImage(data, hashlib.sha256(data).hexdigest(), extension)
-
-
-def modes_of(workflow):
-    """The reference modes a workflow can run: the mapped ones, and its own when it takes the picture itself."""
-    modes = list(workflow.reference)
-    if artgen_preset.REFERENCE_IMAGE_INPUT in workflow.inputs:
-        modes += [m for m, mode in MODES.items() if mode.weight_input in workflow.inputs and m not in modes]
-    return modes
-
-
-def effective_workflow(workflow, mode, game_root=None):
-    """The workflow that runs `mode` for a preset that names `workflow`: the mapped one, else the workflow itself when it takes
-    the picture and the mode's weight, else a PresetError naming the modes it has."""
-    if mode in workflow.reference:
-        return artgen_preset.load_workflow(workflow.reference[mode], game_root)
-    if mode in modes_of(workflow):
-        return workflow
-    has = ", ".join(modes_of(workflow)) or "none"
-    raise artgen_preset.PresetError(f"the workflow '{workflow.name}' cannot run the reference mode '{mode}' (its modes: {has})")
 
 
 def weight_value(mode, weight):

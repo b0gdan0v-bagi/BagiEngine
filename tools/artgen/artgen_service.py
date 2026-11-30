@@ -13,6 +13,7 @@ from pathlib import Path
 
 import artgen_checks
 import artgen_preset
+import artgen_providers
 import artgen_reference
 from artgen_generators import GeneratorState, Job, JobReference, RequestError, flac_info
 
@@ -116,6 +117,8 @@ def prepare_reference(request):
     reference = artgen_reference.reference_of(request.preset, request.reference)
     if reference is None:
         return None, ()
+    if request.reference is not None:  # the preset's own was checked when it was loaded
+        artgen_providers.spec_of(request.preset.provider, "the request").check_reference_mode(reference["mode"], "the request")
     try:
         resolved = artgen_reference.resolve_image(request.game_root, reference["image"])
     except artgen_reference.ReferenceImageError as error:
@@ -134,13 +137,14 @@ def job_of(preset, subject, references=(), file_prefix="artgen"):
         params=dict(preset.params),
         references=tuple(references),
         file_prefix=file_prefix,
-        settings=preset.workflow,
+        settings=preset.settings,
     )
 
 
 def provenance_of(request, job, seed, output, generator_info, now=None, reference=None):
     """The record of the first image of `output`. `reference` is the checked reference of the run (prepare_reference)."""
     preset = request.preset
+    capabilities = artgen_providers.spec_of(preset.provider, preset.name).capabilities
     image = output.images[0]
     provider = dict(output.provenance)
     provider_reference = provider.pop("reference", {})
@@ -150,11 +154,13 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
         "presetSource": preset.source,
         "presetHash": preset.file_hash,
         "presetData": preset.data,
+        "provider": preset.provider,
         "kind": preset.kind,
         "subject": request.subject,
         "prompt": job.prompt,
         "negative": preset.negative,
         "seed": seed,
+        "seedReproduces": capabilities.seed_reproduces,
         "size": [preset.width, preset.height] if preset.width else None,
         "params": preset.params,
         **provider,
@@ -195,10 +201,11 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random):
     through after the images done so far are written.
     """
     check_request(request)
+    if not generator.serves(request.preset.provider):
+        raise RequestError(
+            f"the preset '{request.preset.name}' is for the provider '{request.preset.provider}', not for the generator '{generator.name}'"
+        )
     reference, pictures = prepare_reference(request)
-    for picture in pictures:
-        if picture.mode not in generator.capabilities.reference_modes:
-            raise RequestError(f"the {generator.name} generator cannot take a reference picture (mode '{picture.mode}')")
     stem = request.name or slug(request.subject)
     job = job_of(request.preset, request.subject, pictures, f"artgen_{stem}")
     session = generator.open(job)

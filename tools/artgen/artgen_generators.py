@@ -9,7 +9,9 @@ import zlib
 from dataclasses import dataclass, field
 
 import artgen_preset
-import artgen_reference
+
+# Inputs a preset sets by "size", not in "params"
+SIZE_INPUTS = ("width", "height")
 
 
 class GeneratorState:
@@ -97,6 +99,58 @@ class Cancelled(Exception):
     pass
 
 
+class ProviderSpec:
+    """A provider as a preset knows it, usable without an instance or a network: what it can do, and the check of its part of a
+    preset. This is a provider without workflows; a refusal is an artgen_preset.PresetError that names the preset."""
+
+    name = ""
+    title = ""
+    capabilities = Capabilities()
+    has_workflows = False
+
+    def check_preset(self, data, label, game_root=None):
+        """Checks the provider's part of a preset (`workflow`, `kind`, `size`, `negative`, `params`; the shapes of the last three are
+        checked already) and returns (kind, settings): what it makes and what Job.settings carries to the provider, opaque to
+        everything else."""
+        if artgen_preset.WORKFLOW_KEY in data:
+            raise artgen_preset.PresetError(f"{label}: the provider '{self.name}' has no workflows: remove \"{artgen_preset.WORKFLOW_KEY}\"")
+        kind = data.get(artgen_preset.KIND_KEY, self.capabilities.kinds[0])
+        self.check_kind(kind, label)
+        if data.get("negative") and not self.capabilities.negative:
+            raise artgen_preset.PresetError(f"{label}: the provider '{self.name}' has no negative prompt")
+        size, sizes = data.get("size"), self.capabilities.sizes
+        if size is not None and sizes is not None and tuple(size) not in sizes:
+            offered = ", ".join(f"{width}x{height}" for width, height in sizes)
+            raise artgen_preset.PresetError(f"{label}: the provider '{self.name}' makes no size {size[0]}x{size[1]} (it makes: {offered})")
+        settable = [key for key in self.inputs() if key not in SIZE_INPUTS]
+        for key in data.get("params", {}):
+            if key not in settable:
+                known = ", ".join(settable) or "none"
+                raise artgen_preset.PresetError(f"{label}: the provider '{self.name}' has no input '{key}' (it has: {known})")
+        return kind, None
+
+    def check_kind(self, kind, label):
+        if kind not in artgen_preset.KINDS:
+            raise artgen_preset.PresetError(f"{label}: \"kind\" must be one of {', '.join(artgen_preset.KINDS)}")
+        if kind not in self.capabilities.kinds:
+            raise artgen_preset.PresetError(f"{label}: the provider '{self.name}' makes no {kind}")
+
+    def check_reference_mode(self, mode, label):
+        modes = self.capabilities.reference_modes
+        if mode not in modes:
+            has = ", ".join(modes) or "none"
+            raise artgen_preset.PresetError(f"{label}: the provider '{self.name}' cannot run the reference mode '{mode}' (its modes: {has})")
+
+    def check_preset_reference(self, mode, settings, label):
+        """The mode of a preset's own reference, with the settings check_preset returned."""
+        self.check_reference_mode(mode, label)
+
+    def inputs(self):
+        """What a preset's form offers for this provider, in the shape of artgen_comfyui.Workflow.describe's inputs:
+        {name: {"default", "choices"?}}. Empty when the form comes from a workflow."""
+        return {}
+
+
 class Session:
     """A job opened on a generator."""
 
@@ -111,8 +165,11 @@ class Session:
 
 
 class Generator:
-    name = "generator"
-    capabilities = Capabilities()
+    name = "generator"  # of the provider it runs
+
+    def serves(self, provider):
+        """Whether it runs the jobs of the presets of a provider."""
+        return provider == self.name
 
     def status(self):
         raise NotImplementedError
@@ -226,19 +283,14 @@ class FakeSession(Session):
 
 
 class FakeGenerator(Generator):
-    """Records the jobs and the seeds and answers each seed with a small PNG whose colour follows it, or a short FLAC tone for a
-    sound; `state` and `fail` steer it. A ComfyUI job is checked and recorded in the provenance as ComfyUI would."""
+    """Stands for any provider: records the jobs and the seeds and answers each seed with a small PNG whose colour follows it, or a
+    short FLAC tone for a sound; `state` and `fail` steer it. A ComfyUI job is checked and recorded in the provenance as ComfyUI
+    would."""
 
     name = "fake"
-    capabilities = Capabilities(
-        kinds=artgen_preset.KINDS,
-        reference_modes=tuple(artgen_reference.MODES),
-        reference_weight=True,
-        max_references=1,
-        negative=True,
-        seed_reproduces=True,
-        alpha_output=True,
-    )
+
+    def serves(self, provider):
+        return True
 
     def __init__(self, steps=3, state=GeneratorState.READY, fail=None):
         self.steps = steps
@@ -265,7 +317,7 @@ class FakeGenerator(Generator):
     def open(self, job):
         import artgen_comfyui  # it builds on this module
 
-        return FakeSession(self, job, artgen_comfyui.ComfyUIPlan(job) if isinstance(job.settings, artgen_preset.Workflow) else None)
+        return FakeSession(self, job, artgen_comfyui.ComfyUIPlan(job) if isinstance(job.settings, artgen_comfyui.Workflow) else None)
 
     def render(self, job, seed, on_progress=None, cancel=None):
         """The files of one seed; a test's fake overrides it."""

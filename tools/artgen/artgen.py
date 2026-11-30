@@ -59,14 +59,19 @@ def cmd_presets(args):
     if args.json:
         print(json.dumps({
             name: ({"error": str(p), "source": getattr(p, "source", None)} if isinstance(p, Exception) else
-                   {"title": p.title, "source": p.source, "workflow": p.workflow.name, "size": [p.width, p.height] if p.width else None})
+                   {"title": p.title, "source": p.source, "workflow": p.workflow.name if p.workflow else None,
+                    "size": [p.width, p.height] if p.width else None})
             for name, p in found.items()
         }, indent=2))
     else:
         if not found:
             print(f"no presets in {Path(args.game_root) / 'artgen' / 'presets'}")
         for name, preset in found.items():
-            print(f"{name}: BROKEN: {preset}" if isinstance(preset, Exception) else f"{name}: {preset.title} ({preset.workflow.name}, {preset.source})")
+            if isinstance(preset, Exception):
+                print(f"{name}: BROKEN: {preset}")
+            else:
+                made_by = preset.workflow.name if preset.workflow else preset.provider
+                print(f"{name}: {preset.title} ({made_by}, {preset.source})")
     return EXIT_FAILED if any(isinstance(p, Exception) for p in found.values()) else EXIT_OK
 
 

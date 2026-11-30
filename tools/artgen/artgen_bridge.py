@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
+import artgen_comfyui  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_setup  # noqa: E402
@@ -138,7 +139,7 @@ class Bridge:
                     self._presets.append(entry)
                 else:
                     self._presets.append({"name": name, "title": preset.title, "source": preset.source, "kind": preset.kind, "preset": preset.data})
-            for name, workflow in artgen_preset.find_workflows(self.game_root).items():
+            for name, workflow in artgen_comfyui.find_workflows(self.game_root).items():
                 if isinstance(workflow, Exception):
                     self._workflows.append({"name": name, "error": str(workflow)})
                 else:

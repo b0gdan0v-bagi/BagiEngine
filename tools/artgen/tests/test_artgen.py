@@ -25,12 +25,14 @@ import artgen_checks  # noqa: E402
 import artgen_comfyui  # noqa: E402
 import artgen_generators  # noqa: E402
 import artgen_preset  # noqa: E402
+import artgen_providers  # noqa: E402
 import artgen_reference  # noqa: E402
 import artgen_service  # noqa: E402
 import comfyui_check  # noqa: E402
 from artgen_comfyui import ComfyUIGenerator  # noqa: E402
 from artgen_generators import (  # noqa: E402
-    Cancelled, FakeGenerator, GenerationError, Generator, GeneratorState, Image, Output, Session, tiny_png,
+    Cancelled, Capabilities, FakeGenerator, GenerationError, Generator, GeneratorState, GeneratorStatus, Image, Output, ProviderSpec,
+    Session, tiny_png,
 )
 from test_artgen_checks import disc, draw, png_of  # noqa: E402
 
@@ -74,7 +76,7 @@ def graph_of(preset, subject, seed, file_prefix="artgen", reference=None):
 
 def test_preset_loads_with_the_engine_workflow(game):
     preset = preset_of(game)
-    assert preset.workflow.name == "sdxl_basic" and preset.workflow.path.parent == artgen_preset.ENGINE_WORKFLOWS
+    assert preset.workflow.name == "sdxl_basic" and preset.workflow.path.parent == artgen_comfyui.ENGINE_WORKFLOWS
     assert (preset.width, preset.height) == (512, 768)
     assert len(preset.file_hash) == 64
 
@@ -115,8 +117,8 @@ def test_broken_presets_are_refused_by_name(game, change, message):
 def test_a_game_workflow_wins_and_its_inputs_are_checked(game):
     folder = game / "artgen" / "workflows"
     folder.mkdir()
-    shutil.copy(artgen_preset.ENGINE_WORKFLOWS / "sdxl_basic.json", folder / "sdxl_basic.json")
-    inputs = json.loads((artgen_preset.ENGINE_WORKFLOWS / "sdxl_basic.inputs.json").read_text(encoding="utf-8"))
+    shutil.copy(artgen_comfyui.ENGINE_WORKFLOWS / "sdxl_basic.json", folder / "sdxl_basic.json")
+    inputs = json.loads((artgen_comfyui.ENGINE_WORKFLOWS / "sdxl_basic.inputs.json").read_text(encoding="utf-8"))
     (folder / "sdxl_basic.inputs.json").write_text(json.dumps(inputs), encoding="utf-8")
     assert preset_of(game).workflow.path.parent == folder
     inputs["steps"] = ["3", "nothing"]
@@ -173,7 +175,7 @@ def test_a_draft_is_checked_like_a_file_and_hashed_by_content(game):
 
 
 def test_a_workflow_describes_its_inputs_with_the_graph_defaults_and_the_choices(game):
-    found = artgen_preset.find_workflows(game)
+    found = artgen_comfyui.find_workflows(game)
     assert {"sdxl_basic", "sdxl_cutout"} <= set(found)
     choices = {"KSampler": {"sampler_name": ["euler", "dpmpp_2m"]}, "CheckpointLoaderSimple": {"ckpt_name": ["a.safetensors"]}}
     described = found["sdxl_cutout"].describe(choices)
@@ -190,10 +192,10 @@ def test_a_workflow_describes_its_inputs_with_the_graph_defaults_and_the_choices
 def test_a_game_workflow_is_listed_as_the_games_and_a_broken_one_as_its_error(game):
     folder = game / "artgen" / "workflows"
     folder.mkdir()
-    shutil.copy(artgen_preset.ENGINE_WORKFLOWS / "sdxl_basic.json", folder / "sdxl_basic.json")
-    shutil.copy(artgen_preset.ENGINE_WORKFLOWS / "sdxl_basic.inputs.json", folder / "sdxl_basic.inputs.json")
+    shutil.copy(artgen_comfyui.ENGINE_WORKFLOWS / "sdxl_basic.json", folder / "sdxl_basic.json")
+    shutil.copy(artgen_comfyui.ENGINE_WORKFLOWS / "sdxl_basic.inputs.json", folder / "sdxl_basic.inputs.json")
     (folder / "lonely.json").write_text("{}", encoding="utf-8")
-    found = artgen_preset.find_workflows(game)
+    found = artgen_comfyui.find_workflows(game)
     assert found["sdxl_basic"].source == "game" and found["sdxl_cutout"].source == "engine"
     assert isinstance(found["lonely"], artgen_preset.PresetError)
 
@@ -308,7 +310,7 @@ def test_a_request_with_a_reference_uploads_the_picture_once_and_runs_the_mapped
         assert graph["20"]["inputs"]["image"] == name and graph["3"]["inputs"]["denoise"] == 0.75
     provenance = json.loads(results[0].provenance_path.read_text(encoding="utf-8"))
     assert provenance["reference"] == {"mode": "init", "image": "assets/artgen/rook.png", "hash": digest, "weight": 0.25, "workflow": "sdxl_img2img"}
-    assert provenance["workflow"] == "sdxl_img2img" and provenance["workflowHash"] == artgen_preset.load_workflow("sdxl_img2img").hash
+    assert provenance["workflow"] == "sdxl_img2img" and provenance["workflowHash"] == artgen_comfyui.load_workflow("sdxl_img2img").hash
     assert provenance["models"]["ckpt_name"] == ["sd_xl_base_1.0.safetensors"]
 
 
@@ -465,7 +467,7 @@ def test_a_bad_reference_is_refused_before_anything_is_touched(comfy, game, pict
 
 
 def test_a_workflow_that_cannot_run_the_mode_is_refused_naming_it(comfy, game, picture, tmp_path):
-    source = artgen_preset.ENGINE_WORKFLOWS
+    source = artgen_comfyui.ENGINE_WORKFLOWS
     inputs = json.loads((source / "sdxl_basic.inputs.json").read_text(encoding="utf-8"))
     del inputs["reference"]
     folder = game / "artgen" / "workflows"
@@ -507,12 +509,6 @@ def test_a_failed_upload_stops_the_run_before_any_image(comfy, game, picture, tm
     with pytest.raises(GenerationError, match="upload refused"):
         artgen_service.generate(reference_request(game, tmp_path / "o"), ComfyUIGenerator(comfy.url))
     assert comfy.prompts == [] and not (tmp_path / "o").exists()
-
-
-def test_a_generator_that_takes_no_reference_pictures_says_so(game, picture, tmp_path):
-    with pytest.raises(artgen_service.RequestError, match="the generator generator cannot take a reference picture"):
-        artgen_service.generate(reference_request(game, tmp_path / "o"), Generator())
-    assert not (tmp_path / "o").exists()
 
 
 # --- the ComfyUI adapter against a fake ComfyUI
@@ -770,48 +766,158 @@ def test_service_over_the_comfyui_adapter(comfy, game, tmp_path):
     assert results[0].provenance["generatorFile"] == "p1.png"
 
 
-# --- a provider of another kind
+# --- providers
 
 
-class MinimalSession(Session):
+class StubSpec(ProviderSpec):
+    """A provider unlike ComfyUI: no workflows, images only, no negative prompt, two sizes, no reference modes."""
+
+    name = "stub"
+    title = "Stub"
+    capabilities = Capabilities(kinds=("image",), sizes=((64, 64), (128, 64)))
+
+    def inputs(self):
+        return {"width": {"default": 64}, "height": {"default": 64}, "style": {"default": "flat", "choices": ["flat", "carved"]}}
+
+
+class StubSession(Session):
     def __init__(self, job):
         self.job = job
 
     def run(self, seed, on_progress=None, cancel=None):
-        return Output([Image(tiny_png(2, 2, (1, 2, 3)), "picture.png")], {"service": "elsewhere", "sentPrompt": self.job.prompt})
+        return Output([Image(tiny_png(2, 2, (1, 2, 3)), "picture.png")], {"model": "stub-model", "sentPrompt": self.job.prompt})
 
 
-class MinimalGenerator(Generator):
-    """A provider that knows nothing of workflows: the least the service needs."""
-
-    name = "minimal"
+class StubGenerator(Generator):
+    name = "stub"
 
     def __init__(self):
         self.jobs = []
 
     def status(self):
-        return artgen_generators.GeneratorStatus(GeneratorState.READY)
+        return GeneratorStatus(GeneratorState.READY)
 
     def open(self, job):
         self.jobs.append(job)
-        return MinimalSession(job)
+        return StubSession(job)
 
 
-def test_the_service_runs_another_provider_without_touching_a_graph(game, tmp_path, monkeypatch):
+STUB_PRESET = {"preset": 1, "provider": "stub", "prompt": "a {subject}, carved wood", "size": [128, 64], "params": {"style": "carved"}}
+
+
+@pytest.fixture
+def stub(monkeypatch, game):
+    """The stub provider is known and the game has its preset `stubbed`."""
+    monkeypatch.setitem(artgen_providers.SPECS, "stub", StubSpec())
+    write_preset(game, "stubbed", STUB_PRESET)
+    return StubGenerator()
+
+
+def test_a_preset_without_a_provider_is_comfyuis(game, tmp_path):
+    write_preset(game, "named", {**PRESET, "provider": "comfyui"})
+    plain, named = preset_of(game), preset_of(game, "named")
+    assert plain.provider == named.provider == "comfyui"
+    assert plain.settings is plain.workflow and plain.workflow.name == "sdxl_basic"
+    assert artgen_service.job_of(plain, "rook") == artgen_service.job_of(named, "rook")
+    assert plain.file_hash == hashlib.sha256((game / "artgen" / "presets" / "wood.json").read_bytes()).hexdigest()
+    records = []
+    for preset in (plain, named):
+        request = artgen_service.Request(preset, "rook", 1, 1, tmp_path / preset.name)
+        record = artgen_service.generate(request, FakeGenerator())[0].provenance
+        records.append({k: v for k, v in record.items() if k not in ("preset", "presetHash", "presetData", "date")})
+    assert records[0] == records[1]
+    assert records[0]["provenance"] == 1 and records[0]["provider"] == "comfyui" and records[0]["seedReproduces"] is True
+    assert records[0]["workflow"] == "sdxl_basic" and "model" not in records[0]
+
+
+@pytest.mark.parametrize("provider, message", [
+    ("nope", r"no provider 'nope' \(known: comfyui\)"),
+    ("", r"no provider '' \(known: comfyui\)"),
+    (3, "\"provider\" must be text"),
+    (["comfyui"], "\"provider\" must be text"),
+])
+def test_an_unknown_provider_is_refused_naming_the_known_ones(game, provider, message):
+    path = write_preset(game, "bad", {**PRESET, "provider": provider})
+    with pytest.raises(artgen_preset.PresetError, match=message) as error:
+        artgen_preset.load_preset(path, game)
+    assert str(path) in str(error.value)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"workflow": "sdxl_basic"}, "the provider 'stub' has no workflows"),
+    ({"kind": "audio"}, "the provider 'stub' makes no audio"),
+    ({"kind": "video"}, "must be one of image, audio"),
+    ({"negative": "blurry"}, "the provider 'stub' has no negative prompt"),
+    ({"size": [64, 128]}, r"the provider 'stub' makes no size 64x128 \(it makes: 64x64, 128x64\)"),
+    ({"params": {"steps": 3}}, r"the provider 'stub' has no input 'steps' \(it has: style\)"),
+    ({"params": {"width": 64}}, "the provider 'stub' has no input 'width'"),
+    ({"reference": REFERENCE}, r"the provider 'stub' cannot run the reference mode 'init' \(its modes: none\)"),
+])
+def test_what_a_provider_cannot_do_is_refused_naming_the_preset(stub, game, change, message):
+    path = write_preset(game, "bad", {**STUB_PRESET, **change})
+    with pytest.raises(artgen_preset.PresetError, match=message) as error:
+        artgen_preset.load_preset(path, game)
+    assert str(path) in str(error.value)
+
+
+def test_a_preset_of_a_provider_without_workflows_loads_with_what_every_preset_has(stub, game):
+    preset = preset_of(game, "stubbed")
+    assert preset.provider == "stub" and preset.workflow is None and preset.kind == "image" and preset.duration is None
+    assert (preset.width, preset.height, preset.params) == (128, 64, {"style": "carved"})
+    assert preset.checks == artgen_checks.DEFAULTS
+    write_preset(game, "bare", {"preset": 1, "provider": "stub", "prompt": "x", "negative": ""})
+    assert preset_of(game, "bare").width is None
+
+
+def test_the_service_runs_another_provider_without_touching_a_graph(stub, game, tmp_path, monkeypatch):
     def refuse(*args, **kwargs):
         raise AssertionError("a graph is ComfyUI's business")
 
     monkeypatch.setattr(artgen_comfyui, "build_graph", refuse)
     monkeypatch.setattr(artgen_comfyui, "models_of", refuse)
-    generator = MinimalGenerator()
-    results = artgen_service.generate(artgen_service.Request(preset_of(game), "rook", 2, 40, tmp_path), generator)
+    results = artgen_service.generate(artgen_service.Request(preset_of(game, "stubbed"), "rook", 2, 40, tmp_path), stub)
     assert [r.path.name for r in results] == ["rook_40.png", "rook_41.png"]
-    [job] = generator.jobs
-    assert (job.kind, job.prompt, job.negative, job.size, job.params, job.references, job.file_prefix) == (
-        "image", "a rook, carved wood", "blurry", (512, 768), {"steps": 12, "cfg": 5.5}, (), "artgen_rook")
+    [job] = stub.jobs
+    assert (job.kind, job.prompt, job.negative, job.size, job.params, job.references, job.file_prefix, job.settings) == (
+        "image", "a rook, carved wood", "", (128, 64), {"style": "carved"}, (), "artgen_rook", None)
     record = results[0].provenance
-    assert record["service"] == "elsewhere" and record["sentPrompt"] == "a rook, carved wood" and record["generator"] == {"name": "minimal"}
+    assert record["provider"] == "stub" and record["seedReproduces"] is False and record["model"] == "stub-model"
+    assert record["sentPrompt"] == "a rook, carved wood" and record["generator"] == {"name": "stub"} and record["provenance"] == 1
     assert not {"workflow", "workflowHash", "models", "reference"} & set(record)
+
+
+def test_the_fake_serves_a_preset_of_any_provider(stub, game, tmp_path):
+    record = artgen_service.generate(artgen_service.Request(preset_of(game, "stubbed"), "rook", 1, 1, tmp_path), FakeGenerator())[0].provenance
+    assert record["provider"] == "stub" and record["seedReproduces"] is False and record["generator"]["name"] == "fake"
+    assert not {"workflow", "workflowHash", "models"} & set(record)
+
+
+def test_a_generator_runs_only_the_presets_of_its_provider(stub, comfy, game, tmp_path):
+    out = tmp_path / "o"
+    for name, generator, message in (
+        ("stubbed", ComfyUIGenerator(comfy.url), "'stubbed' is for the provider 'stub', not for the generator 'comfyui'"),
+        ("wood", stub, "'wood' is for the provider 'comfyui', not for the generator 'stub'"),
+    ):
+        with pytest.raises(artgen_service.RequestError, match=message):
+            artgen_service.generate(artgen_service.Request(preset_of(game, name), "x", 1, 1, out), generator)
+    assert comfy.prompts == [] and stub.jobs == [] and not out.exists()
+
+
+def test_a_requests_reference_the_provider_cannot_run_is_refused_before_anything(stub, game, picture, tmp_path):
+    for generator in (stub, FakeGenerator()):
+        with pytest.raises(artgen_preset.PresetError, match="the request: the provider 'stub' cannot run the reference mode 'init'"):
+            artgen_service.generate(reference_request(game, tmp_path / "o", preset="stubbed"), generator)
+        assert generator.jobs == []
+    assert not (tmp_path / "o").exists()
+
+
+def test_cli_presets_lists_a_preset_without_a_workflow(stub, game, capsys):
+    assert artgen.main(["presets", "--game-root", str(game), "--json"]) == artgen.EXIT_OK
+    listed = json.loads(capsys.readouterr().out)
+    assert listed["stubbed"]["workflow"] is None and listed["wood"]["workflow"] == "sdxl_basic"
+    assert artgen.main(["presets", "--game-root", str(game)]) == artgen.EXIT_OK
+    lines = capsys.readouterr().out.splitlines()
+    assert "stubbed: stubbed (stub, game)" in lines and "wood: Test (sdxl_basic, game)" in lines
 
 
 # --- the command line
@@ -868,7 +974,7 @@ def test_the_sound_workflow_is_audio_and_duration_reaches_both_nodes(game):
     assert graph["5"]["inputs"]["seconds"] == 1.5 and graph["11"]["inputs"]["seconds_total"] == 1.5
     assert graph["6"]["inputs"]["text"] == "a pawn on wood" and graph["3"]["inputs"]["seed"] == 9
     assert artgen_comfyui.models_of(graph) == {"ckpt_name": ["stable-audio-open-1.0.safetensors"], "clip_name": ["t5_base.safetensors"]}
-    described = artgen_preset.find_workflows(game)["sao_sfx"].describe()
+    described = artgen_comfyui.find_workflows(game)["sao_sfx"].describe()
     assert described["kind"] == "audio" and described["inputs"]["duration"] == {"default": 2.0}
     assert "kind" not in described["inputs"]
     write_preset(game, "plain", {**AUDIO, "params": {}})
