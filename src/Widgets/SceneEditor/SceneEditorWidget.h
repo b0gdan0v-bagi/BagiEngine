@@ -32,6 +32,7 @@ namespace BECore {
     class ConfigManager;
     class UICanvasComponent;
     struct FieldHelpSavedEvent;
+    struct SceneEditAppliedEvent;
 
     namespace ConfigEvents {
         struct ConfigChangedEvent;
@@ -46,8 +47,10 @@ namespace BECore {
      * @brief ImGui panel for live scene editing: the hierarchy tree on the left, the inspector of the selected node
      * and its components on the right. Edits apply at once, without staging. It is the `ISceneEditorHost` of the models of its panel assets.
      *
-     * In remote mode (`RemoteSessionRegistry::GetRemote`) it shows the attached program through `RemoteSceneView`, holds no node of the local scene,
-     * ignores what would edit or save it (`scene.save` saves the attached program's scene, by the program), and keeps its unsaved flag for the return.
+     * Undo, redo and the unsaved mark are `CoreManager::GetSceneEditHistory()`, which the widget keeps bound to the active scene.
+     *
+     * In remote mode (`RemoteSessionRegistry::GetRemote`) it shows the attached program through `RemoteSceneView`, holds no node of the local scene
+     * and ignores what would edit, undo or save it (`scene.save` saves the attached program's scene, by the program).
      */
     class SceneEditorWidget : public IWidget, public ISceneEditorHost, public IEditorPanel {
         BE_CLASS(SceneEditorWidget)
@@ -98,10 +101,23 @@ namespace BECore {
         void ResetUISelection();
 
         /**
-         * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `sceneEditor.addComponent`
-         * (asks for the Add Component dialog of the selected node, when it is alive and not locked) and the two steps through the selection history
+         * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `edit.undo` and
+         * `edit.redo`, `sceneEditor.addComponent` (asks for the Add Component dialog of the selected node, when it is alive and not locked) and the two steps through the selection history
          */
         void OnCommand(const EditorCommandEvent& event);
+
+        /// Takes back, or with @p redo repeats, one step of the edit history in the active scene; nothing in remote mode
+        void StepEditHistory(bool redo);
+
+        /**
+         * @brief Answers an undo or a redo: the canvas rects that now differ from the saved scene wait for the node files again, and the node the step was on is selected and revealed
+         *
+         * The window is not brought to the front. After a change of the tree no kept pointer of a node or an element is used again.
+         */
+        void OnSceneEditApplied(const SceneEditAppliedEvent& event);
+
+        /// Drops what was kept of another scene, once per replaced scene
+        void AdoptScene(Scene* scene);
 
         /// Selects and reveals the node of the previous, or with @p forward the next, entry of `_selectionHistory`; nothing without such a live node
         void StepSelectionHistory(bool forward);
@@ -165,7 +181,7 @@ namespace BECore {
         /// The breadcrumbs of the primary node at the top of the inspector, nothing without a selection; a click on an ancestor selects and reveals it
         void DrawSelectionPath(Scene& scene);
 
-        /// Takes what the hierarchy panel asked for in the last Draw(): the dirty mark, the forgotten UI selection of a removed subtree, the "Add Node" dialog (asked of
+        /// Takes what the hierarchy panel asked for in the last Draw(): the unsaved mark, the forgotten UI selection of a removed subtree, the "Add Node" dialog (asked of
         /// `SceneDialogsModel` by SceneAddNodeRequestEvent)
         void ApplyHierarchyAnswers(Scene& scene);
 
@@ -180,7 +196,7 @@ namespace BECore {
         void DrawComponents();
 
         /**
-         * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved flag stays when that fails
+         * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails
          */
         void SaveScene();
 
@@ -207,8 +223,7 @@ namespace BECore {
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
         ConfigManager* _configManager = nullptr;    // null: the program's
         IntrusivePtr<UIElement> _inexactUIElement;  // the element whose last edit the layout limits kept from being exact (the inspector warns)
-        bool _isDirty = false;
-        bool _focusRequested = false;  // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
+        bool _focusRequested = false;               // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
 
         // What UIElementSelectedEvent last told: compared, never dereferenced
         const Scene* _announcedUIScene = nullptr;

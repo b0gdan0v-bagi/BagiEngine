@@ -39,6 +39,9 @@ namespace BECore {
 
         /// Forgets every pointer into the tree (the scene was replaced)
         void Reset();
+
+        /// Forgets the pointers into the tree and what waits on them, and keeps the filter: nodes of this scene were taken out or made again
+        void ForgetNodes();
     };
 
     namespace HierarchyPanel {

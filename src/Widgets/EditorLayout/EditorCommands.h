@@ -24,6 +24,8 @@ namespace BECore {
         Optional<KeyChord> defaultChord;
         bool rebindable = true;  // false: the chord is fixed and not in the map's reach (mode.toggle)
         bool repeats = false;    // the hotkey fires again while the chord is held (game.step)
+        /// A fixed chord that DispatchEditorHotkeys runs all the same, once no text field has the keyboard and no item is active (edit.undo)
+        bool idleOnly = false;
     };
 
     /// Every command of the editor in the order the palette lists them when the query is empty
@@ -39,6 +41,9 @@ namespace BECore {
     namespace EditorCommandIds {
         inline constexpr auto kFileQuit = "file.quit"_intern;
         inline constexpr auto kViewCommandPalette = "view.commandPalette"_intern;
+        /// Take back and repeat an edit of the scene: SceneEditorWidget, through SceneEditHistory; nothing in remote mode
+        inline constexpr auto kEditUndo = "edit.undo"_intern;
+        inline constexpr auto kEditRedo = "edit.redo"_intern;
         inline constexpr auto kViewPreferences = "view.preferences"_intern;
         inline constexpr auto kViewResetLayout = "view.resetLayout"_intern;
         inline constexpr auto kViewSaveLayout = "view.saveLayout"_intern;

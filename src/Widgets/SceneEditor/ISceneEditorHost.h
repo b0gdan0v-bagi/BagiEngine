@@ -33,7 +33,7 @@ namespace BECore {
     /**
      * @brief What the panel assets of the Scene Editor need of `SceneEditorWidget`: the inspected node and the two edits of its frame
      *
-     * The widget owns the selection and the unsaved flag; `SceneEditorWidget::Initialize` registers it in `SceneEditorHostRegistry` for its lifetime. A model
+     * The widget owns the selection (the unsaved mark is the scene edit history's); `SceneEditorWidget::Initialize` registers it in `SceneEditorHostRegistry` for its lifetime. A model
      * asks the registry for the host in each call and keeps neither the host nor a node between calls (the node may die with the next tree edit), and a
      * test serves it with a fake (`tests/BECore/SceneEditorHostProbe.h`). Main thread only.
      */

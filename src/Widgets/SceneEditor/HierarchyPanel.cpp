@@ -368,6 +368,21 @@ namespace BECore {
         *this = HierarchyState{};
     }
 
+    void HierarchyState::ForgetNodes() {
+        selected = nullptr;
+        renameTarget = nullptr;
+        renameFocus = false;
+        pending = {};
+        revealNode = nullptr;
+        openNodes.clear();
+        scrollTo = nullptr;
+        dragNode = nullptr;
+        clickedNode = nullptr;
+        clickModifiers = 0;
+        addNodeRequested = false;
+        addNodeParent = nullptr;
+    }
+
     namespace HierarchyPanel {
 
         bool Reveal(Scene& active, HierarchyState& state, const Scene* scene, const SceneNode* node) {

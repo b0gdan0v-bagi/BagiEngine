@@ -19,6 +19,8 @@ namespace BECore {
         constexpr KeyChord kF8{ImGuiKey_F8, 0};
         constexpr KeyChord kAltLeft{ImGuiKey_LeftArrow, kChordModAlt};
         constexpr KeyChord kAltRight{ImGuiKey_RightArrow, kChordModAlt};
+        constexpr KeyChord kCtrlZ{ImGuiKey_Z, kChordModCtrl};
+        constexpr KeyChord kCtrlShiftZ{ImGuiKey_Z, kChordModCtrl | kChordModShift};
 
         const Vector<EditorCommand>& CommandTable() {
             using namespace EditorCommandIds;
@@ -32,6 +34,8 @@ namespace BECore {
                 {kWorkspaceUI, "Workspace: UI", std::nullopt, true},
                 {kWorkspaceAnimation, "Workspace: Animation", std::nullopt, true},
                 {kWorkspaceProfiling, "Workspace: Profiling", std::nullopt, true},
+                {kEditUndo, "Undo", kCtrlZ, false, true, true},
+                {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
                 {kSceneSave, "Save Scene", kCtrlS, true},
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},

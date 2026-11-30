@@ -79,8 +79,6 @@ namespace BECore {
         void DrawMenuBar();
         /// The modal that says a browser editor keeps nothing; opened on the first Update after Initialize took the notice
         void DrawReloadNotice();
-        /// Emits the command of every chord pressed this frame
-        void DispatchHotkeys();
         /// Pause / Resume through the model, written to the engine's GamePause (the pause of a manual clock is not lifted)
         void TogglePause();
         /// One stepped frame of kDefaultStepSeconds, only while the model is paused

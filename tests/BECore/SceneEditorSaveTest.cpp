@@ -1,4 +1,5 @@
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
@@ -1480,9 +1481,16 @@ namespace BECore::Tests {
             EngineEnvironment::EnsureCoreServices();
         }
 
+        void SetUp() override {
+            SceneEditorSaveTest::SetUp();
+            // The mark is the history's, which lasts as long as the process
+            CoreManager::GetSceneEditHistory().Clear();
+        }
+
         void TearDown() override {
             EngineEnvironment::UseSceneManager({});
             SceneEditorSaveTest::TearDown();
+            CoreManager::GetSceneEditHistory().Clear();
         }
     };
 
