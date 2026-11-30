@@ -188,6 +188,12 @@ namespace BECore {
         return loaded;
     }
 
+    void UIFileDocument::AppendSaveNotes(Vector<String>& notes) {
+        if (_afterSave) {
+            _afterSave(_path, notes);
+        }
+    }
+
     std::expected<void, ControlError> UIFileDocument::Load(const ContentAddress& address, UIScreenContent& out) {
         if (auto pathOnly = RequirePathAddress(address); !pathOnly) {
             return pathOnly;

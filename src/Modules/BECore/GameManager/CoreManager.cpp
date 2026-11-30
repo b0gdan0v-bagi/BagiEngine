@@ -53,6 +53,7 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIEnvironment.h>
+#include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
@@ -201,6 +202,9 @@ namespace BECore {
         _nodeFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_nodeFileDocuments));
         // No panel holds these documents, so their unsaved edits reach editor_state from here
         _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
+        _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
+        _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>) {

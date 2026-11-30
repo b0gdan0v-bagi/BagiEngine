@@ -36,6 +36,7 @@ namespace BECore {
     class ResourceManager;
     class NodeFileDocumentSource;
     class SceneDocumentSource;
+    class UIFileDocumentSource;
     class SceneEditHistory;
     class SceneManager;
     class TaskManager;
@@ -311,6 +312,9 @@ namespace BECore {
         UniquePtr<NodeFileDocumentSource> _nodeFileDocuments;     // after the services it refers to; made with the control methods
         UniquePtr<ContentDocumentsHandle> _nodeFileDocumentsHandle;
         UniquePtr<EditorDocumentsHandle> _nodeFileRowsHandle;  // both handles after their source
+        UniquePtr<UIFileDocumentSource> _uiFileDocuments;      // after the services it refers to; made with the control methods
+        UniquePtr<ContentDocumentsHandle> _uiFileDocumentsHandle;
+        UniquePtr<EditorDocumentsHandle> _uiFileRowsHandle;  // both handles after their source
     };
 
 }  // namespace BECore

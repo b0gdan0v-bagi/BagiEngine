@@ -194,9 +194,10 @@ def set_window(
 def editor_state() -> dict[str, Any]:
     """The unsaved changes of the editor panels (a game launched with editor=True): {anyDirty, documents} sorted by `id`.
 
-    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config or library; `dirty` is what the panel's Save button would write; `path` is the virtual
-    path (config/SceneConfig.xml) and `file` the real file a save writes (the copy in the content_overlay of launch_game, when one was given). A game in the Game run
-    mode is an error that says to launch with editor=True.
+    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library or uiDocument; `dirty` is what the panel's Save button (or
+    the doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save
+    writes (the copy in the content_overlay of launch_game, when one was given). A game in the Game run mode is an error that says to launch with
+    editor=True.
     """
     return session.editor_state()
 

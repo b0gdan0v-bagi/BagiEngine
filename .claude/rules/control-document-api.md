@@ -7,6 +7,10 @@ paths:
   - "src/Widgets/TextureEditor/SpriteLibraryDocument*"
   - "src/Modules/BECore/Scene/SceneDocument*"
   - "src/Modules/BECore/Scene/NodeFileDocument*"
+  - "src/Modules/BECore/Widgets/XmlFileDocument*"
+  - "src/Modules/BECore/UI/UIFileDocument*"
+  - "tests/BECore/UIFileDocumentTest.cpp"
+  - "tests/BECore/DocumentControlUIFileTest.cpp"
   - "tests/BECore/NodeFileDocumentTest.cpp"
   - "tests/BECore/DocumentControlNodeFileTest.cpp"
   - "tests/BECore/DocumentControlSceneTest.cpp"
@@ -46,7 +50,7 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 | `not_editor` | The Game run mode |
 | `invalid_params` | A param missing or of a wrong type; a `kind` that is none; a `value` that is no boolean, number or string; an address member the kind does not take |
 | `unknown_document` | No source has the file, or no open document has the id |
-| `unsupported_kind` | The path or id is of an `editor_state` row of a kind that no source edits |
+| `unsupported_kind` | The path or id is of an `editor_state` row of a kind that has no source now (`config` and `library` without their panel's model) |
 | `not_editable` | The file is known and takes no edit this way; the message says why |
 | `no_scene`, `node_not_found`, `component_not_found` | The scene and node file kinds (`no_scene`: the scene kind), as in the scene methods (`control-scene-api.md`) |
 | `save_failed` | The file was not written; the document stays unsaved |
@@ -60,6 +64,7 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 - **The address** (`SceneDocumentAccess.h`): `get` and `set` need `node`, a path or an id (`control-scene-api.md`, "Node ids"). With `component` (and `index`) `path` is a property of it, with the values, refusals and codes of `scene_get` / `scene_set`, `enabled` included. Without one, `path` is `layer` (an `int32`) or `name` (read only: a write is `read_only`).
 - **Snapshot:** without an address `{name, nodes}`, the live tree with its generated nodes; a node; with `component` its fields; with `path` what it names (past lists and objects: `not_a_value`).
 - **A write** is one step of the scene edit history and joins no other: an undo takes it back, with the unsaved mark. The value held already is no step; a change the history cannot capture marks the scene unsaved until a save. No `SceneNodeEditedEvent`: the Scene Editor would mark a change no undo clears. A generated node, or one below it, is written with no step and no mark. The editor's Locked and Hidden flags stop nothing. The touch is that of `scene_set` / `scene_set_node`.
+- **A canvas rect of a node-file instance** written by a client is saved by a scene save as the instance's override; after an undo or a redo the Scene Editor takes it as a pending rect of the node file instead.
 - **`doc_save`** is the save of `scene_save` ("Saving" there), written also with nothing unsaved; the Scene Editor clears the unsaved mark on its event. Node files and the UI rects that wait for them are not written.
 
 ## Node files (kind `nodeFile`)
@@ -94,6 +99,19 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 - **A write** is one step of the history of the client's writes and joins no other; the value held already is none. The panel does not list the steps, its Ctrl+Z does not reach them and no method takes them back yet. A change by the panel drops them. A step whose sprite was changed since is dropped when applied, so an undo overwrites nothing.
 - **`dirty`:** the panel changed the library since the last save, or the client's history is away from its saved point.
 - **`doc_save`** is the panel's Save, of the changes of both; with nothing unsaved it writes nothing. It replaces `<sprites>` of the file with the library in memory: a change of the file on disk is not read into the library, so a save overwrites it. Sprites already on screen follow a write as they follow a panel edit.
+
+## Screens (kind `uiDocument`)
+
+`UIFileDocumentSource` (`BECore/UI/`, every build, registered by `CoreManager`); a document is a `UIFileDocument` (`src/Modules/BECore/UI/CLAUDE.md`, "Screen documents").
+
+- **Files:** the `.ui.xml` files of the `assets` mount point and the open documents; the id is `uiDocument:<virtual path>`. A `.ui.html` is none of them (`unknown_document`): it is compiled and never written back.
+- **`doc_open`** takes the virtual path of one, spelled as the disk spells it. A file that does not parse or loads with an error is `not_editable`, with the line, and no document is kept. A document stays open, with its edits, until the program ends.
+- **The address** is `path` alone, a property path into the screen (`elements[0].children[1].style.x.value`, `elements[0].components[0].text`); an index counts what loads, so not an element that is switched off. A snapshot with no path is `{elements, variants}`, with one what it names; a value that is flat in a file (`style`, `box`) or that only a subclass or a component holds, past the element or component itself, is read leaf by leaf (`not_a_value`).
+- **Not reachable:** variants and their overrides by path, an optional value the file leaves out (`style.minWidth`: `not_found`), and a theme token: a write of a channel of a token colour makes it a literal one, whose other channels are 0 (only a drawn element resolves a token). Nothing adds or removes an element or a component.
+- **A write** is one step of the document's own history, which no method takes back yet. It takes a new name. No canvas hook runs; a value is kept as a load of it gives.
+- **A change of the file** on disk is taken in at the next operation and drops the unsaved edits and the steps; the next `doc_save` notes it. While the file is gone or does not load, every operation is `not_editable` and the edits wait.
+- **`editor_state`** has a row for a document with unsaved edits.
+- **`doc_save`** changes the edited fields in the file and keeps the rest of it (`save_failed` rather than a rewrite when that does not load as the document); with nothing unsaved it writes nothing. The file leaves the resource cache, so a later load reads it. Canvases keep their elements: `notes` count those of the active scene whose `source` is the file.
 
 ## A new kind of document
 

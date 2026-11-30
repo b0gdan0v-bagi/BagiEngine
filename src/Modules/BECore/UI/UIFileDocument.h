@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/XmlFileDocument.h>
 #include <expected>
 
@@ -17,9 +18,12 @@ namespace BECore {
      */
     class UIFileDocument final : public XmlFileDocument {
     public:
+        /// What follows a save that wrote the file @p path; it may add notes to that save's
+        using AfterSave = MoveOnlyFunction<void(PoolString path, Vector<String>& notes)>;
+
         /// The document of the screen at the virtual path @p path in @p fileSystem, which outlives it. Nothing is read before the first Refresh() or
         /// operation
-        UIFileDocument(const FileSystem& fileSystem, PoolString path) : XmlFileDocument(fileSystem), _path(path) {}
+        UIFileDocument(const FileSystem& fileSystem, PoolString path, AfterSave afterSave = {}) : XmlFileDocument(fileSystem), _path(path), _afterSave(std::move(afterSave)) {}
 
         [[nodiscard]] PoolString GetPath() const {
             return _path;
@@ -39,11 +43,13 @@ namespace BECore {
         void PatchRoot(pugi::xml_node root, StringView current, StringView base) override;
         [[nodiscard]] Optional<String> RewriteRoot(pugi::xml_node root, StringView form) override;
         [[nodiscard]] String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) override;
+        void AppendSaveNotes(Vector<String>& notes) override;
 
         /// Puts into @p out, a new one, what the current form loads as, after Refresh() and for an @p address of a path alone
         [[nodiscard]] std::expected<void, ControlError> Load(const ContentAddress& address, UIScreenContent& out);
 
         PoolString _path;
+        AfterSave _afterSave;
     };
 
 }  // namespace BECore
