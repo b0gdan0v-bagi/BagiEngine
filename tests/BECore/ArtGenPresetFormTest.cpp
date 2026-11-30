@@ -3,6 +3,8 @@
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestFiles.h>
+#include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <gtest/gtest.h>
 #include <initializer_list>
@@ -59,6 +61,29 @@ namespace BECore::Tests {
                 workflow.inputs.push_back(ArtGenWorkflowInput{"height", ArtGenInputValue::FromInteger(1024), {}});
             }
             return workflow;
+        }
+
+        /// A provider with workflows, as the service describes ComfyUI
+        ArtGenProvider ComfyProvider() {
+            ArtGenProvider provider;
+            provider.name = "comfyui";
+            provider.usesWorkflows = true;
+            provider.capabilities.negative = true;
+            provider.capabilities.referenceWeight = true;
+            provider.capabilities.maxReferences = 1;
+            return provider;
+        }
+
+        /// A provider without workflows that takes no negative and no weight, lists its sizes and takes three pictures
+        ArtGenProvider CloudProvider() {
+            ArtGenProvider provider;
+            provider.name = "gemini";
+            provider.capabilities.sizes = {{1024, 1024}, {1376, 768}};
+            provider.capabilities.maxReferences = 3;
+            for (const char* input : {"width", "height", "background", "steps"}) {
+                provider.inputs.push_back(ArtGenWorkflowInput{String(input), ArtGenInputValue::FromInteger(1), {}});
+            }
+            return provider;
         }
 
         /// Whether two texts are the same JSON value (the order of keys does not matter)
@@ -201,11 +226,132 @@ namespace BECore::Tests {
         EXPECT_FALSE(noSize.HasSize());
     }
 
+    TEST(ArtGenPresetFormTest, TheGeminiStartersLoadUnchangedAndAreWrittenWithoutAWorkflow) {
+        for (const char* starter : {"sprite_gemini", "icon_gemini"}) {
+            const String file = ReadFile(Path(Format("../../tools/artgen/presets/{}.json", starter)));
+            ArtGenPreset preset;
+            preset.name = starter;
+            preset.source = "engine";
+            preset.data = SortedTextOf(JsonDoc(StringView(file)).Root());
+            ArtGenPresetForm form;
+            form.Load(preset);
+            EXPECT_FALSE(form.IsEmpty()) << "a preset without a workflow is a preset";
+            EXPECT_FALSE(form.IsDirty());
+            EXPECT_EQ(form.GetProvider(), "gemini");
+            EXPECT_EQ(form.ToJsonText(), preset.data) << starter;
+            EXPECT_FALSE(Has(form.ToJsonText(), "workflow"));
+            EXPECT_EQ(ShapeErrorOf(form.ToJsonText()), "");
+
+            form.Duplicate();
+            form.MarkSaved();
+            EXPECT_FALSE(form.IsDirty());
+            EXPECT_EQ(form.ToJsonText(), preset.data) << "a saved copy is the same file";
+        }
+    }
+
+    TEST(ArtGenPresetFormTest, AProviderIsWrittenWhenTheFileNamedItOrItIsNotTheDefault) {
+        ArtGenPresetForm form;
+        form.Load(WoodPreset());
+        EXPECT_EQ(form.GetProvider(), "comfyui");
+        EXPECT_FALSE(Has(form.ToJsonText(), "provider"));
+
+        const ArtGenPreset named = WoodPreset({{"provider", R"("comfyui")"}});
+        form.Load(named);
+        EXPECT_FALSE(form.IsDirty());
+        EXPECT_EQ(MemberOf(form.ToJsonText(), "provider"), R"("comfyui")");
+        form.SetProvider(CloudProvider(), {});
+        EXPECT_EQ(MemberOf(form.ToJsonText(), "provider"), R"("gemini")");
+        form.SetProvider(ComfyProvider(), {Workflow("sdxl_basic", true)});
+        EXPECT_EQ(MemberOf(form.ToJsonText(), "provider"), R"("comfyui")") << "the file named it";
+
+        form.New("sdxl_basic");
+        EXPECT_EQ(form.GetProvider(), "comfyui");
+        EXPECT_FALSE(Has(form.ToJsonText(), "provider"));
+    }
+
+    TEST(ArtGenPresetFormTest, AProviderWithoutWorkflowsDropsWhatItCannotTake) {
+        const ArtGenPreset preset = WoodPreset({{"reference", R"({"mode":"style","image":"a.png","moreImages":["b.png","c.png","d.png"],"weight":null})"}});
+        ArtGenPresetForm form;
+        form.Load(preset);
+        form.SetProvider(CloudProvider(), {});
+        EXPECT_TRUE(form.IsDirty());
+        EXPECT_FALSE(form.IsEmpty());
+        EXPECT_TRUE(form.GetWorkflow().empty());
+        EXPECT_NE(form.FindParam("steps"), nullptr) << "an input of that name stays";
+        EXPECT_EQ(form.FindParam("cfg"), nullptr);
+        EXPECT_EQ(form.width, 0) << "512x768 is not a size it lists";
+        EXPECT_STREQ(form.negative, "");
+        const String text = form.ToJsonText();
+        EXPECT_FALSE(Has(text, "workflow"));
+        EXPECT_FALSE(Has(text, "negative"));
+        EXPECT_FALSE(Has(text, "size"));
+        EXPECT_EQ(MemberOf(text, "reference"), R"({"image":"a.png","mode":"style","moreImages":["b.png","c.png"]})") << "no null weight, two pictures beside the first";
+        EXPECT_EQ(ShapeErrorOf(text), "");
+
+        form.Revert();
+        EXPECT_FALSE(form.IsDirty());
+        EXPECT_EQ(form.GetProvider(), "comfyui");
+        EXPECT_EQ(FileOf(form.ToJsonText()), FileOf(preset.data));
+    }
+
+    TEST(ArtGenPresetFormTest, AListedSizeAndTheSameProviderKeepTheForm) {
+        const ArtGenPreset preset = WoodPreset({{"size", "[1376,768]"}});
+        ArtGenPresetForm form;
+        form.Load(preset);
+        const ArtGenProvider comfy = ComfyProvider();
+        form.SetProvider(comfy, {Workflow("plain", false)});
+        EXPECT_FALSE(form.IsDirty()) << "the provider it has already";
+        form.SetProvider(CloudProvider(), {});
+        EXPECT_EQ(form.width, 1376);
+        EXPECT_EQ(form.height, 768);
+    }
+
+    TEST(ArtGenPresetFormTest, BackToAProviderWithWorkflowsTakesTheFirstOneAPersonPicks) {
+        ArtGenWorkflow broken = Workflow("broken", true);
+        broken.error = "no inputs";
+        ArtGenWorkflow variant = Workflow("variant", true);
+        variant.inputs.push_back(ArtGenWorkflowInput{"reference_image", ArtGenInputValue::FromText(""), {}});
+        const Vector<ArtGenWorkflow> workflows = {broken, variant, Workflow("plain", false), Workflow("sized", true)};
+
+        ArtGenPresetForm form;
+        form.Load(WoodPreset({{"provider", R"("gemini")"},
+                              {"workflow", ""},
+                              {"negative", ""},
+                              {"size", "[1024,1024]"},
+                              {"params", R"({"background":"opaque","steps":3})"},
+                              {"reference", R"({"mode":"style","image":"a.png","moreImages":["b.png"]})"}}));
+        form.SetProvider(ComfyProvider(), workflows);
+        EXPECT_EQ(form.GetWorkflow(), "plain");
+        EXPECT_EQ(form.FindParam("background"), nullptr);
+        EXPECT_NE(form.FindParam("steps"), nullptr);
+        EXPECT_EQ(form.width, 0) << "the workflow takes no size";
+        EXPECT_TRUE(Require(form.GetReference()).moreImages.empty()) << "it takes one picture";
+
+        form.Revert();
+        EXPECT_EQ(form.GetProvider(), "gemini");
+        form.SetProvider(ComfyProvider(), {broken, variant});
+        EXPECT_TRUE(form.GetWorkflow().empty()) << "none a person picks";
+        EXPECT_FALSE(form.IsEmpty());
+    }
+
+    TEST(ArtGenPresetFormTest, TheShapeAsksForAWorkflowOnlyOfTheDefaultProvider) {
+        EXPECT_NE(ShapeErrorOf(WoodText({{"workflow", ""}})).find("workflow"), String::npos);
+        EXPECT_NE(ShapeErrorOf(WoodText({{"workflow", ""}, {"provider", R"("comfyui")"}})).find("workflow"), String::npos);
+        EXPECT_EQ(ShapeErrorOf(WoodText({{"workflow", ""}, {"provider", R"("gemini")"}})), "");
+        EXPECT_EQ(ShapeErrorOf(WoodText({{"workflow", ""}, {"provider", R"("other")"}})), "");
+        EXPECT_NE(ShapeErrorOf(WoodText({{"prompt", ""}, {"provider", R"("gemini")"}})).find("prompt"), String::npos);
+        for (const StringView bad : {StringView(R"("")"), StringView("3"), StringView("null")}) {
+            EXPECT_NE(ShapeErrorOf(WoodText({{"provider", bad}})).find("provider"), String::npos) << String(bad).c_str();
+        }
+    }
+
     TEST(ArtGenPresetFormTest, TheFileHasTheKeysInTheOrderOfTheDocs) {
         const String text = FileOf(WoodText());
         EXPECT_EQ(text, "{\n  \"preset\": 1,\n  \"title\": \"Wood\",\n  \"workflow\": \"sdxl_basic\",\n  \"prompt\": \"carved {subject}\",\n  \"negative\": \"blurry\",\n"
                         "  \"size\": [512,768],\n  \"params\": {\"cfg\":6.5,\"steps\":30},\n  \"note\": \"kept as it is\"\n}\n");
         EXPECT_TRUE(SameJson(text, WoodText()));
+        const String named = FileOf(WoodText({{"provider", R"("comfyui")"}}));
+        EXPECT_NE(named.find("\"title\": \"Wood\",\n  \"provider\": \"comfyui\",\n  \"workflow\""), String::npos) << named.c_str();
     }
 
     TEST(ArtGenPresetFormTest, TheKeysTheFormDoesNotKnowComeAfterTheDocsOnesInByteOrder) {
@@ -503,6 +649,26 @@ namespace BECore::Tests {
         form.Revert();
         EXPECT_FALSE(form.IsDirty());
         EXPECT_EQ(form.GetReference()->image, "assets/artgen/king.png");
+    }
+
+    TEST(ArtGenPresetFormTest, TheFurtherPicturesOfAFilesReferenceStayThroughASaveAndAnEdit) {
+        for (const StringView written : {StringView(R"({"mode":"style","image":"a.png","moreImages":["c.png","b.png"]})"), StringView(R"({"mode":"style","image":"a.png","moreImages":[]})")}) {
+            const ArtGenPreset preset = WoodPreset({{"reference", written}});
+            ArtGenPresetForm form;
+            form.Load(preset);
+            ASSERT_TRUE(form.GetReference().has_value());
+            EXPECT_FALSE(form.IsDirty());
+            EXPECT_EQ(FileOf(form.ToJsonText()), FileOf(preset.data)) << String(written).c_str();
+        }
+
+        const ArtGenPreset preset = WoodPreset({{"reference", R"({"mode":"style","image":"a.png","moreImages":["c.png","b.png"]})"}});
+        ArtGenPresetForm form;
+        form.Load(preset);
+        ArtGenReference edited = *form.GetReference();
+        edited.image = "king.png";
+        form.SetReference(edited);
+        EXPECT_TRUE(form.IsDirty());
+        EXPECT_EQ(MemberOf(form.ToJsonText(), "reference"), R"({"image":"king.png","mode":"style","moreImages":["c.png","b.png"]})");
     }
 
     TEST(ArtGenPresetFormTest, TheEditedReferenceSurvivesADuplicateAndRevertGoesBackToTheFile) {

@@ -21,6 +21,13 @@ namespace BECore {
     inline constexpr StringView kStrictConfigFlag = "--strict-config";
 
     /**
+     * @brief FileSystem::WriteTarget() of @p file for a save that keeps the layout of the file: the first write into a content overlay copies the file there
+     *
+     * A copy that fails is a warning, and the save then writes the file anew.
+     */
+    [[nodiscard]] Path PrepareConfigWrite(const FileSystem& fileSystem, const Path& file);
+
+    /**
      * @brief Loads and caches every XML and every cooked `.bin` config of the `config` mount layers by file stem
      *
      * Reached through CoreManager::GetConfigManager(). Every accessor asserts that Initialize() ran. Layering and the

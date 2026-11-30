@@ -12,8 +12,9 @@ namespace BECore {
 
         constexpr StringView kReferenceImageInput = "reference_image";
         constexpr StringView kServiceInputs[] = {"prompt", "negative", "seed", "width", "height", "output", kReferenceImageInput};
+        constexpr StringView kProviderKey = "provider";
         // The keys of a written file in order, `reference` last of the form's own; any other key follows them
-        constexpr StringView kFileOrder[] = {"preset", "title", "workflow", "prompt", "negative", "size", "params", "accept", "atlas", "reference"};
+        constexpr StringView kFileOrder[] = {"preset", "title", kProviderKey, "workflow", "prompt", "negative", "size", "params", "accept", "atlas", "reference"};
         constexpr StringView kCopySuffix = "_copy";
 
         void CopyText(char* out, size_t size, StringView text) {
@@ -119,7 +120,16 @@ namespace BECore {
         if (!format || *format != ArtGenPresetForm::kFormat) {
             return std::unexpected(Format("\"preset\" must be {} (the format version)", ArtGenPresetForm::kFormat));
         }
+        if (FindParam(preset, kProviderKey)) {
+            if (const auto provider = GetParamString(preset, kProviderKey); !provider || provider->empty()) {
+                return std::unexpected(String("\"provider\" must be non-empty text"));
+            }
+        }
+        const bool namesWorkflow = StringView(ArtGenProviderOfContent(preset)) == kArtGenDefaultProvider;
         for (const StringView key : {StringView("workflow"), StringView("prompt")}) {
+            if (key == "workflow" && !namesWorkflow) {
+                continue;
+            }
             const auto value = GetParamString(preset, key);
             if (!value || value->empty()) {
                 return std::unexpected(Format("\"{}\" is required", key));
@@ -185,7 +195,11 @@ namespace BECore {
     void ArtGenPresetForm::FromView(JsonView data) {
         name[0] = title[0] = prompt[0] = negative[0] = '\0';
         width = height = 0;
+        _holdsPreset = data.IsObject();
+        _provider = String(kArtGenDefaultProvider);
+        _providerInFile = false;
         _workflow.clear();
+        _regenerateExtra = ArtGenPriceFactsOf(data).regenerateExtra;
         _params.clear();
         _extra.Clear();
         _accept = {};
@@ -210,6 +224,11 @@ namespace BECore {
         copyText("title", title, sizeof(title));
         copyText("prompt", prompt, sizeof(prompt));
         copyText("negative", negative, sizeof(negative));
+        if (auto provider = GetParamString(data, kProviderKey); provider && !provider->empty()) {
+            _provider = std::move(*provider);
+            _providerInFile = true;
+            _extra.Erase(kProviderKey);
+        }
         if (const Optional<JsonView> workflow = data.Find("workflow")) {
             workflow->ReadText(_workflow);
         }
@@ -243,7 +262,12 @@ namespace BECore {
         if (title[0] != '\0') {
             data.SetWith("title", [&](JsonWriter& writer) { writer.Value(StringView(title)); });
         }
-        data.SetWith("workflow", [&](JsonWriter& writer) { writer.Value(ViewOf(_workflow)); });
+        if (_providerInFile || StringView(_provider) != kArtGenDefaultProvider) {
+            data.SetWith(kProviderKey, [&](JsonWriter& writer) { writer.Value(ViewOf(_provider)); });
+        }
+        if (!_workflow.empty()) {
+            data.SetWith("workflow", [&](JsonWriter& writer) { writer.Value(ViewOf(_workflow)); });
+        }
         data.SetWith("prompt", [&](JsonWriter& writer) { writer.Value(StringView(prompt)); });
         if (negative[0] != '\0') {
             data.SetWith("negative", [&](JsonWriter& writer) { writer.Value(StringView(negative)); });
@@ -294,6 +318,7 @@ namespace BECore {
 
     void ArtGenPresetForm::New(StringView workflow) {
         FromView(JsonView());
+        _holdsPreset = true;
         CopyText(name, sizeof(name), "new_preset");
         _workflow = String(workflow);
         CopyText(prompt, sizeof(prompt), "{subject}");
@@ -329,6 +354,7 @@ namespace BECore {
         JsonTape tape;
         if (tape.Parse(ViewOf(_base))) {
             const JsonView saved(tape, 0);
+            _providerInFile = saved.Find(kProviderKey).has_value();
             if (const Optional<JsonView> accept = saved.Find("accept")) {
                 ReadAccept(*accept);
             }
@@ -350,11 +376,50 @@ namespace BECore {
         return _dirty;
     }
 
+    void ArtGenPresetForm::KeepParams(const Vector<ArtGenWorkflowInput>& inputs) {
+        const auto lacks = [&](const Param& param) { return std::none_of(inputs.begin(), inputs.end(), [&](const ArtGenWorkflowInput& input) { return input.name == param.name; }); };
+        _params.erase(std::remove_if(_params.begin(), _params.end(), lacks), _params.end());
+    }
+
+    void ArtGenPresetForm::SetProvider(const ArtGenProvider& described, const Vector<ArtGenWorkflow>& workflows) {
+        if (described.name == _provider) {
+            return;
+        }
+        _provider = described.name;
+        _extra.Erase(kProviderKey);
+        const ArtGenCapabilities& capabilities = described.capabilities;
+        if (described.usesWorkflows) {
+            const auto picked = std::find_if(workflows.begin(), workflows.end(), [](const ArtGenWorkflow& workflow) { return workflow.error.empty() && !workflow.IsReferenceVariant(); });
+            if (picked != workflows.end()) {
+                SetWorkflow(ViewOf(picked->name), &*picked);
+            } else {
+                _workflow.clear();
+            }
+        } else {
+            _workflow.clear();
+            KeepParams(described.inputs);
+        }
+        const auto made = [&](const ArtGenPictureSize& size) { return size.width == width && size.height == height; };
+        if (!capabilities.sizes.empty() && std::none_of(capabilities.sizes.begin(), capabilities.sizes.end(), made)) {
+            width = height = 0;
+        }
+        if (!capabilities.negative) {
+            negative[0] = '\0';
+        }
+        if (_reference) {
+            _reference = ArtGenReferenceTakenBy(std::move(*_reference), capabilities);
+            if (!capabilities.referenceWeight) {
+                // The file's own text may spell a null weight, which such a provider refuses like any other
+                _referenceLoaded.reset();
+            }
+        }
+        Touch();
+    }
+
     void ArtGenPresetForm::SetWorkflow(StringView workflow, const ArtGenWorkflow* described) {
         _workflow = String(workflow);
         if (described != nullptr) {
-            const auto end = std::remove_if(_params.begin(), _params.end(), [&](const Param& param) { return described->FindInput(ViewOf(param.name)) == nullptr; });
-            _params.erase(end, _params.end());
+            KeepParams(described->inputs);
             if (!described->HasSize()) {
                 width = height = 0;
             }

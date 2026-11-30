@@ -41,6 +41,14 @@ namespace BECore::Tests {
             R"("workflows":[{"inputs":{"sampler":{"choices":["euler","ddim"],"default":"euler"},"steps":{"default":25}},"name":"sdxl_basic","source":"engine"},)"
             R"({"error":"no inputs","name":"broken","source":"game"}]})";
 
+        /// A bridge that lists its providers: a free local one and a paid cloud one without a key, a preset of each
+        constexpr StringView kProvidersPoll =
+            R"({"presets":[{"name":"wood","provider":"comfyui"},{"name":"coin","provider":"gemini"}],)"
+            R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"ready","reason":"","workflows":true,"capabilities":{"kinds":["image"],"localSetup":true},"inputs":{}},)"
+            R"({"name":"gemini","title":"Gemini","state":"no_key","reason":"no API key","model":"nano","workflows":false,)"
+            R"("capabilities":{"kinds":["image"],"referenceModes":["style"],"maxReferences":3,"sizes":[[64,64]]},"price":{"perImage":0.04},"spend":{"today":0.5,"perRun":0.5,"perDay":2.0}}],)"
+            R"("state":"ready"})";
+
         /// The catalog poll with the members @p raw (JSON text) of the saved preset `wood` at @p key (`accept`, `atlas`)
         String CatalogWithWood(StringView key, StringView raw) {
             return JsonWith(kCatalogPoll, Format("/presets/0/preset/{}", key), raw);
@@ -569,6 +577,140 @@ namespace BECore::Tests {
         EXPECT_EQ(session.GetServiceStatus().presets.size(), 1u);
     }
 
+    TEST_F(ArtGenSessionTest, TheStateTellsTheProvidersAndTheProviderOfEachPreset) {
+        Call("artgen_poll", kProvidersPoll);
+        EXPECT_EQ(Require(session.FindProvider("gemini")).state, "no_key");
+        EXPECT_EQ(session.FindProvider("nobody"), nullptr);
+        EXPECT_EQ(Require(session.FindPreset("coin")).provider, "gemini");
+        const ControlReply state = Call("artgen_state");
+        const JsonView service = MemberOf(state.Result(), "service");
+        EXPECT_EQ(StringOf(ItemAt(MemberOf(service, "presets"), 1), "provider"), "gemini");
+        const JsonView comfy = ItemAt(MemberOf(service, "providers"), 0);
+        EXPECT_EQ(SortedTextOf(comfy),
+                  R"({"capabilities":{"alphaOutput":false,"kinds":["image"],"localSetup":true,"maxReferences":0,"negative":false,"referenceModes":[],"referenceWeight":false,"seedReproduces":false},)"
+                  R"("name":"comfyui","reason":"","state":"ready","title":"ComfyUI"})");
+        EXPECT_EQ(
+            SortedTextOf(ItemAt(MemberOf(service, "providers"), 1)),
+            R"({"capabilities":{"alphaOutput":false,"kinds":["image"],"localSetup":false,"maxReferences":3,"negative":false,"referenceModes":["style"],"referenceWeight":false,"seedReproduces":false,"sizes":[[64,64]]},)"
+            R"("model":"nano","name":"gemini","price":{"perImage":0.04},"reason":"no API key","spend":{"perDay":2.0,"perRun":0.5,"today":0.5},"state":"no_key","title":"Gemini"})");
+    }
+
+    TEST_F(ArtGenSessionTest, AnUnchangedListOfProvidersKeepsTheVersionAndASpendThatMovedDoesNot) {
+        Call("artgen_poll", kProvidersPoll);
+        const uint64_t version = session.Version();
+        Call("artgen_poll", kProvidersPoll);
+        EXPECT_EQ(session.Version(), version);
+        EXPECT_EQ(session.GetServiceStatus().providers.size(), 2u);
+        Call("artgen_poll", JsonWith(kProvidersPoll, "/providers/1/spend/today", "0.54"));
+        EXPECT_GT(session.Version(), version);
+        EXPECT_DOUBLE_EQ(Require(Require(session.FindProvider("gemini")).spend).today, 0.54);
+    }
+
+    TEST_F(ArtGenSessionTest, APollWithoutTheListHasNoProviderAndItsPresetsAreOfTheDefaultOne) {
+        Call("artgen_poll", kProvidersPoll);
+        Call("artgen_poll", kReadyPoll);
+        EXPECT_TRUE(session.GetServiceStatus().providers.empty()) << "an older bridge took over";
+        EXPECT_EQ(Require(session.FindPreset("wood")).provider, "comfyui");
+        const ControlReply state = Call("artgen_state");
+        EXPECT_EQ(MemberOf(MemberOf(state.Result(), "service"), "providers").Size(), 0u);
+    }
+
+    TEST_F(ArtGenSessionTest, TheMoneyReportsOfTheRunAreInItsState) {
+        const uint32_t id = Require(session.Request("wood", "queen", 2, 1));
+        Call("artgen_poll", kReadyPoll);
+        EXPECT_FALSE(MemberOf(Call("artgen_state").Result(), "run").Find("cost").has_value()) << "nothing was said of money";
+
+        const uint64_t version = session.Version();
+        const ControlReply estimate = Call("artgen_spend_report", Report(id, R"("event":"estimate","currency":"USD","perImage":0.04,"count":2,"maxExtra":1,"total":0.12)"));
+        EXPECT_EQ(BoolOf(estimate.Result(), "stale"), Optional<bool>(false));
+        EXPECT_GT(session.Version(), version);
+        Call("artgen_spend_report", Report(id, R"("event":"budget","reason":"the run's limit is $0.1000")"));
+        Call("artgen_spend_report", Report(id, R"("event":"spent","currency":"USD","amount":0.07)"));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+
+        const ControlReply state = Call("artgen_state");
+        EXPECT_EQ(SortedTextOf(MemberOf(MemberOf(state.Result(), "run"), "cost")), R"({"budgetNote":"the run's limit is $0.1000","count":2,"maxExtra":1,"perImage":0.04,"spent":0.07,"total":0.12})");
+    }
+
+    TEST_F(ArtGenSessionTest, AMoneyReportOfAnOlderRunOrWithoutItsAmountsChangesNothing) {
+        const uint32_t id = Require(session.Request("wood", "queen", 1, 1));
+        Call("artgen_poll", kReadyPoll);
+        const ControlReply older = Call("artgen_spend_report", Report(id + 1, R"("event":"spent","amount":0.07)"));
+        EXPECT_EQ(BoolOf(older.Result(), "stale"), Optional<bool>(true));
+        for (const StringView members : {StringView(R"("event":"spent")"), StringView(R"("event":"spent","amount":-1)"), StringView(R"("event":"budget")"),
+                                         StringView(R"("event":"estimate","perImage":0.04,"count":1,"maxExtra":0)"), StringView(R"("event":"refund","amount":1)")}) {
+            EXPECT_EQ(Call("artgen_spend_report", Report(id, members)).ErrorCode(), "invalid_params") << String(members).c_str();
+        }
+        EXPECT_FALSE(session.GetRun().cost.has_value());
+    }
+
+    TEST_F(ArtGenSessionTest, AMaxCostGoesOutWithTheRequestAndOnlyThenAndABadOneIsRefused) {
+        Call("artgen_poll", kReadyPoll);
+        for (const StringView bad : {StringView("-0.5"), StringView(R"("1")"), StringView("1e999")}) {
+            EXPECT_EQ(Call("artgen_generate", Format(R"({{"preset":"wood","subject":"queen","maxCost":{}}})", bad)).ErrorCode(), "invalid_params");
+        }
+        EXPECT_FALSE(session.Request("wood", "queen", 1, 1, false, {}, -1.0).has_value());
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Idle);
+
+        const ControlReply generated = Call("artgen_generate", R"({"preset":"wood","subject":"queen","maxCost":0.25})");
+        const ControlReply poll = Call("artgen_poll", kReadyPoll);
+        EXPECT_DOUBLE_EQ(NumberOf(MemberOf(poll.Result(), "request"), "maxCost"), 0.25);
+        EXPECT_DOUBLE_EQ(NumberOf(MemberOf(Call("artgen_state").Result(), "run"), "maxCost"), 0.25);
+        Call("artgen_done", Report(static_cast<uint32_t>(Require(IntOf(generated.Result(), "id"))), R"("status":"ok")"));
+
+        Require(session.RequestDraft("form", kDraftPreset, "queen", 1, 1));
+        const ControlReply next = Call("artgen_poll", kReadyPoll);
+        ASSERT_TRUE(MemberOf(next.Result(), "request").IsObject());
+        EXPECT_FALSE(MemberOf(next.Result(), "request").Find("maxCost").has_value());
+        EXPECT_FALSE(MemberOf(Call("artgen_state").Result(), "run").Find("maxCost").has_value());
+    }
+
+    TEST_F(ArtGenSessionTest, APaidPresetHasItsPriceAndItsExtraFilesAndASaveOfTheSameContentKeepsThem) {
+        const StringView content = R"({"preset":1,"prompt":"a {subject}","regenerate":{"extra":3},"workflow":"sdxl_basic"})";
+        const String poll = Format(R"({{"presets":[{{"name":"coin","preset":{},"price":{{"perImage":0.04}},"source":"game"}},{{"name":"free"}}],"state":"ready"}})", content);
+        Call("artgen_poll", poll);
+        EXPECT_EQ(Require(session.FindPreset("coin")).price, Optional<double>(0.04));
+        EXPECT_EQ(Require(session.FindPreset("coin")).priceFacts.regenerateExtra, 3);
+        EXPECT_FALSE(Require(session.FindPreset("free")).price.has_value());
+        const ControlReply state = Call("artgen_state");
+        const JsonView rows = MemberOf(MemberOf(state.Result(), "service"), "presets");
+        EXPECT_EQ(RawOf(ItemAt(rows, 0), "price"), R"({"perImage":0.04})");
+        EXPECT_FALSE(ItemAt(rows, 1).Find("price").has_value());
+
+        const Path root = TestTempDirectory("artgen_price_save");
+        MakeEmptyDirectory(root);
+        session.SetGameRoot(root.View());
+        ASSERT_TRUE(session.SavePreset("coin", content).has_value());
+        EXPECT_EQ(Require(session.FindPreset("coin")).price, Optional<double>(0.04));
+        ASSERT_TRUE(session.SavePreset("coin", R"({"preset":1,"prompt":"b {subject}","workflow":"sdxl_basic"})").has_value());
+        EXPECT_FALSE(Require(session.FindPreset("coin")).price.has_value()) << "another content, a price the service has not said";
+        EXPECT_EQ(Require(session.FindPreset("coin")).priceFacts.regenerateExtra, 0);
+        RemoveDirectory(root);
+    }
+
+    TEST_F(ArtGenSessionTest, APresetOfAProviderWithoutWorkflowsIsSavedAndQueuedWithTheKindOfItsProvider) {
+        // A provider that only makes sounds, so a kind taken from it differs from the default
+        Call("artgen_poll", R"({"providers":[{"name":"synth","state":"ready","workflows":false,"capabilities":{"kinds":["audio"]}}],"state":"ready"})");
+        constexpr StringView kContent = R"({"preset":1,"prompt":"{subject}","provider":"synth"})";
+        const Path root = TestTempDirectory("artgen_provider_save");
+        MakeEmptyDirectory(root);
+        session.SetGameRoot(root.View());
+
+        ASSERT_TRUE(session.SavePreset("beep", kContent).has_value());
+        EXPECT_EQ(Require(session.FindPreset("beep")).provider, "synth");
+        EXPECT_EQ(Require(session.FindPreset("beep")).kind, "audio");
+        EXPECT_EQ(ReadFile(root / "artgen" / "presets" / "beep.json").find("workflow"), String::npos);
+
+        ArtGenSetRequest request;
+        request.preset = "beep_form";
+        request.presetData = String(kContent);
+        request.subjects = Require(ParseArtGenSubjects("a"));
+        request.name = "beeps";
+        ASSERT_TRUE(session.EnqueueSet(std::move(request)).has_value());
+        EXPECT_EQ(Require(session.FindSet("beeps")).kind, "audio");
+        RemoveDirectory(root);
+    }
+
     TEST_F(ArtGenSessionTest, ACountThatIsNotAFiniteNumberIsInvalidParams) {
         Call("artgen_poll", kReadyPoll);
         const auto refused = session.HandleGenerate(JsonDoc(R"({"preset":"wood","subject":"knight","count":1e999})"));
@@ -883,6 +1025,15 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(MemberOf(poll.Result(), "request"), "reference"), kReference);
     }
 
+    TEST_F(ArtGenSessionTest, TheFurtherPicturesOfAReferenceReachThePollAndTheState) {
+        Call("artgen_poll", kReadyPoll);
+        constexpr StringView kReference = R"({"image":"assets/artgen/pawn.png","mode":"style","moreImages":["assets/artgen/rook.png","sketches/king.png"]})";
+        ASSERT_TRUE(IntOf(Call("artgen_generate", Format(R"({{"count":1,"preset":"wood","reference":{},"subject":"rook"}})", kReference)).Result(), "id").has_value());
+        EXPECT_EQ(RawOf(MemberOf(Call("artgen_state").Result(), "run"), "reference"), kReference);
+        const ControlReply poll = Call("artgen_poll", kReadyPoll);
+        EXPECT_EQ(RawOf(MemberOf(poll.Result(), "request"), "reference"), kReference);
+    }
+
     TEST_F(ArtGenSessionTest, ARequestWithoutAReferenceLeavesTheKeyOut) {
         Call("artgen_poll", kReadyPoll);
         ASSERT_TRUE(session.Request("wood", "rook", 1, Optional<int64_t>(1)).has_value());
@@ -907,6 +1058,8 @@ namespace BECore::Tests {
         };
         EXPECT_EQ(AnswerString(MakeArtGenReferenceAnswer(withWeight)), fileText(withWeight));
         EXPECT_EQ(AnswerString(MakeArtGenReferenceAnswer(withoutWeight)), fileText(withoutWeight));
+        const ArtGenReference withMore{"style", "a.png", Optional<double>(0.8), {"b.png", "c.png"}};
+        EXPECT_EQ(AnswerString(MakeArtGenReferenceAnswer(withMore)), fileText(withMore));
     }
 
     TEST_F(ArtGenSessionTest, TheStateOfARunHasItsSeedOnlyWhenTheRequestNamedOne) {

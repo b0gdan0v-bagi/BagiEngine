@@ -248,6 +248,9 @@ namespace BECore::Tests {
 
         for (const Optional<double> weight : {Optional<double>(), Optional<double>(0.6)}) {
             set.reference = ArtGenReference{"style", "assets/artgen/white_knight.png", weight};
+            if (weight) {
+                set.reference->moreImages = {"assets/artgen/white_rook.png", "sketches/king.png"};
+            }
             const String text = ManifestOf(set);
             const JsonDoc json{StringView(text.c_str(), text.size())};
             EXPECT_EQ(StringOf(MemberOf(json.Root(), "reference"), "mode"), "style");

@@ -2,11 +2,11 @@
 """
 The art generation service on the command line (tools/artgen/CLAUDE.md). Standard library only.
 
-    python3 tools/artgen/artgen.py status   [--generator comfyui|fake] [--url URL] [--json]
+    python3 tools/artgen/artgen.py status   [--provider NAME] [--generator comfyui|fake] [--url URL] [--json]
     python3 tools/artgen/artgen.py presets  --game-root <game repository> [--json]
     python3 tools/artgen/artgen.py generate --game-root <game repository> --preset <name or file> --subject "white knight"
                                             [--count 4] [--seed N] [--out <folder>] [--name <stem>] [--json]
-                                            [--min-pass N] [--extra N]
+                                            [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
     python3 tools/artgen/artgen.py check    <png>... [--preset <name or file> [--game-root <game repository>]] [--json]
 
@@ -16,14 +16,21 @@ channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot 
 `generate` makes up to `--extra` more images (on the next seeds) while fewer than `--min-pass` pass their checks; both default to
 the preset's `regenerate`, and a run still short at the limit exits 0 (the verdicts are in the provenance).
 
-`status` exits 0 when the generator is ready, 1 when it is installed but not running or not ready, 2 when it is not
-installed (the editor offers setup then: entry `artgen-setup-pipelines`). `generate` writes `<stem>_<seed>.png` and its
+`status` is of one provider (default `comfyui`). For `comfyui` it exits 0 when the generator is ready, 1 when it is installed but
+not running or not ready, 2 when it is not installed (the editor offers setup then: entry `artgen-setup-pipelines`); for another
+provider 0 when ready, else 1.
+
+`generate` runs on the provider of its preset (`--generator fake` stands for every one) and writes `<stem>_<seed>.png` and its
 `<stem>_<seed>.artgen.json` (the provenance) per image into `--out` (default `<game root>/artgen/out`); Ctrl+C cancels the
-run on the generator and keeps the images already written.
+run on the generator and keeps the images already written. A paid provider says the price before the first call and what was spent
+at the end, within the limits of artgen_spend.py (`--max-cost` can only lower the run's); there the first Ctrl+C waits for the call
+in flight and keeps its image, a second abandons it.
 """
 
 import argparse
+import contextlib
 import json
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -32,8 +39,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import artgen_checks  # noqa: E402
 import artgen_preset  # noqa: E402
+import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
-from artgen_generators import Cancelled, GenerationError, GeneratorState, make_generator  # noqa: E402
+import artgen_spend  # noqa: E402
+from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -43,15 +52,26 @@ EXIT_CANCELLED = 130
 DEFAULT_REFERENCE_MODE = "init"
 
 
+def generator_for(args, provider):
+    generator = artgen_providers.make_providers(args.generator, args.url).get(provider)
+    if generator is None:
+        raise artgen_service.RequestError(f"no generator for the provider '{provider}'")
+    return generator
+
+
 def cmd_status(args):
-    status = make_generator(args.generator, args.url).status()
+    artgen_providers.spec_of(args.provider, "--provider")
+    generator = generator_for(args, args.provider)
+    status = generator.status()
     if args.json:
         print(json.dumps(status.to_json(), indent=2))
     else:
-        print(f"{args.generator}: {status.state}" + (f" ({status.reason})" if status.reason else ""))
+        print(f"{generator.name}: {status.state}" + (f" ({status.reason})" if status.reason else ""))
     if status.state == GeneratorState.READY:
         return EXIT_OK
-    return EXIT_NOT_INSTALLED if status.state == GeneratorState.NOT_INSTALLED else EXIT_FAILED
+    # Only a local provider has an install to be missing, and the editor and the skill read this code of it
+    not_installed = args.provider == artgen_preset.DEFAULT_PROVIDER and status.state == GeneratorState.NOT_INSTALLED
+    return EXIT_NOT_INSTALLED if not_installed else EXIT_FAILED
 
 
 def cmd_presets(args):
@@ -59,14 +79,19 @@ def cmd_presets(args):
     if args.json:
         print(json.dumps({
             name: ({"error": str(p), "source": getattr(p, "source", None)} if isinstance(p, Exception) else
-                   {"title": p.title, "source": p.source, "workflow": p.workflow.name, "size": [p.width, p.height] if p.width else None})
+                   {"title": p.title, "source": p.source, "provider": p.provider, "workflow": p.workflow.name if p.workflow else None,
+                    "size": [p.width, p.height] if p.width else None})
             for name, p in found.items()
         }, indent=2))
     else:
         if not found:
             print(f"no presets in {Path(args.game_root) / 'artgen' / 'presets'}")
         for name, preset in found.items():
-            print(f"{name}: BROKEN: {preset}" if isinstance(preset, Exception) else f"{name}: {preset.title} ({preset.workflow.name}, {preset.source})")
+            if isinstance(preset, Exception):
+                print(f"{name}: BROKEN: {preset}")
+            else:
+                made_by = f"{preset.provider}, {preset.workflow.name}" if preset.workflow else preset.provider
+                print(f"{name}: {preset.title} ({made_by}, {preset.source})")
     return EXIT_FAILED if any(isinstance(p, Exception) for p in found.values()) else EXIT_OK
 
 
@@ -89,25 +114,48 @@ def reference_of_args(args):
     return reference
 
 
+@contextlib.contextmanager
+def soft_interrupt(cancel):
+    """Yields what a paid run calls to change Ctrl+C: the first then sets `cancel`, so the call in flight, which is paid for either
+    way, is awaited; the second interrupts as usual."""
+    usual = signal.getsignal(signal.SIGINT)
+
+    def ask_to_cancel(signum, frame):
+        signal.signal(signal.SIGINT, usual)
+        cancel.set()
+        print("cancelling after the paid call in flight (Ctrl+C again abandons it, charged at the estimate)", file=sys.stderr, flush=True)
+
+    try:
+        yield lambda: signal.signal(signal.SIGINT, ask_to_cancel)
+    finally:
+        if signal.getsignal(signal.SIGINT) is ask_to_cancel:
+            signal.signal(signal.SIGINT, usual)
+
+
 def cmd_generate(args):
     preset = load_named_preset(args.game_root, args.preset)
     out_dir = Path(args.out) if args.out else Path(args.game_root) / "artgen" / "out"
     request = artgen_service.Request(
         preset, args.subject, args.count, args.seed, out_dir, args.name, reference_of_args(args), Path(args.game_root),
-        min_pass=args.min_pass, extra=args.extra,
+        min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost,
     )
     cancel = threading.Event()
 
     def progress(event):
+        if event["kind"] == artgen_spend.ESTIMATE_EVENT:
+            wait_for_paid_calls()
         if args.json:
             print(json.dumps(event), flush=True)
         elif event["kind"] == "image":
             print(f"[{event['image'] + 1}/{event['count']}] {event['path']}" + (" (extra)" if event.get("extra") else ""), flush=True)
-        elif event["step"] == event["steps"] or event["step"] == 1:
+        elif event["kind"] == "step" and (event["step"] == event["steps"] or event["step"] == 1):
             print(f"[{event['image'] + 1}/{event['count']}] seed {event['seed']}: step {event['step']}/{event['steps']}", flush=True)
+        elif artgen_spend.describe(event):
+            print(artgen_spend.describe(event), flush=True)
 
     try:
-        results = artgen_service.generate(request, make_generator(args.generator, args.url), progress, cancel)
+        with soft_interrupt(cancel) as wait_for_paid_calls:
+            results = artgen_service.generate(request, generator_for(args, preset.provider), progress, cancel)
     except KeyboardInterrupt:
         cancel.set()
         print("cancelled", file=sys.stderr)
@@ -163,6 +211,8 @@ def main(argv=None):
     for name in ("status", "presets", "generate"):
         p = sub.add_parser(name)
         p.add_argument("--json", action="store_true")
+        if name == "status":
+            p.add_argument("--provider", default=artgen_preset.DEFAULT_PROVIDER, help=f"the provider asked (default {artgen_preset.DEFAULT_PROVIDER})")
         if name != "presets":
             p.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
             p.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
@@ -177,6 +227,7 @@ def main(argv=None):
             p.add_argument("--name", default="")
             p.add_argument("--min-pass", type=int, help="how many images must pass their checks (default: the preset's regenerate.minPass, else --count)")
             p.add_argument("--extra", type=int, help="the most extra images made when too few pass (default: the preset's regenerate.extra, else 0)")
+            p.add_argument("--max-cost", type=float, help="the most USD this run may spend on a paid provider (only lowers spendLimitPerRun)")
             p.add_argument("--reference-image", help="a picture to start from: under the game root, or an absolute path")
             p.add_argument("--reference-mode", help=f"how the picture is used (default {DEFAULT_REFERENCE_MODE})")
             p.add_argument("--reference-weight", type=float, help="how strongly the picture holds, above 0 and below 1 (higher keeps more)")

@@ -1,0 +1,287 @@
+// The configs of the Config Editor through the `doc_*` control methods (Widgets/ConfigEditor/ConfigDocumentSource).
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/ShippedConfig.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        const PoolString kLoggerConfig = "LoggerConfig"_intern;
+        const PoolString kTextConfig = "DocTextConfig"_intern;
+        constexpr StringView kTextText = "<DocTextConfig value=\"one\"/>\n";
+        constexpr StringView kOpenLogger = R"({"path":"config/LoggerConfig.xml"})";
+        constexpr StringView kSetLevel = R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","value":"Warning"})";
+        constexpr StringView kGetLevel = R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel"})";
+        constexpr StringView kSaveLogger = R"({"document":"config:LoggerConfig"})";
+
+    }  // namespace
+
+    /// A real panel model over a content root in a temporary folder, with a ControlService and document registries of the test's own
+    class ConfigDocumentControlTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            _base = TestTempDirectory("cfg_doc_control");
+            MakeEmptyDirectory(_base);
+            _root = _base / "root";
+            _overlay = _base / "overlay";
+            WriteFile(_root / "config" / "LoggerConfig.xml", ReadShippedConfig("LoggerConfig.xml"));
+            WriteFile(_root / "config" / "DocTextConfig.xml", kTextText);
+            WriteFile(_root / "config" / "TextureLibrary.xml", "<TextureLibrary>\n  <sprites />\n</TextureLibrary>\n");
+            WriteFile(_root / "config" / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"/>\n", kContentVersion));
+            WriteFile(_root / "config" / "nodes" / "DocNode.xml", Format("<node name=\"DocNode\" contentVersion=\"{}\"/>\n", kContentVersion));
+            MakeDirectory(_root / "assets");
+        }
+
+        void TearDown() override {
+            _sourceHandle.Reset();
+            _panelHandle.Reset();
+            _model.Reset();
+            RemoveDirectory(_base);
+        }
+
+        void Start(bool withOverlay = false) {
+            _fileSystem.AddContentRoot(_root);
+            if (withOverlay) {
+                ASSERT_TRUE(_fileSystem.SetContentOverlay(_overlay));
+            }
+            _fileSystem.Initialize();
+            _manager.Initialize();
+            _model = New<ConfigEditorPanelModel>();
+            _model->Initialize();
+            _model->UseConfigManager(&_manager);
+            _model->Update();
+            _sourceHandle = _documents.Add(_model->GetDocumentSource());
+            _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
+            RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+        }
+
+        ControlReply Call(StringView method, StringView params = {}) {
+            return CallControlText(_service, 1, method, params);
+        }
+
+        /// `value` of `doc_get` as it stands in the answer, or the code of the refusal
+        String Get(StringView params) {
+            const ControlReply reply = Call("doc_get", params);
+            return reply.IsOk() ? RawOf(reply.Result(), "value") : reply.ErrorCode();
+        }
+
+        /// The ids of the rows of `editor_state` that are unsaved
+        Vector<String> DirtyRows() const {
+            Vector<String> ids;
+            for (const EditorDocumentState& row : _panels.Collect()) {
+                if (row.dirty) {
+                    ids.push_back(row.id);
+                }
+            }
+            return ids;
+        }
+
+        Path LoggerFile() const {
+            return _root / "config" / "LoggerConfig.xml";
+        }
+
+        Path _base;
+        Path _root;
+        Path _overlay;
+        FileSystem _fileSystem;
+        ConfigManager _manager{_fileSystem};
+        IntrusivePtr<ConfigEditorPanelModel> _model;
+        ContentDocuments _documents;
+        ContentDocumentsHandle _sourceHandle;
+        EditorDocuments _panels;
+        EditorDocumentsHandle _panelHandle;
+        ControlService _service;
+    };
+
+    TEST_F(ConfigDocumentControlTest, TheListHoldsEveryXmlConfigThatIsNoContentFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply reply = Call("doc_list", R"({"kind":"config"})");
+
+        Vector<String> rows;
+        for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
+            rows.push_back(Format("{} {} {}", StringOf(item, "id"), StringOf(item, "path"), BoolOf(item, "open").value_or(true)));
+        }
+        EXPECT_EQ(rows, (Vector<String>{"config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
+    }
+
+    TEST_F(ConfigDocumentControlTest, AClientReadsWritesAndSavesOneLineOfAConfig) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String before = ReadFile(LoggerFile());
+
+        const ControlReply opened = Call("doc_open", kOpenLogger);
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(opened.Result(), "id"), "config:LoggerConfig");
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_TRUE(DirtyRows().empty());
+
+        const ControlReply set = Call("doc_set", kSetLevel);
+        ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(set.Result(), "dirty"), true);
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+        EXPECT_EQ(ReadFile(LoggerFile()), before) << "an edit stays in memory";
+        const ControlReply snapshot = Call("doc_snapshot", R"({"document":"config:LoggerConfig","path":"sinks[0]"})");
+        EXPECT_EQ(StringOf(MemberOf(snapshot.Result(), "value"), "minLevel"), "Warning");
+
+        const ControlReply saved = Call("doc_save", kSaveLogger);
+
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        EXPECT_EQ(Path(StringOf(saved.Result(), "file")), LoggerFile());
+        EXPECT_TRUE(DirtyRows().empty());
+        const Vector<String> changed = ChangedLines(before, ReadFile(LoggerFile()));
+        ASSERT_EQ(changed.size(), 1u);
+        EXPECT_NE(changed[0].find("minLevel=\"Warning\""), String::npos) << changed[0].c_str();
+    }
+
+    TEST_F(ConfigDocumentControlTest, AConfigTakesNoNodeInAnAddress) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","node":"Board"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","value":"Error","component":"A"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_snapshot", R"({"document":"config:LoggerConfig","node":1})").ErrorCode(), "invalid_params");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASaveWithNothingToWriteLeavesTheFileAlone) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        // A save of a session would write the loaded document over this
+        WriteFile(LoggerFile(), "<root/>\n");
+
+        EXPECT_TRUE(Call("doc_save", kSaveLogger).IsOk());
+
+        EXPECT_EQ(ReadFile(LoggerFile()), "<root/>\n");
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASaveThatCannotWriteKeepsTheDocumentUnsaved) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        // A folder where the file was: nothing can be written there
+        RemoveFileIfPresent(LoggerFile());
+        MakeDirectory(LoggerFile());
+
+        EXPECT_EQ(Call("doc_save", kSaveLogger).ErrorCode(), "save_failed");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
+
+        RemoveDirectory(LoggerFile());
+        EXPECT_TRUE(Call("doc_save", kSaveLogger).IsOk());
+        EXPECT_NE(ReadFile(LoggerFile()).find("minLevel=\"Warning\""), String::npos);
+    }
+
+    TEST_F(ConfigDocumentControlTest, UnderAContentOverlayTheCheckoutKeepsItsBytesAndThePanelNamesTheCopy) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*withOverlay=*/true));
+        const String before = ReadFile(LoggerFile());
+        _model->SelectConfig(kLoggerConfig);
+        _model->Update();
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        // Both between two frames, so the unsaved flag the panel saw last is the one it sees next
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        const ControlReply saved = Call("doc_save", kSaveLogger);
+        _model->Update();
+
+        const Path copy = _overlay / "config" / "LoggerConfig.xml";
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        EXPECT_EQ(Path(StringOf(saved.Result(), "file")), copy);
+        EXPECT_EQ(ReadFile(LoggerFile()), before);
+        EXPECT_NE(ReadFile(copy).find("minLevel=\"Warning\""), String::npos);
+        EXPECT_NE(StringView(_model->GetView().filePathText).find(copy.View()), StringView::npos) << _model->GetView().filePathText.c_str();
+    }
+
+    TEST_F(ConfigDocumentControlTest, ThePanelShowsAClientsWriteAndTakesItBack) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+
+        _model->SelectConfig(kLoggerConfig);
+        _model->Update();
+
+        EXPECT_TRUE(_model->GetView().hasStaged);
+        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_FALSE(_model->GetView().hasStaged);
+
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+        _model->Update();
+        EXPECT_TRUE(_model->GetView().hasStaged);
+    }
+
+    TEST_F(ConfigDocumentControlTest, AnOpenDocumentKeepsItsEditsWhateverThePanelShows) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectConfig(kLoggerConfig);
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+
+        _model->SelectConfig(kTextConfig);
+
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"})) << "the panel shows another config";
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASelectedConfigIsOpenForAClientOnlyAfterDocOpen) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectConfig(kLoggerConfig);
+
+        EXPECT_EQ(Get(kGetLevel), "unknown_document");
+
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        _model->SelectConfig(kTextConfig);
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+    }
+
+    TEST_F(ConfigDocumentControlTest, AChangeOnDiskDropsTheEditsOfAnOpenDocument) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
+
+        ASSERT_TRUE(_manager.ReloadConfig(kLoggerConfig));
+
+        EXPECT_TRUE(DirtyRows().empty());
+        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+    }
+
+    // The sprite library has a source of its own: whichever source is asked first, the file opens as one document
+    TEST_F(ConfigDocumentControlTest, TheSpriteLibraryFileIsNoConfigDocument) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/TextureLibrary.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Get(R"({"document":"config:TextureLibrary","path":"sprites"})"), "unknown_document");
+    }
+
+    TEST_F(ConfigDocumentControlTest, WhatDoesNotOpenSaysWhy) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply text = Call("doc_open", R"({"path":"config/DocTextConfig.xml"})");
+        EXPECT_EQ(text.ErrorCode(), "not_editable");
+        EXPECT_NE(text.ErrorMessage().find("no reflected type"), String::npos) << text.ErrorMessage().c_str();
+        EXPECT_EQ(_model->GetStore().Find(kTextConfig), nullptr) << "a refused open keeps no session";
+        // The content files are those of other sources
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/SceneConfig.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/nodes/DocNode.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/NoSuchConfig.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_open", R"({"path":"LoggerConfig"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Get(R"({"document":"config:a name no pool holds yet","path":"x"})"), "unknown_document");
+    }
+
+}  // namespace BECore::Tests

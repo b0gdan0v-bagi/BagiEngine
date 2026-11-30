@@ -46,6 +46,7 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 - **A step names, it never points:** a node by runtime id, a component by node, index and type, a canvas element by path and name.
 - **An edit of fields** is `BeginEdit` on a `SceneEditCapture` of the caller's, the writes (by anything), then `CommitEdit`; several components make one step. Each user keeps its own capture: edits that overlap in time (a drag over frames, a panel that captures every frame) must not share one.
 - **Other edits:** the history makes them (`AddNode`, `RemoveNode`, ...). For a node that other code added or moved it records what was done.
+- **A control client's steps:** each call of the node, component and list methods and each `doc_set` of the scene (`SceneDocumentSource`), with no merge target. `scene_set` and `scene_set_node` are no steps.
 - **A list element** (`InsertListElement`, `RemoveListElement`, a property path of a component) is one step. In the element tree of a canvas (`elements`, an element's `children` and `components`) the step holds the element as saved data, taken at each removal, and brings back a new object. Any other list is a change of the field that holds it.
 - **Unsaved** (`IsDirty`): away from the saved point, or `MarkChangedOutside` since the last `MarkSaved`: a write that is no step, such as a canvas element added during an edit.
 - **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.

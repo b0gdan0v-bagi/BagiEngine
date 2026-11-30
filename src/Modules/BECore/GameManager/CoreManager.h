@@ -14,10 +14,13 @@ namespace BECore {
     class Clipboard;
     class CommandLine;
     class ConfigManager;
+    class ContentDocuments;
+    class ContentDocumentsHandle;
     class ControlService;
     class EventsProviderManager;
     class FileSystem;
     class EditorDocuments;
+    class EditorDocumentsHandle;
     class FileWatcher;
     class FontAtlasLibrary;
     class FrameStatsCollector;
@@ -32,6 +35,9 @@ namespace BECore {
     class PoolStringMonitor;
     class RendererManager;
     class ResourceManager;
+    class NodeFileDocumentSource;
+    class SceneDocumentSource;
+    class UIFileDocumentSource;
     class SceneEditHistory;
     class SceneManager;
     class TaskManager;
@@ -182,6 +188,11 @@ namespace BECore {
             return *GetInstance()._editorDocuments;
         }
 
+        /// The sources of the documents that the `doc_*` control methods edit (`.claude/rules/control-document-api.md`). Main thread only
+        static ContentDocuments& GetContentDocuments() {
+            return *GetInstance()._contentDocuments;
+        }
+
         static SceneEditHistory& GetSceneEditHistory() {
             return *GetInstance()._sceneEditHistory;
         }
@@ -269,6 +280,7 @@ namespace BECore {
         UniquePtr<FileSystem> _fileSystem;
         UniquePtr<FileWatcher> _fileWatcher;            // after _fileSystem, which it resolves paths with; the handles of the services below must not outlive it
         UniquePtr<EditorDocuments> _editorDocuments;    // before every widget: their handles must not outlive it
+        UniquePtr<ContentDocuments> _contentDocuments;  // before every widget: their handles must not outlive it
         UniquePtr<SceneEditHistory> _sceneEditHistory;  // before every widget, which may record into it; it holds no object of a scene
         UniquePtr<PlaySession> _playSession;            // holds the scenes as data only
         UniquePtr<ConfigManager> _configManager;
@@ -302,6 +314,14 @@ namespace BECore {
         UniquePtr<FrameStatsCollector> _frameStats;
         UniquePtr<PoolStringMonitor> _poolStringMonitor;  // before _controlService, whose methods read it
         UniquePtr<ControlService> _controlService;
+        UniquePtr<SceneDocumentSource> _sceneDocuments;           // after the services it refers to; made with the control methods
+        UniquePtr<ContentDocumentsHandle> _sceneDocumentsHandle;  // after its source, and so after ContentDocuments
+        UniquePtr<NodeFileDocumentSource> _nodeFileDocuments;     // after the services it refers to; made with the control methods
+        UniquePtr<ContentDocumentsHandle> _nodeFileDocumentsHandle;
+        UniquePtr<EditorDocumentsHandle> _nodeFileRowsHandle;  // both handles after their source
+        UniquePtr<UIFileDocumentSource> _uiFileDocuments;      // after the services it refers to; made with the control methods
+        UniquePtr<ContentDocumentsHandle> _uiFileDocumentsHandle;
+        UniquePtr<EditorDocumentsHandle> _uiFileRowsHandle;  // both handles after their source
     };
 
 }  // namespace BECore

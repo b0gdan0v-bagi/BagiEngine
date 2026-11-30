@@ -6,6 +6,7 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstddef>
+#include <expected>
 #include <pugixml.hpp>
 
 namespace BECore {
@@ -169,6 +170,15 @@ namespace BECore {
      * ExpandNodeReference and `Scene::InstantiateNode` mean the same on a cooked node as on its XML. @p fs must outlive the loader.
      */
     NodeFileLoader MakeFileSystemNodeLoader(const FileSystem& fs);
+
+    /// The `.xml` that MakeFileSystemNodeLoader reads for @p ref, or why there is none to edit: no file, a cooked one, both forms in one layer, a bad reference
+    std::expected<Path, String> FindEditableNodeFile(const FileSystem& fs, StringView ref);
+
+    /**
+     * @brief Whether @p root, the document element of a parsed file, is that of a node file the loaders take: a `<node>` that is no reference and, when
+     * @p versionLabel (which names the file in the reason) is not empty, of this engine's content version
+     */
+    std::expected<void, String> CheckNodeFileRoot(pugi::xml_node root, StringView versionLabel = {});
 
     /**
      * @brief Parses a `SceneConfig.xml` and expands its node references next to it (`<folder of the file>/<ref>.xml`)

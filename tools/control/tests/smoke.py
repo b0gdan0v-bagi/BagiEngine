@@ -141,6 +141,8 @@ def play_basics(client: BagiControlClient) -> None:
     check(any(game["name"] == games["active"] for game in games["games"]), f"the active game is not in the list: {games}")
 
     expect_error("unknown_method", lambda: client.call("no_such_method"), "an unknown method")
+    if client.call("status")["runMode"] == "Game":
+        expect_error("not_editor", lambda: client.call("doc_list"), "doc_list in the Game mode")
 
     # What is not a request is answered, and the connection stays usable
     client.send_text("this is not json")

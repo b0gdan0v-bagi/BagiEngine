@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Widgets/ArtGen/ArtGenImage.h>
+#include <Widgets/ArtGen/Provider/ArtGenPrice.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <chrono>
 #include <cstdint>
@@ -81,8 +82,10 @@ namespace BECore {
         String name;     // the folder under `artgen/out/`
         String created;  // `ArtGenTimestamp`, UTC
         String kind = "image";
-        String preset;      // the preset's name, or the form's name of a draft
-        String presetData;  // a draft's content: the compact text of one JSON object, keys sorted; empty when the preset is used by name
+        String preset;                // the preset's name, or the form's name of a draft
+        String presetData;            // a draft's content: the compact text of one JSON object, keys sorted; empty when the preset is used by name
+        String provider;              // of a draft, what presetData names, kept so that nobody parses it again; never written to the manifest
+        ArtGenPriceFacts priceFacts;  // of a draft's presetData, kept like `provider`
         int32_t count = kArtGenSetDefaultCount;
         int64_t seed = 0;  // the first seed of every job
         Vector<ArtGenSetJob> jobs;
@@ -121,6 +124,9 @@ namespace BECore {
     /// The jobs of the rows in order: a row with an empty subject is skipped, an empty name is taken from the subject. The error names the row
     /// (1-based, counting the skipped ones): a bad name, a name used by an earlier row, no letter or digit to name a job from, more than kMaxSetJobs jobs
     [[nodiscard]] std::expected<Vector<ArtGenSubject>, String> ArtGenSubjectsFromRows(const Vector<ArtGenSubjectRow>& rows);
+
+    /// The rows with a subject: the jobs Queue would make
+    [[nodiscard]] int32_t ArtGenSubjectCount(const Vector<ArtGenSubjectRow>& rows);
 
     /// Why Queue is off, or null when it is on: no preset, no row with a subject (a queued set clears the rows), a set name that is not a name
     [[nodiscard]] const char* ArtGenQueueBlocker(bool presetLoaded, const Vector<ArtGenSubjectRow>& rows, bool setNameValid);

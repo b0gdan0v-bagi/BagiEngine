@@ -5,17 +5,16 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/SpriteLibraryPanelModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/AssetBrowser/TextureAssetList.h>
-#include <Widgets/EditorLayout/EditorDocumentRows.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kSpriteLibraryName = "sprites";
         /// The texture row of an entry with no texture
         constexpr StringView kNoTexture = "(none)";
         constexpr StringView kNewSpriteName = "new_sprite";
@@ -33,6 +32,7 @@ namespace BECore {
     void SpriteLibraryPanelModel::Initialize() {
         Subscribe<EditorCommandEvent, &SpriteLibraryPanelModel::OnCommand>(this);
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         _slots.Register();
     }
 
@@ -44,6 +44,10 @@ namespace BECore {
         _library = library;
         _save = library != nullptr ? std::move(save) : LibrarySave{};
         _key.built = false;
+    }
+
+    void SpriteLibraryPanelModel::UseConfigManager(const ConfigManager* manager) {
+        _configManager = manager;
     }
 
     void SpriteLibraryPanelModel::UseAtlasFiles(const SpriteAtlasFiles* files) {
@@ -76,8 +80,17 @@ namespace BECore {
         return &entries[static_cast<size_t>(_selectedIndex)];
     }
 
+    EditorDocumentState SpriteLibraryPanelModel::DocumentRow() const {
+        const ConfigManager& manager = _configManager != nullptr ? *_configManager : CoreManager::GetConfigManager();
+        return MakeConfigDocument(manager, EditorDocumentKind::Library, kSpriteLibraryDocumentName, IsDirty(), ConfigNames::textureLibrary);
+    }
+
     void SpriteLibraryPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) {
-        out.push_back(MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Library, kSpriteLibraryName, _dirty, ConfigNames::textureLibrary));
+        out.push_back(DocumentRow());
+    }
+
+    bool SpriteLibraryPanelModel::IsDirty() const {
+        return _panelDirty || !_documentSource.GetDocument().GetHistory().IsAtSavedPoint();
     }
 
     void SpriteLibraryPanelModel::OnCommand(const EditorCommandEvent& event) {
@@ -86,18 +99,22 @@ namespace BECore {
         }
     }
 
-    void SpriteLibraryPanelModel::SaveLibrary() {
-        if (!_dirty) {
-            return;
+    bool SpriteLibraryPanelModel::SaveLibrary() {
+        if (!IsDirty()) {
+            return true;
         }
         const bool saved = _save ? _save(Library()) : Library().Save();
         if (saved) {
-            _dirty = false;
+            _panelDirty = false;
+            GetDocument().MarkSaved();
         }
+        return saved;
     }
 
     void SpriteLibraryPanelModel::MarkDirty() {
-        _dirty = true;
+        _panelDirty = true;
+        // The steps are a client's and know nothing of this change
+        GetDocument().ForgetSteps();
     }
 
     void SpriteLibraryPanelModel::Select(int index) {
@@ -245,7 +262,7 @@ namespace BECore {
         ViewKey key;
         key.built = true;
         key.index = entry != nullptr ? _selectedIndex : -1;
-        key.dirty = _dirty;
+        key.dirty = IsDirty();
         if (entry != nullptr) {
             key.name = entry->name;
             key.texturePath = entry->texturePath;
@@ -264,7 +281,7 @@ namespace BECore {
         }
         _key = key;
         _view.hasSelection = entry != nullptr;
-        _view.dirty = _dirty;
+        _view.dirty = key.dirty;
         _view.packed = key.packed;
         const StringView texture = TextureText(key.texturePath);
         _view.texture.assign(texture.data(), texture.size());

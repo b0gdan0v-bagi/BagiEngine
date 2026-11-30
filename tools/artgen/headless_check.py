@@ -3,14 +3,16 @@
     python tools/artgen/headless_check.py build/macos-debug/bin/BagiStress [--accept SPRITE] [--accept-sound NAME]
 
 The editor starts as the skill starts it (`--editor --headless --manual-clock --control` on a free port, a throw-away
-BAGI_EDITOR_DIR), the bridge as `artgen_bridge.py --generator fake --exit-with-editor`. Then: a Generate run, a set, optionally an
-Accept of an image and of a sound, with no `step` call: the frame counter stays at 0 through all of it. Accept writes into the game's
-real folders (the editor cannot be given another game root), so it is off unless asked and the command undoes it. Exit codes: 0 passed,
-1 failed, 77 skipped (no executable, or a build without the editor).
+BAGI_EDITOR_DIR), the bridge as `artgen_bridge.py --generator fake --exit-with-editor`, without the cloud API keys in its environment.
+Then: a Generate run, a set, optionally an Accept of an image and of a sound, and a run of a paid provider's preset, which the fake makes
+for free, with no `step` call: the frame counter stays at 0 through all of it. Accept writes into the game's real folders (the editor
+cannot be given another game root), so it is off unless asked and the command undoes it. Exit codes: 0 passed, 1 failed, 77 skipped
+(no executable, or a build without the editor).
 """
 
 import argparse
 import contextlib
+import json
 import os
 import subprocess
 import sys
@@ -33,12 +35,16 @@ EXIT_SKIPPED = 77
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 RUN_MODE_EDITOR = "Editor"
 BRIDGE_SCRIPT = ARTGEN_DIR / "artgen_bridge.py"
+# Kept from the bridge: the fake generator asks no cloud, and a mistake here must not be able to spend the developer's money
+CLOUD_KEY_VARIABLES = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
 CONNECT_TIMEOUT_S = 15.0
 GENERATE_TIMEOUT_S = 20.0
 BRIDGE_EXIT_TIMEOUT_S = 10.0
 POLL_INTERVAL_S = 0.1
 SPRITE_PRESET = "sprite"
 SOUND_PRESET = "sfx"
+PAID_PROVIDER = "gemini"
+PAID_PRESET = "sprite_gemini"
 VARIANT_COUNT = 2
 FIRST_SEED = 4242
 SET_SUBJECTS = ("first piece", "second piece")
@@ -109,8 +115,9 @@ def start_bridge(port: int, log_path: Path) -> subprocess.Popen:
     """The bridge as the skill runs it, with the fake generator."""
     log = open(log_path, "wb")
     command = [sys.executable, str(BRIDGE_SCRIPT), "--port", str(port), "--generator", "fake", "--exit-with-editor"]
+    environment = {name: value for name, value in os.environ.items() if name not in CLOUD_KEY_VARIABLES}
     try:
-        return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        return subprocess.Popen(command, env=environment, stdout=log, stderr=subprocess.STDOUT)
     finally:
         log.close()
 
@@ -155,6 +162,26 @@ def run_set(session: GameSession, unique: str) -> None:
     picked = session.call("artgen_pick", {"set": name, "job": queued["jobs"][0], "seed": FIRST_SEED})
     check(picked.get("pick") is not None, f"artgen_pick answered {picked}")
     say(f"set: '{name}' complete with {len(finished.get('jobs', []))} jobs, one picked")
+
+
+def run_paid_preset(session: GameSession, unique: str) -> None:
+    """The editor knows a paid provider from the poll alone, and what the fake makes of its preset is recorded as that provider's."""
+    def listed() -> dict[str, Any] | None:
+        service = session.call("artgen_state")["service"]
+        return service if any(row["name"] == PAID_PRESET for row in service["presets"]) else None
+
+    service = wait_until(listed, CONNECT_TIMEOUT_S, f"the preset '{PAID_PRESET}' to be listed")
+    provider = next((row for row in service["providers"] if row["name"] == PAID_PROVIDER), None)
+    check(provider is not None, f"artgen_state lists no provider '{PAID_PROVIDER}': {service['providers']}")
+    check(provider["capabilities"]["referenceWeight"] is False, f"'{PAID_PROVIDER}' is said to take a reference weight: {provider}")
+    preset = next(row for row in service["presets"] if row["name"] == PAID_PRESET)
+    check(preset.get("provider") == PAID_PROVIDER, f"the preset '{PAID_PRESET}' does not name its provider: {preset}")
+    run = generate(session, PAID_PRESET, f"a gem {unique}", 1)
+    check("cost" not in run, f"a run of the fake has a cost: {run.get('cost')}")
+    record = json.loads(Path(run["variants"][0]["provenance"]).read_text(encoding="utf-8"))
+    check(record.get("provider") == PAID_PROVIDER and record.get("seedReproduces") is False, f"the provenance of '{PAID_PRESET}' does not say its provider and that a seed reproduces nothing: {record}")
+    check("cost" not in record, f"the provenance of a fake run has a cost: {record}")
+    say(f"paid provider: '{PAID_PROVIDER}' listed, '{PAID_PRESET}' ran on the fake with no cost")
 
 
 def snapshot(folder: Path) -> set[Path]:
@@ -229,6 +256,7 @@ def run_flow(session: GameSession, args: argparse.Namespace, bridge: subprocess.
         if args.accept_sound:
             sound_run = generate(session, SOUND_PRESET, f"a click {unique}", 1)
             accept_sound(session, args.accept_sound, sound_run)
+        run_paid_preset(session, unique)  # after the Accepts, which take a variant of the run in work
         status = session.call("status")
         check(status["frame"] == 0, f"the flow needed frames: the frame counter is {status['frame']}")
         say("frames: none needed, counter at 0")

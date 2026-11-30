@@ -65,6 +65,13 @@ namespace BECore {
         const ControlMethodInfo* info = nullptr;  // null without a description
     };
 
+    /// Whether a file that a method saves outlives the program: a web page keeps it in its memory only
+#if PLATFORM_WEB
+    inline constexpr bool kSavedFilesPersist = false;
+#else
+    inline constexpr bool kSavedFilesPersist = true;
+#endif
+
     /// Error codes of the control protocol. They are part of the protocol: clients match on them.
     namespace ControlErrors {
         inline constexpr StringView kParseError = "parse_error";

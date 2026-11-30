@@ -863,7 +863,7 @@ def main(argv=None, probe=probe_machine, ask=input):
         elif args.command == "stop":
             stop(root, emit=emit)
         else:
-            from artgen_generators import ComfyUIGenerator
+            from artgen_comfyui import ComfyUIGenerator
 
             status = ComfyUIGenerator(url, root, manifest).status()
             print(json.dumps({"state": status.state, "reason": status.reason, **status.details}, indent=2) if args.json else f"{status.state} {status.reason}".rstrip())
