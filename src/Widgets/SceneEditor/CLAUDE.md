@@ -20,7 +20,7 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A gesture is one step.** Changes with one merge target (the node and the component, or the node and the property) join the open step until the widget's `Update` finds the gesture over (`EditGesture`, `src/Modules/BECore/Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for whatever it writes into reflected fields, the "UI elements" rect included (a field of the canvas's elements). State outside reflected fields is not seen: it is neither a step nor a mark of an unsaved scene. An element a card adds or removes only marks the scene unsaved.
 - A capture holds its component and the elements of a canvas, so the widget releases them with the selection, the scene and the drawn panel.
-- **The History panel** (`config/panels/HistoryPanel.xml` over `SceneHistoryPanelModel`) shows the steps and jumps among them through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
+- **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps among the scene's steps through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
 
 ## Defaults
 

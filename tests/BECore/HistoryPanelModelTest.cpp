@@ -1,4 +1,5 @@
-// The History panel: its model over the process-wide scene edit history, and the shipped HistoryPanel.xml in an ImGui context with no backend.
+// The History panel: its model over the undo target (the process-wide scene edit history, a config of the Config Editor), and the shipped
+// HistoryPanel.xml in an ImGui context with no backend.
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -16,13 +17,14 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/HistoryPanelModel.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
-#include <Widgets/SceneEditor/SceneHistoryPanelModel.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -36,10 +38,11 @@ namespace BECore::Tests {
         constexpr int kSteadyFrames = 8;
         constexpr StringView kPanelConfigName = "HistoryPanel";
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
+        const PoolString kTextConfig = "HistoryTextConfig"_intern;
 
     }  // namespace
 
-    class SceneHistoryPanelModelTest : public ::testing::Test {
+    class HistoryPanelModelTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -54,7 +57,7 @@ namespace BECore::Tests {
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             EngineEnvironment::UseSceneManager(_manager);
-            _model = New<SceneHistoryPanelModel>();
+            _model = New<HistoryPanelModel>();
         }
 
         void TearDown() override {
@@ -90,15 +93,15 @@ namespace BECore::Tests {
             return owned;
         }
 
-        const SceneHistoryRow& Row(size_t index) const {
+        const HistoryRow& Row(size_t index) const {
             return _model->GetView().rows.at(index);
         }
 
         IntrusivePtr<SceneManager> _manager;
-        IntrusivePtr<SceneHistoryPanelModel> _model;
+        IntrusivePtr<HistoryPanelModel> _model;
     };
 
-    TEST_F(SceneHistoryPanelModelTest, TheRowsAreTheStatesOldestFirstWithTheCurrentAndTheUndoneOnesMarked) {
+    TEST_F(HistoryPanelModelTest, TheRowsAreTheStatesOldestFirstWithTheCurrentAndTheUndoneOnesMarked) {
         _model->Update();
         EXPECT_FALSE(_model->GetView().hasRows);
         EXPECT_TRUE(_model->GetView().rows.empty());
@@ -126,7 +129,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Row(2).canJump);
     }
 
-    TEST_F(SceneHistoryPanelModelTest, AJumpToARowsPositionTakesTheSceneThereBothWays) {
+    TEST_F(HistoryPanelModelTest, AJumpToARowsPositionTakesTheSceneThereBothWays) {
         ASSERT_NO_FATAL_FAILURE(RenameTwice());
 
         EXPECT_TRUE(Jump(Row(0).position));
@@ -141,7 +144,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Row(2).mark, "Current");
     }
 
-    TEST_F(SceneHistoryPanelModelTest, AnArgumentThatIsNoPositionOfTheHistoryChangesNothing) {
+    TEST_F(HistoryPanelModelTest, AnArgumentThatIsNoPositionOfTheHistoryChangesNothing) {
         ASSERT_NO_FATAL_FAILURE(RenameTwice());
 
         for (const StringView argument : {"", "A", "-1", "3"}) {
@@ -151,7 +154,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->RunCommand(EditorCommandIds::kViewHistory.View(), "0"));
     }
 
-    TEST_F(SceneHistoryPanelModelTest, InRemoteModeNoRowJumpsAndTheCommandLeavesTheLocalSceneAsItIs) {
+    TEST_F(HistoryPanelModelTest, InRemoteModeNoRowJumpsAndTheCommandLeavesTheLocalSceneAsItIs) {
         ASSERT_NO_FATAL_FAILURE(RenameTwice());
         FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
         RemoteSession session(endpoint.Factory());
@@ -161,7 +164,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Jump("0"));
 
         EXPECT_EQ(Node().GetName(), "Second"_intern);
-        for (const SceneHistoryRow& row : _model->GetView().rows) {
+        for (const HistoryRow& row : _model->GetView().rows) {
             EXPECT_FALSE(row.canJump) << row.label.c_str();
         }
 
@@ -170,7 +173,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Row(0).canJump);
     }
 
-    TEST_F(SceneHistoryPanelModelTest, AnUpdateWithNothingNewAllocatesNothing) {
+    TEST_F(HistoryPanelModelTest, AnUpdateWithNothingNewAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(RenameTwice());
 
         ExpectNoAllocations([&] {
@@ -180,11 +183,81 @@ namespace BECore::Tests {
         });
     }
 
-    /// The shipped asset hosted by a real `AssetPanelWidget`, which finds the model by the name the file says
-    class SceneHistoryPanelModelAssetTest : public SceneHistoryPanelModelTest {
+    /// The model beside a Config Editor model over a config of a temporary folder
+    class HistoryPanelModelConfigTest : public HistoryPanelModelTest {
     protected:
         void SetUp() override {
-            ASSERT_NO_FATAL_FAILURE(SceneHistoryPanelModelTest::SetUp());
+            ASSERT_NO_FATAL_FAILURE(HistoryPanelModelTest::SetUp());
+            _dir = TestTempDirectory("history_config_panel");
+            MakeEmptyDirectory(_dir);
+            WriteFile(_dir / "HistoryTextConfig.xml", "<HistoryTextConfig value=\"one\"/>\n");
+            ASSERT_TRUE(_configFiles.Mount(MountPoints::config, _dir));
+            _configs.Initialize();
+            _editor = New<ConfigEditorPanelModel>();
+            _editor->Initialize();
+            _editor->UseConfigManager(&_configs);
+            _editor->SelectConfig(kTextConfig);
+        }
+
+        void TearDown() override {
+            _editor.Reset();
+            RemoveDirectory(_dir);
+            HistoryPanelModelTest::TearDown();
+        }
+
+        Path _dir;
+        FileSystem _configFiles;
+        ConfigManager _configs{_configFiles};
+        IntrusivePtr<ConfigEditorPanelModel> _editor;
+    };
+
+    TEST_F(HistoryPanelModelConfigTest, TheRowsAreThoseOfTheUndoTargetAndFollowItThereAndBack) {
+        ASSERT_NO_FATAL_FAILURE(RenameTwice());
+        _editor->StageText(ConfigTextAddress{{}, "value", 0}, "two");
+        _model->Update();
+        const String sceneLine = Format("Steps of {}", ActiveScene().GetName().ToStringView());
+        ASSERT_EQ(_model->GetView().rows.size(), 3u) << "the scene is the target until the config takes it";
+        EXPECT_EQ(_model->GetView().document, sceneLine);
+
+        _editor->OnFocusGained();
+        _model->Update();
+
+        EXPECT_EQ(_model->GetView().document, "Steps of HistoryTextConfig");
+        ASSERT_EQ(_model->GetView().rows.size(), 2u);
+        EXPECT_EQ(Row(1).label, _editor->GetHistory().GetLabel(0));
+        EXPECT_EQ(Row(1).mark, "Current");
+
+        EXPECT_TRUE(Jump(Row(0).position));
+
+        EXPECT_EQ(_editor->GetHistory().GetPosition(), 0u);
+        EXPECT_TRUE(_editor->GetStagedChanges().IsEmpty());
+        EXPECT_EQ(Row(0).mark, "Current");
+        EXPECT_EQ(History().GetSteps().GetPosition(), 2u) << "the scene is left as it is";
+
+        _editor->OnOpenChanged(false);
+        _model->Update();
+        EXPECT_EQ(_model->GetView().document, sceneLine);
+        ASSERT_EQ(_model->GetView().rows.size(), 3u);
+        EXPECT_EQ(Row(2).mark, "Current");
+    }
+
+    TEST_F(HistoryPanelModelConfigTest, AnUpdateOverAConfigWithNothingNewAllocatesNothing) {
+        _editor->StageText(ConfigTextAddress{{}, "value", 0}, "two");
+        _editor->OnFocusGained();
+        _model->Update();
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                _model->Update();
+            }
+        });
+    }
+
+    /// The shipped asset hosted by a real `AssetPanelWidget`, which finds the model by the name the file says
+    class HistoryPanelModelAssetTest : public HistoryPanelModelTest {
+    protected:
+        void SetUp() override {
+            ASSERT_NO_FATAL_FAILURE(HistoryPanelModelTest::SetUp());
             _dir = TestTempDirectory("history_asset_panel");
             MakeEmptyDirectory(_dir);
             const Path shipped = Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "HistoryPanel.xml";
@@ -218,7 +291,7 @@ namespace BECore::Tests {
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
             RemoveDirectory(_dir);
-            SceneHistoryPanelModelTest::TearDown();
+            HistoryPanelModelTest::TearDown();
         }
 
         void Frame() {
@@ -264,7 +337,7 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
-    TEST_F(SceneHistoryPanelModelAssetTest, TheButtonOfARowJumpsThereOnlyWhileThePanelIsOpen) {
+    TEST_F(HistoryPanelModelAssetTest, TheButtonOfARowJumpsThereOnlyWhileThePanelIsOpen) {
         ASSERT_NO_FATAL_FAILURE(RenameTwice());
         Settle();
         EXPECT_TRUE(JumpButtons().empty()) << "hidden until its command";

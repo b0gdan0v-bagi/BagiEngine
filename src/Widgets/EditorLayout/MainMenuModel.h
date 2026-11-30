@@ -12,7 +12,7 @@ namespace BECore {
     struct MainMenuView {
         BE_CLASS(MainMenuView)
 
-        /// The scene edit history has a step `edit.undo` would take back; false in remote mode, which ignores the command
+        /// The undo target (EditorUndoRegistry) has a step `edit.undo` would take back; false while it takes none, as the scene's in remote mode
         BE_REFLECT_FIELD bool canUndo = false;
         /// The same for `edit.redo`
         BE_REFLECT_FIELD bool canRedo = false;

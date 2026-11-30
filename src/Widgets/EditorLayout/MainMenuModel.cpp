@@ -1,11 +1,9 @@
 #include "MainMenuModel.h"
 
-#include <BECore/Edit/SceneEditHistory.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <Generated/MainMenuModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
-#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 
 namespace BECore {
 
@@ -32,10 +30,10 @@ namespace BECore {
     }
 
     void MainMenuModel::Update() {
-        const CommandHistory& steps = CoreManager::GetSceneEditHistory().GetSteps();
-        const bool isLocal = RemoteSessionRegistry::GetInstance().GetRemote() == nullptr;
-        _view.canUndo = isLocal && steps.CanUndo();
-        _view.canRedo = isLocal && steps.CanRedo();
+        const IUndoTarget& target = EditorUndoRegistry::GetInstance().GetTarget();
+        const bool takesSteps = target.TakesSteps();
+        _view.canUndo = takesSteps && target.GetHistory().CanUndo();
+        _view.canRedo = takesSteps && target.GetHistory().CanRedo();
 
         IEditorLayoutHost* host = FindHost();
         if (host != nullptr && !_scanned) {

@@ -156,7 +156,7 @@ namespace BECore {
         inline constexpr auto kActivitySelectNode = "activity.selectNode"_intern;
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
         inline constexpr auto kViewHistory = "view.history"_intern;
-        /// The button of a row of the History panel: SceneHistoryPanelModel undoes or redoes up to the position the argument names, only while its panel is open
+        /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
         inline constexpr auto kHistoryJump = "history.jump"_intern;
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
         inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
