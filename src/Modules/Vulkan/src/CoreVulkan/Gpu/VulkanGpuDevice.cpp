@@ -49,7 +49,6 @@ namespace BECore {
     void VulkanGpuDevice::AbandonFrame() {
         _pass = VulkanGpuPassState::Closed;
         _bound = {};
-        ++_writeEpoch;
     }
 
     void VulkanGpuDevice::ClosePassAtPresent() {
@@ -120,7 +119,7 @@ namespace BECore {
                 return;
             }
             // A texture nothing has written has no content to load, nor the layout a load starts from
-            const bool loadsNothing = desc.depth->loadOp == PassLoadOp::Load && !depth->IsWritten(_writeEpoch);
+            const bool loadsNothing = desc.depth->loadOp == PassLoadOp::Load && !depth->IsWritten(_backend->GetWriteEpoch({}));
             key.depthLoadOp = loadsNothing ? PassLoadOp::Clear : desc.depth->loadOp;
         }
 
@@ -139,7 +138,7 @@ namespace BECore {
             clearValues[1].depthStencil = {desc.depth->clearValue, 0};
         }
 
-        _backend->BeginGpuTarget({});
+        _backend->BeginGpuTarget({}, *target);
 
         VkRenderPassBeginInfo beginInfo{};
         beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -151,7 +150,7 @@ namespace BECore {
         vkCmdBeginRenderPass(target->commandBuffer, &beginInfo, VK_SUBPASS_CONTENTS_INLINE);
 
         if (depth != nullptr) {
-            depth->MarkWritten(_writeEpoch);
+            depth->MarkWritten(_backend->GetWriteEpoch({}));
         }
         _pass = VulkanGpuPassState::Recording;
         _cmd = target->commandBuffer;

@@ -133,7 +133,9 @@ namespace BECore {
 
     /// One pass: where it draws, what it does with the color on opening, and the optional depth attachment
     struct PassDesc {
-        IRenderTarget* target = nullptr;  ///< null is the back buffer
+        /// Null is the output being drawn into: the bound render target between IRenderer::SetRenderTarget() and UnsetRenderTarget(), else the
+        /// back buffer. Another target is drawn without being bound.
+        IRenderTarget* target = nullptr;
         PassLoadOp colorLoadOp = PassLoadOp::Clear;
         Color clearColor{0, 0, 0, 255};
         Optional<PassDepth> depth;  ///< none: no depth attachment

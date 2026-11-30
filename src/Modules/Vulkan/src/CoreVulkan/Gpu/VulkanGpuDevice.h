@@ -17,6 +17,7 @@ namespace BECore {
 
     class VulkanGpuDepthTexture;
     class VulkanRendererBackend;
+    class VulkanRenderTarget;
 
     /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing
     CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped)
@@ -27,6 +28,7 @@ namespace BECore {
     /// The colour attachment a pass of the device draws into, as the backend resolves it for a PassDesc
     struct VulkanGpuTarget {
         VkCommandBuffer commandBuffer = VK_NULL_HANDLE;  ///< of the frame
+        VulkanRenderTarget* renderTarget = nullptr;      ///< null for the back buffer
         VkImageView colorView = VK_NULL_HANDLE;
         VkExtent2D extent = {};
         PassLoadOp colorLoadOp = PassLoadOp::Clear;               ///< what the content of the image allows of the one asked for
@@ -111,8 +113,6 @@ namespace BECore {
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
         uint32_t _frameSlot = 0;
-        // A new one begins when a frame is abandoned: what it wrote into a depth texture is not there
-        uint32_t _writeEpoch = 1;
         uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault
 
         VulkanGpuPassState _pass = VulkanGpuPassState::Closed;

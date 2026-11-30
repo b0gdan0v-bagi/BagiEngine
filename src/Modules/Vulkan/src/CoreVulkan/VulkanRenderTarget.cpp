@@ -13,6 +13,10 @@ namespace BECore {
 
         vkDeviceWaitIdle(_device);
 
+        if (_gpuDevice) {
+            _gpuDevice->GetResources().GetFramebuffers().Drop(_imageView);
+        }
+
         if (_imguiTexId) {
             ImGui_ImplVulkan_RemoveTexture(static_cast<VkDescriptorSet>(_imguiTexId));
             _imguiTexId = nullptr;
@@ -52,7 +56,8 @@ namespace BECore {
         imgInfo.arrayLayers   = 1;
         imgInfo.samples       = VK_SAMPLE_COUNT_1_BIT;
         imgInfo.tiling        = VK_IMAGE_TILING_OPTIMAL;
-        imgInfo.usage         = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        // A transfer source, so that its pixels can be copied out
+        imgInfo.usage         = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         imgInfo.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
         imgInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         if (vkCreateImage(device, &imgInfo, nullptr, &_image) != VK_SUCCESS) {

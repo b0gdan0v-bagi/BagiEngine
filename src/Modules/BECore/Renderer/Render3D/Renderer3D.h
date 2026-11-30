@@ -31,8 +31,8 @@ namespace BECore {
          * A scene without an instance that has a mesh succeeds and asks nothing of the renderer: no pass (so `colorLoadOp` clears nothing either),
          * no pipeline, no depth texture, so a 2D game pays nothing.
          *
-         * @p base says where (its `target`, null is the back buffer) and what the color attachment does on opening (`colorLoadOp`, `clearColor`);
-         * its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size for the back buffer), cleared to 1.
+         * @p base says where (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`, `clearColor`);
+         * its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null), cleared to 1.
          * An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
          * @return why nothing was drawn (no device, no size, a pipeline or a resource that could not be made)
          */

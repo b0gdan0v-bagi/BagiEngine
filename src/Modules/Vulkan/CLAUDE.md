@@ -20,7 +20,7 @@
 | `VulkanTextureUpload` | Pixels in memory to a `VulkanTexture` (staging buffer, device-local image, view, descriptor set, one single-time command buffer). Shared by `VulkanTextureLoader` (pixels decoded from a file) and `CreateTexture()`; main thread only |
 | `VulkanTexture` | `ITexture`: image + memory + view + descriptor set (set 0), freed to the pool it came from. Destroy it only when the GPU is idle; it has no sampler of its own. The texture pipeline tracks it, and its `Destroy()` takes the objects of one still held |
 | `VulkanTextureLoader` | `IResourceLoader` for `.bmp .png .jpg .jpeg`; `CanLoad` is true **only while the active renderer is the Vulkan backend**. It decodes and converts the file, `VulkanTextureUpload` uploads. Pixels are uploaded as `SDL_PIXELFORMAT_RGBA32` (bytes R,G,B,A) to match `VK_FORMAT_R8G8B8A8_SRGB`; the packed `RGBA8888` would swap the channels on little-endian |
-| `VulkanRenderTarget` | `IRenderTarget`: offscreen target, initialised with the `VulkanDevice`; `GetImGuiTextureId()` is a `VkDescriptorSet` from `ImGui_ImplVulkan_AddTexture`, null without a window |
+| `VulkanRenderTarget` | `IRenderTarget`: offscreen target; `GetImGuiTextureId()` is a `VkDescriptorSet` from `ImGui_ImplVulkan_AddTexture`, null without a window |
 | `VulkanOffscreenOutput` | The back buffer without a window ("Offscreen"): one `B8G8R8A8_SRGB` image, its render pass and framebuffer, a mapped readback buffer |
 | `Gpu/` | `IGpuDevice` of 3D and every render pass of the backend: `Gpu/CLAUDE.md` |
 
@@ -34,8 +34,8 @@ With a window, driven by events, not by direct calls:
    - **A skipped frame records nothing:** `_frameAcquired` stays false, `EndFrame()` does nothing, no pass opens, every draw and `OnImGuiRender()` are dropped, `SetRenderTarget()` returns (so a viewport draws nothing either, and `UnsetRenderTarget()` is a no-op), and `Present()` presents and advances the frame slot only after a real submit.
    - **Semaphores:** image-available semaphores and fences are per frame slot; **render-finished semaphores are per swapchain image** (`_currentImageIndex` signals in the submit and waits in the present): a present holds its wait semaphore until that image is acquired again. `RemakeRenderFinishedSemaphores()` makes them in `Initialize()` and after every successful `Recreate` (the count may change); on failure the frame is skipped and the swapchain stays dirty.
    - **Checked results, a fence that cannot hang:** the wait on the slot's fence is finite (`kFenceTimeoutNs`; a timeout skips the frame). The fence is **reset in `EndFrame()`, just before the submit** that signals it, never in `AcquireFrame()`, so a frame that fails before the submit leaves it signaled. `vkBeginCommandBuffer`, `vkEndCommandBuffer`, `vkResetFences` and `vkQueueSubmit` are checked (`StepAfter`); a failure is logged once per cause and streak, and `AbandonFrame()` closes the frame without a submit: the slot does not advance, the swapchain is marked dirty (it releases the held image), and after `vkDeviceWaitIdle` the slot's image-available semaphore (still signaled) and fence are made again. `VK_ERROR_DEVICE_LOST` is terminal: logged once, `_deviceLost` is set and every later frame is skipped as when minimized; only `Destroy()` is left.
-2. `BeginFrame(color)` (`Application`, right after `NewFrameEvent`) only keeps the colour. The **swapchain pass opens lazily**, at the first draw, batch submit or ImGui render, at the latest in `Present()` (an empty frame clears too): `SetRenderTarget` asserts that no 2D pass is open and the editor's viewport draws offscreen first. It has two forms: it **clears** an image nothing wrote this frame, and **loads** one a pass of `GetGpuDevice()` wrote after ending the 2D pass (`Gpu/CLAUDE.md`, "Frame integration"), so 3D with no 2D after it is presented as drawn.
-3. `SetRenderTarget` / `UnsetRenderTarget` open and close an offscreen pass, which may come first.
+2. `BeginFrame(color)` (`Application`, right after `NewFrameEvent`) only keeps the colour. The **swapchain pass opens lazily**, at the first draw, batch submit or ImGui render, at the latest in `Present()` (an empty frame clears too): `SetRenderTarget` asserts that no 2D pass is open and the editor's viewport draws offscreen first. It has two forms: it **clears** an image nothing wrote this frame, and **loads** one a GPU pass wrote after ending the 2D pass (`Gpu/CLAUDE.md`, "Frame integration"), so 3D with no 2D after it is presented as drawn.
+3. `SetRenderTarget` / `UnsetRenderTarget` open and close an offscreen pass, which may come first; a GPU pass suspends it (`Gpu/CLAUDE.md`, "Targets").
 4. `RenderPresentEvent` → end the pass, submit, present. An offscreen pass still open at `Present()` is logged once and closed (`UnsetRenderTarget()`): else the window freezes.
 
 `ctest` runs the frame code only offscreen; the window is checked by hand ("Checking by hand").
@@ -65,7 +65,7 @@ No test drives the window. Run `BagiStress` (or a game) with `VK_INSTANCE_LAYERS
 
 - No event and no ImGui: the caller runs `BeginFrame()` (which acquires the frame), draws, then `Present()`. The submit has no semaphores.
 - The "swapchain pass" is the pass of the `VulkanOffscreenOutput`; the frames in flight share its image, so a barrier precedes the first pass of a frame.
-- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again. Release targets before it; a texture or a GPU resource still held is harmless, it has no Vulkan objects from then on.
+- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again. Release targets before it; a texture or GPU resource still held is harmless: its Vulkan objects are gone.
 
 ## Capture
 

@@ -48,7 +48,8 @@ namespace BECore {
         /// A depth attachment of the given size in pixels (DepthFormat::Depth32Float). Empty for a zero size or when the backend fails.
         [[nodiscard]] virtual IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) = 0;
 
-        /// Opens a pass; no pass may be open. Clears or loads the attachments as @p desc says.
+        /// Opens a pass; no pass may be open. Clears or loads the attachments as @p desc says; a load of an attachment nothing has written clears
+        /// it. The renderer draws nothing in 2D between this and EndPass(); after it the 2D draws go on into the output they were drawing into.
         virtual void BeginPass(const PassDesc& desc) = 0;
         virtual void EndPass() = 0;
 

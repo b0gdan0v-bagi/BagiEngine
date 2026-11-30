@@ -12,6 +12,7 @@
 #include <CoreVulkan/VulkanGpuTimer.h>
 #include <CoreVulkan/VulkanOffscreenOutput.h>
 #include <CoreVulkan/VulkanRectPipeline.h>
+#include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanSwapchain.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
 #include <EASTL/vector.h>
@@ -39,8 +40,9 @@ namespace BECore {
      *                         ready to present, end the pass and the command buffer, submit, present
      * A skipped frame records nothing: every draw, SetRenderTarget and the ImGui render check that a frame is open.
      *
-     * The passes of GetGpuDevice() are recorded into the same command buffer. One ends the open back-buffer pass; what comes after it opens
-     * that pass again in a form that loads the image.
+     * The passes of GetGpuDevice() are recorded into the same command buffer. One ends the open 2D pass: what comes after it opens the
+     * back-buffer pass again in a form that loads the image, and the pass of a bound render target is resumed the same way when the pass of
+     * the device ends.
      *
      * Without a window (InitializeOffscreen()) no event drives it: BeginFrame() opens the frame, the back buffer (the "swapchain pass" in the
      * names) is a VulkanOffscreenOutput and Present() submits and serves RequestCapture(). There is no ImGui.
@@ -134,9 +136,15 @@ namespace BECore {
         }
         /// Where the pass of @p desc draws, or why the backend cannot draw it. Changes nothing
         [[nodiscard]] std::expected<VulkanGpuTarget, StringView> FindGpuTarget(PassKey<VulkanGpuDevice>, const PassDesc& desc) const;
-        /// The pass is about to begin: ends the open back-buffer pass and orders the first one of the frame after what used the image before
-        void BeginGpuTarget(PassKey<VulkanGpuDevice>);
+        /// The pass into @p target is about to begin: ends the open 2D pass, and orders the first pass of the frame on the back buffer after
+        /// what used the image before
+        void BeginGpuTarget(PassKey<VulkanGpuDevice>, const VulkanGpuTarget& target);
+        /// The pass has ended: resumes the 2D pass of the bound render target
         void EndGpuTarget(PassKey<VulkanGpuDevice>);
+        /// Tells what was written since the last abandoned frame from what was written before it (IsWritten())
+        [[nodiscard]] uint32_t GetWriteEpoch(PassKey<VulkanGpuDevice>) const {
+            return _writeEpoch;
+        }
         void CountGpuDraw(PassKey<VulkanGpuDevice>, const ITexture* texture, uint64_t triangles) {
             CountDraw(texture, triangles);
         }
@@ -213,6 +221,9 @@ namespace BECore {
         // pass of this frame wrote it
         void OpenSwapchainPass();
         void EndSwapchainPass();
+        // Begins @p renderPass, one of the bound render target's family, on that target
+        void BeginTargetPass(VkRenderPass renderPass, const VkClearColorValue& clearColor);
+        void EndTargetPass();
         [[nodiscard]] bool IsGpuPassOpen() const {
             return _gpuDevice && _gpuDevice->IsRecordingPass();
         }
@@ -306,8 +317,14 @@ namespace BECore {
         bool _deviceLost = false;
         // The VkResult that was logged last in the going failure streak, VK_SUCCESS when there is none
         VkResult _lastLoggedFailure = VK_SUCCESS;
-        // true when inside an offscreen render pass (between SetRenderTarget/UnsetRenderTarget)
+        // The render target between SetRenderTarget() and UnsetRenderTarget()
+        IntrusivePtr<VulkanRenderTarget> _boundTarget;
+        // true when inside the 2D pass of _boundTarget; a pass of the GPU device suspends it
         bool _inOffscreenPass = false;
+        // The open pass of the GPU device draws into the back buffer
+        bool _gpuPassOnBackBuffer = false;
+        // A new one begins when a frame is abandoned: what it wrote into an image is not there
+        uint32_t _writeEpoch = 1;
         // Present() found an offscreen pass open and said so: the caller's mistake repeats every frame, the log line must not
         bool _loggedOpenPassAtPresent = false;
 
