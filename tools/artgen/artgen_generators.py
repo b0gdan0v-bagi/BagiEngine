@@ -221,8 +221,9 @@ class Generator:
         """What goes into the provenance about the generator (name, version, address)."""
         return {"name": self.name}
 
-    def price(self):
-        """The estimate of one file with the default settings, in USD; None: free. Answers without a network."""
+    def price(self, settings=None, pictures=0):
+        """The estimate of one file in USD, of a preset's `settings` (Job.settings; None: the default ones) with `pictures`
+        reference pictures sent along; None: free. Answers without a network."""
         return None
 
     def open(self, job):

@@ -242,8 +242,8 @@ class GeminiGenerator(Generator):
     def info(self):
         return {"name": self.name, "version": FACTS["apiRevision"], "url": self.client.base_url}
 
-    def price(self):
-        return estimate_of(GeminiSettings())
+    def price(self, settings=None, pictures=0):
+        return estimate_of(settings or GeminiSettings(), pictures)
 
     def open(self, job):
         return GeminiSession(self.client, job)

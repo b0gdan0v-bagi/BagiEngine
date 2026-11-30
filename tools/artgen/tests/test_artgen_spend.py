@@ -21,6 +21,7 @@ import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_spend  # noqa: E402
 import comfyui_check  # noqa: E402
+from bagi_control_client import ControlError  # noqa: E402
 from artgen_generators import Cancelled, Cost, FakeGenerator, FakeSession, GenerationError  # noqa: E402
 from test_artgen import AlwaysCut, game, preset_of  # noqa: E402,F401
 from test_artgen_bridge import FakeEditor, run_until  # noqa: E402
@@ -77,7 +78,7 @@ class Paid(FakeGenerator):
         self.estimate, self.cost, self.during = estimate, cost, during
         self.cancels = []
 
-    def price(self):
+    def price(self, settings=None, pictures=0):
         return self.estimate
 
     def open(self, job):
@@ -405,3 +406,57 @@ def test_the_poll_of_a_free_provider_has_no_price(game, money):
     bridge = artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None)
     bridge.tick()
     assert all("price" not in row and "spend" not in row for row in editor.polls[-1]["providers"])
+
+
+def methods_of(editor):
+    return [method for method, _ in editor.calls if method != "artgen_poll"]
+
+
+def test_the_bridge_reports_the_money_of_a_run_in_order_and_reads_the_spend_again_at_its_end(game, money):
+    editor = FakeEditor(game)
+    bridge = artgen_bridge.Bridge(editor, PaidAlwaysCut(), clock=lambda: 0.0, log=lambda *a: None, ledger=money.ledger())
+    bridge.tick()
+    editor.request("wood", "knight", count=1, extra=2, maxCost=0.05)
+    run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
+    assert editor.run["state"] == "Done", editor.run["error"]
+    estimate, budget, spent = [params for method, params in editor.calls if method == "artgen_spend_report"]
+    run_id = editor.run["id"]
+    assert estimate == {"id": run_id, "event": "estimate", "currency": "USD", "perImage": 0.04, "count": 1, "maxExtra": 2,
+                        "total": 0.12}
+    assert (budget["id"], budget["event"]) == (run_id, "budget") and "the run's limit is $0.0500" in budget["reason"]
+    assert spent == {"id": run_id, "event": "spent", "currency": "USD", "amount": 0.03}
+    assert methods_of(editor)[0] == "artgen_spend_report", "the price is told before the first file"
+    assert methods_of(editor)[-3:] == ["artgen_spend_report", "artgen_spend_report", "artgen_done"]
+    bridge.tick()  # the clock stands still: only the end of a run that spent makes the statuses be read
+    assert editor.polls[-1]["providers"][0]["spend"]["today"] == 0.03
+
+
+class OlderEditor(FakeEditor):
+    """An editor without `artgen_spend_report`."""
+
+    def call(self, method, params=None):
+        if method == "artgen_spend_report":
+            raise ControlError("unknown_method", method)
+        return super().call(method, params)
+
+
+def test_a_spend_report_the_editor_refuses_is_logged_and_the_run_goes_on(game, money):
+    editor = OlderEditor(game)
+    lines = []
+    bridge = artgen_bridge.Bridge(editor, Paid(), log=lines.append, ledger=money.ledger())
+    bridge.tick()
+    editor.request("wood", "knight", count=1)
+    run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
+    assert editor.run["state"] == "Done", editor.run["error"]
+    assert len(editor.run["variants"]) == 1 and not bridge.busy
+    assert sum("the editor took no report" in line for line in lines) == 2, "the estimate and what was spent"
+
+
+def test_a_free_run_sends_no_money_report(game, money):
+    editor = FakeEditor(game)
+    bridge = artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None, ledger=money.ledger())
+    bridge.tick()
+    editor.request("wood", "knight", count=1, maxCost=0)
+    run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
+    assert editor.run["state"] == "Done", editor.run["error"]
+    assert "artgen_spend_report" not in methods_of(editor)

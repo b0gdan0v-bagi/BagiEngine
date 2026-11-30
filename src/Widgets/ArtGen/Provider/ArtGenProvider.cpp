@@ -18,12 +18,6 @@ namespace BECore {
             return GetParamBool(object, key).value_or(false);
         }
 
-        /// A finite number of USD, 0 or more
-        Optional<double> AmountOf(JsonView object, StringView key) {
-            const Optional<double> amount = GetParamNumber(object, key);
-            return amount && *amount >= 0.0 ? amount : Optional<double>();
-        }
-
         /// The strings of a list member; what is no string is left out
         Vector<String> TextsOf(JsonView object, StringView key) {
             Vector<String> texts;
@@ -93,9 +87,9 @@ namespace BECore {
                 failed.error = std::move(error);
                 return failed;
             }
-            const Optional<double> today = AmountOf(object, "today");
-            const Optional<double> perRun = AmountOf(object, "perRun");
-            const Optional<double> perDay = AmountOf(object, "perDay");
+            const Optional<double> today = ArtGenAmountOf(object, "today");
+            const Optional<double> perRun = ArtGenAmountOf(object, "perRun");
+            const Optional<double> perDay = ArtGenAmountOf(object, "perDay");
             if (!today || !perRun || !perDay) {
                 return {};
             }
@@ -129,7 +123,7 @@ namespace BECore {
                 provider.inputs = ReadArtGenWorkflowInputs(*inputs);
             }
             if (const Optional<JsonView> price = FindParam(row, "price")) {
-                provider.pricePerImage = AmountOf(*price, "perImage");
+                provider.pricePerImage = ArtGenAmountOf(*price, "perImage");
             }
             if (const Optional<JsonView> spend = FindParam(row, "spend")) {
                 provider.spend = ReadSpend(*spend);
@@ -137,6 +131,11 @@ namespace BECore {
             providers.push_back(std::move(provider));
         }
         return providers;
+    }
+
+    Optional<double> ArtGenAmountOf(JsonView object, StringView key) {
+        const Optional<double> amount = GetParamNumber(object, key);
+        return amount && *amount >= 0.0 ? amount : Optional<double>();
     }
 
     String ArtGenProviderOfContent(JsonView preset) {

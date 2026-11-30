@@ -512,6 +512,22 @@ def test_the_bridge_lists_gemini_and_runs_its_preset_by_name(api, game, monkeypa
     assert any(": spent: $" in line for line in lines)
 
 
+def test_a_paid_preset_row_is_priced_at_its_own_settings_and_reference_pictures(api, game, monkeypatch):
+    framed = {"preset": 1, "provider": "gemini", "prompt": "a {subject}", "size": [2048, 2048], "params": {"thinking": "high"},
+              "reference": {"mode": "style", "image": "a.png", "moreImages": ["b.png", "c.png"]}}
+    (game / "artgen" / "presets" / "framed.json").write_text(json.dumps(framed), encoding="utf-8")
+    editor = FakeEditor(game)
+    bridge = bridge_over_the_real_providers(editor, monkeypatch, lambda *a: None)
+    bridge.tick()
+    bridge.tick()
+    presets = {preset["name"]: preset for preset in editor.polls[-1]["presets"]}
+    assert presets["sprite_gemini"]["price"] == {"perImage": pytest.approx(ESTIMATE)}
+    own = GeminiSettings(size=(2048, 2048), thinking="high")
+    assert presets["framed"]["price"] == {"perImage": pytest.approx(estimate_of(own, 3))}
+    assert "price" not in presets["wood"]
+    assert [request for request in api.requests if request.method == "POST"] == []
+
+
 def test_the_key_is_in_no_file_event_or_log(api, game, monkeypatch, capsys):
     """A server that echoes the key everywhere it can."""
     echo = interaction(disc_png(), text=KEY, interaction_id=KEY, model=KEY, usage={**USAGE, KEY: KEY})

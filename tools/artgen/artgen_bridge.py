@@ -8,9 +8,10 @@ pulls requests of the Generate panel and runs them with artgen_service.
 Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `artgen_poll` with the
 providers' statuses and the game's presets; the answer gives the game root, a new request once and a cancel once. A request runs on
 the generator of its preset's provider, on a worker thread; its progress, each image and the end go back as `artgen_progress`,
-`artgen_image` and `artgen_done`. A setup action of the panel (`setup`: Plan, Install, Start, Stop of the local generator,
-artgen_setup.py) runs the same way and reports with `artgen_setup_report`. The contract is the editor's (src/Widgets/ArtGen/CLAUDE.md in the engine). Ctrl+C stops the bridge and cancels a
-run in work; `--exit-with-editor` (the panel's Start the service) also ends it when the editor goes away.
+`artgen_image` and `artgen_done`, and what a paid run may cost and did cost as `artgen_spend_report`. A setup action of the
+panel (`setup`: Plan, Install, Start, Stop of the local generator, artgen_setup.py) runs the same way and reports with
+`artgen_setup_report`. The contract is the editor's (src/Widgets/ArtGen/CLAUDE.md in the engine). Ctrl+C stops the bridge and
+cancels a run in work; `--exit-with-editor` (the panel's Start the service) also ends it when the editor goes away.
 """
 
 import argparse
@@ -27,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 import artgen_comfyui  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
+import artgen_reference  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_setup  # noqa: E402
 import artgen_spend  # noqa: E402
@@ -90,6 +92,13 @@ def provider_row(spec, generator, status, ledger):
             "workflows": spec.has_workflows, "capabilities": spec.capabilities.to_json(), "inputs": spec.inputs(), **paid}
 
 
+def preset_price(generator, preset):
+    """The `price` of a preset's row: of its own settings and reference pictures, on a paid generator; {} on a free one."""
+    pictures = len(artgen_reference.images_of(preset.reference)) if preset.reference else 0
+    price = None if generator is None else generator.price(preset.settings, pictures)
+    return {} if price is None else {"price": {"perImage": price}}
+
+
 def resolve_out_dir(game_root, out_dir):
     """The folder of a request's `outDir`: a relative, `/`-separated path of names under `<game root>/artgen/out`. Anything else (an
     absolute path, a drive, `..`, a backslash, an empty segment) is refused, so a request can never write outside the game's out folder."""
@@ -149,6 +158,7 @@ class Bridge:
         self._status_at = None
         self._worker = None
         self._run_id = None
+        self._run_spent = False  # the run in work told what it spent: the statuses are stale after it
         self._cancel = threading.Event()
         self._reports = queue.Queue()
         self._setup_worker = None
@@ -198,7 +208,8 @@ class Bridge:
                     self._presets.append(entry)
                 else:
                     self._presets.append({"name": name, "title": preset.title, "source": preset.source, "kind": preset.kind,
-                                          "provider": preset.provider, "preset": preset.data})
+                                          "provider": preset.provider, "preset": preset.data,
+                                          **preset_price(self.providers.get(preset.provider), preset)})
             for name, workflow in artgen_comfyui.find_workflows(self.game_root).items():
                 if isinstance(workflow, Exception):
                     self._workflows.append({"name": name, "error": str(workflow)})
@@ -237,6 +248,7 @@ class Bridge:
 
     def _start(self, request):
         self._run_id = request["id"]
+        self._run_spent = False
         self._cancel = threading.Event()
         preset = request.get("preset")
         named = preset if isinstance(preset, str) else f"a draft of '{request.get('presetName') or artgen_preset.DRAFT}'"
@@ -248,10 +260,12 @@ class Bridge:
         run_id = request["id"]
 
         def progress(event):
+            if event["kind"] in artgen_spend.MONEY_EVENTS:
+                self.log(f"request {run_id}: {artgen_spend.describe(event)}")
+                keys = {key: value for key, value in event.items() if key != "kind"}
+                self._reports.put(("artgen_spend_report", {**keys, "id": run_id, "event": event["kind"]}))
+                return
             if event["kind"] not in ("step", "image"):
-                line = artgen_spend.describe(event)  # the editor has no place for money yet; any other kind is dropped
-                if line:
-                    self.log(f"request {run_id}: {line}")
                 return
             report = {"id": run_id, "image": event["image"], "count": event["count"], "seed": event["seed"]}
             if event["kind"] == "step":
@@ -316,6 +330,9 @@ class Bridge:
                 method, params = self._reports.get_nowait()
             except queue.Empty:
                 return
+            if method == "artgen_spend_report":
+                self._forward_spend(params)
+                continue
             self.client.call(method, params)
             if method == "artgen_setup_report" and params.get("event") == "done":
                 self.log(f"setup {params['id']}: " + ("ok" if params["ok"] else f"failed: {params.get('error')}"))
@@ -328,6 +345,17 @@ class Bridge:
                 self._worker.join()
                 self._worker = None
                 self._run_id = None
+                if self._run_spent:
+                    self._status_at = None  # what was spent today has moved
+
+    def _forward_spend(self, params):
+        """A money report only informs: one the editor refuses (an older build has no such method) is dropped, the run and the other
+        reports go on."""
+        self._run_spent = self._run_spent or params["event"] == artgen_spend.SPENT_EVENT
+        try:
+            self.client.call("artgen_spend_report", params)
+        except ControlError as error:
+            self.log(f"request {params['id']}: the editor took no report of the {params['event']}: {error}")
 
     def stop(self):
         """Cancels a run or an install in work and waits for its worker (Ctrl+C, a lost editor)."""

@@ -19,6 +19,7 @@
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <chrono>
+#include <cmath>
 
 namespace BECore {
 
@@ -40,6 +41,37 @@ namespace BECore {
             if (const auto component = node.GetComponent<TComponent>()) {
                 ReportNodeTouched(*service, node, component->GetTypeMeta().typeName, field);
             }
+        }
+
+        /// `regenerate.extra` of a preset's content; 0 without it and for a value the service refuses
+        int32_t RegenerateExtraOf(JsonView preset) {
+            const Optional<JsonView> regenerate = FindParam(preset, "regenerate");
+            const Optional<int64_t> extra = regenerate ? GetParamInt(*regenerate, "extra") : Optional<int64_t>();
+            return extra && *extra > 0 && *extra <= ArtGenSession::kMaxRegenerateExtra ? static_cast<int32_t>(*extra) : 0;
+        }
+
+        /// A number of files a report may name
+        Optional<int32_t> FileCountOf(JsonView params, StringView key) {
+            const Optional<int64_t> count = GetParamInt(params, key);
+            if (!count || *count < 0 || *count > std::numeric_limits<int32_t>::max()) {
+                return {};
+            }
+            return static_cast<int32_t>(*count);
+        }
+
+        ArtGenCostAnswer MakeCostAnswer(const ArtGenRunCost& cost) {
+            ArtGenCostAnswer answer;
+            if (cost.estimate) {
+                answer.count = cost.estimate->count;
+                answer.maxExtra = cost.estimate->maxExtra;
+                answer.perImage = cost.estimate->perImage;
+                answer.total = cost.estimate->total;
+            }
+            answer.spent = cost.spent;
+            if (!cost.budgetNote.empty()) {
+                answer.budgetNote = cost.budgetNote;
+            }
+            return answer;
         }
 
     }  // namespace
@@ -167,6 +199,7 @@ namespace BECore {
         Register<&ArtGenSession::HandleProgress>(service, *this, "artgen_progress");
         Register<&ArtGenSession::HandleImage>(service, *this, "artgen_image");
         Register<&ArtGenSession::HandleDone>(service, *this, "artgen_done");
+        Register<&ArtGenSession::HandleSpendReport>(service, *this, "artgen_spend_report");
         Register<&ArtGenSession::HandleGenerate>(service, *this, "artgen_generate");
         Register<&ArtGenSession::HandleCancel>(service, *this, "artgen_cancel");
         Register<&ArtGenSession::HandleAccept>(service, *this, "artgen_accept");
@@ -184,7 +217,8 @@ namespace BECore {
                                                   ControlParamInfo{"seed", "integer", false, "the first seed; image i takes seed + i (default random)"},
                                                   ControlParamInfo{"reference", "object", false,
                                                                    "a picture the images start from: {mode (init), image (a path relative to the game root, or absolute), weight (0 to 1, how "
-                                                                   "strongly the picture holds; the mode's default when missing)}; replaces the preset's own reference"}}});
+                                                                   "strongly the picture holds; the mode's default when missing)}; replaces the preset's own reference"},
+                                                  ControlParamInfo{"maxCost", "number", false, "USD this run may spend on a paid provider at most; it can only lower the service's limit of a run"}}});
         service.DescribeMethod(
             "artgen_accept",
             ControlMethodInfo{
@@ -221,23 +255,26 @@ namespace BECore {
         service.DescribeMethod("artgen_image", ControlMethodInfo{"Called by the art generation service: one finished image or sound of the request", {}, /*quiet=*/true});
         service.DescribeMethod("artgen_done", ControlMethodInfo{"Called by the art generation service: the request ended, with an error when it failed", {}, /*quiet=*/true});
         service.DescribeMethod("artgen_setup_report", ControlMethodInfo{"Called by the art generation service: the plan, the progress or the end of a setup action", {}, /*quiet=*/true});
+        service.DescribeMethod("artgen_spend_report",
+                               ControlMethodInfo{"Called by the art generation service: what a paid run may cost, why it left an extra file out and what it spent", {}, /*quiet=*/true});
     }
 
-    std::expected<uint32_t, String> ArtGenSession::Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference) {
+    std::expected<uint32_t, String> ArtGenSession::Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
+                                                           Optional<double> maxCost) {
         for (const auto& known : _status.presets) {
             if (StringView(known.name) == preset && !known.error.empty()) {
                 return std::unexpected(Format("the preset '{}' is broken: {}", preset, known.error));
             }
         }
-        return Queue(preset, String(), subject, count, seed, keepVariants, std::move(reference));
+        return Queue(preset, String(), subject, count, seed, keepVariants, std::move(reference), maxCost);
     }
 
     std::expected<uint32_t, String> ArtGenSession::RequestDraft(StringView name, StringView presetText, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants,
-                                                                Optional<ArtGenReference> reference) {
+                                                                Optional<ArtGenReference> reference, Optional<double> maxCost) {
         if (auto shape = CheckArtGenPresetText(presetText); !shape) {
             return std::unexpected(Format("the draft is not a preset: {}", shape.error()));
         }
-        return Queue(name.empty() ? StringView("draft") : name, String(presetText), subject, count, seed, keepVariants, std::move(reference));
+        return Queue(name.empty() ? StringView("draft") : name, String(presetText), subject, count, seed, keepVariants, std::move(reference), maxCost);
     }
 
     void ArtGenSession::SetReferenceSlot(ArtGenReference reference) {
@@ -256,7 +293,7 @@ namespace BECore {
     }
 
     std::expected<uint32_t, String> ArtGenSession::Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants,
-                                                         Optional<ArtGenReference> reference) {
+                                                         Optional<ArtGenReference> reference, Optional<double> maxCost) {
         if (IsBusy()) {
             return std::unexpected(String("a run is in work; cancel it or wait"));
         }
@@ -271,6 +308,9 @@ namespace BECore {
         }
         if (seed && *seed < 0) {
             return std::unexpected(String("seed must not be negative"));
+        }
+        if (maxCost && !(std::isfinite(*maxCost) && *maxCost >= 0.0)) {
+            return std::unexpected(String("maxCost must be a number of USD, 0 or more"));
         }
         // The variants of a set's job belong to its row in the manifest, so the next single run does not carry them
         Vector<ArtGenVariant> kept;
@@ -288,6 +328,7 @@ namespace BECore {
         _run.count = count;
         _run.seed = seed;
         _run.reference = std::move(reference);
+        _run.maxCost = maxCost;
         ++_version;
         return _run.id;
     }
@@ -391,8 +432,13 @@ namespace BECore {
             saved.kind = workflow->kind;
         }
         saved.data = String(presetText);
+        saved.regenerateExtra = RegenerateExtraOf(preset);
         auto existing = std::find_if(_status.presets.begin(), _status.presets.end(), [&](const ArtGenPreset& known) { return StringView(known.name) == name; });
         if (existing != _status.presets.end()) {
+            // The same content costs the same, and a service whose list does not change by this save is not read again
+            if (existing->data == saved.data) {
+                saved.price = existing->price;
+            }
             *existing = std::move(saved);
         } else {
             _status.presets.push_back(std::move(saved));
@@ -537,6 +583,9 @@ namespace BECore {
             writer.BeginObject();
             writer.Member("count", _run.count);
             writer.Member("id", _run.id);
+            if (_run.maxCost) {
+                writer.Member("maxCost", *_run.maxCost);
+            }
             if (!_run.outDir.empty()) {
                 writer.Member("name", StringView(_run.name));
                 writer.Member("outDir", StringView(_run.outDir));
@@ -621,6 +670,10 @@ namespace BECore {
             preset.error = StringOr(item, "error");
             if (const Optional<JsonView> data = FindParam(item, "preset"); data && data->IsObject()) {
                 preset.data = SortedTextOf(*data);
+                preset.regenerateExtra = RegenerateExtraOf(*data);
+            }
+            if (const Optional<JsonView> price = FindParam(item, "price")) {
+                preset.price = ArtGenAmountOf(*price, "perImage");
             }
             if (!preset.name.empty()) {
                 _status.presets.push_back(std::move(preset));
@@ -728,6 +781,44 @@ namespace BECore {
         return reply;
     }
 
+    std::expected<ArtGenStaleAnswer, ControlError> ArtGenSession::HandleSpendReport(JsonView params) {
+        ArtGenRun* run = RunOf(params);
+        ArtGenStaleAnswer reply;
+        reply.stale = run == nullptr;
+        if (run == nullptr) {
+            return reply;
+        }
+        // A report that does not read changes nothing: the run gets a cost only with something in it
+        ArtGenRunCost cost = run->cost.value_or(ArtGenRunCost{});
+        const String event = StringOr(params, "event");
+        if (event == "estimate") {
+            const Optional<double> perImage = ArtGenAmountOf(params, "perImage");
+            const Optional<double> total = ArtGenAmountOf(params, "total");
+            const Optional<int32_t> count = FileCountOf(params, "count");
+            const Optional<int32_t> maxExtra = FileCountOf(params, "maxExtra");
+            if (!perImage || !total || !count || !maxExtra) {
+                return std::unexpected(InvalidParams("the event estimate needs 'perImage' and 'total' (USD) and 'count' and 'maxExtra' (files), each 0 or more"));
+            }
+            cost.estimate = ArtGenEstimate{*perImage, *total, *count, *maxExtra};
+        } else if (event == "budget") {
+            Optional<String> reason = GetParamString(params, "reason");
+            if (!reason) {
+                return std::unexpected(InvalidParams("'reason' (string) is required with the event budget"));
+            }
+            cost.budgetNote = std::move(*reason);
+        } else if (event == "spent") {
+            cost.spent = ArtGenAmountOf(params, "amount");
+            if (!cost.spent) {
+                return std::unexpected(InvalidParams("'amount' (USD, 0 or more) is required with the event spent"));
+            }
+        } else {
+            return std::unexpected(InvalidParams("'event' must be estimate, budget or spent"));
+        }
+        run->cost = std::move(cost);
+        ++_version;
+        return reply;
+    }
+
     std::expected<ArtGenQueuedAnswer, ControlError> ArtGenSession::HandleGenerate(JsonView params) {
         const Optional<JsonView> presetJson = FindParam(params, "preset");
         const auto preset = GetParamString(params, "preset");
@@ -755,9 +846,16 @@ namespace BECore {
             }
             reference = std::move(*read);
         }
+        Optional<double> maxCost;
+        if (IsGiven(params, "maxCost")) {
+            maxCost = ArtGenAmountOf(params, "maxCost");
+            if (!maxCost) {
+                return std::unexpected(InvalidParams("'maxCost' must be a number of USD, 0 or more"));
+            }
+        }
         const int32_t clamped = *count > kMaxCount || *count < 0 ? 0 : static_cast<int32_t>(*count);
-        auto id = draft ? RequestDraft(GetParamString(params, "presetName").value_or(String()), SortedTextOf(*presetJson), *subject, clamped, seed, false, std::move(reference))
-                        : Request(*preset, *subject, clamped, seed, false, std::move(reference));
+        auto id = draft ? RequestDraft(GetParamString(params, "presetName").value_or(String()), SortedTextOf(*presetJson), *subject, clamped, seed, false, std::move(reference), maxCost)
+                        : Request(*preset, *subject, clamped, seed, false, std::move(reference), maxCost);
         if (!id) {
             const StringView code = IsBusy() ? kBusyCode : ControlErrors::kInvalidParams;
             return std::unexpected(ControlError{String(code), id.error()});
@@ -957,6 +1055,9 @@ namespace BECore {
             row.source = preset.source;
             row.kind = preset.kind;
             row.provider = preset.provider;
+            if (preset.price) {
+                row.price.emplace().perImage = *preset.price;
+            }
             if (!preset.error.empty()) {
                 row.error = preset.error;
             }
@@ -988,6 +1089,10 @@ namespace BECore {
             run.reference = MakeArtGenReferenceAnswer(*_run.reference);
         }
         run.image = _run.image;
+        run.maxCost = _run.maxCost;
+        if (_run.cost) {
+            run.cost = MakeCostAnswer(*_run.cost);
+        }
         run.step = _run.step;
         run.steps = _run.steps;
         run.error = _run.error;

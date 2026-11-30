@@ -56,6 +56,9 @@ namespace BECore {
     /// a member of a wrong type reads as absent
     [[nodiscard]] Vector<ArtGenProvider> ReadArtGenProviders(JsonView list);
 
+    /// An amount of money, USD: a finite number member, 0 or more
+    [[nodiscard]] Optional<double> ArtGenAmountOf(JsonView object, StringView key);
+
     /// The provider a preset's content names: its `provider` text, else (absent, empty, no text) the default one
     [[nodiscard]] String ArtGenProviderOfContent(JsonView preset);
 

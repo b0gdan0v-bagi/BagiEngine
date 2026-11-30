@@ -89,6 +89,21 @@ namespace BECore {
         }
     };
 
+    /// What the files of a run on a paid provider may cost at most, USD
+    struct ArtGenEstimate {
+        double perImage = 0.0;
+        double total = 0.0;  // of `count` files and every extra one
+        int32_t count = 0;
+        int32_t maxExtra = 0;  // the most files made beyond `count`
+    };
+
+    /// The money of a run on a paid provider as the service reported it (`artgen_spend_report`)
+    struct ArtGenRunCost {
+        Optional<ArtGenEstimate> estimate;
+        Optional<double> spent;  // USD, told at the run's end
+        String budgetNote;       // why a further extra file was not made; empty: none was left out for money
+    };
+
     /// One request and what came back for it
     struct ArtGenRun {
         uint32_t id = 0;
@@ -109,6 +124,8 @@ namespace BECore {
         Vector<ArtGenVariant> variants;
         int32_t keptVariants = 0;             // the variants of the last run it started with (Request with keepVariants)
         Optional<ArtGenReference> reference;  // the picture the run starts from, sent in the request; a job of a set has its set's
+        Optional<double> maxCost;             // USD: can only lower the service's limit of a run; a job of a set has none
+        Optional<ArtGenRunCost> cost;         // none until the service reported money, so for good for a free run
         bool cancelRequested = false;
 
         /// How far the run is, 0 to 1: the images it made itself and the step of the one in work, of its count
@@ -155,6 +172,7 @@ namespace BECore {
         /// Seconds without a poll after which the service counts as gone
         static constexpr double kServiceTimeoutSeconds = 3.0;
         static constexpr int32_t kMaxCount = 16;
+        static constexpr int32_t kMaxRegenerateExtra = 16;
 
         using Clock = MoveOnlyFunction<double()>;
         /// Accepts a variant as the sprite @p sprite, cut and scaled by @p plan, and, when @p node is given, puts it on that node; the answer of
@@ -193,12 +211,14 @@ namespace BECore {
         /// Queues a request; the error says why not (a run in work, a bad count or preset). @p keepVariants starts the new run with the
         /// variants of the last one, so a few more can be made without losing the ones on screen (not those of a set's job: they are its row's)
         /// @p reference is the picture the images start from (it replaces the preset's own `reference` whole); the service checks it and fails the run with the reason
-        std::expected<uint32_t, String> Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false, Optional<ArtGenReference> reference = {});
+        /// @p maxCost (USD, 0 or more) lowers what the run may spend on a paid provider below the service's limit of a run; it never raises it
+        std::expected<uint32_t, String> Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false, Optional<ArtGenReference> reference = {},
+                                                Optional<double> maxCost = {});
         /// The same with the preset's content inline (the panel's form, saved or not): the service checks it as it checks a file, and the
         /// provenance names it `draft`. @p name is the form's, for the messages; @p presetText is the draft's document as compact text with its keys
-        /// sorted (`ArtGenPresetForm::ToJsonText`; it goes to the service as written); @p keepVariants is as for Request
+        /// sorted (`ArtGenPresetForm::ToJsonText`; it goes to the service as written); the rest is as for Request
         std::expected<uint32_t, String> RequestDraft(StringView name, StringView presetText, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false,
-                                                     Optional<ArtGenReference> reference = {});
+                                                     Optional<ArtGenReference> reference = {}, Optional<double> maxCost = {});
 
         /// The panel's reference slot: one picture for the next single run, shared by the Generate and the Set tab and kept across a switch of the
         /// run mode (the session outlives the panel). A run takes it only when the panel passes it to Request; a set's job never carries it
@@ -380,6 +400,7 @@ namespace BECore {
         std::expected<ArtGenStaleAnswer, ControlError> HandleProgress(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleImage(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleDone(JsonView params);
+        std::expected<ArtGenStaleAnswer, ControlError> HandleSpendReport(JsonView params);
         std::expected<ArtGenQueuedAnswer, ControlError> HandleGenerate(JsonView params);
         std::expected<ArtGenCancelAnswer, ControlError> HandleCancel(JsonView params);
         std::expected<ArtGenAcceptAnswer, ControlError> HandleAccept(JsonView params);
@@ -398,7 +419,8 @@ namespace BECore {
     private:
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);
-        std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference);
+        std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
+                                              Optional<double> maxCost);
         void ReadCatalog(JsonView params);
         void ReadProviders(JsonView params);
         [[nodiscard]] ArtGenSet* MutableSet(StringView name);

@@ -215,13 +215,21 @@ namespace BECore {
         BE_REFLECT_FIELD String set;
     };
 
-    /// A preset of the catalog the service sent; a broken one has its `error`
+    /// What one file of a paid provider or preset is expected to cost at most, USD
+    struct ArtGenPriceAnswer {
+        BE_CLASS(ArtGenPriceAnswer)
+
+        BE_REFLECT_FIELD double perImage = 0.0;
+    };
+
+    /// A preset of the catalog the service sent; a broken one has its `error`, a paid one its `price`
     struct ArtGenPresetRowAnswer {
         BE_CLASS(ArtGenPresetRowAnswer)
 
         BE_REFLECT_FIELD Optional<String> error;
         BE_REFLECT_FIELD String kind;
         BE_REFLECT_FIELD String name;
+        BE_REFLECT_FIELD Optional<ArtGenPriceAnswer> price;
         BE_REFLECT_FIELD String provider;
         BE_REFLECT_FIELD String source;
         BE_REFLECT_FIELD String title;
@@ -269,13 +277,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool referenceWeight = false;
         BE_REFLECT_FIELD bool seedReproduces = false;
         BE_REFLECT_FIELD Optional<ArtGenSizesAnswer> sizes;
-    };
-
-    /// What one file of a paid provider or preset is expected to cost at most, USD
-    struct ArtGenPriceAnswer {
-        BE_CLASS(ArtGenPriceAnswer)
-
-        BE_REFLECT_FIELD double perImage = 0.0;
     };
 
     /// What a paid provider spent today and may spend, USD; only `error` when the service cannot tell
@@ -329,16 +330,30 @@ namespace BECore {
         BE_REFLECT_FIELD int64_t seed = 0;
     };
 
-    /// The `run` of `artgen_state`: no `seed` when the request drew none, no `reference` without one
+    /// The `cost` of a run: what the service reported of a paid one, a key per thing said
+    struct ArtGenCostAnswer {
+        BE_CLASS(ArtGenCostAnswer)
+
+        BE_REFLECT_FIELD Optional<String> budgetNote;
+        BE_REFLECT_FIELD Optional<int32_t> count;
+        BE_REFLECT_FIELD Optional<int32_t> maxExtra;
+        BE_REFLECT_FIELD Optional<double> perImage;
+        BE_REFLECT_FIELD Optional<double> spent;
+        BE_REFLECT_FIELD Optional<double> total;
+    };
+
+    /// The `run` of `artgen_state`: no `seed` when the request drew none, no `reference` without one, no `maxCost` and no `cost` without them
     struct ArtGenRunAnswer {
         BE_CLASS(ArtGenRunAnswer)
 
         BE_REFLECT_FIELD bool cancelRequested = false;
+        BE_REFLECT_FIELD Optional<ArtGenCostAnswer> cost;
         BE_REFLECT_FIELD int32_t count = 0;
         BE_REFLECT_FIELD bool draft = false;
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD uint32_t id = 0;
         BE_REFLECT_FIELD int32_t image = 0;
+        BE_REFLECT_FIELD Optional<double> maxCost;
         BE_REFLECT_FIELD String preset;
         BE_REFLECT_FIELD Optional<ArtGenReferenceAnswer> reference;
         BE_REFLECT_FIELD Optional<int64_t> seed;

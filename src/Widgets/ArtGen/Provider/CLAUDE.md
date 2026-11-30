@@ -15,6 +15,15 @@ A provider is what makes the files of a preset (`tools/artgen/CLAUDE.md`, "Gener
 - **Cached apart.** The list changes with what was spent, so the session compares its text apart from the presets and workflows, which are not read again for it.
 - **`artgen_state`** answers `service.providers: [{capabilities, model?, name, price?, reason, spend?, state, title}]` (no `workflows`, no `inputs`) and `provider` on each preset row.
 
+## Money
+
+The editor shows and passes on money; the limits and the sums are the service's (`tools/artgen/gemini/CLAUDE.md`, "Spend"). Every amount is USD, a finite number of 0 or more.
+
+- **A preset row's `price {perImage}`** is the most one file of that preset may cost, at its own settings and reference pictures (`ArtGenPreset::price`; none: free, or not said). A save of the same content keeps it: the service's list may not change, and an unchanged list is not read again. `regenerateExtra` is read from the preset's content.
+- **`artgen_spend_report {id, event, ...}`** fills `ArtGenRun::cost`: `estimate` (`perImage, count, maxExtra, total`, before the first file), `budget` (`reason`: an extra file was not made) and `spent` (`amount`, at the end). Another run's `id` is stale; a report without its amounts is `invalid_params` and changes nothing. A free run has no report, so no `cost`; an older bridge sends none.
+- **`artgen_state`** answers `run.cost?: {budgetNote?, count?, maxExtra?, perImage?, spent?, total?}` (only what was said), `run.maxCost?` and `price?` on preset rows.
+- **`maxCost`** (`artgen_generate`, `Request`, `RequestDraft`) goes to the service in the poll's `request` and can only lower its limit of a run. A set carries none: each of its jobs runs under the limit of a run, and all under the day's.
+
 ## Readiness
 
 What a set's job waits for (`ArtGenSession::IsProviderReady`); a job started on a provider that is not ready would only fail.

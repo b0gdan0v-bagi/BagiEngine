@@ -44,6 +44,7 @@ WINDOWS_TRIES = 50
 ESTIMATE_EVENT = "estimate"
 BUDGET_EVENT = "budget"
 SPENT_EVENT = "spent"
+MONEY_EVENTS = (ESTIMATE_EVENT, BUDGET_EVENT, SPENT_EVENT)
 
 
 class SpendError(RequestError):

@@ -6,7 +6,7 @@ Any paid provider (a session whose `estimate()` is not `None`) runs under `artge
 
 **What a provider owes** (`artgen_generators.py`):
 
-- `Session.estimate()`: the **most** one `run()` can cost, in USD. The limits hold only as far as it is an upper bound. `Generator.price()`: the same for the default settings, without a network (the poll asks it).
+- `Session.estimate()`: the **most** one `run()` can cost, in USD. The limits hold only as far as it is an upper bound. `Generator.price(settings, pictures)`: the same for a preset's settings and reference pictures (without arguments: the default settings), without a network (the poll asks it).
 - `Output.cost` (`amount`, `usage`, `estimated`). Without one, or with an amount that is not a number, the estimate is charged, `estimated: true`.
 - A failed `run()` is charged at the estimate unless its `GenerationError` says otherwise: `billed=False` for a call that cannot have been billed (never sent, a refused connection, an HTTP refusal), `cost` when the answer said what it cost. A timeout or a broken answer after sending stays billed, and so does any other exception: an unknown outcome must not read as free.
 - A paid `run()` gets no `cancel`, and nothing retries it: each call may be billed. A cancel takes effect after the file of the call in flight is written, before the next call. On the command line the first Ctrl+C of a paid run is such a cancel, the second abandons the call.
@@ -17,7 +17,7 @@ Any paid provider (a session whose `estimate()` is not `None`) runs under `artge
 
 **A run.** After the status check and before anything is written or sent, `count` times the estimate must fit what is left of both limits. Each call then reserves its estimate under the lock and settles at the actual cost afterwards, so runs side by side cannot pass the day's limit together, and a process that dies leaves the estimate charged. A `regenerate` extra that no longer fits is not made (the run ends ok with a `budget` event); a base image that no longer fits (another run spent meanwhile) fails the run, keeping what was made.
 
-**What is told.** `estimate` before the first call, `spent` at the end however it ends: the command line prints both (`--json`: as events), the bridge logs them. The provenance of each file gets `cost: {currency, amount, estimated, usage}`; a failed call has no file, so only `spent` and the ledger count it. The poll's `providers[]` row of a paid provider has `price: {perImage}` and `spend: {today, perRun, perDay}` (`{error}` when limits or ledger cannot be read).
+**What is told.** `estimate` before the first call, `budget` for an extra left out, `spent` at the end however the run ends: the command line prints them (`--json`: as events); the bridge logs each and sends it to the editor in order with the other reports, as `artgen_spend_report {id, event, ...the event's other keys}` (one the editor refuses, an older build's, is logged and dropped), and reads the statuses again right after the end of a run that spent. The provenance of each file gets `cost: {currency, amount, estimated, usage}`; a failed call has no file, so only `spent` and the ledger count it. The poll's `providers[]` row of a paid provider has `price: {perImage}` and `spend: {today, perRun, perDay}` (`{error}` when limits or ledger cannot be read); a preset row of a paid generator has `price: {perImage}` at the preset's own settings and reference pictures.
 
 ## The provider
 

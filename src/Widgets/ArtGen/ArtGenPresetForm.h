@@ -38,6 +38,8 @@ namespace BECore {
         String error;
         String data;
         String provider = String(kArtGenDefaultProvider);  // what makes its files
+        Optional<double> price;                            // USD one file of it may cost at most; none: free, or the service has not said
+        int32_t regenerateExtra = 0;                       // the most extra files a run of it may make (`regenerate.extra` of its content)
     };
 
     /// The named inputs the service fills itself, never a param of a preset (tools/artgen/CLAUDE.md, "Presets")

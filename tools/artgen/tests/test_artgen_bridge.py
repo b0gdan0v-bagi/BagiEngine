@@ -52,6 +52,8 @@ class FakeEditor:
             return {"stale": True}
         if method == "artgen_progress":
             self.run["steps"].append((params["image"], params["step"], params["steps"]))
+        elif method == "artgen_spend_report":
+            pass  # recorded in `calls`
         elif method == "artgen_image":
             self.run["variants"].append(params)
         elif method == "artgen_done":
