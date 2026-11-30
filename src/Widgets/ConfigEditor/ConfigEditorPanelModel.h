@@ -1,17 +1,21 @@
 #pragma once
 
+#include <BECore/Edit/CommandHistory.h>
+#include <BECore/Edit/EditGesture.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/ConfigEditor/ConfigEditCommands.h>
 #include <Widgets/ConfigEditor/ConfigTreeDrawer.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDrawer.h>
 #include <Widgets/ConfigEditor/StagedChanges.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
+#include <pugixml.hpp>
 
 namespace BECore {
 
@@ -61,7 +65,8 @@ namespace BECore {
      * A selected config opens as reflected objects (`ReflectedConfigDocument`, drawn by `ReflectedConfigDrawer`) when it can, and as the tree of its XML
      * nodes with staged text edits (`ConfigTreeDrawer`) otherwise; both are drawn in the slot `configTree`, registered by `Initialize`. Edits stay in
      * memory until Save; Reload and switching configs ask first when there are some. Both kinds of edits hold node handles into the config's XML, so a
-     * change of the selected config under the editor drops them (`DropStagedForChange`) and opens it again.
+     * change of the selected config under the editor drops them (`DropStagedForChange`) and opens it again. The edits of the open config are steps of a
+     * history of the model's own, which `Undo`, `Redo` and `JumpTo` walk.
      *
      * Commands (`EditorCommandIds`): `config.save`, `configEditor.select` (the argument is the name of a loaded config; any other text does nothing),
      * `configEditor.reload` and the four that answer the two popups. The view is rebuilt only when the selection, the number of configs, the unsaved flag or a
@@ -101,15 +106,39 @@ namespace BECore {
         /// What a click on the list does without unsaved edits: selects @p name and starts clean
         void SelectConfig(PoolString name);
 
-        /// Writes the edits into the selected config and saves its file; the one path of the Save button and the command
+        /**
+         * @brief Writes the edits into the selected config and saves its file; the one path of the Save button and the command
+         *
+         * The steps stay, so a saved edit can be taken back; a text config that opens as objects after the save loses them. After a save that cannot write
+         * the file the config is unsaved until one succeeds.
+         */
         void SaveSelectedConfig();
 
-        /// The unsaved edits of a config edited as text: the tree stages into it, a test stages through it
+        /**
+         * @brief Takes a value of a config edited as text: what the tree hands over on Enter, as one step
+         *
+         * A value equal to the file's is no staged edit, and the value the field shows already is no step. Nothing for a config edited as objects, or an
+         * address that names nothing in the selected one.
+         */
+        void StageText(const ConfigTextAddress& address, StringView value);
+
+        /// Takes back the last step of the selected config; `NothingToDo` without one
+        EditResult Undo();
+        EditResult Redo();
+        /// Undoes or redoes up to @p position of the history (`CommandHistory::JumpTo`)
+        EditResult JumpTo(size_t position);
+
+        /// The steps of the selected config; a selection, a reload and a change of the config clear them
+        [[nodiscard]] const CommandHistory& GetHistory() const {
+            return _history;
+        }
+
+        /// The unsaved edits of a config edited as text: `StageText` and the steps stage into it; a test may stage through it, past the history
         StagedChanges& GetStagedChanges() {
             return _staged;
         }
 
-        /// The selected config as objects, or null while it is edited as text; replaced by a selection, a save, a reload and a change of the config
+        /// The selected config as objects, or null while it is edited as text; replaced by a selection, a reload, a change of the config and the save of a text config
         [[nodiscard]] ReflectedConfigDocument* GetDocument() {
             return _document ? &*_document : nullptr;
         }
@@ -124,13 +153,25 @@ namespace BECore {
         }
 
     private:
+        /// One value of the selected config's XML, as an address of a text edit finds it
+        struct TextValue {
+            String key;  ///< Of `StagedChanges`
+            pugi::xml_attribute attribute;
+            pugi::xml_node text;  ///< For a text node, with `attribute` empty
+        };
+
+        [[nodiscard]] Optional<TextValue> FindTextValue(const ConfigTextAddress& address) const;
+        /// Makes @p value what a Save writes there: staged, or nothing staged when the file holds it
+        void Stage(const TextValue& at, StringView value);
+        [[nodiscard]] bool ApplyEdit(const ConfigEditCommand& command, EditSide side);
+        [[nodiscard]] bool ApplyText(const ConfigTextCommand& command, EditSide side);
         ConfigManager& Manager() const;
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void SelectByName(StringView name);
         void RequestReload();
         /// Reads the selected config again; the event this causes is the panel's own
         void ReloadSelectedConfig();
-        /// Drops the unsaved edits and opens the selected config as it is now
+        /// Drops the unsaved edits and the steps, and opens the selected config as it is now
         void ResetEdits();
         void OpenDocument();
         void DrawConfig();
@@ -141,10 +182,12 @@ namespace BECore {
 
         StagedChanges _staged;
         ConfigTreeDrawer _tree{_staged};
+        CommandHistory _history;  // of the open config, in the one mode it is edited in
+        EditGesture _gesture;
         Optional<ReflectedConfigDocument> _document;  // holds node handles into the selected config's XML
         ReflectedConfigDrawer _objects;
         String _textModeNote;
-        bool _unwritten = false;                  // a save put the document's edits into the XML and could not write the file
+        bool _unwritten = false;                  // a save put the edits into the XML and could not write the file
         ConfigManager* _configManager = nullptr;  // null: CoreManager's
         bool _ownWrite = false;                   // set while the panel itself saves or reloads, so it ignores the event it causes
         bool _showChangedOnDisk = false;

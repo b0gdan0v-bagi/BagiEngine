@@ -4,12 +4,13 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
-#include <BECore/RefCounted/New.h>
+#include <BECore/Logger/ConsoleSink.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/ConfigEditorTestModel.gen.hpp>
+#include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -24,6 +25,9 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
+        constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
+        constexpr int kDragSteps = 4;
+        constexpr float kDragStepPixels = 20.0f;
         constexpr StringView kPanelConfigName = "ConfigEditorPanel";
         constexpr StringView kShippedModel = "model=\"ConfigEditorPanelModel\"";
         constexpr StringView kTestModel = "model=\"ConfigEditorTestModel\"";
@@ -180,6 +184,50 @@ namespace BECore::Tests {
             return std::nullopt;
         }
 
+        /// Frames enough that a click after them is no double click
+        void Pause() {
+            for (int i = 0; i < kPauseFrames; ++i) {
+                Frame();
+            }
+        }
+
+        /// The number field of @p name: ImGui draws it right before the name that drags it
+        const ImGuiItemRecord* FindNumber(StringView name) {
+            const ImGuiItemRecord* label = Find(Format("{}##label_", name));
+            return label != nullptr && label != _index.Items().data() ? label - 1 : nullptr;
+        }
+
+        /// Presses the left button on the item, moves it to the right over a few frames and releases it
+        void DragRight(const ImGuiItemRecord* item) {
+            ASSERT_NE(item, nullptr);
+            const ImVec2 start(item->CenterX(), item->CenterY());
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(start.x, start.y);
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            for (int step = 1; step <= kDragSteps; ++step) {
+                io.AddMousePosEvent(start.x + kDragStepPixels * static_cast<float>(step), start.y);
+                Frame();
+            }
+            io.AddMouseButtonEvent(0, false);
+            Settle();
+            Pause();
+        }
+
+        /// The model of the hosted asset
+        static ConfigEditorTestModel& Model() {
+            EXPECT_NE(ConfigEditorTestModel::live, nullptr);
+            return *ConfigEditorTestModel::live;
+        }
+
+        /// The one sink of the open document
+        static ConsoleSink& Sink() {
+            ReflectedConfigDocument* document = Model().GetDocument();
+            EXPECT_NE(document, nullptr);
+            return *static_cast<ConsoleSink*>(document->GetLists().front().elements.front().object.Get());
+        }
+
         static bool IsDirty(StringView config) {
             const Optional<EditorDocumentState> row = Document(config);
             return row.has_value() && row->dirty;
@@ -312,7 +360,71 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(saved, "colorEnabled=\"false\""));
         EXPECT_TRUE(Contains(saved, " enabled=\"false\""));
         EXPECT_FALSE(IsDirty("LoggerConfig"));
-        EXPECT_NE(Find("sinks[0]: ConsoleSink"), nullptr) << "the saved config is open again";
+        EXPECT_NE(Find("sinks[0]: ConsoleSink"), nullptr) << "the saved config stays open";
+    }
+
+    TEST_F(ConfigEditorAssetTest, ADragOfANumberIsOneStepAndAnotherDragIsASecond) {
+        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+
+        ASSERT_NO_FATAL_FAILURE(DragRight(FindNumber("priority")));
+        const int first = Sink().GetPriority();
+        ASSERT_GT(first, 1);
+        ASSERT_EQ(Model().GetHistory().GetStepCount(), 1u);
+
+        ASSERT_NO_FATAL_FAILURE(DragRight(FindNumber("priority")));
+        ASSERT_GT(Sink().GetPriority(), first);
+        ASSERT_EQ(Model().GetHistory().GetStepCount(), 2u);
+
+        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        EXPECT_EQ(Sink().GetPriority(), first);
+        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        EXPECT_EQ(Sink().GetPriority(), 1);
+        EXPECT_FALSE(IsDirty("LoggerConfig"));
+    }
+
+    TEST_F(ConfigEditorAssetTest, ATypedNumberIsOneStep) {
+        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        const ImGuiItemRecord* number = FindNumber("priority");
+        ASSERT_NE(number, nullptr);
+        const ImVec2 point(number->CenterX(), number->CenterY());
+        // A double click turns the drag field into a text field with its value selected
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMouseButtonEvent(0, true);
+        Frame();
+        io.AddMouseButtonEvent(0, false);
+        Settle();
+
+        // Two values on the way, as every typed character is one
+        io.AddInputCharactersUTF8("4");
+        Settle();
+        io.AddInputCharactersUTF8("2");
+        Settle();
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+        Frame();
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+        Settle();
+
+        ASSERT_EQ(Sink().GetPriority(), 42);
+        ASSERT_EQ(Model().GetHistory().GetStepCount(), 1u);
+        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        EXPECT_EQ(Sink().GetPriority(), 1);
+    }
+
+    TEST_F(ConfigEditorAssetTest, AnUndoneTextValueShowsInItsField) {
+        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+        ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "x"));
+        ASSERT_EQ(Model().GetHistory().GetStepCount(), 1u);
+
+        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        Settle();
+        Pause();
+        EXPECT_FALSE(IsDirty("AlphaConfig"));
+        // What is typed now goes after what the field shows
+        ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "y"));
+        ASSERT_NO_FATAL_FAILURE(Click("Save"));
+
+        EXPECT_TRUE(Contains(ReadFile(_dir / "AlphaConfig.xml"), "\"oney\""));
     }
 
     TEST_F(ConfigEditorAssetTest, TheTypeComboMakesTheElementAnotherTypeAndReloadDiscardsIt) {

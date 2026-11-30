@@ -18,11 +18,9 @@ namespace BECore {
     }  // namespace
 
     void SceneEditorEdits::SealFinishedGesture() {
-        const ImGuiID active = ImGui::GetActiveID();
-        if (active == 0 || (_gestureItem != 0 && active != _gestureItem)) {
+        if (_gesture.Ended(ImGui::GetActiveID())) {
             History().SealStep();
         }
-        _gestureItem = active;
     }
 
     void SceneEditorEdits::InspectCards(const SceneNode& node, size_t cards) {

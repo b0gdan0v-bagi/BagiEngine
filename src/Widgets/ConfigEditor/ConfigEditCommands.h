@@ -10,7 +10,7 @@
 namespace BECore {
 
     /// What a command of the Config Editor changes, and so which class it is
-    CORE_ENUM(ConfigEditKind, uint8_t, Fields, Enabled, Type)
+    CORE_ENUM(ConfigEditKind, uint8_t, Fields, Enabled, Type, Text)
 
     /**
      * @brief The base of the commands in the Config Editor's history: its owner casts an `IEditCommand` to it and goes by the kind
@@ -119,6 +119,36 @@ namespace BECore {
         ConfigObjectAddress _address;
         ConfigElementState _before;
         ConfigElementState _after;
+    };
+
+    /// Names one value of a config edited as text: an attribute of an element, or one of its text nodes
+    struct ConfigTextAddress {
+        /// From the document element down to the element, each step an index among the element children
+        Vector<uint32_t> path;
+        /// The attribute; empty for a text node
+        String attribute;
+        /// Which of the text nodes of the element, when `attribute` is empty
+        size_t textIndex = 0;
+    };
+
+    /// The change of one value of a config edited as text; the texts are those the editor shows, staged or of the file
+    class ConfigTextCommand : public ConfigEditCommand {
+    public:
+        ConfigTextCommand(ConfigTextAddress address, String before, String after)
+            : ConfigEditCommand(ConfigEditKind::Text), _address(eastl::move(address)), _before(eastl::move(before)), _after(eastl::move(after)) {}
+
+        [[nodiscard]] const ConfigTextAddress& GetAddress() const {
+            return _address;
+        }
+
+        [[nodiscard]] const String& GetText(EditSide side) const {
+            return side == EditSide::Before ? _before : _after;
+        }
+
+    private:
+        ConfigTextAddress _address;
+        String _before;
+        String _after;
     };
 
 }  // namespace BECore

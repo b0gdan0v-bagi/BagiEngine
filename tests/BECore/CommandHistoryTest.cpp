@@ -1,4 +1,5 @@
 #include <BECore/Edit/CommandHistory.h>
+#include <BECore/Edit/EditGesture.h>
 #include <Common/Printers.h>
 #include <gtest/gtest.h>
 
@@ -308,6 +309,17 @@ namespace BECore::Tests {
         _history.Clear();
         JumpTo(0);
         EXPECT_FALSE(moved()) << "an editor calls these every frame";
+    }
+
+    TEST(EditGestureTest, AGestureEndsWhenNoItemIsActiveOrAnotherOneIs) {
+        EditGesture gesture;
+        EXPECT_TRUE(gesture.Ended(0));
+        EXPECT_FALSE(gesture.Ended(7)) << "what was recorded since the last call is of the item taken up";
+        EXPECT_FALSE(gesture.Ended(7));
+        EXPECT_TRUE(gesture.Ended(8));
+        EXPECT_FALSE(gesture.Ended(8));
+        EXPECT_TRUE(gesture.Ended(0));
+        EXPECT_TRUE(gesture.Ended(0));
     }
 
 }  // namespace BECore::Tests

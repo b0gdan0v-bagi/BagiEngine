@@ -13,6 +13,10 @@ The history of an editor's changes. No ImGui, no window: a test records and appl
 - **A failed command** (what it names is gone) drops its whole step after the step's other commands have run, with one warning, and the call answers `StepDropped`. A jump goes on and ends at the state it was asked for. The document then matches no saved point until the next save.
 - `Version()` moves with whatever a list of the steps shows, so a view is rebuilt only then; `Seal` and calls that change nothing leave it.
 
+## Gestures
+
+An editor makes one step of what one active item of its UI does (a drag, the typing into a field): its edits push one merge target, and `EditGesture` (`EditGesture.h`: it takes the id of the active item) says when to seal. It is asked once a frame, ahead of what the frame may edit; an item taken up since the last time keeps the step open, because it is what made it.
+
 ## The state of an object
 
 A field edit is a state diff, so one mechanism serves whatever writes an object (an inspector, a gizmo, code of a game): capture before something may write it, diff after, and make a command of the answer. `ReflectedEditState` does it for any reflected object, `LoadReflectedField` writes one side of a field back.
@@ -46,4 +50,4 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 - **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
 
-Tests: `tests/BECore/CommandHistoryTest.cpp`, `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.
+Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.

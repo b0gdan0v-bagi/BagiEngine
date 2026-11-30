@@ -435,6 +435,8 @@ namespace BECore {
             case ConfigEditKind::Type:
                 applied = ApplyType(static_cast<const ConfigTypeCommand&>(command), side);
                 break;
+            case ConfigEditKind::Text:  // of a config edited as text, which no object stands for
+                break;
         }
         UpdateDirty();
         return applied;

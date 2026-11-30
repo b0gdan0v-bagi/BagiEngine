@@ -12,9 +12,18 @@ namespace BECore::Tests {
     public:
         ConfigEditorTestModel() {
             UseConfigManager(manager);
+            live = this;
+        }
+
+        ~ConfigEditorTestModel() override {
+            if (live == this) {
+                live = nullptr;
+            }
         }
 
         inline static ConfigManager* manager = nullptr;
+        /// The model made last, while it is alive: a test steps its history
+        inline static ConfigEditorTestModel* live = nullptr;
     };
 
 }  // namespace BECore::Tests
