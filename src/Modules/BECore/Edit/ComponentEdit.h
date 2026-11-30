@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/PoolString/PoolString.h>
-#include <BECore/Reflection/TypedRef.h>
+#include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIRectSpec.h>
 #include <cstddef>
@@ -51,8 +51,5 @@ namespace BECore {
 
     /// The element at @p path below @p root; null when there is none
     [[nodiscard]] UIElement* FindElementAt(UIElement& root, const UIElementPath& path);
-
-    /// What `FieldDesc::save` and `load` of @p field take: the part of @p object that declares the field
-    [[nodiscard]] void* FieldOwner(const TypedRef& object, const FieldRef& field);
 
 }  // namespace BECore

@@ -13,14 +13,19 @@ The history of an editor's changes. No ImGui, no window: a test records and appl
 - **A failed command** (what it names is gone) drops its whole step after the step's other commands have run, with one warning, and the call answers `StepDropped`. A jump goes on and ends at the state it was asked for. The document then matches no saved point until the next save.
 - `Version()` moves with whatever a list of the steps shows, so a view is rebuilt only then; `Seal` and calls that change nothing leave it.
 
+## The state of an object
+
+A field edit is a state diff, so one mechanism serves whatever writes an object (an inspector, a gizmo, code of a game): capture before something may write it, diff after, and make a command of the answer. `ReflectedEditState` does it for any reflected object, `LoadReflectedField` writes one side of a field back.
+
+- **What is captured:** every field with both `save` and `load`, hidden and readonly ones too, as the XML its `save` writes. `load` replaces a field whole, so an emptied list or `Optional` comes back, and a field that holds object pointers comes back as new objects. State outside reflected fields is not seen. A field whose load reads a scope (a `Value<T>` and its context) needs the caller to open it.
+- **Cost:** the state is kept and captured again; only a field whose hash moved is serialized (`Reflection/HashSerializer.h`), so an unchanged object costs no allocation. The first capture serializes every field.
+
 ## The state of a component
 
-A field edit is a state diff, so one mechanism serves whatever writes a component (an inspector, a gizmo, code of a game): `ComponentEditState::Capture` before something may write it, `Diff` after, and a `ComponentEditCommand` of the answer.
+`ComponentEditState::Capture` before something may write a component, `Diff` after, and a `ComponentEditCommand` of the answer.
 
-- **What is captured:** every field with both `save` and `load`, hidden and readonly ones too, as the XML its `save` writes. `load` replaces a field whole, so an emptied list or `Optional` comes back, and a field that holds object pointers comes back as new objects. State outside reflected fields is not seen.
 - **A canvas** is captured per element under `GetRoot()` (loaded from its `source` and added by code too) and per UI component, in place of its `elements` field. An edit is applied in place, so a held element pointer stays good. An element or a UI component added, removed or moved is not undoable: `ComponentEdit::elementTreeChanged`.
 - **A command is data:** the component by `ComponentAddress`, an element by its child-index path and name. Its owner finds the component and calls `Apply`; the order of values and hooks is in the header.
-- **Cost:** the state is kept and captured again; only a field whose hash moved is serialized (`Reflection/HashSerializer.h`), so an unchanged component costs no allocation. The first capture of a component serializes every field.
 
 ## What was removed
 

@@ -15,8 +15,4 @@ namespace BECore {
         return element;
     }
 
-    void* FieldOwner(const TypedRef& object, const FieldRef& field) {
-        return static_cast<char*>(object.object) + field.offset - field.field->offset;
-    }
-
 }  // namespace BECore

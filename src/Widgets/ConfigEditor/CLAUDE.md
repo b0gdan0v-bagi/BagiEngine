@@ -22,6 +22,15 @@ A selected config opens as **reflected objects** when `ReflectedConfigDocument::
 
 `ReflectedConfigDrawer` draws the objects through `ImGuiPropertyVisitor` (`src/Widgets/SceneEditor/`): a field needs no editor code. `ConfigTreeDrawer` draws the XML node tree of a text config with a text field for every attribute and text, staged on Enter. It guesses no type from a value: a control other than text comes from a reflected type only. `ConfigFieldSchema` is a stub of deprecated no-ops.
 
+## What the document records
+
+A `ReflectedConfigDocument` given a `CommandHistory` (`SetHistory`; `src/Modules/BECore/Edit/CLAUDE.md`) records its edits as data (`ConfigEditCommands.h`: an object by list and element index, and its type), and `ApplyEdit` brings one command to either side.
+
+- **Field edits** are what `NoteChange` finds changed since the last note. **The `enabled` box and a change of `type`** are steps that never merge; a refused type is none.
+- **A change of type holds both sides whole** (type, `enabled`, every field). A side is applied by reading the element from the DOM as it is now and loading the held fields over it, because a Save may have changed that element: what the next Save writes is measured against the new read. When the element cannot be read as that type any more, the step fails and is dropped.
+- **Fields load under the document's link scope**, so a `from` finds the `<context>` of the file (the DOM's, not an unsaved edit of it).
+- **Not recorded:** state outside reflected fields. An edit of it only marks the config unsaved, and an undo of a change of type does not bring it back.
+
 ## Unsaved edits
 
 Edits stay in memory until Save. Both kinds hold node handles into the config's document, so a `ConfigChangedEvent` for the **selected** config drops them, opens it again (`DropStagedForChange`) and shows "changed on disk"; the panel's own Save and Reload ignore the event they cause, and another config changes nothing. Reload and switching configs ask first when there are unsaved edits. A save that cannot write the file keeps the config unsaved.

@@ -1,7 +1,5 @@
 #include "ComponentEditState.h"
 
-#include <BECore/Reflection/HashSerializer.h>
-#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <EASTL/algorithm.h>
@@ -9,27 +7,6 @@
 namespace BECore {
 
     namespace {
-
-        /// The fields that hold the tree of a canvas, which is captured object by object
-        bool IsTreeField(const FieldRef& field) {
-            const uint64_t owner = field.owner->Hash();
-            if (owner == UIElement::GetStaticTypeMeta().typeHash) {
-                return field.field->name == "children" || field.field->name == "components";
-            }
-            return owner == UICanvasComponent::GetStaticTypeMeta().typeHash && field.field->name == "elements";
-        }
-
-        uint64_t HashOf(const FieldRef& field, const TypedRef& object) {
-            HashSerializer hash;
-            field.field->save(FieldOwner(object, field), hash);
-            return hash.Hash();
-        }
-
-        String TextOf(const FieldRef& field, const TypedRef& object) {
-            XmlSerializer saved;
-            field.field->save(FieldOwner(object, field), saved);
-            return saved.SaveToString();
-        }
 
         /// The elements and UI components below @p parent
         size_t CountBelow(const UIElement& parent) {
@@ -45,21 +22,16 @@ namespace BECore {
 
     }  // namespace
 
-    const Vector<FieldRef>& ComponentEditState::LayoutOf(const TypeInfo& type) {
-        if (const auto found = _layouts.find(type.Hash()); found != _layouts.end()) {
-            return *found->second;
+    bool ComponentEditState::IsTreeField(const FieldRef& field) {
+        const uint64_t owner = field.owner->Hash();
+        if (owner == UIElement::GetStaticTypeMeta().typeHash) {
+            return field.field->name == "children" || field.field->name == "components";
         }
-        UniquePtr<Vector<FieldRef>> layout = MakeUnique<Vector<FieldRef>>();
-        for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(type)) {
-            if (field.field->save != nullptr && field.field->load != nullptr && !IsTreeField(field)) {
-                layout->push_back(field);
-            }
-        }
-        return *_layouts.emplace(type.Hash(), eastl::move(layout)).first->second;
+        return owner == UICanvasComponent::GetStaticTypeMeta().typeHash && field.field->name == "elements";
     }
 
     void ComponentEditState::CaptureObject(UIElement* element, UIComponent* part, const TypedRef& object) {
-        // The slots are reused, with the texts in them: a field that saves what the slot holds keeps its text
+        // The slots are reused, with the states in them, which keep the texts of fields that did not move
         if (_objectCount == _objects.size()) {
             _objects.emplace_back();
         }
@@ -69,16 +41,7 @@ namespace BECore {
         slot.path = _path;
         slot.name = element != nullptr ? element->name : PoolString{};
         slot.rect = element != nullptr ? element->style.rect : UIRectSpec{};
-        slot.layout = object ? &LayoutOf(*object.type) : nullptr;
-        slot.fields.resize(slot.layout != nullptr ? slot.layout->size() : 0);
-        for (size_t i = 0; i < slot.fields.size(); ++i) {
-            const FieldRef& ref = (*slot.layout)[i];
-            Field& field = slot.fields[i];
-            const uint64_t hash = HashOf(ref, object);
-            if (field.desc != ref.field || field.hash != hash) {
-                field = {ref.field, hash, TextOf(ref, object)};
-            }
-        }
+        slot.state.Capture(object, _layouts);
     }
 
     void ComponentEditState::CaptureChildren(UIElement& parent) {
@@ -129,13 +92,8 @@ namespace BECore {
                 }
             }
             const TypedRef live = object.part ? TypedRef::Of(*object.part) : element != nullptr ? TypedRef::Of(*element) : TypedRef::Of(component);
-            for (size_t i = 0; i < object.fields.size(); ++i) {
-                const FieldRef& ref = (*object.layout)[i];
-                const Field& captured = object.fields[i];
-                if (HashOf(ref, live) == captured.hash) {
-                    continue;
-                }
-                EditedField change{{}, {}, ref.field, captured.text, TextOf(ref, live)};
+            for (ReflectedFieldChange& field : object.state.Diff(live)) {
+                EditedField change{{}, {}, field.field, eastl::move(field.before), eastl::move(field.after)};
                 if (element != nullptr) {
                     // The walk keeps an element and its UI components together, so a listed element is the last one
                     if (edit.elements.empty() || edit.elements.back().path != object.path) {

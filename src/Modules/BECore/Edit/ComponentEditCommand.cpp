@@ -1,7 +1,7 @@
 #include "ComponentEditCommand.h"
 
+#include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Reflection/OpenDeserializer.h>
-#include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -46,19 +46,6 @@ namespace BECore {
             return true;
         }
 
-        bool LoadField(const TypedRef& target, const FieldDesc& field, const String& text) {
-            for (const FieldRef& ref : TypeRegistry::GetInstance().AllFields(*target.type)) {
-                if (ref.field == &field) {
-                    XmlDeserializer reader;
-                    if (reader.LoadFromString(text)) {
-                        field.load(FieldOwner(target, ref), reader);
-                    }
-                    return Succeeded(reader);
-                }
-            }
-            return false;
-        }
-
         /// `enabled` is written through the setter, which tells the component; the flag itself would not
         bool LoadEnabled(IComponent& component, const String& text) {
             XmlDeserializer reader;
@@ -100,7 +87,7 @@ namespace BECore {
                 continue;
             }
             const TypedRef target = TargetOf(component, change, {elements.data(), elements.size()});
-            if (!target || !LoadField(target, *change.field, side == EditSide::Before ? change.before : change.after)) {
+            if (!target || !LoadReflectedField(target, *change.field, side == EditSide::Before ? change.before : change.after)) {
                 applied = false;
             } else if (change.element) {
                 wroteElements = true;

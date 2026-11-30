@@ -1,9 +1,13 @@
 #pragma once
 
 #include <BECore/Cook/ContentCooker.h>
+#include <BECore/Edit/CommandHistory.h>
+#include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/ConfigEditor/ConfigEditCommands.h>
+#include <cstddef>
 #include <expected>
 #include <pugixml.hpp>
 
@@ -22,7 +26,7 @@ namespace BECore {
      * destructor changes the program.
      *
      * An object is edited in place, through its `acceptVisitor`; `NoteChange` follows an edit. The document holds handles into the
-     * DOM it was opened over: drop it before that DOM is replaced.
+     * DOM it was opened over: drop it before that DOM is replaced. With a history (`SetHistory`) the edits can be taken back.
      */
     class ReflectedConfigDocument {
     public:
@@ -33,6 +37,8 @@ namespace BECore {
             OwnedObject object;
             /// What the object wrote right after its load: @ref node loads as this
             UniquePtr<XmlSerializer> base;
+            /// Its fields as of the last change noted, which a step starts from; kept only with a history
+            ReflectedEditState captured;
         };
 
         /// An element of a factory list
@@ -69,6 +75,24 @@ namespace BECore {
             return _lists;
         }
 
+        /**
+         * @brief Records the edits from now on as steps of @p history, which outlives the document; null records none
+         *
+         * What `NoteChange` finds changed since the last note is one step; the changes of one object share a merge target, so the
+         * notes of a gesture make one step. `SetEnabled` and `ChangeType` push a step of their own. The history applies nothing by
+         * itself: step it with `ApplyEdit`.
+         */
+        void SetHistory(CommandHistory* history);
+
+        /**
+         * @brief Brings what @p command names to @p side, recording nothing
+         *
+         * False when its object is gone or of another type, or a value is refused. A change of type makes the element anew from its
+         * element of the DOM, as that is now, and loads the held fields over it: when it cannot be read as that type any more (a save
+         * since may have changed it), the element stays.
+         */
+        [[nodiscard]] bool ApplyEdit(const ConfigEditCommand& command, EditSide side);
+
         /// Sets whether the element is enabled; for an element without @ref Element::hasEnabledField
         void SetEnabled(size_t list, size_t element, bool enabled);
 
@@ -80,7 +104,7 @@ namespace BECore {
          */
         std::expected<void, String> ChangeType(size_t list, size_t element, const TypeInfo& type);
 
-        /// Compares every object with its load again: after an edit, not once a frame (it serializes them all)
+        /// Records the edit and compares every object with its load again: after an edit, not once a frame (it serializes them all)
         void NoteChange();
 
         /// Whether a save would change the DOM, as of the last change noted: an edit undone is no change
@@ -97,10 +121,29 @@ namespace BECore {
         /// The element @p node as a new object of @p type
         static std::expected<Element, String> LoadElement(pugi::xml_node node, const TypeInfo& type);
 
+        /// Gives the open `ValueLinkScope` the `<context>` the values of the document may name, by reading the root again
+        [[nodiscard]] std::expected<void, String> DeclareContext() const;
+
+        /// Pushes what changed since the last capture as one step; nothing without a history
+        void RecordFields();
+        void RecordFields(Object& object, const ConfigObjectAddress& address, EditStep& step);
+        void Capture(Object& object);
+        /// The object as a label of a step names it
+        [[nodiscard]] String NameOf(const ConfigObjectAddress& address) const;
+
+        /// The element at @p address that is an object of @p type, or null
+        [[nodiscard]] Element* FindElement(const ConfigObjectAddress& address, const TypeInfo& type);
+        [[nodiscard]] bool ApplyFields(const ConfigFieldsCommand& command, EditSide side);
+        [[nodiscard]] bool ApplyEnabled(const ConfigEnabledCommand& command, EditSide side);
+        [[nodiscard]] bool ApplyType(const ConfigTypeCommand& command, EditSide side);
+        void UpdateDirty();
+
         String _stem;
         MakeRootFunction* _makeRoot = nullptr;
         Optional<Object> _root;
         Vector<List> _lists;
+        ReflectedFieldLayouts _layouts;  // of the captured states
+        CommandHistory* _history = nullptr;
         bool _dirty = false;
     };
 

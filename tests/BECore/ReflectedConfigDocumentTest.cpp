@@ -1,6 +1,7 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Logger/ConsoleSink.h>
 #include <BECore/Logger/LogHistorySink.h>
@@ -87,6 +88,19 @@ namespace BECore::Tests {
 
         bool Mentions(const String& text, const char* part) {
             return text.find(part) != String::npos;
+        }
+
+        /// What the owner of a history does with it: every command goes to @p document
+        EditResult StepTo(CommandHistory& history, ReflectedConfigDocument& document, size_t position) {
+            return history.JumpTo(position, [&document](IEditCommand& command, EditSide side) { return document.ApplyEdit(static_cast<ConfigEditCommand&>(command), side); });
+        }
+
+        EditResult Undo(CommandHistory& history, ReflectedConfigDocument& document) {
+            return history.CanUndo() ? StepTo(history, document, history.GetPosition() - 1) : EditResult::NothingToDo;
+        }
+
+        EditResult Redo(CommandHistory& history, ReflectedConfigDocument& document) {
+            return StepTo(history, document, history.GetPosition() + 1);
         }
 
     }  // namespace
@@ -321,6 +335,234 @@ namespace BECore::Tests {
         // An element that has a factory list of its own would be initialized by the reflected load of that list
         EXPECT_FALSE(Offers(At(document.GetLists(), 0), "ProbeDocumentNest"));
         EXPECT_FALSE(Refusal("ProbeDocument", R"(<root><items><item type="ProbeDocumentNest"/></items></root>)", registry).empty());
+    }
+
+    TEST(ReflectedConfigDocumentTest, AFieldOfTheRootAndOneOfAnElementAreUndoneAndRedone) {
+        ContentCookRegistry registry;
+        const CookableConfig<ProbeDocumentRoot> cookable{"ProbeDocument", false, registry};
+        ConfigDom dom(R"(<root limit="5"><items><item type="ProbeDocumentLeaf" weight="2"/></items></root>)");
+        const String before = dom.Text();
+        auto opened = ReflectedConfigDocument::Open("ProbeDocument", dom.Root(), registry);
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        auto& root = *static_cast<ProbeDocumentRoot*>(Require(document.GetRoot()).object.Get());
+        auto& leaf = ObjectAt<ProbeDocumentLeaf>(document, 0);
+
+        root.limit = 6;
+        document.NoteChange();
+        leaf.weight = 4;
+        document.NoteChange();
+        ASSERT_EQ(history.GetStepCount(), 2u) << "another object is another step";
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(leaf.weight, 2);
+        EXPECT_EQ(root.limit, 6);
+        EXPECT_TRUE(document.IsDirty());
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(root.limit, 5);
+        EXPECT_FALSE(document.IsDirty());
+        document.Apply();
+        EXPECT_EQ(dom.Text(), before);
+
+        EXPECT_EQ(StepTo(history, document, 2), EditResult::Applied);
+        EXPECT_EQ(root.limit, 6);
+        EXPECT_EQ(leaf.weight, 4);
+        EXPECT_TRUE(document.IsDirty());
+        // What an undo wrote is no edit to record
+        document.NoteChange();
+        EXPECT_EQ(history.GetStepCount(), 2u);
+        EXPECT_EQ(history.GetPosition(), 2u);
+    }
+
+    TEST(ReflectedConfigDocumentTest, TheNotesOfOneObjectJoinTheOpenStep) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        const size_t console = IndexOf(At(document.GetLists(), 0), "ConsoleSink");
+        auto& sink = ObjectAt<ConsoleSink>(document, console);
+
+        sink.SetPriority(2);
+        document.NoteChange();
+        sink.SetPriority(3);
+        document.NoteChange();
+        EXPECT_EQ(history.GetStepCount(), 1u);
+        history.Seal();
+        sink.SetPriority(4);
+        document.NoteChange();
+        ASSERT_EQ(history.GetStepCount(), 2u);
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(sink.GetPriority(), 3);
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(sink.GetPriority(), 0);
+        EXPECT_FALSE(document.IsDirty());
+    }
+
+    TEST(ReflectedConfigDocumentTest, AListAndAMapUndoneToTheLoadedStateAreNoChange) {
+        ContentCookRegistry registry;
+        const CookableConfig<ProbeDocumentRoot> cookable{"ProbeDocument", false, registry};
+        ConfigDom dom(R"(<root><items><item type="ProbeDocumentBag"><marks><item value="3"/><item value="1"/></marks>)"
+                      R"(<scores><entry key="b" value="2"/><entry key="a" value="1"/></scores></item></items></root>)");
+        auto opened = ReflectedConfigDocument::Open("ProbeDocument", dom.Root(), registry);
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        auto& bag = ObjectAt<ProbeDocumentBag>(document, 0);
+        ASSERT_EQ(bag.marks, (Vector<int32_t>{3, 1}));
+        ASSERT_EQ(bag.scores.size(), 2u);
+
+        bag.marks.clear();
+        bag.scores["c"] = 3;
+        bag.scores.erase(String("a"));
+        document.NoteChange();
+        ASSERT_TRUE(document.IsDirty());
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(bag.marks, (Vector<int32_t>{3, 1}));
+        EXPECT_EQ(bag.scores.size(), 2u);
+        EXPECT_EQ(bag.scores["a"], 1);
+        EXPECT_FALSE(document.IsDirty());
+        EXPECT_EQ(Redo(history, document), EditResult::Applied);
+        EXPECT_TRUE(bag.marks.empty()) << "an emptied list comes back emptied";
+        EXPECT_EQ(bag.scores["c"], 3);
+    }
+
+    TEST(ReflectedConfigDocumentTest, TheEnabledBoxIsAStepOfItsOwn) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        const size_t console = IndexOf(At(document.GetLists(), 0), "ConsoleSink");
+        const ReflectedConfigDocument::Element& element = At(At(document.GetLists(), 0).elements, console);
+
+        document.SetEnabled(0, console, false);
+        EXPECT_EQ(history.GetStepCount(), 0u) << "it was disabled already";
+        document.SetEnabled(0, console, true);
+        document.SetEnabled(0, console, false);
+        ASSERT_EQ(history.GetStepCount(), 2u) << "two ticks of the box never join";
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_TRUE(element.enabled);
+        EXPECT_TRUE(document.IsDirty());
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_FALSE(element.enabled);
+        EXPECT_FALSE(document.IsDirty());
+    }
+
+    TEST(ReflectedConfigDocumentTest, AChangeOfTypeUndoneBringsTheElementBackWhole) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        const size_t console = IndexOf(At(document.GetLists(), 0), "ConsoleSink");
+        const ReflectedConfigDocument::Element& element = At(At(document.GetLists(), 0).elements, console);
+
+        // Nobody noted this edit before the type changed
+        ObjectAt<ConsoleSink>(document, console).SetPriority(5);
+        ASSERT_TRUE(document.ChangeType(0, console, TypeOf("OutputSink")).has_value());
+        ASSERT_FALSE(document.ChangeType(0, console, TypeOf("DebugBreakHandler")).has_value());
+        ASSERT_EQ(history.GetStepCount(), 2u) << "the edit and the type; a refused type is no step";
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(element.type->Name(), "ConsoleSink");
+        EXPECT_EQ(ObjectAt<ConsoleSink>(document, console).GetPriority(), 5);
+        EXPECT_FALSE(element.enabled);
+        EXPECT_EQ(Redo(history, document), EditResult::Applied);
+        EXPECT_EQ(element.type->Name(), "OutputSink");
+        EXPECT_EQ(StepTo(history, document, 0), EditResult::Applied);
+        EXPECT_EQ(ObjectAt<ConsoleSink>(document, console).GetPriority(), 0);
+        EXPECT_FALSE(document.IsDirty());
+    }
+
+    TEST(ReflectedConfigDocumentTest, AnUndoAfterAnApplyWritesTheOldValuesAndTheOldType) {
+        ContentCookRegistry registry;
+        const CookableConfig<ProbeDocumentRoot> cookable{"ProbeDocument", false, registry};
+        ConfigDom dom(R"(<root limit="5"><items><item type="ProbeDocumentLeaf" weight="2"/></items></root>)");
+        const String before = dom.Text();
+        auto opened = ReflectedConfigDocument::Open("ProbeDocument", dom.Root(), registry);
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+
+        ObjectAt<ProbeDocumentLeaf>(document, 0).weight = 4;
+        document.NoteChange();
+        ASSERT_TRUE(document.ChangeType(0, 0, TypeOf("ProbeDocumentBag")).has_value());
+        ObjectAt<ProbeDocumentBag>(document, 0).marks.push_back(7);
+        document.NoteChange();
+        document.Apply();
+        const String saved = dom.Text();
+
+        EXPECT_EQ(StepTo(history, document, 1), EditResult::Applied);
+        EXPECT_TRUE(document.IsDirty()) << "the file holds the new type";
+        document.Apply();
+        EXPECT_NE(dom.Text().find(R"(type="ProbeDocumentLeaf" weight="4")"), String::npos) << dom.Text().c_str();
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        document.Apply();
+        // The attributes the old type does not read stay, as after any change of type
+        EXPECT_NE(dom.Text().find(R"(type="ProbeDocumentLeaf" weight="2")"), String::npos) << dom.Text().c_str();
+        EXPECT_NE(dom.Text(), before);
+
+        EXPECT_EQ(StepTo(history, document, 3), EditResult::Applied);
+        document.Apply();
+        EXPECT_EQ(dom.Text().find("ProbeDocumentLeaf"), String::npos);
+        EXPECT_EQ(ObjectAt<ProbeDocumentBag>(document, 0).marks, (Vector<int32_t>{7}));
+        EXPECT_NE(saved.find(R"(<item value="7")"), String::npos) << saved.c_str();
+        EXPECT_NE(dom.Text().find(R"(<item value="7")"), String::npos) << dom.Text().c_str();
+    }
+
+    TEST(ReflectedConfigDocumentTest, AnUndoToATypeThatCannotReadTheElementAnyMoreDropsTheStep) {
+        ConfigDom dom(R"(<root><sinks><sink type="LogHistorySink"/></sinks></root>)");
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        ASSERT_TRUE(document.ChangeType(0, 0, TypeOf("ConsoleSink")).has_value());
+        // As a save that wrote such a value for the new type, which the old one reads too
+        dom.Root().child("sinks").child("sink").append_attribute("capacity") = "many";
+
+        EXPECT_EQ(Undo(history, document), EditResult::StepDropped);
+
+        EXPECT_EQ(At(At(document.GetLists(), 0).elements, 0).type->Name(), "ConsoleSink");
+        EXPECT_EQ(history.GetStepCount(), 0u);
+    }
+
+    TEST(ReflectedConfigDocumentTest, AValueThatReadsTheContextIsLoadedBack) {
+        ContentCookRegistry registry;
+        const CookableConfig<ProbeDocumentContextRoot> cookable{"ProbeContextDocument", false, registry};
+        ConfigDom dom(R"(<root><context hero="ProbeDocumentStats"/><items><item type="ProbeDocumentReader"><amount from="hero.power"/></item></items></root>)");
+        auto opened = ReflectedConfigDocument::Open("ProbeContextDocument", dom.Root(), registry);
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        auto& reader = ObjectAt<ProbeDocumentReader>(document, 0);
+        ASSERT_TRUE(reader.amount.IsSlot());
+
+        reader.amount = 12;
+        document.NoteChange();
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        ASSERT_TRUE(reader.amount.IsSlot());
+        EXPECT_EQ(reader.amount.Path(), "hero.power"_intern);
+        EXPECT_FALSE(document.IsDirty());
+
+        // The same for the fields a change of type holds
+        ASSERT_TRUE(document.ChangeType(0, 0, TypeOf("ProbeDocumentLeaf")).has_value());
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_TRUE(ObjectAt<ProbeDocumentReader>(document, 0).amount.IsSlot());
+        EXPECT_FALSE(document.IsDirty());
     }
 
 }  // namespace BECore::Tests

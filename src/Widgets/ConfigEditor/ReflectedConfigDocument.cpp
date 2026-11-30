@@ -99,6 +99,10 @@ namespace BECore {
             return XmlFieldDiff::CompactText(current->GetRootNode()) != XmlFieldDiff::CompactText(object.base->GetRootNode());
         }
 
+        TypedRef RefOf(const ReflectedConfigDocument::Object& object) {
+            return TypedRef{object.object.Get(), object.type};
+        }
+
         bool IsChanged(const ReflectedConfigDocument::Element& element) {
             return element.type != element.writtenType || (!element.hasEnabledField && element.enabled != element.writtenEnabled) || DiffersFromLoad(element);
         }
@@ -207,7 +211,7 @@ namespace BECore {
         // The root first: the `<context>` its elements' values read is a field of it
         const ValueLinkScope scope(stem);
         if (hasOwnFields) {
-            Object& object = document._root.emplace(Object{root, rootType, cooker->makeRoot(), nullptr});
+            Object& object = document._root.emplace(Object{root, rootType, cooker->makeRoot(), nullptr, {}});
             if (const auto loaded = LoadRoot(object, document._lists); !loaded) {
                 return std::unexpected(loaded.error());
             }
@@ -233,9 +237,84 @@ namespace BECore {
         return document;
     }
 
+    std::expected<void, String> ReflectedConfigDocument::DeclareContext() const {
+        if (!_root) {
+            return {};
+        }
+        Object root{_root->node, _root->type, _makeRoot(), nullptr, {}};
+        return LoadRoot(root, _lists);
+    }
+
+    void ReflectedConfigDocument::SetHistory(CommandHistory* history) {
+        _history = history;
+        if (_history == nullptr) {
+            return;
+        }
+        if (_root) {
+            Capture(*_root);
+        }
+        for (List& list : _lists) {
+            for (Element& element : list.elements) {
+                Capture(element);
+            }
+        }
+    }
+
+    void ReflectedConfigDocument::Capture(Object& object) {
+        object.captured.Capture(RefOf(object), _layouts);
+    }
+
+    String ReflectedConfigDocument::NameOf(const ConfigObjectAddress& address) const {
+        return address.list ? Format("{}[{}]", _lists[*address.list].name, address.element) : String("the root");
+    }
+
+    void ReflectedConfigDocument::RecordFields(Object& object, const ConfigObjectAddress& address, EditStep& step) {
+        Vector<ReflectedFieldChange> changes = object.captured.Diff(RefOf(object));
+        if (changes.empty()) {
+            return;
+        }
+        Capture(object);
+        // Both are of the last object found, and stand only while it is the only one
+        step.label = changes.size() == 1 ? Format("Edit {} of {}", changes.front().field->name, NameOf(address)) : Format("Edit {}", NameOf(address));
+        step.mergeTarget = address.list ? Format("{}:{}", *address.list, address.element) : String("root");
+        step.commands.push_back(MakeUnique<ConfigFieldsCommand>(address, *object.type, eastl::move(changes)));
+    }
+
+    void ReflectedConfigDocument::RecordFields() {
+        if (_history == nullptr) {
+            return;
+        }
+        EditStep step;
+        if (_root) {
+            RecordFields(*_root, ConfigObjectAddress{}, step);
+        }
+        for (size_t list = 0; list < _lists.size(); ++list) {
+            for (size_t i = 0; i < _lists[list].elements.size(); ++i) {
+                RecordFields(_lists[list].elements[i], ConfigObjectAddress{list, i}, step);
+            }
+        }
+        if (step.commands.empty()) {
+            return;
+        }
+        if (step.commands.size() > 1) {
+            step.label = Format("Edit {} objects", step.commands.size());
+            step.mergeTarget.clear();
+        }
+        _history->Push(eastl::move(step));
+    }
+
     void ReflectedConfigDocument::SetEnabled(size_t list, size_t element, bool enabled) {
-        _lists[list].elements[element].enabled = enabled;
-        NoteChange();
+        // What was edited ahead of this is a step of its own
+        RecordFields();
+        Element& changed = _lists[list].elements[element];
+        if (_history != nullptr && !changed.hasEnabledField && changed.enabled != enabled) {
+            const ConfigObjectAddress address{list, element};
+            EditStep step{Format("{} {}", enabled ? "Enable" : "Disable", NameOf(address)), {}, {}};
+            step.commands.push_back(MakeUnique<ConfigEnabledCommand>(address, *changed.type, enabled));
+            _history->Push(eastl::move(step));
+        }
+        changed.enabled = enabled;
+        UpdateDirty();
     }
 
     std::expected<void, String> ReflectedConfigDocument::ChangeType(size_t list, size_t element, const TypeInfo& type) {
@@ -248,12 +327,8 @@ namespace BECore {
             return std::unexpected(RefusalOf(type.Name(), *owner.base));
         }
         const ValueLinkScope scope(_stem);
-        if (_root) {
-            // Read again for the `<context>` the values of the element may name
-            Object root{_root->node, _root->type, _makeRoot(), nullptr};
-            if (auto loaded = LoadRoot(root, _lists); !loaded) {
-                return loaded;
-            }
+        if (auto declared = DeclareContext(); !declared) {
+            return declared;
         }
         std::expected<Element, String> next = LoadElement(old.node, type);
         if (!next) {
@@ -263,12 +338,114 @@ namespace BECore {
         if (!old.hasEnabledField) {
             next->enabled = old.enabled;
         }
+        if (_history != nullptr) {
+            // An edit of the old object that nobody noted is a step ahead of this one, whose `Before` then holds it
+            RecordFields();
+            Capture(*next);
+            const ConfigObjectAddress address{list, element};
+            EditStep step{Format("Make {} a {}", NameOf(address), type.Name()), {}, {}};
+            step.commands.push_back(
+                MakeUnique<ConfigTypeCommand>(address, ConfigElementState{old.type, old.enabled, old.captured.Texts()}, ConfigElementState{next->type, next->enabled, next->captured.Texts()}));
+            _history->Push(eastl::move(step));
+        }
         old = std::move(*next);
-        NoteChange();
+        UpdateDirty();
         return {};
     }
 
+    ReflectedConfigDocument::Element* ReflectedConfigDocument::FindElement(const ConfigObjectAddress& address, const TypeInfo& type) {
+        if (!address.list || *address.list >= _lists.size() || address.element >= _lists[*address.list].elements.size()) {
+            return nullptr;
+        }
+        Element& element = _lists[*address.list].elements[address.element];
+        return element.type == &type ? &element : nullptr;
+    }
+
+    bool ReflectedConfigDocument::ApplyFields(const ConfigFieldsCommand& command, EditSide side) {
+        Object* object = nullptr;
+        if (command.GetAddress().list) {
+            object = FindElement(command.GetAddress(), command.GetType());
+        } else if (_root && _root->type == &command.GetType()) {
+            object = &*_root;
+        }
+        if (object == nullptr) {
+            return false;
+        }
+        bool applied = true;
+        for (const ReflectedFieldChange& change : command.GetChanges()) {
+            // A scope of its own for each field: a `<context>` declares into it, and a `from` still finds the declaration around it
+            const ValueLinkScope scope(_stem);
+            if (!LoadReflectedField(RefOf(*object), *change.field, side == EditSide::Before ? change.before : change.after)) {
+                applied = false;
+            }
+        }
+        Capture(*object);
+        return applied;
+    }
+
+    bool ReflectedConfigDocument::ApplyEnabled(const ConfigEnabledCommand& command, EditSide side) {
+        Element* const element = FindElement(command.GetAddress(), command.GetType());
+        if (element == nullptr) {
+            return false;
+        }
+        element->enabled = command.IsEnabled(side);
+        return true;
+    }
+
+    bool ReflectedConfigDocument::ApplyType(const ConfigTypeCommand& command, EditSide side) {
+        const ConfigElementState& wanted = command.GetState(side);
+        const ConfigElementState& held = command.GetState(side == EditSide::Before ? EditSide::After : EditSide::Before);
+        Element* const element = FindElement(command.GetAddress(), *held.type);
+        if (element == nullptr) {
+            return false;
+        }
+        // Read from the DOM as it is now, which a save may have changed: `Apply` writes what differs from that
+        std::expected<Element, String> next = LoadElement(element->node, *wanted.type);
+        if (!next) {
+            LOG_WARNING("[ReflectedConfigDocument] {} cannot become {}: {}", NameOf(command.GetAddress()), wanted.type->Name(), next.error());
+            return false;
+        }
+        for (const ReflectedFieldText& field : wanted.fields) {
+            const ValueLinkScope scope(_stem);
+            if (!LoadReflectedField(RefOf(*next), *field.field, field.text)) {
+                return false;
+            }
+        }
+        next->writtenType = element->writtenType;
+        next->enabled = wanted.enabled;
+        Capture(*next);
+        *element = std::move(*next);
+        return true;
+    }
+
+    bool ReflectedConfigDocument::ApplyEdit(const ConfigEditCommand& command, EditSide side) {
+        const ValueLinkScope scope(_stem);
+        if (const auto declared = DeclareContext(); !declared) {
+            LOG_WARNING("[ReflectedConfigDocument] The root of '{}' cannot be read again: {}", _stem, declared.error());
+            return false;
+        }
+        bool applied = false;
+        switch (command.GetKind()) {
+            case ConfigEditKind::Fields:
+                applied = ApplyFields(static_cast<const ConfigFieldsCommand&>(command), side);
+                break;
+            case ConfigEditKind::Enabled:
+                applied = ApplyEnabled(static_cast<const ConfigEnabledCommand&>(command), side);
+                break;
+            case ConfigEditKind::Type:
+                applied = ApplyType(static_cast<const ConfigTypeCommand&>(command), side);
+                break;
+        }
+        UpdateDirty();
+        return applied;
+    }
+
     void ReflectedConfigDocument::NoteChange() {
+        RecordFields();
+        UpdateDirty();
+    }
+
+    void ReflectedConfigDocument::UpdateDirty() {
         _dirty =
             (_root && DiffersFromLoad(*_root)) || eastl::any_of(_lists.begin(), _lists.end(), [](const List& list) { return eastl::any_of(list.elements.begin(), list.elements.end(), &IsChanged); });
     }
