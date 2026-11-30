@@ -10,6 +10,7 @@ namespace BECore {
         _allocCountAtBegin = counters.count;
         _allocBytesAtBegin = counters.bytes;
         _parentZone = AllocTracker::ExchangeCurrentZone(&site);
+        _parentPosition = AllocTracker::EnterZone(site);
 #endif
         if (_backend != nullptr) {
             _token = _backend->BeginZone(site);
@@ -24,6 +25,7 @@ namespace BECore {
         allocs.bytes = counters.bytes - _allocBytesAtBegin;
         AllocTracker::AddZone(_site, allocs.count, allocs.bytes);
         AllocTracker::ExchangeCurrentZone(_parentZone);
+        AllocTracker::LeaveZone(_parentPosition);
 #endif
         if (_backend != nullptr) {
             _backend->EndZone(_token, _site, allocs);

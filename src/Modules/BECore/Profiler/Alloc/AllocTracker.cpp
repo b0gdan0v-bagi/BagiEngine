@@ -1,8 +1,8 @@
 #include "AllocTracker.h"
 
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocPlatform.h>
 #include <BECore/Profiler/Profiler.h>
-#include <cstring>
 
 namespace BECore {
 
@@ -48,6 +48,7 @@ namespace BECore {
             bool inTracker = false;             // the backend's OnAlloc may allocate: that allocation is not reported again
             const char* nextName = nullptr;     // set by SetNextName, taken by the very next allocation of this thread
             const ProfileSite* zone = nullptr;  // the innermost open zone (ProfileZone)
+            AllocZoneTree::Position position;   // the node of the zone tree its allocations are charged to
         };
         constinit thread_local ThreadState t_state;
 
@@ -58,6 +59,8 @@ namespace BECore {
             std::atomic<uint64_t> bytes{0};
         };
         constinit ZoneSlot g_zoneSlots[AllocTracker::kZoneSlots];
+        constinit AllocZoneTree g_zoneTree;
+        constinit std::atomic<uint64_t> g_resetFrame{1};  // the FrameArena frame of the last reset; frames are numbered from 1
 
 #if BE_PROFILER_ALLOC
         constinit AllocSiteTable g_nameTable;
@@ -229,6 +232,7 @@ namespace BECore {
                 ++state.noAllocViolations;
                 g_noAllocViolations.fetch_add(1, std::memory_order_relaxed);
             }
+            g_zoneTree.AddSelf(state.position.node, size);
 #if BE_PROFILER_ALLOC
             g_nameTable.Add(state.zone, name, size);
 #else
@@ -369,9 +373,34 @@ namespace BECore {
             slot.count.store(0, std::memory_order_relaxed);
             slot.bytes.store(0, std::memory_order_relaxed);
         }
+        g_zoneTree.Reset();
+        g_resetFrame.store(FrameArena::GetFrameNumber(), std::memory_order_relaxed);
 #if BE_PROFILER_ALLOC
         g_nameTable.Reset();
 #endif
+    }
+
+    uint64_t AllocTracker::GetFramesSinceReset() {
+        return FrameArena::GetFrameNumber() - g_resetFrame.load(std::memory_order_relaxed);
+    }
+
+    AllocZoneTree::Position AllocTracker::EnterZone(const ProfileSite& site) {
+        ThreadState& state = t_state;
+        const AllocZoneTree::Position previous = state.position;
+        state.position = g_zoneTree.Enter(previous, site);
+        return previous;
+    }
+
+    void AllocTracker::LeaveZone(AllocZoneTree::Position previous) {
+        t_state.position = previous;
+    }
+
+    void AllocTracker::CollectZoneTree(Vector<AllocTreeRow>& out, AllocTreeSort sort) {
+        g_zoneTree.Collect(out, sort);
+    }
+
+    uint64_t AllocTracker::GetZoneTreeDropped() {
+        return g_zoneTree.GetDropped();
     }
 
     void AllocTracker::SetNextName(const char* name) {
