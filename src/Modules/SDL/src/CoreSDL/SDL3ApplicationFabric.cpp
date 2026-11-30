@@ -72,7 +72,7 @@ namespace BECore {
         }
         CoreManager::GetInstance().GetMainWindowManager().SetMainWindow(window);
 
-        // Headless drawing is the SDL software renderer: the Vulkan backend needs a real surface
+        // Headless drawing is the SDL software renderer; the Vulkan backend without a window serves the GPU tests only
         StringView rendererTypeName = options.headless || config._renderer.empty() ? kSdlRendererName : StringView(config._renderer);
         if (options.backend == RenderBackendChoice::Vulkan) {
             rendererTypeName = kVulkanRendererName;

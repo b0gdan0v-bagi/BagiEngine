@@ -36,7 +36,7 @@ namespace BECore {
         }
     }
 
-    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VkFormat format, uint32_t width, uint32_t height) {
+    bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VkFormat format, uint32_t width, uint32_t height, bool registerWithImGui) {
         VkDevice device = vulkanDevice.GetDevice();
         _device = device;
         _width  = width;
@@ -161,6 +161,9 @@ namespace BECore {
             return false;
         }
 
+        if (!registerWithImGui) {
+            return true;
+        }
         _imguiTexId = ImGui_ImplVulkan_AddTexture(_sampler, _imageView,
                                                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         if (!_imguiTexId) {

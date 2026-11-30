@@ -3,8 +3,8 @@
 
     python3 tools/stress/qa/vulkan_look.py --exe build/macos-rmlui-debug/bin/BagiStress --scene rmlui --count 60 --out <dir outside the repository>
 
-The backend has no `RequestCapture()` (src/Modules/Vulkan/CLAUDE.md, "No capture"), so a screenshot of the control API does not work there and the loop's
-headless tests never reach the Vulkan paths. This script is the documented way to reach them by hand: it starts the game **not headless** with `--control
+The windowed backend serves no `RequestCapture()` (src/Modules/Vulkan/CLAUDE.md, "Capture"), so a screenshot of the control API does not work there, and
+neither the headless runs nor the offscreen GPU tests (tests/Vulkan/) reach the swapchain. This script is the documented way to reach it by hand: it starts the game **not headless** with `--control
 --manual-clock`, `reset`s to the scene and count, `step`s frames so the layer has seen the frame it was asked for, `quit`s, and prints the validation
 lines of the game's log (any of them makes exit code 1) and the `.ppm` files the screenshot layer wrote. It needs a window and a
 display, so it is not a ctest; it never writes inside a git work tree.
