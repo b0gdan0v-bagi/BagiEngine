@@ -100,6 +100,10 @@ namespace BECore {
         return Admits(name) && _inner.VisitEnum(name, enumNames, enumCount, selectedIndex);
     }
 
+    bool SingleFieldVisitor::VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) {
+        return Admits(name) && _inner.VisitCustom(name, type, value, changed);
+    }
+
     bool SingleFieldVisitor::BeginCompound(StringView name) {
         return Admits(name) && _inner.BeginCompound(name);
     }

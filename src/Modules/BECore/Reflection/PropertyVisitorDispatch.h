@@ -48,6 +48,12 @@ namespace BECore {
                 }
             }
 
+            /// Offers an enum or a compound value to the visitor under its own type; true when the visitor handled it
+            template <typename T>
+            bool OfferCustom(IPropertyVisitor& v, T& value, StringView key, bool& changed) {
+                return v.VisitCustom(key, FieldTypeId::Of<T>(), &value, changed);
+            }
+
         }  // namespace Detail
 
         template <typename Alloc>
@@ -66,8 +72,12 @@ namespace BECore {
             {t.VisitProperties(visitor)}->std::same_as<bool>;
         }
         bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
+            bool changed = false;
+            if (Detail::OfferCustom(v, value, key, changed)) {
+                return changed;
+            }
             if (v.BeginCompound(key)) {
-                bool changed = value.VisitProperties(v);
+                changed = value.VisitProperties(v);
                 v.EndCompound();
                 return changed;
             }
@@ -95,8 +105,12 @@ namespace BECore {
         template <typename T>
         requires(!::BECore::Detail::IsIntrusivePtr<T> && !IsReflectedEnum<T> && !std::is_arithmetic_v<T> &&
                  requires(T & t, IPropertyVisitor& v) { {t.AcceptPropertyVisitor(v)}->std::same_as<bool>; }) bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
+            bool changed = false;
+            if (Detail::OfferCustom(v, value, key, changed)) {
+                return changed;
+            }
             if (v.BeginCompound(key)) {
-                bool changed = value.AcceptPropertyVisitor(v);
+                changed = value.AcceptPropertyVisitor(v);
                 v.EndCompound();
                 return changed;
             }
@@ -128,6 +142,10 @@ namespace BECore {
 
         template <typename T>
         requires IsReflectedEnum<T> bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
+            bool changed = false;
+            if (Detail::OfferCustom(v, value, key, changed)) {
+                return changed;
+            }
             const auto& names = EnumUtils<T>::Names();
             const auto& values = EnumUtils<T>::Values();
             size_t selected = 0;

@@ -56,6 +56,10 @@ namespace BECore::Tests {
                 Note(Format("enum{}", count), name);
                 return false;
             }
+            bool VisitCustom(StringView name, FieldTypeId, void*, bool&) override {
+                Note("custom", name);
+                return takeCustom;
+            }
             bool BeginCompound(StringView name) override {
                 Note("compound", name);
                 ++_open;
@@ -108,6 +112,8 @@ namespace BECore::Tests {
             bool showHidden = false;
             /// What Visit(int32_t) answers: "the field changed"
             bool changeInts = false;
+            /// What VisitCustom answers: "I handled the value"
+            bool takeCustom = false;
 
         private:
             bool Note(StringView kind, StringView name) {
@@ -227,6 +233,19 @@ namespace BECore::Tests {
         // The change of a field inside a list reaches the caller too
         SingleFieldVisitor numbers(inner, "numbers");
         EXPECT_TRUE(probe.AcceptPropertyVisitor(numbers));
+    }
+
+    TEST(SingleFieldVisitorTest, ATakenValueOfTheShownFieldIsItsOnlyCall) {
+        SingleProbe probe = MakeProbe(false);
+        RecordingVisitor inner;
+        inner.takeCustom = true;
+        SingleFieldVisitor single(inner, "nested");
+        probe.AcceptPropertyVisitor(single);
+
+        EXPECT_TRUE(single.FoundField());
+        ASSERT_EQ(inner.calls.size(), 3u);
+        EXPECT_EQ(inner.calls[1], "custom nested");
+        EXPECT_TRUE(inner.Balanced());
     }
 
     TEST(SingleFieldVisitorTest, HiddenFieldsFollowTheInnerVisitor) {

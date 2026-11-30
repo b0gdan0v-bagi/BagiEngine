@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/FieldAttributes.h>
+#include <BECore/Reflection/FieldTypeId.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -90,6 +91,19 @@ namespace BECore {
          * @return true if the selection was changed; the default changes nothing
          */
         virtual bool VisitEnum(StringView name, const StringView* enumNames, size_t enumCount, size_t& selectedIndex) {
+            return false;
+        }
+
+        /**
+         * @brief A reflected enum or a compound value (a type with `VisitProperties` or `AcceptPropertyVisitor`) is about to be visited: a visitor may take it over, told its type
+         * @param value An object of exactly @p type (a class derived from a type has its own id); not kept past the call
+         * @param changed Comes in false; a visitor that takes the value sets it when it changed the value
+         * @return true when the visitor handled the value: no other call is made for it. The default answers false, and a visitor that answers false leaves the value as it is
+         *
+         * Offered for a field, a container element and the value of an `Optional` alike, before `VisitEnum` or `BeginCompound`. Strings, numbers, containers and the object behind
+         * an `IntrusivePtr` get no offer.
+         */
+        virtual bool VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) {
             return false;
         }
 

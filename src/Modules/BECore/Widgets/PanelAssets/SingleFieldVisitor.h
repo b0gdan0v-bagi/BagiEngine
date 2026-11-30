@@ -15,7 +15,7 @@ namespace BECore {
      * `BeginCompound` / `BeginList`, so the dispatch never visits its children. What `inner` returns comes back, so "changed" reaches the
      * caller. A name that is no field of the object gives no call at all.
      *
-     * A field begins with `BeginField` and has no name until its first `Visit`, `VisitEnum`, `BeginCompound`, `BeginList` or `VisitPresence`,
+     * A field begins with `BeginField` and has no name until its first `Visit`, `VisitCustom`, `VisitEnum`, `BeginCompound`, `BeginList` or `VisitPresence`,
      * so the attributes of the field are held (by value, no allocation) until that call says whether it is the one. `ShowsHidden()` is
      * `inner`'s, because the dispatch asks it before `BeginField`. `TextScratch()` is not virtual and is the decorator's own: a decorator that
      * lives across frames (a member of the widget) keeps its capacity, one made per frame allocates for a long text each time.
@@ -51,6 +51,7 @@ namespace BECore {
         bool Visit(StringView name, PoolString& value) override;
         bool Visit(StringView name, String& value) override;
         bool VisitEnum(StringView name, const StringView* enumNames, size_t enumCount, size_t& selectedIndex) override;
+        bool VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) override;
 
         bool BeginCompound(StringView name) override;
         void EndCompound() override;
