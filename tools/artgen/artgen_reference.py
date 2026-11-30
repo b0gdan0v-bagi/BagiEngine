@@ -23,8 +23,6 @@ IMAGE_MAGIC = (
 WEBP_RIFF = b"RIFF"
 WEBP_TAG = b"WEBP"
 WEBP_TAG_OFFSET = 8
-UPLOAD_NAME_PREFIX = "artgen_ref_"
-UPLOAD_HASH_CHARS = 16
 
 
 @dataclass(frozen=True)
@@ -39,8 +37,8 @@ class Mode:
 KIND_STYLE = "style"
 KIND_STRUCTURE = "structure"
 
-# A mode that needs more than the image models names that kind in `kind`; `artgen_service.generate` refuses it on a generator whose
-# status lacks it.
+# A mode that needs more than the image models names that kind in `kind`; the ComfyUI provider refuses it when the status of its
+# server lacks the kind.
 # `init` starts from the picture instead of from noise: the sampler's denoise is the part of the picture that is redrawn.
 # `style` starts from noise: the weight is the IP-Adapter's own `weight` (its node takes -1 to 5; a negative one inverts the style,
 # which is no mode of ours).
@@ -53,19 +51,6 @@ MODES = {
 }
 
 
-@dataclass
-class ReferenceUse:
-    """What `build_graph` needs of a reference that is resolved: its mode and weight, the name the generator got the picture
-    under, and the workflow that runs it."""
-
-    mode: str
-    weight: float
-    image_name: str
-    workflow: object
-    image: str = ""  # the path as the request asked it, for the provenance
-    file_hash: str = ""  # sha256 of the picture's bytes
-
-
 class ReferenceImageError(Exception):
     """A reference picture that cannot be used; the message names the path and the reason."""
 
@@ -75,11 +60,6 @@ class ResolvedImage:
     data: bytes
     sha256: str
     extension: str
-
-    @property
-    def upload_name(self):
-        """Named by content, so one picture is one file in ComfyUI's input folder however often it is used."""
-        return f"{UPLOAD_NAME_PREFIX}{self.sha256[:UPLOAD_HASH_CHARS]}{self.extension}"
 
 
 def _is_number(value):

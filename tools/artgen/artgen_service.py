@@ -1,7 +1,7 @@
 """
 The generation service (tools/artgen/CLAUDE.md, "The service"): a request of a preset, a subject, a count and a seed becomes
-that many images on disk, each with its provenance file. The editor bridge and the MCP tool call `generate()`; they never
-build graphs or talk to a generator themselves.
+that many images on disk, each with its provenance file. The editor bridge and the MCP tool call `generate()`; they never talk
+to a generator themselves. What a job becomes on a generator is the provider's (artgen_generators.py).
 """
 
 import json
@@ -14,7 +14,7 @@ from pathlib import Path
 import artgen_checks
 import artgen_preset
 import artgen_reference
-from artgen_generators import GeneratorState, flac_info
+from artgen_generators import GeneratorState, Job, JobReference, RequestError, flac_info
 
 PROVENANCE_FORMAT = 1
 PROVENANCE_SUFFIX = ".artgen.json"
@@ -28,10 +28,6 @@ SEED_LIMIT = 2**63
 # How far past the base seeds an extra image looks for a seed whose file is not there yet
 MAX_SEED_PROBES = 1000
 OUTPUT_SUFFIXES = (".png", ".flac")
-
-
-class RequestError(Exception):
-    """A request the service refuses before it touches the generator."""
 
 
 @dataclass
@@ -114,26 +110,40 @@ def free_seed(out_dir, stem, start):
 
 
 def prepare_reference(request):
-    """The reference of a request as (reference, picture, workflow that runs it), or (None, None, None). Everything that can be wrong
-    with it is found here, from the files only, before the generator is asked anything and before anything is written."""
+    """The reference of a request as (reference, pictures of the job): (None, ()) without one. Everything that can be wrong with its
+    shape and its picture is found here, from the files only, before the generator is asked anything and before anything is
+    written."""
     reference = artgen_reference.reference_of(request.preset, request.reference)
-    workflow = request.preset.workflow
     if reference is None:
-        if artgen_preset.REFERENCE_IMAGE_INPUT in workflow.inputs:
-            raise RequestError(f"the workflow '{workflow.name}' needs a reference picture and the request has none")
-        return None, None, None
+        return None, ()
     try:
         resolved = artgen_reference.resolve_image(request.game_root, reference["image"])
     except artgen_reference.ReferenceImageError as error:
         raise RequestError(str(error)) from error
-    return reference, resolved, artgen_reference.effective_workflow(workflow, reference["mode"], request.game_root)
+    picture = JobReference(resolved.data, resolved.sha256, resolved.extension, reference["mode"], reference["weight"])
+    return reference, (picture,)
 
 
-def provenance_of(request, seed, graph, generator_info, source_name, now=None, data=b"", reference=None):
-    """`reference` is the ReferenceUse of the run: the workflow that ran is then the mapped one, so the record names it and a
-    variant can be made again alone."""
+def job_of(preset, subject, references=(), file_prefix="artgen"):
+    """The provider-neutral job of a preset and a subject."""
+    return Job(
+        kind=preset.kind,
+        prompt=artgen_preset.final_prompt(preset, subject),
+        negative=preset.negative,
+        size=(preset.width, preset.height) if preset.width else None,
+        params=dict(preset.params),
+        references=tuple(references),
+        file_prefix=file_prefix,
+        settings=preset.workflow,
+    )
+
+
+def provenance_of(request, job, seed, output, generator_info, now=None, reference=None):
+    """The record of the first image of `output`. `reference` is the checked reference of the run (prepare_reference)."""
     preset = request.preset
-    workflow = reference.workflow if reference else preset.workflow
+    image = output.images[0]
+    provider = dict(output.provenance)
+    provider_reference = provider.pop("reference", {})
     record = {
         "provenance": PROVENANCE_FORMAT,
         "preset": preset.name,
@@ -142,34 +152,32 @@ def provenance_of(request, seed, graph, generator_info, source_name, now=None, d
         "presetData": preset.data,
         "kind": preset.kind,
         "subject": request.subject,
-        "prompt": artgen_preset.final_prompt(preset, request.subject),
+        "prompt": job.prompt,
         "negative": preset.negative,
         "seed": seed,
         "size": [preset.width, preset.height] if preset.width else None,
         "params": preset.params,
-        "models": artgen_preset.models_of(graph),
-        "workflow": workflow.name,
-        "workflowHash": workflow.hash,
+        **provider,
         "generator": generator_info,
-        "generatorFile": source_name,
+        "generatorFile": image.name,
         "date": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
     }
     if reference:
         record["reference"] = {
-            "mode": reference.mode,
-            "image": reference.image,
-            "hash": reference.file_hash,
-            "weight": reference.weight,
-            "workflow": workflow.name,
+            "mode": reference["mode"],
+            "image": reference["image"],
+            "hash": job.references[0].sha256,
+            "weight": reference["weight"],
+            **provider_reference,
         }
     if preset.kind == artgen_preset.KIND_AUDIO:
         # The asked length and what the file holds (FLAC: read from its STREAMINFO)
         record["duration"] = preset.duration
-        info = flac_info(data)
+        info = flac_info(image.data)
         record["sampleRate"], record["channels"], record["seconds"] = info if info else (None, None, None)
     elif preset.checks is not None:
         # No alpha channel (an icon) gives no verdict and no key; a picture that cannot be read is a verdict with an error, never a failed run
-        verdict = artgen_checks.check_png(data, preset.checks)
+        verdict = artgen_checks.check_png(image.data, preset.checks)
         if verdict is not None:
             record["checks"] = verdict
     return record
@@ -187,31 +195,20 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random):
     through after the images done so far are written.
     """
     check_request(request)
-    reference, resolved, workflow = prepare_reference(request)
+    reference, pictures = prepare_reference(request)
+    for picture in pictures:
+        if picture.mode not in generator.capabilities.reference_modes:
+            raise RequestError(f"the {generator.name} generator cannot take a reference picture (mode '{picture.mode}')")
+    stem = request.name or slug(request.subject)
+    job = job_of(request.preset, request.subject, pictures, f"artgen_{stem}")
+    session = generator.open(job)
     status = generator.status()
     if status.state != GeneratorState.READY:
         raise RequestError(f"the generator is {status.state}: {status.reason}")
-    kinds = status.details.get("kinds")
-    if kinds is not None and request.preset.kind not in kinds:
-        raise RequestError(f"the generator makes no {request.preset.kind}: its models are missing (artgen_setup.py install --{request.preset.kind})")
-    if reference and kinds is not None:
-        needed = artgen_reference.MODES[reference["mode"]].kind
-        if needed is not None and needed not in kinds:
-            raise RequestError(
-                f"the generator cannot run the reference mode '{reference['mode']}': its models or custom node are missing "
-                f"(python tools/artgen/artgen_setup.py install --{needed})"
-            )
+    session.start(status)
     first_seed = request.seed if request.seed is not None else rng.randrange(SEED_RANGE)
-    use = None
-    if reference:
-        # Once per request, whatever the count: the name is the picture's hash, so the same picture is one file in the input folder
-        uploaded = generator.upload_image(resolved.data, resolved.upload_name)
-        use = artgen_reference.ReferenceUse(
-            reference["mode"], reference["weight"], uploaded, workflow, reference["image"], resolved.sha256
-        )
     out_dir = Path(request.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = request.name or slug(request.subject)
     info = generator.info()
     results = []
 
@@ -220,19 +217,18 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random):
         for an extra, so the editor's label never reads past its total."""
         index = len(results)
         flag = {"extra": True} if extra else {}
-        graph = artgen_preset.build_graph(request.preset, request.subject, seed, file_prefix=f"artgen_{stem}", reference=use)
 
         def step(value, steps):
             if on_progress:
                 on_progress({"kind": "step", "image": index, "count": count, "step": value, "steps": steps, "seed": seed, **flag})
 
-        images = generator.run(graph, on_progress=step, cancel=cancel)
-        image = images[0]
+        output = session.run(seed, on_progress=step, cancel=cancel)
+        image = output.images[0]
         default_suffix = ".flac" if request.preset.kind == artgen_preset.KIND_AUDIO else ".png"
         suffix = Path(image.name).suffix.lower() or default_suffix
         path = out_dir / f"{stem}_{seed}{suffix}"
         path.write_bytes(image.data)
-        provenance = provenance_of(request, seed, graph, info, image.name, data=image.data, reference=use)
+        provenance = provenance_of(request, job, seed, output, info, reference=reference)
         provenance_path = path.with_name(path.stem + PROVENANCE_SUFFIX)
         provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
         results.append(Result(path, provenance_path, seed, provenance, extra))

@@ -1,28 +1,15 @@
 """
-The generators behind the service (tools/artgen/CLAUDE.md, "Generators"): one interface, ComfyUI as the first adapter, a fake
-one for tests. A generator runs one finished graph and gives back its images; presets, seeds and files are the service's.
+The provider-neutral interface of the generators behind the service (tools/artgen/CLAUDE.md, "Generators") and the fake one for
+tests. The service makes a `Job` of a preset and a request, opens it on a generator and runs the session once per seed; what a
+job becomes (a graph, a request to an API) is the provider's, and the provider's module is the only one that knows.
 """
 
-import json
-import os
 import struct
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
-import uuid
 import zlib
 from dataclasses import dataclass, field
-from pathlib import Path
 
-import artgen_setup
-import comfyui_check
-from artgen_ws import OP_TEXT, WebSocketClient, WebSocketClosed
-
-REQUEST_TIMEOUT_S = 30.0
-WS_POLL_S = 0.5
-DEFAULT_RUN_TIMEOUT_S = 600.0
-LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+import artgen_preset
+import artgen_reference
 
 
 class GeneratorState:
@@ -41,12 +28,65 @@ class GeneratorStatus:
         return {"state": self.state, "reason": self.reason, "details": self.details}
 
 
+@dataclass(frozen=True)
+class Capabilities:
+    """What a provider can do. The defaults are of one that can do nothing, so a provider states what it has."""
+
+    kinds: tuple = ()
+    reference_modes: tuple = ()  # keys of artgen_reference.MODES
+    reference_weight: bool = False
+    max_references: int = 0  # the most reference pictures of one job
+    negative: bool = False
+    seed_reproduces: bool = False  # the same job and seed give the same output again
+    alpha_output: bool = False
+    sizes: tuple | None = None  # the (width, height) it makes; None: any
+    local_setup: bool = False  # installed, started and stopped on this machine (artgen_setup.py)
+
+
+@dataclass(frozen=True)
+class JobReference:
+    """A reference picture of a job: the bytes, so no provider reads the game's files."""
+
+    data: bytes
+    sha256: str
+    extension: str
+    mode: str
+    weight: float
+
+
+@dataclass
+class Job:
+    """What one request asks of a generator, the same for every image of it: only the seed differs."""
+
+    kind: str
+    prompt: str  # the final one, the subject in it
+    negative: str = ""
+    size: tuple | None = None  # (width, height); None: the provider's own
+    params: dict = field(default_factory=dict)
+    references: tuple = ()  # of JobReference
+    file_prefix: str = "artgen"  # for a provider that names files of its own
+    settings: object = None  # the provider's part of the preset, opaque to the service
+
+
 @dataclass
 class Image:
     """One output file of a run: an image, or a sound (the name's extension says which)."""
 
     data: bytes
     name: str  # the generator's own file name, for the log and the extension
+
+
+@dataclass
+class Output:
+    """What one seed made."""
+
+    images: list  # of Image
+    # The provider's own keys of the provenance record; its "reference" keys go into the record's "reference"
+    provenance: dict = field(default_factory=dict)
+
+
+class RequestError(Exception):
+    """A request that is refused before anything is made: by the service or by the provider."""
 
 
 class GenerationError(Exception):
@@ -57,11 +97,22 @@ class Cancelled(Exception):
     pass
 
 
-class Generator:
-    """`run` blocks until the images are there; `on_progress(step, steps)` is called from the same thread, `cancel()` of the
-    `cancel` object (a threading.Event or anything with `is_set()`) stops it with `Cancelled`."""
+class Session:
+    """A job opened on a generator."""
 
+    def start(self, status):
+        """Called once, with the status of a ready generator and before anything is written: the refusals that need the status, and
+        whatever the job sends once however many images it makes."""
+
+    def run(self, seed, on_progress=None, cancel=None):
+        """Blocks until the Output of `seed` is there; `on_progress(step, steps)` is called from the same thread, `cancel` (a
+        threading.Event or anything with `is_set()`) stops it with `Cancelled`."""
+        raise NotImplementedError
+
+
+class Generator:
     name = "generator"
+    capabilities = Capabilities()
 
     def status(self):
         raise NotImplementedError
@@ -70,200 +121,14 @@ class Generator:
         """What goes into the provenance about the generator (name, version, address)."""
         return {"name": self.name}
 
-    def run(self, graph, on_progress=None, cancel=None, timeout_s=DEFAULT_RUN_TIMEOUT_S):
+    def open(self, job):
+        """The Session of a job. Asked before the status: what is wrong with the job by the files alone is refused here."""
         raise NotImplementedError
 
     def choices(self):
         """The values the generator offers for its combo inputs, {node class: {input name: [values]}} (checkpoints, samplers, ...);
         {} when it cannot say. Asked when it becomes ready, not every poll."""
         return {}
-
-    def upload_image(self, data, name):
-        """Hands a picture to the generator (the input of a run that starts from one) and returns the name to put into the graph.
-        The caller names the file by its content, so the same picture is one file."""
-        raise GenerationError(f"the {self.name} generator cannot take a reference picture")
-
-
-def combo_choices(object_info):
-    """{node class: {input: [values]}} of the combo inputs in ComfyUI's /object_info: `[[values], {...}]`, or the newer
-    `["COMBO", {"options": [values]}]`."""
-    found = {}
-    for node_class, info in (object_info or {}).items():
-        inputs = (info or {}).get("input", {}) if isinstance(info, dict) else {}
-        for group in ("required", "optional"):
-            for name, spec in (inputs.get(group) or {}).items():
-                if not isinstance(spec, list) or not spec:
-                    continue
-                values = None
-                if isinstance(spec[0], list):
-                    values = spec[0]
-                elif spec[0] == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
-                    values = spec[1].get("options")
-                if isinstance(values, list) and all(isinstance(v, (str, int, float)) for v in values):
-                    found.setdefault(node_class, {})[name] = values
-    return found
-
-
-def default_install_root(settings_path=comfyui_check.LOCAL_SETTINGS):
-    """Where a local ComfyUI is installed (`artgen_setup.default_root`)."""
-    return artgen_setup.default_root(settings_path)
-
-
-class ComfyUIGenerator(Generator):
-    name = "comfyui"
-
-    def __init__(self, url, install_root=None, manifest=None):
-        self.url = url.rstrip("/")
-        self.install_root = Path(install_root) if install_root else None
-        self.manifest = manifest or comfyui_check.load_manifest()
-        self._version = None
-
-    def _http(self, path, data=None, raw=False, form=None):
-        """A GET, or a POST of `data` as JSON, or of `form` (body, content type) as it is."""
-        body, content_type = form if form else (None if data is None else json.dumps(data).encode("utf-8"), "application/json")
-        request = urllib.request.Request(f"{self.url}{path}", data=body, headers={"Content-Type": content_type} if body else {})
-        try:
-            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S) as response:
-                payload = response.read()
-        except urllib.error.HTTPError as error:
-            raise GenerationError(f"ComfyUI refused {path}: HTTP {error.code}: {error.read().decode('utf-8', 'replace')[:800]}") from error
-        except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
-            raise GenerationError(f"ComfyUI at {self.url} does not answer: {getattr(error, 'reason', error)}") from error
-        return payload if raw else json.loads(payload.decode("utf-8") or "null")
-
-    def status(self):
-        report = comfyui_check.check(self.url, self.manifest)
-        details = {"url": self.url, "version": report.get("version"), "warnings": report["warnings"], "kinds": report.get("kinds", [])}
-        if report["reachable"]:
-            self._version = report.get("version")
-            if report["ready"]:
-                return GeneratorStatus(GeneratorState.READY, "", details)
-            return GeneratorStatus(GeneratorState.NOT_INSTALLED, "; ".join(report["problems"]), details)
-        host = urllib.parse.urlparse(self.url).hostname
-        if host not in LOCAL_HOSTS:
-            return GeneratorStatus(GeneratorState.NOT_RUNNING, f"ComfyUI at {self.url} does not answer", details)
-        root = self.install_root
-        if root is not None and (root / "ComfyUI" / "main.py").is_file():
-            details["installRoot"] = str(root)
-            return GeneratorStatus(GeneratorState.NOT_RUNNING, f"ComfyUI is installed in {root} but not started (artgen_setup.py start)", details)
-        where = f" in {root}" if root else ""
-        return GeneratorStatus(GeneratorState.NOT_INSTALLED, f"no ComfyUI installed{where} (artgen_setup.py install)", details)
-
-    def info(self):
-        if self._version is None:
-            try:
-                self._version = self._http("/system_stats").get("system", {}).get("comfyui_version")
-            except GenerationError:
-                pass
-        return {"name": self.name, "version": self._version, "url": self.url}
-
-    def choices(self):
-        try:
-            return combo_choices(self._http("/object_info"))
-        except (GenerationError, ValueError):
-            return {}
-
-    def upload_image(self, data, name):
-        if not name or any(c in name for c in '"\r\n\\/'):
-            raise GenerationError(f"ComfyUI: '{name}' is not a file name for an upload")
-        boundary = uuid.uuid4().hex
-        parts = [
-            (f'Content-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: application/octet-stream', data),
-            ('Content-Disposition: form-data; name="type"', b"input"),
-            ('Content-Disposition: form-data; name="overwrite"', b"true"),
-        ]
-        body = b"".join(f"--{boundary}\r\n{head}\r\n\r\n".encode("utf-8") + payload + b"\r\n" for head, payload in parts)
-        body += f"--{boundary}--\r\n".encode("utf-8")
-        answer = self._http("/upload/image", form=(body, f"multipart/form-data; boundary={boundary}"))
-        if not isinstance(answer, dict) or not isinstance(answer.get("name"), str):
-            raise GenerationError(f"ComfyUI answered the upload of '{name}' without a name: {json.dumps(answer)[:200]}")
-        return f"{answer['subfolder']}/{answer['name']}" if answer.get("subfolder") else answer["name"]
-
-    def _open_progress(self, client_id):
-        parsed = urllib.parse.urlparse(self.url)
-        try:
-            return WebSocketClient(parsed.hostname, parsed.port or 80, f"/ws?clientId={client_id}")
-        except (OSError, WebSocketClosed):
-            return None  # progress is a nicety: the run still finishes through /history
-
-    def run(self, graph, on_progress=None, cancel=None, timeout_s=DEFAULT_RUN_TIMEOUT_S, clock=time.monotonic):
-        client_id = uuid.uuid4().hex
-        ws = self._open_progress(client_id)
-        try:
-            answer = self._http("/prompt", {"prompt": graph, "client_id": client_id})
-            if answer.get("node_errors"):
-                raise GenerationError(f"ComfyUI refused the graph: {json.dumps(answer['node_errors'])[:800]}")
-            prompt_id = answer["prompt_id"]
-            try:
-                return self._wait(prompt_id, ws, on_progress, cancel, timeout_s, clock)
-            except KeyboardInterrupt:
-                self._cancel(prompt_id)
-                raise
-        finally:
-            if ws is not None:
-                ws.close()
-
-    def _wait(self, prompt_id, ws, on_progress, cancel, timeout_s, clock):
-        started = clock()
-        while True:
-            if cancel is not None and cancel.is_set():
-                self._cancel(prompt_id)
-                raise Cancelled()
-            if clock() - started > timeout_s:
-                self._cancel(prompt_id)
-                raise GenerationError(f"no image after {timeout_s:.0f} s")
-            if ws is None:
-                entry = self._http(f"/history/{prompt_id}").get(prompt_id)
-                if entry:
-                    status = entry.get("status", {})
-                    if status.get("status_str") == "error":
-                        raise GenerationError(f"ComfyUI failed: {json.dumps(status.get('messages', []))[:800]}")
-                    if status.get("completed"):
-                        return self._images(prompt_id)
-                time.sleep(WS_POLL_S)
-                continue
-            try:
-                message = ws.recv(WS_POLL_S)
-            except (OSError, WebSocketClosed):
-                ws = None  # the stream broke: finish by polling /history
-                continue
-            if message is None or message[0] != OP_TEXT:
-                continue  # binary frames are previews
-            event = json.loads(message[1].decode("utf-8"))
-            data = event.get("data") or {}
-            if data.get("prompt_id") not in (None, prompt_id):
-                continue
-            kind = event.get("type")
-            if kind == "progress" and on_progress:
-                on_progress(data.get("value", 0), data.get("max", 0))
-            elif kind == "execution_error":
-                raise GenerationError(f"ComfyUI failed: {data.get('exception_message', data)}")
-            elif kind == "execution_interrupted":
-                raise Cancelled()
-            elif kind in ("executing", "execution_success") and data.get("prompt_id") == prompt_id and data.get("node") is None:
-                return self._images(prompt_id)
-
-    def _images(self, prompt_id):
-        entry = self._http(f"/history/{prompt_id}").get(prompt_id) or {}
-        images = []
-        for output in entry.get("outputs", {}).values():
-            # SaveImage reports "images", SaveAudio "audio"; both are fetched by /view
-            for image in output.get("images", []) + output.get("audio", []):
-                if image.get("type") != "output":
-                    continue
-                query = urllib.parse.urlencode({k: image.get(k, "") for k in ("filename", "subfolder", "type")})
-                images.append(Image(self._http(f"/view?{query}", raw=True), image["filename"]))
-        if not images:
-            raise GenerationError("ComfyUI finished without an output file (does the workflow end in SaveImage or SaveAudio?)")
-        return images
-
-    def _cancel(self, prompt_id):
-        # A queued prompt is deleted; a running one is interrupted (/interrupt names it, so another client's run stays).
-        for path, data in (("/queue", {"delete": [prompt_id]}), ("/interrupt", {"prompt_id": prompt_id})):
-            try:
-                self._http(path, data, raw=True)
-            except GenerationError:
-                pass
 
 
 def tiny_png(width, height, rgb):
@@ -346,22 +211,45 @@ def flac_info(data):
     return rate, channels, (total / rate if rate else 0.0)
 
 
+class FakeSession(Session):
+    def __init__(self, generator, job, plan):
+        self.generator = generator
+        self.job = job
+        self.plan = plan  # the artgen_comfyui.ComfyUIPlan of a ComfyUI job, else None
+
+    def start(self, status):
+        self.generator.jobs.append(self.job)
+
+    def run(self, seed, on_progress=None, cancel=None):
+        images = self.generator.render(self.job, seed, on_progress, cancel)
+        return Output(images, self.plan.provenance(self.plan.graph(seed)) if self.plan else {})
+
+
 class FakeGenerator(Generator):
-    """Records the graphs and answers each with a small PNG whose colour follows the seed, or a short FLAC tone for a graph that saves
-    audio; `state`, `fail` and `kinds` steer it."""
+    """Records the jobs and the seeds and answers each seed with a small PNG whose colour follows it, or a short FLAC tone for a
+    sound; `state` and `fail` steer it. A ComfyUI job is checked and recorded in the provenance as ComfyUI would."""
 
     name = "fake"
+    capabilities = Capabilities(
+        kinds=artgen_preset.KINDS,
+        reference_modes=tuple(artgen_reference.MODES),
+        reference_weight=True,
+        max_references=1,
+        negative=True,
+        seed_reproduces=True,
+        alpha_output=True,
+    )
 
     def __init__(self, steps=3, state=GeneratorState.READY, fail=None):
         self.steps = steps
         self.state = state
         self.fail = fail
-        self.kinds = ["audio", "image", "structure", "style"]  # what status() says the models make; a test removes one
-        self.graphs = []
-        self.uploads = []  # (name, data) of every upload_image
+        self.jobs = []  # of every session that started
+        self.seeds = []  # of every image asked for
 
     def status(self):
-        return GeneratorStatus(self.state, "" if self.state == GeneratorState.READY else f"fake: {self.state}", {"kinds": list(self.kinds)})
+        details = {"kinds": ["audio", "image", "structure", "style"]}
+        return GeneratorStatus(self.state, "" if self.state == GeneratorState.READY else f"fake: {self.state}", details)
 
     def info(self):
         return {"name": self.name, "version": "1"}
@@ -374,12 +262,14 @@ class FakeGenerator(Generator):
             "LoadBackgroundRemovalModel": {"bg_removal_name": ["birefnet.safetensors"]},
         }
 
-    def upload_image(self, data, name):
-        self.uploads.append((name, data))
-        return name
+    def open(self, job):
+        import artgen_comfyui  # it builds on this module
 
-    def run(self, graph, on_progress=None, cancel=None, timeout_s=DEFAULT_RUN_TIMEOUT_S):
-        self.graphs.append(graph)
+        return FakeSession(self, job, artgen_comfyui.ComfyUIPlan(job) if isinstance(job.settings, artgen_preset.Workflow) else None)
+
+    def render(self, job, seed, on_progress=None, cancel=None):
+        """The files of one seed; a test's fake overrides it."""
+        self.seeds.append(seed)
         for step in range(1, self.steps + 1):
             if cancel is not None and cancel.is_set():
                 raise Cancelled()
@@ -387,9 +277,8 @@ class FakeGenerator(Generator):
                 on_progress(step, self.steps)
         if self.fail:
             raise GenerationError(self.fail)
-        seed = next((n["inputs"]["seed"] for n in graph.values() if "seed" in n.get("inputs", {})), 0)
-        if any(str(n.get("class_type", "")).startswith("SaveAudio") for n in graph.values()):
-            seconds = next((n["inputs"]["seconds"] for n in graph.values() if n.get("class_type") == "EmptyLatentAudio"), 1.0)
+        if job.kind == artgen_preset.KIND_AUDIO:
+            seconds = job.params.get(artgen_preset.DURATION_INPUT, FAKE_MAX_SECONDS)
             return [Image(tiny_flac(min(float(seconds), FAKE_MAX_SECONDS), 220.0 + seed % 440), f"fake_{seed}.flac")]
         rgb = (seed % 256, (seed // 256) % 256, 128)
         return [Image(tiny_png(8, 8, rgb), f"fake_{seed}.png")]
@@ -399,5 +288,8 @@ def make_generator(kind="comfyui", url=None):
     if kind == "fake":
         return FakeGenerator()
     if kind == "comfyui":
-        return ComfyUIGenerator(comfyui_check.resolve_url(url), default_install_root())
+        import artgen_comfyui  # it builds on this module
+        import comfyui_check
+
+        return artgen_comfyui.ComfyUIGenerator(comfyui_check.resolve_url(url), artgen_comfyui.default_install_root())
     raise ValueError(f"unknown generator '{kind}' (comfyui, fake)")

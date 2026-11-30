@@ -1,6 +1,6 @@
 """
-Style presets and workflows (tools/artgen/CLAUDE.md, "Presets"): load and check them, describe a workflow's inputs for the editor's
-form, and build the graph of one image.
+Style presets and workflows (tools/artgen/CLAUDE.md, "Presets"): load and check them and describe a workflow's inputs for the
+editor's form.
 
 A preset is a JSON file of the game, `<game root>/artgen/presets/<name>.json`, or one of the engine's starters in `tools/artgen/presets/`
 (the game's of the same name wins), or a draft the editor sends inline: all three go through `parse_preset`. It names a workflow, which
@@ -9,7 +9,6 @@ ComfyUI's API format, `<name>.inputs.json` names its inputs (`"prompt": ["6", "t
 by those names, so a preset never knows node ids and one workflow serves many presets.
 """
 
-import copy
 import hashlib
 import json
 import re
@@ -46,8 +45,6 @@ REGENERATE_NAMES = ("extra", "minPass")
 MAX_EXTRA = 16
 # The length of a sound in seconds: an input of an audio workflow, refused for an image
 DURATION_INPUT = "duration"
-# Inputs whose values are model files: they go into the provenance.
-MODEL_INPUT_NAMES = ("ckpt_name", "vae_name", "lora_name", "unet_name", "clip_name", "ipadapter_file", "control_net_name", "bg_removal_name")
 # What a preset is called on disk and in a request: a safe file name on every platform
 PRESET_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DRAFT = "draft"
@@ -68,6 +65,7 @@ class Workflow:
     source: str = SOURCE_ENGINE
     kind: str = KIND_IMAGE
     reference: dict = field(default_factory=dict)  # reference mode -> the workflow that runs it
+    game_root: Path | None = None  # what it was looked up under: the workflows of its map are looked up the same way
 
     def targets(self, key):
         """Every [node id, input name] the named input sets."""
@@ -198,7 +196,8 @@ def load_workflow(name, game_root=None, mapped=False):
     for key in REQUIRED_INPUTS + (OUTPUT_INPUT,):
         if key not in inputs:
             raise PresetError(f"{inputs_path}: the input '{key}' is not named")
-    workflow = Workflow(name=name, path=path, graph=graph, inputs=inputs, source=source, kind=kind, reference=dict(reference))
+    workflow = Workflow(name=name, path=path, graph=graph, inputs=inputs, source=source, kind=kind, reference=dict(reference),
+                        game_root=game_root)
     if not mapped:
         _check_reference_map(workflow, inputs_path, game_root)
     return workflow
@@ -377,45 +376,3 @@ def final_prompt(preset, subject):
     if SUBJECT_TOKEN in preset.prompt:
         return preset.prompt.replace(SUBJECT_TOKEN, subject)
     return f"{subject}, {preset.prompt}" if subject else preset.prompt
-
-
-def build_graph(preset, subject, seed, file_prefix="artgen", reference=None):
-    """The graph of one image: a copy of the workflow with the preset's and the request's values in its named inputs. With a
-    `reference` (artgen_reference.ReferenceUse) it is the graph of the workflow that runs the mode, with the picture and the weight
-    set; a workflow that takes a picture is refused without one."""
-    workflow = reference.workflow if reference else preset.workflow
-    if reference is None and REFERENCE_IMAGE_INPUT in workflow.inputs:
-        raise PresetError(f"the workflow '{workflow.name}' needs a reference picture")
-    graph = copy.deepcopy(workflow.graph)
-    values = dict(preset.params)
-    if reference:
-        weight_input = artgen_reference.MODES[reference.mode].weight_input
-        if weight_input in values:
-            raise PresetError(f"\"{weight_input}\" is set by the reference weight, not in \"params\"")
-        values[REFERENCE_IMAGE_INPUT] = reference.image_name
-        values[weight_input] = artgen_reference.weight_value(reference.mode, reference.weight)
-    values["prompt"] = final_prompt(preset, subject)
-    values["seed"] = seed
-    if preset.negative:
-        values["negative"] = preset.negative
-    if preset.width is not None:
-        values["width"], values["height"] = preset.width, preset.height
-    for key, value in values.items():
-        for node, name in workflow.targets(key):
-            graph[node]["inputs"][name] = value
-    output = graph[workflow.inputs[OUTPUT_INPUT]]
-    if "filename_prefix" in output.get("inputs", {}):
-        output["inputs"]["filename_prefix"] = file_prefix
-    return graph
-
-
-def models_of(graph):
-    """The model files a graph loads, as {input name: file}, for the provenance."""
-    found = {}
-    for node in graph.values():
-        for name, value in node.get("inputs", {}).items():
-            if name in MODEL_INPUT_NAMES and isinstance(value, str):
-                found.setdefault(name, [])
-                if value not in found[name]:
-                    found[name].append(value)
-    return found

@@ -13,10 +13,12 @@ import pytest
 ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
+import artgen_comfyui  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_reference  # noqa: E402
+from artgen_comfyui import ReferenceUse  # noqa: E402
 from artgen_generators import tiny_png  # noqa: E402
-from artgen_reference import ReferenceUse  # noqa: E402
+from test_artgen import graph_of  # noqa: E402
 
 PRESET = {"preset": 1, "title": "Test", "workflow": "sdxl_basic", "prompt": "a {subject}", "size": [512, 768], "params": {"steps": 12}}
 REFERENCE = {"mode": "init", "image": "assets/artgen/rook.png", "weight": 0.25}
@@ -375,7 +377,7 @@ def test_a_graph_with_a_reference_sets_the_picture_and_the_denoise_and_leaves_th
     preset = preset_with(game)
     reference = use_of(preset, weight=0.25)
     templates = json.dumps([preset.workflow.graph, reference.workflow.graph], sort_keys=True)
-    graph = artgen_preset.build_graph(preset, "knight", 7, file_prefix="artgen_x", reference=reference)
+    graph = graph_of(preset, "knight", 7, file_prefix="artgen_x", reference=reference)
     assert graph["20"]["inputs"]["image"] == "artgen_ref_x.png"
     assert graph["3"]["inputs"]["denoise"] == 0.75
     assert graph["3"]["inputs"]["seed"] == 7 and graph["3"]["inputs"]["steps"] == 12
@@ -384,37 +386,37 @@ def test_a_graph_with_a_reference_sets_the_picture_and_the_denoise_and_leaves_th
         assert (graph[node]["inputs"]["width"], graph[node]["inputs"]["height"]) == (512, 768)
     assert graph["9"]["inputs"]["filename_prefix"] == "artgen_x"
     assert json.dumps([preset.workflow.graph, reference.workflow.graph], sort_keys=True) == templates
-    assert "20" not in artgen_preset.build_graph(preset, "knight", 7)
+    assert "20" not in graph_of(preset, "knight", 7)
 
 
 def test_a_style_graph_sets_the_picture_and_the_adapter_weight_and_has_no_denoise_to_touch(game):
     preset = preset_with(game, workflow="sdxl_cutout")
     reference = use_of(preset, mode="style", weight=1.3)
-    graph = artgen_preset.build_graph(preset, "knight", 7, reference=reference)
+    graph = graph_of(preset, "knight", 7, reference=reference)
     assert graph["20"]["inputs"]["image"] == "artgen_ref_x.png"
     assert graph["32"]["inputs"]["weight"] == 1.3 and graph["32"]["inputs"]["weight_type"] == "style transfer"
     assert graph["3"]["inputs"]["denoise"] == 1.0, "the mode has no denoise: the sampler starts from noise"
     assert (graph["5"]["inputs"]["width"], graph["5"]["inputs"]["height"]) == (512, 768)
     assert graph["12"]["class_type"] == "RemoveBackground"
-    assert artgen_preset.models_of(graph)["ipadapter_file"] == ["ip-adapter-plus_sdxl_vit-h.safetensors"]
+    assert artgen_comfyui.models_of(graph)["ipadapter_file"] == ["ip-adapter-plus_sdxl_vit-h.safetensors"]
 
 
 def test_a_structure_graph_sets_the_picture_the_strength_and_the_sizes_and_has_no_denoise_to_touch(game):
     preset = preset_with(game, workflow="sdxl_cutout")
     reference = use_of(preset, mode="structure", weight=1.1)
-    graph = artgen_preset.build_graph(preset, "knight", 7, reference=reference)
+    graph = graph_of(preset, "knight", 7, reference=reference)
     assert graph["20"]["inputs"]["image"] == "artgen_ref_x.png"
     assert graph["42"]["inputs"]["strength"] == 1.1
     assert graph["3"]["inputs"]["denoise"] == 1.0, "the mode has no denoise: the sampler starts from noise"
     for node in ("5", "21", "24", "26"):
         assert (graph[node]["inputs"]["width"], graph[node]["inputs"]["height"]) == (512, 768)
     assert graph["12"]["class_type"] == "RemoveBackground"
-    assert artgen_preset.models_of(graph)["control_net_name"] == ["xinsir-controlnet-canny-sdxl-1.0.safetensors"]
+    assert artgen_comfyui.models_of(graph)["control_net_name"] == ["xinsir-controlnet-canny-sdxl-1.0.safetensors"]
 
 
 def test_a_graph_without_a_reference_is_what_it_was(game):
     preset = preset_with(game)
-    graph = artgen_preset.build_graph(preset, "knight", 7)
+    graph = graph_of(preset, "knight", 7)
     assert graph["5"]["inputs"]["width"] == 512 and "denoise" in graph["3"]["inputs"] and graph["3"]["inputs"]["denoise"] == 1.0
 
 
@@ -422,16 +424,16 @@ def test_a_denoise_in_params_collides_with_the_weight(game):
     write_preset(game, "direct", {**PRESET, "workflow": "sdxl_img2img", "params": {"denoise": 0.3}})
     preset = artgen_preset.load_preset(game / "artgen" / "presets" / "direct.json", game)
     with pytest.raises(artgen_preset.PresetError, match="\"denoise\" is set by the reference weight"):
-        artgen_preset.build_graph(preset, "x", 1, reference=use_of(preset))
+        graph_of(preset, "x", 1, reference=use_of(preset))
 
 
 def test_a_reference_workflow_run_without_a_reference_is_refused(game):
     write_preset(game, "direct", {**PRESET, "workflow": "sdxl_img2img", "reference": REFERENCE})
     preset = artgen_preset.load_preset(game / "artgen" / "presets" / "direct.json", game)
     assert preset.workflow.name == "sdxl_img2img"
-    assert artgen_preset.build_graph(preset, "x", 1, reference=use_of(preset))["3"]["inputs"]["denoise"] == 0.75
+    assert graph_of(preset, "x", 1, reference=use_of(preset))["3"]["inputs"]["denoise"] == 0.75
     with pytest.raises(artgen_preset.PresetError, match="needs a reference picture"):
-        artgen_preset.build_graph(preset, "x", 1)
+        graph_of(preset, "x", 1)
 
 
 def test_a_game_workflow_with_its_own_map_runs_through_the_mapped_one(game):
@@ -445,7 +447,7 @@ def test_a_game_workflow_with_its_own_map_runs_through_the_mapped_one(game):
     preset = preset_with(game, workflow="mine", params={})
     reference = use_of(preset, game_root=game)
     assert reference.workflow.name == "variant" and reference.workflow.source == "game"
-    assert artgen_preset.build_graph(preset, "x", 1, reference=reference)["3"]["inputs"]["steps"] == 99
+    assert graph_of(preset, "x", 1, reference=reference)["3"]["inputs"]["steps"] == 99
 
 
 # --- the picture
@@ -466,9 +468,9 @@ def test_a_picture_inside_the_game_root_is_read_with_its_hash_and_a_name_by_cont
     put(game, "assets/artgen/rook.png", PNG)
     image = artgen_reference.resolve_image(game, "assets/artgen/rook.png")
     assert image.data == PNG and image.sha256 == hashlib.sha256(PNG).hexdigest() and image.extension == ".png"
-    assert image.upload_name == f"artgen_ref_{image.sha256[:16]}.png"
+    assert artgen_comfyui.upload_name(image) == f"artgen_ref_{image.sha256[:16]}.png"
     put(game, "other/copy.png", PNG)
-    assert artgen_reference.resolve_image(game, "other/copy.png").upload_name == image.upload_name
+    assert artgen_comfyui.upload_name(artgen_reference.resolve_image(game, "other/copy.png")) == artgen_comfyui.upload_name(image)
 
 
 @pytest.mark.parametrize("data, extension", [(PNG, ".png"), (JPEG, ".jpg"), (WEBP, ".webp")])

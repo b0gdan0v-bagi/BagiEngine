@@ -22,13 +22,15 @@ sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen  # noqa: E402
 import artgen_checks  # noqa: E402
+import artgen_comfyui  # noqa: E402
 import artgen_generators  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_reference  # noqa: E402
 import artgen_service  # noqa: E402
 import comfyui_check  # noqa: E402
+from artgen_comfyui import ComfyUIGenerator  # noqa: E402
 from artgen_generators import (  # noqa: E402
-    Cancelled, ComfyUIGenerator, FakeGenerator, GenerationError, GeneratorState, Image, tiny_png,
+    Cancelled, FakeGenerator, GenerationError, Generator, GeneratorState, Image, Output, Session, tiny_png,
 )
 from test_artgen_checks import disc, draw, png_of  # noqa: E402
 
@@ -62,6 +64,11 @@ def preset_of(game, name="wood"):
     return artgen_preset.load_preset(game / "artgen" / "presets" / f"{name}.json", game)
 
 
+def graph_of(preset, subject, seed, file_prefix="artgen", reference=None):
+    """The graph the ComfyUI provider makes of the service's job."""
+    return artgen_comfyui.build_graph(artgen_service.job_of(preset, subject, file_prefix=file_prefix), seed, reference)
+
+
 # --- presets
 
 
@@ -75,14 +82,14 @@ def test_preset_loads_with_the_engine_workflow(game):
 def test_graph_takes_the_values_and_leaves_the_template_alone(game):
     preset = preset_of(game)
     template = json.dumps(preset.workflow.graph, sort_keys=True)
-    graph = artgen_preset.build_graph(preset, "knight", 7, file_prefix="artgen_x")
+    graph = graph_of(preset, "knight", 7, file_prefix="artgen_x")
     assert graph["6"]["inputs"]["text"] == "a knight, carved wood"
     assert graph["7"]["inputs"]["text"] == "blurry"
     assert graph["3"]["inputs"]["seed"] == 7 and graph["3"]["inputs"]["steps"] == 12 and graph["3"]["inputs"]["cfg"] == 5.5
     assert (graph["5"]["inputs"]["width"], graph["5"]["inputs"]["height"]) == (512, 768)
     assert graph["9"]["inputs"]["filename_prefix"] == "artgen_x"
     assert json.dumps(preset.workflow.graph, sort_keys=True) == template
-    assert artgen_preset.models_of(graph) == {"ckpt_name": ["sd_xl_base_1.0.safetensors"], "vae_name": ["sdxl.vae.safetensors"]}
+    assert artgen_comfyui.models_of(graph) == {"ckpt_name": ["sd_xl_base_1.0.safetensors"], "vae_name": ["sdxl.vae.safetensors"]}
 
 
 def test_prompt_without_the_subject_token_starts_with_the_subject(game):
@@ -151,7 +158,7 @@ def test_a_draft_is_checked_like_a_file_and_hashed_by_content(game):
     from_file = preset_of(game)
     assert draft.path is None and draft.source == "draft" and draft.data == PRESET
     assert draft.file_hash == artgen_preset.content_hash(PRESET)
-    assert artgen_preset.build_graph(draft, "knight", 7) == artgen_preset.build_graph(from_file, "knight", 7)
+    assert graph_of(draft, "knight", 7) == graph_of(from_file, "knight", 7)
     cases = (
         ({**PRESET, "params": {"stepz": 3}}, "has no input 'stepz'"),
         ({**PRESET, "preset": 2}, "format version"),
@@ -200,7 +207,7 @@ def test_combo_choices_reads_both_forms_of_object_info():
         }}},
         "Broken": None,
     }
-    assert artgen_generators.combo_choices(info) == {"KSampler": {"sampler_name": ["euler", "ddim"], "scheduler": ["normal", "karras"]}}
+    assert artgen_comfyui.combo_choices(info) == {"KSampler": {"sampler_name": ["euler", "ddim"], "scheduler": ["normal", "karras"]}}
 
 
 # --- the service over the fake generator
@@ -220,7 +227,7 @@ def test_generate_writes_images_and_provenance_with_consecutive_seeds(game, tmp_
     assert provenance["workflowHash"] == preset_of(game).workflow.hash
     assert provenance["generator"] == {"name": "fake", "version": "1"}
     assert provenance["models"]["ckpt_name"] == ["sd_xl_base_1.0.safetensors"]
-    assert [g["3"]["inputs"]["seed"] for g in generator.graphs] == [100, 101, 102]
+    assert generator.seeds == [100, 101, 102] and len(generator.jobs) == 1, "one job, a seed per image"
     kinds = [(e["kind"], e["image"]) for e in events]
     assert kinds == [("step", 0), ("step", 0), ("image", 0), ("step", 1), ("step", 1), ("image", 1), ("step", 2), ("step", 2), ("image", 2)]
 
@@ -244,7 +251,7 @@ def test_a_generator_that_is_not_ready_is_refused_before_running(game, tmp_path)
     generator = FakeGenerator(state=GeneratorState.NOT_RUNNING)
     with pytest.raises(artgen_service.RequestError, match="not_running"):
         artgen_service.generate(artgen_service.Request(preset_of(game), "x", 1, 1, tmp_path), generator)
-    assert generator.graphs == []
+    assert generator.jobs == [] and generator.seeds == []
 
 
 def test_cancel_keeps_the_images_already_written(game, tmp_path):
@@ -282,13 +289,22 @@ def reference_request(game, out, reference=REFERENCE, preset="wood"):
     return artgen_service.Request(preset_of(game, preset), "rook", 2, 40, out, reference=reference, game_root=game)
 
 
-def test_a_request_with_a_reference_uploads_the_picture_once_and_runs_the_mapped_workflow(game, picture, tmp_path):
-    generator = FakeGenerator()
+def without_kinds(comfy, *kinds):
+    """The fake ComfyUI loses the models of these kinds."""
+    for model in comfyui_check.load_manifest()["models"]:
+        if comfyui_check.model_kind(model) in kinds:
+            comfy.models[model["folder"]].remove(model["name"])
+    return ComfyUIGenerator(comfy.url)
+
+
+def test_a_request_with_a_reference_uploads_the_picture_once_and_runs_the_mapped_workflow(comfy, game, picture, tmp_path):
+    generator = ComfyUIGenerator(comfy.url)
     results = artgen_service.generate(reference_request(game, tmp_path / "o"), generator)
     digest = hashlib.sha256(REFERENCE_PNG).hexdigest()
     name = f"artgen_ref_{digest[:16]}.png"
-    assert generator.uploads == [(name, REFERENCE_PNG)], "once for the two images"
-    for graph in generator.graphs:
+    assert [(filename, data) for filename, data, _ in comfy.uploads] == [(name, REFERENCE_PNG)], "once for the two images"
+    assert [graph["3"]["inputs"]["seed"] for graph in comfy.prompts] == [40, 41]
+    for graph in comfy.prompts:
         assert graph["20"]["inputs"]["image"] == name and graph["3"]["inputs"]["denoise"] == 0.75
     provenance = json.loads(results[0].provenance_path.read_text(encoding="utf-8"))
     assert provenance["reference"] == {"mode": "init", "image": "assets/artgen/rook.png", "hash": digest, "weight": 0.25, "workflow": "sdxl_img2img"}
@@ -299,11 +315,12 @@ def test_a_request_with_a_reference_uploads_the_picture_once_and_runs_the_mapped
 STYLE = {"mode": "style", "image": "assets/artgen/rook.png", "weight": 1.2}
 
 
-def test_a_style_request_runs_the_style_workflow_and_records_it(game, picture, tmp_path):
-    generator = FakeGenerator()
+def test_a_style_request_runs_the_style_workflow_and_records_it(comfy, game, picture, tmp_path):
+    generator = ComfyUIGenerator(comfy.url)
     results = artgen_service.generate(reference_request(game, tmp_path / "o", STYLE), generator)
     name = f"artgen_ref_{hashlib.sha256(REFERENCE_PNG).hexdigest()[:16]}.png"
-    for graph in generator.graphs:
+    assert len(comfy.prompts) == 2
+    for graph in comfy.prompts:
         assert graph["20"]["inputs"]["image"] == name and graph["32"]["inputs"]["weight"] == 1.2 and graph["3"]["inputs"]["denoise"] == 1.0
     provenance = results[0].provenance
     assert provenance["reference"]["mode"] == "style" and provenance["reference"]["workflow"] == "sdxl_ipadapter"
@@ -312,13 +329,12 @@ def test_a_style_request_runs_the_style_workflow_and_records_it(game, picture, t
     assert provenance["models"]["clip_name"] == ["CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"]
 
 
-def test_a_generator_without_the_style_kind_refuses_a_style_run_and_writes_nothing(game, picture, tmp_path):
-    generator = FakeGenerator()
-    generator.kinds = ["audio", "image"]
+def test_a_generator_without_the_style_kind_refuses_a_style_run_and_writes_nothing(comfy, game, picture, tmp_path):
+    generator = without_kinds(comfy, "style")
     out = tmp_path / "o"
     with pytest.raises(artgen_service.RequestError, match=r"cannot run the reference mode 'style'.*\(python tools/artgen/artgen_setup.py install --style\)"):
         artgen_service.generate(reference_request(game, out, STYLE), generator)
-    assert generator.graphs == [] and generator.uploads == [] and not out.exists()
+    assert comfy.prompts == [] and comfy.uploads == [] and not out.exists()
     assert artgen_service.generate(reference_request(game, out), generator), "an init run does not need the style parts"
     assert artgen_service.generate(artgen_service.Request(preset_of(game), "x", 1, 1, tmp_path / "p"), generator), "nor does a run with no reference"
 
@@ -326,11 +342,12 @@ def test_a_generator_without_the_style_kind_refuses_a_style_run_and_writes_nothi
 STRUCTURE = {"mode": "structure", "image": "assets/artgen/rook.png", "weight": 1.1}
 
 
-def test_a_structure_request_runs_the_controlnet_workflow_and_records_it(game, picture, tmp_path):
-    generator = FakeGenerator()
+def test_a_structure_request_runs_the_controlnet_workflow_and_records_it(comfy, game, picture, tmp_path):
+    generator = ComfyUIGenerator(comfy.url)
     results = artgen_service.generate(reference_request(game, tmp_path / "o", STRUCTURE), generator)
     name = f"artgen_ref_{hashlib.sha256(REFERENCE_PNG).hexdigest()[:16]}.png"
-    for graph in generator.graphs:
+    assert len(comfy.prompts) == 2
+    for graph in comfy.prompts:
         assert graph["20"]["inputs"]["image"] == name and graph["42"]["inputs"]["strength"] == 1.1 and graph["3"]["inputs"]["denoise"] == 1.0
     provenance = results[0].provenance
     assert provenance["reference"] == {"mode": "structure", "image": "assets/artgen/rook.png", "hash": hashlib.sha256(REFERENCE_PNG).hexdigest(),
@@ -339,40 +356,38 @@ def test_a_structure_request_runs_the_controlnet_workflow_and_records_it(game, p
     assert provenance["models"]["control_net_name"] == ["xinsir-controlnet-canny-sdxl-1.0.safetensors"]
 
 
-def test_a_structure_request_without_a_weight_takes_the_default(game, picture, tmp_path):
-    generator = FakeGenerator()
+def test_a_structure_request_without_a_weight_takes_the_default(comfy, game, picture, tmp_path):
+    generator = ComfyUIGenerator(comfy.url)
     artgen_service.generate(reference_request(game, tmp_path / "o", {"mode": "structure", "image": "assets/artgen/rook.png"}), generator)
-    assert generator.graphs[0]["42"]["inputs"]["strength"] == 0.8
+    assert comfy.prompts[0]["42"]["inputs"]["strength"] == 0.8
 
 
-def test_a_generator_without_the_structure_kind_refuses_a_structure_run_and_writes_nothing(game, picture, tmp_path):
-    generator = FakeGenerator()
-    generator.kinds = ["audio", "image", "style"]
+def test_a_generator_without_the_structure_kind_refuses_a_structure_run_and_writes_nothing(comfy, game, picture, tmp_path):
+    generator = without_kinds(comfy, "structure")
     out = tmp_path / "o"
     with pytest.raises(artgen_service.RequestError, match=r"cannot run the reference mode 'structure'.*\(python tools/artgen/artgen_setup.py install --structure\)"):
         artgen_service.generate(reference_request(game, out, STRUCTURE), generator)
-    assert generator.graphs == [] and generator.uploads == [] and not out.exists()
+    assert comfy.prompts == [] and comfy.uploads == [] and not out.exists()
     assert artgen_service.generate(reference_request(game, out), generator), "an init run does not need the structure model"
     assert artgen_service.generate(reference_request(game, tmp_path / "s", STYLE), generator), "nor does a style run"
 
 
-def test_a_structure_run_does_not_need_the_style_parts(game, picture, tmp_path):
-    generator = FakeGenerator()
-    generator.kinds = ["audio", "image", "structure"]
+def test_a_structure_run_does_not_need_the_style_parts(comfy, game, picture, tmp_path):
+    generator = without_kinds(comfy, "style")
     assert artgen_service.generate(reference_request(game, tmp_path / "o", STRUCTURE), generator)
     with pytest.raises(artgen_service.RequestError, match="install --style"):
         artgen_service.generate(reference_request(game, tmp_path / "p", STYLE), generator)
 
 
-def test_a_generator_that_does_not_list_kinds_is_not_refused(game, picture, tmp_path):
-    class Unlisted(FakeGenerator):
+def test_a_generator_that_does_not_list_kinds_is_not_refused(comfy, game, picture, tmp_path):
+    class Unlisted(ComfyUIGenerator):
         def status(self):
             status = super().status()
             del status.details["kinds"]
             return status
 
-    assert artgen_service.generate(reference_request(game, tmp_path / "o", STYLE), Unlisted())
-    assert artgen_service.generate(reference_request(game, tmp_path / "p", STRUCTURE), Unlisted())
+    assert artgen_service.generate(reference_request(game, tmp_path / "o", STYLE), Unlisted(comfy.url))
+    assert artgen_service.generate(reference_request(game, tmp_path / "p", STRUCTURE), Unlisted(comfy.url))
 
 
 def test_a_preset_of_the_style_workflow_serves_style_and_is_refused_for_init(game, picture, tmp_path):
@@ -404,19 +419,19 @@ def test_the_weight_defaults_and_is_reported_as_used(game, picture, tmp_path):
     assert results[0].provenance["reference"]["weight"] == 0.4
 
 
-def test_two_requests_of_the_same_picture_upload_under_one_name(game, picture, tmp_path):
-    generator = FakeGenerator()
+def test_two_requests_of_the_same_picture_upload_under_one_name(comfy, game, picture, tmp_path):
+    generator = ComfyUIGenerator(comfy.url)
     (game / "assets" / "artgen" / "copy.png").write_bytes(REFERENCE_PNG)
     artgen_service.generate(reference_request(game, tmp_path / "a"), generator)
     artgen_service.generate(reference_request(game, tmp_path / "b", {**REFERENCE, "image": "assets/artgen/copy.png"}), generator)
-    assert len(generator.uploads) == 2 and len({name for name, _ in generator.uploads}) == 1
+    assert len(comfy.uploads) == 2 and len({name for name, _, _ in comfy.uploads}) == 1
 
 
-def test_a_preset_with_its_own_reference_runs_with_it_and_a_requests_replaces_it(game, picture, tmp_path):
+def test_a_preset_with_its_own_reference_runs_with_it_and_a_requests_replaces_it(comfy, game, picture, tmp_path):
     write_preset(game, "keeps", {**PRESET, "reference": {"mode": "init", "image": "assets/artgen/rook.png", "weight": 0.7}})
-    generator = FakeGenerator()
+    generator = ComfyUIGenerator(comfy.url)
     own = artgen_service.generate(artgen_service.Request(preset_of(game, "keeps"), "x", 1, 1, tmp_path / "a", game_root=game), generator)
-    assert own[0].provenance["reference"]["weight"] == 0.7 and generator.graphs[0]["3"]["inputs"]["denoise"] == pytest.approx(0.3)
+    assert own[0].provenance["reference"]["weight"] == 0.7 and comfy.prompts[0]["3"]["inputs"]["denoise"] == pytest.approx(0.3)
     replacing = {"mode": "init", "image": "assets/artgen/rook.png"}
     request = artgen_service.Request(preset_of(game, "keeps"), "x", 1, 1, tmp_path / "b", reference=replacing, game_root=game)
     assert artgen_service.generate(request, generator)[0].provenance["reference"]["weight"] == 0.4, "no key-by-key merge"
@@ -440,16 +455,16 @@ def oversized_picture(game):
     (lambda game: {**REFERENCE, "weight": 1}, artgen_preset.PresetError, "reference.weight"),
     (lambda game: ["init"], artgen_preset.PresetError, "must be an object"),
 ])
-def test_a_bad_reference_is_refused_before_anything_is_touched(game, picture, tmp_path, make, error, message):
+def test_a_bad_reference_is_refused_before_anything_is_touched(comfy, game, picture, tmp_path, make, error, message):
     (game / "assets" / "text.png").write_text("not a picture", encoding="utf-8")
-    generator = FakeGenerator()
+    generator = ComfyUIGenerator(comfy.url)
     out = tmp_path / "o"
     with pytest.raises(error, match=message):
         artgen_service.generate(reference_request(game, out, make(game)), generator)
-    assert generator.graphs == [] and generator.uploads == [] and not out.exists()
+    assert comfy.prompts == [] and comfy.uploads == [] and not out.exists()
 
 
-def test_a_workflow_that_cannot_run_the_mode_is_refused_naming_it(game, picture, tmp_path):
+def test_a_workflow_that_cannot_run_the_mode_is_refused_naming_it(comfy, game, picture, tmp_path):
     source = artgen_preset.ENGINE_WORKFLOWS
     inputs = json.loads((source / "sdxl_basic.inputs.json").read_text(encoding="utf-8"))
     del inputs["reference"]
@@ -458,18 +473,18 @@ def test_a_workflow_that_cannot_run_the_mode_is_refused_naming_it(game, picture,
     (folder / "plain.json").write_text((source / "sdxl_basic.json").read_text(encoding="utf-8"), encoding="utf-8")
     (folder / "plain.inputs.json").write_text(json.dumps(inputs), encoding="utf-8")
     write_preset(game, "plain", {**PRESET, "workflow": "plain"})
-    generator = FakeGenerator()
+    generator = ComfyUIGenerator(comfy.url)
     with pytest.raises(artgen_preset.PresetError, match="workflow 'plain' cannot run the reference mode 'init'"):
         artgen_service.generate(reference_request(game, tmp_path / "o", preset="plain"), generator)
-    assert generator.uploads == [] and not (tmp_path / "o").exists()
+    assert comfy.uploads == [] and comfy.prompts == [] and not (tmp_path / "o").exists()
 
 
-def test_a_sound_takes_no_reference(game, picture, tmp_path):
+def test_a_sound_takes_no_reference(comfy, game, picture, tmp_path):
     write_preset(game, "knock", AUDIO)
-    generator = FakeGenerator()
+    generator = ComfyUIGenerator(comfy.url)
     with pytest.raises(artgen_preset.PresetError, match="no reference"):
         artgen_service.generate(reference_request(game, tmp_path / "o", preset="knock"), generator)
-    assert generator.graphs == [] and generator.uploads == [] and not (tmp_path / "o").exists()
+    assert comfy.prompts == [] and comfy.uploads == [] and not (tmp_path / "o").exists()
 
 
 def test_a_reference_workflow_with_no_reference_is_refused_before_anything_is_written(game, tmp_path):
@@ -487,22 +502,24 @@ def test_a_relative_picture_without_a_game_root_is_refused(game, picture, tmp_pa
         artgen_service.generate(request, FakeGenerator())
 
 
-def test_a_failed_upload_stops_the_run_before_any_image(game, picture, tmp_path):
-    class Refusing(FakeGenerator):
-        def upload_image(self, data, name):
-            raise GenerationError("upload refused")
-
-    generator = Refusing()
+def test_a_failed_upload_stops_the_run_before_any_image(comfy, game, picture, tmp_path):
+    comfy.upload_refusal = "upload refused"
     with pytest.raises(GenerationError, match="upload refused"):
-        artgen_service.generate(reference_request(game, tmp_path / "o"), generator)
-    assert generator.graphs == [] and not (tmp_path / "o").exists()
+        artgen_service.generate(reference_request(game, tmp_path / "o"), ComfyUIGenerator(comfy.url))
+    assert comfy.prompts == [] and not (tmp_path / "o").exists()
+
+
+def test_a_generator_that_takes_no_reference_pictures_says_so(game, picture, tmp_path):
+    with pytest.raises(artgen_service.RequestError, match="the generator generator cannot take a reference picture"):
+        artgen_service.generate(reference_request(game, tmp_path / "o"), Generator())
+    assert not (tmp_path / "o").exists()
 
 
 # --- the ComfyUI adapter against a fake ComfyUI
 
 
 class FakeComfy:
-    """/system_stats, /models, /prompt, /history, /view, /queue, /interrupt and a WebSocket /ws that streams the events of
+    """/system_stats, /models, /object_info/<class>, /prompt, /history, /view, /queue, /interrupt and a WebSocket /ws that streams the events of
     each prompt to the client that queued it. `mode`: "ok", "error" (execution_error), "hang" (one step, then nothing until
     a cancel), "refuse" (node_errors); `ws` False answers /ws with 404."""
 
@@ -512,6 +529,7 @@ class FakeComfy:
         self.models = {}
         for m in comfyui_check.load_manifest()["models"]:
             self.models.setdefault(m["folder"], []).append(m["name"])
+        self.node_classes = {name for node in comfyui_check.load_manifest().get("customNodes", []) for name in node["nodes"]}
         self.prompts = []
         self.cancels = []
         self.streams = {}
@@ -570,6 +588,9 @@ def comfy(monkeypatch):
                                    "devices": [{"name": "gpu", "type": "cuda", "vram_total": 1, "vram_free": 1}]})
             if path.startswith("/models/"):
                 return self._json(state.models.get(path[len("/models/"):], []))
+            if path.startswith("/object_info/"):
+                node_class = path[len("/object_info/"):]
+                return self._json({node_class: {}} if node_class in state.node_classes else {})
             if path.startswith("/history/"):
                 prompt_id = path[len("/history/"):]
                 return self._json({prompt_id: state.history[prompt_id]} if prompt_id in state.history else {})
@@ -714,13 +735,6 @@ def test_comfyui_refusing_an_upload_is_a_generation_error_with_its_text(comfy):
     assert [upload[0] for upload in comfy.uploads] == ["a.png"], "a bad name never reaches the server"
 
 
-def test_a_generator_without_uploads_says_so_and_the_fake_records_them():
-    with pytest.raises(GenerationError, match="the generator generator cannot take a reference picture"):
-        artgen_generators.Generator().upload_image(b"x", "a.png")
-    fake = FakeGenerator()
-    assert fake.upload_image(b"abc", "r.png") == "r.png" and fake.uploads == [("r.png", b"abc")]
-
-
 def test_status_ready_and_missing_model(comfy):
     generator = ComfyUIGenerator(comfy.url)
     assert generator.status().state == GeneratorState.READY
@@ -754,6 +768,50 @@ def test_service_over_the_comfyui_adapter(comfy, game, tmp_path):
     assert [p["3"]["inputs"]["seed"] for p in comfy.prompts] == [40, 41]
     assert results[0].provenance["generator"]["name"] == "comfyui"
     assert results[0].provenance["generatorFile"] == "p1.png"
+
+
+# --- a provider of another kind
+
+
+class MinimalSession(Session):
+    def __init__(self, job):
+        self.job = job
+
+    def run(self, seed, on_progress=None, cancel=None):
+        return Output([Image(tiny_png(2, 2, (1, 2, 3)), "picture.png")], {"service": "elsewhere", "sentPrompt": self.job.prompt})
+
+
+class MinimalGenerator(Generator):
+    """A provider that knows nothing of workflows: the least the service needs."""
+
+    name = "minimal"
+
+    def __init__(self):
+        self.jobs = []
+
+    def status(self):
+        return artgen_generators.GeneratorStatus(GeneratorState.READY)
+
+    def open(self, job):
+        self.jobs.append(job)
+        return MinimalSession(job)
+
+
+def test_the_service_runs_another_provider_without_touching_a_graph(game, tmp_path, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("a graph is ComfyUI's business")
+
+    monkeypatch.setattr(artgen_comfyui, "build_graph", refuse)
+    monkeypatch.setattr(artgen_comfyui, "models_of", refuse)
+    generator = MinimalGenerator()
+    results = artgen_service.generate(artgen_service.Request(preset_of(game), "rook", 2, 40, tmp_path), generator)
+    assert [r.path.name for r in results] == ["rook_40.png", "rook_41.png"]
+    [job] = generator.jobs
+    assert (job.kind, job.prompt, job.negative, job.size, job.params, job.references, job.file_prefix) == (
+        "image", "a rook, carved wood", "blurry", (512, 768), {"steps": 12, "cfg": 5.5}, (), "artgen_rook")
+    record = results[0].provenance
+    assert record["service"] == "elsewhere" and record["sentPrompt"] == "a rook, carved wood" and record["generator"] == {"name": "minimal"}
+    assert not {"workflow", "workflowHash", "models", "reference"} & set(record)
 
 
 # --- the command line
@@ -806,10 +864,10 @@ def test_the_sound_workflow_is_audio_and_duration_reaches_both_nodes(game):
     write_preset(game, "knock", AUDIO)
     preset = preset_of(game, "knock")
     assert preset.kind == "audio" and preset.workflow.kind == "audio" and preset.duration == 1.5
-    graph = artgen_preset.build_graph(preset, "pawn", 9)
+    graph = graph_of(preset, "pawn", 9)
     assert graph["5"]["inputs"]["seconds"] == 1.5 and graph["11"]["inputs"]["seconds_total"] == 1.5
     assert graph["6"]["inputs"]["text"] == "a pawn on wood" and graph["3"]["inputs"]["seed"] == 9
-    assert artgen_preset.models_of(graph) == {"ckpt_name": ["stable-audio-open-1.0.safetensors"], "clip_name": ["t5_base.safetensors"]}
+    assert artgen_comfyui.models_of(graph) == {"ckpt_name": ["stable-audio-open-1.0.safetensors"], "clip_name": ["t5_base.safetensors"]}
     described = artgen_preset.find_workflows(game)["sao_sfx"].describe()
     assert described["kind"] == "audio" and described["inputs"]["duration"] == {"default": 2.0}
     assert "kind" not in described["inputs"]
@@ -855,17 +913,13 @@ def test_a_sound_is_written_as_flac_with_its_length_in_the_provenance(game, tmp_
     assert [e["output"] for e in events if e["kind"] == "image"] == ["audio", "audio"]
 
 
-def test_a_generator_without_the_audio_models_refuses_a_sound(game, tmp_path):
-    class ImagesOnly(FakeGenerator):
-        def status(self):
-            status = super().status()
-            status.details["kinds"] = ["image"]
-            return status
-
+def test_a_generator_without_the_audio_models_refuses_a_sound(comfy, game, tmp_path):
+    images_only = without_kinds(comfy, "audio")
     write_preset(game, "knock", AUDIO)
     with pytest.raises(artgen_service.RequestError, match="install --audio"):
-        artgen_service.generate(artgen_service.Request(preset_of(game, "knock"), "pawn", 1, 1, tmp_path), ImagesOnly())
-    assert artgen_service.generate(artgen_service.Request(preset_of(game), "pawn", 1, 1, tmp_path), ImagesOnly())
+        artgen_service.generate(artgen_service.Request(preset_of(game, "knock"), "pawn", 1, 1, tmp_path / "s"), images_only)
+    assert comfy.prompts == [] and not (tmp_path / "s").exists()
+    assert artgen_service.generate(artgen_service.Request(preset_of(game), "pawn", 1, 1, tmp_path), images_only)
 
 
 def test_the_fake_flac_is_a_real_stream():
@@ -883,10 +937,18 @@ CUT_BY_EDGE = png_of(draw(200, disc(100, 40, 60)))
 class CutOutGenerator(FakeGenerator):
     """Answers with RGBA pictures in turn: a clean cut-out for an even seed, one cut by the frame's top edge for an odd one."""
 
-    def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
-        super().run(graph, on_progress, cancel)
-        seed = next(n["inputs"]["seed"] for n in graph.values() if "seed" in n.get("inputs", {}))
+    def render(self, job, seed, on_progress=None, cancel=None):
+        super().render(job, seed, on_progress, cancel)
         return [Image(CLEAN_CUTOUT if seed % 2 == 0 else CUT_BY_EDGE, f"fake_{seed}.png")]
+
+
+class ComfyCutOut(ComfyUIGenerator):
+    """The ComfyUI provider answering the pictures of CutOutGenerator."""
+
+    def run(self, graph, on_progress=None, cancel=None):
+        super().run(graph, on_progress, cancel)
+        seed = graph["3"]["inputs"]["seed"]
+        return [Image(CLEAN_CUTOUT if seed % 2 == 0 else CUT_BY_EDGE, f"{seed}.png")]
 
 
 def generate_cutouts(game, out, generator=None, preset="wood", count=2):
@@ -978,7 +1040,7 @@ def test_no_checks_for_an_opaque_picture_for_checks_false_and_for_a_sound(game, 
 
 def test_a_picture_that_cannot_be_read_is_a_verdict_with_an_error_and_not_a_failed_run(game, tmp_path):
     class Truncated(FakeGenerator):
-        def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
+        def render(self, job, seed, on_progress=None, cancel=None):
             return [Image(CLEAN_CUTOUT[:-40], "fake_1.png")]
 
     results, events = generate_cutouts(game, tmp_path, Truncated(), count=1)
@@ -1034,17 +1096,17 @@ def test_cli_check_bad_arguments_exit_2(game, tmp_path, capsys):
 class AlwaysCut(CutOutGenerator):
     """Every picture is cut by the frame's edge: no seed can pass."""
 
-    def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
-        FakeGenerator.run(self, graph, on_progress, cancel)
+    def render(self, job, seed, on_progress=None, cancel=None):
+        FakeGenerator.render(self, job, seed, on_progress, cancel)
         return [Image(CUT_BY_EDGE, "fake.png")]
 
 
 class FirstCut(CutOutGenerator):
     """Only the first picture is cut; the rest are clean whatever the seed."""
 
-    def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
-        first = not self.graphs
-        FakeGenerator.run(self, graph, on_progress, cancel)
+    def render(self, job, seed, on_progress=None, cancel=None):
+        first = not self.seeds
+        FakeGenerator.render(self, job, seed, on_progress, cancel)
         return [Image(CUT_BY_EDGE if first else CLEAN_CUTOUT, "fake.png")]
 
 
@@ -1062,14 +1124,14 @@ def seeds_of(results):
 def test_nothing_extra_when_enough_pass_or_nothing_is_asked(game, tmp_path):
     generator = CutOutGenerator()
     results, events = regenerate_cutouts(game, tmp_path / "a", generator, count=2, seed=10, min_pass=1, extra=3)
-    assert seeds_of(results) == [10, 11] and len(generator.graphs) == 2, "seed 10 passes, so one is enough"
+    assert seeds_of(results) == [10, 11] and len(generator.seeds) == 2, "seed 10 passes, so one is enough"
     assert not any(r.extra for r in results) and all("extra" not in e for e in events)
     generator = CutOutGenerator()
     results, _ = regenerate_cutouts(game, tmp_path / "b", generator, count=2, seed=10, min_pass=2, extra=0)
-    assert seeds_of(results) == [10, 11] and len(generator.graphs) == 2, "extra 0 is off"
+    assert seeds_of(results) == [10, 11] and len(generator.seeds) == 2, "extra 0 is off"
     generator = CutOutGenerator()
     results, _ = regenerate_cutouts(game, tmp_path / "c", generator, count=2, seed=10)
-    assert seeds_of(results) == [10, 11] and len(generator.graphs) == 2, "a preset that says nothing behaves as before"
+    assert seeds_of(results) == [10, 11] and len(generator.seeds) == 2, "a preset that says nothing behaves as before"
 
 
 def test_extra_images_go_on_the_next_seeds_until_enough_pass(game, tmp_path):
@@ -1086,7 +1148,7 @@ def test_extra_images_go_on_the_next_seeds_until_enough_pass(game, tmp_path):
 def test_a_run_that_cannot_pass_ends_ok_after_exactly_the_extra_limit(game, tmp_path):
     generator = AlwaysCut()
     results, events = regenerate_cutouts(game, tmp_path, generator, count=2, seed=20, min_pass=1, extra=3)
-    assert seeds_of(results) == [20, 21, 22, 23, 24] and len(generator.graphs) == 5
+    assert seeds_of(results) == [20, 21, 22, 23, 24] and len(generator.seeds) == 5
     assert [r.extra for r in results] == [False, False, True, True, True]
     assert artgen_service.count_passing(results) == 0
     assert [e["count"] for e in events if e["kind"] == "image"] == [2, 2, 3, 4, 5]
@@ -1096,7 +1158,7 @@ def test_the_first_extra_that_passes_ends_the_run(game, tmp_path):
     generator = FirstCut()
     results, _ = regenerate_cutouts(game, tmp_path, generator, count=2, seed=20, min_pass=2, extra=5)
     assert [(r.seed, r.extra) for r in results] == [(20, False), (21, False), (22, True)], "20 is cut, 21 passes, the extra 22 makes two"
-    assert len(generator.graphs) == 3
+    assert len(generator.seeds) == 3
 
 
 def test_a_picture_without_alpha_or_unreadable_never_asks_for_an_extra(game, tmp_path):
@@ -1104,7 +1166,7 @@ def test_a_picture_without_alpha_or_unreadable_never_asks_for_an_extra(game, tmp
     assert len(results) == 2 and artgen_service.count_passing(results) == 2
 
     class Truncated(FakeGenerator):
-        def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
+        def render(self, job, seed, on_progress=None, cancel=None):
             return [Image(CLEAN_CUTOUT[:-40], "fake.png")]
 
     results, _ = regenerate_cutouts(game, tmp_path / "broken", Truncated(), count=2, min_pass=2, extra=3)
@@ -1225,7 +1287,7 @@ def test_a_bad_extra_or_min_pass_of_a_request_is_refused_before_the_generator_is
     request = artgen_service.Request(preset_of(game), "x", 2, 1, tmp_path / "out", **keys)
     with pytest.raises(artgen_service.RequestError, match=message):
         artgen_service.generate(request, generator)
-    assert generator.graphs == [] and not (tmp_path / "out").exists()
+    assert generator.seeds == [] and not (tmp_path / "out").exists()
 
 
 def test_an_explicit_extra_is_refused_for_a_sound_and_for_a_preset_without_checks(game, tmp_path):
@@ -1236,7 +1298,7 @@ def test_an_explicit_extra_is_refused_for_a_sound_and_for_a_preset_without_check
         request = artgen_service.Request(preset_of(game, name), "x", 1, 1, tmp_path / name, extra=2)
         with pytest.raises(artgen_service.RequestError, match=message):
             artgen_service.generate(request, generator)
-        assert generator.graphs == [] and not (tmp_path / name).exists()
+        assert generator.seeds == [] and not (tmp_path / name).exists()
         request = artgen_service.Request(preset_of(game, name), "x", 1, 1, tmp_path / name, extra=0)
         assert len(artgen_service.generate(request, generator)) == 1, "extra 0 is not a request for one"
 
@@ -1257,10 +1319,10 @@ def test_a_cancel_during_an_extra_keeps_the_images_written(game, tmp_path):
 
 def test_a_failure_of_the_generator_during_an_extra_passes_through(game, tmp_path):
     class FailsOnExtra(AlwaysCut):
-        def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
-            if self.graphs:
+        def render(self, job, seed, on_progress=None, cancel=None):
+            if self.seeds:
                 raise GenerationError("boom")
-            return super().run(graph, on_progress, cancel)
+            return super().render(job, seed, on_progress, cancel)
 
     out = tmp_path / "o"
     request = artgen_service.Request(preset_of(game), "pawn", 1, 11, out, extra=3)
@@ -1322,14 +1384,14 @@ def test_cli_generate_refuses_a_bad_flag_like_any_request_error(game, tmp_path, 
         else:
             assert artgen.main(argv) == artgen.EXIT_FAILED
             assert message in capsys.readouterr().err
-    assert generator.graphs == [] and not (tmp_path / "o").exists()
+    assert generator.seeds == [] and not (tmp_path / "o").exists()
 
 
 # --- a run with a reference gets the checks and the extra images like any other
 
 @pytest.mark.parametrize("reference", [REFERENCE, STYLE, STRUCTURE], ids=["init", "style", "structure"])
-def test_a_reference_run_gets_the_verdicts_and_the_extra_images_of_its_request(game, picture, tmp_path, reference):
-    generator = CutOutGenerator()
+def test_a_reference_run_gets_the_verdicts_and_the_extra_images_of_its_request(comfy, game, picture, tmp_path, reference):
+    generator = ComfyCutOut(comfy.url)
     events = []
     request = artgen_service.Request(preset_of(game), "pawn", 2, 11, tmp_path, reference=reference, game_root=game, min_pass=2, extra=3)
     results = artgen_service.generate(request, generator, events.append)
@@ -1338,7 +1400,7 @@ def test_a_reference_run_gets_the_verdicts_and_the_extra_images_of_its_request(g
     assert [r.provenance["checks"]["passed"] for r in results] == [False, True, False, True]
     assert {r.provenance["reference"]["mode"] for r in results} == {reference["mode"]}
     assert [e["checks"]["passed"] for e in events if e["kind"] == "image"] == [False, True, False, True]
-    assert len(generator.uploads) == 1, "the extra images reuse the one upload"
+    assert len(comfy.uploads) == 1, "the extra images reuse the one upload"
 
 
 def test_a_style_run_of_a_cut_out_workflow_is_checked_and_regenerated_by_the_preset(game, picture, tmp_path):
