@@ -3,9 +3,11 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSession.h>
+#include <expected>
 
 namespace BECore {
 
@@ -46,8 +48,17 @@ namespace BECore {
         /// The session of the config @p name, opened when there is none, and kept from now on whatever the selection does
         ConfigDocumentSession& Hold(PoolString name);
 
+        /// `Hold` for a config that opens as objects; one edited as text is not held, and the error is the note of its session
+        [[nodiscard]] std::expected<ConfigDocumentSession*, String> HoldTyped(PoolString name);
+
         /// Null when the config has no session
         [[nodiscard]] ConfigDocumentSession* Find(PoolString name) const;
+
+        /// `Find` for a held session: null for one that is not held
+        [[nodiscard]] ConfigDocumentSession* FindHeld(PoolString name) const;
+
+        /// Calls @p visit for every held session, in no order; @p visit leaves the store as it is
+        void ForEachHeld(FunctionRef<void(ConfigDocumentSession&)> visit) const;
 
         /**
          * @brief The config @p name changed under its session: the edits are dropped and it is opened again, if it is still wanted

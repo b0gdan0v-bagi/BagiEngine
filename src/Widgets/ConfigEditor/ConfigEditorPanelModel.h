@@ -5,7 +5,9 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <Widgets/ConfigEditor/ConfigDocumentSource.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/ConfigEditor/ConfigEditCommands.h>
 #include <Widgets/ConfigEditor/ConfigTreeDrawer.h>
@@ -58,10 +60,9 @@ namespace BECore {
      * @brief The model of the Config Editor asset: the selection and the questions of Reload and of a switch behind a reflected view
      *
      * The panel is a view over the session of the selected config in a `ConfigDocumentStore` of its own: the edits, their steps and the save rules are
-     * the session's. Typed objects are drawn by `ReflectedConfigDrawer` and the XML tree of a text config by `ConfigTreeDrawer`, both in the slot
-     * `configTree`, registered by `Initialize`. Edits stay in memory until Save; Reload and switching configs ask first when there are some. The model is
-     * an undo target (`EditorUndoRegistry`): it takes the focus with its window, gives it back when the panel closes, and runs `edit.undo` and
-     * `edit.redo` only while it has it.
+     * the session's. The `doc_*` control methods edit the same sessions (`ConfigDocumentSource`). Typed objects are drawn by `ReflectedConfigDrawer` and the XML tree of a text config by
+     * `ConfigTreeDrawer`, both in the slot `configTree`, registered by `Initialize`. Edits stay in memory until Save; Reload and switching configs ask first when there are some. The model is an undo
+     * target (`EditorUndoRegistry`): it takes the focus with its window, gives it back when the panel closes, and runs `edit.undo` and `edit.redo` only while it has it.
      *
      * Commands (`EditorCommandIds`): `config.save`, `configEditor.select` (the argument is the name of a loaded config; any other text does nothing),
      * `configEditor.reload` and the four that answer the two popups. The view is rebuilt only when the selection, the number of configs, the unsaved flag,
@@ -72,7 +73,7 @@ namespace BECore {
     public:
         ConfigEditorPanelModel() = default;
 
-        /// Starts the store and registers the `editor_state` source and the slot; called once by the widget that hosts the model
+        /// Starts the store and registers the `editor_state` source, the document source and the slot; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
@@ -100,8 +101,13 @@ namespace BECore {
             return session != nullptr && session->HasUnsavedEdits();
         }
 
-        /// The selected config with its unsaved flag (`HasUnsavedEdits`), for `editor_state` (`.claude/rules/control-editor-api.md`); nothing with no selection
+        /// For `editor_state` (`.claude/rules/control-editor-api.md`): the selected config with its unsaved flag, and every other held one with unsaved edits
         void AppendDocuments(Vector<EditorDocumentState>& out);
+
+        /// What `Initialize` registers for the `doc_*` methods: the configs over the store of this model
+        [[nodiscard]] ContentDocumentSource& GetDocumentSource() {
+            return _documentSource;
+        }
 
         /**
          * @brief What a click on the list does without unsaved edits: shows the session of @p name, a new one unless the store keeps one
@@ -168,6 +174,8 @@ namespace BECore {
         void RebuildView();
 
         ConfigDocumentStore _store;
+        // A client's write changes what the view shows without moving any of what `Update` compares, so it asks for the view again
+        ConfigDocumentSource _documentSource{_store, [this] { _viewDirty = true; }};
         PoolString _pendingSwitchConfig;  // config to switch to after confirming discard
 
         ConfigTreeDrawer _tree;
@@ -186,6 +194,7 @@ namespace BECore {
 
         // The registrations come last: they end first, while the members their callbacks read are alive
         EditorDocumentsHandle _documents;  // the source of `editor_state`
+        ContentDocumentsHandle _contentDocuments;
         PanelSlotHandle _treeSlot;
     };
 

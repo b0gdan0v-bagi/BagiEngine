@@ -19,6 +19,7 @@ namespace BECore {
     void ConfigEditorPanelModel::Initialize() {
         _store.Initialize();
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         // The closure keeps `this` only: it is called inside the frame and the handle ends with the model
         _treeSlot = PanelSlots::GetInstance().Register(kTreeSlotName, [this] { DrawConfig(); });
     }
@@ -34,10 +35,17 @@ namespace BECore {
     }
 
     void ConfigEditorPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) {
+        const auto append = [this, &out](PoolString name, bool dirty) { out.push_back(MakeConfigDocument(_store.GetConfigManager(), EditorDocumentKind::Config, name.ToStringView(), dirty, name)); };
         const PoolString selected = _store.GetSelectedName();
         if (!selected.Empty()) {
-            out.push_back(MakeConfigDocument(_store.GetConfigManager(), EditorDocumentKind::Config, selected.ToStringView(), HasUnsavedEdits(), selected));
+            append(selected, HasUnsavedEdits());
         }
+        // A client edits configs the panel does not show
+        _store.ForEachHeld([selected, &append](ConfigDocumentSession& session) {
+            if (session.GetName() != selected && session.HasUnsavedEdits()) {
+                append(session.GetName(), true);
+            }
+        });
     }
 
     bool ConfigEditorPanelModel::DropStagedForChange(PoolString changedConfig) {

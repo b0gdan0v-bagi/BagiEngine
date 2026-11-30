@@ -51,9 +51,35 @@ namespace BECore {
         return *entry.session;
     }
 
+    std::expected<ConfigDocumentSession*, String> ConfigDocumentStore::HoldTyped(PoolString name) {
+        const bool known = Find(name) != nullptr;
+        ConfigDocumentSession& session = *FindOrOpen(name).session;
+        if (session.GetDocument() != nullptr) {
+            return &Hold(name);
+        }
+        String note = session.GetTextModeNote();
+        if (!known) {
+            _sessions.erase(name);
+        }
+        return std::unexpected(std::move(note));
+    }
+
     ConfigDocumentSession* ConfigDocumentStore::Find(PoolString name) const {
         const auto it = _sessions.find(name);
         return it != _sessions.end() ? it->second.session.get() : nullptr;
+    }
+
+    ConfigDocumentSession* ConfigDocumentStore::FindHeld(PoolString name) const {
+        const auto it = _sessions.find(name);
+        return it != _sessions.end() && it->second.held ? it->second.session.get() : nullptr;
+    }
+
+    void ConfigDocumentStore::ForEachHeld(FunctionRef<void(ConfigDocumentSession&)> visit) const {
+        for (const auto& [name, entry] : _sessions) {
+            if (entry.held) {
+                visit(*entry.session);
+            }
+        }
     }
 
     bool ConfigDocumentStore::DropForChange(PoolString name) {
