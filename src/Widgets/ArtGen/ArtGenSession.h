@@ -304,14 +304,20 @@ namespace BECore {
         [[nodiscard]] bool IsSingleRunInWork() const {
             return IsRunInWork() && _run.setName.empty();
         }
-        /// The service polls and says its generator is ready: what a run needs to start
+        /// The service polls and says its generator, the default provider's, is ready
         [[nodiscard]] bool IsGeneratorReady() const;
+        /// The service polls and a run on the provider @p name may start (Provider/CLAUDE.md, "Readiness")
+        [[nodiscard]] bool IsProviderReady(StringView name) const;
+        /// The provider of a preset: of a draft's @p presetData what it names, else of the saved one by @p preset; the default one when unknown
+        [[nodiscard]] String ProviderOfPreset(StringView presetData, StringView preset) const;
+        /// The same for a set, with nothing parsed: the view lives as long as the set and the catalog
+        [[nodiscard]] StringView ProviderOfSet(const ArtGenSet& set) const;
 
         /// Queues a set (Sets/CLAUDE.md): validates like Request / RequestDraft, draws the shared seed when none is given, writes the manifest.
         /// The set's name, or why not. Jobs go out one per poll, first in first out
         std::expected<String, String> EnqueueSet(ArtGenSetRequest request);
-        /// Starts the next Pending job as the ordinary run when the service is there and nothing else is in work. The poll and the end of a
-        /// run call it; without a service the jobs wait
+        /// Starts the next Pending job whose provider is ready as the ordinary run when nothing else is in work. The poll and the end of a run
+        /// call it; without a service the jobs wait
         void PumpSets();
         /// Cancels a Pending job at once, the running one through the service; any other job is left. NoSet for an unknown set or job
         ArtGenSetEdit CancelJob(StringView set, StringView job);
@@ -413,6 +419,8 @@ namespace BECore {
         [[nodiscard]] std::expected<Optional<ArtGenSetProcessing>, String> ProcessingOfSet(const ArtGenSet& set, const Path& root) const;
         /// The kind of the set's preset or draft workflow from the service's catalog; the set's own kind while the catalog does not know it
         [[nodiscard]] String KindOfSet(const ArtGenSet& set) const;
+        /// A job of @p set may start now: its provider is known and ready
+        [[nodiscard]] bool CanStartJobOf(const ArtGenSet& set) const;
         void StartJob(ArtGenSet& set, ArtGenSetJob& job);
         /// The run just ended: the job it was the work of takes its state (Done, Failed, Cancelled with @p cancelReason) and the manifest is written
         void EndSetJob(StringView cancelReason);

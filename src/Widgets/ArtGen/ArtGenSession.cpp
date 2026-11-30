@@ -435,6 +435,29 @@ namespace BECore {
         return IsServiceConnected() && StringView(_status.state) == kGeneratorReady;
     }
 
+    bool ArtGenSession::IsProviderReady(StringView name) const {
+        if (!IsServiceConnected()) {
+            return false;
+        }
+        if (const ArtGenProvider* provider = FindProvider(name)) {
+            return StringView(provider->state) == kGeneratorReady;
+        }
+        if (_status.providers.empty() || name == kArtGenDefaultProvider) {
+            return IsGeneratorReady();
+        }
+        // A provider the list lacks: the service fails the run with its reason, where a job held back would wait for ever
+        return true;
+    }
+
+    String ArtGenSession::ProviderOfPreset(StringView presetData, StringView preset) const {
+        if (!presetData.empty()) {
+            JsonTape tape;
+            return ArtGenProviderOfContent(tape.Parse(presetData) ? JsonView(tape, 0) : JsonView());
+        }
+        const ArtGenPreset* saved = FindPreset(preset);
+        return saved != nullptr ? saved->provider : String(kArtGenDefaultProvider);
+    }
+
     // By hand (ArtGenSession.h, `HandlePoll`): `request.preset` is a name or the text of an inline draft in the middle of the reply
     std::expected<String, ControlError> ArtGenSession::HandlePoll(JsonView params) {
         if (!params.IsObject()) {

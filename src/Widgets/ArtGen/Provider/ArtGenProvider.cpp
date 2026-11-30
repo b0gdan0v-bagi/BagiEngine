@@ -139,4 +139,9 @@ namespace BECore {
         return providers;
     }
 
+    String ArtGenProviderOfContent(JsonView preset) {
+        String name = TextOf(preset, "provider");
+        return name.empty() ? String(kArtGenDefaultProvider) : name;
+    }
+
 }  // namespace BECore

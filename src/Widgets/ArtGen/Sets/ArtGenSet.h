@@ -83,6 +83,7 @@ namespace BECore {
         String kind = "image";
         String preset;      // the preset's name, or the form's name of a draft
         String presetData;  // a draft's content: the compact text of one JSON object, keys sorted; empty when the preset is used by name
+        String provider;    // of a draft, what presetData names, kept so that nobody parses it again; never written to the manifest
         int32_t count = kArtGenSetDefaultCount;
         int64_t seed = 0;  // the first seed of every job
         Vector<ArtGenSetJob> jobs;

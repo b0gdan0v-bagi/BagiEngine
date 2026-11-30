@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <cstdio>
 
 namespace BECore {
@@ -638,6 +639,7 @@ namespace BECore {
             }
             JsonWriter writer(set.presetData);
             WriteJsonSorted(writer, *presetData);
+            set.provider = ArtGenProviderOfContent(*presetData);
         }
 
         const Optional<JsonView> jobs = FindParam(manifest, "jobs");

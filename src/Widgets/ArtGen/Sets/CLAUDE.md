@@ -2,7 +2,7 @@
 
 ## Overview
 
-A **set** is one preset applied to a list of subjects: one **job** per subject, all with the same first seed so the style matches. The model (`ArtGenSet.{h,cpp}`) is plain data over the manifest (no ImGui, `ArtGenSession` or `ControlService`), so another reader of the manifest can use it. Editor only, like the rest of `ArtGen/`.
+A **set** is one preset applied to a list of subjects: one **job** per subject, all with the same first seed so the style matches. The model (`ArtGenSet.{h,cpp}`) is plain data over the manifest (no ImGui, session or control service), so another reader can use it. Editor only, like the rest of `ArtGen/`.
 
 | File | Purpose |
 |------|---------|
@@ -56,7 +56,7 @@ A job with `accepted` and not `kept` is **live**: the game holds its pick and th
 
 The session (`ArtGenSessionSets.cpp`) runs the sets through the one run it already has; the service's poll gets the usual `request` with `outDir` and `name`.
 
-- **One job at a time, first in first out.** `PumpSets` starts the first `Pending` job of the first set in the queue (`_setQueue`: sets in the order they were enqueued or retried; a retried set with nothing waiting goes behind the others) as an ordinary `_run` (`outDir` `<set>/<job>`, `name` the job's name, the set's preset, count, shared seed and `reference`, so Retry and More run with it too; a job with `more` its `more`'s count and seed). A set queued while the panel's slot holds a picture gets it only when the panel passes it. It runs from the poll (before the hand-over) and from the end of a run, never from `EnqueueSet`: **no poll, no job**. It also waits for a run, a setup action or a service that is silent or whose generator is not `ready`: the jobs stay `Pending`.
+- **One job at a time, first in first out.** `PumpSets` starts the first `Pending` job of the first set in the queue whose provider is ready (`_setQueue`: sets in the order they were enqueued or retried; a retried set with nothing waiting goes behind the others) as an ordinary `_run` (`outDir` `<set>/<job>`, `name` the job's name, the set's preset, count, shared seed and `reference`, so Retry and More run with it too; a job with `more` its `more`'s count and seed). It runs from the poll (before the hand-over) and from the end of a run, never from `EnqueueSet`: **no poll, no job**. It also waits for a run, a setup action or a silent service: the jobs stay `Pending`. A set that waits for its provider (`ArtGen/Provider/CLAUDE.md`, "Readiness") keeps its place and holds back no other.
 - `IsBusy()` is true while a run is in work or any set is active: `Request`, `RequestSetup` and `artgen_generate` refuse meanwhile, `EnqueueSet` does not.
 - **A run ends a job** (`EndSetJob`): `Done`, `Failed` (the service's reason) or `Cancelled`, the manifest is written and the next job is pumped. A report of an older run is stale and touches no job. `artgen_image` appends the variant to the job (a seed seen again replaces) and writes the manifest.
 - **Cancel.** A `Pending` job is cancelled at once; the running job through `Cancel` (`ArtGen/CLAUDE.md`, "The contract"); cancelling a set cancels its pending jobs first and then the running one, so the line moves on to the next set. **Disconnect** ends only the running job (`Cancelled`, "the service was stopped"); the others stay `Pending` and go when a service polls again.
