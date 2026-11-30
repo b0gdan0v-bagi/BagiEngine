@@ -153,6 +153,8 @@ namespace BECore {
             _presetVersion = session.Version();
             _formRevision = _form.GetRevision();
             RefreshPreset();
+            // What the slot's section offers follows the form's provider
+            _runStale = true;
         }
         _view.preset.saveAsValid = IsValidSpriteName(StringView(_view.preset.saveAsName));
         ApplyRefEdits();
@@ -184,6 +186,10 @@ namespace BECore {
             _stale = true;
         }
         const bool starting = !connected && IsStarting();
+        if (_serviceProvider != _form.GetProvider()) {
+            _serviceProvider = _form.GetProvider();
+            _stale = true;
+        }
         if (!_stale && _version == session.Version() && _control == control && _connected == connected && _starting == starting) {
             return;
         }
@@ -233,7 +239,12 @@ namespace BECore {
         view.controlListening = control.listening;
         view.controlFailed = !control.listening && _bridgeWaitsForControl;
         view.connected = _connected;
-        view.ready = session.IsGeneratorReady();
+        const StringView name(_serviceProvider);
+        const ArtGenProvider* provider = session.FindProvider(name);
+        // A service that lists no providers describes one generator, whatever the preset names
+        const bool ofDefault = status.providers.empty() || name == kArtGenDefaultProvider;
+        view.localSetup = status.providers.empty() || (provider != nullptr ? provider->capabilities.localSetup : ofDefault);
+        view.ready = (ofDefault || provider != nullptr) && session.IsProviderReady(name);
         view.startedHere = status.startedHere;
         view.setupBusy = session.IsSetupBusy();
         view.runBusy = session.IsBusy();
@@ -252,11 +263,17 @@ namespace BECore {
                 view.statusStyle = PanelTextStyle::Disabled;
                 break;
             case ArtGenServiceLine::Ready:
-                view.statusText = Format("Service ready ({})", status.generator);
+                view.statusText = ofDefault ? Format("Service ready ({})", status.generator) : Format("{} ready", provider->title);
                 view.statusStyle = PanelTextStyle::Success;
                 break;
             case ArtGenServiceLine::NotReady:
-                view.statusText = Format("Generator {}", status.state);
+                if (ofDefault) {
+                    view.statusText = Format("Generator {}", provider != nullptr ? provider->state : status.state);
+                } else if (provider != nullptr) {
+                    view.statusText = Format("{}: {}", provider->title, ArtGenStateWords(StringView(provider->state)));
+                } else {
+                    view.statusText = Format("The service does not describe the provider '{}'", name);
+                }
                 view.statusStyle = PanelTextStyle::Warning;
                 break;
             default:
@@ -269,8 +286,10 @@ namespace BECore {
                                         : Format("Or by hand: python engine/{} --port {}", kArtGenBridgeScript, control.port);
         view.bridgeError = _bridgeError;
         view.hasBridgeError = !_bridgeError.empty();
-        view.hasReason = _connected && !view.ready && !status.reason.empty();
-        view.reason = view.hasReason ? status.reason : String();
+        // The default provider without a row has the service's own reason; another one without a row has none
+        const StringView reason = provider != nullptr ? StringView(provider->reason) : (ofDefault ? StringView(status.reason) : StringView());
+        view.hasReason = _connected && !view.ready && !reason.empty();
+        view.reason = view.hasReason ? String(reason) : String();
     }
 
     void ArtGenPanelModel::RefreshSetup() {
@@ -310,9 +329,11 @@ namespace BECore {
         }
         view.setupError = _setupError;
         view.hasSetupError = !_setupError.empty();
-        view.planShown = setup.action == ArtGenSetupAction::Plan && setup.state == ArtGenSetupState::Done && state == kNotInstalled;
-        view.notInstalled = !view.planShown && state == kNotInstalled;
-        view.notRunning = state == kNotRunning;
+        const bool localSetup = _view.service.localSetup;
+        view.planShown = localSetup && setup.action == ArtGenSetupAction::Plan && setup.state == ArtGenSetupState::Done && state == kNotInstalled;
+        view.notInstalled = localSetup && !view.planShown && state == kNotInstalled;
+        view.notRunning = localSetup && state == kNotRunning;
+        view.blocked = (view.notInstalled || view.notRunning) && !view.canAct;
         if (!view.planShown) {
             return;
         }

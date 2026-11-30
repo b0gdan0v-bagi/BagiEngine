@@ -39,6 +39,14 @@ namespace BECore::Tests {
 
         constexpr StringView kReadyPoll = R"({"generator":"fake","presets":[{"name":"wood","title":"wood"},{"kind":"audio","name":"knock","title":"knock"}],"state":"ready"})";
 
+        /// A bridge that lists its providers, in the states given: the preset `wood` is ComfyUI's, `coin` Gemini's and `odd` of a provider the
+        /// list lacks; the top-level state is ComfyUI's
+        String ProvidersPoll(StringView comfy, StringView gemini) {
+            return Format(R"({{"presets":[{{"name":"wood","provider":"comfyui"}},{{"name":"coin","provider":"gemini"}},{{"name":"odd","provider":"other"}}],)"
+                          R"("providers":[{{"name":"comfyui","state":"{}"}},{{"name":"gemini","state":"{}"}}],"state":"{}"}})",
+                          comfy, gemini, comfy);
+        }
+
         /// A report of the service about the run @p id with the members @p members (`"seed":1,"path":"x.png"`)
         String Report(uint32_t id, StringView members = {}) {
             return members.empty() ? Format(R"({{"id":{}}})", id) : Format(R"({{"id":{},{}}})", id, members);
@@ -235,6 +243,21 @@ namespace BECore::Tests {
             request.seed = seed;
             request.name = String(name);
             return session.EnqueueSet(std::move(request));
+        }
+
+        /// A set of one job @p job of the saved preset @p preset
+        void EnqueueOf(StringView preset, StringView name, StringView job) {
+            ArtGenSetRequest request;
+            request.preset = String(preset);
+            request.subjects = Require(ParseArtGenSubjects(job));
+            request.count = 1;
+            request.name = String(name);
+            ASSERT_TRUE(session.EnqueueSet(std::move(request)).has_value());
+        }
+
+        /// A poll of a bridge that lists its providers (ProvidersPoll)
+        ControlReply PollProviders(StringView comfy, StringView gemini) {
+            return Call("artgen_poll", ProvidersPoll(comfy, gemini));
         }
 
         /// The job a poll handed over: its request, a view that is not valid when none
@@ -582,6 +605,70 @@ namespace BECore::Tests {
         Finish(RequestOf(Poll()), "ok");
         EXPECT_FALSE(session.IsBusy());
         EXPECT_TRUE(session.Request("wood", "queen", 1, 1).has_value());
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetOfAProviderThatIsNotReadyKeepsItsPlaceAndHoldsBackNoOther) {
+        EnqueueOf("wood", "local", "a");
+        EnqueueOf("coin", "cloud", "b");
+        const ControlReply first = PollProviders("not_running", "ready");
+        EXPECT_EQ(StringOf(RequestOf(first), "outDir"), "cloud/b");
+        EXPECT_EQ(StateOf(Require(session.FindSet("local")), 0), ArtGenSetJobState::Pending);
+        EnqueueOf("wood", "later", "c");
+        Finish(RequestOf(first), "ok");
+        EXPECT_FALSE(RequestOf(PollProviders("not_running", "ready")).IsValid());
+        EXPECT_EQ(StringOf(RequestOf(PollProviders("ready", "ready")), "outDir"), "local/a") << "queued before 'later', so it runs first";
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetOfAProviderWithoutAKeyWaitsForIt) {
+        EnqueueOf("coin", "cloud", "b");
+        EnqueueOf("wood", "local", "a");
+        const ControlReply first = PollProviders("ready", "no_key");
+        EXPECT_EQ(StringOf(RequestOf(first), "outDir"), "local/a");
+        Finish(RequestOf(first), "ok");
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Done) << "nothing was started for the end of a run either";
+        EXPECT_EQ(StringOf(RequestOf(PollProviders("ready", "ready")), "outDir"), "cloud/b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetOfAProviderTheListLacksRunsSoTheServiceCanSayWhy) {
+        EnqueueOf("odd", "odd_set", "a");
+        EXPECT_EQ(StringOf(RequestOf(PollProviders("not_running", "no_key")), "outDir"), "odd_set/a");
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetByNameWaitsWhileAServiceThatListsProvidersHasListedNoPreset) {
+        EnqueueOf("coin", "cloud", "b");
+        // The first poll of a bridge: it has not been told the game yet, so whose `coin` is cannot be told
+        const ControlReply unknown = Call("artgen_poll", R"({"presets":[],"providers":[{"name":"comfyui","state":"ready"},{"name":"gemini","state":"no_key"}],"state":"ready"})");
+        EXPECT_FALSE(RequestOf(unknown).IsValid());
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
+        EXPECT_EQ(StringOf(RequestOf(PollProviders("ready", "ready")), "outDir"), "cloud/b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, ADraftSetLoadedFromTheDiskWaitsForTheProviderItsContentNames) {
+        ArtGenSetRequest request;
+        request.preset = "coin_form";
+        request.presetData = R"({"preset":1,"prompt":"{subject}","provider":"gemini"})";
+        request.subjects = Require(ParseArtGenSubjects("b"));
+        request.name = "draft_set";
+        ASSERT_TRUE(session.EnqueueSet(std::move(request)).has_value());
+        EXPECT_EQ(session.ProviderOfSet(Require(session.FindSet("draft_set"))), "gemini");
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
+
+        const String written = ManifestText(Require(session.FindSet("draft_set")));
+        EXPECT_FALSE(JsonDoc(written).Root().Find("provider").has_value()) << "the manifest names it only inside the draft";
+        ReloadFromDisk();
+        EXPECT_EQ(session.ProviderOfSet(Require(session.FindSet("draft_set"))), "gemini");
+        ASSERT_EQ(session.RetryJobs("draft_set"), ArtGenSetEdit::Ok);
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
+        EXPECT_EQ(StringOf(RequestOf(PollProviders("not_running", "ready")), "outDir"), "draft_set/b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, AServiceThatListsNoProviderGatesEverySetByItsTopLevelState) {
+        EnqueueOf("coin", "cloud", "b");
+        EXPECT_FALSE(session.IsProviderReady("gemini")) << "no service polls yet";
+        EXPECT_FALSE(RequestOf(Call("artgen_poll", R"({"presets":[{"name":"coin","provider":"gemini"}],"state":"not_running"})")).IsValid());
+        EXPECT_FALSE(session.IsProviderReady("gemini"));
+        EXPECT_EQ(StringOf(RequestOf(Call("artgen_poll", R"({"presets":[],"state":"ready"})")), "outDir"), "cloud/b");
     }
 
     TEST_F(ArtGenSetSessionTest, JobsWaitWhileNoServicePolls) {
@@ -2678,7 +2765,7 @@ namespace BECore::Tests {
 
         /// The reference the set carries, as the writer writes it (members in byte order)
         String StyleReferenceText() {
-            return Format(R"({{"image":{},"mode":"style","weight":0.7}})", Str(kStyleSource));
+            return Format(R"({{"image":{},"mode":"style","moreImages":["assets/artgen/black_knight.png"],"weight":0.7}})", Str(kStyleSource));
         }
 
     }  // namespace
@@ -2710,6 +2797,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(session.FindSet("styled")->reference.has_value()) << "a reload of the sets keeps it";
         EXPECT_EQ(session.FindSet("styled")->reference->mode, "style");
         EXPECT_EQ(session.FindSet("styled")->reference->weight, Optional<double>(0.7));
+        EXPECT_EQ(session.FindSet("styled")->reference->moreImages, Vector<String>{"assets/artgen/black_knight.png"});
     }
 
     TEST_F(ArtGenSetSessionTest, RetryAndMoreVariantsRunWithTheReferenceOfTheSet) {

@@ -29,22 +29,38 @@ namespace BECore {
         {"structure", 0.8, 0.1f, 1.5f, "Keep the shape of this picture or sketch: the weight is how strictly it is followed"},
     }};
 
-    /// The reference picture of a run: `{"mode", "image", "weight"}` of tools/artgen/CLAUDE.md, "Presets". Only the shape is held here;
-    /// whether the mode exists, the weight is in its range and the file is a picture is the service's to check, which fails the run
+    /// The one mode that takes `moreImages`: the pictures that give a style together
+    inline constexpr StringView kArtGenReferenceStyleMode = "style";
+
+    /// The reference picture of a run: `{"mode", "image", "weight", "moreImages"}` of tools/artgen/CLAUDE.md, "Presets". Only the shape is
+    /// held here; whether the mode exists, takes that many pictures and that weight, and each file is a picture is the service's to check,
+    /// which fails the run
     struct ArtGenReference {
         String mode;
-        String image;             // a `/`-separated path: relative to the game root, or absolute
-        Optional<double> weight;  // none: the mode's default
+        String image;               // a `/`-separated path: relative to the game root, or absolute
+        Optional<double> weight;    // none: the mode's default
+        Vector<String> moreImages;  // further pictures beside `image`, paths like it
 
         bool operator==(const ArtGenReference& other) const = default;
     };
 
-    /// `{image, mode}` and `weight` when there is one: the writer of a preset or a manifest file. The answers of `artgen_state` write the same keys through
+    /// `{image, mode}`, `moreImages` when there are any and `weight` when there is one: the writer of a preset or a manifest file. The answers of `artgen_state` write the same keys through
     /// `ArtGenReferenceAnswer` (ArtGenAnswers.h); a test holds the two texts equal
     void WriteArtGenReference(JsonWriter& writer, const ArtGenReference& reference);
 
-    /// The reference of a JSON value, or the error that names the key (`reference.mode`, ...). A null `weight` counts as absent
+    /// The reference of a JSON value, or the error that names the key (`reference.mode`, ...). A null `weight` or `moreImages` counts as absent
     [[nodiscard]] std::expected<ArtGenReference, String> ReadArtGenReference(JsonView value);
+
+    /// @p reference switched to another @p mode: the weight is dropped (it means something else there, so the new mode's default applies)
+    /// and so are the further pictures unless the mode takes them
+    [[nodiscard]] ArtGenReference ArtGenReferenceWithMode(ArtGenReference reference, StringView mode);
+
+    /// The reference a Generate or a Queue sends from the panel's @p slot: none for a preset that makes sounds, and without its weight to a
+    /// provider that has none (@p takesWeight), which refuses one. The slot itself keeps it
+    [[nodiscard]] Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight);
+
+    /// ` +2 more` for the further pictures of @p reference, empty without any; written into @p out, so a frame builds no string
+    void FormatArtGenReferenceMore(const ArtGenReference& reference, char* out, size_t size);
 
     /// The reference to the file @p realPath (@p mode, the default weight): its path relative to @p gameRoot with `/` when it lies inside it
     /// (a game folder moves, a relative path stays right), else the absolute path with `/`. Backslashes of a Windows path are turned

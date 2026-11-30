@@ -1,9 +1,9 @@
 """
-The alpha channel of a PNG without PIL (tools/artgen/CLAUDE.md, "The service"): `read_alpha` gives one byte of alpha per pixel,
-for the checks of a cut-out in `artgen_checks`.
+Reading a PNG without PIL (tools/artgen/CLAUDE.md, "The service"): `read_alpha` gives one byte of alpha per pixel, for the
+checks of a cut-out in `artgen_checks`; `read_colour` the colour channels, for `artgen_cutout`.
 
-Every PNG filter works per channel, with the pixel size as the offset, so the alpha bytes of a row depend only on the alpha bytes
-of the rows above: the other channels are never unfiltered. Standard library only.
+Every PNG filter works per channel, with the pixel size as the offset, so the bytes of one channel of a row depend only on that
+channel's bytes of the rows above: a channel nobody asked for is never unfiltered. Standard library only.
 """
 
 import itertools
@@ -42,7 +42,7 @@ FILTER_PAETH = 4
 
 
 class AlphaError(Exception):
-    """A PNG whose alpha cannot be read; the message says why."""
+    """A PNG that cannot be read; the message says why."""
 
 
 @dataclass(frozen=True)
@@ -206,3 +206,18 @@ def read_alpha(data):
         table = bytes(transparency) + bytes([OPAQUE]) * (256 - len(transparency))
         pixels = pixels.translate(table)
     return Alpha(width, height, pixels)
+
+
+def read_colour(data):
+    """(width, height, [red, green, blue]) of an 8-bit RGB or RGBA PNG that is not interlaced, each channel one byte per
+    pixel; the alpha of an RGBA one is not looked at. Raises AlphaError for anything else and for a damaged file."""
+    header, _, _, stream = _collect(data)
+    if header is None:
+        raise AlphaError("the PNG has no header")
+    width, height, depth, colour = header
+    if depth != 8 or colour not in (COLOUR_RGB, COLOUR_RGBA):
+        raise AlphaError(f"only an 8-bit RGB or RGBA PNG can be read here, not colour type {colour} with bit depth {depth}")
+    pixel_bytes = COLOUR_TYPES[colour][1]
+    stride = width * pixel_bytes
+    raw = _inflate(stream, height * (stride + 1))
+    return width, height, [_channel(raw, width, height, stride, pixel_bytes, offset) for offset in range(3)]

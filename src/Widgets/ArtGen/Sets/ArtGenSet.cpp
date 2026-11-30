@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <cstdio>
 
 namespace BECore {
@@ -414,12 +415,15 @@ namespace BECore {
         return subjects;
     }
 
+    int32_t ArtGenSubjectCount(const Vector<ArtGenSubjectRow>& rows) {
+        return static_cast<int32_t>(std::count_if(rows.begin(), rows.end(), [](const ArtGenSubjectRow& row) { return !Trim(StringView(row.subject)).empty(); }));
+    }
+
     const char* ArtGenQueueBlocker(bool presetLoaded, const Vector<ArtGenSubjectRow>& rows, bool setNameValid) {
         if (!presetLoaded) {
             return "Pick a preset above";
         }
-        const bool anySubject = std::any_of(rows.begin(), rows.end(), [](const ArtGenSubjectRow& row) { return !Trim(StringView(row.subject)).empty(); });
-        if (!anySubject) {
+        if (ArtGenSubjectCount(rows) == 0) {
             return "Write a subject in a row above: a queued set clears them";
         }
         if (!setNameValid) {
@@ -638,6 +642,8 @@ namespace BECore {
             }
             JsonWriter writer(set.presetData);
             WriteJsonSorted(writer, *presetData);
+            set.provider = ArtGenProviderOfContent(*presetData);
+            set.priceFacts = ArtGenPriceFactsOf(*presetData);
         }
 
         const Optional<JsonView> jobs = FindParam(manifest, "jobs");

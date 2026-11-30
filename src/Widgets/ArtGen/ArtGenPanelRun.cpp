@@ -15,6 +15,7 @@ namespace BECore {
         constexpr StringView kSelectANodeTip = "Select a node in the Scene Editor first";
         constexpr StringView kNothingDrawn = "Nothing is drawn: Accept would refuse this picture";
         constexpr StringView kPlaceholderName = "<name>";
+        constexpr size_t kMoreSize = 32;
 
     }  // namespace
 
@@ -29,9 +30,7 @@ namespace BECore {
 
     void ArtGenPanelModel::InitRunRows() {
         for (const ArtGenReferenceModeRow& mode : kArtGenReferenceModes) {
-            ArtGenComboRow& row = _view.ref.modes.emplace_back();
-            row.label = String(mode.mode);
-            row.tooltip = String(mode.tip);
+            _view.ref.modes.emplace_back().label = String(mode.mode);
         }
         _view.accept.note = Format("Trim and downscale the image as set above and write it into the game: {} + .artgen.json and the sprite in config/TextureLibrary.xml. Both are in git.",
                                    ArtGenGameFile(kPlaceholderName, kKindImage));
@@ -39,8 +38,12 @@ namespace BECore {
     }
 
     bool ArtGenPanelModel::PresetMakesImages() const {
-        const ArtGenWorkflow* workflow = GetSession().FindWorkflow(StringView(_form.GetWorkflow()));
-        return workflow == nullptr || StringView(workflow->kind) != kKindAudio;
+        if (const ArtGenWorkflow* workflow = FormWorkflow()) {
+            return StringView(workflow->kind) != kKindAudio;
+        }
+        // Without a workflow only a provider of sounds alone says so
+        const ArtGenProvider* provider = FormProvider();
+        return provider == nullptr || provider->capabilities.kinds.size() != 1 || StringView(provider->capabilities.kinds.front()) != kKindAudio;
     }
 
     void ArtGenPanelModel::RunReference(StringView argument) {
@@ -82,10 +85,7 @@ namespace BECore {
         const float shownWeight = static_cast<float>(slot->weight.value_or(row.defaultWeight));
         const bool modeMoved = view.modeIndex != ModeIndexOf(StringView(slot->mode)) && view.modeIndex >= 0 && static_cast<size_t>(view.modeIndex) < kArtGenReferenceModes.size();
         if (modeMoved) {
-            ArtGenReference changed = *slot;
-            changed.mode = String(kArtGenReferenceModes[view.modeIndex].mode);
-            changed.weight.reset();  // the default of the new mode
-            session.SetReferenceSlot(std::move(changed));
+            session.SetReferenceSlot(ArtGenReferenceWithMode(*slot, kArtGenReferenceModes[view.modeIndex].mode));
         } else if (view.weight != shownWeight) {
             ArtGenReference changed = *slot;
             changed.weight = static_cast<double>(std::clamp(view.weight, row.minWeight, row.maxWeight));
@@ -98,6 +98,8 @@ namespace BECore {
         const Optional<ArtGenReference>& slot = GetSession().GetReferenceSlot();
         _refShown = slot;
         view.has = slot.has_value();
+        view.hasWeight = FormTakesWeight();
+        RefreshModeRows(view.modes);
         if (!slot) {
             view.name.clear();
             view.mode.clear();
@@ -107,7 +109,9 @@ namespace BECore {
             return;
         }
         const ArtGenReferenceModeRow& row = ArtGenReferenceModeOf(StringView(slot->mode));
-        view.name = String(ArtGenReferenceFileName(StringView(slot->image)));
+        char more[kMoreSize];
+        FormatArtGenReferenceMore(*slot, more, sizeof(more));
+        view.name = Format("{}{}", ArtGenReferenceFileName(StringView(slot->image)), static_cast<const char*>(more));
         view.mode = slot->mode;
         view.modeIndex = ModeIndexOf(StringView(slot->mode));
         view.modeTip = String(row.tip);
@@ -127,13 +131,13 @@ namespace BECore {
             return;
         }
         ArtGenRunView& view = _view.run;
-        if (session.IsBusy() || _form.IsEmpty() || view.subject.empty()) {
+        if (session.IsBusy() || _form.IsEmpty() || view.subject.empty() || IsGenerateGated()) {
             return;
         }
         const int32_t count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
         const Optional<int64_t> seed = view.randomSeed ? Optional<int64_t>() : Optional<int64_t>(std::max<int64_t>(view.seed, 0));
         // A saved preset goes by name, so its provenance names the file; anything else goes inline as a draft
-        const Optional<ArtGenReference> reference = PresetMakesImages() ? session.GetReferenceSlot() : Optional<ArtGenReference>();
+        const Optional<ArtGenReference> reference = ArtGenSlotToSend(session.GetReferenceSlot(), PresetMakesImages(), FormTakesWeight());
         auto result = _form.IsDirty() ? session.RequestDraft(StringView(_form.name), StringView(_form.ToJsonText()), StringView(view.subject), count, seed, view.keepVariants, reference)
                                       : session.Request(StringView(_form.GetBaseName()), StringView(view.subject), count, seed, view.keepVariants, reference);
         _requestError = result ? String() : result.error();
@@ -145,7 +149,8 @@ namespace BECore {
         view.count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
         view.seed = std::max<int64_t>(view.seed, 0);
         view.images = PresetMakesImages();
-        view.canGenerate = !session.IsBusy() && !_form.IsEmpty() && !view.subject.empty();
+        view.gated = IsGenerateGated();
+        view.canGenerate = !session.IsBusy() && !_form.IsEmpty() && !view.subject.empty() && !view.gated;
         if (!view.images) {
             _referencePanel.DropThumbnail();
         }
@@ -154,6 +159,7 @@ namespace BECore {
             RefreshRunTexts();
             RefreshRef();
         }
+        UpdatePrice();
         const ArtGenRun& run = session.GetRun();
         if (run.setName.empty()) {
             SyncThumbnails(run);
@@ -163,6 +169,57 @@ namespace BECore {
         }
     }
 
+    bool ArtGenPanelModel::IsGenerateGated() const {
+        const ArtGenSession& session = GetSession();
+        // With no service a request waits for one, so it is not held here
+        return !_form.IsEmpty() && session.IsServiceConnected() && !session.IsProviderReady(StringView(_form.GetProvider()));
+    }
+
+    void ArtGenPanelModel::UpdatePrice() {
+        const ArtGenSession& session = GetSession();
+        const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
+        const ArtGenReference* sent = _view.run.images && slot ? &*slot : nullptr;
+        const Optional<ArtGenQuote> quote = _form.IsEmpty() ? Optional<ArtGenQuote>() : session.QuoteOfForm(_form, 1, _view.run.count, sent);
+        const ArtGenSpend* spend = quote ? session.SpendOf(StringView(_form.GetProvider())) : nullptr;
+        char text[kArtGenPriceTextSize] = {};
+        char spendText[kArtGenPriceTextSize] = {};
+        char overText[kArtGenPriceTextSize] = {};
+        ArtGenPriceView& view = _view.price;
+        view.shown = quote.has_value();
+        view.hasSpend = spend != nullptr;
+        view.spendUnknown = spend != nullptr && !spend->error.empty();
+        view.overLimit = false;
+        if (quote) {
+            FormatArtGenQuote(*quote, text, sizeof(text));
+        }
+        if (spend != nullptr) {
+            FormatArtGenSpend(*spend, spendText, sizeof(spendText));
+            view.overLimit = FormatArtGenOverLimit(*quote, *spend, overText, sizeof(overText));
+        }
+        // An assignment of the same text allocates nothing
+        view.text.assign(text);
+        view.spend.assign(spendText);
+        view.overText.assign(overText);
+    }
+
+    void ArtGenPanelModel::RefreshRunCost() {
+        const Optional<ArtGenRunCost>& cost = GetSession().GetRun().cost;
+        ArtGenRunView& view = _view.run;
+        view.hasEstimate = cost && cost->estimate;
+        view.estimateText.clear();
+        if (view.hasEstimate) {
+            const ArtGenEstimate& estimate = *cost->estimate;
+            view.estimateText = Format("This run costs up to ${:.4f}: {} file(s) at up to ${:.4f} each", estimate.total, estimate.count, estimate.perImage);
+            if (estimate.maxExtra > 0) {
+                view.estimateText += Format(", and up to {} extra", estimate.maxExtra);
+            }
+        }
+        view.hasBudgetNote = cost && !cost->budgetNote.empty();
+        view.budgetText = view.hasBudgetNote ? Format("Stopped for the budget: {}", cost->budgetNote) : String();
+        view.hasSpent = cost && cost->spent;
+        view.spentText = view.hasSpent ? Format("Spent: ${:.4f}", *cost->spent) : String();
+    }
+
     void ArtGenPanelModel::RefreshRunTexts() {
         ArtGenSession& session = GetSession();
         const ArtGenRun& run = session.GetRun();
@@ -170,6 +227,8 @@ namespace BECore {
         view.singleRunInWork = session.IsSingleRunInWork();
         view.cancelRequested = run.cancelRequested;
         view.setRunning = session.IsBusy() && !view.singleRunInWork;
+        view.setWaiting = view.setRunning && !session.IsRunInWork();
+        RefreshRunCost();
         view.requestError = _requestError;
         view.hasRequestError = !_requestError.empty();
         view.state = run.state;

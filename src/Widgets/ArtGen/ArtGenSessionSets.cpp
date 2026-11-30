@@ -367,6 +367,13 @@ namespace BECore {
         set.created = ArtGenTimestamp(now);
         set.preset = request.preset;
         set.presetData = std::move(request.presetData);
+        if (draft) {
+            set.provider = ProviderOfPreset(StringView(set.presetData), StringView(set.preset));
+            JsonTape tape;
+            if (tape.Parse(StringView(set.presetData))) {
+                set.priceFacts = ArtGenPriceFactsOf(JsonView(tape, 0));
+            }
+        }
         set.count = request.count;
         set.seed = request.seed ? *request.seed : DrawSeed();
         set.reference = std::move(request.reference);
@@ -412,20 +419,31 @@ namespace BECore {
     String ArtGenSession::KindOfSet(const ArtGenSet& set) const {
         if (!set.presetData.empty()) {
             JsonTape tape;
-            String workflowName;
-            if (tape.Parse(StringView(set.presetData))) {
-                workflowName = GetParamString(JsonView(tape, 0), "workflow").value_or(String());
-            }
-            const ArtGenWorkflow* workflow = FindWorkflow(workflowName);
-            return workflow != nullptr ? workflow->kind : set.kind;
+            String kind = tape.Parse(StringView(set.presetData)) ? KindOfContent(JsonView(tape, 0)) : String();
+            return kind.empty() ? set.kind : kind;
         }
         const ArtGenPreset* known = FindPreset(set.preset);
         return known != nullptr ? known->kind : set.kind;
     }
 
+    StringView ArtGenSession::ProviderOfSet(const ArtGenSet& set) const {
+        if (!set.presetData.empty()) {
+            return set.provider;
+        }
+        const ArtGenPreset* saved = FindPreset(set.preset);
+        return saved != nullptr ? StringView(saved->provider) : kArtGenDefaultProvider;
+    }
+
+    bool ArtGenSession::CanStartJobOf(const ArtGenSet& set) const {
+        // A service that lists providers but no preset yet has not looked at the game (its first poll): whose a name is cannot be told
+        if (set.presetData.empty() && !_status.providers.empty() && _status.presets.empty()) {
+            return false;
+        }
+        return IsProviderReady(ProviderOfSet(set));
+    }
+
     void ArtGenSession::PumpSets() {
-        // A service that polls with its generator down leaves the jobs waiting: a job started then would only fail
-        if (IsRunInWork() || IsSetupBusy() || !IsGeneratorReady()) {
+        if (IsRunInWork() || IsSetupBusy() || !IsServiceConnected()) {
             return;
         }
         for (size_t index = 0; index < _setQueue.size();) {
@@ -433,6 +451,11 @@ namespace BECore {
             ArtGenSetJob* job = set != nullptr ? FirstPending(*set) : nullptr;
             if (job == nullptr) {
                 _setQueue.erase(_setQueue.begin() + static_cast<ptrdiff_t>(index));
+                continue;
+            }
+            // A set whose provider is not ready keeps its place (a job started then would only fail) and holds back no other
+            if (!CanStartJobOf(*set)) {
+                ++index;
                 continue;
             }
             StartJob(*set, *job);

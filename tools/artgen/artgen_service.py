@@ -1,7 +1,7 @@
 """
 The generation service (tools/artgen/CLAUDE.md, "The service"): a request of a preset, a subject, a count and a seed becomes
-that many images on disk, each with its provenance file. The editor bridge and the MCP tool call `generate()`; they never
-build graphs or talk to a generator themselves.
+that many images on disk, each with its provenance file. The editor bridge and the MCP tool call `generate()`; they never talk
+to a generator themselves. What a job becomes on a generator is the provider's (artgen_generators.py).
 """
 
 import json
@@ -13,8 +13,10 @@ from pathlib import Path
 
 import artgen_checks
 import artgen_preset
+import artgen_providers
 import artgen_reference
-from artgen_generators import GeneratorState, flac_info
+import artgen_spend
+from artgen_generators import Cancelled, GeneratorState, Job, JobReference, RequestError, flac_info
 
 PROVENANCE_FORMAT = 1
 PROVENANCE_SUFFIX = ".artgen.json"
@@ -30,10 +32,6 @@ MAX_SEED_PROBES = 1000
 OUTPUT_SUFFIXES = (".png", ".flac")
 
 
-class RequestError(Exception):
-    """A request the service refuses before it touches the generator."""
-
-
 @dataclass
 class Request:
     preset: object  # artgen_preset.Preset
@@ -42,12 +40,13 @@ class Request:
     seed: int | None = None  # None: a random one; image i takes seed + i
     out_dir: Path = Path(".")
     name: str = ""  # the file name stem; the subject's slug by default
-    reference: dict | None = None  # {"mode", "image", "weight"?}: replaces the preset's own whole
+    reference: dict | None = None  # a `reference` as artgen_reference.py reads it: replaces the preset's own whole
     game_root: Path | None = None  # what a relative reference image is read from
     # Regeneration: more images on the next seeds while fewer than `min_pass` of them pass their checks. None takes the preset's
     # `regenerate` (artgen_preset.py), else `count` and no extra images.
     min_pass: int | None = None
     extra: int | None = None
+    max_cost: float | None = None  # USD this run may spend on a paid provider; can only lower the limit of a run (artgen_spend.py)
 
 
 @dataclass
@@ -69,6 +68,8 @@ def check_request(request):
         raise RequestError(f"count must be 1 to {MAX_COUNT}, not {request.count}")
     if request.seed is not None and not 0 <= request.seed < 2**63:
         raise RequestError("seed must be a non-negative integer below 2**63")
+    if request.max_cost is not None and not artgen_spend.is_amount(request.max_cost):
+        raise RequestError(f"max_cost must be a number of USD, 0 or more, not {request.max_cost!r}")
     for name, value in (("min_pass", request.min_pass), ("extra", request.extra)):
         if value is not None and type(value) is not int:
             raise RequestError(f"{name} must be an integer, not {value!r}")
@@ -114,68 +115,99 @@ def free_seed(out_dir, stem, start):
 
 
 def prepare_reference(request):
-    """The reference of a request as (reference, picture, workflow that runs it), or (None, None, None). Everything that can be wrong
-    with it is found here, from the files only, before the generator is asked anything and before anything is written."""
+    """The reference of a request as (reference, pictures of the job): (None, ()) without one. Everything that can be wrong with its
+    shape and its pictures is found here, from the files only, before the generator is asked anything and before anything is
+    written."""
     reference = artgen_reference.reference_of(request.preset, request.reference)
-    workflow = request.preset.workflow
     if reference is None:
-        if artgen_preset.REFERENCE_IMAGE_INPUT in workflow.inputs:
-            raise RequestError(f"the workflow '{workflow.name}' needs a reference picture and the request has none")
-        return None, None, None
+        return None, ()
     try:
-        resolved = artgen_reference.resolve_image(request.game_root, reference["image"])
+        resolved = [artgen_reference.resolve_image(request.game_root, image) for image in artgen_reference.images_of(reference)]
     except artgen_reference.ReferenceImageError as error:
         raise RequestError(str(error)) from error
-    return reference, resolved, artgen_reference.effective_workflow(workflow, reference["mode"], request.game_root)
+    mode, weight = reference["mode"], reference["weight"]
+    return reference, tuple(JobReference(picture.data, picture.sha256, picture.extension, mode, weight) for picture in resolved)
 
 
-def provenance_of(request, seed, graph, generator_info, source_name, now=None, data=b"", reference=None):
-    """`reference` is the ReferenceUse of the run: the workflow that ran is then the mapped one, so the record names it and a
-    variant can be made again alone."""
+def job_of(preset, subject, references=(), file_prefix="artgen"):
+    """The provider-neutral job of a preset and a subject."""
+    return Job(
+        kind=preset.kind,
+        prompt=artgen_preset.final_prompt(preset, subject),
+        negative=preset.negative,
+        size=(preset.width, preset.height) if preset.width else None,
+        params=dict(preset.params),
+        references=tuple(references),
+        file_prefix=file_prefix,
+        settings=preset.settings,
+    )
+
+
+def provenance_of(request, job, seed, output, generator_info, now=None, reference=None, cost=None):
+    """The record of the first image of `output`. `reference` is the checked reference of the run (prepare_reference), `cost` what a
+    paid provider is charged for it."""
     preset = request.preset
-    workflow = reference.workflow if reference else preset.workflow
+    capabilities = artgen_providers.spec_of(preset.provider, preset.name).capabilities
+    image = output.images[0]
+    provider = dict(output.provenance)
+    provider_reference = provider.pop("reference", {})
     record = {
         "provenance": PROVENANCE_FORMAT,
         "preset": preset.name,
         "presetSource": preset.source,
         "presetHash": preset.file_hash,
         "presetData": preset.data,
+        "provider": preset.provider,
         "kind": preset.kind,
         "subject": request.subject,
-        "prompt": artgen_preset.final_prompt(preset, request.subject),
+        "prompt": job.prompt,
         "negative": preset.negative,
         "seed": seed,
+        "seedReproduces": capabilities.seed_reproduces,
         "size": [preset.width, preset.height] if preset.width else None,
         "params": preset.params,
-        "models": artgen_preset.models_of(graph),
-        "workflow": workflow.name,
-        "workflowHash": workflow.hash,
+        **provider,
         "generator": generator_info,
-        "generatorFile": source_name,
+        "generatorFile": image.name,
         "date": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
     }
+    if cost is not None:
+        record["cost"] = artgen_spend.cost_record(cost)
     if reference:
         record["reference"] = {
-            "mode": reference.mode,
-            "image": reference.image,
-            "hash": reference.file_hash,
-            "weight": reference.weight,
-            "workflow": workflow.name,
+            "mode": reference["mode"],
+            "image": reference["image"],
+            "hash": job.references[0].sha256,
+            "weight": reference["weight"],
+            **provider_reference,
         }
+        more = reference.get(artgen_reference.MORE_IMAGES_KEY)
+        if more:
+            record["reference"][artgen_reference.MORE_IMAGES_KEY] = [
+                {"image": image, "hash": picture.sha256} for image, picture in zip(more, job.references[1:])
+            ]
     if preset.kind == artgen_preset.KIND_AUDIO:
         # The asked length and what the file holds (FLAC: read from its STREAMINFO)
         record["duration"] = preset.duration
-        info = flac_info(data)
+        info = flac_info(image.data)
         record["sampleRate"], record["channels"], record["seconds"] = info if info else (None, None, None)
     elif preset.checks is not None:
         # No alpha channel (an icon) gives no verdict and no key; a picture that cannot be read is a verdict with an error, never a failed run
-        verdict = artgen_checks.check_png(data, preset.checks)
+        verdict = artgen_checks.check_png(image.data, preset.checks)
         if verdict is not None:
             record["checks"] = verdict
     return record
 
 
-def generate(request, generator, on_progress=None, cancel=None, rng=random):
+def budget_of(request, session, ledger=None):
+    """The artgen_spend.Budget of a run on a paid session, None for a free one."""
+    estimate = session.estimate()
+    if estimate is None:
+        return None
+    return artgen_spend.Budget(ledger or artgen_spend.Ledger(), artgen_spend.load_limits(), estimate, request.max_cost)
+
+
+def generate(request, generator, on_progress=None, cancel=None, rng=random, ledger=None):
     """Runs the images one by one and writes each as soon as it is there, so a cancel keeps what was done.
 
     `on_progress(event)` gets dicts: {"kind": "step", "image": i, "count": n, "step": s, "steps": m, "seed": seed} while an
@@ -185,74 +217,103 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random):
     seed (artgen_service.free_seed); its events say "extra": true and a `count` of the images planned so far. Short at the limit is
     not an error: the verdicts are in the provenance. Returns the results; `Cancelled` and `GenerationError` of the generator pass
     through after the images done so far are written.
+
+    A paid session (`estimate()` not None) spends within artgen_spend.Budget over `ledger` (the machine's by default). A `count`
+    that cannot be paid is refused before anything is written. {"kind": "estimate", "perImage", "count", "maxExtra", "total"} goes
+    out before the first call and {"kind": "spent", "amount"} at the end, however the run ends. An extra that no longer fits is not
+    made: {"kind": "budget", "reason"}; a base image that no longer fits raises artgen_spend.OverBudget. A cancel waits for the call
+    in flight, whose file is written, and raises `Cancelled` then.
     """
     check_request(request)
-    reference, resolved, workflow = prepare_reference(request)
+    if not generator.serves(request.preset.provider):
+        raise RequestError(
+            f"the preset '{request.preset.name}' is for the provider '{request.preset.provider}', not for the generator '{generator.name}'"
+        )
+    reference, pictures = prepare_reference(request)
+    stem = request.name or slug(request.subject)
+    job = job_of(request.preset, request.subject, pictures, f"artgen_{stem}")
+    session = generator.open(job)
     status = generator.status()
     if status.state != GeneratorState.READY:
         raise RequestError(f"the generator is {status.state}: {status.reason}")
-    kinds = status.details.get("kinds")
-    if kinds is not None and request.preset.kind not in kinds:
-        raise RequestError(f"the generator makes no {request.preset.kind}: its models are missing (artgen_setup.py install --{request.preset.kind})")
-    if reference and kinds is not None:
-        needed = artgen_reference.MODES[reference["mode"]].kind
-        if needed is not None and needed not in kinds:
-            raise RequestError(
-                f"the generator cannot run the reference mode '{reference['mode']}': its models or custom node are missing "
-                f"(python tools/artgen/artgen_setup.py install --{needed})"
-            )
-    first_seed = request.seed if request.seed is not None else rng.randrange(SEED_RANGE)
-    use = None
-    if reference:
-        # Once per request, whatever the count: the name is the picture's hash, so the same picture is one file in the input folder
-        uploaded = generator.upload_image(resolved.data, resolved.upload_name)
-        use = artgen_reference.ReferenceUse(
-            reference["mode"], reference["weight"], uploaded, workflow, reference["image"], resolved.sha256
-        )
-    out_dir = Path(request.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stem = request.name or slug(request.subject)
-    info = generator.info()
+    budget = budget_of(request, session, ledger)
+    min_pass, extra_limit = regeneration_of(request)
     results = []
+
+    def tell(event):
+        if on_progress:
+            on_progress(event)
+
+    def stop_if_cancelled():
+        """A paid session does not see the cancel, so it takes effect between the calls."""
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
 
     def make_image(seed, count, extra):
         """`count` is what the events say the run holds so far: the request's for a base image, the images planned up to this one
         for an extra, so the editor's label never reads past its total."""
         index = len(results)
         flag = {"extra": True} if extra else {}
-        graph = artgen_preset.build_graph(request.preset, request.subject, seed, file_prefix=f"artgen_{stem}", reference=use)
 
         def step(value, steps):
-            if on_progress:
-                on_progress({"kind": "step", "image": index, "count": count, "step": value, "steps": steps, "seed": seed, **flag})
+            tell({"kind": "step", "image": index, "count": count, "step": value, "steps": steps, "seed": seed, **flag})
 
-        images = generator.run(graph, on_progress=step, cancel=cancel)
-        image = images[0]
-        default_suffix = ".flac" if request.preset.kind == artgen_preset.KIND_AUDIO else ".png"
-        suffix = Path(image.name).suffix.lower() or default_suffix
-        path = out_dir / f"{stem}_{seed}{suffix}"
-        path.write_bytes(image.data)
-        provenance = provenance_of(request, seed, graph, info, image.name, data=image.data, reference=use)
-        provenance_path = path.with_name(path.stem + PROVENANCE_SUFFIX)
-        provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
-        results.append(Result(path, provenance_path, seed, provenance, extra))
-        if on_progress:
+        if budget:
+            stop_if_cancelled()
+            reservation = budget.reserve()
+        try:
+            output = session.run(seed, on_progress=step, cancel=None if budget else cancel)
+        except BaseException as error:  # Ctrl+C too: the reservation must be closed by what is known of the call
+            if budget:
+                budget.fail(reservation, error)
+            raise
+        cost = budget.charged(output.cost) if budget else None
+        try:
+            image = output.images[0]
+            default_suffix = ".flac" if request.preset.kind == artgen_preset.KIND_AUDIO else ".png"
+            suffix = Path(image.name).suffix.lower() or default_suffix
+            path = out_dir / f"{stem}_{seed}{suffix}"
+            path.write_bytes(image.data)
+            provenance = provenance_of(request, job, seed, output, info, reference=reference, cost=cost)
+            provenance_path = path.with_name(path.stem + PROVENANCE_SUFFIX)
+            provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+            results.append(Result(path, provenance_path, seed, provenance, extra))
             event = {"kind": "image", "image": index, "count": count, "seed": seed, "path": str(path), "output": request.preset.kind, **flag}
             if "checks" in provenance:
                 event["checks"] = {key: provenance["checks"][key] for key in EVENT_CHECK_KEYS if key in provenance["checks"]}
-            on_progress(event)
+            tell(event)
+        finally:  # after the file: what was paid for is kept even when the ledger cannot be written now
+            if budget:
+                budget.settle(reservation, cost)
+        if budget:
+            stop_if_cancelled()
 
-    for index in range(request.count):
-        make_image(first_seed + index, request.count, False)
-    min_pass, extra_limit = regeneration_of(request)
-    next_seed = first_seed + request.count
-    # One image at a time, so the run ends at the first one that makes enough pass
-    for _ in range(extra_limit):
-        if count_passing(results) >= min_pass:
-            break
-        seed = free_seed(out_dir, stem, next_seed)
-        if seed is None:
-            break
-        make_image(seed, len(results) + 1, True)
-        next_seed = seed + 1
+    if budget:
+        budget.check(request.count)
+        tell(budget.estimate_event(request.count, extra_limit))
+    try:
+        session.start(status)
+        first_seed = request.seed if request.seed is not None else rng.randrange(SEED_RANGE)
+        out_dir = Path(request.out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        info = generator.info()
+        for index in range(request.count):
+            make_image(first_seed + index, request.count, False)
+        next_seed = first_seed + request.count
+        # One image at a time, so the run ends at the first one that makes enough pass
+        for _ in range(extra_limit):
+            if count_passing(results) >= min_pass:
+                break
+            seed = free_seed(out_dir, stem, next_seed)
+            if seed is None:
+                break
+            try:
+                make_image(seed, len(results) + 1, True)
+            except artgen_spend.OverBudget as error:
+                tell({"kind": artgen_spend.BUDGET_EVENT, "reason": str(error)})
+                break
+            next_seed = seed + 1
+    finally:
+        if budget:
+            tell(budget.spent_event())
     return results

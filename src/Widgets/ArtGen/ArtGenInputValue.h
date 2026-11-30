@@ -48,4 +48,15 @@ namespace BECore {
         [[nodiscard]] bool SameStored(const ArtGenInputValue& other) const;
     };
 
+    /// One named input of a workflow, or of a provider without workflows, as the service described it: its default and, for a combo, what is offered
+    struct ArtGenWorkflowInput {
+        String name;
+        ArtGenInputValue defaultValue;
+        Vector<ArtGenInputValue> choices;  // empty: a free value
+    };
+
+    /// The `inputs` object of a poll (`{<name>: {"default", "choices"?}}`) in the byte order of the names whatever the order of the document,
+    /// the first of equal names; anything that is not an object has no input
+    [[nodiscard]] Vector<ArtGenWorkflowInput> ReadArtGenWorkflowInputs(JsonView inputs);
+
 }  // namespace BECore

@@ -18,8 +18,8 @@
       </elements>
     </element>
     <element type="PanelText" id="reason" bind="art.service.reason" wrap="true" visible="art.service.line == NotReady and art.service.hasReason"/>
-    <element type="PanelButton" id="stopComfy" icon="square" text="Stop ComfyUI" command="artgen.setup" argument="stop" enableWhen="!art.service.setupBusy and !art.service.runBusy" visible="art.service.line == Ready and art.service.startedHere" tooltip="Stop the generator started from here; frees the GPU"/>
-    <element type="PanelText" id="startedByHand" text="ComfyUI was started by hand: close its window to stop it" style="Disabled" visible="art.service.line == Ready and !art.service.startedHere"/>
+    <element type="PanelButton" id="stopComfy" icon="square" text="Stop ComfyUI" command="artgen.setup" argument="stop" enableWhen="!art.service.setupBusy and !art.service.runBusy" visible="art.service.line == Ready and art.service.startedHere and art.service.localSetup" tooltip="Stop the generator started from here; frees the GPU"/>
+    <element type="PanelText" id="startedByHand" text="ComfyUI was started by hand: close its window to stop it" style="Disabled" visible="art.service.line == Ready and !art.service.startedHere and art.service.localSetup"/>
 
     <element type="PanelText" id="setupDoing" icon="loader" bind="art.setup.doing" style="Disabled" visible="art.setup.busy"/>
     <element type="PanelText" id="setupCurrent" bind="art.setup.current" wrap="true" visible="art.setup.busy and art.setup.hasCurrent"/>
@@ -49,6 +49,7 @@
     <element type="PanelButton" id="setUp" icon="download" text="Set up..." command="artgen.setup" argument="plan" enableWhen="art.setup.canAct" visible="art.setup.notInstalled" tooltip="See what installing a local generator (ComfyUI and its models) would download, then decide"/>
     <element type="PanelText" id="remote" icon="cloud" text="A generator on another machine: not available yet (comfyui-remote-via-todo)" style="Disabled" visible="art.setup.notInstalled"/>
     <element type="PanelButton" id="startGenerator" icon="play" text="Start" command="artgen.setup" argument="start" enableWhen="art.setup.canAct" visible="art.setup.notRunning" tooltip="Start the local generator in the background (the GPU is busy while it runs)"/>
+    <element type="PanelText" id="setupBlocked" text="Off while a run or a set is in work or waits (the Set tab can cancel a set)" style="Disabled" wrap="true" visible="art.setup.blocked"/>
 
     <element type="PanelSeparator" id="presetLine" title="Preset: used by Generate and Set"/>
     <element type="PanelCombo" id="preset" bind="art.preset.index" items="art.preset.rows" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.preset.preview" text="Preset" tooltip="The game's presets (artgen/presets/), then the engine's starters; * marks unsaved changes, which picking another one drops"/>
@@ -75,17 +76,24 @@
     <element type="PanelText" id="noList" text="The service has not said which presets and workflows there are yet" style="Disabled" visible="art.preset.noList"/>
     <element type="PanelInput" id="presetName" bind="art.preset.name" text="Name" visible="art.preset.hasForm" tooltip="The file name: artgen/presets/&lt;name&gt;.json of the game; 1 to 64 of A-Z a-z 0-9 _ -"/>
     <element type="PanelInput" id="presetTitle" bind="art.preset.title" text="Title" visible="art.preset.hasForm"/>
-    <element type="PanelCombo" id="workflow" bind="art.preset.workflowIndex" items="art.preset.workflows" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.preset.workflowPreview" text="Workflow" visible="art.preset.hasForm" tooltip="The graph: the game's artgen/workflows/ first, then the engine's tools/artgen/workflows/"/>
+    <element type="PanelCombo" id="provider" bind="art.preset.providerIndex" items="art.preset.providers" itemField="label" tooltipField="tooltip" previewBind="art.preset.providerPreview" text="Provider" visible="art.preset.hasForm and art.preset.choosesProvider" tooltip="What makes the preset's files. Another one drops what it cannot take (Revert brings the saved preset back)"/>
+    <element type="PanelCombo" id="workflow" bind="art.preset.workflowIndex" items="art.preset.workflows" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.preset.workflowPreview" text="Workflow" visible="art.preset.hasForm and art.preset.usesWorkflows" tooltip="The graph: the game's artgen/workflows/ first, then the engine's tools/artgen/workflows/"/>
     <element type="PanelInput" id="prompt" bind="art.preset.prompt" lines="4" text="Prompt" visible="art.preset.hasForm" tooltip="{subject} is replaced by the subject below; without it the subject goes first"/>
-    <element type="PanelInput" id="negative" bind="art.preset.negative" lines="2" text="Negative" visible="art.preset.hasForm"/>
+    <element type="PanelInput" id="negative" bind="art.preset.negative" lines="2" text="Negative" visible="art.preset.hasForm and art.preset.takesNegative"/>
     <element type="PanelText" id="unknownWorkflow" bind="art.preset.unknownWorkflowText" style="Warning" visible="art.preset.unknownWorkflow"/>
-    <element type="PanelSection" id="settings" title="Settings" look="Tree" defaultOpen="false" visible="art.preset.knownWorkflow">
+    <element type="PanelSection" id="settings" title="Settings" look="Tree" defaultOpen="false" visible="art.preset.hasSettings">
       <elements>
-        <element type="PanelRow" id="sizeRow" visible="art.preset.hasSize">
+        <element type="PanelRow" id="sizeRow" visible="art.preset.hasSize and !art.preset.hasSizeList">
           <elements>
             <element type="PanelNumber" id="width" bind="art.preset.width" input="true" min="1" max="8192" width="6.4"/>
             <element type="PanelNumber" id="height" bind="art.preset.height" input="true" min="1" max="8192" width="6.4" text="Size"/>
-            <element type="PanelButton" id="resetSize" icon="rotate-ccw" command="artgen.preset" argument="resetSize" visible="art.preset.sizeOverridden" tooltip="Back to the workflow's value"/>
+            <element type="PanelButton" id="resetSize" icon="rotate-ccw" command="artgen.preset" argument="resetSize" visible="art.preset.sizeOverridden" tooltip="Back to the default size"/>
+          </elements>
+        </element>
+        <element type="PanelRow" id="sizeListRow" visible="art.preset.hasSizeList">
+          <elements>
+            <element type="PanelCombo" id="sizeList" bind="art.preset.sizeIndex" items="art.preset.sizes" previewBind="art.preset.sizePreview" width="10" text="Size" tooltip="The sizes the provider makes"/>
+            <element type="PanelButton" id="resetListSize" icon="rotate-ccw" command="artgen.preset" argument="resetSize" visible="art.preset.sizeOverridden" tooltip="Back to the default size"/>
           </elements>
         </element>
         <element type="PanelSlot" id="workflowInputs" name="artgenWorkflowInputs"/>
@@ -104,15 +112,16 @@
         <element type="PanelSection" id="presetReference" title="Reference" look="Tree" defaultOpen="false" visible="!art.preset.isAudio">
           <elements>
             <element type="PanelText" id="presetRefNote" text="The reference saved with this preset. A Generate or Queue with a filled slot above replaces it for that run." style="Disabled" wrap="true"/>
-            <element type="PanelText" id="presetRefUnreadable" text="The preset's reference is not readable (needs a mode and an image, a weight a number); it is kept as it is until it is replaced or removed." style="Warning" wrap="true" visible="art.presetRef.unreadable"/>
-            <element type="PanelCombo" id="presetRefMode" bind="art.presetRef.modeIndex" items="art.presetRef.modes" itemField="label" tooltipField="tooltip" previewBind="art.presetRef.mode" text="Mode" tooltipBind="art.presetRef.modeTip" visible="art.presetRef.has"/>
+            <element type="PanelText" id="presetRefUnreadable" text="The preset's reference is not readable (needs a mode and an image, a weight a number, moreImages a list of paths); it is kept as it is until it is replaced or removed." style="Warning" wrap="true" visible="art.presetRef.unreadable"/>
+            <element type="PanelCombo" id="presetRefMode" bind="art.presetRef.modeIndex" items="art.presetRef.modes" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.presetRef.mode" text="Mode" tooltipBind="art.presetRef.modeTip" visible="art.presetRef.has"/>
             <element type="PanelInput" id="presetRefImage" bind="art.presetRef.image" text="Image" tooltipBind="art.presetRef.imageTip" visible="art.presetRef.has"/>
-            <element type="PanelNumber" id="presetRefInitWeight" bind="art.presetRef.weight" slider="true" min="0.05" max="0.95" decimals="2" text="Weight" visible="art.presetRef.has and art.presetRef.mode != style and art.presetRef.mode != structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
-            <element type="PanelNumber" id="presetRefWeight" bind="art.presetRef.weight" slider="true" min="0.1" max="1.5" decimals="2" text="Weight" visible="art.presetRef.has and art.presetRef.mode == style or art.presetRef.has and art.presetRef.mode == structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
+            <element type="PanelText" id="presetRefMore" bind="art.presetRef.moreText" style="Disabled" visible="art.presetRef.hasMore"/>
+            <element type="PanelNumber" id="presetRefInitWeight" bind="art.presetRef.weight" slider="true" min="0.05" max="0.95" decimals="2" text="Weight" visible="art.presetRef.has and art.presetRef.hasWeight and art.presetRef.mode != style and art.presetRef.mode != structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
+            <element type="PanelNumber" id="presetRefWeight" bind="art.presetRef.weight" slider="true" min="0.1" max="1.5" decimals="2" text="Weight" visible="art.presetRef.has and art.presetRef.hasWeight and art.presetRef.mode == style or art.presetRef.has and art.presetRef.hasWeight and art.presetRef.mode == structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
             <element type="PanelText" id="presetRefNone" text="No reference" style="Disabled" visible="!art.presetRef.has and !art.presetRef.unreadable"/>
             <element type="PanelRow" id="presetRefButtons">
               <elements>
-                <element type="PanelButton" id="takeSlot" icon="image-plus" text="Take the slot" command="artgen.preset" argument="takeSlot" enableWhen="art.presetRef.canTake" tooltip="Copy the picture, mode and weight of the Reference section of the Generate tab into this preset"/>
+                <element type="PanelButton" id="takeSlot" icon="image-plus" text="Take the slot" command="artgen.preset" argument="takeSlot" enableWhen="art.presetRef.canTake" tooltip="Copy the Reference section of the Generate tab into this preset, as far as its provider takes it; off while the slot is empty or the provider lacks its mode"/>
                 <element type="PanelButton" id="removeReference" icon="x" text="Remove" command="artgen.preset" argument="removeReference" enableWhen="art.presetRef.canRemove" tooltip="The preset's file then has no reference key"/>
               </elements>
             </element>
@@ -140,9 +149,9 @@
                 <element type="PanelText" id="referenceName" bind="art.ref.name"/>
               </elements>
             </element>
-            <element type="PanelCombo" id="referenceMode" bind="art.ref.modeIndex" items="art.ref.modes" itemField="label" tooltipField="tooltip" previewBind="art.ref.mode" text="Mode" tooltipBind="art.ref.modeTip" visible="art.run.images and art.ref.has"/>
-            <element type="PanelNumber" id="referenceInitWeight" bind="art.ref.weight" slider="true" min="0.05" max="0.95" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.mode != style and art.ref.mode != structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
-            <element type="PanelNumber" id="referenceWeight" bind="art.ref.weight" slider="true" min="0.1" max="1.5" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.mode == style or art.run.images and art.ref.has and art.ref.mode == structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
+            <element type="PanelCombo" id="referenceMode" bind="art.ref.modeIndex" items="art.ref.modes" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.ref.mode" text="Mode" tooltipBind="art.ref.modeTip" visible="art.run.images and art.ref.has"/>
+            <element type="PanelNumber" id="referenceInitWeight" bind="art.ref.weight" slider="true" min="0.05" max="0.95" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode != style and art.ref.mode != structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
+            <element type="PanelNumber" id="referenceWeight" bind="art.ref.weight" slider="true" min="0.1" max="1.5" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode == style or art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode == structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
             <element type="PanelButton" id="clearReference" icon="x" text="Clear" command="artgen.reference" argument="clear" visible="art.run.images and art.ref.has" tooltip="Send no reference with the next Generate"/>
             <element type="PanelText" id="referenceFilled" text="Sent with the next single Generate; it replaces the preset's own reference." style="Disabled" wrap="true" visible="art.run.images and art.ref.has"/>
 
@@ -155,13 +164,19 @@
               </elements>
             </element>
             <element type="PanelCheckbox" id="keepVariants" bind="art.run.keepVariants" text="Keep the variants on screen" tooltip="The new images are added to the ones shown instead of replacing them"/>
+            <element type="PanelText" id="price" bind="art.price.text" wrap="true" visible="art.price.shown"/>
+            <element type="PanelText" id="priceSpend" bind="art.price.spend" style="Disabled" wrap="true" visible="art.price.hasSpend and !art.price.spendUnknown"/>
+            <element type="PanelText" id="priceSpendUnknown" bind="art.price.spend" style="Warning" wrap="true" visible="art.price.spendUnknown"/>
+            <element type="PanelText" id="priceOver" icon="circle-alert" bind="art.price.overText" style="Warning" wrap="true" visible="art.price.overLimit"/>
             <element type="PanelRow" id="generateRow">
               <elements>
-                <element type="PanelButton" id="generate" icon="sparkles" text="Generate" command="artgen.run" argument="generate" enableWhen="art.run.canGenerate" tooltip="Ask the service for the images with the form as it is, saved or not (it may still be starting: the request waits)"/>
+                <element type="PanelButton" id="generate" icon="sparkles" text="Generate" command="artgen.run" argument="generate" enableWhen="art.run.canGenerate" tooltip="Ask the service for the images with the form as it is, saved or not (with no service yet the request waits for one)"/>
                 <element type="PanelButton" id="cancelRun" icon="x" text="Cancel" command="artgen.run" argument="cancel" enableWhen="!art.run.cancelRequested" visible="art.run.singleRunInWork" tooltip="Stop the run; the images already made stay"/>
               </elements>
             </element>
-            <element type="PanelText" id="setRunning" text="A set is running (see the Set tab); Generate is off until it ends" style="Disabled" visible="art.run.setRunning"/>
+            <element type="PanelText" id="generateOff" text="Generate is off: the preset's provider is not ready (the line at the top says why)" style="Warning" wrap="true" visible="art.run.gated"/>
+            <element type="PanelText" id="setRunning" text="A set is running (see the Set tab); Generate is off until it ends" style="Disabled" visible="art.run.setRunning and !art.run.setWaiting"/>
+            <element type="PanelText" id="setWaiting" text="A set waits to run (see the Set tab); Generate is off until it ends or is cancelled" style="Disabled" wrap="true" visible="art.run.setWaiting"/>
             <element type="PanelText" id="requestError" bind="art.run.requestError" style="Error" wrap="true" visible="art.run.hasRequestError"/>
             <element type="PanelText" id="draftNote" text="The variants are drafts in artgen/out/ (git ignores that folder). Accept below copies one into the game." style="Disabled" wrap="true"/>
 
@@ -173,6 +188,9 @@
             <element type="PanelText" id="runDone" bind="art.run.doneText" style="Success" visible="!art.run.isSetJob and art.run.state == Done"/>
             <element type="PanelText" id="runFailed" icon="circle-alert" bind="art.run.failedText" style="Error" wrap="true" visible="!art.run.isSetJob and art.run.state == Failed"/>
             <element type="PanelText" id="runCancelled" bind="art.run.cancelledText" style="Disabled" visible="!art.run.isSetJob and art.run.state == Cancelled"/>
+            <element type="PanelText" id="runEstimate" bind="art.run.estimateText" style="Disabled" wrap="true" visible="art.run.hasEstimate"/>
+            <element type="PanelText" id="runBudget" icon="circle-alert" bind="art.run.budgetText" style="Warning" wrap="true" visible="art.run.hasBudgetNote"/>
+            <element type="PanelText" id="runSpent" bind="art.run.spentText" visible="art.run.hasSpent"/>
 
             <element type="PanelText" id="pickImage" text="Click an image to accept it into the game" style="Disabled" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and !art.accept.hasPick"/>
             <element type="PanelSeparator" id="imageAcceptLine" title="Accept" visible="!art.run.isSetJob and art.run.state != Idle and !art.run.hasSounds and art.accept.hasPick"/>
