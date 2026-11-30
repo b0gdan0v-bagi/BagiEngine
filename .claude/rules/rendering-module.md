@@ -89,6 +89,20 @@ Status: the interface and the 3D renderer exist; **no backend implements `IGpuDe
 - **Tests:** `RecordingGpuDevice` (`tests/Common/RecordingGpuDevice.h`) records the commands, the constants as bytes and the buffers, and rejects a call that breaks a rule into `errors`; `RecordingRenderer::SetGpuDevice()` gives a renderer a device. Pixels are not tested here.
 - **Shader tool: Slang** (decision of `render-3d`). One source gives SPIR-V (Vulkan, SDL3 GPU), MSL (Metal), WGSL (browser) and GLSL, where GLSL + `glslc` + `spirv-cross` would need a second language for Metal. The build step (slice 2) compiles `.slang` at build time into headers like `compile_shader` in `Vulkan/CMakeLists.txt`. Checked with `slangc` on a vertex + fragment file (constant buffers, a texture, a sampler): all four targets compile, one command per entry point (`slangc lit.slang -target <spirv|metal|wgsl|glsl> -entry vsMain -stage vertex -o lit.vert.<ext>`, `-o` after its `-entry`). Caveats: `[[vk::push_constant]]` is a push constant in SPIR-V and GLSL and `buffer(0)` in Metal, but WGSL gets a `var<uniform>` **without** `@group/@binding`, so the slot 0 declaration is `[[vk::binding(0, 0)]]` under a macro for WGSL; Draw is `[[vk::binding(0, 1)]]`, texture and sampler `[[vk::binding(0|1, 2)]]`. `Mat4` bytes read as columns by default (`m[0][1]` is float 4 in SPIR-V and MSL; `-matrix-layout-column-major` is the same output, pass it for clarity). `-target glsl` is `#version 450` with no ES profile, so WebGL is not served: the browser takes WGSL (`web-3d-backend`).
 
+### Headless runs
+
+What `--headless` draws with once 2D goes through `IGpuDevice` (`renderer-backends`): **the SDL software renderer stays, as a backend of the 2D subset only**, and keeps saying it has no 3D. QA, screenshots and the control API stay on it. The offscreen Vulkan backend (`tests/Vulkan/`) is for GPU tests and does not replace headless.
+
+So step 1 of `renderer-backends` must keep the 2D subset **drawable without engine shaders**: textured, vertex-colored triangles in output pixels, a blend mode, a clip rect, render targets, textures and capture, all of which `SDL_RenderGeometry` and the SDL renderer around it carry out. Constants and shaders that a GPU backend needs for it (the output-size projection) are that backend's own; a 2D feature that needs a shader of the caller has no headless picture.
+
+| Option | QA and the control API | `ctest`, 8 entries at once | Cost |
+|--------|------------------------|----------------------------|------|
+| SDL software renderer keeps the 2D subset (chosen) | run on any machine; one set of pictures; no 3D to look at | CPU only | the 2D subset is limited to what SDL can draw; 3D pixels are checked by the GPU tests alone |
+| A software `IGpuDevice` (rejected) | 3D too, on any machine | CPU only, with every 3D pixel rasterized there | a CPU rasterizer and a CPU form of every shader: a second implementation to keep equal to the GPU one |
+| Headless needs a GPU (rejected) | a machine or session without a driver loses QA and most control-API tests; pictures differ between drivers | every game process creates a device and they share one GPU | no second implementation |
+
+Without a window, a device and a read-back frame came from both drivers of an Apple Silicon Mac, MoltenVK and KosmicKrisp. Windows and Linux are not checked.
+
 ## Vulkan specifics
 
 Frame lifecycle, loader linking and the shader pipeline (GLSL → SPIR-V → embedded header) are in `src/Modules/Vulkan/CLAUDE.md`.
