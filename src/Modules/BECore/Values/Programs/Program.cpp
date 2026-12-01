@@ -2,6 +2,7 @@
 
 #include <BECore/Memory/Immortal.h>
 #include <BECore/Values/Programs/Domain/ProgramDomain.h>
+#include <BECore/Values/Programs/Kernels.h>
 #include <BECore/Values/Programs/Lists/ListImage.h>
 #include <BECore/Values/Programs/Native/NativePrograms.h>
 
@@ -171,7 +172,8 @@ namespace BECore {
 
     bool ProgramCodeView::operator==(const ProgramCodeView& other) const {
         return resultType == other.resultType && resultRegister == other.resultRegister && registerCount == other.registerCount && reads == other.reads &&
-               std::equal(code.begin(), code.end(), other.code.begin(), other.code.end()) && std::equal(constants.begin(), constants.end(), other.constants.begin(), other.constants.end());
+               std::equal(code.begin(), code.end(), other.code.begin(), other.code.end()) && std::equal(constants.begin(), constants.end(), other.constants.begin(), other.constants.end()) &&
+               std::equal(textConstants.begin(), textConstants.end(), other.textConstants.begin(), other.textConstants.end());
     }
 
     Program::Program(const Program& other) {
@@ -206,12 +208,15 @@ namespace BECore {
         if (_owning) {
             _ownedCode = other._ownedCode;
             _ownedConstants = other._ownedConstants;
+            _ownedTextConstants = other._ownedTextConstants;
             ViewOwned();
         } else {
             _ownedCode.clear();
             _ownedConstants.clear();
+            _ownedTextConstants.clear();
             _code = other._code;
             _constants = other._constants;
+            _textConstants = other._textConstants;
         }
     }
 
@@ -225,22 +230,27 @@ namespace BECore {
         if (_owning) {
             _ownedCode = std::move(other._ownedCode);
             _ownedConstants = std::move(other._ownedConstants);
+            _ownedTextConstants = std::move(other._ownedTextConstants);
             ViewOwned();
             // The source's vectors are empty now, so its views must be too
             other._ownedCode.clear();
             other._ownedConstants.clear();
+            other._ownedTextConstants.clear();
             other.ViewOwned();
         } else {
             _ownedCode.clear();
             _ownedConstants.clear();
+            _ownedTextConstants.clear();
             _code = other._code;
             _constants = other._constants;
+            _textConstants = other._textConstants;
         }
     }
 
     void Program::ViewOwned() {
         _code = Span<const Instruction>(_ownedCode.data(), _ownedCode.size());
         _constants = Span<const RegisterImage>(_ownedConstants.data(), _ownedConstants.size());
+        _textConstants = Span<const uint32_t>(_ownedTextConstants.data(), _ownedTextConstants.size());
     }
 
     void Program::Rehome(LinearArena& arena, PassKey<ProgramPool>) {
@@ -258,12 +268,26 @@ namespace BECore {
             constants = arena.Allocate<RegisterImage>(_ownedConstants.size());
             std::uninitialized_copy(_ownedConstants.begin(), _ownedConstants.end(), constants);
         }
+        uint32_t* textConstants = nullptr;
+        if (!_ownedTextConstants.empty()) {
+            textConstants = arena.Allocate<uint32_t>(_ownedTextConstants.size());
+            std::uninitialized_copy(_ownedTextConstants.begin(), _ownedTextConstants.end(), textConstants);
+        }
         _code = Span<const Instruction>(code, _ownedCode.size());
         _constants = Span<const RegisterImage>(constants, _ownedConstants.size());
+        _textConstants = Span<const uint32_t>(textConstants, _ownedTextConstants.size());
         // Swapping with empty vectors gives the heap blocks back; `clear` would keep the capacity
         Vector<Instruction>().swap(_ownedCode);
         Vector<RegisterImage>().swap(_ownedConstants);
+        Vector<uint32_t>().swap(_ownedTextConstants);
         _owning = false;
+    }
+
+    Optional<PoolString> Program::TextConstant(size_t index) const {
+        if (!std::binary_search(_textConstants.begin(), _textConstants.end(), index)) {
+            return std::nullopt;
+        }
+        return Kernel::Load<PoolString>(_constants[index]);
     }
 
     bool Program::SameCode(const Program& other) const {
@@ -280,8 +304,12 @@ namespace BECore {
             hash = Fold(hash, static_cast<uint64_t>(ins.dst) | static_cast<uint64_t>(ins.a) << 8 | static_cast<uint64_t>(ins.b) << 16 | static_cast<uint64_t>(ins.c) << 24 |
                                   static_cast<uint64_t>(ins.imm) << 32);
         }
-        for (const RegisterImage& image : _constants) {
-            for (const uint8_t byte : image.bytes) {
+        for (size_t i = 0; i < _constants.size(); ++i) {
+            if (const Optional<PoolString> text = TextConstant(i)) {
+                hash = Fold(hash, text->HashValue());
+                continue;
+            }
+            for (const uint8_t byte : _constants[i].bytes) {
                 hash = Fold(hash, byte);
             }
         }

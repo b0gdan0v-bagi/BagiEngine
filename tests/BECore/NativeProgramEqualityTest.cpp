@@ -559,6 +559,50 @@ namespace BECore::Tests {
         EXPECT_EQ(value->Evaluate(context), static_cast<int32_t>(static_cast<uint32_t>(input.caster.attack) * 3U + static_cast<uint32_t>(staleAddend)));
     }
 
+    TEST(NativeProgramEqualityTest, AFieldComparedWithATextIsBoundAndEvaluateGivesTheInterpretersValue) {
+        const auto value = CompileValue<bool>(kNativeTextEqualsFormula, NativeProgramSetDeclaration());
+        ASSERT_TRUE(value.has_value());
+        ASSERT_EQ(value->Kind(), ValueKind::Program);
+        ASSERT_NE(ProgramPool::Native(value->Id()), nullptr) << "the function the tool generated in its own process is not bound";
+
+        Rng rng(kSeed);
+        InputCase input;
+        size_t equal = 0;
+        for (size_t i = 0; i < Inputs<PoolString>().size(); ++i) {
+            Fill(input, i, rng);
+            const Context context = MakeContext(input);
+            const bool evaluated = value->Evaluate(context);
+            EXPECT_EQ(evaluated, Run<bool>(ProgramPool::Get(value->Id()), context)) << i;
+            equal += evaluated ? 1 : 0;
+        }
+        EXPECT_GT(equal, 0U);
+        EXPECT_LT(equal, Inputs<PoolString>().size());
+    }
+
+    TEST(NativeProgramEqualityTest, AFormulaWithAnotherTextThanTheSetIsNotBoundAndRunsTheInterpreter) {
+        // Another text on every run of the case, as in the case of another constant
+        static int32_t nextText = 0;
+        const String staleText = Format("stale {}", nextText++);
+        const String stale = Format("a.text == '{}'", staleText);
+
+        const WarnOnMissGuard warn;
+        LogRecorder recorder;
+        const auto value = CompileValue<bool>(stale, NativeProgramSetDeclaration());
+        LogEvent::Flush();
+
+        ASSERT_TRUE(value.has_value());
+        ASSERT_EQ(value->Kind(), ValueKind::Program);
+        EXPECT_EQ(ProgramPool::Native(value->Id()), nullptr);
+        EXPECT_EQ(recorder.Count(LogLevel::Warning, {StringView(stale), "stale or missing"}), 1U);
+        Rng rng(kSeed);
+        InputCase input;
+        Fill(input, 0, rng);
+        input.a.text = PoolString::Intern(StringView(staleText.data(), staleText.size()));
+        EXPECT_TRUE(value->Evaluate(MakeContext(input)));
+        input.a.text = "Fire"_intern;
+        EXPECT_FALSE(value->Evaluate(MakeContext(input)));
+    }
+
     TEST(NativeProgramEqualityTest, AFieldAtAnotherOffsetIsAnotherProgramThatIsNotBound) {
         constexpr StringView kSetFormula = kNativeIntFormulas[5];
         ASSERT_EQ(kSetFormula, "a.i32 * 3 + 7");

@@ -1,6 +1,7 @@
 #include "NativePrograms.h"
 
 #include <BECore/Values/Programs/Domain/ProgramDomain.h>
+#include <BECore/Values/Programs/Kernels.h>
 
 namespace BECore {
 
@@ -101,6 +102,12 @@ namespace BECore {
         };
 
     }  // namespace
+
+    RegisterImage NativeTextConstant(StringView text) {
+        RegisterImage image{};
+        Kernel::Store(image, PoolString::Intern(text));
+        return image;
+    }
 
     void NativePrograms::Install(Span<const NativeProgramEntry> entries) {
         Registry::Instance().Add(entries);

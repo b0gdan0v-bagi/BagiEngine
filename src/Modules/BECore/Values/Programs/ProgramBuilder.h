@@ -19,6 +19,9 @@ namespace BECore {
      * `ReleaseRegister` takes back the last one given, which is what a post-order walk of a tree needs (the operands of a node are the two
      * top registers, the result replaces the first). `Finish` checks the code and works out `Reads` from the `LoadSlot` instructions.
      *
+     * A constant that holds a `PoolString` is added as one (the typed forms of `AddConstant` and `AddConstantRun`): the program then knows it (`Program::TextConstants`) and its identity across
+     * processes goes by the text. The untyped forms mean raw bytes.
+     *
      * The code and the constants are on the thread's scratch arena (`Memory/CLAUDE.md`, "Scratch arena and scopes"): a builder belongs to the `ScratchScope` that is alive when it is made and must
      * not outlive it, be a member of a longer-lived object or cross threads. The `Program` that `Finish` returns copies them to engine vectors, so it may outlive the builder. A builder made
      * with no scope open (a test, a generated set) only keeps its memory until its thread ends. The arena never gives memory back on growth: `Reserve` what is known.
@@ -40,8 +43,14 @@ namespace BECore {
         /// The index of the constant in the program's table; a value that is there already is not added again
         [[nodiscard]] uint32_t AddConstant(const RegisterImage& image);
 
+        /// `AddConstant` of the image of a value of @p type: for `String` the constant is a text, whether it was there already or not, and @p image must be the image of a `PoolString`
+        [[nodiscard]] uint32_t AddConstant(const RegisterImage& image, ProgramType type);
+
         /// The index of the first of @p images, which are appended as they are: a table must be consecutive, so the run is not looked up among the constants and its entries are not shared
         [[nodiscard]] uint32_t AddConstantRun(Span<const RegisterImage> images);
+
+        /// `AddConstantRun` of images of values of @p type, which marks texts as the typed `AddConstant` does
+        [[nodiscard]] uint32_t AddConstantRun(Span<const RegisterImage> images, ProgramType type);
 
         /// The constant of a value of a program type, zero-padded to a register; an enum is its index
         template <ProgramValue T>
@@ -53,7 +62,7 @@ namespace BECore {
             } else {
                 std::memcpy(image.bytes.data(), &value, sizeof(T));
             }
-            return AddConstant(image);
+            return AddConstant(image, kProgramTypeOf<T>);
         }
 
         void Emit(const Instruction& instruction);
@@ -139,8 +148,12 @@ namespace BECore {
         }
 
     private:
+        /// Adds @p index to the text constants unless it is one, keeping them ascending
+        void MarkText(uint32_t index);
+
         ArenaVector<Instruction> _code;
         ArenaVector<RegisterImage> _constants;
+        ArenaVector<uint32_t> _textConstants;
         uint8_t _live = 0;
         uint8_t _highWater = 0;
     };
