@@ -64,6 +64,16 @@ namespace BECore::Tests {
             return InternProgram(builder, ProgramType::Int32, reg);
         }
 
+        /// A number and then @p text, which is the result: the text constant is not the first
+        ProgramId TextProgram(PoolString text) {
+            ProgramBuilder builder;
+            const uint8_t number = Require(builder.AcquireRegister());
+            builder.EmitLoadConst(number, 9401);
+            const uint8_t reg = Require(builder.AcquireRegister());
+            builder.EmitLoadConst(reg, text);
+            return InternProgram(builder, ProgramType::String, reg);
+        }
+
         /// `any(list, e, e.flag)` with an early exit over a list of one-byte elements at the offset 8 of level 0, and, when @p nested, a loop over the same list inside it
         ProgramId AnyOfList(bool nested) {
             ListDescriptor list;
@@ -354,6 +364,32 @@ const NativeProgramRegistrar kRegistrar{Span<const NativeProgramEntry>{}};
 
         EXPECT_NE(text.find(R"("a\"b\\c\012\303\251")"), String::npos) << text;
         EXPECT_NE(text.find("\"line one line two\""), String::npos) << "the set name stays on one comment line";
+    }
+
+    TEST(NativeCodegenTest, ATextConstantIsWrittenAsItsTextAndNamedInTheEntry) {
+        constexpr char kBytes[] = "a\"b\\c\n\xC3\xA9\0z";
+        const ProgramId id = TextProgram(PoolString::Intern(StringView(kBytes, sizeof(kBytes) - 1)));
+        const String hex = Hex(id);
+
+        const String text = Generate(id);
+
+        EXPECT_NE(text.find(Format("\nconst RegisterImage kConstants_{}[] = {{\n", hex)), String::npos) << text;
+        EXPECT_NE(text.find(R"(    NativeTextConstant(StringView("a\"b\\c\012\303\251\000z", 10)),)"), String::npos) << text;
+        EXPECT_NE(text.find(Format("constexpr uint32_t kTexts_{}[] = {{1}};", hex)), String::npos) << text;
+        EXPECT_NE(text.find(Format("&Program_{0}, 0, kTexts_{0}}},", hex)), String::npos) << text;
+        EXPECT_EQ(CountOf(text, "    {{{0x"), 1U) << "only the number is written as bytes: the image of a text is an address of this process\n" << text;
+    }
+
+    TEST(NativeCodegenTest, ProgramsThatDifferOnlyInTheTextHaveAFunctionEachInEitherOrder) {
+        const ProgramId first = TextProgram("native codegen first"_intern);
+        const ProgramId second = TextProgram("native codegen second"_intern);
+        const Array<ProgramId, 2> forward{first, second};
+        const Array<ProgramId, 2> backward{second, first};
+
+        const String text = Generate(Span<const ProgramId>(forward));
+
+        EXPECT_EQ(CountOf(text, "static void Program_"), 2U) << text;
+        EXPECT_EQ(Generate(Span<const ProgramId>(backward)), text);
     }
 
     TEST(NativeCodegenTest, EveryOpcodeButInvalidHasAStatement) {

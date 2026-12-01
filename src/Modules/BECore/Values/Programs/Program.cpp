@@ -283,6 +283,13 @@ namespace BECore {
         _owning = false;
     }
 
+    Optional<PoolString> Program::TextConstant(size_t index) const {
+        if (!std::binary_search(_textConstants.begin(), _textConstants.end(), index)) {
+            return std::nullopt;
+        }
+        return Kernel::Load<PoolString>(_constants[index]);
+    }
+
     bool Program::SameCode(const Program& other) const {
         return CodeView() == other.CodeView();
     }
@@ -297,11 +304,9 @@ namespace BECore {
             hash = Fold(hash, static_cast<uint64_t>(ins.dst) | static_cast<uint64_t>(ins.a) << 8 | static_cast<uint64_t>(ins.b) << 16 | static_cast<uint64_t>(ins.c) << 24 |
                                   static_cast<uint64_t>(ins.imm) << 32);
         }
-        size_t nextText = 0;
         for (size_t i = 0; i < _constants.size(); ++i) {
-            if (nextText < _textConstants.size() && _textConstants[nextText] == i) {
-                ++nextText;
-                hash = Fold(hash, Kernel::Load<PoolString>(_constants[i]).HashValue());
+            if (const Optional<PoolString> text = TextConstant(i)) {
+                hash = Fold(hash, text->HashValue());
                 continue;
             }
             for (const uint8_t byte : _constants[i].bytes) {

@@ -104,6 +104,9 @@ namespace BECore {
             return _textConstants;
         }
 
+        /// The text of constant @p index, or nothing when that constant is no text
+        [[nodiscard]] Optional<PoolString> TextConstant(size_t index) const;
+
         /// The text the program came from, of the first formula the pool saw with this code; empty for a program assembled by hand
         [[nodiscard]] PoolString Source() const {
             return _source;

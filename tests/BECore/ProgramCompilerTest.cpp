@@ -8,6 +8,7 @@
 #include <BECore/Values/Programs/ProgramCompiler.h>
 #include <BECore/Values/Value.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TestText.h>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -258,10 +259,7 @@ namespace BECore::Tests {
                 const Program& program = ProgramPool::Get(compiled->program);
                 Vector<PoolString> marked;
                 for (const uint32_t index : program.TextConstants()) {
-                    ASSERT_LT(index, program.Constants().size());
-                    PoolString text;
-                    std::memcpy(&text, program.Constants()[index].bytes.data(), sizeof(text));
-                    marked.push_back(text);
+                    marked.push_back(Require(program.TextConstant(index)));
                 }
                 EXPECT_EQ(marked, row.texts) << String(row.formula).c_str() << "\n" << program.Disassemble().c_str();
             }

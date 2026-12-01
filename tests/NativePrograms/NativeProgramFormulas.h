@@ -71,6 +71,9 @@ namespace BECore::Tests {
         "at(a.i32, 1.5, 0.1, 1e300)",
     };
 
+    /// A field compared with a text: the case of a program with a text constant that is looked at on its own
+    inline constexpr StringView kNativeTextEqualsFormula = "a.text == 'Fire'";
+
     inline constexpr StringView kNativeBoolFormulas[] = {
         "caster.alive && cast.level > 2",
         "!caster.alive || caster.attack >= 12 && cast.power != 2.5",
@@ -92,6 +95,10 @@ namespace BECore::Tests {
         "a.wide32 == b.wide32",
         "select(a.flag, b.flag, c.flag)",
         "at(a.i32, true, false, false, true)",
+        kNativeTextEqualsFormula,
+        "a.text != ''",
+        "select(a.flag, a.text, 'Water') == b.text",
+        "at(a.i32, 'Fire', 'fire', 'Water') == a.text",
     };
 
     inline constexpr StringView kNativeVec2Formulas[] = {
@@ -136,8 +143,8 @@ namespace BECore::Tests {
     inline constexpr StringView kNativeShortEnumFormulas[] = {"select(a.flag, a.wide16, High)", "at(b.i32, High, Low, Mid)"};
     inline constexpr StringView kNativeWideEnumFormulas[] = {"select(a.flag, a.wide32, b.wide32)", "at(c.i32, Mid, High, Low)"};
 
-    /// A text is a program only as a choice between fields: the constant of a literal is the address of an entry of this process, which no generated function can hold
-    inline constexpr StringView kNativeTextFormulas[] = {"select(a.flag, a.text, b.text)"};
+    /// A text result: a choice between fields and one with literals, whose constants the generated file interns for itself
+    inline constexpr StringView kNativeTextFormulas[] = {"select(a.flag, a.text, b.text)", "select(a.flag, a.text, 'Fire')", "at(b.i32, 'Fire ', '', 'Water')"};
 
     // The formulas over the toy mask and its operations (`ProgramDomainTypes.h`: the tool registers them before it compiles). Each calls the game's operations, so the
     // programs carry the fingerprint of the registry (`NativeProgramEntry::domainFingerprint`); `a`, `b` and `c` hold a mask and a pair each.
@@ -146,6 +153,7 @@ namespace BECore::Tests {
         "popcount(or_mask(and_mask(a.mask, shift(b.mask, East)), c.mask)) > 3",
         "a.mask == b.mask",
         "any(and_mask(a.mask, c.mask)) && a.flag",
+        "popcount(a.mask) > 3 && a.text != 'Water'",
     };
 
     inline constexpr StringView kNativeDomainIntFormulas[] = {
@@ -167,6 +175,7 @@ namespace BECore::Tests {
 
     inline constexpr StringView kNativeListIntFormulas[] = {
         "count(hand.tiles, t, t.terminal)",
+        "count(hand.tiles, t, t.name == 'Fire')",
         "count(hand.tiles, t, t.suit == Dragons || t.rank > a.i32)",
         "count(hand.sets, s, s.pung)",
         "count(hand.counts, n, n > hand.before)",

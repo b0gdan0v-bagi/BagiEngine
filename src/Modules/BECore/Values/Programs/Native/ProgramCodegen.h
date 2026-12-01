@@ -28,7 +28,8 @@ namespace BECore {
      *
      * Deterministic: the programs are ordered by `CodeHash` (a tie by the code), equal programs are written once, and nothing of the process (an address, an id, the
      * time, a path) enters the text, so two calls give equal bytes and a file under version control changes only when a program does (the registry's fingerprint
-     * is in it when a program calls a game's operation: `NativeProgramEntry::domainFingerprint`; a set with none has no trace of it). Each function does what `Run`
+     * is in it when a program calls a game's operation: `NativeProgramEntry::domainFingerprint`; a set with none has no trace of it). A text constant, whose bytes are
+     * an address, is written as its text (`NativeTextConstant`) and ordered by it. Each function does what `Run`
      * does with the same kernels, with the instructions written out. The text is only the generator's: compiling it is the build's (`be_add_native_programs`).
      */
     [[nodiscard]] String GenerateNativeSource(Span<const ProgramId> programs, const NativeCodegenOptions& options);
