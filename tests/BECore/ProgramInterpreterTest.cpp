@@ -1,5 +1,5 @@
 // The instruction set and the interpreter of programs (Values/Programs/): every row of BE_PROGRAM_ROWS and BE_PROGRAM_CONVERSIONS against a plain
-// C++ reference over edge inputs, the rules of the operations by number, the program pool and the builder. The programs are assembled by hand.
+// C++ reference over edge inputs, the rules of the operations by number, the program pool and the builder. The programs are assembled by hand, but for the formulas a case compiles.
 
 #include <BECore/ProgramEdgeValues.h>
 #include <BECore/ProgramListTypes.h>
@@ -10,6 +10,7 @@
 #include <BECore/Values/Programs/Kernels.h>
 #include <BECore/Values/Programs/Program.h>
 #include <BECore/Values/Programs/ProgramBuilder.h>
+#include <BECore/Values/Programs/ProgramCompiler.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <cmath>
@@ -25,6 +26,8 @@ namespace BECore::Tests {
         constexpr double kFloatOverflowThreshold = 0x1.ffffffp127;
         constexpr int kThreadCount = 4;
         constexpr int kProgramsPerThread = 200;
+        /// Doublings after which every value but 0 is out of the widest integer
+        constexpr int kDoublingBound = 64;
 
         /// What a conversion sees besides the edges of its source: the values around the range of each target and the threshold at which a `double` is out of `float`
         template <typename T>
@@ -257,6 +260,26 @@ namespace BECore::Tests {
                 } else {
                     return a < 0 ? WrapTo<T>(Word(T{0}) - Word(a)) : a;
                 }
+            } else if constexpr (std::is_same_v<Op, K::AddSat>) {
+                // Two operands of one sign whose wrapped sum has the other one left the range
+                const T wrapped = WrapTo<T>(Word(a) + Word(b));
+                if ((a < 0) == (b < 0) && (wrapped < 0) != (a < 0)) {
+                    return a < 0 ? std::numeric_limits<T>::min() : std::numeric_limits<T>::max();
+                }
+                return wrapped;
+            } else if constexpr (std::is_same_v<Op, K::MulSat>) {
+                // The wrapped product divided by one factor gives the other exactly when nothing was lost; the minimum by -1 cannot be divided at all
+                const T wrapped = WrapTo<T>(Word(a) * Word(b));
+                if (b != 0 && ((a == std::numeric_limits<T>::min() && b == -1) || wrapped / b != a)) {
+                    return (a < 0) != (b < 0) ? std::numeric_limits<T>::min() : std::numeric_limits<T>::max();
+                }
+                return wrapped;
+            } else if constexpr (std::is_same_v<Op, K::ShlSat>) {
+                T doubled = a;
+                for (T i = 0; i < std::min<T>(b, kDoublingBound); ++i) {
+                    doubled = Reference<K::AddSat, T>(doubled, doubled);
+                }
+                return doubled;
             } else if constexpr (std::is_same_v<Op, K::Eq>) {
                 return ReferenceEqual(a, b);
             } else if constexpr (std::is_same_v<Op, K::Ne>) {
@@ -607,6 +630,46 @@ namespace BECore::Tests {
             return RunOpcode<R>(op, args...);
         }
 
+        /// The saturating rows of one integer type by number; @p root is the largest number whose square fits the type
+        template <typename T>
+        void CheckSaturationLimits(Opcode add, Opcode mul, Opcode shl, T root) {
+            constexpr T kMin = std::numeric_limits<T>::min();
+            constexpr T kMax = std::numeric_limits<T>::max();
+            constexpr T kWidth = std::numeric_limits<std::make_unsigned_t<T>>::digits;
+            constexpr T kOne = 1;
+            constexpr T kMinusOne = -1;
+            const String type(EnumUtils<ProgramType>::ToString(kProgramTypeOf<T>));
+            SCOPED_TRACE(type.c_str());
+
+            EXPECT_EQ(Eval<T>(add, kMax, kOne), kMax);
+            EXPECT_EQ(Eval<T>(add, kMin, kMinusOne), kMin);
+            EXPECT_EQ(Eval<T>(add, kMax, kMin), kMinusOne);
+
+            EXPECT_EQ(Eval<T>(mul, root, root), root * root);
+            EXPECT_EQ(Eval<T>(mul, root + kOne, root + kOne), kMax);
+            EXPECT_EQ(Eval<T>(mul, -root - kOne, root + kOne), kMin);
+            EXPECT_EQ(Eval<T>(mul, -(kOne << (kWidth / 2)), kOne << (kWidth / 2 - 1)), kMin) << "exactly the minimum";
+            EXPECT_EQ(Eval<T>(mul, kMin, kMinusOne), kMax);
+            EXPECT_EQ(Eval<T>(mul, kMinusOne, kMin), kMax);
+            EXPECT_EQ(Eval<T>(mul, kMin, T{0}), T{0});
+            EXPECT_EQ(Eval<T>(mul, T{0}, kMin), T{0});
+
+            EXPECT_EQ(Eval<T>(shl, kOne, kWidth - 2), kOne << (kWidth - 2));
+            EXPECT_EQ(Eval<T>(shl, kMinusOne, kWidth - 2), -(kOne << (kWidth - 2)));
+            EXPECT_EQ(Eval<T>(shl, kMinusOne, kWidth - 1), kMin) << "exactly the minimum";
+            for (const T count : {static_cast<T>(kWidth - 1), kWidth, kMax}) {
+                EXPECT_EQ(Eval<T>(shl, kOne, count), kMax) << "by " << count;
+                EXPECT_EQ(Eval<T>(shl, kMinusOne, count), kMin) << "by " << count;
+            }
+            for (const T count : {T{0}, kMinusOne, kMin}) {
+                EXPECT_EQ(Eval<T>(shl, T{5}, count), T{5}) << "no right shift by " << count;
+                EXPECT_EQ(Eval<T>(shl, T{-5}, count), T{-5}) << "no right shift by " << count;
+            }
+            EXPECT_EQ(Eval<T>(shl, T{0}, kMax), T{0});
+            EXPECT_EQ(Eval<T>(shl, kMax, kOne), kMax);
+            EXPECT_EQ(Eval<T>(shl, kMin, kOne), kMin);
+        }
+
         /// A program with a constant result: programs that differ only in it are different programs
         Program ConstantProgram(int32_t value) {
             ProgramBuilder builder;
@@ -906,6 +969,29 @@ namespace BECore::Tests {
         EXPECT_EQ(Eval<int64_t>(Opcode::AddInt64, kInt64Max, int64_t{1}), kInt64Min);
         EXPECT_EQ(Eval<int64_t>(Opcode::MulInt64, kInt64Min, int64_t{-1}), kInt64Min);
         EXPECT_EQ(Eval<int64_t>(Opcode::NegInt64, kInt64Min), kInt64Min);
+    }
+
+    TEST(ProgramInterpreterTest, SaturatingArithmeticStopsAtTheLimits) {
+        CheckSaturationLimits<int32_t>(Opcode::AddSatInt32, Opcode::MulSatInt32, Opcode::ShlSatInt32, 46340);
+        CheckSaturationLimits<int64_t>(Opcode::AddSatInt64, Opcode::MulSatInt64, Opcode::ShlSatInt64, int64_t{3037000499});
+    }
+
+    TEST(ProgramInterpreterTest, ACompiledSaturatingShiftMatchesItsReferenceAndAConstantOneFolds) {
+        ValueWorld world;
+        const auto shifted = CompileValue<int32_t>("shl_sat(caster.attack, cast.level)", world.declaration);
+        ASSERT_TRUE(shifted.has_value()) << shifted.error().message.c_str();
+        ASSERT_EQ(shifted->Kind(), ValueKind::Program);
+        for (const int32_t value : Edges<int32_t>()) {
+            for (const int32_t count : Edges<int32_t>()) {
+                world.caster.attack = value;
+                world.cast.level = count;
+                EXPECT_EQ(shifted->Evaluate(world.context), (Reference<K::ShlSat, int32_t>(value, count))) << value << " by " << count;
+            }
+        }
+        const auto folded = CompileValue<int32_t>("shl_sat(1, 40)", world.declaration);
+        ASSERT_TRUE(folded.has_value()) << folded.error().message.c_str();
+        EXPECT_EQ(folded->Kind(), ValueKind::Const);
+        EXPECT_EQ(folded->Evaluate(world.context), kInt32Max);
     }
 
     TEST(ProgramInterpreterTest, IntegerDivisionIsTotal) {
