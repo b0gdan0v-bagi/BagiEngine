@@ -48,7 +48,7 @@ namespace BECore {
         /// Appends the entries of a table node as a run of constants and emits its `LoadTable` of the index in @p indexRegister into @p dst
         void EmitTable(ProgramBuilder& builder, const TypedNode& node, const ArenaVector<RegisterImage>& images, uint8_t dst, uint8_t indexRegister) {
             const ArenaVector<RegisterImage> run = EntryImages(node, images);
-            const uint32_t first = builder.AddConstantRun(Span<const RegisterImage>(run.data(), run.size()));
+            const uint32_t first = builder.AddConstantRun(Span<const RegisterImage>(run.data(), run.size()), node.type.program);
             builder.EmitLoadTable(dst, indexRegister, first, static_cast<uint32_t>(run.size()));
         }
 
@@ -177,7 +177,7 @@ namespace BECore {
             std::expected<void, ProgramError> Lower(TypedNodeId id, uint8_t dst) {
                 const TypedNode& node = _expr[id];
                 if (_isConstant[id]) {
-                    _builder.Emit(Opcode::LoadConst, dst, 0, 0, 0, _builder.AddConstant(_images[id]));
+                    _builder.Emit(Opcode::LoadConst, dst, 0, 0, 0, _builder.AddConstant(_images[id], node.type.program));
                     return {};
                 }
                 if (node.kind == TypedNodeKind::Slot) {

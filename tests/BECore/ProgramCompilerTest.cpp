@@ -236,6 +236,38 @@ namespace BECore::Tests {
         EXPECT_EQ(ProgramPool::Get(value->Id()).Constants().size(), 1U);
     }
 
+    TEST(ProgramCompilerTest, EveryTextOfAFormulaIsMarkedOnItsProgram) {
+        struct Row {
+            StringView formula;
+            Vector<PoolString> texts;
+        };
+        const Row rows[] = {
+            {"caster.title == 'x'", {"x"_intern}},
+            {"at(cast.level, 'low', 'high') == caster.title", {"low"_intern, "high"_intern}},
+            // Folded: the constant comes from the folding, not from a literal
+            {"caster.title == select(true, 'low', 'high')", {"low"_intern}},
+            {"caster.attack > 3", {}},
+        };
+        const ValueWorld world;
+        for (const bool fuse : {true, false}) {
+            CompileOptions options;
+            options.fuse = fuse;
+            for (const Row& row : rows) {
+                const auto compiled = CompileExpression(row.formula, world.declaration, DescribeType<bool>(), options);
+                ASSERT_TRUE(compiled.has_value()) << String(row.formula).c_str() << ": " << compiled.error().message.c_str();
+                const Program& program = ProgramPool::Get(compiled->program);
+                Vector<PoolString> marked;
+                for (const uint32_t index : program.TextConstants()) {
+                    ASSERT_LT(index, program.Constants().size());
+                    PoolString text;
+                    std::memcpy(&text, program.Constants()[index].bytes.data(), sizeof(text));
+                    marked.push_back(text);
+                }
+                EXPECT_EQ(marked, row.texts) << String(row.formula).c_str() << "\n" << program.Disassemble().c_str();
+            }
+        }
+    }
+
     TEST(ProgramCompilerTest, TheSameCodeIsOneIdAndAnotherDeclarationIsAnotherProgram) {
         const ValueWorld world;
         const auto first = CompileValue<int32_t>("caster.attack * (100 + cast.level * 10) / 100", world.declaration);

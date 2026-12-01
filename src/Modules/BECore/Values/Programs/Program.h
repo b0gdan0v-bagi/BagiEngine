@@ -25,7 +25,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What makes two programs "the same code": the result, the registers, the levels read, the instructions and the constants (never the source text)
+     * @brief What makes two programs "the same code": the result, the registers, the levels read, the instructions, the constants and which of them are texts (never the source text)
      *
      * The one definition of the comparison, used by the pool to intern and by `NativePrograms` to bind a generated function, so the two cannot disagree. A view
      * borrows: it is valid while the program or the table it came from is.
@@ -37,6 +37,8 @@ namespace BECore {
         LevelMask reads = 0;
         Span<const Instruction> code;
         Span<const RegisterImage> constants;
+        /// `Program::TextConstants()`: the same bytes read as a text and as raw data are not the same code
+        Span<const uint32_t> textConstants;
 
         [[nodiscard]] bool operator==(const ProgramCodeView& other) const;
     };
@@ -47,7 +49,7 @@ namespace BECore {
      * Built by `ProgramBuilder` and kept in the `ProgramPool`; immutable after that. A program is pure and total: it reads the context and writes
      * nothing, and `Run` allocates nothing (`Interpreter.h`). Two programs with equal code are one program to the pool whatever text they came from.
      *
-     * **Owning or viewing.** A program assembled by hand (the result of `ProgramBuilder::Finish`) owns its instructions and constants in two vectors, and a copy of
+     * **Owning or viewing.** A program assembled by hand (the result of `ProgramBuilder::Finish`) owns its instructions, constants and text marks in vectors, and a copy of
      * it owns its own copies. The pool copies them into an arena it owns when it takes the program, so a program in the pool owns nothing and reads the arena; a copy
      * of such a program is a view of the same arena bytes, valid for the life of the process. `Code()` and `Constants()` read the same way for both.
      */
@@ -60,7 +62,8 @@ namespace BECore {
         Program& operator=(Program&& other) noexcept;
         ~Program() = default;
 
-        /// Copies the code and constants of an owning program into @p arena and views them there, freeing the vectors; a viewing program stays as it is. The pool's, after its duplicate check
+        /// Copies the code, constants and text marks of an owning program into @p arena and views them there, freeing the vectors; a viewing program stays as it is. The pool's, after its duplicate
+        /// check
         void Rehome(LinearArena& arena, PassKey<ProgramPool>);
 
         /// Whether the program holds its own code and constants; false for one `ProgramPool` interned and for a copy of it
@@ -95,6 +98,12 @@ namespace BECore {
             return _constants;
         }
 
+        /// The indices, ascending, of the constants that hold a `PoolString`: such an image is the address of a pool entry, another one in every process, so what is kept across processes goes by the
+        /// text
+        [[nodiscard]] Span<const uint32_t> TextConstants() const {
+            return _textConstants;
+        }
+
         /// The text the program came from, of the first formula the pool saw with this code; empty for a program assembled by hand
         [[nodiscard]] PoolString Source() const {
             return _source;
@@ -102,13 +111,13 @@ namespace BECore {
 
         /// The fields `SameCode` compares
         [[nodiscard]] ProgramCodeView CodeView() const {
-            return ProgramCodeView{_resultType, _resultRegister, _registerCount, _reads, Code(), Constants()};
+            return ProgramCodeView{_resultType, _resultRegister, _registerCount, _reads, Code(), Constants(), TextConstants()};
         }
 
-        /// Whether the code, the constants and the result are the same: the source text is not part of it
+        /// Whether the `CodeView()`s are equal: the source text is not part of it
         [[nodiscard]] bool SameCode(const Program& other) const;
 
-        /// A hash of what `SameCode` compares
+        /// A hash of what `SameCode` compares, with the hash of the text in place of the bytes of a text constant, so equal code has one hash in every process
         [[nodiscard]] uint64_t CodeHash() const;
 
         /// One instruction per line with its registers, for a failing test and a debugger
@@ -127,12 +136,14 @@ namespace BECore {
         uint8_t _resultRegister = 0;
         uint8_t _registerCount = 0;
         LevelMask _reads = 0;
-        /// What `Code()` and `Constants()` read: the owned vectors while `_owning`, the pool's arena after `Rehome`
+        /// What `Code()`, `Constants()` and `TextConstants()` read: the owned vectors while `_owning`, the pool's arena after `Rehome`
         Span<const Instruction> _code;
         Span<const RegisterImage> _constants;
+        Span<const uint32_t> _textConstants;
         bool _owning = true;
         Vector<Instruction> _ownedCode;
         Vector<RegisterImage> _ownedConstants;
+        Vector<uint32_t> _ownedTextConstants;
         PoolString _source;
     };
 

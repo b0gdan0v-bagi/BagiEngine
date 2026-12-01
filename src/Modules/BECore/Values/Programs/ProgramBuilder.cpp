@@ -195,10 +195,35 @@ namespace BECore {
         return static_cast<uint32_t>(_constants.size() - 1);
     }
 
+    uint32_t ProgramBuilder::AddConstant(const RegisterImage& image, ProgramType type) {
+        const uint32_t index = AddConstant(image);
+        if (type == ProgramType::String) {
+            MarkText(index);
+        }
+        return index;
+    }
+
     uint32_t ProgramBuilder::AddConstantRun(Span<const RegisterImage> images) {
         const auto first = static_cast<uint32_t>(_constants.size());
         _constants.insert(_constants.end(), images.begin(), images.end());
         return first;
+    }
+
+    uint32_t ProgramBuilder::AddConstantRun(Span<const RegisterImage> images, ProgramType type) {
+        const uint32_t first = AddConstantRun(images);
+        if (type == ProgramType::String) {
+            for (size_t i = 0; i < images.size(); ++i) {
+                MarkText(first + static_cast<uint32_t>(i));
+            }
+        }
+        return first;
+    }
+
+    void ProgramBuilder::MarkText(uint32_t index) {
+        const auto at = std::lower_bound(_textConstants.begin(), _textConstants.end(), index);
+        if (at == _textConstants.end() || *at != index) {
+            _textConstants.insert(at, index);
+        }
     }
 
     void ProgramBuilder::Emit(const Instruction& instruction) {
@@ -343,6 +368,7 @@ namespace BECore {
         program._reads = reads;
         program._ownedCode.assign(_code.begin(), _code.end());
         program._ownedConstants.assign(_constants.begin(), _constants.end());
+        program._ownedTextConstants.assign(_textConstants.begin(), _textConstants.end());
         program.ViewOwned();
         program._source = source;
         return program;
