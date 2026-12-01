@@ -395,6 +395,13 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ProgramCheckerTest, TheCountOfASaturatingShiftHasTheTypeOfItsValue) {
+        const CheckerContext context;
+        const String mixed = "shl_sat(caster.score, cast.level)";
+        Refused(context.declaration, mixed, ProgramType::Int64, ColumnOf(mixed, "cast.level"), {"'shl_sat'", "one type", "int64 and int", "int64(x)"});
+        Accepted(context.declaration, "shl_sat(caster.score, int64(cast.level))", ProgramType::Int64);
+    }
+
     TEST_F(ProgramCheckerTest, SelectTakesABoolAndTwoValuesOfOneType) {
         const CheckerContext context;
         for (const TypeRow& row : kTypeRows) {
@@ -1073,19 +1080,21 @@ namespace BECore::Tests {
             uint32_t arguments;
             bool infix;
         };
-        const Spelling spellings[] = {{ProgramOperation::Add, "+", 2, true},          {ProgramOperation::Sub, "-", 2, true},
-                                      {ProgramOperation::Mul, "*", 2, true},          {ProgramOperation::Div, "/", 2, true},
-                                      {ProgramOperation::Mod, "%", 2, true},          {ProgramOperation::Eq, "==", 2, true},
-                                      {ProgramOperation::Ne, "!=", 2, true},          {ProgramOperation::Lt, "<", 2, true},
-                                      {ProgramOperation::Le, "<=", 2, true},          {ProgramOperation::Gt, ">", 2, true},
-                                      {ProgramOperation::Ge, ">=", 2, true},          {ProgramOperation::And, "&&", 2, true},
-                                      {ProgramOperation::Or, "||", 2, true},          {ProgramOperation::Neg, "-", 1, false},
-                                      {ProgramOperation::Not, "!", 1, false},         {ProgramOperation::Abs, "abs", 1, false},
-                                      {ProgramOperation::Min, "min", 2, false},       {ProgramOperation::Max, "max", 2, false},
-                                      {ProgramOperation::Clamp, "clamp", 3, false},   {ProgramOperation::Floor, "floor", 1, false},
-                                      {ProgramOperation::Ceil, "ceil", 1, false},     {ProgramOperation::Round, "round", 1, false},
-                                      {ProgramOperation::Sqrt, "sqrt", 1, false},     {ProgramOperation::Dot, "dot", 2, false},
-                                      {ProgramOperation::Length, "length", 1, false}, {ProgramOperation::Normalize, "normalize", 1, false}};
+        const Spelling spellings[] = {{ProgramOperation::Add, "+", 2, true},           {ProgramOperation::Sub, "-", 2, true},
+                                      {ProgramOperation::Mul, "*", 2, true},           {ProgramOperation::Div, "/", 2, true},
+                                      {ProgramOperation::Mod, "%", 2, true},           {ProgramOperation::Eq, "==", 2, true},
+                                      {ProgramOperation::Ne, "!=", 2, true},           {ProgramOperation::Lt, "<", 2, true},
+                                      {ProgramOperation::Le, "<=", 2, true},           {ProgramOperation::Gt, ">", 2, true},
+                                      {ProgramOperation::Ge, ">=", 2, true},           {ProgramOperation::And, "&&", 2, true},
+                                      {ProgramOperation::Or, "||", 2, true},           {ProgramOperation::Neg, "-", 1, false},
+                                      {ProgramOperation::Not, "!", 1, false},          {ProgramOperation::Abs, "abs", 1, false},
+                                      {ProgramOperation::Min, "min", 2, false},        {ProgramOperation::Max, "max", 2, false},
+                                      {ProgramOperation::Clamp, "clamp", 3, false},    {ProgramOperation::Floor, "floor", 1, false},
+                                      {ProgramOperation::Ceil, "ceil", 1, false},      {ProgramOperation::Round, "round", 1, false},
+                                      {ProgramOperation::Sqrt, "sqrt", 1, false},      {ProgramOperation::Dot, "dot", 2, false},
+                                      {ProgramOperation::Length, "length", 1, false},  {ProgramOperation::Normalize, "normalize", 1, false},
+                                      {ProgramOperation::AddSat, "add_sat", 2, false}, {ProgramOperation::MulSat, "mul_sat", 2, false},
+                                      {ProgramOperation::ShlSat, "shl_sat", 2, false}};
         for (const Spelling& spelling : spellings) {
             for (const Field& field : fields) {
                 String text;

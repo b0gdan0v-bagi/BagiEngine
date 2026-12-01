@@ -132,6 +132,12 @@ namespace BECore::Tests {
         EXPECT_EQ(Tooltip("{damage}", world.Explain("caster.attack * ability.level"), kPlainWords), "12 (caster.attack * ability.level)") << "two fields are a product";
     }
 
+    TEST(ValueTooltipTest, APartNamesAFunctionAsTheFormulaCallsIt) {
+        const Abilities world;
+        EXPECT_EQ(Tooltip("{damage}", world.Explain("add_sat(caster.attack, ability.level)"), kPlainWords), "13 (add_sat(caster.attack, ability.level))");
+        EXPECT_EQ(Tooltip("{damage}", world.Explain("shl_sat(caster.attack, ability.level)"), kPlainWords), "24 (shl_sat(caster.attack, ability.level))");
+    }
+
     TEST(ValueTooltipTest, ALongFormulaShowsItsValueOnly) {
         const Abilities world;
         // 32 terms, a balanced tree: a chain this long is refused for its height

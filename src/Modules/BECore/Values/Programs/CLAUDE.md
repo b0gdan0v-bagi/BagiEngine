@@ -41,6 +41,7 @@ Registers are `alignas(32)` objects of 32 bytes (`kProgramRegisterBytes`; `Vec4`
 Every row has a test against a plain C++ reference (`ProgramInterpreterTest`). Operations never have undefined behaviour:
 
 - Integer `+ - *` and `-` wrap (two's complement); `abs` of the minimum is the minimum.
+- `add_sat`, `mul_sat` and `shl_sat` (`int` and `int64`) clamp the exact result to the range instead; the operators keep wrapping. `shl_sat(value, count)` is `value * 2^count`: a count of zero or less gives `value` (never a right shift), one of the width or more saturates every value but 0. All operands have one type, the count too.
 - Integer `/` and `%` by zero give 0; `INT_MIN / -1` is `INT_MIN` and `INT_MIN % -1` is 0. A literal zero divisor is a load error (the checker's, not the interpreter's). `%` is for integers only.
 - Floats follow IEEE (`1 / 0` is infinity, `sqrt(-1)` is NaN, a comparison with NaN is false except `!=`).
 - Comparisons, `&&`, `||`, `!` give `bool`; ordering is for numbers only, logic for `bool` only.
@@ -90,9 +91,8 @@ A type a game registered is a program type too; its functions, equality and refu
 
 ## Loading and its errors
 
-`Ser::DataAccessor<Value<T>>` (`ValueAccessor.h`) compiles `expr` under the innermost `ValueLinkScope` when the field is read; the compile runs once per load, never per `Evaluate`. A formula needs a declared context even when it is all constants. A compile error is reported through `IDeserializer::ReportError` under the field's `expr` key as `column N: <message>` and ends with the document name. It is not the caret block of `FormatProgramError`: the reader cuts a report at 256 bytes, so the column goes first. A failed load leaves the field as it was and adds nothing to the pool. Every limit and type error is such a load error; hostile text is an error, never a crash.
+`Ser::DataAccessor<Value<T>>` (`ValueAccessor.h`) compiles `expr` once per load, never per `Evaluate`; what it needs and how it reports an error (not the caret block of `FormatProgramError`) is `Values/CLAUDE.md`, "Loading". A failed load adds nothing to the pool. Every limit and type error is such a load error; hostile text is an error, never a crash.
 
 ## Not yet
 
 - `Rect` has no program type (no operators).
-- The interpreter's fixed cost is in `Run`'s entry (`Values/CLAUDE.md`, "Benchmark"); generated code (`Native/CLAUDE.md`) is the way out.

@@ -37,12 +37,33 @@ namespace BECore::Tests {
 
     template <>
     inline Vector<int32_t> Edges<int32_t>() {
-        return {0, 1, -1, 2, -2, 7, -7, 100, 65536, kInt32Min, kInt32Min + 1, kInt32Max, kInt32Max - 1};
+        return {0, 1, -1, 2, -2, 7, -7, 100, 65536, 30, 31, 32, 62, 63, 64, 46341, kInt32Min, kInt32Min + 1, kInt32Max, kInt32Max - 1};
     }
 
     template <>
     inline Vector<int64_t> Edges<int64_t>() {
-        return {0, 1, -1, 2, -2, 7, -7, 100, 4294967296, kInt64Min, kInt64Min + 1, kInt64Max, kInt64Max - 1, static_cast<int64_t>(kInt32Min), static_cast<int64_t>(kInt32Max)};
+        return {0,
+                1,
+                -1,
+                2,
+                -2,
+                7,
+                -7,
+                100,
+                4294967296,
+                30,
+                31,
+                32,
+                62,
+                63,
+                64,
+                3037000500,
+                kInt64Min,
+                kInt64Min + 1,
+                kInt64Max,
+                kInt64Max - 1,
+                static_cast<int64_t>(kInt32Min),
+                static_cast<int64_t>(kInt32Max)};
     }
 
     template <>

@@ -66,6 +66,9 @@
     X(Neg, Vec4, Vec4)                                                                                                                                                                                 \
     X(Neg, IVec2, IVec2)                                                                                                                                                                               \
     BE_PROGRAM_TYPES_NUMBERS(X, Abs)                                                                                                                                                                   \
+    BE_PROGRAM_TYPES_INTEGERS(X, AddSat)                                                                                                                                                               \
+    BE_PROGRAM_TYPES_INTEGERS(X, MulSat)                                                                                                                                                               \
+    BE_PROGRAM_TYPES_INTEGERS(X, ShlSat)                                                                                                                                                               \
     BE_PROGRAM_TYPES_ALL(X, Eq)                                                                                                                                                                        \
     BE_PROGRAM_TYPES_ALL(X, Ne)                                                                                                                                                                        \
     BE_PROGRAM_TYPES_NUMBERS(X, Lt)                                                                                                                                                                    \
@@ -184,7 +187,7 @@ namespace BECore {
 
     /// The operations of `BE_PROGRAM_ROWS` by name, apart from the type: what the text of a formula says (`+`, `min`) before a type is known
     CORE_ENUM(ProgramOperation, uint8_t, LoadSlot, Add, Sub, Mul, Div, Mod, Neg, Abs, Eq, Ne, Lt, Le, Gt, Ge, And, Or, Not, Min, Max, Clamp, Select, Lerp, Floor, Ceil, Round, Sqrt, Dot, Length,
-              Normalize, Extract, Pack, LoadElem)
+              Normalize, Extract, Pack, LoadElem, AddSat, MulSat, ShlSat)
 
     /// The opcode of an operation on a type, `Invalid` when the type has no row: the checker asks it instead of keeping a table of its own
     [[nodiscard]] constexpr Opcode OpcodeOf(ProgramOperation operation, ProgramType type) {

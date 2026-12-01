@@ -23,22 +23,36 @@ namespace BECore {
         ProgramType target = ProgramType::Int32;
     };
 
-    inline constexpr size_t kExprFunctionCount = 23;
+    inline constexpr size_t kExprFunctionCount = 26;
 
     /// The functions of the language; the conversions and the packs are named like the types a game writes (`int` is an `int32_t`). `lerp` of a `quat` is `Slerp`, the shortest arc
     /// between two rotations; `normalize` of a zero vector is zero and of a zero `quat` the identity (the engine's `Normalized`)
     inline constexpr Array<ExprFunction, kExprFunctionCount> kExprFunctions{{
-        {"min", ExprFunctionShape::SameType, 2, ProgramOperation::Min, ProgramType::Int32},       {"max", ExprFunctionShape::SameType, 2, ProgramOperation::Max, ProgramType::Int32},
-        {"clamp", ExprFunctionShape::SameType, 3, ProgramOperation::Clamp, ProgramType::Int32},   {"abs", ExprFunctionShape::SameType, 1, ProgramOperation::Abs, ProgramType::Int32},
-        {"lerp", ExprFunctionShape::Blend, 3, ProgramOperation::Lerp, ProgramType::Int32},        {"floor", ExprFunctionShape::SameType, 1, ProgramOperation::Floor, ProgramType::Int32},
-        {"ceil", ExprFunctionShape::SameType, 1, ProgramOperation::Ceil, ProgramType::Int32},     {"round", ExprFunctionShape::SameType, 1, ProgramOperation::Round, ProgramType::Int32},
-        {"sqrt", ExprFunctionShape::SameType, 1, ProgramOperation::Sqrt, ProgramType::Int32},     {"dot", ExprFunctionShape::SameType, 2, ProgramOperation::Dot, ProgramType::Int32},
-        {"length", ExprFunctionShape::SameType, 1, ProgramOperation::Length, ProgramType::Int32}, {"normalize", ExprFunctionShape::SameType, 1, ProgramOperation::Normalize, ProgramType::Int32},
-        {"select", ExprFunctionShape::Select, 3, ProgramOperation::Select, ProgramType::Int32},   {"int", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Int32},
-        {"int64", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Int64},      {"float", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Float},
-        {"double", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Double},    {"vec2", ExprFunctionShape::Pack, 2, ProgramOperation::Pack, ProgramType::Vec2},
-        {"vec3", ExprFunctionShape::Pack, 3, ProgramOperation::Pack, ProgramType::Vec3},          {"vec4", ExprFunctionShape::Pack, 4, ProgramOperation::Pack, ProgramType::Vec4},
-        {"ivec2", ExprFunctionShape::Pack, 2, ProgramOperation::Pack, ProgramType::IVec2},        {"quat", ExprFunctionShape::Pack, 4, ProgramOperation::Pack, ProgramType::Quat},
+        {"min", ExprFunctionShape::SameType, 2, ProgramOperation::Min, ProgramType::Int32},
+        {"max", ExprFunctionShape::SameType, 2, ProgramOperation::Max, ProgramType::Int32},
+        {"clamp", ExprFunctionShape::SameType, 3, ProgramOperation::Clamp, ProgramType::Int32},
+        {"abs", ExprFunctionShape::SameType, 1, ProgramOperation::Abs, ProgramType::Int32},
+        {"add_sat", ExprFunctionShape::SameType, 2, ProgramOperation::AddSat, ProgramType::Int32},
+        {"mul_sat", ExprFunctionShape::SameType, 2, ProgramOperation::MulSat, ProgramType::Int32},
+        {"shl_sat", ExprFunctionShape::SameType, 2, ProgramOperation::ShlSat, ProgramType::Int32},
+        {"lerp", ExprFunctionShape::Blend, 3, ProgramOperation::Lerp, ProgramType::Int32},
+        {"floor", ExprFunctionShape::SameType, 1, ProgramOperation::Floor, ProgramType::Int32},
+        {"ceil", ExprFunctionShape::SameType, 1, ProgramOperation::Ceil, ProgramType::Int32},
+        {"round", ExprFunctionShape::SameType, 1, ProgramOperation::Round, ProgramType::Int32},
+        {"sqrt", ExprFunctionShape::SameType, 1, ProgramOperation::Sqrt, ProgramType::Int32},
+        {"dot", ExprFunctionShape::SameType, 2, ProgramOperation::Dot, ProgramType::Int32},
+        {"length", ExprFunctionShape::SameType, 1, ProgramOperation::Length, ProgramType::Int32},
+        {"normalize", ExprFunctionShape::SameType, 1, ProgramOperation::Normalize, ProgramType::Int32},
+        {"select", ExprFunctionShape::Select, 3, ProgramOperation::Select, ProgramType::Int32},
+        {"int", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Int32},
+        {"int64", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Int64},
+        {"float", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Float},
+        {"double", ExprFunctionShape::Convert, 1, ProgramOperation::Abs, ProgramType::Double},
+        {"vec2", ExprFunctionShape::Pack, 2, ProgramOperation::Pack, ProgramType::Vec2},
+        {"vec3", ExprFunctionShape::Pack, 3, ProgramOperation::Pack, ProgramType::Vec3},
+        {"vec4", ExprFunctionShape::Pack, 4, ProgramOperation::Pack, ProgramType::Vec4},
+        {"ivec2", ExprFunctionShape::Pack, 2, ProgramOperation::Pack, ProgramType::IVec2},
+        {"quat", ExprFunctionShape::Pack, 4, ProgramOperation::Pack, ProgramType::Quat},
         {"color", ExprFunctionShape::Pack, 4, ProgramOperation::Pack, ProgramType::Color},
     }};
 
