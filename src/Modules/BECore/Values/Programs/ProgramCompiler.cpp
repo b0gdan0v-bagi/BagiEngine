@@ -105,9 +105,12 @@ namespace BECore {
                     result.path.assign(root.path.data(), root.path.size());
                     return result;
                 }
+                if (const auto shared = LowerShared(); !shared.has_value()) {
+                    return std::unexpected(shared.error());
+                }
                 const auto resultRegister = _builder.AcquireRegister();
                 if (!resultRegister.has_value()) {
-                    return std::unexpected(resultRegister.error());
+                    return std::unexpected(ProgramError{resultRegister.error().message, root.column});
                 }
                 if (const auto lowered = Lower(_expr.root, *resultRegister); !lowered.has_value()) {
                     return std::unexpected(lowered.error());
@@ -173,6 +176,31 @@ namespace BECore {
                 return {};
             }
 
+            /**
+             * The values of `TypedExpr::sharedNodes`, ahead of the root and so outside every loop of it: each into a register of its own that stays taken to the end of the program,
+             * below the registers of what is computed later. A constant and a field are not kept: reading them again is one instruction
+             */
+            std::expected<void, ProgramError> LowerShared() {
+                if (_expr.sharedNodes.empty()) {
+                    return {};
+                }
+                _sharedRegisters.resize(_expr.nodes.size());
+                for (const TypedNodeId id : _expr.sharedNodes) {
+                    if (_isConstant[id] || _expr[id].kind == TypedNodeKind::Slot || _sharedRegisters[id].has_value()) {
+                        continue;
+                    }
+                    const auto reg = _builder.AcquireRegister();
+                    if (!reg.has_value()) {
+                        return Failure(ProgramError{reg.error().message, _expr[id].column});
+                    }
+                    if (const auto lowered = Lower(id, *reg); !lowered.has_value()) {
+                        return lowered;
+                    }
+                    _sharedRegisters[id] = *reg;
+                }
+                return {};
+            }
+
             /// Writes the code that leaves the value of @p id in @p dst, which is the top register; the operands go into @p dst and the registers above it
             std::expected<void, ProgramError> Lower(TypedNodeId id, uint8_t dst) {
                 const TypedNode& node = _expr[id];
@@ -182,6 +210,10 @@ namespace BECore {
                 }
                 if (node.kind == TypedNodeKind::Slot) {
                     _builder.EmitLoadSlot(dst, node.type.program, node.slot, SlotBytes(node.type));
+                    return {};
+                }
+                if (!_sharedRegisters.empty() && _sharedRegisters[id].has_value()) {
+                    _builder.Emit(Opcode::Copy, dst, *_sharedRegisters[id]);
                     return {};
                 }
                 if (node.kind == TypedNodeKind::Fold) {
@@ -423,6 +455,8 @@ namespace BECore {
             ArenaVector<RegisterImage> _images;
             /// By loop number: the register that holds the element of that loop while its body is lowered
             ArenaVector<uint8_t> _loopRegisters;
+            /// By node, empty when nothing is shared: the register that holds the value of a shared node once it has been computed
+            ArenaVector<Optional<uint8_t>> _sharedRegisters;
         };
 
         char Printable(char c) {

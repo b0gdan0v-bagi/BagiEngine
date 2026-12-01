@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Values/Context.h>
+#include <BECore/Values/Formulas/NamedFormulas.h>
 #include <BECore/Values/ValueTables.h>
 #include <expected>
 
@@ -17,7 +18,7 @@ namespace BECore {
      * from code (the constructor that takes one) or from the document itself (`<context>`, `Declare`, which keeps a copy: the object that
      * was read may move). A `from` read where no scope has a declaration is a load error: the document has no context to name a level of.
      * A scope may also carry the named tables of the game (`UseTables`) for `ByLevel` and the paths a script may write (`UseWriteTargets`); like the declaration, they are found in the innermost
-     * scope that has them.
+     * scope that has them. The named formulas a document declares (`<formulas>`) are kept in the scope too, and a scope with a declaration of its own hides the formulas around it.
      */
     class ValueLinkScope {
     public:
@@ -55,6 +56,13 @@ namespace BECore {
         /// Gives the innermost scope a copy of @p declaration; the error text when no scope is open or that scope has a declaration already
         [[nodiscard]] static std::expected<void, String> Declare(const ContextDecl& declaration);
 
+        /// The named formulas of the innermost scope that has some, null when none has; a scope with a declaration of its own and no formulas hides those around it, which were
+        /// checked against another context
+        [[nodiscard]] static const NamedFormulas* Formulas();
+
+        /// Gives the innermost scope a copy of @p formulas; the error text when no scope is open or that scope has formulas already. They are not checked here
+        [[nodiscard]] static std::expected<void, String> DeclareFormulas(const NamedFormulas& formulas);
+
         /// The name of the document of the innermost scope that has one, empty when none has
         [[nodiscard]] static StringView DocumentName();
 
@@ -74,6 +82,7 @@ namespace BECore {
         const IValueTables* _tables = nullptr;
         const WriteTargets* _writeTargets = nullptr;
         Optional<ContextDecl> _owned;
+        Optional<NamedFormulas> _formulas;
         String _documentName;
         ValueLinkScope* _previous;
     };

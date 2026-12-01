@@ -60,6 +60,29 @@ namespace BECore {
         return {};
     }
 
+    const NamedFormulas* ValueLinkScope::Formulas() {
+        for (const ValueLinkScope* scope = t_innermost; scope != nullptr; scope = scope->_previous) {
+            if (scope->_formulas.has_value()) {
+                return &*scope->_formulas;
+            }
+            if (scope->Declaration() != nullptr) {
+                return nullptr;
+            }
+        }
+        return nullptr;
+    }
+
+    std::expected<void, String> ValueLinkScope::DeclareFormulas(const NamedFormulas& formulas) {
+        if (t_innermost == nullptr) {
+            return std::unexpected(String("<formulas> is read where no link scope is open: load the document through MakeFromConfig or open a ValueLinkScope"));
+        }
+        if (t_innermost->_formulas.has_value()) {
+            return std::unexpected(AtDocument("this document already declares named formulas"));
+        }
+        t_innermost->_formulas = formulas;
+        return {};
+    }
+
     StringView ValueLinkScope::DocumentName() {
         for (const ValueLinkScope* scope = t_innermost; scope != nullptr; scope = scope->_previous) {
             if (!scope->_documentName.empty()) {

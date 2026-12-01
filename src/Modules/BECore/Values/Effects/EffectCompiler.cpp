@@ -187,6 +187,7 @@ namespace BECore {
                 : _script(script), _ast(ast), _declaration(declaration), _options(options), _commit(commit) {
                 _compile.tables = options.tables;
                 _compile.fuse = options.fuse;
+                _compile.formulas = options.formulas;
                 // A statement makes up to two steps (`if` with `else`: a jump on the condition and a jump over the else block)
                 _builder.Reserve(ast.statements.size() * kMaxStepsPerStatement);
             }
