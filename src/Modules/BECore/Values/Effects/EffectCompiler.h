@@ -8,6 +8,8 @@
 
 namespace BECore {
 
+    class NamedFormulas;
+
     /// What a caller of `CompileEffects` may change about one compile
     struct EffectOptions {
         /// The paths the script may write (the host's, `WriteTargets`); null permits nothing, so a script that stores anywhere is a load error
@@ -16,6 +18,8 @@ namespace BECore {
         const IValueTables* tables = nullptr;
         /// Whether the peephole pass fuses the instructions of the script's formulas, as for `CompileExpression`
         bool fuse = true;
+        /// The formulas the script's expressions may read by name, as `CompileOptions::formulas`: read while the script compiles, never kept
+        const NamedFormulas* formulas = nullptr;
     };
 
     /**

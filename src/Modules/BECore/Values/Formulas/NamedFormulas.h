@@ -18,7 +18,7 @@ namespace BECore {
      * @brief Formulas that have a name, which other formulas read by that bare name (`CompileOptions::formulas`, `CheckNamedFormulas`)
      *
      * The set holds names and texts only: a text is parsed and checked by the compile that reads it, against the declaration of that compile, so a set is no part of a program
-     * and may die after the compile. A name may name a formula read later in the set or declared after its reader.
+     * and may die after the compile. A formula may read one that comes later in the set. A document declares its set in `<formulas>` (`NamedFormulasAccessor.h`).
      */
     class NamedFormulas {
     public:
@@ -34,8 +34,17 @@ namespace BECore {
             return Span<const NamedFormula>(_entries.data(), _entries.size());
         }
 
+        /// The editor has nothing to edit in a set: it is the document's `<formulas>`, not a property
+        template <typename Visitor>
+        bool VisitProperties(Visitor& /*visitor*/) {
+            return false;
+        }
+
     private:
         Vector<NamedFormula> _entries;
     };
 
 }  // namespace BECore
+
+// The accessor is part of the type: a generated .gen.hpp that names a NamedFormulas field sees it by including this header
+#include <BECore/Values/Formulas/NamedFormulasAccessor.h>
