@@ -121,13 +121,15 @@ namespace BECore::Tests {
 
         const Array<Vec3, 3> kShownFaces{Vec3{1.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}};
 
-        /// The four quarters of the texture on each of the three faces the camera sees, the cube drawn with @p tint
+        /// The four quarters of the texture on each of the three faces the camera sees, the cube drawn with @p tint and placed by the first
+        /// instance, whose model matrix must not scale unevenly
         void ExpectLitCube(const PixelBuffer& image, const CubeScene& cube, const Color& tint) {
+            const Mat4& model = cube.scene.instances[0].model;
             for (const Vec3& normal : kShownFaces) {
                 for (size_t quadrant = 0; quadrant < kQuadrants; ++quadrant) {
                     SCOPED_TRACE(::testing::Message() << "face " << normal.x << " " << normal.y << " " << normal.z << ", quadrant " << quadrant);
-                    const Pixel at = Project(cube.scene.camera, FacePoint(cube.data, normal, kQuadrantUvs[quadrant]));
-                    ExpectPixel(image, at.x, at.y, Lit(cube.scene, normal, kTexels[quadrant], tint));
+                    const Pixel at = Project(cube.scene.camera, model.TransformPoint(FacePoint(cube.data, normal, kQuadrantUvs[quadrant])));
+                    ExpectPixel(image, at.x, at.y, Lit(cube.scene, model.TransformDirection(normal).Normalized(), kTexels[quadrant], tint));
                 }
             }
         }
@@ -156,6 +158,21 @@ namespace BECore::Tests {
             EXPECT_EQ(counters.drawCalls, 1u);
             EXPECT_EQ(counters.triangles, 12u);
             EXPECT_EQ(counters.textureSwitches, 1u);
+        });
+    }
+
+    TEST(VulkanGpuCubePixelTest, ATurnedCubeIsLitByItsTurnedNormalsInTheColoursOfTheLights) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            CubeScene cube(backend);
+            // Small enough to leave the same three faces in sight
+            cube.scene.instances[0].model = Mat4::RotationY(-0.3f);
+            // No two channels alike, in either light or between them, so that a channel taken from the wrong place shows
+            cube.scene.light.color = Color{255, 190, 110, 255};
+            cube.scene.ambient.color = Color{90, 160, 250, 255};
+            cube.scene.ambient.intensity = 0.25f;
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] { cube.Render(backend); });
+            ExpectLitCube(image, cube, kWhiteTint);
+            ExpectCorners(image, kBackground);
         });
     }
 
