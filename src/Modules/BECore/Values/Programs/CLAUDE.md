@@ -22,7 +22,7 @@ A formula of a content file (`expr="caster.attack * 2"`) becomes a `Program`: ty
 | `ExprChecker.h/.cpp`, `ExprFunctions.h` | the tree to a typed tree (`TypedExpr`, `ExprType`); the table of functions and the names of the types |
 | `Peephole.h/.cpp` | `Fuse`: the pass that writes the fused instructions (`BE_PROGRAM_FUSED_ROWS`) |
 | `ProgramCompiler.h/.cpp` | `CompileExpression`, `CompileValue<T>`, `FormatProgramError` |
-| `CompileOptions.h` | `CompileOptions`: the table provider and `fuse` |
+| `CompileOptions.h` | `CompileOptions`: tables, formulas and `fuse` |
 
 ## The frame and the pool
 
