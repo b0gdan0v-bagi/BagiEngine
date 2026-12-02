@@ -18,6 +18,7 @@ namespace BECore {
         inline constexpr StringView kComponentExists = "component_exists";
         inline constexpr StringView kGeneratedNode = "generated_node";
         inline constexpr StringView kSnapshotTooLarge = "snapshot_too_large";
+        inline constexpr StringView kBadSnapshot = "bad_snapshot";
     }  // namespace SceneControlErrors
 
     namespace SceneControlLimits {

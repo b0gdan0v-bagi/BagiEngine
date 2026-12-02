@@ -51,6 +51,9 @@ namespace BECore {
     /// The `generated_node` of a node that a save leaves out with what is done to it: itself or one above it is generated (SceneNode::IsGenerated())
     [[nodiscard]] std::expected<void, ControlError> RequireAuthoredNode(const NamedSceneNode& named);
 
+    /// What a client may call a node; the error says what is asked of one that is not, to follow the name of the member that held it
+    [[nodiscard]] std::expected<void, String> CheckClientNodeName(StringView name);
+
     /**
      * @brief The PoolString of a name a client gave: one the pool holds, or, while @p authoring, a new one; else `interning`, with nothing interned
      *

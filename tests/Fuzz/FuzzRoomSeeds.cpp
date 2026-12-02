@@ -432,6 +432,14 @@ namespace BECore::Fuzz {
             add("scene-snapshot.bin", Request("91", "scene_snapshot", R"({"node":null})"));
             add("scene-snapshot-node.bin", Request("92", "scene_snapshot", R"({"node":"Board","depth":0})"));
             add("scene-snapshot-bad-depth.bin", Request("93", "scene_snapshot", R"({"node":"Hud","depth":-1})"));
+            add("scene-put-node.bin",
+                Request(
+                    "94", "scene_put",
+                    R"({"node":"Board","snapshot":{"name":"Hud","layer":3,"components":[{"type":"TransformComponent","x":5.5},{"type":"QuadRendererComponent","enabled":false,"color":{"r":9}}]}})"));
+            add("scene-put-canvas.bin",
+                Request("95", "scene_put",
+                        R"({"node":"Hud","snapshot":{"components":[{"type":"UICanvasComponent","opacity":0.5,"elements":[{"type":"UIElement","name":"Panel","color":"@primary","width":"10"}]}]}})"));
+            add("scene-put-refused.bin", Request("96", "scene_put", R"({"node":null,"snapshot":{"children":[{"id":999,"components":[{"type":"NoSuchComponent"}]}]}})"));
             add("doc-list.bin", Request("73", "doc_list", R"({"kind":"config"})"));
             add("doc-open.bin", Request("74", "doc_open", R"({"path":"config/Closed.xml"})"));
             add("doc-open-scene.bin", Request("75", "doc_open", R"({"path":"config/SceneConfig.xml"})"));

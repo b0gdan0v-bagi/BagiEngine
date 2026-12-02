@@ -17,8 +17,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kParentParam = "parent";
-        /// DEL, the one control character above the space
-        constexpr char kDelete = 0x7F;
 
         /// What the handlers of one registration share
         struct StructureSource : RefCounted {
@@ -44,10 +42,8 @@ namespace BECore {
             if (!name) {
                 return name;
             }
-            // The bytes of a UTF-8 sequence are negative where `char` is signed, so they are compared unsigned
-            const bool control = eastl::any_of(name->begin(), name->end(), [](char c) { return static_cast<unsigned char>(c) < ' ' || c == kDelete; });
-            if (name->size() > SceneNode::kMaxNameBytes || control || name->find_first_not_of(' ') == String::npos) {
-                return BadParams(Format("'name' has to be 1 to {} bytes, not all spaces, with no control character", SceneNode::kMaxNameBytes));
+            if (const auto named = CheckClientNodeName(*name); !named) {
+                return BadParams(Format("'name' {}", named.error()));
             }
             return name;
         }

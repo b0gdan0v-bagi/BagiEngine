@@ -1,0 +1,1 @@
+{"id":95,"method":"scene_put","params":{"node":"Hud","snapshot":{"components":[{"elements":[{"color":"@primary","name":"Panel","type":"UIElement","width":"10"}],"opacity":0.5,"type":"UICanvasComponent"}]}}}

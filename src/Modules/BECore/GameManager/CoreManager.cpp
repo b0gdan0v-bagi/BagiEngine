@@ -41,6 +41,7 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneDocumentSource.h>
@@ -187,6 +188,7 @@ namespace BECore {
         RegisterSceneControl(*_controlService, activeScene, authoring);
         RegisterSceneNodeControl(*_controlService, activeScene);
         RegisterSceneSnapshotControl(*_controlService, activeScene);
+        RegisterScenePutControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
         RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory);
