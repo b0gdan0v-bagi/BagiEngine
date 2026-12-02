@@ -1,6 +1,6 @@
 # Tutorial: guided steps described in data
 
-A game's tutorial is a document: tutorials of steps, each with conditions over objects of the game (`Values/CLAUDE.md`), events by name and the situation it asks the game for. Nothing here knows a game or draws.
+A game's tutorial is a document: tutorials of steps, each with conditions over objects of the game (`Values/CLAUDE.md`), events by name and the situation it asks the game for. Nothing here knows a game; the runner draws nothing, and one component shows its step ("The screen").
 
 ## The document
 
@@ -54,7 +54,7 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 
 ## The runner
 
-`TutorialRunner` runs one tutorial of a library at a time. The game implements `ITutorialHost` and calls `Update` once a frame; the runner draws nothing and takes no input.
+`TutorialRunner` runs one tutorial of a library at a time. The game implements `ITutorialHost` and calls `Update` once a frame, unless the overlay does it ("The screen"); the runner draws nothing and takes no input.
 
 - **Borrowed:** the library, the host, the progress and the string table outlive the runner. The host builds its `Context` over the library's `context` field, so the library is not moved after that.
 - **Phases:** `Idle`; `Waiting` until the step's `when` holds (and its `startEvent` came); `Active` until the step is done. `Update` makes at most one change of phase, so every phase is seen for a frame, and a steady one allocates nothing. `GetVersion` grows with every change of phase, step or tutorial.
@@ -80,6 +80,24 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 - An argument has a name, unique in the step, and exactly one value: `integer`, `number` (float) or `word`, each a value over the context.
 - A number shows its value alone; with `explain` the parts of its formula follow, in the words of the string table. A word is its text without quotes; with `key` it is looked up in the table. A value the context cannot give is `?`.
 - **When it changes:** the text is made at activation and looked at again by each `Update` of an active step. It is made anew only when the strings or an evaluated value moved, or, for an explained argument, the version key of the levels it reads: the parts can differ under an unchanged value. A level with no version counter has no key, so such an explanation follows its value alone. A host that calls `Context::Set` again on a context it keeps moves the key each time. `GetVersion` grows with the text, and an update that finds nothing moved allocates nothing.
+
+## The screen
+
+`TutorialOverlayComponent` drives the runner attached to the engine ("Control methods") and shows its step over a scene. The engine ships no node file; a game writes:
+
+```xml
+<node name="Tutorial" layer="100"><components>
+  <component type="TutorialOverlayComponent"/>
+  <component type="UICanvasComponent" source="assets/ui/tutorial.ui.xml" space="Screen" scaleMode="ScaleWithScreen" referenceWidth="1280" referenceHeight="720" minScale="0.7" useSafeArea="true" visible="false"/>
+</components></node>
+```
+
+- **The node:** a top layer, so it lies over what it dims; the overlay before the canvas, so the plate lies over the dim (a warning otherwise). Write `visible="false"`: the overlay writes the canvas's `visible` only when it differs, so an idle one, in the editor too, changes nothing a scene save holds.
+- **It calls `Update`** at each update of its scene, so the game does not. The runner is asked of the hub at each use, never kept.
+- **What shows:** while a step is active, the dim, the frame and the arrow, which the component draws itself in output pixels (`TutorialOverlayLayout` is their geometry), and the canvas, its plate in the region `tutorial.plate`. Waiting, idle, disabled or with no runner it shows nothing.
+- **The file** `assets/ui/tutorial.ui.xml` is the screen; a game's file of the same name restyles it, with a plate in that region and the names `TutorialText`, `TutorialNext` (shown on a `confirm` step only) and `TutorialSkip`. Keep it a `source`: the overlay edits these elements, and inline ones would be saved with the scene. `TutorialText` gets `GetText` with its braces doubled, so the label shows it as it is.
+- **Strings:** the engine ships no table; a game adds the keys `tutorial.next` and `tutorial.skip`.
+- **Actions:** `TutorialNext` (`Confirm`), `TutorialSkip`, `TutorialStart` and `TutorialReplay` (the value is the tutorial's id), for the plate's buttons and an options screen of the same scene. An action is only noted, since a start and the end of a run connect and disconnect event subscriptions; the next update applies the last one in place of `Update`. A refusal is one warning.
 
 ## Progress
 
