@@ -1,9 +1,11 @@
 #pragma once
 
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Tutorial/TutorialHost.h>
 #include <BECore/Tutorial/TutorialLibrary.h>
 #include <BECore/TutorialTestTypes.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Values/Context.h>
 #include <expected>
 #include <gtest/gtest.h>
 
@@ -34,5 +36,34 @@ namespace BECore::Tests {
         }
         return text;
     }
+
+    /// The library of the XML text @p xml; a refusal fails the case and gives an empty library
+    inline TutorialLibrary RequireTutorials(StringView xml) {
+        auto loaded = ReadTutorialXml(xml);
+        if (!loaded.has_value()) {
+            ADD_FAILURE() << JoinTutorialProblems(loaded.error()).c_str();
+            return {};
+        }
+        return std::move(*loaded);
+    }
+
+    /// The scripted game: a case writes `view` and the conditions read it at the first level of the library's context
+    class ScriptedTutorialGame final : public ITutorialHost {
+    public:
+        explicit ScriptedTutorialGame(const TutorialLibrary& library) : context(library.context) {
+            if (library.context.Size() > 0) {
+                context.Set(0, view);
+            }
+        }
+
+        const Context* GetTutorialContext() override {
+            return readable ? &context : nullptr;
+        }
+
+        TutorialTestData::TutorialTestView view;
+        Context context;
+        /// False: the game has nothing to read now
+        bool readable = true;
+    };
 
 }  // namespace BECore::Tests
