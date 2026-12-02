@@ -30,7 +30,7 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 - `startEvent` and `doneEvent` name events that can be subscribed by name (`Events/CLAUDE.md`, "By name"). Beside a `doneEvent`, `done` ends nothing by itself: it is the condition under which the event ends the step, since a condition cannot read the fields of an event.
 - `<situation name="deal" argument="pungHand"/>` in a step asks the game for a fixed situation ("Situations"). The argument is free text for the game; one without a name is refused.
 - `text` is the key of the step's text and `<args>` the values it shows ("Text").
-- `target`, `input` and `dim` say what the step points at and what it asks of the screen ("Targets").
+- `target`, `input` and `dim` say what the step points at and what it asks of the screen ("Targets"). `plate="Above"` (`Below`, the default, `Right`, `Left`) is the side of the target the plate tries first: for a step whose text speaks of something the default would cover.
 - `next` and a branch's `to` name a step of the same tutorial or `end`, which no step may take as its id. An empty `next` is the step that follows.
 
 ## Targets

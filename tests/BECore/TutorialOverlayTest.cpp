@@ -496,7 +496,7 @@ namespace BECore::Tests {
             const auto publish = [&](UIRegionSet& regions, const UICanvasResolved& resolved) {
                 const Vec2 output{resolved.bounds.w * resolved.scale, resolved.bounds.h * resolved.scale};
                 const Optional<Rect> target = targeted ? Optional<Rect>(Rect{8.0f, 8.0f, 40.0f, 40.0f}) : Optional<Rect>{};
-                regions.Set(TutorialOverlayNames::plateRegion, TutorialOverlayComponent::GetPlateRegion(resolved, overlay.LayOut(resolved, output, target, targeted, true)));
+                regions.Set(TutorialOverlayNames::plateRegion, TutorialOverlayComponent::GetPlateRegion(resolved, overlay.LayOut(resolved, output, target, targeted, true, TutorialPlateSide::Below)));
             };
             UILayoutValidatorOptions options;
             options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;

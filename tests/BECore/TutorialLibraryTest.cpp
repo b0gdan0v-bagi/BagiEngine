@@ -50,7 +50,7 @@ namespace BECore::Tests {
         constexpr StringView kTargets = R"(
             <step id="element" confirm="true" input="Target" dim="true"><target canvas="Panel" element="ControlsPlate/Burst"/></step>
             <step id="node" confirm="true" input="Target"><target node="Sprites/Gem"/></step>
-            <step id="rect" confirm="true" dim="true"><target rect="fountain"/></step>
+            <step id="rect" confirm="true" dim="true" plate="Above"><target rect="fountain"/></step>
             <step id="none" confirm="true"/>)";
 
         String SaveXml(const TutorialLibrary& library) {
@@ -109,6 +109,8 @@ namespace BECore::Tests {
             EXPECT_FALSE(tutorial.steps[1].dim);
             EXPECT_EQ(tutorial.steps[2].target.rect, "fountain"_intern);
             EXPECT_EQ(tutorial.steps[2].input, TutorialInput::All);
+            EXPECT_EQ(tutorial.steps[2].plate, TutorialPlateSide::Above);
+            EXPECT_EQ(element.plate, TutorialPlateSide::Below);
             EXPECT_TRUE(tutorial.steps[3].target.IsEmpty());
             EXPECT_EQ(tutorial.steps[3].input, TutorialInput::All);
             EXPECT_FALSE(tutorial.steps[3].dim);

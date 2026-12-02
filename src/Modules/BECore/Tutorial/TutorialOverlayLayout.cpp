@@ -4,9 +4,6 @@ namespace BECore {
 
     namespace {
 
-        /// A side of the frame, which is also the edge of the safe rect a plate with no side is put against. In the order they are tried
-        CORE_ENUM(PlateSide, uint8_t, Below, Above, Right, Left)
-
         /// What a sum of floats may lose, in pixels: a gap as long as the arrow is room for it
         constexpr float kRoundingSlack = 0.01f;
 
@@ -39,53 +36,53 @@ namespace BECore {
             return std::max(begin, std::min(centre - length * 0.5f, end - length));
         }
 
-        /// The plate against the edge @p edge of @p safe, in the middle of it
-        Rect PlaceAtEdge(PlateSide edge, const Vec2& size, const Rect& safe) {
+        /// The plate against the edge of @p safe on its side @p edge, in the middle of it
+        Rect PlaceAtEdge(TutorialPlateSide edge, const Vec2& size, const Rect& safe) {
             const Vec2 centre = CentreOf(safe);
             Rect plate{CentreWithin(centre.x, size.x, safe.x, RightOf(safe)), CentreWithin(centre.y, size.y, safe.y, BottomOf(safe)), size.x, size.y};
             switch (edge) {
-                case PlateSide::Below:
+                case TutorialPlateSide::Below:
                     plate.y = BottomOf(safe) - size.y;
                     break;
-                case PlateSide::Above:
+                case TutorialPlateSide::Above:
                     plate.y = safe.y;
                     break;
-                case PlateSide::Right:
+                case TutorialPlateSide::Right:
                     plate.x = RightOf(safe) - size.x;
                     break;
-                case PlateSide::Left:
+                case TutorialPlateSide::Left:
                     plate.x = safe.x;
                     break;
             }
             return plate;
         }
 
-        PlateSide FindFarthestEdge(const Vec2& point, const Rect& safe) {
+        TutorialPlateSide FindFarthestEdge(const Vec2& point, const Rect& safe) {
             const Array<float, 4> distances{BottomOf(safe) - point.y, point.y - safe.y, RightOf(safe) - point.x, point.x - safe.x};
             const auto farthest = std::max_element(distances.begin(), distances.end());
-            return static_cast<PlateSide>(farthest - distances.begin());
+            return static_cast<TutorialPlateSide>(farthest - distances.begin());
         }
 
         /// The plate on @p side of the frame, centred on it as far as the safe rect lets it; empty when it does not fit there
-        Optional<Rect> PlaceBeside(PlateSide side, const Rect& frame, const Vec2& size, const Rect& safe, float gap) {
+        Optional<Rect> PlaceBeside(TutorialPlateSide side, const Rect& frame, const Vec2& size, const Rect& safe, float gap) {
             const Vec2 centre = CentreOf(frame);
             Rect plate{CentreWithin(centre.x, size.x, safe.x, RightOf(safe)), CentreWithin(centre.y, size.y, safe.y, BottomOf(safe)), size.x, size.y};
             bool fits = false;
             // Only the axis away from the frame is looked at: along the other one the plate was just put inside
             switch (side) {
-                case PlateSide::Below:
+                case TutorialPlateSide::Below:
                     plate.y = std::max(BottomOf(frame) + gap, safe.y);
                     fits = BottomOf(plate) <= BottomOf(safe);
                     break;
-                case PlateSide::Above:
+                case TutorialPlateSide::Above:
                     plate.y = std::min(frame.y - gap, BottomOf(safe)) - size.y;
                     fits = plate.y >= safe.y;
                     break;
-                case PlateSide::Right:
+                case TutorialPlateSide::Right:
                     plate.x = std::max(RightOf(frame) + gap, safe.x);
                     fits = RightOf(plate) <= RightOf(safe);
                     break;
-                case PlateSide::Left:
+                case TutorialPlateSide::Left:
                     plate.x = std::min(frame.x - gap, RightOf(safe)) - size.x;
                     fits = plate.x >= safe.x;
                     break;
@@ -97,12 +94,12 @@ namespace BECore {
         }
 
         /// The arrow between the frame and a plate on its side @p side
-        Optional<Array<Vec2, 3>> MakeArrow(PlateSide side, const Rect& frame, const Rect& plate, float size) {
+        Optional<Array<Vec2, 3>> MakeArrow(TutorialPlateSide side, const Rect& frame, const Rect& plate, float size) {
             if (!(size > 0.0f)) {
                 return {};
             }
-            const bool upright = side == PlateSide::Below || side == PlateSide::Above;
-            const bool after = side == PlateSide::Below || side == PlateSide::Right;
+            const bool upright = side == TutorialPlateSide::Below || side == TutorialPlateSide::Above;
+            const bool after = side == TutorialPlateSide::Below || side == TutorialPlateSide::Right;
             const float frameEdge = upright ? (after ? BottomOf(frame) : frame.y) : (after ? RightOf(frame) : frame.x);
             const float plateEdge = upright ? (after ? plate.y : BottomOf(plate)) : (after ? plate.x : RightOf(plate));
             const float direction = after ? 1.0f : -1.0f;
@@ -151,7 +148,7 @@ namespace BECore {
             if (input.dim && !input.targetWritten) {
                 layout.dim.push_back(input.output);
             }
-            layout.plate = PlaceAtEdge(PlateSide::Below, size, safe);
+            layout.plate = PlaceAtEdge(TutorialPlateSide::Below, size, safe);
             return layout;
         }
 
@@ -162,10 +159,19 @@ namespace BECore {
         if (input.dim) {
             DimAround(layout, input.output, frame);
         }
-        for (const PlateSide side : EnumUtils<PlateSide>::Values()) {
-            if (const Optional<Rect> plate = PlaceBeside(side, frame, size, safe, input.gap)) {
+        const auto placeOn = [&](TutorialPlateSide side) {
+            const Optional<Rect> plate = PlaceBeside(side, frame, size, safe, input.gap);
+            if (plate.has_value()) {
                 layout.plate = *plate;
                 layout.arrow = MakeArrow(side, frame, *plate, input.arrowSize);
+            }
+            return plate.has_value();
+        };
+        if (placeOn(input.plateSide)) {
+            return layout;
+        }
+        for (const TutorialPlateSide side : EnumUtils<TutorialPlateSide>::Values()) {
+            if (side != input.plateSide && placeOn(side)) {
                 return layout;
             }
         }
