@@ -18,9 +18,6 @@ namespace BECore {
         ComponentEdit edit;
     };
 
-    /// The `bad_snapshot` of the part of a snapshot at @p path (empty for the snapshot itself)
-    [[nodiscard]] ControlError MakeSnapshotError(StringView path, StringView reason);
-
     /**
      * @brief Finds what the snapshot entry @p given changes of @p component, whose own entry is @p live, and appends it to @p puts; changes nothing
      *

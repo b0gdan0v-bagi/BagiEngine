@@ -54,55 +54,161 @@ namespace BECore {
             return PlanScenePut(target, isRoot, JsonView(live, 0), given, PoolNameMode::Intern);
         }
 
-        /// A field of a component that was written, for the touch record
-        struct WrittenField {
-            const IComponent* component = nullptr;
+        /// A field of a component that was written, or a component that was added or removed, for the touch record
+        struct ComponentTouch {
+            uint64_t node = 0;
+            StringView component;  // the registry's name, which outlives the component
             StringView field;
         };
 
-        /// Writes @p plan as one step of @p history; whether anything changed
-        std::expected<bool, ControlError> Apply(Scene& scene, SceneEditHistory& history, ScenePutPlan& plan, StringView label, Vector<WrittenField>& written) {
-            if (plan.IsEmpty()) {
-                return false;
-            }
-            history.BeginGroup(scene, String(label));
-            for (const NodePut& put : plan.nodes) {
-                if (put.name) {
-                    history.RenameNode(scene, *put.node, *put.name);
+        /// Writes a plan into a scene as edits of its history, and notes what the touch record is told
+        class PutWriter {
+        public:
+            PutWriter(Scene& scene, SceneEditHistory& history) : _scene(scene), _history(history) {}
+
+            /// Writes @p plan as one step labelled @p label; whether anything changed
+            std::expected<bool, ControlError> Write(ScenePutPlan& plan, StringView label) {
+                if (plan.IsEmpty()) {
+                    return false;
                 }
-                if (put.layer) {
-                    history.SetNodeLayer(scene, *put.node, *put.layer);
+                _history.BeginGroup(_scene, String(label));
+                WriteNodeValues(plan.nodes);
+                // Ahead of what shifts the places of the components, and of the elements of a canvas, which the edits name them by
+                WriteFields(plan.components, label);
+                for (ComponentListPut& list : plan.componentLists) {
+                    ChangeComponents(list);
+                }
+                // Everything is placed ahead of the removals, which take what is left with all that is still below it
+                for (ChildListPut& list : plan.childLists) {
+                    Place(list);
+                }
+                for (const IntrusivePtr<SceneNode>& node : plan.removed) {
+                    NoteNode(node->GetRuntimeId());
+                    Check(_history.RemoveNode(_scene, *node));
+                }
+                const bool changed = _history.EndGroup();
+                if (!_complete) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInternalError, "a part of the snapshot was not written; scene_snapshot shows what holds now"));
+                }
+                return changed;
+            }
+
+            void Report(ControlService& service) const {
+                for (const uint64_t node : _nodes) {
+                    service.ReportTouch(node);
+                }
+                for (const ComponentTouch& touch : _components) {
+                    service.ReportTouch(touch.node, touch.component, touch.field);
                 }
             }
-            bool applied = true;
-            if (!plan.components.empty()) {
+
+        private:
+            void Check(bool done) {
+                _complete = done && _complete;
+            }
+
+            void NoteNode(uint64_t node) {
+                if (_noted.insert(node).second) {
+                    _nodes.push_back(node);
+                }
+            }
+
+            void WriteNodeValues(const Vector<NodePut>& nodes) {
+                for (const NodePut& put : nodes) {
+                    NoteNode(put.node->GetRuntimeId());
+                    if (put.name) {
+                        Check(_history.RenameNode(_scene, *put.node, *put.name));
+                    }
+                    if (put.layer) {
+                        Check(_history.SetNodeLayer(_scene, *put.node, *put.layer));
+                    }
+                }
+            }
+
+            void WriteFields(Vector<ComponentPut>& puts, StringView label) {
+                if (puts.empty()) {
+                    return;
+                }
                 SmallVector<IComponent*, 16> components;
-                for (const ComponentPut& put : plan.components) {
+                for (const ComponentPut& put : puts) {
                     components.push_back(put.component);
                 }
                 SceneEditCapture capture;
-                history.BeginEdit(scene, capture, {components.data(), components.size()});
-                for (ComponentPut& put : plan.components) {
+                _history.BeginEdit(_scene, capture, {components.data(), components.size()});
+                for (ComponentPut& put : puts) {
+                    const uint64_t node = put.component->GetNode().GetRuntimeId();
+                    const StringView type = put.component->GetTypeMeta().typeName;
                     bool wroteElements = false;
                     for (const EditedField& change : put.edit.fields) {
                         if (!change.element) {
-                            written.push_back({put.component, change.field->name});
+                            _components.push_back({node, type, change.field->name});
                         } else if (!wroteElements) {
-                            written.push_back({put.component, kElementsField});
+                            _components.push_back({node, type, kElementsField});
                             wroteElements = true;
                         }
                     }
                     const ComponentEditCommand command(AddressOf(*put.component), eastl::move(put.edit));
-                    applied = command.Apply(*put.component, EditSide::After) && applied;
+                    Check(command.Apply(*put.component, EditSide::After));
                 }
-                history.CommitEdit(scene, capture, label);
+                _history.CommitEdit(_scene, capture, label);
             }
-            const bool changed = history.EndGroup();
-            if (!applied) {
-                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "a value of the snapshot was not written; scene_snapshot shows what holds now"));
+
+            void ChangeComponents(ComponentListPut& list) {
+                const uint64_t node = list.node->GetRuntimeId();
+                for (const StringView type : list.removed) {
+                    _components.push_back({node, type, {}});
+                    Check(_history.RemoveComponent(_scene, *list.node, type));
+                }
+                for (AddedComponent& added : list.added) {
+                    _components.push_back({node, added.component->GetTypeMeta().typeName, {}});
+                    added.component->Initialize();
+                    Check(_history.InsertComponent(_scene, *list.node, eastl::move(added.component), added.at));
+                }
             }
-            return changed;
-        }
+
+            /// Gives the parent of @p list its authored children in their order; a node that is already in turn is not moved
+            void Place(ChildListPut& list) {
+                SceneNode& parent = *list.parent;
+                HashSet<const SceneNode*> listed;
+                for (const PlacedNode& placed : list.children) {
+                    listed.insert(placed.node.Get());
+                }
+                // Ahead of `at` stand the children that are placed and those that are not of the list: generated ones and those that are to leave
+                size_t at = 0;
+                for (PlacedNode& placed : list.children) {
+                    const auto& siblings = parent.GetChildren();
+                    size_t next = at;
+                    while (next < siblings.size() && listed.find(siblings[next].Get()) == listed.end()) {
+                        ++next;
+                    }
+                    if (placed.isNew) {
+                        NoteNode(placed.node->GetRuntimeId());
+                        Insert(parent, placed, at);
+                    } else if (next < siblings.size() && siblings[next] == placed.node) {
+                        at = next;
+                    } else {
+                        NoteNode(placed.node->GetRuntimeId());
+                        Check(_history.MoveNode(_scene, *placed.node, &parent, at));
+                    }
+                    ++at;
+                }
+            }
+
+            void Insert(SceneNode& parent, PlacedNode& placed, size_t at) {
+                for (IntrusivePtr<IComponent>& component : placed.components) {
+                    component->Initialize();
+                    Check(placed.node->AppendLoadedComponent(eastl::move(component)));
+                }
+                Check(_scene.InsertNode(placed.node, &parent, at) && _history.RecordAddedNode(_scene, *placed.node));
+            }
+
+            Scene& _scene;
+            SceneEditHistory& _history;
+            Vector<uint64_t> _nodes;  // those whose name, layer or place changed, and those that came or went, each once
+            HashSet<uint64_t> _noted;
+            Vector<ComponentTouch> _components;
+            bool _complete = true;
+        };
 
         void HandleScenePut(ControlCall& call, ControlService& service, PutSource& source) {
             const Optional<JsonView> node = FindParam(call.Params(), "node");
@@ -144,20 +250,15 @@ namespace BECore {
                 call.Fail(plan.error());
                 return;
             }
-            Vector<WrittenField> written;
+            PutWriter writer(**scene, source.history);
             const String label = isRoot ? String("Put the scene") : Format("Put {}", target->GetName().ToStringView());
-            const auto changed = Apply(**scene, source.history, *plan, label, written);
+            const auto changed = writer.Write(*plan, label);
             if (!changed) {
                 call.Fail(changed.error());
                 return;
             }
             if (*changed) {
-                for (const NodePut& put : plan->nodes) {
-                    ReportNodeTouched(service, *put.node);
-                }
-                for (const WrittenField& field : written) {
-                    ReportNodeTouched(service, field.component->GetNode(), field.component->GetTypeMeta().typeName, field.field);
-                }
+                writer.Report(service);
                 SceneEvents::SceneStructureEditedEvent::Emit(*scene);
             }
             String path;
@@ -165,16 +266,19 @@ namespace BECore {
                 AppendSceneNodePath(path, *target);
             }
             const uint64_t id = isRoot ? 0 : target->GetRuntimeId();
-            call.Reply([&](JsonWriter& writer) {
-                writer.BeginObject();
-                writer.Key("added");
-                writer.BeginArray();
-                writer.EndArray();
-                writer.Member("changed", *changed);
-                writer.Member("id", id);
-                writer.Member("node", StringView(path));
-                writer.Member("scene", (*scene)->GetName());
-                writer.EndObject();
+            call.Reply([&](JsonWriter& answer) {
+                answer.BeginObject();
+                answer.Key("added");
+                answer.BeginArray();
+                for (const uint64_t added : plan->added) {
+                    answer.Value(added);
+                }
+                answer.EndArray();
+                answer.Member("changed", *changed);
+                answer.Member("id", id);
+                answer.Member("node", StringView(path));
+                answer.Member("scene", (*scene)->GetName());
+                answer.EndObject();
             });
         }
 

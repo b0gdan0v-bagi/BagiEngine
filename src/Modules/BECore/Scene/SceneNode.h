@@ -89,6 +89,13 @@ namespace BECore {
          * pointer, a component that has a node and a type this node holds already.
          */
         bool InsertComponent(IntrusivePtr<IComponent> component, size_t index);
+        /**
+         * @brief Appends a component to a node that was never in a scene, as a load holds one there: Scene::InsertNode() attaches it
+         *
+         * The caller has initialized it. False, with nothing changed, for an empty pointer, a component that has a node, a type this node holds already and a
+         * node that is in a scene or has a parent.
+         */
+        bool AppendLoadedComponent(IntrusivePtr<IComponent> component);
         /// Takes the component of this type out and detaches it (IComponent::TryGetNode() is null afterwards)
         void RemoveComponent(PoolString typeName);
         IntrusivePtr<IComponent> GetComponent(StringView typeName) const;

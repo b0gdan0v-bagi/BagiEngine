@@ -56,8 +56,8 @@ namespace BECore::SceneEvents {
     };
 
     /**
-     * @brief A client of the control API changed what `scene` is made of (its nodes, their names, components or list elements), or wrote values of it
-     * (`scene_put`), through the scene edit history.
+     * @brief A client of the control API changed what `scene` is made of (its nodes, their names, components or list elements), or put a snapshot into
+     * it (`scene_put`, which may write values alone), through the scene edit history.
      *
      * Sent synchronously right after the change, before anything else is made: a node or a component a subscriber points at may be gone, and its address
      * not yet given to another. The unsaved mark is the history's, so an undo clears it.

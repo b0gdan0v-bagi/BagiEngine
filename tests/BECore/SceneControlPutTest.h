@@ -2,12 +2,21 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore::Tests {
 
-    // Reflected test data of SceneControlPutTest; the .gen.hpp is included in its .cpp only
+    // Reflected test data of the `scene_put` tests; the .gen.hpp is included in SceneControlPutTest.cpp only
+
+    /// A node subclass with fields of its own, which only a new node takes
+    class PutProbeNode : public SceneNode {
+        BE_CLASS(PutProbeNode)
+    public:
+        BE_REFLECT_FIELD int32_t score = 0;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t stamp = 1;
+    };
 
     struct PutProbePart {
         BE_CLASS(PutProbePart)
