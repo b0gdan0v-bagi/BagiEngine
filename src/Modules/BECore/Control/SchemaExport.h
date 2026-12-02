@@ -35,7 +35,8 @@ namespace BECore {
     /// The type as the `schema` lists it: name, parent, flags, own fields and methods
     [[nodiscard]] TypeSchemaEntry MakeTypeSchemaEntry(const TypeInfo& info, const TypeRegistry& registry);
 
-    /// `describe_type`: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name) and `allFields` (the chain's, each with its `owner`)
+    /// `describe_type`: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name), `allFields` and `allEvents` (the chain's, each with its `owner`;
+    /// the events are the members a client reaches by `root` and `path`, in the order of `TypeRegistry::AllEvents`, `[]` for a type with none). `schema` entries do not list them
     [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry);
 
     /// `list_types`: one row per type, `fields` and `methods` the number of own fields and methods

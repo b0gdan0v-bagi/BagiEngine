@@ -242,6 +242,18 @@ namespace BECore {
             described.bases.push_back(ToText(base->Name()));
         }
         described.derived = NamesOf(registry.Derived(info, false));
+        const Vector<EventFieldRef> allEvents = registry.AllEvents(info);
+        described.allEvents.reserve(allEvents.size());
+        for (const EventFieldRef& ref : allEvents) {
+            TypeSchemaObjectEvent& entry = described.allEvents.emplace_back();
+            entry.name = ToText(ref.event->name);
+            entry.owner = ToText(ref.owner->Name());
+            entry.emit = ref.event->clientEmit && ref.event->emitFrom != nullptr;
+            if (const TypeInfo* payload = registry.Find(ref.event->payload); payload != nullptr) {
+                entry.payload = ToText(payload->Name());
+                entry.interns = TypeInterns(*payload, registry);
+            }
+        }
         const Vector<FieldRef> allFields = registry.AllFields(info);
         described.allFields.reserve(allFields.size());
         for (const FieldRef& ref : allFields) {

@@ -5,6 +5,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Reflection/ObjectEvent.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
 #include <BECore/Types/Types.h>
@@ -196,6 +197,23 @@ namespace BECore::SchemaTestData {
         BE_EVENT(SchemaDataEvent)
 
         BE_REFLECT_FIELD int32_t value = 0;
+    };
+
+    /// Event members of an object: one a client may emit and one that did not opt in
+    struct SchemaGadget {
+        BE_CLASS(SchemaGadget)
+
+        BE_EVENT_FIELD ObjectEvent<SchemaOpenEvent> _opened;
+        BE_EVENT_FIELD ObjectEvent<SchemaClosedEvent> closed;
+    };
+
+    /// Adds members to its parent's and declares `opened` again, which hides the parent's member of that name
+    struct SchemaGizmo : SchemaGadget {
+        BE_CLASS(SchemaGizmo)
+
+        BE_EVENT_FIELD ObjectEvent<SchemaTaggedEvent> _tagged;
+        BE_EVENT_FIELD ObjectEvent<SchemaClosedEvent> _opened;
+        BE_EVENT_FIELD ObjectEvent<SchemaDataEvent> _data;
     };
 
 }  // namespace BECore::SchemaTestData

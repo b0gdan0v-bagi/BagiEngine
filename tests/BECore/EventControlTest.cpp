@@ -221,6 +221,33 @@ namespace BECore::Tests {
         EXPECT_TRUE(sawClosed);
     }
 
+    TEST_F(EventControlTest, DescribeTypeListsTheEventMembersAClientReachesByPath) {
+        const ControlReply reply = Ask("describe_type", R"({"name":"EctToggle"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView events = MemberOf(reply.Result(), "allEvents");
+        ASSERT_TRUE(events.IsArray());
+        struct Expected {
+            const char* name;
+            const char* owner;
+            bool emit;
+            bool interns;
+        };
+        // The parent's members first; `locked` opted in but has no default constructor, so a client cannot make it
+        const Expected expected[] = {
+            {"clicked", "EctButton", true, false}, {"hovered", "EctButton", true, false}, {"noted", "EctButton", false, false},
+            {"labelled", "EctButton", true, true}, {"locked", "EctButton", false, false}, {"toggled", "EctToggle", true, false},
+        };
+        ASSERT_EQ(events.Size(), std::size(expected));
+        for (size_t i = 0; i < std::size(expected); ++i) {
+            const JsonView entry = ItemAt(events, i);
+            EXPECT_EQ(StringOf(entry, "name"), expected[i].name);
+            EXPECT_EQ(StringOf(entry, "owner"), expected[i].owner) << expected[i].name;
+            EXPECT_EQ(BoolOf(entry, "emit"), expected[i].emit) << expected[i].name;
+            EXPECT_EQ(BoolOf(entry, "interns"), expected[i].interns) << expected[i].name;
+        }
+        EXPECT_EQ(StringOf(ItemAt(events, 0), "payload"), "EctPress");
+    }
+
     TEST_F(EventControlTest, ADeliveredEventIsPushedWithItsFieldsOnce) {
         ASSERT_TRUE(Subscribe("EctMoved").IsOk());
 

@@ -109,10 +109,27 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<TypeSchemaMethod> methods;
     };
 
-    /// `describe_type`: the entry plus the chain's fields, the bases (nearest first) and the direct derived types
+    /**
+     * @brief An event member of a type (`BE_EVENT_FIELD`) a client can subscribe to by `root` and `path`, with the type that declares it
+     *
+     * `emit` is whether `emit_event` accepts it (the payload opted in and a client can make one), `interns` whether reading the payload's fields
+     * needs a root that allows interning. `payload` is absent, and `interns` false, when the payload type is not registered.
+     */
+    struct TypeSchemaObjectEvent {
+        BE_CLASS(TypeSchemaObjectEvent)
+
+        BE_REFLECT_FIELD bool emit = false;
+        BE_REFLECT_FIELD bool interns = false;
+        BE_REFLECT_FIELD TextView name;
+        BE_REFLECT_FIELD TextView owner;
+        BE_REFLECT_FIELD Optional<TextView> payload;
+    };
+
+    /// `describe_type`: the entry plus the chain's event members and fields, the bases (nearest first) and the direct derived types
     struct TypeSchemaDescribed : TypeSchemaEntry {
         BE_CLASS(TypeSchemaDescribed)
 
+        BE_REFLECT_FIELD ArenaVector<TypeSchemaObjectEvent> allEvents;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaOwnedField> allFields;
         BE_REFLECT_FIELD ArenaVector<TextView> bases;
         BE_REFLECT_FIELD ArenaVector<TextView> derived;

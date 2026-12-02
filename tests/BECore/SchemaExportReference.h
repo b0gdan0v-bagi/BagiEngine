@@ -136,6 +136,21 @@ namespace BECore::Tests {
     inline void WriteReferenceDescribeType(JsonWriter& writer, const TypeInfo& info, const TypeRegistry& registry) {
         writer.BeginObject();
         writer.Member("abstract", info.isAbstract);
+        writer.Key("allEvents");
+        writer.BeginArray();
+        for (const EventFieldRef& ref : registry.AllEvents(info)) {
+            const TypeInfo* payload = registry.Find(ref.event->payload);
+            writer.BeginObject();
+            writer.Member("emit", ref.event->clientEmit && ref.event->emitFrom != nullptr);
+            writer.Member("interns", payload != nullptr && TypeInterns(*payload, registry));
+            writer.Member("name", ref.event->name);
+            writer.Member("owner", ref.owner->Name());
+            if (payload != nullptr) {
+                writer.Member("payload", payload->Name());
+            }
+            writer.EndObject();
+        }
+        writer.EndArray();
         writer.Key("allFields");
         writer.BeginArray();
         for (const FieldRef& ref : registry.AllFields(info)) {
