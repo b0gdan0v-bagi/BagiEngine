@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/EventControl.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Control/JsonTape.h>
@@ -67,6 +68,11 @@ namespace BECore {
             writer.EndObject();
         }
 
+        /// Whether @p desc links to no other type, so only its own `interns` can matter. The walk and the fast path of `TypeInterns` both ask it: a new link of `TypeDesc` is added here
+        bool IsLeaf(const TypeDesc& desc) {
+            return desc.element == nullptr && desc.key == nullptr && desc.alternatives.empty() && desc.objectMeta == nullptr;
+        }
+
         /// Whether a type holds a `PoolString` anywhere inside; every object type is entered once, so a type that holds its own kind ends the walk
         class InternWalk {
         public:
@@ -88,6 +94,9 @@ namespace BECore {
             bool Reaches(const TypeDesc& desc) {
                 if (desc.interns) {
                     return true;
+                }
+                if (IsLeaf(desc)) {
+                    return false;
                 }
                 if (desc.element != nullptr && Reaches(*desc.element)) {
                     return true;
@@ -324,7 +333,7 @@ namespace BECore {
                 if (field.type->interns) {
                     return true;
                 }
-                plain = plain && field.type->element == nullptr && field.type->key == nullptr && field.type->alternatives.empty() && field.type->objectMeta == nullptr;
+                plain = plain && IsLeaf(*field.type);
             }
             if (plain) {
                 return false;
@@ -341,6 +350,7 @@ namespace BECore {
         service.RegisterHandler("list_types", [](ControlCall& call) { HandleListTypes(call); });
         service.RegisterHandler("describe_type", [](ControlCall& call) { HandleDescribeType(call); });
         service.RegisterHandler("schema", [&service](ControlCall& call) { HandleSchema(call, service); });
+        RegisterEventControl(service);
 
         const ControlParamInfo root{"root", "string", true, "A named object, as schema lists the roots"};
         const ControlParamInfo path{"path", "string", true, "The property path from the root"};

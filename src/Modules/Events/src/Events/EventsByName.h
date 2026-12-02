@@ -28,6 +28,10 @@ namespace BECore {
         bool allowInterning = false;
     };
 
+    /// The type of the event named @p name, as `EventSubscriptions::Subscribe` and `EmitByName` find it: `unknown_event` for no such type, `not_dispatchable` for a
+    /// type that is no `EventBase`. The name is client text: looked up, never interned. For a caller that needs the registry's own name of the event
+    [[nodiscard]] std::expected<const TypeInfo*, EventByNameError> FindEventType(StringView name, const TypeRegistry& registry = TypeRegistry::GetInstance());
+
     /// One delivered event as a handler sees it: the type and the address of the event, valid only during the call
     class EventView {
     public:

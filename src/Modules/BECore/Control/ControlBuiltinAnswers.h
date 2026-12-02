@@ -126,4 +126,14 @@ namespace BECore {
         BE_REFLECT_FIELD TextView root;
     };
 
+    /// `subscribe_event` and `unsubscribe_event`: `event` is the registry's name of the event type (never the client's text) and `subscribers` how many clients hold the subscription now,
+    /// counting the engine's own call as one. `subscribed` is whether the asking client holds it after the call
+    struct EventSubscriptionAnswer {
+        BE_CLASS(EventSubscriptionAnswer)
+
+        BE_REFLECT_FIELD TextView event;
+        BE_REFLECT_FIELD bool subscribed = false;
+        BE_REFLECT_FIELD uint32_t subscribers = 0;
+    };
+
 }  // namespace BECore

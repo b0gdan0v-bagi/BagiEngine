@@ -13,20 +13,8 @@ namespace BECore {
             return std::unexpected(EventByNameError{status, std::move(message)});
         }
 
-        /// The event of that name, or the reason there is none to subscribe to
-        std::expected<const TypeInfo*, EventByNameError> FindDispatchable(StringView name, const TypeRegistry& registry) {
-            const TypeInfo* info = registry.Find(name);
-            if (info == nullptr) {
-                return Fail(EventByNameStatus::unknown_event, Format("There is no event '{}'", ShownName(name)));
-            }
-            if (info->events == nullptr) {
-                return Fail(EventByNameStatus::not_dispatchable, Format("'{}' is not an event that can be reached by name", info->Name()));
-            }
-            return info;
-        }
-
         std::expected<void, EventByNameError> Dispatch(StringView name, IDeserializer& fields, EmitOptions options, const TypeRegistry& registry, bool enqueue) {
-            const auto found = FindDispatchable(name, registry);
+            const auto found = FindEventType(name, registry);
             if (!found) {
                 return std::unexpected(found.error());
             }
@@ -78,6 +66,17 @@ namespace BECore {
 
     }  // namespace
 
+    std::expected<const TypeInfo*, EventByNameError> FindEventType(StringView name, const TypeRegistry& registry) {
+        const TypeInfo* info = registry.Find(name);
+        if (info == nullptr) {
+            return Fail(EventByNameStatus::unknown_event, Format("There is no event '{}'", ShownName(name)));
+        }
+        if (info->events == nullptr) {
+            return Fail(EventByNameStatus::not_dispatchable, Format("'{}' is not an event that can be reached by name", info->Name()));
+        }
+        return info;
+    }
+
     /// One subscription. The channel calls `Invoke` with the address of the node as its instance, so (instance, invoker) is unique per subscription.
     struct EventSubscriptions::Node {
         const TypeInfo* type = nullptr;
@@ -98,7 +97,7 @@ namespace BECore {
     }
 
     std::expected<void, EventByNameError> EventSubscriptions::Subscribe(StringView name, Handler handler, const TypeRegistry& registry) {
-        const auto found = FindDispatchable(name, registry);
+        const auto found = FindEventType(name, registry);
         if (!found) {
             return std::unexpected(found.error());
         }

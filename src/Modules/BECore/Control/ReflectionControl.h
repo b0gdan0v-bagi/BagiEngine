@@ -32,8 +32,8 @@ namespace BECore {
     /**
      * @brief Registers the methods that reach the objects under the roots of @p service by name (`ControlRoots`)
      *
-     * `get_property`, `set_property`, `call_method`, `list_types`, `describe_type` and `schema` here. Everything in a request is client data: the names of a root, a path and a method
-     * are looked up as text, never interned. Registering twice replaces the handlers.
+     * `get_property`, `set_property`, `call_method`, `list_types`, `describe_type` and `schema` here, and the event methods (`RegisterEventControl`). Everything in a request is client data: the names
+     * of a root, a path and a method are looked up as text, never interned. Registering twice replaces the handlers.
      */
     void RegisterReflectionControl(ControlService& service);
 
