@@ -27,7 +27,7 @@ namespace BECore {
      * or answers false, never an abort: the data comes from whatever a reflected method returns. A write that the writer refuses is the writer's
      * own recorded failure.
      */
-    class JsonStreamSerializer final : public ISerializer {
+    class JsonStreamSerializer : public ISerializer {
     public:
         explicit JsonStreamSerializer(JsonWriter& writer);
         ~JsonStreamSerializer() override;
@@ -82,6 +82,17 @@ namespace BECore {
         bool BeginArrayElement() override;
         void EndArrayElement() override;
 
+        /// True once an object, an array or an element was refused because the writer cannot nest deeper: the document lacks it
+        [[nodiscard]] bool IsCut() const {
+            return _isCut;
+        }
+
+    protected:
+        /// True outside every object, array and element of the document, where a write is a member of the serialized object itself
+        [[nodiscard]] bool IsAtRoot() const {
+            return _scopes.size() == 1;
+        }
+
     private:
         /// One name written in an open object, as a span of `_nameText`
         struct NameSpan {
@@ -117,6 +128,7 @@ namespace BECore {
         SmallVector<NameSpan, kInlineNames> _names;
         String _nameText;
         String _pending;
+        bool _isCut = false;
     };
 
 }  // namespace BECore

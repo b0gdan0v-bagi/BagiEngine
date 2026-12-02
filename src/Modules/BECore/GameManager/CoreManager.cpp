@@ -41,6 +41,7 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneControlSnapshot.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneDocumentSource.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -79,13 +80,14 @@ namespace BECore {
 
     CoreManager::CoreManager()
         : _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()), _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()),
-          _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()),
-          _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()), _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()),
-          _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()), _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()),
-          _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()),
-          _pause(MakeUnique<GamePause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>()),
-          _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
+          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()), _configManager(MakeUnique<ConfigManager>()),
+          _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()),
+          _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
+          _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
+          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _textureLibrary(MakeUnique<TextureLibrary>()),
+          _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),
+          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>()), _frameStats(MakeUnique<FrameStatsCollector>()),
+          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -184,6 +186,7 @@ namespace BECore {
         const auto authoring = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneControl(*_controlService, activeScene, authoring);
         RegisterSceneNodeControl(*_controlService, activeScene);
+        RegisterSceneSnapshotControl(*_controlService, activeScene);
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
         RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory);
