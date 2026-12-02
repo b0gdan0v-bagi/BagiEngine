@@ -99,6 +99,15 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 - **Strings:** the engine ships no table; a game adds the keys `tutorial.next` and `tutorial.skip`.
 - **Actions:** `TutorialNext` (`Confirm`), `TutorialSkip`, `TutorialStart` and `TutorialReplay` (the value is the tutorial's id), for the plate's buttons and an options screen of the same scene. An action is only noted, since a start and the end of a run connect and disconnect event subscriptions; the next update applies the last one in place of `Update`. A refusal is one warning.
 
+## Input
+
+While the overlay shows a step with `input="Target"`, a press, hover and wheel outside the target reach neither another handler nor the game's raw events. The overlay is a `UIInput` handler at its place in the draw order (`Input/CLAUDE.md`, "The walk"), the topmost of the scene by its layer: what a game draws above it still gets input.
+
+- **What passes:** the target (its rect, not the padded frame) and the hit-testable elements of the overlay's own screen, so Next, Skip and the plate work. A press held from before the step stays with its holder, and the release of a press nobody held reaches the game, though its motion outside the target does not; a press the gate took keeps its release.
+- **Never a soft lock:** every doubt leaves the input open: no target on the output (missing, hidden, off screen), an overlay disabled or not drawn in the last pass, a run that changed since that draw (so nothing is held after a `Skip` or `Advance` until the next step is drawn), and a screen that takes no input or has no `TutorialSkip` button to press (one warning).
+- **Pointer input only:** keys are not held back. A game that turns keys into actions asks the active step's `input` itself.
+- `ui_click` and `click_at` walk the same handlers: a blocked `ui_click` answers `takenBy: "target"`.
+
 ## Progress
 
 `TutorialProgress` is what the player has done, a reflected field the game puts into the state of its own save (`Save/CLAUDE.md`, "How a game uses it"). The engine opens no slot: the game decides where it lives and saves when `GetVersion` has moved. Load it while no tutorial runs (`Stop` first): a run decides what to pass over when it starts.

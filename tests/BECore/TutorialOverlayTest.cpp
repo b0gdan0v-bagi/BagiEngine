@@ -1,7 +1,8 @@
 // The screen over a tutorial (Tutorial/TutorialOverlayComponent.h, assets/ui/tutorial.ui.xml): a scene with the overlay on a top layer drives the
-// runner attached to the engine, shows dim, frame, arrow and plate, and answers its actions.
+// runner attached to the engine, shows dim, frame, arrow and plate, answers its actions and keeps the input of a step on its target.
 
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Tutorial/TutorialData.h>
@@ -9,8 +10,10 @@
 #include <BECore/Tutorial/TutorialOverlayComponent.h>
 #include <BECore/Tutorial/TutorialRunner.h>
 #include <BECore/TutorialTestSupport.h>
+#include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIDocument.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -18,7 +21,9 @@
 #include <Common/UIInputEvents.h>
 #include <Common/UIScreenTestSupport.h>
 #include <Common/UITestSupport.h>
+#include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SubscriptionHolder.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -32,6 +37,13 @@ namespace BECore::Tests {
         constexpr int kPlateRed = 24;
         constexpr int kPlateGreen = 28;
         constexpr int kPlateBlue = 40;
+
+        // Points of the output: the two buttons of `Panel`, the node `Gem` and, for either target, a spot with nothing on it
+        constexpr Vec2 kOnBurst{160.0f, 130.0f};
+        constexpr Vec2 kOnOther{660.0f, 130.0f};
+        constexpr Vec2 kOnGem{920.0f, 220.0f};
+        constexpr Vec2 kBareRight{1000.0f, 600.0f};
+        constexpr Vec2 kBareLeft{100.0f, 600.0f};
 
         // The overlay on a top layer; under it a button "Burst", another one "Other" and a world node "Gem"
         constexpr StringView kScene = R"(
@@ -64,6 +76,10 @@ namespace BECore::Tests {
                 <step id="bye" confirm="true" text="tut.hello"/>
             </steps></tutorial>
             <tutorial id="other"><steps><step id="only" confirm="true"/></steps></tutorial>
+            <tutorial id="press"><steps><step id="burst" confirm="true" input="Target"><target canvas="Panel" element="Burst"/></step></steps></tutorial>
+            <tutorial id="poke"><steps><step id="gem" confirm="true" input="Target" dim="true"><target node="Gem"/></step></steps></tutorial>
+            <tutorial id="free"><steps><step id="gem" confirm="true" dim="true"><target node="Gem"/></step></steps></tutorial>
+            <tutorial id="lost"><steps><step id="nowhere" confirm="true" input="Target" dim="true"><target node="Nowhere"/></step></steps></tutorial>
             <tutorial id="deal"><steps>
                 <step id="first" confirm="true"/>
                 <step id="second" confirm="true"><situation name="deal"/></step>
@@ -88,6 +104,71 @@ namespace BECore::Tests {
 
         bool SameColor(const Color& a, const Color& b) {
             return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+        }
+
+        /// The mouse events that reach game code
+        class RawInput : public SubscriptionHolder {
+        public:
+            RawInput() {
+                Subscribe<SDLEvents::MouseButtonDownEvent, &RawInput::OnDown>(this);
+                Subscribe<SDLEvents::MouseButtonUpEvent, &RawInput::OnUp>(this);
+                Subscribe<SDLEvents::MouseMotionEvent, &RawInput::OnMotion>(this);
+                Subscribe<SDLEvents::MouseWheelEvent, &RawInput::OnWheel>(this);
+            }
+
+            int downs = 0;
+            int ups = 0;
+            int motions = 0;
+            int wheels = 0;
+
+        private:
+            void OnDown(const SDLEvents::MouseButtonDownEvent&) {
+                ++downs;
+            }
+            void OnUp(const SDLEvents::MouseButtonUpEvent&) {
+                ++ups;
+            }
+            void OnMotion(const SDLEvents::MouseMotionEvent&) {
+                ++motions;
+            }
+            void OnWheel(const SDLEvents::MouseWheelEvent&) {
+                ++wheels;
+            }
+        };
+
+        SDL_MouseWheelEvent Wheel(const Vec2& at) {
+            SDL_MouseWheelEvent event{};
+            event.type = SDL_EVENT_MOUSE_WHEEL;
+            event.y = 1.0f;
+            event.mouse_x = at.x;
+            event.mouse_y = at.y;
+            return event;
+        }
+
+        bool Press(const Vec2& at) {
+            return CoreManager::GetUIInput().DispatchMouseButtonDown(Button(at.x, at.y, true));
+        }
+
+        bool Release(const Vec2& at) {
+            return CoreManager::GetUIInput().DispatchMouseButtonUp(Button(at.x, at.y, false));
+        }
+
+        UIClick ClickAt(const Vec2& at) {
+            const bool pressed = Press(at);
+            const bool released = Release(at);
+            return {pressed, released};
+        }
+
+        bool MoveTo(const Vec2& at) {
+            return CoreManager::GetUIInput().DispatchMouseMotion(Motion(at.x, at.y));
+        }
+
+        bool Scroll(const Vec2& at) {
+            return CoreManager::GetUIInput().DispatchMouseWheel(Wheel(at));
+        }
+
+        Vec2 CentreOf(const UIElement& element) {
+            return {element.rect.x + element.rect.w * 0.5f, element.rect.y + element.rect.h * 0.5f};
         }
 
         class TutorialOverlayTest : public UISceneFixture {
@@ -130,6 +211,29 @@ namespace BECore::Tests {
                 game.view.canPung = true;
                 ASSERT_NO_FATAL_FAILURE(Start("tour"));
                 ASSERT_EQ(runner->GetPhase(), TutorialPhase::Active);
+            }
+
+            /// The first step of @p tutorial anew, active and on screen
+            void Show(StringView tutorial) {
+                runner->Stop();
+                ASSERT_TRUE(runner->Replay(tutorial).has_value());
+                Frame();
+                ASSERT_EQ(runner->GetPhase(), TutorialPhase::Active);
+            }
+
+            /// Whether a click on `Other`, a button that is no step's target, gets to it
+            bool ReachesOther() const {
+                const ActionLog actions;
+                ClickAt(kOnOther);
+                return actions.Count("TutorialOverlayTestOther") == 1u;
+            }
+
+            UIElement& PanelElement(PoolString name) const {
+                return Require(Require(Canvas("Panel"_intern)).GetRoot().FindByName(name));
+            }
+
+            SceneNode& Node(StringView name) const {
+                return Require(FindNodeBelow(Main().GetRootNode(), name));
             }
 
             Scene& Main() const {
@@ -431,6 +535,193 @@ namespace BECore::Tests {
         const uint32_t layouts = _canvas->GetLayout().GetLayoutRuns();
         ExpectNoAllocations([this] { Frame(); });
         EXPECT_EQ(_canvas->GetLayout().GetLayoutRuns(), layouts) << "a plate that stays is not laid out again";
+    }
+
+    TEST_F(TutorialOverlayTest, APressOutsideTheTargetReachesNeitherAButtonNorTheGame) {
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        const RawInput raw;
+        const ActionLog actions;
+        EXPECT_TRUE(ClickAt(kOnOther));
+        EXPECT_TRUE(ClickAt(kBareRight));
+        EXPECT_EQ(actions.Total(), 0u);
+        EXPECT_EQ(raw.downs + raw.ups, 0);
+
+        EXPECT_TRUE(ClickAt(kOnBurst));
+        EXPECT_EQ(actions.Count("TutorialOverlayTestBurst"), 1u);
+    }
+
+    TEST_F(TutorialOverlayTest, HoverAndWheelStopAtTheSameLine) {
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        const RawInput raw;
+        EXPECT_TRUE(MoveTo(kOnOther));
+        EXPECT_FALSE(PanelElement("Other"_intern).hovered);
+        EXPECT_TRUE(MoveTo(kOnBurst));
+        EXPECT_TRUE(PanelElement("Burst"_intern).hovered);
+        EXPECT_TRUE(MoveTo(kBareRight));
+        EXPECT_FALSE(PanelElement("Burst"_intern).hovered) << "the pointer left it for the gate";
+        EXPECT_TRUE(Scroll(kBareRight));
+        EXPECT_EQ(raw.motions + raw.wheels, 0);
+
+        // A target with nothing of the UI on it: the game gets what happens there
+        ASSERT_NO_FATAL_FAILURE(Show("poke"));
+        EXPECT_FALSE(ClickAt(kOnGem).pressed);
+        EXPECT_FALSE(MoveTo(kOnGem));
+        EXPECT_FALSE(Scroll(kOnGem));
+        EXPECT_EQ(raw.downs, 1);
+        EXPECT_EQ(raw.motions, 1);
+        EXPECT_EQ(raw.wheels, 1);
+        EXPECT_TRUE(Scroll(kBareLeft));
+        EXPECT_EQ(raw.wheels, 1);
+    }
+
+    TEST_F(TutorialOverlayTest, APressFromBeforeTheStepEndsWhereItBegan) {
+        const ActionLog actions;
+        const RawInput raw;
+        // Held by a button
+        ASSERT_TRUE(Press(kOnOther));
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        EXPECT_TRUE(Release(kOnOther));
+        EXPECT_EQ(actions.Count("TutorialOverlayTestOther"), 1u);
+
+        // Held by nobody: the game's own, so is its release, on a spot the gate would take a press on
+        runner->Stop();
+        Frame();
+        ASSERT_FALSE(Press(kBareRight));
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        EXPECT_FALSE(Release(kBareRight));
+        EXPECT_EQ(raw.downs, 1);
+        EXPECT_EQ(raw.ups, 1);
+    }
+
+    TEST_F(TutorialOverlayTest, NextAndSkipWorkWhateverTheOrderOfTheComponents) {
+        constexpr StringView kOverlay = R"(<component type="TutorialOverlayComponent"/>)";
+        String swapped(kScene);
+        ASSERT_NO_FATAL_FAILURE(Replace(swapped, kOverlay, ""));
+        ASSERT_NO_FATAL_FAILURE(Replace(swapped, R"(visible="false"/>)", Format(R"(visible="false"/>{})", kOverlay)));
+        for (const StringView scene : {kScene, StringView(swapped)}) {
+            const bool canvasFirst = scene != kScene;
+            SCOPED_TRACE(canvasFirst ? "the canvas first" : "the overlay first");
+            LogRecorder log;
+            ASSERT_NO_FATAL_FAILURE(LoadScene(scene));
+            Draw();
+            for (const PoolString button : {PoolString(TutorialOverlayNames::next), PoolString(TutorialOverlayNames::skip)}) {
+                ASSERT_NO_FATAL_FAILURE(Show("press"));
+                // With the canvas drawn first, the plate takes its place at the next draw
+                Frame();
+                EXPECT_FALSE(ReachesOther());
+                EXPECT_TRUE(ClickAt(CentreOf(Require(_canvas->GetRoot().FindByName(button)))));
+                Frame();
+                EXPECT_EQ(runner->GetPhase(), TutorialPhase::Idle);
+                EXPECT_EQ(Require(progress.Find("press")).state, button == TutorialOverlayNames::next ? TutorialRecordState::Completed : TutorialRecordState::Skipped);
+            }
+            LogEvent::Flush();
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"lists the canvas before the overlay"}), canvasFirst ? 1u : 0u);
+        }
+    }
+
+    TEST_F(TutorialOverlayTest, ATargetThatIsNotOnScreenLocksNothing) {
+        ASSERT_NO_FATAL_FAILURE(Show("lost"));
+        EXPECT_TRUE(ReachesOther()) << "no node there";
+
+        ASSERT_NO_FATAL_FAILURE(Show("poke"));
+        EXPECT_FALSE(ReachesOther());
+        Node("Gem").SetEditorFlags(EditorFlags::Hidden);
+        Frame();
+        EXPECT_TRUE(ReachesOther()) << "hidden";
+
+        Node("Gem").SetEditorFlags(EditorFlags::None);
+        Frame();
+        EXPECT_FALSE(ReachesOther());
+        Require(Node("Gem").GetComponent<TransformComponent>())._x = -500.0f;
+        Frame();
+        EXPECT_TRUE(ReachesOther()) << "off the output";
+    }
+
+    TEST_F(TutorialOverlayTest, AnOverlayOrAScreenThatIsOffLocksNothing) {
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        ASSERT_FALSE(ReachesOther());
+
+        // Switched off between two draws
+        Overlay().SetEnabled(false);
+        EXPECT_TRUE(ReachesOther()) << "a disabled overlay";
+        Overlay().SetEnabled(true);
+        Frame();
+        EXPECT_FALSE(ReachesOther());
+
+        Node("Tutorial").SetEditorFlags(EditorFlags::Hidden);
+        Frame();
+        EXPECT_TRUE(ReachesOther()) << "a node that is not drawn";
+        Node("Tutorial").SetEditorFlags(EditorFlags::None);
+        Frame();
+        EXPECT_FALSE(ReachesOther());
+
+        LogRecorder log;
+        _canvas->SetEnabled(false);
+        EXPECT_TRUE(ReachesOther()) << "a disabled canvas";
+        Frame();
+        EXPECT_TRUE(ReachesOther());
+        _canvas->SetEnabled(true);
+        Frame();
+        EXPECT_FALSE(ReachesOther());
+
+        _canvas->_inputEnabled = false;
+        EXPECT_TRUE(ReachesOther()) << "a screen that takes no input has no way out";
+        _canvas->_inputEnabled = true;
+
+        ASSERT_TRUE(_canvas->SetElementVisible(TutorialOverlayNames::skip, false));
+        Frame();
+        EXPECT_TRUE(ReachesOther()) << "no button to skip with";
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"offers no 'TutorialSkip' button"}), 1u);
+    }
+
+    TEST_F(TutorialOverlayTest, ARunThatMovedOnIsNotGatedBeforeItIsDrawn) {
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        ASSERT_FALSE(ReachesOther());
+        runner->Advance();
+        EXPECT_TRUE(ReachesOther());
+
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        ASSERT_FALSE(ReachesOther());
+        runner->Skip();
+        EXPECT_TRUE(ReachesOther());
+
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        ASSERT_FALSE(ReachesOther());
+        runner.reset();
+        EXPECT_TRUE(ReachesOther());
+    }
+
+    TEST_F(TutorialOverlayTest, AStepThatTakesAllInputIsDimmedAndOpen) {
+        ASSERT_NO_FATAL_FAILURE(Show("free"));
+        ASSERT_GT(CountRects(TutorialOverlayComponent::kDimColor), 0u);
+        const RawInput raw;
+        EXPECT_TRUE(ReachesOther());
+        EXPECT_FALSE(Scroll(kBareLeft));
+        EXPECT_EQ(raw.wheels, 1);
+    }
+
+    TEST_F(TutorialOverlayTest, AClickOfTheControlApiTellsThatTheGateTookIt) {
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        EngineEnvironment::UseSceneManager(_manager);
+        ControlService service;
+        RegisterUIControl(service);
+        const ControlReply blocked = CallControlText(service, 1, "ui_click", R"({"name":"Other","canvas":"Panel"})");
+        EXPECT_EQ(StringOf(blocked.Result(), "takenBy"), "target") << String(blocked.Text()).c_str();
+        const ControlReply allowed = CallControlText(service, 2, "ui_click", R"({"name":"Burst","canvas":"Panel"})");
+        EXPECT_EQ(StringOf(allowed.Result(), "takenBy"), "element") << String(allowed.Text()).c_str();
+        EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST_F(TutorialOverlayTest, ABlockedDispatchAllocatesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Show("press"));
+        const auto poke = [] {
+            EXPECT_TRUE(MoveTo(kBareRight));
+            EXPECT_TRUE(ClickAt(kBareRight));
+            EXPECT_TRUE(Scroll(kBareRight));
+        };
+        poke();
+        ExpectNoAllocations(poke);
     }
 
 }  // namespace BECore::Tests

@@ -51,6 +51,20 @@ namespace BECore {
             }
         }
 
+        /// Inside @p rect, its edges included
+        bool IsInside(const Rect& rect, float x, float y) {
+            return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+        }
+
+        /// The player can leave the tutorial by this screen: it takes input and its button is on it
+        bool OffersSkip(UICanvasComponent& canvas) {
+            if (!canvas.TakesInput()) {
+                return false;
+            }
+            const UIElement* skip = canvas.GetRoot().FindByName(TutorialOverlayNames::skip);
+            return skip != nullptr && !skip->rect.IsEmpty() && skip->IsInteractive();
+        }
+
         /// The text of the step and the button that only a step with `confirm` has. A canvas whose screen lacks one of the two shows the rest
         void FillScreen(UICanvasComponent& canvas, StringView text, bool confirm) {
             if (const UIElement* element = canvas.GetRoot().FindByName(TutorialOverlayNames::textElement)) {
@@ -90,7 +104,13 @@ namespace BECore {
 
     }  // namespace
 
+    TutorialOverlayComponent::~TutorialOverlayComponent() {
+        _input.Unregister();
+    }
+
     void TutorialOverlayComponent::OnAttached() {
+        // The scene attaches its nodes one by one while it fills its tree, so this rank may be provisional: OnDraw() settles it
+        _input.Register(*this, GetScene().GetInputOrder(*this));
         SubscribeInScene<SceneEvents::SceneUpdateEvent, &TutorialOverlayComponent::OnUpdate>(this);
         SubscribeInScene<InputEvents::ActionEvent, &TutorialOverlayComponent::OnAction>(this);
     }
@@ -185,10 +205,17 @@ namespace BECore {
 
         canvas.SetRegion(TutorialOverlayNames::plateRegion, GetPlateRegion(resolved, layout));
         FillScreen(canvas, runner->GetText(), step.confirm);
+        // Only a target the player can see is gated: with the frame gone, there is nothing to be sent to
+        if (step.input == TutorialInput::Target && target.has_value() && layout.frame.has_value()) {
+            _gate = Gate{runner, runner->GetVersion(), GetScene().GetDrawPass(), *target};
+        } else {
+            _gate.reset();
+        }
         return true;
     }
 
     void TutorialOverlayComponent::OnDraw() {
+        _input.Reorder(GetScene().GetInputOrder(*this));
         const auto canvas = GetNode().GetComponent<UICanvasComponent>();
         if (!canvas) {
             if (!_canvasWarned) {
@@ -214,6 +241,7 @@ namespace BECore {
             canvas._visible = false;
         }
         _shows = false;
+        _gate.reset();
     }
 
     void TutorialOverlayComponent::OnEnabledChanged() {
@@ -223,6 +251,44 @@ namespace BECore {
         if (const auto canvas = GetNode().GetComponent<UICanvasComponent>()) {
             HideScreen(*canvas);
         }
+    }
+
+    bool TutorialOverlayComponent::ContainsPoint(float outputX, float outputY) const {
+        // Every doubt leaves the input open: a gate that is wrong must not lock the player out
+        if (!_gate.has_value() || !IsEnabled() || !IsSceneActive() || _gate->drawPass != GetScene().GetDrawPass()) {
+            return false;
+        }
+        const TutorialRunner* runner = CoreManager::GetTutorials().GetRunner();
+        if (runner != _gate->runner || runner->GetVersion() != _gate->version) {
+            return false;
+        }
+        const auto canvas = GetNode().GetComponent<UICanvasComponent>();
+        if (!canvas || !OffersSkip(*canvas)) {
+            if (!_skipWarned) {
+                const PoolString skip = TutorialOverlayNames::skip;
+                LOG_WARNING("TutorialOverlayComponent: the screen on the node '{}' offers no '{}' button, so no input is held back", GetNode().GetName().ToStringView(), skip.ToStringView());
+                _skipWarned = true;
+            }
+            return false;
+        }
+        if (IsInside(_gate->target, outputX, outputY)) {
+            return false;
+        }
+        const UICanvasLayout& layout = canvas->GetLayout();
+        const auto [x, y] = layout.OutputToCanvas(outputX, outputY);
+        return layout.HitTest(x, y) == nullptr;
+    }
+
+    bool TutorialOverlayComponent::OnMouseButtonDown(const SDL_MouseButtonEvent& /*event*/) {
+        return true;
+    }
+
+    bool TutorialOverlayComponent::OnMouseMotion(const SDL_MouseMotionEvent& /*event*/) {
+        return true;
+    }
+
+    bool TutorialOverlayComponent::OnMouseWheel(const SDL_MouseWheelEvent& /*event*/) {
+        return true;
     }
 
     void TutorialOverlayComponent::WarnWrongOrder(const UICanvasComponent& canvas) {
