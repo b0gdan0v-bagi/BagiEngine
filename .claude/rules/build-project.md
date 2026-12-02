@@ -169,6 +169,20 @@ Timings, `ctest --preset macos-debug` on a warm Debug build, Mahjong row 2026-11
 
 About 6 to 8 times faster with 8 jobs (Mahjong set 6, engine set 6.5). 14 jobs (all cores) was a further 25 % on this machine on the old engine set (1455 tests, 7.8 s against 10.3 s) but leaves nothing for other work and does not suit a smaller one, so the preset keeps 8. Stability, measured on that old set and on the Mahjong set: `ctest --preset macos-debug --repeat until-fail:10` passed 10 times in a row (14550 and 6300 test runs); not repeated for the 4385 tests.
 
+### Windows check
+
+No CI entry builds on Windows. After a change that can behave differently there (the toolchain, files, processes, sockets, paths in a tool, coroutines), and before a release, a person or an agent at a Windows PC goes through this list, in Git Bash, `python` being `.venv/Scripts/python.exe` (a game: `engine/.venv/Scripts/python.exe`):
+
+1. A new clone with its submodules and `CI/setup_venv.bat --no-login`: ends with `[OK]`, `git status` stays clean.
+2. `cmake --preset windows-clang-debug`, the build and `ctest --preset windows-clang-debug-all`, in the engine and in a game.
+3. `ctest --preset windows-clang-asan` after its build: the heap of Windows shows what macOS does not (a block freed with another alignment, a coroutine frame).
+4. The editor: `python tools/stress/qa/editor_charter.py --exe build/windows-clang-debug/bin/BagiStress.exe --out <a folder outside the repositories>` exits with 0.
+5. The game in a window: it opens, draws, takes the mouse and closes.
+6. The web build: `cmake --preset web-release`, the build, and the game's browser smoke.
+7. Only when `cl` matters: `windows-msvc-debug` and its ctest.
+
+A build that stops with no process busy: look for a compiler the memory watchdog of `buildslots` left suspended (`~/.claude/todo/buildslots/buildslots.log`, a `froze` with no `thawed`).
+
 ### Local overrides
 
 Engine: `CMakeUserPresets.json` (git-ignored) holds per-machine settings. It may inherit from the shared presets, but it needs its own build preset to appear in CMake Tools:
