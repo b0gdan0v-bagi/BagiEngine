@@ -57,7 +57,7 @@ namespace BECore::Tests {
             return FormatTooltip(text, Span<const TooltipBinding>(bindings), words);
         }
 
-        const TooltipWords kPlainWords;
+        const TooltipWords kPlainWords{};
 
     }  // namespace
 

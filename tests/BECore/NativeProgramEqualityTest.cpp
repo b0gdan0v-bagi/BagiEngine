@@ -572,7 +572,7 @@ namespace BECore::Tests {
             Fill(input, i, rng);
             const Context context = MakeContext(input);
             const bool evaluated = value->Evaluate(context);
-            EXPECT_EQ(evaluated, Run<bool>(ProgramPool::Get(value->Id()), context)) << i;
+            EXPECT_EQ(evaluated, BECore::Run<bool>(ProgramPool::Get(value->Id()), context)) << i;
             equal += evaluated ? 1 : 0;
         }
         EXPECT_GT(equal, 0U);
@@ -643,7 +643,7 @@ namespace BECore::Tests {
         for (size_t i = 0; i < Inputs<int32_t>().size(); ++i) {
             Fill(input, i, rng);
             const Context context = MakeContext(input);
-            EXPECT_EQ(value->Evaluate(context), Run<int32_t>(ProgramPool::Get(value->Id()), context));
+            EXPECT_EQ(value->Evaluate(context), BECore::Run<int32_t>(ProgramPool::Get(value->Id()), context));
         }
     }
 
@@ -665,7 +665,7 @@ namespace BECore::Tests {
                 EXPECT_NE(ProgramPool::Native(value->Id()), nullptr) << String(text).c_str() << " is not bound: the generated file is missing or stale";
                 for (const InputCase& input : inputs) {
                     const Context context = MakeContext(input);
-                    const T interpreted = Run<T>(ProgramPool::Get(value->Id()), context);
+                    const T interpreted = BECore::Run<T>(ProgramPool::Get(value->Id()), context);
                     const T evaluated = value->Evaluate(context);
                     if constexpr (std::is_floating_point_v<T>) {
                         EXPECT_TRUE(evaluated == interpreted || (std::isnan(evaluated) && std::isnan(interpreted))) << String(text).c_str();

@@ -49,7 +49,7 @@ namespace BECore::Tests {
         T At(const Vector<T>& entries, int32_t index) {
             const auto program = TableProgram(entries, index);
             EXPECT_TRUE(program.has_value());
-            return program.has_value() ? Run<T>(*program, Context{}) : T{};
+            return program.has_value() ? BECore::Run<T>(*program, Context{}) : T{};
         }
 
         /// Every index that matters of a table of @p entries (three or more, all different): below 0, the first, the middle, the last, past the end, the extremes
@@ -139,7 +139,7 @@ namespace BECore::Tests {
         const uint8_t dst = Require(builder.AcquireRegister());
         builder.EmitLoadTable(dst, indexReg, first, 3);
         const Program program = Require(builder.Finish(ProgramType::Int32, dst));
-        EXPECT_EQ(Run<int32_t>(program, Context{}), 20);
+        EXPECT_EQ(BECore::Run<int32_t>(program, Context{}), 20);
         EXPECT_EQ(program.Constants().size(), 5U);
     }
 
@@ -281,7 +281,7 @@ namespace BECore::Tests {
             for (const int32_t level : {kInt32Min, -1, 0, 1, 31, 32, 40, 255, 256, 257, kEntries - 1, kEntries, kInt32Max}) {
                 world.cast.level = level;
                 const size_t at = level < 0 ? 0 : std::min<size_t>(static_cast<size_t>(level), kEntries - 1);
-                EXPECT_EQ(Run<int32_t>(program, world.context), entries[at]) << fuse << " level " << level;
+                EXPECT_EQ(BECore::Run<int32_t>(program, world.context), entries[at]) << fuse << " level " << level;
             }
         }
     }

@@ -222,7 +222,7 @@ namespace BECore::Tests {
 
     TEST(IconTableTest, TheGenericNodeIconIsABox) {
         EXPECT_STREQ(GetNodeIcon(), ICON_LC_BOX);
-        EXPECT_EQ(FindIcon("box"), GetNodeIcon());
+        EXPECT_STREQ(FindIcon("box"), GetNodeIcon());
     }
 
     TEST(IconTableTest, EveryIconOfTheEnginesComponentsResolves) {

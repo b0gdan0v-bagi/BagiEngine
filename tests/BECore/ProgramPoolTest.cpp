@@ -113,7 +113,7 @@ namespace BECore::Tests {
         EXPECT_EQ(pooled.CodeHash(), program.CodeHash());
         EXPECT_NE(pooled.Code().data(), program.Code().data());
         EXPECT_NE(pooled.Constants().data(), program.Constants().data());
-        EXPECT_EQ(Run<int32_t>(pooled, Context{}), Run<int32_t>(program, Context{}));
+        EXPECT_EQ(BECore::Run<int32_t>(pooled, Context{}), BECore::Run<int32_t>(program, Context{}));
     }
 
     TEST(ProgramPoolTest, ACopyOfAnOwningProgramOwnsItsOwnBytes) {
@@ -137,7 +137,7 @@ namespace BECore::Tests {
         const Program expected = source;
         const Program moved = std::move(source);
         EXPECT_TRUE(moved.SameCode(expected));
-        EXPECT_EQ(Run<int32_t>(moved, Context{}), value);
+        EXPECT_EQ(BECore::Run<int32_t>(moved, Context{}), value);
         EXPECT_TRUE(source.Code().empty());       // NOLINT: the moved-from state is the contract under test
         EXPECT_TRUE(source.Constants().empty());  // NOLINT
 
@@ -186,7 +186,7 @@ namespace BECore::Tests {
             ASSERT_GT(table.Constants().size(), 1U);
             const Program& pooled = ProgramPool::Get(InternOrFail(table));
             EXPECT_TRUE(pooled.SameCode(table));
-            EXPECT_EQ(Run<int32_t>(pooled, Context{}), base + index);
+            EXPECT_EQ(BECore::Run<int32_t>(pooled, Context{}), base + index);
             EXPECT_EQ(reinterpret_cast<uintptr_t>(pooled.Constants().data()) % alignof(RegisterImage), 0U);
         }
     }
@@ -210,7 +210,7 @@ namespace BECore::Tests {
         EXPECT_EQ(TextMarks(pooled), marks);
         EXPECT_NE(pooled.TextConstants().data(), program.TextConstants().data());
         EXPECT_TRUE(pooled.SameCode(program));
-        EXPECT_EQ(Run<PoolString>(pooled, Context{}), text);
+        EXPECT_EQ(BECore::Run<PoolString>(pooled, Context{}), text);
 
         const Program pooledCopy = pooled;
         EXPECT_EQ(pooledCopy.TextConstants().data(), pooled.TextConstants().data());
@@ -305,7 +305,7 @@ namespace BECore::Tests {
                 const Program& pooled = ProgramPool::Get(*ids[t][i]);
                 EXPECT_FALSE(pooled.Owns());
                 EXPECT_TRUE(pooled.SameCode(made[t][i]));
-                EXPECT_EQ(Run<int32_t>(pooled, Context{}), base + static_cast<int32_t>(t * kProgramsPerThread + i));
+                EXPECT_EQ(BECore::Run<int32_t>(pooled, Context{}), base + static_cast<int32_t>(t * kProgramsPerThread + i));
             }
         }
     }

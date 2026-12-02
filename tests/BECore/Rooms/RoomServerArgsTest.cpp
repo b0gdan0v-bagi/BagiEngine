@@ -500,7 +500,7 @@ namespace BECore::Tests {
 
     TEST(RoomServerArgsTest, DefaultArgsGiveTheDefaultSettings) {
         const RoomServerSettings settings = ToSettings(RoomServerArgs{});
-        const RoomServerSettings defaults;
+        const RoomServerSettings defaults{};
         EXPECT_EQ(settings.maxConnections, defaults.maxConnections);
         EXPECT_EQ(settings.hub.maxConnections, defaults.hub.maxConnections);
         EXPECT_EQ(settings.maxConnectionsPerAddress, defaults.maxConnectionsPerAddress);
