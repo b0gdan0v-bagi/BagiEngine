@@ -52,6 +52,8 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 
 `ReadTutorialLibrary` takes any deserializer, `LoadTutorialLibrary` a config by name. **Any error refuses the whole document**: a field that failed to load keeps its default, and the default of `when` is true, so a half-read tutorial would run past the condition it lost. For the same reason the read is strict about booleans and numbers, and a finding of the load diagnostics (an unknown key, a misspelt `<when>` among them) is an error here, with or without `--strict-config`; a cooked file has none, the cook refuses them. After a clean read every problem of the checks above is reported, one message each, naming the tutorial and the step.
 
+A game has its file cooked by registering it beside its host, `CookableConfig<TutorialLibrary> registrar{"Stem", true};` (`Cook/CLAUDE.md`, "Registering a config"; `true` reads numbers and booleans as strictly as the loader). The cook itself runs none of the checks: they run when the game loads the `.bin`. The example of a whole game side is `DemoTutorialComponent` (`tools/demo/CLAUDE.md`).
+
 ## The runner
 
 `TutorialRunner` runs one tutorial of a library at a time. The game implements `ITutorialHost` and calls `Update` once a frame, unless the overlay does it ("The screen"); the runner draws nothing and takes no input.

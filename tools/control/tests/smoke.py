@@ -218,11 +218,12 @@ def find_ui_element(tree: dict, name: str) -> dict | None:
 
 
 def check_ui_tree(client: BagiControlClient) -> None:
-    """The in-game UI over the control API: the canvases of the active scene (a game may have none) are laid out and the validator finds nothing."""
+    """The in-game UI over the control API: the visible canvases of the active scene (a game may have none) are laid out and the validator finds nothing."""
     client.call("step", {"frames": 2})
     tree = client.call("ui_tree")
     check(isinstance(tree.get("scene"), str) and isinstance(tree.get("canvases"), list), f"ui_tree has no scene and canvases: {tree}")
-    check(all(canvas["laidOut"] and not canvas["issues"] for canvas in tree["canvases"]), f"a canvas has layout issues: {tree}")
+    # A canvas that was never shown (a dialog, the screen of a tutorial) has no layout yet
+    check(all((canvas["laidOut"] or not canvas["visible"]) and not canvas["issues"] for canvas in tree["canvases"]), f"a canvas has layout issues: {tree}")
     expect_error("not_found", lambda: client.call("ui_click", {"name": "NoSuchElement"}), "a click on an element that does not exist")
     expect_error("invalid_params", lambda: client.call("ui_click", {}), "a click without a name")
     # Outside the window: no target or canvas covers it, so nothing takes the press and the game gets it
