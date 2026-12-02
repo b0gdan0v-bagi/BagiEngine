@@ -17,18 +17,18 @@ The core of the external control API: a program or a model sends commands, the e
 | `EventControl` | `RegisterEventControl()`, called by `RegisterReflectionControl`: the global events by type name, a client emits only what opted in; contract in `EventControl.h` |
 | `SchemaExport` | The type registry as JSON; pure over a `TypeRegistry`; its rules: `Reflection/CLAUDE.md`, "Schema export" |
 | `ControlBuiltins` | `RegisterControlBuiltins()`: the methods of its row in "Methods" |
-| `ControlBuiltinAnswers.h` | The reflected answers of `ControlBuiltins` (`ControlStatusAnswer : ControlClock`, `ControlBatchAnswer`, ...) |
-| `ControlClock` | Reflected clock (`frame`, `totalTime`, `deltaTime`, `fixedDeltaTime`, `Read()`); the parent of every answer that carries the clock |
-| `ControlSettings` | `ResolveControlSettings(args, ApplicationConfigLoad)`: the start-up flags and the reflected `ApplicationConfig`, the manual clock included, and `--backend` / `--hidden-window` (`ControlFlags`); pure |
-| `ControlTypes.h` | `ControlError`, `ControlErrors::k*` (error codes), `ControlReplyFn`, `ControlServerStatus`, `ControlParamInfo` / `ControlMethodInfo` (what a module says about a method) and `ControlMethodListing` |
-| `ControlEnvelope.h` | The envelopes as reflected structs (`ControlOkEnvelope`, `ControlErrorEnvelope`, `ControlPushEnvelope`, ...); `id` (the request's raw text), `result` and `data` are payloads; a `JsonWriter` failure is the error `ControlCall` answers or `Publish` drops |
-| `JsonWriter` | Streaming JSON writer into a caller's `String`: no DOM, no allocation beyond its growth; the bytes of a double come from `JsonDoubleText` (Grisu2, not always the shortest text) |
+| `ControlBuiltinAnswers.h` | The reflected answers of `ControlBuiltins` and of `EventControl` |
+| `ControlClock` | Reflected clock (`frame`, `totalTime`, ...); the parent of every answer that carries it |
+| `ControlSettings` | `ResolveControlSettings(args, ApplicationConfigLoad)`: the start-up flags and the reflected `ApplicationConfig`; pure |
+| `ControlTypes.h` | `ControlError`, `ControlErrors::k*` (error codes), `ControlReplyFn`, `ControlServerStatus`, `ControlMethodInfo` (what a module says about a method) |
+| `ControlEnvelope.h` | The envelopes as reflected structs (`ControlOkEnvelope`, ...); `id`, `result` and `data` are payloads; a `JsonWriter` failure is the error `ControlCall` answers or `Publish` drops |
+| `JsonWriter` | Streaming JSON writer into a caller's `String`: no DOM, no allocation beyond its growth; doubles by `JsonDoubleText` (Grisu2, not always the shortest) |
 | `JsonPayload` | The reflected leaf of a foreign JSON value in an answer (`Streamed`, `Text`) |
-| `JsonStreamSerializer` | `ISerializer` that writes into a `JsonWriter` (the result of `call_method`, the data of an event push): the shapes of `Reflection/CLAUDE.md`, "JSON shapes of the reflection pair", members in write order; a reflected value has its generated `WriteJson` |
+| `JsonStreamSerializer` | `ISerializer` into a `JsonWriter` (the result of `call_method`, the data of an event push): the shapes of `Reflection/CLAUDE.md`, "JSON shapes of the reflection pair", members in write order |
 | `JsonTape`, `JsonView` | One-pass tokenizer of a JSON text into a reused buffer, and the checked read-only cursor over it; the text is borrowed (`.claude/rules/json-tape.md`) |
-| `JsonDeserializer` | `IDeserializer` that walks a tape: `Load(text)` / `Load(tape)` / `Load(JsonView)` (any value of a tape the caller keeps) serve many messages, always strict, with findings (`.claude/rules/json-tape.md`) |
+| `JsonDeserializer` | `IDeserializer` that walks a tape (`Load(text)`, `Load(tape)`, `Load(JsonView)`), always strict, with findings (`.claude/rules/json-tape.md`) |
 | `JsonViewOps` | `JsonEquals`, `WriteJson(writer, view)`, `WriteJsonSorted` (keys in byte order), `FindJsonPointer(view, ..)` |
-| `JsonMemberMap` | An object as sorted keys and the text of each value: unknown keys kept and written back, or made from `key=value`; never a hot path |
+| `JsonMemberMap` | An object as sorted keys and the text of each value (unknown keys kept and written back); never a hot path |
 
 ## Protocol
 
@@ -43,13 +43,13 @@ push      {"event": "state_changed", "data": {"game": "Stress", "version": 12, "
 
 Error codes are strings and part of the protocol (`ControlErrors`): `parse_error`, `invalid_request`, `invalid_params`, `unknown_method`, `request_too_large`, `internal_error`, `shutting_down`, `manual_clock`, `no_client`. A method adds its own (`illegal_action`, ...); the by-name methods add `unknown_root`, `no_object`, `unknown_type` and the codes of `Reflection/CLAUDE.md`, "Reflection methods". An unparsable request gets `"id": null`. `ping` reports `ControlService::kProtocolVersion`; change it when the format changes incompatibly.
 
-`state_changed` (`GameControl`, `Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active game moved, whoever moved it; `data` is what `get_state` answers (`state` is left out when the game cannot give it). `log` (one per new warning or error line while `log_subscribe` is on) is the other push. An event reached by `subscribe_event` is pushed as `{"event": <type name>, "data": <its fields>}` to every client (the transport broadcasts); a closed connection's subscription ends at the frame end.
+`state_changed` (`GameControl`, `Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active game moved, whoever moved it; `data` is what `get_state` answers (`state` is left out when the game cannot give it). `log` (one per new warning or error line while `log_subscribe` is on) is the other push. An event reached by `subscribe_event {event}` is pushed as `{"event": <type name>, "data": <its fields>}` to every client (the transport broadcasts), one of an object (`{root, path}`) as `{"event": "object_event", "data": {"data": <fields>, "event": <member>, "path": <object path>, "root": <root>}}`. A closed connection's subscription ends at the frame end, and so does one of an object that died, **silently** (a push would reach every client); a subscribe again, once the root names another object, rebinds it.
 
 ## Frame and threads
 
 - Only `Post()` and the opening and closing of clients are thread-safe. `Post()` tapes the text on the posting thread (`JsonTape`, no DOM) and queues the request; everything else (`RegisterHandler`, `Drain`, `EndFrame`, `Publish`, `Shutdown`, the handlers, the reply and the event sink) belongs to the main thread.
 - `CoreManager::OnGameCycle` calls `Drain()` as stage **1b**: after input, before `TaskManager::Update`. A command therefore sees this frame's input and what it changes is seen by this frame's logic and render. `Application::RunFrame` calls `EndFrame()` after the present.
-- A `Request` and a `ControlCall` are `BE_POOLED` (made on the posting thread, freed on the main one: the concurrent pool). `id` is the raw text of the request's own id (echoed as written) and `params` a `JsonView`, both into the request's `RequestBuffers` (the text copy and its tape, recycled through a free list of the service); the two queues are `Fifo`s that keep their capacity.
+- A `Request` and a `ControlCall` are `BE_POOLED` (made on the posting thread, freed on the main one). `id` is the raw text of the request's own id (echoed as written) and `params` a `JsonView`, both into the request's recycled `RequestBuffers`.
 - Requests run in the order they were posted (per posting thread). Do not use `TaskManager` for commands: its main-thread queue is a priority queue and does not keep the order of equal priorities.
 - The handler table, the event sink and the hooks hold `MoveOnlyFunction`s. The handler that runs is moved out of its entry for the call and goes back after it unless the call replaced or removed it: a handler may do both, even to its own name, and its capture must outlive the call that is using it. A frame end hook is held the same way.
 - A handler ends in exactly one of `Reply()`, `Fail()`, `DeferFrames()`; one that does none gets `internal_error` and an error log line.
@@ -80,7 +80,7 @@ The two clocks differ in who runs the frames:
 | `step` | waits for `N` frames; `dt` is ignored (a game that is **paused** makes `N` stepped frames of `dt`) | makes `N` frames of `dt` seconds, then answers |
 | Between steps | | `Application::RunFrame` calls `CoreManager::OnIdleCycle`: input, `Drain()`, then `WaitForRequests` (up to 8 ms, woken by `Post`; not on the web). The window stays alive and `quit` still works |
 
-While a step runs it is the barrier too. `quit` bypasses the barrier and ends even a step of `kMaxStepFrames`. A call that defers frames for another reason (`screenshot` asks for one frame of `dt` 0) uses the same machinery: `IsStepDue()` is true while any deferred call is pending, so the next frame runs and its `EndFrame()` counts it down.
+While a step runs it is the barrier too. `quit` bypasses the barrier and ends even a step of `kMaxStepFrames`. A call that defers frames for another reason (`screenshot`: one frame of `dt` 0) uses the same machinery, so the next frame runs and its `EndFrame()` counts it down.
 
 **The manual clock is a pause** (`CoreManager::GetPause()`, `Time/GamePause.h`; there is no second mechanism). How a deferred call requests its frames, a `step` on a paused real clock (`N + 1` frames), the `pause` / `resume` answers and what a **held** frame runs: `.claude/rules/control-clock.md`.
 
@@ -109,7 +109,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Profiler/ProfilerControl` | `frame_stats` (`{frames?}` 1..240: the last frames, oldest first), `profiler_dump` (`{path?}`: writes the Chrome trace; `not_recording` unless `--trace=` or `--profiler=chrome`), `zone_allocs` (`{top?, reset?}`: allocations per zone, `names`, `sizes`, totals; `enabled` false without `ENGINE_PROFILER_ALLOC`), `memory_stats` (`{sort?, frames?, reset?}`: arenas, pools, the allocation tree); `Profiler/CLAUDE.md` |
 | `BECore/PoolString/PoolStringsControl` | `pool_strings`; `PoolString/CLAUDE.md`, "Control method" |
 | `BECore/Control/ReflectionControl` | `get_property` (`{root, path}`), `set_property` (`{root, path, value}`), `call_method` (`{root, method, arguments?}`) over a root; `list_types` (`{base?, recursive?, creatable?}`), `describe_type` (`{name}`), `schema`; shapes and codes in `Reflection/CLAUDE.md`, "Reflection methods" |
-| `BECore/Control/EventControl` | `subscribe_event`, `unsubscribe_event` (`{event}` to `{event, subscribed, subscribers}`; `unknown_event`, `not_dispatchable`), `emit_event` (`{event, fields?, root?}`: only an event with `kClientEmittable`, else `not_emittable`; also `bad_fields`, `interning`, `unknown_root`); `schema` lists them in `events` |
+| `BECore/Control/EventControl` | `subscribe_event`, `unsubscribe_event` (to `{event, subscribed, subscribers}`; `unknown_event`, `not_dispatchable`), `emit_event` (`bad_fields`, `interning`, `unknown_root`): a global event by `{event}`, an event of an object by `{root, path}` (answers also `root` and `path`; `path` ends at the member, the segments before it are objects held by value, none a pointer, list, optional or variant: `not_found`, give such an object a root); `event` with `path` is `invalid_params`; a payload is emitted only with `kClientEmittable`, else `not_emittable`; `schema` lists the global events, `describe_type` the members (`allEvents`) |
 | `BECore/FileSystem/FileWatchControl` | `files_rescan` (to `{changes}`), `files_apply` (`{paths?}` to `{applied}`); codes `not_watching`, `invalid_params`; `FileSystem/CLAUDE.md` |
 | `BECore/Widgets/EditorStateControl` | `editor_state` (to `{anyDirty, documents}`); code `not_editor` in the Game mode; `.claude/rules/control-editor-api.md` |
 | `BECore/Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save` (content files as documents; Editor mode; `.claude/rules/control-document-api.md`) |
