@@ -65,6 +65,7 @@ import posixpath
 import re
 import secrets
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -522,6 +523,10 @@ def sweep_loop(store: MatchStore, clock, stop: threading.Event, interval: float 
         store.sweep(clock())
 
 
+# How long a connection that ends waits on Windows for what its client still sends
+UNREAD_BODY_SECONDS = 1.0
+
+
 class MatchServer(ThreadingHTTPServer):
     """The server; with a match store a daemon thread sweeps it, and server_close() stops that thread."""
 
@@ -535,6 +540,24 @@ class MatchServer(ThreadingHTTPServer):
         self.sweeper_stop = threading.Event()
         self.sweeper = threading.Thread(target=sweep_loop, args=(store, clock, self.sweeper_stop), name="match-sweep", daemon=True)
         self.sweeper.start()
+
+    def shutdown_request(self, request):
+        if os.name == "nt":
+            self.take_unread_body(request)
+        super().shutdown_request(request)
+
+    @staticmethod
+    def take_unread_body(connection: socket.socket):
+        """A close with a body unread resets the connection, and Windows then drops the answer its client has not read yet."""
+        deadline = time.monotonic() + UNREAD_BODY_SECONDS
+        try:
+            connection.shutdown(socket.SHUT_WR)
+            while (left := deadline - time.monotonic()) > 0:
+                connection.settimeout(left)
+                if not connection.recv(COPY_CHUNK):
+                    return
+        except OSError:
+            pass
 
     def server_close(self):
         if self.sweeper_stop is not None:
