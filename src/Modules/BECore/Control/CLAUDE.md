@@ -14,7 +14,7 @@ The core of the external control API: a program or a model sends commands, the e
 | `ControlLog` | Totals of warnings and errors and the last lines of Warning and above, from `LogEvent` (`service.Log()`; `log_*` methods) |
 | `ControlRoots` | The roots of a service: named providers of a `TypedRef` (`game` is the active game) that the by-name methods reach; names are never interned; `allowInterning` (default off) lets a write intern client text |
 | `ReflectionControl` | `RegisterReflectionControl()`: the by-name methods, called by `RegisterControlBuiltins` |
-| `EventControl` | `RegisterEventControl()`, called by `RegisterReflectionControl`: the engine's global events by type name; contract in `EventControl.h` |
+| `EventControl` | `RegisterEventControl()`, called by `RegisterReflectionControl`: the global events by type name, a client emits only what opted in; contract in `EventControl.h` |
 | `SchemaExport` | The type registry as JSON; pure over a `TypeRegistry`; its rules: `Reflection/CLAUDE.md`, "Schema export" |
 | `ControlBuiltins` | `RegisterControlBuiltins()`: the methods of its row in "Methods" |
 | `ControlBuiltinAnswers.h` | The reflected answers of `ControlBuiltins` (`ControlStatusAnswer : ControlClock`, `ControlBatchAnswer`, ...) |
@@ -109,7 +109,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Profiler/ProfilerControl` | `frame_stats` (`{frames?}` 1..240: the last frames, oldest first), `profiler_dump` (`{path?}`: writes the Chrome trace; `not_recording` unless `--trace=` or `--profiler=chrome`), `zone_allocs` (`{top?, reset?}`: allocations per zone, `names`, `sizes`, totals; `enabled` false without `ENGINE_PROFILER_ALLOC`), `memory_stats` (`{sort?, frames?, reset?}`: arenas, pools, the allocation tree); `Profiler/CLAUDE.md` |
 | `BECore/PoolString/PoolStringsControl` | `pool_strings`; `PoolString/CLAUDE.md`, "Control method" |
 | `BECore/Control/ReflectionControl` | `get_property` (`{root, path}`), `set_property` (`{root, path, value}`), `call_method` (`{root, method, arguments?}`) over a root; `list_types` (`{base?, recursive?, creatable?}`), `describe_type` (`{name}`), `schema`; shapes and codes in `Reflection/CLAUDE.md`, "Reflection methods" |
-| `BECore/Control/EventControl` | `subscribe_event`, `unsubscribe_event` (`{event}` to `{event, subscribed, subscribers}`; `unknown_event`, `not_dispatchable`) |
+| `BECore/Control/EventControl` | `subscribe_event`, `unsubscribe_event` (`{event}` to `{event, subscribed, subscribers}`; `unknown_event`, `not_dispatchable`), `emit_event` (`{event, fields?, root?}`: only an event with `kClientEmittable`, else `not_emittable`; also `bad_fields`, `interning`, `unknown_root`) |
 | `BECore/FileSystem/FileWatchControl` | `files_rescan` (to `{changes}`), `files_apply` (`{paths?}` to `{applied}`); codes `not_watching`, `invalid_params`; `FileSystem/CLAUDE.md` |
 | `BECore/Widgets/EditorStateControl` | `editor_state` (to `{anyDirty, documents}`); code `not_editor` in the Game mode; `.claude/rules/control-editor-api.md` |
 | `BECore/Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save` (content files as documents; Editor mode; `.claude/rules/control-document-api.md`) |

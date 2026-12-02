@@ -468,6 +468,13 @@ namespace BECore::Fuzz {
             add("call-method-nested.bin", Request("38", "call_method", Format(R"({{"root":"probe","method":"Leaves","arguments":{{"node":{}}}}})", NodeChain(kNestedWithinLimit))));
             add("call-method-unknown-root.bin", Request("36", "call_method", R"({"root":"nowhere","method":"Touch"})"));
             add("call-method-game-root.bin", Request("37", "call_method", R"({"root":"game","method":"Anything"})"));
+            add("subscribe-event.bin", Request("40", "subscribe_event", R"({"event":"SceneUpdateEvent"})"));
+            add("unsubscribe-event.bin", Request("41", "unsubscribe_event", R"({"event":"SceneUpdateEvent"})"));
+            add("subscribe-event-unknown.bin", Request("42", "subscribe_event", R"({"event":"NoSuchEvent"})"));
+            add("emit-event.bin", Request("43", "emit_event", R"({"event":"SceneUpdateEvent","fields":{}})"));
+            add("emit-event-unknown.bin", Request("44", "emit_event", R"({"event":"NoSuchEvent","fields":{"x":1}})"));
+            add("emit-event-bad-root.bin", Request("45", "emit_event", R"({"event":"SceneUpdateEvent","root":"nowhere"})"));
+            add("emit-event-deep.bin", Request("46", "emit_event", Format(R"({{"event":"SceneUpdateEvent","fields":{}}})", NodeChain(kBeyondRequestDepth))));
             add("unknown-method.bin", Request("20", "no_such_method", R"({"x":{}})"));
             add("params-not-an-object.bin", Request("21", "ping", "[1,2]"));
             add("id-is-a-float.bin", Request("1.5", "ping"));

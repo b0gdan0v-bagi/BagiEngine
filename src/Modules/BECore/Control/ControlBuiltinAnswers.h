@@ -136,4 +136,11 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t subscribers = 0;
     };
 
+    /// `emit_event`: `event` is the registry's name of the event type that was delivered
+    struct EventEmitAnswer {
+        BE_CLASS(EventEmitAnswer)
+
+        BE_REFLECT_FIELD TextView event;
+    };
+
 }  // namespace BECore
