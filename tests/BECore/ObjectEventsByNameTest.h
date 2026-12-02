@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ObjectEvent.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
+#include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore::ObjectEventsData {
@@ -104,6 +105,85 @@ namespace BECore::ObjectEventsData {
 
         BE_EVENT_FIELD ObjectEvent<OebTagged> _tagged;
         BE_EVENT_FIELD ObjectEvent<OebUnlisted> _lost;
+    };
+
+    /// A payload a client may emit (`EventFieldDesc::clientEmit`): with a field
+    struct OebOpen {
+        BE_EVENT(OebOpen)
+
+        static constexpr bool kClientEmittable = true;
+
+        BE_REFLECT_FIELD int32_t count = 0;
+    };
+
+    /// A payload a client may emit: no fields
+    struct OebOpenPing {
+        BE_EVENT(OebOpenPing)
+
+        static constexpr bool kClientEmittable = true;
+    };
+
+    /// The flag is there and false: the same as no flag
+    struct OebOptedOut {
+        BE_EVENT(OebOptedOut)
+
+        static constexpr bool kClientEmittable = false;
+
+        BE_REFLECT_FIELD int32_t code = 0;
+    };
+
+    /// Members whose payloads opt in, opt out or say nothing
+    struct OebDoor {
+        BE_CLASS(OebDoor)
+
+        BE_EVENT_FIELD ObjectEvent<OebOpen> _opened;
+        BE_EVENT_FIELD ObjectEvent<OebOpenPing> pinged;
+        BE_EVENT_FIELD ObjectEvent<OebOptedOut> _declined;
+        BE_EVENT_FIELD ObjectEvent<OebAmount> _plain;
+    };
+
+    /// Declares `opened` again with another payload, which hides the parent's member of that name
+    struct OebSwing : OebDoor {
+        BE_CLASS(OebSwing)
+
+        BE_EVENT_FIELD ObjectEvent<OebRecord> _opened;
+        BE_EVENT_FIELD ObjectEvent<OebNothing> _closed;
+    };
+
+    /// Objects held by value, for the paths of `ResolveObject`
+    struct OebFrame {
+        BE_CLASS(OebFrame)
+
+        BE_REFLECT_FIELD OebButton first;
+        BE_REFLECT_FIELD OebToggle second;
+    };
+
+    /// An object type the tests never register
+    struct OebLost {
+        BE_CLASS(OebLost)
+
+        BE_REFLECT_FIELD int32_t value = 0;
+    };
+
+    struct OebPanel {
+        BE_CLASS(OebPanel)
+
+        BE_REFLECT_FIELD OebButton first;
+        BE_REFLECT_FIELD OebFrame frame;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) OebButton locked;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) OebButton secret;
+        BE_REFLECT_FIELD Vector<OebButton> buttons;
+        BE_REFLECT_FIELD int32_t number = 0;
+        BE_REFLECT_FIELD String text;
+        BE_REFLECT_FIELD OebLost lost;
+        BE_EVENT_FIELD ObjectEvent<OebAmount> _changed;
+    };
+
+    /// A parent's object field is reached through the child
+    struct OebFancyPanel : OebPanel {
+        BE_CLASS(OebFancyPanel)
+
+        BE_REFLECT_FIELD OebButton extra;
     };
 
 }  // namespace BECore::ObjectEventsData

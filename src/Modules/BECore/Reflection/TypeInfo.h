@@ -196,6 +196,10 @@ namespace BECore {
          * first (`EmitByName` does). Null exactly when `Payload` has no default constructor. @p channel is the one `channel` gave.
          */
         bool (*emitFrom)(ObjectEventChannel& channel, const TypeInfo& payloadInfo, IDeserializer& fields) = nullptr;
+        /// True when the payload declares `static constexpr bool kClientEmittable = true;` (`EventOps::clientEmit` reads the same flag, `ClientEmittable`).
+        /// A payload may hold state the reflection does not see, so what a client makes from fields is limited to the payloads that opted in.
+        /// It is a fact of the member's descriptor because the payload is not necessarily an `EventBase`, which has the `EventOps`.
+        bool clientEmit = false;
     };
 
     /**
@@ -560,6 +564,7 @@ namespace BECore {
             if constexpr (std::is_default_constructible_v<Payload>) {
                 desc.emitFrom = &EmitEventPayloadFrom<Payload>;
             }
+            desc.clientEmit = ClientEmittable<Payload>;
             return desc;
         }
 

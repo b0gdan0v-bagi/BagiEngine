@@ -129,6 +129,31 @@ namespace BECore {
         return compiled;
     }
 
+    std::expected<ResolvedObject, PropertyError> ResolveObject(TypedRef root, StringView path, const TypeRegistry& registry) {
+        if (!root) {
+            return Refuse(PropertyErrorCode::not_found, path, "there is no object");
+        }
+        if (path.empty()) {
+            return ResolvedObject{root, false, false};
+        }
+        const auto compiled = CompilePath(*root.type, path, registry);
+        if (!compiled.has_value()) {
+            return std::unexpected(compiled.error());
+        }
+        const TypeKind kind = compiled->type->kind;
+        if (!compiled->IsFixed() || NeedsTheLiveObject(kind)) {
+            return Refuse(PropertyErrorCode::not_found, path, "the path does not follow a pointer, a list, a map, an optional, a variant or a pair");
+        }
+        if (kind != TypeKind::Object) {
+            return Refuse(PropertyErrorCode::type_mismatch, path, "it is not an object");
+        }
+        const TypeInfo* type = registry.Find(compiled->type->ObjectHash());
+        if (type == nullptr) {
+            return Refuse(PropertyErrorCode::not_found, path, Format("the type '{}' of the object is not registered", compiled->type->ObjectName()));
+        }
+        return ResolvedObject{TypedRef{static_cast<char*>(root.object) + compiled->offset, type, root.isConst}, compiled->readOnly, compiled->hidden};
+    }
+
     std::expected<PropertyValue, PropertyError> ReadCompiled(const CompiledPath& path, TypedRef object, const TypeRegistry& registry) {
         const String text = FormatPropertyPath(path.tail.segments, path.tail.segments.size());
         if (!object || path.root == nullptr) {

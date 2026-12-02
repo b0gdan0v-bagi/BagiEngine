@@ -84,6 +84,8 @@ namespace BECore {
         /// Exactly one of the two is bound: a global event's connection, or the link to the member of an object
         EventConnection connection;
         ObjectEventLink link;
+        /// Made by the overload that takes an object: `link` is the one to look at
+        bool ofObject = false;
         /// How many calls of the handler are on the stack (a handler may emit its own event)
         uint32_t running = 0;
         /// Dropped by its holder while it ran: the last call to return destroys it
@@ -116,10 +118,19 @@ namespace BECore {
         }
         UniquePtr<Node> node = MakeUnique<Node>();
         node->type = target->payload;
+        node->ofObject = true;
         node->handler = std::move(handler);
         target->channel->Connect(node->link, node.get(), &Invoke);
         _nodes.push_back(std::move(node));
         return {};
+    }
+
+    size_t EventSubscriptions::LiveCount() const {
+        size_t live = 0;
+        for (const UniquePtr<Node>& node : _nodes) {
+            live += (!node->ofObject || node->link.IsBound()) ? 1 : 0;
+        }
+        return live;
     }
 
     void EventSubscriptions::UnsubscribeAll() {

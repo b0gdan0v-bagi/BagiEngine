@@ -67,6 +67,25 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<PropertyValue, PropertyError> ReadCompiled(const CompiledPath& path, TypedRef object, const TypeRegistry& registry = TypeRegistry::GetInstance());
 
+    /// An object that a path of fields held by value reached, and what the fields on the way say about writing to it
+    struct ResolvedObject {
+        /// The embedded object itself: its address, its registered type, `isConst` of the root
+        TypedRef object;
+        /// `readonly` or `hidden` on any field the path passed (the last one too): a write through the object is refused
+        bool readOnly = false;
+        bool hidden = false;
+    };
+
+    /**
+     * @brief The object @p path names under @p root: an empty path is the root itself, otherwise fields held by value, a parent's field counting as an own one
+     *
+     * It ends at a field of kind `Object` whose type is registered. A path that ends at a number or a text is `type_mismatch`; one that
+     * ends at or passes a pointer, a list, a map, an optional, a variant or a pair is `not_found` (the path does not follow them: such an
+     * object needs the live value, and a client reaches it through a root that resolves to it). An unknown field is `not_found`, a bad
+     * path `invalid_path` or `too_long`, an empty @p root `not_found`. Client text: nothing is interned, nothing asserts.
+     */
+    [[nodiscard]] std::expected<ResolvedObject, PropertyError> ResolveObject(TypedRef root, StringView path, const TypeRegistry& registry = TypeRegistry::GetInstance());
+
     namespace Detail {
 
         template <typename T>

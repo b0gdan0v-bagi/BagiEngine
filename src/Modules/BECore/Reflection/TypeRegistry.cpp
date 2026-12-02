@@ -177,6 +177,40 @@ namespace BECore {
         return FindMember<EventFieldRef>(info, name, &TypeInfo::eventFields);
     }
 
+    Vector<EventFieldRef> TypeRegistry::AllEvents(const TypeInfo& info) const {
+        // The nearest declaration of a name wins, as in `FindMember`: walk from the type up and keep a member only when no nearer one has its name
+        Vector<EventFieldRef> nearestFirst;
+        const TypeInfo* current = &info;
+        size_t offset = 0;
+        for (size_t step = 0; current != nullptr && step <= _infos.size(); ++step) {
+            for (const EventFieldDesc& event : current->eventFields) {
+                bool hidden = false;
+                for (const EventFieldRef& taken : nearestFirst) {
+                    hidden = hidden || taken.event->name == event.name;
+                }
+                if (!hidden) {
+                    nearestFirst.push_back(EventFieldRef{&event, current, offset});
+                }
+            }
+            offset += current->parentOffset;
+            current = Parent(*current);
+        }
+
+        // Ancestors first; the members of one type keep their declaration order
+        Vector<EventFieldRef> events;
+        events.reserve(nearestFirst.size());
+        for (size_t end = nearestFirst.size(); end > 0;) {
+            const TypeInfo* owner = nearestFirst[end - 1].owner;
+            size_t begin = end;
+            while (begin > 0 && nearestFirst[begin - 1].owner == owner) {
+                --begin;
+            }
+            events.insert(events.end(), nearestFirst.begin() + begin, nearestFirst.begin() + end);
+            end = begin;
+        }
+        return events;
+    }
+
     Vector<FieldRef> TypeRegistry::AllFields(const TypeInfo& info) const {
         // Walk up collecting each ancestor with the offset of its subobject, then emit the root's fields first
         Vector<FieldRef> chain;

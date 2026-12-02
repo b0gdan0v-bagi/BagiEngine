@@ -102,6 +102,10 @@ namespace BECore {
             return _nodes.size();
         }
 
+        /// The subscriptions that can still be called: every one of a global event, and one of an object's event while that object lives
+        /// (`Count()` also holds the ones whose object died, which nothing calls and `UnsubscribeAll` ends)
+        [[nodiscard]] size_t LiveCount() const;
+
     private:
         struct Node;
 

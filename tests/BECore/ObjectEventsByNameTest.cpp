@@ -3,6 +3,7 @@
 
 #include "ObjectEventsByNameTest.h"
 
+#include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
@@ -66,6 +67,14 @@ namespace BECore::Tests {
                 registry.Register(MakeTypeInfo<OebPlain, void>());
                 registry.Register(MakeTypeInfo<OebTagged, void>());
                 registry.Register(MakeTypeInfo<OebLabel, void>());  // its `OebUnlisted` payload is left out on purpose
+                registry.Register(MakeTypeInfo<OebOpen, void>());
+                registry.Register(MakeTypeInfo<OebOpenPing, void>());
+                registry.Register(MakeTypeInfo<OebOptedOut, void>());
+                registry.Register(MakeTypeInfo<OebDoor, void>());
+                registry.Register(MakeTypeInfo<OebSwing, OebDoor>());
+                registry.Register(MakeTypeInfo<OebFrame, void>());
+                registry.Register(MakeTypeInfo<OebPanel, void>());  // its `OebUnlisted` field is left out on purpose
+                registry.Register(MakeTypeInfo<OebFancyPanel, OebPanel>());
             }
 
             template <typename T>
@@ -624,6 +633,190 @@ namespace BECore::Tests {
             button._clicked.Emit(OebAmount{.count = 1, .ratio = 1.0f});
         });
         EXPECT_EQ(calls, 3);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ClientEmitIsTrueExactlyForAMemberWhoseClientEmitPayloadOptsIn) {
+        const TypeInfo& door = Get("OebDoor");
+
+        ASSERT_EQ(door.eventFields.size(), 4U);
+        EXPECT_TRUE(registry.FindEvent(door, "opened").event->clientEmit);
+        EXPECT_TRUE(registry.FindEvent(door, "pinged").event->clientEmit) << "a fieldless payload opts in as well";
+        EXPECT_FALSE(registry.FindEvent(door, "declined").event->clientEmit) << "the flag is there and false";
+        EXPECT_FALSE(registry.FindEvent(door, "plain").event->clientEmit) << "no flag";
+        EXPECT_FALSE(registry.FindEvent(Get("OebButton"), "clicked").event->clientEmit);
+    }
+
+    TEST_F(ObjectEventsByNameTest, AllEventsListsTheAncestorsFirstAndEachNameOnceAtItsNearestDeclaration) {
+        const Vector<EventFieldRef> toggle = registry.AllEvents(Get("OebToggle"));
+        ASSERT_EQ(toggle.size(), 3U);
+        EXPECT_EQ(toggle[0].event->name, "clicked");
+        EXPECT_EQ(toggle[1].event->name, "hovered");
+        EXPECT_EQ(toggle[2].event->name, "toggled");
+        EXPECT_EQ(toggle[0].owner, &Get("OebButton"));
+        EXPECT_EQ(toggle[2].owner, &Get("OebToggle"));
+
+        const Vector<EventFieldRef> shifted = registry.AllEvents(Get("OebShifted"));
+        ASSERT_EQ(shifted.size(), 3U);
+        for (const EventFieldRef& ref : shifted) {
+            const EventFieldRef found = registry.FindEvent(Get("OebShifted"), ref.event->name);
+            EXPECT_EQ(ref.event, found.event) << String(ref.event->name).c_str();
+            EXPECT_EQ(ref.owner, found.owner);
+            EXPECT_EQ(ref.offset, found.offset);
+        }
+        EXPECT_GT(shifted[0].offset, 0U) << "the parent's members carry the offset of its subobject";
+
+        EXPECT_TRUE(registry.AllEvents(Get("OebPlain")).empty());
+    }
+
+    TEST_F(ObjectEventsByNameTest, AllEventsListsANameThatAChildDeclaresAgainOnceWithTheChildsPayload) {
+        const Vector<EventFieldRef> swing = registry.AllEvents(Get("OebSwing"));
+
+        ASSERT_EQ(swing.size(), 5U) << "four of the door minus the hidden `opened`, plus the two of the child";
+        size_t opened = 0;
+        for (const EventFieldRef& ref : swing) {
+            if (ref.event->name == "opened") {
+                ++opened;
+                EXPECT_EQ(ref.owner, &Get("OebSwing"));
+                EXPECT_EQ(ref.event->payload, OebRecord::GetStaticTypeMeta().typeHash);
+            }
+        }
+        EXPECT_EQ(opened, 1U);
+        EXPECT_EQ(swing[0].event->name, "pinged") << "the door's members first, in their order";
+        EXPECT_EQ(swing[3].event->name, "opened") << "the child's own after them";
+        EXPECT_EQ(registry.FindEvent(Get("OebSwing"), "opened").event, swing[3].event);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ResolveObjectOfAnEmptyPathIsTheRootItself) {
+        OebPanel panel;
+        const TypedRef root = Ref(panel);
+
+        const auto resolved = ResolveObject(root, "", registry);
+
+        ASSERT_TRUE(resolved.has_value());
+        EXPECT_EQ(resolved->object.object, root.object);
+        EXPECT_EQ(resolved->object.type, root.type);
+        EXPECT_FALSE(resolved->readOnly);
+        EXPECT_FALSE(resolved->hidden);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ResolveObjectFindsAnObjectHeldByValueAtTheMembersOwnAddress) {
+        OebPanel panel;
+
+        const auto one = ResolveObject(Ref(panel), "first", registry);
+        const auto two = ResolveObject(Ref(panel), "frame.second", registry);
+
+        ASSERT_TRUE(one.has_value());
+        EXPECT_EQ(one->object.object, &panel.first);
+        EXPECT_EQ(one->object.type, &Get("OebButton"));
+        ASSERT_TRUE(two.has_value());
+        EXPECT_EQ(two->object.object, &panel.frame.second);
+        EXPECT_EQ(two->object.type, &Get("OebToggle"));
+        EXPECT_FALSE(two->object.isConst);
+    }
+
+    TEST_F(ObjectEventsByNameTest, TheAddressResolveObjectGivesIsTheOneAnEmitReaches) {
+        OebPanel panel;
+        const auto resolved = ResolveObject(Ref(panel), "frame.first", registry);
+        ASSERT_TRUE(resolved.has_value());
+        Seen seen;
+        ObjectEventLink link;
+        panel.frame.first._clicked.Channel().Connect(link, &seen, &RecordAmount);
+
+        XmlDeserializer fields;
+        LoadFields(fields, "<fields count=\"6\"/>");
+        ASSERT_TRUE(EmitByName(resolved->object, "clicked", fields, {}, registry).has_value());
+
+        EXPECT_EQ(seen.calls, 1);
+        EXPECT_EQ(seen.lastCount, 6);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ResolveObjectFindsAnObjectFieldOfTheParentThroughTheDerivedRoot) {
+        OebFancyPanel panel;
+
+        const auto parents = ResolveObject(Ref(panel), "first", registry);
+        const auto own = ResolveObject(Ref(panel), "extra", registry);
+
+        ASSERT_TRUE(parents.has_value());
+        EXPECT_EQ(parents->object.object, &panel.first);
+        ASSERT_TRUE(own.has_value());
+        EXPECT_EQ(own->object.object, &panel.extra);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ResolveObjectReportsAReadonlyAndAHiddenFieldOnTheWayAndTheLastOne) {
+        OebPanel panel;
+
+        const auto locked = ResolveObject(Ref(panel), "locked", registry);
+        const auto secret = ResolveObject(Ref(panel), "secret", registry);
+
+        ASSERT_TRUE(locked.has_value());
+        EXPECT_TRUE(locked->readOnly);
+        EXPECT_FALSE(locked->hidden);
+        EXPECT_EQ(locked->object.object, &panel.locked);
+        ASSERT_TRUE(secret.has_value());
+        EXPECT_TRUE(secret->hidden);
+        EXPECT_FALSE(secret->readOnly);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ResolveObjectKeepsTheConstnessOfTheRoot) {
+        OebPanel panel;
+        const OebPanel& view = panel;
+
+        const auto resolved = ResolveObject(Ref(view), "first", registry);
+
+        ASSERT_TRUE(resolved.has_value());
+        EXPECT_TRUE(resolved->object.isConst);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ResolveObjectRefusesWhatIsNotAnObjectHeldByValue) {
+        OebPanel panel;
+        const TypedRef root = Ref(panel);
+        const auto code = [&](StringView path) {
+            const auto resolved = ResolveObject(root, path, registry);
+            EXPECT_FALSE(resolved.has_value()) << String(path).c_str();
+            return resolved.has_value() ? PropertyErrorCode::invalid_path : resolved.error().code;
+        };
+
+        EXPECT_EQ(code("number"), PropertyErrorCode::type_mismatch) << "a number is no object";
+        EXPECT_EQ(code("text"), PropertyErrorCode::type_mismatch);
+        EXPECT_EQ(code("buttons"), PropertyErrorCode::not_found) << "a list is not followed";
+        EXPECT_EQ(code("buttons[0]"), PropertyErrorCode::not_found);
+        EXPECT_EQ(code("buttons[0].size"), PropertyErrorCode::not_found);
+        EXPECT_EQ(code("number.x"), PropertyErrorCode::not_found);
+        EXPECT_EQ(code("nothing"), PropertyErrorCode::not_found);
+        EXPECT_EQ(code("first.nothing"), PropertyErrorCode::not_found);
+        EXPECT_EQ(code("lost"), PropertyErrorCode::not_found) << "an object whose type is not registered";
+        EXPECT_EQ(code("first..x"), PropertyErrorCode::invalid_path);
+        EXPECT_EQ(code("1first"), PropertyErrorCode::invalid_path);
+        EXPECT_EQ(code(String(PropertyPathLimits::kMaxPathBytes + 1, 'a')), PropertyErrorCode::too_long);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ResolveObjectOfAnEmptyRootIsNotFoundAndInternsNothing) {
+        OebPanel panel;
+        const size_t before = PoolStrings();
+
+        EXPECT_EQ(ResolveObject(TypedRef{}, "", registry).error().code, PropertyErrorCode::not_found);
+        EXPECT_EQ(ResolveObject(TypedRef{}, "first", registry).error().code, PropertyErrorCode::not_found);
+        const String fresh = FreshText("no_such_field");
+        EXPECT_FALSE(ResolveObject(Ref(panel), fresh, registry).has_value());
+
+        EXPECT_EQ(PoolStrings(), before);
+    }
+
+    TEST_F(ObjectEventsByNameTest, LiveCountDropsASubscriptionWhoseObjectDiedAndCountDoesNot) {
+        auto button = MakeUnique<OebButton>();
+        OebButton other;
+        EventSubscriptions subscriptions;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(*button), "clicked", [](const EventView&) {}, registry).has_value());
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(other), "clicked", [](const EventView&) {}, registry).has_value());
+        EXPECT_EQ(subscriptions.Count(), 2U);
+        EXPECT_EQ(subscriptions.LiveCount(), 2U);
+
+        button.reset();
+
+        EXPECT_EQ(subscriptions.Count(), 2U);
+        EXPECT_EQ(subscriptions.LiveCount(), 1U);
+        subscriptions.UnsubscribeAll();
+        EXPECT_EQ(subscriptions.LiveCount(), 0U);
     }
 
 }  // namespace BECore::Tests

@@ -240,6 +240,17 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find("deltaTime=\"0.25\""), String::npos) << saved.c_str();
     }
 
+    TEST_F(EventsByNameTest, EveryGlobalSubscriptionIsLive) {
+        EventSubscriptions subscriptions;
+        ASSERT_TRUE(subscriptions.Subscribe("SceneUpdateEvent", [](const EventView&) {}).has_value());
+        ASSERT_TRUE(subscriptions.Subscribe("SceneUpdateEvent", [](const EventView&) {}).has_value());
+
+        EXPECT_EQ(subscriptions.Count(), 2U);
+        EXPECT_EQ(subscriptions.LiveCount(), 2U);
+        subscriptions.UnsubscribeAll();
+        EXPECT_EQ(subscriptions.LiveCount(), 0U);
+    }
+
     TEST_F(EventsByNameTest, TwoHoldersAndAPlainSubscriberAllGetTheEvent) {
         EventSubscriptions first;
         EventSubscriptions second;

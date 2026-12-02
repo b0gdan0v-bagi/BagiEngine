@@ -14,6 +14,17 @@ namespace BECore {
     }
     &&std::is_same_v<typename T::EventType, T>;
 
+    /**
+     * @brief A type that declares `static constexpr bool kClientEmittable = true;`: a client of the control API may make it from fields
+     *
+     * One reading of the flag for an event (`EventOps::clientEmit`) and for the payload of an event member (`EventFieldDesc::clientEmit`),
+     * so the two cannot differ. A type with the flag `false`, or without it, does not satisfy it.
+     */
+    template <typename T>
+    concept ClientEmittable = requires {
+        requires T::kClientEmittable;
+    };
+
     namespace Detail {
 
         /// The step every by-name read of an event ends with, whatever type it loaded: closes the load and says whether the reader holds no error
@@ -55,7 +66,7 @@ namespace BECore {
         static constexpr EventOps MakeOps() {
             EventOps ops;
             ops.connect = &Connect<T>;
-            if constexpr (requires { requires T::kClientEmittable; }) {
+            if constexpr (ClientEmittable<T>) {
                 ops.clientEmit = true;
             }
             if constexpr (std::is_default_constructible_v<T> && std::is_copy_constructible_v<T>) {

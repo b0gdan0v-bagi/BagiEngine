@@ -171,6 +171,14 @@ namespace BECore {
          */
         [[nodiscard]] EventFieldRef FindEvent(const TypeInfo& info, StringView name) const;
 
+        /**
+         * @brief The event members of the type and of its ancestors, the root's first and in declaration order inside a type (as `AllFields`)
+         *
+         * A name declared again in a derived type is listed once, at the nearest declaration: the one `FindEvent` returns, with the same
+         * owner and offset. Allocates the list only.
+         */
+        [[nodiscard]] Vector<EventFieldRef> AllEvents(const TypeInfo& info) const;
+
         /// The fields of the type and of its ancestors, the root's first (the order `Serialize` writes them), with their offsets in @p info's object
         [[nodiscard]] Vector<FieldRef> AllFields(const TypeInfo& info) const;
 
