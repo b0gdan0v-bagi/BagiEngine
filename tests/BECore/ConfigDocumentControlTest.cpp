@@ -4,6 +4,7 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -267,6 +268,20 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Call("doc_open", R"({"path":"config/TextureLibrary.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Get(R"({"document":"config:TextureLibrary","path":"sprites"})"), "unknown_document");
+    }
+
+    // The configs are asked first here: a content file is not theirs whatever the order
+    TEST_F(ConfigDocumentControlTest, TheConfigsAndTheNodeFilesEachOpenTheirOwnFiles) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        NodeFileDocumentSource nodes(_fileSystem, [this] { return &_manager; }, [] { return nullptr; });
+        const ContentDocumentsHandle nodesHandle = _documents.Add(nodes);
+
+        const ControlReply config = Call("doc_open", kOpenLogger);
+        const ControlReply node = Call("doc_open", R"({"path":"config/nodes/DocNode.xml"})");
+
+        EXPECT_EQ(StringOf(config.Result(), "kind"), "config") << config.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(node.Result(), "kind"), "nodeFile") << node.ErrorMessage().c_str();
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/SceneConfig.xml"})").ErrorCode(), "unknown_document");
     }
 
     TEST_F(ConfigDocumentControlTest, WhatDoesNotOpenSaysWhy) {
