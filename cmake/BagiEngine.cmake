@@ -124,6 +124,9 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/dr_libs)
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.
 target_include_directories(imgui PRIVATE ${BAGI_ENGINE_DIR}/external/SDL/include)
+# Without a platform backend (the tests) a copied text stays in the context, as on macOS: the system clipboard of Windows
+# is shared by the tests that run side by side and by the person at the PC. A window takes its functions from SDL
+target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
 
 # Group external libraries in IDE
 set_target_properties(SDL3-shared PROPERTIES FOLDER "External")
