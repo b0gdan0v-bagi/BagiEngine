@@ -21,6 +21,8 @@ namespace BECore::Fuzz {
         constexpr uint16_t kPlayPause = 900;
         constexpr uint16_t kLongPause = 40000;
         constexpr std::chrono::milliseconds kRoomTurnLimit{30000};
+        constexpr std::chrono::milliseconds kOwnTurnLimit{1500};
+        constexpr uint16_t kOwnTurnPause = 800;
         constexpr uint16_t kListPause = 2100;  // a little over the refill of the list bucket
         constexpr int kPlayRounds = 6;
         constexpr int kFailedJoins = 6;
@@ -136,8 +138,8 @@ namespace BECore::Fuzz {
                 _hub.OnMessage(RoomHubInput::ConnectionOf(number), text, _now);
             }
 
-            void Create(uint8_t number, StringView name, StringView game = kGame, bool isPublic = false) {
-                Send(number, CreateRoomMessage{String(game), String(name), String(), isPublic});
+            void Create(uint8_t number, StringView name, StringView game = kGame, bool isPublic = false, Optional<std::chrono::milliseconds> turnLimit = std::nullopt) {
+                Send(number, CreateRoomMessage{String(game), String(name), String(), isPublic, turnLimit});
             }
 
             void List(uint8_t number, StringView game = kGame) {
@@ -341,6 +343,29 @@ namespace BECore::Fuzz {
             return recorder.TakeBytes();
         }
 
+        /// A room with a turn limit of its host's own, one whose host asked for none and a limit under the floor that is refused; the rooms are listed,
+        /// started and left to their silent players
+        FuzzBytes RecordTurnLimits() {
+            Recorder recorder;
+            for (uint8_t number = 0; number < 4; ++number) {
+                recorder.Connect(number);
+            }
+            recorder.Create(0, "Quick", kGame, true, kOwnTurnLimit);
+            recorder.JoinByName(1, recorder.RoomOf(0), "Guest");
+            recorder.Create(2, "Endless", kGame, true, std::chrono::milliseconds(0));
+            recorder.Create(3, "Hasty", kGame, true, RoomHubInput::kMinHostTurnLimit - std::chrono::milliseconds(1));
+            recorder.List(3);
+            recorder.Send(0, StartMessage{});
+            recorder.Send(2, StartMessage{});
+            for (int round = 0; round < kPlayRounds; ++round) {
+                recorder.Tick(kOwnTurnPause);
+            }
+            recorder.PlayFirstAction(1);
+            recorder.PlayFirstAction(2);
+            recorder.Tick(kLongPause);
+            return recorder.TakeBytes();
+        }
+
         /// More connections than the hub takes and more rooms than it holds
         FuzzBytes RecordFullHub() {
             Recorder recorder;
@@ -524,6 +549,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kRoomHubFolder, "refusals.bin", RecordRefusals()});
         seeds.push_back({kRoomHubFolder, "full-hub.bin", RecordFullHub()});
         seeds.push_back({kRoomHubFolder, "list.bin", RecordList()});
+        seeds.push_back({kRoomHubFolder, "turn-limit.bin", RecordTurnLimits()});
         AddControlSeeds(seeds);
     }
 

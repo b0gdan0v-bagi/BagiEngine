@@ -11,7 +11,7 @@ The client is `RoomClient/CLAUDE.md`.
 | File | Purpose |
 |------|---------|
 | `RoomTypes.h/.cpp` | `ConnectionId`, `PlayerId`, `RoomTime` (`steady_clock::time_point`, always passed in), `RandomFn` (`MoveOnlyFunction<uint64_t()>`, injected), `MakeSecureRandom()` (`std::random_device`, held through a `UniquePtr`: the device cannot be moved), `RoomPhase` (`Lobby`, `Playing`, `Finished`), `SeatKind` (`Human`, `Computer`, `Empty`) and their wire names |
-| `RoomLimits.h` | `RoomLimits::k*` (the constants of the table below), `RoomTimings` (grace, abandoned timeout, computer delay, turn limit) and `RoomHubSettings` (the same values as defaults, so a test overrides them; the times are its member `timings`, handed to every room) |
+| `RoomLimits.h` | `RoomLimits::k*` (the constants of the table below), `RoomTimings` (grace, abandoned timeout, computer delay, turn limit) and `RoomHubSettings` (the same values as defaults, so a test overrides them; the times are its member `timings`, handed to every room with the room's own turn limit) |
 | `RoomErrors.h` | `RoomErrors::k*`, the stable error codes |
 | `RoomWire.h/.cpp` | The reflected wire structs (`RoomWireEnvelope`, one struct per message, `RoomWireSeat`, `RoomWireListing`); the generated `WriteJson` writes them. The envelope is their reflected parent: the generator merges its `type` and `v` into the sorted keys. Plain data structs of `RoomProtocol.h` stay plain (aggregates that clients and the fuzz seeds brace-initialise) |
 | `RoomProtocol.h/.cpp` | `ClientMessage` (the eight client messages), `ParseClientMessage`, `SerializeClientMessage`, `SanitizePlayerName`, `Append*Message` writers of the server messages, `LobbySnapshot`, `ParseServerMessage` (their inverse, for clients; an unknown `type` is ignorable). The game documents of a message (`options`, `action`, `view`, `actions`) are compact JSON **text** (`String`) in the structs; a parser has an overload that takes a caller-held `JsonTape`, the old signature makes a local one |
@@ -68,6 +68,7 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 | `bad_name` | `SanitizePlayerName` refuses the name |
 | `bad_token` | not 32 lower-case hex characters (parser), or no member of the room has it |
 | `too_many_rooms` | the room limit (hub) |
+| `turn_limit_refused` | `create_room` asks a turn limit the server does not let a host have; the message names what it takes (hub) |
 | `internal_error` | a bug on the server's side, never a client's fault |
 
 `SanitizePlayerName` (rules in its header comment): strict UTF-8, no control or invisible character, ASCII spaces trimmed, 1 to 24 bytes left. Names may repeat.
@@ -102,7 +103,9 @@ After the start the host is only shown: `MarkAway` does not move it, `Leave` pas
 
 ### Turn limit
 
-`RoomTimings::turnLimit` (0: off) keeps a connected person who never acts from holding the table, with a clock per member's seat of a `Playing` game:
+`RoomTimings::turnLimit` (0: off) keeps a connected person who never acts from holding the table, with a clock per member's seat of a `Playing` game.
+
+The limit is per room and fixed for its life: the one its host asked with `create_room.turnLimitMs`, else the server's (`RoomHubSettings::timings.turnLimit`). Only the hub judges the host's choice, against `minHostTurnLimit` and `maxHostTurnLimit` (`.claude/rules/rooms-protocol.md`, "The host's turn limit"); `Room` just runs the value it was made with. The clocks:
 
 - A seat **has to act** while `GetSeatActions(seat)` is not empty (in a ready check several seats at once, with the same time as a turn: the room cannot tell them apart). Its clock starts when that becomes true, ends with it, and starts again only when **that seat** applies an action and still has some. Nothing else moves it (a refused action, another seat's move, a drop, a return, a replacing connection), so a client can reset neither another's time nor, by reconnecting, its own. It runs while the player is away, inside the grace too.
 - From the end on, `StepComputers` plays the seat for **one** move, paced and handled like a computer's; member, token and lobby are unchanged. An action that arrives after the end but before that move is accepted.
@@ -138,7 +141,7 @@ Constants in `RoomLimits.h`; `RoomHubSettings` repeats them as defaults (`maxLis
 | reconnect grace | 30 s |
 | abandoned room | 10 min |
 | computer move delay | 800 ms (0 in tests) |
-| turn limit | off; at most 24 h |
+| turn limit | the server's: off, at most 24 h; one a host asks above 0: from 10 s up to 24 h unless the operator narrows it |
 
 `RateLimiter(burst, perSecond)`: a bucket that starts full at its first call, `TryTake(now)` takes one token. A burst below 1 is 1; a rate of zero, below zero or NaN adds nothing; a time that goes back is no time.
 
@@ -146,4 +149,4 @@ Constants in `RoomLimits.h`; `RoomHubSettings` repeats them as defaults (`maxLis
 
 `tests/BECore/Rooms/`: a test file per source file (`Room` has `RoomLobbyTest` and `RoomPlayTest`; `RoomListTest` is the hub's list) plus `RoomsScenarioTest.cpp` (the whole hub in memory: play, drops and returns, two rooms, hostile and random input) and `RoomHostileTest.cpp` (tokens across rooms, nothing after leaving, the wire judge, out-of-turn replays). `TestClient.h` has `HubHarness`: fake clients that record every text, an injected clock, and the leak check done **inside the send callback against the live game of the client's room**, so a hidden hand is judged while it is still hidden; `SetFailOnLeak(false)` only counts, for the negative control. `TestRandom.h` has the deterministic `RandomFn` (its state lives in the capture); `FakeSeatedGame.*` names the demo game of `RoomServer/DemoCardGame.h` and keeps the gtest leak check. No test of the hub sleeps: time and randomness are injected. The same over real sockets: `RoomServerScenarioTest.cpp`.
 
-**A game's tests** run `HubHarness` and `HubWorld` over their own `ISeatedGame` without a copy of the headers (`<BECore/Rooms/TestClient.h>`, `<BECore/Rooms/HubTransport.h>`; the target links `RoomsModule RoomClientModule RoomServerModule`, so desktop only; the headers state the lifetime and call order rules). A registrar replaces the fake / demo games; an observer sees what the hub sends while the game is as it was then, which is where the game's own judge goes. A harness factory returns `harness.MakeTracked<Game>(...)`, so `GetSeatedGame(room)` finds the live game; `GetGame` and the demo leak check know the fake games only. Pinned by `RoomHarnessGameTest.cpp`.
+**A game's tests** run `HubHarness` and `HubWorld` over their own `ISeatedGame` without a copy of the headers (`<BECore/Rooms/TestClient.h>`, `<BECore/Rooms/HubTransport.h>`; the target links `RoomsModule RoomClientModule RoomServerModule`, so desktop only; the headers state the lifetime and call order rules). A registrar replaces the fake / demo games; an observer sees what the hub sends while the game is as it was then, which is where the game's own judge goes. Pinned by `RoomHarnessGameTest.cpp`.

@@ -19,6 +19,16 @@ namespace BECore::Fuzz {
         constexpr std::chrono::hours kFinalStep{2};
         constexpr int kFinalTicks = 3;
 
+        /// The `turnLimitMs` of a `lobby` or of a listing: 0 when it names none; a named one is a limit
+        int64_t ReadTurnLimit(JsonView message) {
+            if (!FindParam(message, "turnLimitMs")) {
+                return 0;
+            }
+            const auto limit = GetParamInt(message, "turnLimitMs");
+            FUZZ_CHECK(limit && *limit > 0 && *limit <= std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count());
+            return *limit;
+        }
+
         bool IsHexDigit(char letter) {
             return (letter >= '0' && letter <= '9') || (letter >= 'a' && letter <= 'f');
         }
@@ -55,7 +65,8 @@ namespace BECore::Fuzz {
             String lastSent;
             String room;  ///< From `joined`, until `left`; empty when none
             int joinedSeat = -1;
-            int viewSeat = -1;  ///< The seat of the last `view` (-1 before the first)
+            int viewSeat = -1;        ///< The seat of the last `view` (-1 before the first)
+            int64_t turnLimitMs = 0;  ///< What the last `lobby` of the room named; 0 when none
             bool askedForSeat = false;
             Vector<String> ownTokens;
         };
@@ -150,6 +161,8 @@ namespace BECore::Fuzz {
 
                 if (*type == RoomMessageTypes::kJoined) {
                     OnJoined(connection, parsed.Root());
+                } else if (*type == RoomMessageTypes::kLobby) {
+                    connection.turnLimitMs = ReadTurnLimit(parsed.Root());
                 } else if (*type == RoomMessageTypes::kView) {
                     OnView(connection, parsed.Root());
                 } else if (*type == RoomMessageTypes::kRooms) {
@@ -158,6 +171,7 @@ namespace BECore::Fuzz {
                     connection.room.clear();
                     connection.joinedSeat = -1;
                     connection.viewSeat = -1;
+                    connection.turnLimitMs = 0;
                 }
 
                 // A secret goes to its owner only: a token in a text is one the connection holds or one it sent itself (an error may repeat what the sender wrote)
@@ -204,6 +218,7 @@ namespace BECore::Fuzz {
                 connection.room = *room;
                 connection.joinedSeat = static_cast<int>(*seat);
                 connection.viewSeat = -1;
+                connection.turnLimitMs = 0;
                 connection.askedForSeat = false;
                 connection.ownTokens.push_back(*token);
             }
@@ -228,6 +243,7 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(*taken >= 0 && *taken < *seats);
                     FUZZ_CHECK(GetParamString(entry, "host").has_value());
                     FUZZ_CHECK(GetParamBool(entry, "started") == Optional<bool>(false));
+                    ReadTurnLimit(entry);
                 }
             }
 
@@ -242,14 +258,14 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(viewSeat == connection.joinedSeat);
                 }
                 connection.viewSeat = viewSeat;
-                // A time is told exactly to a seat that has something to do, and is never more than a turn has
+                // A time is told exactly to a seat that has something to do in a room with a limit, and is never more than a turn of that room has
                 const Optional<JsonView> actions = FindParam(message, "actions");
                 FUZZ_CHECK(actions && actions->IsArray());
                 const Optional<JsonView> timeLeft = FindParam(message, "timeLeftMs");
-                FUZZ_CHECK(timeLeft.has_value() == (actions->Size() > 0));
+                FUZZ_CHECK(timeLeft.has_value() == (connection.turnLimitMs > 0 && actions->Size() > 0));
                 if (timeLeft) {
                     const auto left = GetParamInt(message, "timeLeftMs");
-                    FUZZ_CHECK(left && *left >= 0 && *left <= kTurnLimit.count());
+                    FUZZ_CHECK(left && *left >= 0 && *left <= connection.turnLimitMs);
                 }
             }
 

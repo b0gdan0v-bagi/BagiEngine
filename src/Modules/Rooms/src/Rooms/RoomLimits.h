@@ -97,6 +97,9 @@ namespace BECore {
         /// The longest turn limit a room takes (a longer one in RoomTimings is cut to it), so also the most that a reader accepts as a `turnLimitMs`
         /// or as the time left in a `view`
         inline constexpr std::chrono::hours kMaxTurnLimit{24};
+
+        /// The shortest turn limit above 0 that a host may ask for its room: long enough that a host cannot make a table play itself
+        inline constexpr std::chrono::seconds kMinHostTurnLimit{10};
     }  // namespace RoomLimits
 
     /// The times a room works with (RoomLimits by default)
@@ -135,8 +138,14 @@ namespace BECore {
         std::chrono::milliseconds listRefill = RoomLimits::kListRefill;
         /// A lobby with no message but `ping` for this long is closed (`left {lobby_timeout}`); 0 is never
         std::chrono::milliseconds lobbyTimeout = RoomLimits::kLobbyTimeout;
-        /// The times of every room of the hub
+        /// The times of every room of the hub; `turnLimit` is what a room gets when its host asks for none of its own
         RoomTimings timings;
+        /// The bounds of a limit above 0 that a host asks with `create_room.turnLimitMs`; one outside them is refused (`turn_limit_refused`), never
+        /// cut. They bound the host alone, not `timings.turnLimit`. A maximum of 0 lets no host choose: a `create_room` that names any limit is
+        /// refused. Below RoomLimits::kMaxTurnLimit the maximum is a cap, and then asking for no limit (0) is refused too while the server has a
+        /// limit of its own
+        std::chrono::milliseconds minHostTurnLimit = RoomLimits::kMinHostTurnLimit;
+        std::chrono::milliseconds maxHostTurnLimit = RoomLimits::kMaxTurnLimit;
     };
 
 }  // namespace BECore

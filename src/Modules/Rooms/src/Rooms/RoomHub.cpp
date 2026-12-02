@@ -21,6 +21,25 @@ namespace BECore {
             return code == RoomErrors::kUnknownRoom || code == RoomErrors::kBadToken;
         }
 
+        /// The turn limit of a new room whose host asked for @p asked (`create_room.turnLimitMs`): the server's when it asked nothing, else the
+        /// asked one, or the refusal when @p settings do not let a host have it (RoomHubSettings::maxHostTurnLimit has the rules)
+        std::expected<std::chrono::milliseconds, ControlError> ResolveTurnLimit(const RoomHubSettings& settings, Optional<std::chrono::milliseconds> asked) {
+            constexpr std::chrono::milliseconds kNone{0};
+            if (!asked) {
+                return settings.timings.turnLimit;
+            }
+            if (settings.maxHostTurnLimit <= kNone) {
+                return std::unexpected(MakeControlError(RoomErrors::kTurnLimitRefused, "This server sets the turn limit itself: ask for none of your own"));
+            }
+            const bool mayHaveNone = settings.maxHostTurnLimit >= RoomLimits::kMaxTurnLimit || settings.timings.turnLimit <= kNone;
+            const bool allowed = *asked == kNone ? mayHaveNone : *asked >= settings.minHostTurnLimit && *asked <= settings.maxHostTurnLimit;
+            if (!allowed) {
+                return std::unexpected(MakeControlError(RoomErrors::kTurnLimitRefused, Format("This server takes a turn limit from {} to {} ms{}", settings.minHostTurnLimit.count(),
+                                                                                              settings.maxHostTurnLimit.count(), mayHaveNone ? ", or 0 for none" : "")));
+            }
+            return *asked;
+        }
+
     }  // namespace
 
     RoomHub::RoomHub(const SeatedGameRegistry& registry, RoomHubSettings settings, RandomFn random, HubSink sink)
@@ -260,6 +279,11 @@ namespace BECore {
             SendError(id, RoomErrors::kUnknownGame, "No such game", ref);
             return;
         }
+        const auto turnLimit = ResolveTurnLimit(_settings, message.turnLimit);
+        if (!turnLimit) {
+            SendError(id, turnLimit.error(), ref);
+            return;
+        }
         if (_settings.maxRoomsPerAddress != 0 && !connection.address.empty() && CountRoomsOf(connection.address) >= _settings.maxRoomsPerAddress) {
             SendError(id, RoomErrors::kTooManyRooms, "Too many rooms from your address", ref);
             return;
@@ -280,7 +304,9 @@ namespace BECore {
         // One source for the hub and every room, so their draws follow one sequence: a room draws through the hub's function, which
         // outlives the rooms the hub owns.
         const RandomFn* random = &_random;
-        entry->room = MakeUnique<Room>(code, *info, [random]() { return (*random)(); }, [registry, gameName]() { return registry->Create(gameName); }, _settings.timings);
+        RoomTimings timings = _settings.timings;
+        timings.turnLimit = *turnLimit;
+        entry->room = MakeUnique<Room>(code, *info, [random]() { return (*random)(); }, [registry, gameName]() { return registry->Create(gameName); }, timings);
         entry->creation = ++_roomsCreated;
         entry->options = message.options;
         entry->room->SetLobbyOptions(TapeDocument(message.options));

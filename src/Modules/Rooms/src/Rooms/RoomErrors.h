@@ -33,6 +33,8 @@ namespace BECore {
         /// The token is not one a room hands out, or no member of the room has it
         inline constexpr StringView kBadToken = "bad_token";
         inline constexpr StringView kTooManyRooms = "too_many_rooms";
+        /// `create_room` asks for a turn limit that the server does not let a host have
+        inline constexpr StringView kTurnLimitRefused = "turn_limit_refused";
         inline constexpr StringView kInternalError = "internal_error";
     }  // namespace RoomErrors
 
