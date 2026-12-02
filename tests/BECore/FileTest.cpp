@@ -3,12 +3,30 @@
 #include <Common/Printers.h>
 #include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace BECore::Tests {
 
     namespace {
 
         constexpr StringView kRawBytes{"a\0b\r\n\xFF\r", 7};
+
+#ifdef _WIN32
+        bool WindowsAllowsLongPaths() {
+            DWORD enabled = 0;
+            DWORD size = sizeof(enabled);
+            const LSTATUS read = RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\FileSystem", L"LongPathsEnabled", RRF_RT_REG_DWORD, nullptr, &enabled, &size);
+            return read == ERROR_SUCCESS && enabled != 0;
+        }
+#endif
 
         /// Opens @p path for writing and writes @p content; a failure fails the test
         void PutFile(const String& path, StringView content, FileMode mode = FileMode::Write) {
@@ -302,6 +320,11 @@ namespace BECore::Tests {
     }
 
     TEST_F(FileTest, PathLongerThanTheInlineBufferWorks) {
+#ifdef _WIN32
+        if (!WindowsAllowsLongPaths()) {
+            GTEST_SKIP() << "LongPathsEnabled is off in the registry of this machine";
+        }
+#endif
         String folderPath = _folder.PathOf("deep");
         while (folderPath.size() < 700) {
             folderPath = Format("{}/{}", folderPath, "nested_folder_name_of_some_length");

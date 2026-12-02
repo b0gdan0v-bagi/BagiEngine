@@ -490,6 +490,10 @@ endfunction()
 # Runtime DLLs/dylibs next to an executable, platform linker settings.
 # be_deploy_runtime_libs(<target>)
 function(be_deploy_runtime_libs TARGET_NAME)
+    if(WIN32)
+        # Paths over 260 characters, where the machine allows them too (LongPathsEnabled in the registry)
+        target_sources(${TARGET_NAME} PRIVATE ${BAGI_ENGINE_DIR}/cmake/windows/LongPaths.manifest)
+    endif()
     # A static SDL has no DLL to copy
     if(WIN32 AND NOT ENGINE_STATIC_SDL)
         foreach(_sdl_target SDL3-shared SDL3_image-shared)

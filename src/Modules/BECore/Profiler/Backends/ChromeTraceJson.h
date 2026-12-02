@@ -1,9 +1,9 @@
 #pragma once
 
+#include <BECore/File/File.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Profiler/ProfileSite.h>
 #include <BECore/Types/Types.h>
-#include <cstdio>
 #include <expected>
 
 namespace BECore {
@@ -43,21 +43,15 @@ namespace BECore {
         /// Creates or replaces @p path
         [[nodiscard]] static std::expected<TraceFileWriter, String> Open(StringView path);
 
-        TraceFileWriter(TraceFileWriter&& other) noexcept;
-        TraceFileWriter& operator=(TraceFileWriter&&) = delete;
-        TraceFileWriter(const TraceFileWriter&) = delete;
-        TraceFileWriter& operator=(const TraceFileWriter&) = delete;
-        ~TraceFileWriter();
-
         /// Appends @p text; after a refused write the rest is dropped and Close() reports it
         void Write(const String& text);
         /// Closes the file; the error when any write or the close was refused
         [[nodiscard]] std::expected<void, String> Close();
 
     private:
-        TraceFileWriter(std::FILE* file, String fileName);
+        TraceFileWriter(File file, String fileName);
 
-        std::FILE* _file = nullptr;
+        File _file;
         String _fileName;
         bool _failed = false;
     };

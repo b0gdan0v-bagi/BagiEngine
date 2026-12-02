@@ -2544,14 +2544,15 @@ namespace BECore::Tests {
         probe.gain = 0.25f;
         probe.title = "WWW";
         Load(kProgress);
+        constexpr float kEdgeTolerance = 1.01f;  // the one pixel of the rounded edges and the last bit of the platform's floats
         // The font size is known once a frame has run
         const float barWidth = 10.0f * ImGui::GetFontSize() - ImGui::GetStyle().FrameBorderSize * 2.0f;
-        EXPECT_NEAR(filledWidth(), barWidth * 0.25f, 1.0f);
+        EXPECT_NEAR(filledWidth(), barWidth * 0.25f, kEdgeTolerance);
         EXPECT_EQ(textVertices(), probe.title.size() * kVerticesPerGlyph) << "the bound overlay";
 
         probe.gain = 2.0f;
         Settle();
-        EXPECT_NEAR(filledWidth(), barWidth, 1.0f);
+        EXPECT_NEAR(filledWidth(), barWidth, kEdgeTolerance);
 
         const PanelLoadResult unreadable = LoadPanelAsset(R"(<PanelAsset id="P"><elements><element type="PanelProgress" id="p" bind="probe.nothing" textBind="probe.title"/></elements></PanelAsset>)");
         interpreter.Prepare(unreadable.asset);

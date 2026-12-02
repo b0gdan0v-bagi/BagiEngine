@@ -298,23 +298,22 @@ namespace BECore {
         }
 
         HANDLE OpenHandle(StringView path, FileMode mode) {
-            // Windows asks both sides: a reader lets a writer be there and a writer lets readers be there. A second writer is refused
-            constexpr DWORD kReaderShare = FILE_SHARE_READ | FILE_SHARE_WRITE;
-            constexpr DWORD kWriterShare = FILE_SHARE_READ;
+            // As on the other platforms: an open file can be read and written by others. Windows asks every side for it
+            constexpr DWORD kShare = FILE_SHARE_READ | FILE_SHARE_WRITE;
             // The right to append without the right to write makes Windows put every write at the end of the file
             constexpr DWORD kAppendAccess = FILE_GENERIC_WRITE & ~static_cast<DWORD>(FILE_WRITE_DATA);
-            const auto open = [&](DWORD access, DWORD share, DWORD disposition) { return CreateFileW(WidePath(path).Get(), access, share, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
+            const auto open = [&](DWORD access, DWORD disposition) { return CreateFileW(WidePath(path).Get(), access, kShare, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
             switch (mode) {
                 case FileMode::Write:
-                    return open(GENERIC_WRITE, kWriterShare, CREATE_ALWAYS);
+                    return open(GENERIC_WRITE, CREATE_ALWAYS);
                 case FileMode::CreateNew:
-                    return open(GENERIC_WRITE, kWriterShare, CREATE_NEW);
+                    return open(GENERIC_WRITE, CREATE_NEW);
                 case FileMode::Append:
-                    return open(kAppendAccess, kWriterShare, OPEN_ALWAYS);
+                    return open(kAppendAccess, OPEN_ALWAYS);
                 case FileMode::Read:
                     break;
             }
-            return open(GENERIC_READ, kReaderShare, OPEN_EXISTING);
+            return open(GENERIC_READ, OPEN_EXISTING);
         }
 #else
         /// The failure of a POSIX call that SDL does not wrap, worded like SDL's own

@@ -39,7 +39,11 @@ namespace BECore::Tests {
         constexpr std::time_t kYearEnd2023 = 1704067199;    // 2023-12-31 23:59:59 UTC
         constexpr std::time_t kCenturyLeapDay = 951782400;  // 2000-02-29 00:00:00 UTC
         constexpr std::time_t kBeforeEpoch = -1;
-        constexpr std::time_t kFarPast = -2208988800;   // 1900-01-01 00:00:00 UTC
+#ifdef _WIN32
+        constexpr std::time_t kFarPast = -43200;  // 1969-12-31 12:00:00 UTC: gmtime_s, the oracle, refuses what is earlier
+#else
+        constexpr std::time_t kFarPast = -2208988800;  // 1900-01-01 00:00:00 UTC
+#endif
         constexpr std::time_t kFarFuture = 4102444799;  // 2099-12-31 23:59:59 UTC
         for (const std::time_t seconds : {kEpoch, kLeapDay2024, kYearEnd2023, kCenturyLeapDay, kBeforeEpoch, kFarPast, kFarFuture}) {
             ExpectFieldsOfShiftedInstant(seconds, std::chrono::seconds{0}, 789);
