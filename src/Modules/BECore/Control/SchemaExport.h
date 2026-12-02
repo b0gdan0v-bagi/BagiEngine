@@ -41,7 +41,8 @@ namespace BECore {
     /// `list_types`: one row per type, `fields` and `methods` the number of own fields and methods
     [[nodiscard]] ListTypesAnswer MakeListTypesAnswer(const TypeRegistry& registry, const ListTypesFilter& filter);
 
-    /// `schema`: `version`, `types`, `events` (the dispatchable ones: `emit` is whether a client may emit it, `interns` whether it needs a root that allows interning), `factories` and `roots`; a root with no object has no `type`
+    /// `schema`: `version`, `types`, `events` (the dispatchable ones: `emit` is whether a client may emit it, `interns` whether it needs a root that allows interning), `factories` and `roots`; a root
+    /// with no object has no `type`
     [[nodiscard]] SchemaAnswer MakeSchemaAnswer(const TypeRegistry& registry, const ControlRoots& roots);
 
     /// Version of the schema document; change it when a reader of the old shape would be wrong
