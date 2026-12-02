@@ -76,7 +76,7 @@ Choose:
 
 ## By name
 
-A subscriber or a caller that has the event's name only (the control API, a script) reaches the global channel through `Events/EventsByName.h` (`EventSubscriptions`, `EmitByName`, `EnqueueByName`; contract and statuses: `src/Modules/Events/CLAUDE.md`, "By name"). It needs `BE_EVENT` **and** `EventBase<T>`: that pair fills `TypeInfo::events`. A data-only `BE_EVENT` is `not_dispatchable`; one with no default constructor can be subscribed to but is `not_emittable`. The header of the event must be in a folder of `CI/meta_generator/reflection_targets.json` and its `.gen.hpp` included by a `.cpp`, or the event is never registered.
+A subscriber or a caller that has the event's name only (the control API, a script) reaches the global channel through `Events/EventsByName.h` (`EventSubscriptions`, `EmitByName`, `EnqueueByName`; contract and statuses: `src/Modules/Events/CLAUDE.md`, "By name"). It needs `BE_EVENT` **and** `EventBase<T>`: that pair fills `TypeInfo::events`. A data-only `BE_EVENT` is `not_dispatchable`; one with no default constructor can be subscribed to but is `not_emittable`. The header of the event must be in a folder of `CI/meta_generator/reflection_targets.json` and its `.gen.hpp` included by a `.cpp`, or the event is never registered. A client of the control API may emit it only when it declares `static constexpr bool kClientEmittable = true;`: give it only to an event whose every member is a reflected field (no pointer, no view).
 
 ## Events of an object
 
