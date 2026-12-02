@@ -56,7 +56,7 @@ STORE_TIMEOUT_S = 120  # a hung call must not hang the run; the first call of a 
 DRAFTS_FOLDER = "entries"  # in the logs folder
 DEFAULT_BASE = "main"
 DEFAULT_AREA = "engine"
-DEFAULT_PRESETS = {"Darwin": "macos-debug", "Windows": "windows-msvc-debug"}
+DEFAULT_PRESETS = {"Darwin": "macos-debug", "Windows": "windows-clang-debug"}
 # The test preset of the full run is <preset>-all, so no suite takes the name
 FULL_RUN_PRESET = "all"
 SUITE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -133,7 +133,12 @@ def now() -> str:
 
 
 def split_command(text: str) -> list[str]:
-    return shlex.split(text, posix=os.name != "nt")
+    if os.name != "nt":
+        return shlex.split(text)
+    # The quotes of shlex.join are taken off and a backslash stays: it is the separator of a Windows path, not an escape
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=False)
+    lexer.whitespace_split, lexer.escape, lexer.commenters = True, "", ""
+    return list(lexer)
 
 
 def ctest_preset(preset: str, suite: str = "") -> str:

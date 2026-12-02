@@ -68,7 +68,6 @@ def test_a_dry_run_names_the_commands_of_the_host_and_writes_nothing(tmp_path, c
     assert len(commands) == 2
     assert f"cmake --preset {preset} -B {build_dir} -DENGINE_BUILD_TESTS=OFF" in commands[0]
     assert f"cmake --build {build_dir} --target {TARGET}" in commands[1]
-    assert all(("vs_env.py" in command) == (system == "Windows") for command in commands)
     assert output[-1] == f"== export ok: {project.resolve() / 'dist' / f'{TARGET}-{config}'}"
     assert list(project.iterdir()) == []
 

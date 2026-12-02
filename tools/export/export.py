@@ -226,10 +226,6 @@ def build_commands(build_dir: Path, preset: str, target: str, system: str, platf
         configure_command(preset, build_dir, definition),
         ["cmake", "--build", str(build_dir), "--target", target],
     ]
-    if system == "Windows" and platform_name == DESKTOP:
-        # The desktop Ninja presets leave the Visual Studio environment to the caller; the web ones need none
-        prefix = [sys.executable, str(ENGINE_DIR / "CI" / "scripts" / "vs_env.py")]
-        commands = [prefix + command for command in commands]
     return commands
 
 

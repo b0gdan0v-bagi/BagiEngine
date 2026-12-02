@@ -174,17 +174,10 @@
             }
         },
         {
-            "name": "vs-env",
+            "name": "windows-toolchain",
             "hidden": true,
-            "description": "Ninja on Windows needs the Visual Studio environment; CMake Tools loads it for 'external' strategy",
-            "architecture": {
-                "value": "x64",
-                "strategy": "external"
-            },
-            "toolset": {
-                "value": "host=x64",
-                "strategy": "external"
-            }
+            "description": "Finds the MSVC libraries and the Windows SDK itself, so the Windows Ninja presets run from any shell and need no Visual Studio IDE",
+            "toolchainFile": "${fileDir}/cmake/toolchains/windows.cmake"
         },
         {
             "name": "no-module-scan",
@@ -192,16 +185,6 @@
             "description": "The engine has no C++20 modules; scanning for them needs clang-scan-deps, which not every LLVM on Windows ships",
             "cacheVariables": {
                 "CMAKE_CXX_SCAN_FOR_MODULES": "OFF"
-            }
-        },
-        {
-            "name": "vs2022",
-            "hidden": true,
-            "inherits": "base",
-            "generator": "Visual Studio 17 2022",
-            "architecture": {
-                "value": "x64",
-                "strategy": "set"
             }
         },
         {
@@ -348,59 +331,45 @@
         {
             "name": "windows-msvc-debug",
             "displayName": "Windows MSVC Ninja Debug",
-            "inherits": ["ninja", "host-windows", "vs-env", "msvc", "debug"]
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "msvc", "debug"]
         },
         {
             "name": "windows-msvc-release",
             "displayName": "Windows MSVC Ninja Release",
-            "inherits": ["ninja", "host-windows", "vs-env", "msvc", "release"]
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "msvc", "release"]
         },
         {
             "name": "windows-msvc-release-editor",
             "displayName": "Windows MSVC Ninja Release with the editor",
-            "inherits": ["ninja", "host-windows", "vs-env", "msvc", "release", "editor"]
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "msvc", "release", "editor"]
         },
         {
             "name": "windows-clang-debug",
             "displayName": "Windows Clang Ninja Debug",
-            "inherits": ["ninja", "host-windows", "vs-env", "clang", "no-module-scan", "debug"]
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "clang", "no-module-scan", "debug"]
         },
         {
             "name": "windows-clang-release",
             "displayName": "Windows Clang Ninja Release",
-            "inherits": ["ninja", "host-windows", "vs-env", "clang", "no-module-scan", "release"]
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "clang", "no-module-scan", "release"]
         },
         {
             "name": "windows-clang-asan",
             "displayName": "Windows Clang Ninja Debug with AddressSanitizer + UBSan",
-            "description": "Configured and built through CI/scripts/vs_env.py like windows-clang-debug; LLVM must be on PATH. A static build (static CRT and static SDL, mixin asan-windows-crt): no ASan runtime DLL is needed",
-            "inherits": ["ninja", "host-windows", "vs-env", "clang", "no-module-scan", "debug", "asan", "asan-windows-crt"]
+            "description": "LLVM must be on PATH. A static build (static CRT and static SDL, mixin asan-windows-crt): no ASan runtime DLL is needed",
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "clang", "no-module-scan", "debug", "asan", "asan-windows-crt"]
         },
         {
             "name": "windows-clang-profile-editor",
             "displayName": "Windows Clang Ninja Profile with the editor (the ImGui Profiler panel)",
-            "description": "The Windows twin of macos-profile-editor (RelWithDebInfo, the profiler and its allocation tracking, the editor); configured and built through CI/scripts/vs_env.py like windows-clang-debug",
-            "inherits": ["ninja", "host-windows", "vs-env", "clang", "no-module-scan", "editor", "profile"]
+            "description": "The Windows twin of macos-profile-editor (RelWithDebInfo, the profiler and its allocation tracking, the editor)",
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "clang", "no-module-scan", "editor", "profile"]
         },
         {
             "name": "windows-clang-release-stats",
             "displayName": "Windows Clang Ninja Release stats (the light profiler)",
-            "description": "Release plus the light profiler: zones into the frame ring, the overlay, the trace export; the Windows twin of macos-release-stats, configured and built through CI/scripts/vs_env.py like windows-clang-debug",
-            "inherits": ["ninja", "host-windows", "vs-env", "clang", "no-module-scan", "release", "stats-alloc"]
-        },
-        {
-            "name": "windows-vs2022",
-            "displayName": "Windows Visual Studio 2022 (MSVC)",
-            "inherits": ["vs2022", "host-windows"]
-        },
-        {
-            "name": "windows-vs2022-clangcl",
-            "displayName": "Windows Visual Studio 2022 (ClangCL)",
-            "inherits": ["vs2022", "host-windows"],
-            "toolset": {
-                "value": "ClangCL",
-                "strategy": "set"
-            }
+            "description": "Release plus the light profiler: zones into the frame ring, the overlay, the trace export; the Windows twin of macos-release-stats",
+            "inherits": ["ninja", "host-windows", "windows-toolchain", "clang", "no-module-scan", "release", "stats-alloc"]
         },
         {
             "name": "web-debug",
@@ -655,34 +624,6 @@
             "displayName": "Windows Clang Ninja Release stats (the light profiler)",
             "inherits": "build-windows",
             "configurePreset": "windows-clang-release-stats"
-        },
-        {
-            "name": "windows-vs2022-debug",
-            "displayName": "Windows Visual Studio 2022 (MSVC) Debug",
-            "inherits": "build-windows",
-            "configurePreset": "windows-vs2022",
-            "configuration": "Debug"
-        },
-        {
-            "name": "windows-vs2022-release",
-            "displayName": "Windows Visual Studio 2022 (MSVC) Release",
-            "inherits": "build-windows",
-            "configurePreset": "windows-vs2022",
-            "configuration": "Release"
-        },
-        {
-            "name": "windows-vs2022-clangcl-debug",
-            "displayName": "Windows Visual Studio 2022 (ClangCL) Debug",
-            "inherits": "build-windows",
-            "configurePreset": "windows-vs2022-clangcl",
-            "configuration": "Debug"
-        },
-        {
-            "name": "windows-vs2022-clangcl-release",
-            "displayName": "Windows Visual Studio 2022 (ClangCL) Release",
-            "inherits": "build-windows",
-            "configurePreset": "windows-vs2022-clangcl",
-            "configuration": "Release"
         },
         {
             "name": "web-debug",
@@ -1069,50 +1010,6 @@
         { "name": "windows-clang-release-stats-all", "inherits": ["test-all", "windows-clang-release-stats"] },
         { "name": "windows-clang-release-stats-fast", "inherits": ["test-fast", "windows-clang-release-stats"] },
         { "name": "windows-clang-release-stats-smoke", "inherits": ["test-smoke", "windows-clang-release-stats"] },
-        { "name": "windows-clang-release-stats-scenarios", "inherits": ["test-scenarios", "windows-clang-release-stats"] },
-        {
-            "name": "windows-vs2022-debug",
-            "displayName": "Windows Visual Studio 2022 (MSVC) Debug",
-            "inherits": "test-windows",
-            "configurePreset": "windows-vs2022",
-            "configuration": "Debug"
-        },
-        { "name": "windows-vs2022-debug-all", "inherits": ["test-all", "windows-vs2022-debug"] },
-        { "name": "windows-vs2022-debug-fast", "inherits": ["test-fast", "windows-vs2022-debug"] },
-        { "name": "windows-vs2022-debug-smoke", "inherits": ["test-smoke", "windows-vs2022-debug"] },
-        { "name": "windows-vs2022-debug-scenarios", "inherits": ["test-scenarios", "windows-vs2022-debug"] },
-        {
-            "name": "windows-vs2022-release",
-            "displayName": "Windows Visual Studio 2022 (MSVC) Release",
-            "inherits": "test-windows",
-            "configurePreset": "windows-vs2022",
-            "configuration": "Release"
-        },
-        { "name": "windows-vs2022-release-all", "inherits": ["test-all", "windows-vs2022-release"] },
-        { "name": "windows-vs2022-release-fast", "inherits": ["test-fast", "windows-vs2022-release"] },
-        { "name": "windows-vs2022-release-smoke", "inherits": ["test-smoke", "windows-vs2022-release"] },
-        { "name": "windows-vs2022-release-scenarios", "inherits": ["test-scenarios", "windows-vs2022-release"] },
-        {
-            "name": "windows-vs2022-clangcl-debug",
-            "displayName": "Windows Visual Studio 2022 (ClangCL) Debug",
-            "inherits": "test-windows",
-            "configurePreset": "windows-vs2022-clangcl",
-            "configuration": "Debug"
-        },
-        { "name": "windows-vs2022-clangcl-debug-all", "inherits": ["test-all", "windows-vs2022-clangcl-debug"] },
-        { "name": "windows-vs2022-clangcl-debug-fast", "inherits": ["test-fast", "windows-vs2022-clangcl-debug"] },
-        { "name": "windows-vs2022-clangcl-debug-smoke", "inherits": ["test-smoke", "windows-vs2022-clangcl-debug"] },
-        { "name": "windows-vs2022-clangcl-debug-scenarios", "inherits": ["test-scenarios", "windows-vs2022-clangcl-debug"] },
-        {
-            "name": "windows-vs2022-clangcl-release",
-            "displayName": "Windows Visual Studio 2022 (ClangCL) Release",
-            "inherits": "test-windows",
-            "configurePreset": "windows-vs2022-clangcl",
-            "configuration": "Release"
-        },
-        { "name": "windows-vs2022-clangcl-release-all", "inherits": ["test-all", "windows-vs2022-clangcl-release"] },
-        { "name": "windows-vs2022-clangcl-release-fast", "inherits": ["test-fast", "windows-vs2022-clangcl-release"] },
-        { "name": "windows-vs2022-clangcl-release-smoke", "inherits": ["test-smoke", "windows-vs2022-clangcl-release"] },
-        { "name": "windows-vs2022-clangcl-release-scenarios", "inherits": ["test-scenarios", "windows-vs2022-clangcl-release"] }
+        { "name": "windows-clang-release-stats-scenarios", "inherits": ["test-scenarios", "windows-clang-release-stats"] }
     ]
 }
