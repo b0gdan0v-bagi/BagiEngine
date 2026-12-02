@@ -1,0 +1,31 @@
+#pragma once
+
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Reflection/TypeTraits.h>
+#include <Events/EventBase.h>
+#include <cstdint>
+
+namespace BECore::TutorialTestData {
+
+    // =========================================================================
+    // Reflected test data of the tutorials (Tutorial*Test). The .gen.hpp is generated from this header and included in
+    // TutorialLibraryTest.cpp only. The names are unique among all test headers: a type is found by its simple name.
+    // =========================================================================
+
+    /// What the conditions of a tutorial read of a scripted game
+    struct TutorialTestView {
+        BE_CLASS(TutorialTestView)
+
+        BE_REFLECT_FIELD int32_t turn = 0;
+        BE_REFLECT_FIELD int32_t discards = 0;
+        BE_REFLECT_FIELD int32_t melds = 0;
+        BE_REFLECT_FIELD bool canPung = false;
+        BE_REFLECT_FIELD int32_t needed = 0;
+    };
+
+    /// The scripted game claimed a set
+    struct TutorialTestClaimed : EventBase<TutorialTestClaimed> {
+        BE_EVENT(TutorialTestClaimed)
+    };
+
+}  // namespace BECore::TutorialTestData
