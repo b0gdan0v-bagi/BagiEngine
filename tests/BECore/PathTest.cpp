@@ -17,11 +17,20 @@ namespace BECore::Tests {
             bool absolute;
         };
 
+        /// What `absolute` of a row says holds where a root directory alone makes a path absolute; Windows wants a root name (a drive, a server) too
+#ifdef _WIN32
+        constexpr bool kARootDirectoryIsEnough = false;
+#else
+        constexpr bool kARootDirectoryIsEnough = true;
+#endif
+
         const Vector<PathRow>& Rows() {
             static const Vector<PathRow> rows{
                 {"", "", "", "", "", "", false},
                 {"/", "/", "", "", "", "/", true},
+#ifndef _WIN32
                 {"//a", "/", "a", "a", "", "/a", true},
+#endif
                 {"a", "", "a", "a", "", "a", false},
                 {"a/", "a", "", "", "", "a/", false},
                 {"a//b", "a", "b", "b", "", "a/b", false},
@@ -81,7 +90,7 @@ namespace BECore::Tests {
             EXPECT_EQ(PathFilename(row.text), row.filename);
             EXPECT_EQ(PathStem(row.text), row.stem);
             EXPECT_EQ(PathExtension(row.text), row.extension);
-            EXPECT_EQ(PathIsAbsolute(row.text), row.absolute);
+            EXPECT_EQ(PathIsAbsolute(row.text), row.absolute && kARootDirectoryIsEnough);
         }
     }
 
@@ -94,7 +103,7 @@ namespace BECore::Tests {
             EXPECT_EQ(path.Stem().View(), row.stem);
             EXPECT_EQ(path.Extension().View(), row.extension);
             EXPECT_EQ(path.LexicallyNormal().View(), row.normal);
-            EXPECT_EQ(path.IsAbsolute(), row.absolute);
+            EXPECT_EQ(path.IsAbsolute(), row.absolute && kARootDirectoryIsEnough);
         }
     }
 
@@ -139,7 +148,10 @@ namespace BECore::Tests {
         const Vector<CompareRow>& CompareRows() {
             static const Vector<CompareRow> rows{
                 {"a", "a", 0},        {"", "", 0},         {"", "a", -1},      {"a/b", "a-b", -1}, {"a/b", "a.txt", -1},     {"a-b", "a.txt", -1}, {"a//b", "a/b", 0},
-                {"a/b", "a/b/c", -1}, {"a/c", "a/b/c", 1}, {"a", "a/", -1},    {"a/", "a//", 0},   {"a", "/a", -1},          {"/a", "a", 1},       {"/a", "//a", 0},
+                {"a/b", "a/b/c", -1}, {"a/c", "a/b/c", 1}, {"a", "a/", -1},    {"a/", "a//", 0},   {"a", "/a", -1},          {"/a", "a", 1},
+#ifndef _WIN32
+                {"/a", "//a", 0},
+#endif
                 {"/", "/a", -1},      {"é", "z", 1},       {"é/a", "é.a", -1}, {"é", "ê", -1},     {"日本/a", "日本/b", -1}, {"a/é", "a/e", 1},
             };
             return rows;
@@ -179,7 +191,9 @@ namespace BECore::Tests {
         EXPECT_EQ(map.find(Path("a//b"))->second, 2);
         ASSERT_TRUE(map.contains(Path("é///b")));
         EXPECT_EQ(map.find(Path("é///b"))->second, 1);
+#ifndef _WIN32
         EXPECT_TRUE(map.contains(Path("//x")));
+#endif
         EXPECT_FALSE(map.contains(Path("x")));
         EXPECT_FALSE(map.contains(Path("a/b/")));
         EXPECT_EQ(PathHash("a//b"), PathHash("a/b"));
@@ -415,6 +429,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(Path("C:/").IsAbsolute());
         EXPECT_FALSE(Path("C:").IsAbsolute());
         EXPECT_FALSE(Path("\\a").IsAbsolute());
+        EXPECT_TRUE(Path("//server/share").IsAbsolute());
+        EXPECT_EQ(Path("//server/share/a").Parent().View(), "//server/share");
+        EXPECT_EQ(Path("//server/share").LexicallyNormal().View(), "//server/share");
+        EXPECT_FALSE(Path("//x") == Path("/x"));
         EXPECT_EQ(Path("C:\\").Parent().View(), "C:/");
         EXPECT_EQ(Path("C:\\").Filename().View(), "");
         EXPECT_EQ((Path("C:") / "a").View(), "C:a");

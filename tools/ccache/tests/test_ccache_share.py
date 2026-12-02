@@ -157,20 +157,6 @@ def test_scratch_folder_must_be_empty_or_ours(tmp_path):
     assert (foreign / "keep").exists()
 
 
-def test_tool_command_goes_through_vs_env_only_on_windows():
-    vs_env = Path("CI/scripts/vs_env.py")
-    cmd = ["cmake", "--build", "--preset", "windows-clang-debug"]
-    assert cs.tool_command(cmd, windows=False, vs_env=vs_env) == cmd
-    assert cs.tool_command(cmd, windows=True, vs_env=vs_env) == [sys.executable, str(vs_env), *cmd]
-
-
-def test_tool_command_follows_the_platform_by_default(monkeypatch):
-    monkeypatch.setattr(cs, "is_windows", lambda: True)
-    assert cs.tool_command(["cmake"])[:2] == [sys.executable, str(cs.VS_ENV_SCRIPT)]
-    monkeypatch.setattr(cs, "is_windows", lambda: False)
-    assert cs.tool_command(["cmake"]) == ["cmake"]
-
-
 def test_base_dir_argument_uses_forward_slashes():
     assert cs.base_dir_argument(PureWindowsPath(r"D:\cc\p1")) == "-DENGINE_CCACHE_BASE_DIR=D:/cc/p1"
     assert cs.base_dir_argument(PurePath("/tmp/p1")) == "-DENGINE_CCACHE_BASE_DIR=/tmp/p1"

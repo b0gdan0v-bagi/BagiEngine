@@ -1,7 +1,6 @@
 #include <RemoteControl/Tls/TlsStream.h>
 
-// Not built or run (see Tls/CLAUDE.md, "Windows: Schannel"): written from Microsoft's Schannel client sample and the SSPI
-// documentation.
+// See Tls/CLAUDE.md, "Windows: Schannel"
 #ifdef PLATFORM_WINDOWS
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -51,7 +50,7 @@ namespace BECore {
             }
         };
 
-        using ContextBufferOwned = std::unique_ptr<void, ContextBufferFreer>;  //-NoStd: Windows only, not built on this machine
+        using ContextBufferOwned = UniquePtr<void, ContextBufferFreer>;
 
         struct CertificateFreer {
             void operator()(const CERT_CONTEXT* certificate) const {
@@ -85,10 +84,10 @@ namespace BECore {
             }
         };
 
-        using CertificateOwned = std::unique_ptr<const CERT_CONTEXT, CertificateFreer>;  //-NoStd: Windows only, not built on this machine
-        using StoreOwned = std::unique_ptr<void, StoreCloser>;                           //-NoStd: Windows only, not built on this machine
-        using ChainEngineOwned = std::unique_ptr<void, ChainEngineFreer>;                //-NoStd: Windows only, not built on this machine
-        using ChainOwned = std::unique_ptr<const CERT_CHAIN_CONTEXT, ChainFreer>;        //-NoStd: Windows only, not built on this machine
+        using CertificateOwned = UniquePtr<const CERT_CONTEXT, CertificateFreer>;
+        using StoreOwned = UniquePtr<void, StoreCloser>;
+        using ChainEngineOwned = UniquePtr<void, ChainEngineFreer>;
+        using ChainOwned = UniquePtr<const CERT_CHAIN_CONTEXT, ChainFreer>;
 
         /// The words for the person for an SSPI status or a certificate chain policy error; the number goes only to the log.
         /// Pure (mirrors DescribeNetworkFailure of the macOS backend). The result is a string literal

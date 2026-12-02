@@ -90,10 +90,10 @@ class LoadTest(unittest.TestCase):
         self.addCleanup(self._build.cleanup)
         self.root = Path(self._build.name)
         self.out = self.root / "out"
-        bin_dir = self.root / "build" / "test-preset" / "bin"
-        bin_dir.mkdir(parents=True)
         for name in (smoke.SERVER_NAME, smoke.PROBE_EXE_NAME):
-            (bin_dir / name).write_text("")
+            exe = smoke.preset_executable("test-preset", name, self.root)
+            exe.parent.mkdir(parents=True, exist_ok=True)
+            exe.write_text("")
 
     def run_load(self, *extra: str, probe: FakeProbe | None = None, summaries: Summaries | None = None) -> tuple[int, str]:
         out = io.StringIO()
@@ -142,7 +142,7 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(self.run_load()[0], load.EXIT_FAILED)
 
     def test_a_missing_executable_is_a_skip(self) -> None:
-        (self.root / "build" / "test-preset" / "bin" / smoke.PROBE_EXE_NAME).unlink()
+        smoke.preset_executable("test-preset", smoke.PROBE_EXE_NAME, self.root).unlink()
         self.assertEqual(self.run_load()[0], load.EXIT_SKIPPED)
 
     def test_a_failing_probe_is_a_failure_and_the_server_is_still_stopped(self) -> None:

@@ -1,8 +1,10 @@
 """The merge driver and `settle` over real git repositories in a temp folder: two branches that each add a fragment, then merge."""
 
 import argparse
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -145,7 +147,19 @@ def test_settle_refuses_outside_a_merge(tmp_path):
 def test_install_driver_registers_the_interpreter_by_name(tmp_path):
     repo = Repo(tmp_path / "engine", driver=True)
     command = run_git(repo.root, "config", "--local", f"merge.{changelog.MERGE_DRIVER}.driver").stdout.strip()
-    assert command == f"python3 {changelog.DRIVER_SCRIPT} merge-driver %O %A %B %P"
+    interpreter = changelog.driver_interpreter()
+    assert command == f"{interpreter} {changelog.DRIVER_SCRIPT} merge-driver %O %A %B %P"
+    if os.name != "nt":
+        assert interpreter == "python3"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="elsewhere the name is always python3")
+def test_install_driver_passes_over_an_interpreter_that_does_not_run(monkeypatch):
+    stub, works = "python3-that-is-not-there", f'"{sys.executable}"'
+    monkeypatch.setattr(changelog, "WINDOWS_DRIVER_INTERPRETERS", (stub, works))
+    assert changelog.driver_interpreter() == works
+    monkeypatch.setattr(changelog, "WINDOWS_DRIVER_INTERPRETERS", (stub,))
+    assert changelog.driver_interpreter() == f'"{Path(sys.executable).as_posix()}"'
 
 
 def test_every_command_renders_its_help():

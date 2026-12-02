@@ -92,7 +92,8 @@ namespace BECore::Tests {
         /// Empty when the quote fits
         String OverText(const ArtGenQuote& quote, const ArtGenSpend& spend) {
             char text[kArtGenPriceTextSize];
-            EXPECT_EQ(FormatArtGenOverLimit(quote, spend, text, sizeof(text)), text[0] != '\0');
+            const bool over = FormatArtGenOverLimit(quote, spend, text, sizeof(text));
+            EXPECT_EQ(over, text[0] != '\0');
             return String(text);
         }
 

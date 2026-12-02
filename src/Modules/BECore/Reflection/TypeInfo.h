@@ -485,7 +485,8 @@ namespace BECore {
             using Table = MethodTable<T, I>;
             using Signature = typename Table::Signature;
             using Result = typename Signature::Result;
-            constexpr auto ptr = std::get<I>(ReflectionTraits<T>::methods).ptr;
+            // Static: the lambda below uses it, and cl does not capture a local constant there (C2326)
+            static constexpr auto ptr = std::get<I>(ReflectionTraits<T>::methods).ptr;
 
             Tuple<std::remove_cvref_t<typename Signature::template Param<Js>>...> values;
             (LoadArgument(args, Table::kParams[Js].name, std::get<Js>(values)), ...);

@@ -18,7 +18,7 @@ namespace BECore::Tests {
         constexpr float kBottomInset = 40.0f;
         constexpr int kWarmUpFrames = 20;  // past the fade-in
         constexpr int kSteadyFrames = 10;
-        constexpr float kAntiAliasFringe = 1.0f;
+        constexpr float kAntiAliasFringe = 1.01f;  // one pixel and the last bit of the platform's floats
 
         /// A context of its own with no backend, as EditorBarsTest's: a host window over the display, the overlay, and a floating window on request
         class ToastOverlayTest : public ::testing::Test {

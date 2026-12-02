@@ -31,7 +31,7 @@ def test_the_environment_names_both_layers_and_the_screenshot_settings(look, tmp
 
 def test_the_command_is_a_window_with_the_control_api_on_the_manual_clock(look):
     command = look.build_command(Path("/game/BagiStress"), 4242)
-    assert command[0] == "/game/BagiStress"
+    assert command[0] == str(Path("/game/BagiStress"))
     assert "--headless" not in command
     assert "--control" in command and "--control-port=4242" in command and "--manual-clock" in command
 

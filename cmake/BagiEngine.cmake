@@ -124,6 +124,9 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/dr_libs)
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.
 target_include_directories(imgui PRIVATE ${BAGI_ENGINE_DIR}/external/SDL/include)
+# Without a platform backend (the tests) a copied text stays in the context, as on macOS: the system clipboard of Windows
+# is shared by the tests that run side by side and by the person at the PC. A window takes its functions from SDL
+target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
 
 # Group external libraries in IDE
 set_target_properties(SDL3-shared PROPERTIES FOLDER "External")
@@ -419,7 +422,8 @@ endif()
 # BagiTestPch (BECore/pch.h and gtest) for a gtest target.
 function(be_force_include_pch TARGET_NAME)
     if(MSVC)
-        target_compile_options(${TARGET_NAME} PRIVATE /FI"BECore/pch.h")
+        # One argument without quotes: in the form /FI"..." CMake keeps the quotes and cl looks for a file of that name
+        target_compile_options(${TARGET_NAME} PRIVATE /FIBECore/pch.h)
     else()
         target_compile_options(${TARGET_NAME} PRIVATE -include "BECore/pch.h")
     endif()
@@ -490,6 +494,10 @@ endfunction()
 # Runtime DLLs/dylibs next to an executable, platform linker settings.
 # be_deploy_runtime_libs(<target>)
 function(be_deploy_runtime_libs TARGET_NAME)
+    if(WIN32)
+        # Paths over 260 characters, where the machine allows them too (LongPathsEnabled in the registry)
+        target_sources(${TARGET_NAME} PRIVATE ${BAGI_ENGINE_DIR}/cmake/windows/LongPaths.manifest)
+    endif()
     # A static SDL has no DLL to copy
     if(WIN32 AND NOT ENGINE_STATIC_SDL)
         foreach(_sdl_target SDL3-shared SDL3_image-shared)

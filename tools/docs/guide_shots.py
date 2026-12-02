@@ -33,7 +33,7 @@ MANIFEST = REPOSITORY_ROOT / "tools" / "docs" / "guide_shots.json"
 # folder of whoever takes it
 EDITOR_DIRECTORY_VARIABLE = "BAGI_EDITOR_DIR"
 DEFAULT_OUT = REPOSITORY_ROOT / "docs" / "guide" / "img"
-DEFAULT_MAC_PRESET = "macos-debug"
+DEFAULT_PRESETS = {"darwin": "macos-debug", "win32": "windows-clang-debug"}
 DEFAULT_MAX_SIZE = 640
 EXIT_SKIPPED = 77
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -98,15 +98,15 @@ def select_rows(rows: list[dict[str, Any]], only: str | None) -> list[dict[str, 
 
 
 def preset_of(row: dict[str, Any], argument: str | None) -> str:
-    preset = argument or row.get("preset") or (DEFAULT_MAC_PRESET if sys.platform == "darwin" else None)
+    preset = argument or row.get("preset") or DEFAULT_PRESETS.get(sys.platform)
     if not preset:
-        raise ShotError(f"row {row['name']}: name the build with --preset (the default is only for macOS)")
+        raise ShotError(f"row {row['name']}: name the build with --preset (the default is only for macOS and Windows)")
     return preset
 
 
 def executable_of(row: dict[str, Any], preset: str, bin_dir: Path | None) -> Path:
     if bin_dir is not None:
-        return bin_dir / row["exe"]
+        return bin_dir / (f"{row['exe']}.exe" if sys.platform == "win32" else row["exe"])
     return preset_executable(preset, row["exe"], REPOSITORY_ROOT)
 
 
@@ -145,7 +145,7 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", help="the names of the rows to take, comma separated (default: all)")
-    parser.add_argument("--preset", help="the build preset of the executables (default: the row's, else macos-debug on macOS)")
+    parser.add_argument("--preset", help="the build preset of the executables (default: the row's, else macos-debug or windows-clang-debug)")
     parser.add_argument("--bin", type=Path, help="the folder of the executables instead of build/<preset>/bin")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="where the pictures go (default: docs/guide/img)")
     parser.add_argument("--manifest", type=Path, default=MANIFEST, help="the rows (default: tools/docs/guide_shots.json)")

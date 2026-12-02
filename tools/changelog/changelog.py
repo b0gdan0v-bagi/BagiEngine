@@ -15,6 +15,7 @@ Standard library only, Python 3.10+. The contract is `tools/changelog/CLAUDE.md`
 import argparse
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
@@ -78,6 +79,8 @@ KIND_VERSION = "version"
 GIT_TIMEOUT_SECONDS = 60
 MERGE_DRIVER = "bagi-changelog"
 DRIVER_INTERPRETER = "python3"  # a name, not sys.executable: a path into a versioned Homebrew folder breaks on the next upgrade
+# On Windows `python3` is often only the stub that opens the Microsoft Store: the first of these that runs is taken
+WINDOWS_DRIVER_INTERPRETERS = (DRIVER_INTERPRETER, "py -3", "python")
 DRIVER_SCRIPT = "tools/changelog/changelog.py"  # relative: git runs a merge driver in the top folder of the checkout that merges
 DERIVED_PATHS = (VERSION_HEADER.as_posix(), CHANGELOG_FILE)  # the two files the fragments determine
 LOG_BLOCK_START = re.compile(r"(?m)^(?=## )")
@@ -745,10 +748,24 @@ def command_settle(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def driver_interpreter() -> str:
+    if os.name != "nt":
+        return DRIVER_INTERPRETER
+    for candidate in WINDOWS_DRIVER_INTERPRETERS:
+        try:
+            # 3.10 is the oldest Python the tool runs on. The shell finds the name as git's own will, the stub answers with an error
+            probe = subprocess.run(f'{candidate} -c "import sys; sys.exit(sys.version_info < (3, 10))"', shell=True, capture_output=True, timeout=GIT_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            continue
+        if probe.returncode == 0:
+            return candidate
+    return f'"{Path(sys.executable).as_posix()}"'  # git runs a driver through sh, which eats backslashes
+
+
 def command_install_driver(root: Path, args: argparse.Namespace) -> int:
     """Registers the merge driver in the local git config of the clone (shared by its worktrees); `.gitattributes` names the two files."""
     git(root, "config", "--local", f"merge.{MERGE_DRIVER}.name", "the version header and CHANGELOG.md of the engine")
-    git(root, "config", "--local", f"merge.{MERGE_DRIVER}.driver", f"{DRIVER_INTERPRETER} {DRIVER_SCRIPT} merge-driver %O %A %B %P")
+    git(root, "config", "--local", f"merge.{MERGE_DRIVER}.driver", f"{driver_interpreter()} {DRIVER_SCRIPT} merge-driver %O %A %B %P")
     print(f"merge driver {MERGE_DRIVER} installed in the config of {root}")
     return EXIT_OK
 

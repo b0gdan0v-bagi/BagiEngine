@@ -21,6 +21,10 @@ namespace BECore::Tests {
         struct DetachedCoroutine {
             std::coroutine_handle<> handle;  // valid only while the coroutine is suspended
 
+            // Not trivial, so the caller gives the place of the result. A trivial one clang may keep in the frame on Windows
+            // and read it there after a coroutine that never suspended has freed the frame
+            ~DetachedCoroutine() {}
+
             struct promise_type {
                 DetachedCoroutine get_return_object() noexcept {
                     return {std::coroutine_handle<promise_type>::from_promise(*this)};

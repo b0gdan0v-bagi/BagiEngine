@@ -1,11 +1,12 @@
 """setup_venv.sh: the steps and the sign-in offer, run on a copy of the script in a temp tree with fake uv, python and todo.py.
+setup_venv.ps1, its twin: what only Windows needs, the repair of the symbolic links.
 
 The fakes log their arguments as JSON lines into FAKE_LOG; the real uv, pip and venv are never started.
 """
 
 import json
 import os
-import pty
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,8 +15,11 @@ import pytest
 
 ENGINE = Path(__file__).resolve().parents[3]
 SCRIPT = ENGINE / "CI" / "setup_venv.sh"
+WINDOWS_SCRIPT = ENGINE / "CI" / "setup_venv.ps1"
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the shell script is for macOS and Linux")
+sys.path.insert(0, str(ENGINE / "tools" / "control" / "tests"))
+
+from fake_executable import write_executable  # noqa: E402
 
 SECRET = "secret-token-value"
 
@@ -119,12 +123,18 @@ class Tree:
 
 
 @pytest.fixture
-def tree(tmp_path):
+def posix():
+    if sys.platform == "win32":
+        pytest.skip("the shell script is for macOS and Linux")
+
+
+@pytest.fixture
+def tree(posix, tmp_path):
     return Tree(tmp_path, with_uv=True)
 
 
 @pytest.fixture
-def tree_without_uv(tmp_path):
+def tree_without_uv(posix, tmp_path):
     return Tree(tmp_path, with_uv=False)
 
 
@@ -221,6 +231,8 @@ def test_a_venv_without_jinja2_fails_the_setup(tree):
 
 
 def test_the_address_typed_on_a_terminal_goes_to_the_login_command(tree):
+    import pty  # not on Windows
+
     master, slave = pty.openpty()
     process = subprocess.Popen(["bash", str(tree.root / "CI" / "setup_venv.sh")], env=tree.env(), stdin=slave,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=tree.root.parent)
@@ -232,3 +244,42 @@ def test_the_address_typed_on_a_terminal_goes_to_the_login_command(tree):
         os.close(master)
     assert process.returncode == 0, output
     assert tree.calls_of("venv-python", str(tree.root / "tools" / "todo" / "todo.py"), "login", "https://todo.example")
+
+
+@pytest.mark.skipif(sys.platform != "win32" or shutil.which("powershell") is None or shutil.which("git") is None, reason="needs Windows, PowerShell and git")
+def test_links_that_git_wrote_as_text_are_made_again_and_a_changed_one_is_kept(tmp_path):
+    root = tmp_path / "repo"
+    (root / "CI").mkdir(parents=True)
+    shutil.copy(WINDOWS_SCRIPT, root / "CI")
+    write_executable(root / ".venv" / "Scripts" / "python", "print('3.1.4')")
+    write_executable(tmp_path / "bin" / "uv", "")
+    no_config = tmp_path / "gitconfig"
+    no_config.write_text("")
+    env = dict(os.environ, PATH=os.pathsep.join([str(tmp_path / "bin"), os.environ["PATH"]]), GIT_CONFIG_GLOBAL=str(no_config), GIT_CONFIG_SYSTEM=str(no_config))
+
+    def git(*args: str, **options) -> str:
+        return subprocess.run(["git", "-C", str(root), *args], env=env, check=True, capture_output=True, text=True, **options).stdout.strip()
+
+    git("init", "-q")
+    git("config", "core.symlinks", "false")
+    (root / "target.txt").write_text("the target")
+    git("add", "target.txt")
+    link = git("hash-object", "-w", "--stdin", input="target.txt")
+    for name in ("link", "changed"):
+        git("update-index", "--add", "--cacheinfo", f"120000,{link},{name}")
+    git("-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-q", "-m", "x")
+    git("checkout", "--", "link", "changed")
+    assert (root / "link").read_text() == "target.txt"
+    (root / "changed").write_text("by a person")
+
+    command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "CI" / "setup_venv.ps1"), "--no-login"]
+    result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=120, cwd=tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (root / "changed").read_text() == "by a person"
+    if "Developer Mode" in result.stdout:
+        assert (root / "link").read_text() == "target.txt"
+        pytest.skip("Developer Mode is off: the script only says so")
+    assert (root / "link").is_symlink()
+    assert (root / "link").read_text() == "the target"
+    assert git("status", "--porcelain", "--untracked-files=no").split() in (["M", "changed"], ["T", "changed"])

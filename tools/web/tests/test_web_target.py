@@ -63,7 +63,7 @@ def files_under(folder: Path) -> list[str]:
     for top, folders, files in os.walk(folder):
         folders[:] = [name for name in folders if name != ".git"]
         links = [name for name in folders if (Path(top) / name).is_symlink()]
-        found += [str((Path(top) / name).relative_to(folder)) for name in [*files, *links] if name != ".git"]
+        found += [(Path(top) / name).relative_to(folder).as_posix() for name in [*files, *links] if name != ".git"]
     return sorted(found)
 
 

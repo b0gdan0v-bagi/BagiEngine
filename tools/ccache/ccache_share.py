@@ -28,8 +28,7 @@ moves), so zero is the verdict that counts; the second build's line "missed obje
 The scratch folder stays after the run (look into its logs: `*-build.log`, `ccache-*.log`); `--wipe` removes a scratch folder
 of an earlier probe (only one that holds the marker file this tool writes) before it starts.
 
-Windows (`--preset windows-clang-debug`, Clang with Ninja): every cmake call runs through `CI/scripts/vs_env.py` (the Visual Studio
-environment the Ninja presets leave to the caller), so the probe needs no developer prompt. Use a short scratch folder (`D:/cc/p1`):
+Windows (`--preset windows-clang-debug`, Clang with Ninja): use a short scratch folder (`D:/cc/p1`):
 the copy lives under `<scratch>/deeper/two/engine`, and the paths of the build inside SDL's tree reach the 260 characters of a
 Windows path quickly (the probe warns when the scratch path is long). `-DENGINE_CCACHE_BASE_DIR` is passed with forward slashes, the
 form CMake takes. A symlink the account may not make (`.venv`, a tracked link) becomes a directory junction or a plain copy; with
@@ -57,7 +56,6 @@ PCH_TARGET_SUFFIX = ".pch"
 PCH_OWNER = "BECoreModule.dir"
 DIFF_LIST_LIMIT = 12
 MISS_LIST_LIMIT = 200
-VS_ENV_SCRIPT = ENGINE_ROOT / "CI" / "scripts" / "vs_env.py"
 WINDOWS_PATH_LIMIT = 260  # MAX_PATH: a compiler or a tool without long-path support fails on a longer file name
 BUILD_PATH_LENGTH = 140  # the longest file name the build writes, relative to the engine folder (SDL_image's libwebp exports)
 
@@ -359,17 +357,9 @@ def write_ccache_config(scratch: Path, user_config: bool) -> None:
         config.write_text(f"max_size = {CACHE_MAX_SIZE}\n", encoding="utf-8")
 
 
-def tool_command(cmd: list[str], windows: bool | None = None, vs_env: Path = VS_ENV_SCRIPT) -> list[str]:
-    """The command for a cmake call: on Windows through `vs_env.py` (the x64 Visual Studio environment), elsewhere as it is."""
-    if windows is None:
-        windows = is_windows()
-    return [sys.executable, str(vs_env), *cmd] if windows else cmd
-
-
 def run(cmd: list[str], cwd: Path, env: dict[str, str], log: Path | None = None) -> str:
     """Run a command, stdout and stderr to `log` (or captured); raise ProbeError with the tail of the output on failure."""
     shown = " ".join(cmd)
-    cmd = tool_command(cmd)
     if log is not None:
         with log.open("w", encoding="utf-8") as out:
             result = subprocess.run(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT)

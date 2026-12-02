@@ -12,7 +12,7 @@ export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-clo
 ```
 
 - `--exe` takes the executable of a build (what a running editor knows of itself): the first `CMakeCache.txt` above it names the project, its file name the target. A packaged executable has none and cannot export.
-- **Build folder** `<project>/build/export/<preset>`, tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS, or Windows through `CI/scripts/vs_env.py`; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
+- **Build folder** `<project>/build/export/<preset>`, tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
 - **Output** `--out`, by default `<project>/dist/<target>-<config>`, on the web `<project>/dist/<target>-web-<config>`.
 - `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams.
 

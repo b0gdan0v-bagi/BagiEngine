@@ -195,7 +195,7 @@ namespace BECore::Tests {
         EXPECT_EQ(program.Code().size(), 3U) << program.Disassemble().c_str();
         EXPECT_EQ(program.Code().back().op, Opcode::SubInt32);
         world.caster.attack = 8;
-        EXPECT_EQ(Run<int32_t>(program, world.context), 0);
+        EXPECT_EQ(BECore::Run<int32_t>(program, world.context), 0);
 
         const auto identity = CompileExpression("caster.attack * 1 + 0", world.declaration, DescribeType<int32_t>());
         ASSERT_TRUE(identity.has_value());

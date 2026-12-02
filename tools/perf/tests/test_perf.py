@@ -142,9 +142,10 @@ def test_a_benchmark_with_its_own_preset_runs_its_command_in_that_build():
     own = {"name": "own", "preset": "editor", "command": ["{bin}/Exe"]}
     plain = {"name": "plain", "command": ["{bin}/Exe"]}
     root = Path("/root")
+    build = root / "build"
     assert perf.preset_of(own, set_) == "editor" and perf.preset_of(plain, set_) == "set"
-    assert perf.expand(own["command"], root, perf.preset_of(own, set_)) == ["/root/build/editor/bin/Exe"]
-    assert perf.expand(plain["command"], root, perf.preset_of(plain, set_)) == ["/root/build/set/bin/Exe"]
+    assert perf.expand(own["command"], root, perf.preset_of(own, set_)) == [f"{build / 'editor' / 'bin'}/Exe"]
+    assert perf.expand(plain["command"], root, perf.preset_of(plain, set_)) == [f"{build / 'set' / 'bin'}/Exe"]
     assert perf.trace_preset_of(own, {"profilePreset": "prof"}) == "prof"
     assert perf.trace_preset_of({"profilePreset": "own-prof"}, {"profilePreset": "prof"}) == "own-prof"
     assert perf.trace_preset_of(own, set_) == perf.DEFAULT_PROFILE_PRESET

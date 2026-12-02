@@ -14,9 +14,13 @@ ENGINE_ROOT = Path(__file__).resolve().parents[3]
 SANITIZER_CMAKE = ENGINE_ROOT / "cmake" / "BagiFuzz.cmake"
 PRESETS_FILE = ENGINE_ROOT / "CMakePresets.json"
 
+# Left to itself cmake takes Visual Studio on Windows, which ignores CMAKE_CXX_COMPILER: configure as the presets do
+GENERATOR = ["-G", "Ninja", f"-DCMAKE_TOOLCHAIN_FILE={(ENGINE_ROOT / 'cmake' / 'toolchains' / 'windows.cmake').as_posix()}"] if sys.platform == "win32" else []
+HAS_CMAKE = shutil.which("cmake") is not None and (not GENERATOR or shutil.which("ninja") is not None)
+
 needs_compiler = pytest.mark.skipif(
-    shutil.which("cmake") is None or not any(shutil.which(cxx) for cxx in ("c++", "clang++", "g++")),
-    reason="needs cmake and a C++ compiler")
+    not HAS_CMAKE or not any(shutil.which(cxx) for cxx in ("c++", "clang++", "g++")),
+    reason="needs cmake, a C++ compiler and on Windows ninja")
 
 
 def configure(tmp_path: Path, definitions: list[str], before_include: str = "") -> subprocess.CompletedProcess:
@@ -29,7 +33,7 @@ def configure(tmp_path: Path, definitions: list[str], before_include: str = "") 
         "get_directory_property(link_options LINK_OPTIONS)\n"
         'message(STATUS "compile=${compile_options}")\n'
         'message(STATUS "link=${link_options}")\n')
-    return subprocess.run(["cmake", "-S", str(source), "-B", str(tmp_path / "build"), *definitions],
+    return subprocess.run(["cmake", "-S", str(source), "-B", str(tmp_path / "build"), *GENERATOR, *definitions],
                           cwd=tmp_path, capture_output=True, text=True, check=False)
 
 
@@ -67,7 +71,7 @@ def test_thread_on_windows_stops_the_configure(tmp_path):
     assert "thread has no runtime on Windows" in refusal(result)
 
 
-needs_clang = pytest.mark.skipif(shutil.which("cmake") is None or shutil.which("clang++") is None, reason="needs cmake and clang++")
+needs_clang = pytest.mark.skipif(not HAS_CMAKE or shutil.which("clang++") is None, reason="needs cmake, clang++ and on Windows ninja")
 
 
 @needs_clang

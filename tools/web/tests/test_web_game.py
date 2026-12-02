@@ -102,8 +102,12 @@ class WebGameMainTest(unittest.TestCase):
 
     def test_a_relative_dist_is_taken_from_the_engine_root(self):
         # A harness starts the executable in its own folder, so the current directory says nothing
-        relative = os.path.relpath(self.dist, web_game.ENGINE_ROOT)
-        self.assertEqual(web_game.find_dist(relative).resolve(), self.dist.resolve())
+        # A root next to it: on Windows the temp folder may be on another drive than the engine, with no relative path between them
+        root = self.dist.parent / "engine"
+        root.mkdir()
+        with mock.patch.object(web_game, "ENGINE_ROOT", root):
+            found = web_game.find_dist(os.path.relpath(self.dist, root))
+        self.assertEqual(found.resolve(), self.dist.resolve())
 
     def test_without_playwright_and_a_venv_the_run_is_skipped(self):
         with mock.patch.object(web_game, "load_playwright", return_value=None):

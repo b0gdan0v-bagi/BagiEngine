@@ -2,6 +2,7 @@
 
 import json
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -58,7 +59,7 @@ def test_warning_lines_are_sorted_by_path_and_line(run_cli, source, include_gen)
     (source / "A.h").write_text("BE_REFLECT_FIELD int lonely;\n", encoding="utf-8")
     _, _, err = run_cli(source)
     lines = warning_lines(err)
-    assert [line.split(": warning")[0].rsplit("/", 1)[1] for line in lines] == ["A.h:1", "B.h:3", "B.h:4"]
+    assert [Path(line.split(": warning")[0]).name for line in lines] == ["A.h:1", "B.h:3", "B.h:4"]
 
 
 def test_a_file_fixed_by_an_edit_stops_printing(run_cli, source, include_gen):

@@ -119,9 +119,10 @@ def test_info_json_names_everything_the_panel_shows(repo: Path, capsys):
 
 
 def test_the_venv_of_the_engine_comes_first_on_the_path(repo: Path):
-    (repo / "engine" / ".venv" / "bin").mkdir(parents=True)
+    bin_folder = repo / "engine" / ".venv" / ("Scripts" if dev.os.name == "nt" else "bin")
+    bin_folder.mkdir(parents=True)
     env = dev.tool_env(repo, {"X": 1})
-    assert env["PATH"].split(dev.os.pathsep)[0] == str(repo / "engine" / ".venv" / "bin") and env["X"] == "1"
+    assert env["PATH"].split(dev.os.pathsep)[0] == str(bin_folder) and env["X"] == "1"
 
 
 def test_a_tool_builds_its_product_first_and_gets_its_bin(repo: Path, monkeypatch):
@@ -131,4 +132,4 @@ def test_a_tool_builds_its_product_first_and_gets_its_bin(repo: Path, monkeypatc
     with pytest.raises(SystemExit):
         dev.main(["tool", "shots", "--", "--seed", "3"])
     assert calls[0] == ["cmake", "--preset", "macos-debug"]
-    assert calls[-1] == ["shots", "--exe", str(repo / "build" / "macos-debug" / "bin" / "Game"), "--seed", "3"]
+    assert [calls[-1][0], calls[-1][1], Path(calls[-1][2]), *calls[-1][3:]] == ["shots", "--exe", repo / "build" / "macos-debug" / "bin" / "Game", "--seed", "3"]

@@ -7,14 +7,6 @@
 #include <gtest/gtest.h>
 #include <utility>
 
-#if defined(__SANITIZE_ADDRESS__)
-#define BE_TEST_UNDER_ASAN 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define BE_TEST_UNDER_ASAN 1
-#endif
-#endif
-
 namespace BECore::Tests {
 
     namespace {
@@ -126,15 +118,11 @@ namespace BECore::Tests {
     }
 
     TEST(EngineAllocatorTest, AnOverAlignedElementStaysAlignedThroughGrowth) {
-#if defined(BE_TEST_UNDER_ASAN)
-        GTEST_SKIP() << "ASan reports the aligned new / plain delete pair of EASTL";
-#else
         Vector<Wide> wide;
         for (size_t i = 0; i < kGrowthSteps; ++i) {
             wide.push_back(Wide{});
             EXPECT_EQ(reinterpret_cast<uintptr_t>(wide.data()) % kAlignment, 0u) << "after " << i + 1 << " elements";
         }
-#endif
     }
 
     TEST(EngineAllocatorTest, AnArenaVectorStillCompilesNextToIt) {

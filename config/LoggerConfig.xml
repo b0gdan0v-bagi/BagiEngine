@@ -20,7 +20,7 @@
 
         Output-specific:
             Platform-specific debug output sink.
-            On Windows: Outputs to Visual Studio Output window using OutputDebugString
+            On Windows: Outputs to the debugger (OutputDebugString) and to stderr
             On macOS: Outputs to Xcode console via stderr (captured by Xcode)
             On other platforms: No-op (safe but won't output)
             No additional configuration needed.
