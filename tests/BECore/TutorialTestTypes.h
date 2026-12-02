@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
 #include <BECore/Tutorial/TutorialProgress.h>
@@ -22,6 +23,9 @@ namespace BECore::TutorialTestData {
         BE_REFLECT_FIELD int32_t melds = 0;
         BE_REFLECT_FIELD bool canPung = false;
         BE_REFLECT_FIELD int32_t needed = 0;
+        BE_REFLECT_FIELD float share = 0.0f;
+        BE_REFLECT_FIELD PoolString suit;
+        BE_REFLECT_FIELD Vector<int32_t> ranks;
     };
 
     /// The save of the scripted game, which carries the progress of the tutorials as a field

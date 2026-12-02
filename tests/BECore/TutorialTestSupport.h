@@ -5,6 +5,7 @@
 #include <BECore/Tutorial/TutorialLibrary.h>
 #include <BECore/TutorialTestTypes.h>
 #include <BECore/Types/Types.h>
+#include <BECore/UI/UIStrings.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Values/Context.h>
 #include <EASTL/algorithm.h>
@@ -73,6 +74,8 @@ namespace BECore::Tests {
 
         TutorialTestData::TutorialTestView view;
         Context context;
+        /// The string table the runners of this game take
+        UIStrings strings;
         /// False: the game has nothing to read now
         bool readable = true;
         /// The situations the game says it can make

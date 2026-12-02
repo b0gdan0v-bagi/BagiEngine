@@ -1,27 +1,16 @@
 #include "TutorialRunner.h"
 
 #include <BECore/Tutorial/TutorialHost.h>
+#include <BECore/Tutorial/TutorialRead.h>
 #include <BECore/Values/Context.h>
-#include <bit>
 
 namespace BECore {
 
     namespace {
 
-        /// A condition holds only when it can be read: evaluating a value over a level with no object is a bug of the caller (`Value::Get`)
+        /// A condition holds only when it can be read
         bool Holds(const Value<bool>& condition, const Context* context) {
-            if (condition.IsConst()) {
-                return condition.GetConst();
-            }
-            if (context == nullptr) {
-                return false;
-            }
-            for (unsigned levels = condition.Reads(); levels != 0; levels &= levels - 1) {
-                if (context->Object(static_cast<LevelIndex>(std::countr_zero(levels))) == nullptr) {
-                    return false;
-                }
-            }
-            return condition.Evaluate(*context);
+            return ReadTutorialValue(condition, context).value_or(false);
         }
 
         /// By text: the ids of a progress are never interned
@@ -45,7 +34,8 @@ namespace BECore {
 
     }  // namespace
 
-    TutorialRunner::TutorialRunner(const TutorialLibrary& library, ITutorialHost& host, TutorialProgress& progress) : _library(library), _host(host), _progress(progress) {}
+    TutorialRunner::TutorialRunner(const TutorialLibrary& library, ITutorialHost& host, TutorialProgress& progress, UIStrings& strings)
+        : _library(library), _host(host), _progress(progress), _text(library.context, strings) {}
 
     std::expected<void, TutorialError> TutorialRunner::Start(StringView tutorialId) {
         const auto found = FindStartable(tutorialId);
@@ -104,8 +94,12 @@ namespace BECore {
         const Context* context = _host.GetTutorialContext();
         if (_phase == TutorialPhase::Waiting) {
             LookForStart(context);
-        } else {
-            LookForEnd(context);
+            return;
+        }
+        const uint64_t version = _version;
+        LookForEnd(context);
+        if (version == _version && _text.Refresh(*GetStep(), context)) {
+            ++_version;
         }
     }
 
@@ -174,7 +168,7 @@ namespace BECore {
         } else if (!_deliveries.FollowsTaken()) {
             _deliveries.Drop();
         }
-        Activate();
+        Activate(context);
     }
 
     void TutorialRunner::LookForEnd(const Context* context) {
@@ -229,8 +223,9 @@ namespace BECore {
         return std::unexpected(TutorialError{TutorialStatus::situation_failed, std::move(message)});
     }
 
-    void TutorialRunner::Activate() {
+    void TutorialRunner::Activate(const Context* context) {
         _progress.MarkSeen({}, _tutorial->id.ToStringView(), _tutorial->steps[_step].id.ToStringView());
+        _text.Refresh(_tutorial->steps[_step], context);
         SetPhase(TutorialPhase::Active);
     }
 
@@ -247,6 +242,9 @@ namespace BECore {
     }
 
     void TutorialRunner::SetPhase(TutorialPhase phase) {
+        if (phase != TutorialPhase::Active) {
+            _text.Clear();
+        }
         _phase = phase;
         ++_version;
     }

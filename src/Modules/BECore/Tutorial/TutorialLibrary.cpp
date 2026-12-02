@@ -5,6 +5,7 @@
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Values/ValueLinkScope.h>
+#include <EASTL/algorithm.h>
 #include <Events/EventsByName.h>
 
 namespace BECore {
@@ -32,6 +33,28 @@ namespace BECore {
             }
         }
 
+        void CheckArgs(const TutorialStep& step, StringView stepName, Vector<String>& problems) {
+            for (size_t index = 0; index < step.args.size(); ++index) {
+                const TutorialTextArg& arg = step.args[index];
+                const String where = Format("{}, {}", stepName, NameOf("arg", arg.name, index));
+                if (arg.name.Empty()) {
+                    problems.push_back(Format("{}: has no name", where));
+                } else if (eastl::find_if(step.args.begin(), step.args.end(), [&arg](const TutorialTextArg& other) { return other.name == arg.name; }) != &arg) {
+                    problems.push_back(Format("{}: an earlier arg has this name", where));
+                }
+                const int values = int{arg.integer.has_value()} + int{arg.number.has_value()} + int{arg.word.has_value()};
+                if (values != 1) {
+                    problems.push_back(Format("{}: needs exactly one of 'integer', 'number' and 'word'", where));
+                }
+                if (arg.key && !arg.word.has_value()) {
+                    problems.push_back(Format("{}: 'key' is for a 'word'", where));
+                }
+                if (arg.explain && !arg.integer.has_value() && !arg.number.has_value()) {
+                    problems.push_back(Format("{}: 'explain' is for an 'integer' or a 'number'", where));
+                }
+            }
+        }
+
         void CheckStep(const TutorialDefinition& tutorial, StringView tutorialName, size_t index, Vector<String>& problems) {
             const TutorialStep& step = tutorial.steps[index];
             const String where = Format("{}, {}", tutorialName, NameOf("step", step.id, index));
@@ -48,6 +71,7 @@ namespace BECore {
             if (step.situation.name.Empty() && !step.situation.argument.empty()) {
                 problems.push_back(Format("{}: the situation has an argument and no name", where));
             }
+            CheckArgs(step, where, problems);
             CheckEvent(where, "startEvent", step.startEvent, problems);
             CheckEvent(where, "doneEvent", step.doneEvent, problems);
             if (!step.next.Empty()) {

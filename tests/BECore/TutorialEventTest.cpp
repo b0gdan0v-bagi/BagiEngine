@@ -54,7 +54,7 @@ namespace BECore::Tests {
             const TutorialLibrary library;
             ScriptedTutorialGame game{library};
             TutorialProgress progress;
-            TutorialRunner runner{library, game, progress};
+            TutorialRunner runner{library, game, progress, game.strings};
         };
 
         constexpr StringView kDrawThenDiscard = R"(<step id="a" startEvent="TutorialTestDrawn" doneEvent="TutorialTestDiscarded"/><step id="b" confirm="true"/>)";
@@ -197,7 +197,7 @@ namespace BECore::Tests {
         // A runner that dies while it listens leaves nothing to call
         {
             TutorialProgress progress;
-            TutorialRunner dying(play.library, play.game, progress);
+            TutorialRunner dying(play.library, play.game, progress, play.game.strings);
             ASSERT_TRUE(dying.Start("t").has_value());
         }
         TutorialTestDrawn::Emit();

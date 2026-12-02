@@ -42,7 +42,7 @@ namespace BECore::Tests {
             const TutorialLibrary library;
             ScriptedTutorialGame game{library};
             TutorialProgress progress;
-            TutorialRunner runner{library, game, progress};
+            TutorialRunner runner{library, game, progress, game.strings};
         };
 
         /// Two levels of which the scripted game fills the first alone

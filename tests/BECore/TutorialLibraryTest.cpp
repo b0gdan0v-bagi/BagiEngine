@@ -36,6 +36,11 @@ namespace BECore::Tests {
         constexpr StringView kEveryField = R"(
             <step id="a" startEvent="TutorialTestClaimed" doneEvent="TutorialTestClaimed" confirm="true" repeat="true" text="tutorial.a" next="b" done="false" when="false">
               <situation name="deal" argument="pung hand"/>
+              <args>
+                <arg name="n" explain="true"><integer expr="view.needed + 1"/></arg>
+                <arg name="share" number="0.5"/>
+                <arg name="suit" key="true"><word from="view.suit"/></arg>
+              </args>
               <branches><branch to="end"/><branch to="a"><when from="view.canPung"/></branch></branches>
             </step>
             <step id="b" confirm="true"/>)";
@@ -59,6 +64,15 @@ namespace BECore::Tests {
             EXPECT_EQ(step.next, "b"_intern);
             EXPECT_EQ(step.situation.name, "deal"_intern);
             EXPECT_EQ(step.situation.argument, "pung hand");
+            ASSERT_EQ(step.args.size(), 3u);
+            EXPECT_EQ(step.args[0].name, "n"_intern);
+            EXPECT_TRUE(step.args[0].explain);
+            EXPECT_EQ(Require(step.args[0].integer).Kind(), ValueKind::Program);
+            EXPECT_FALSE(step.args[0].number.has_value());
+            EXPECT_EQ(Require(step.args[1].number), Value<float>(0.5f));
+            EXPECT_FALSE(step.args[1].integer.has_value());
+            EXPECT_TRUE(step.args[2].key);
+            EXPECT_TRUE(Require(step.args[2].word).IsSlot());
             EXPECT_EQ(step.when, Value<bool>(false));
             EXPECT_EQ(Require(step.done), Value<bool>(false));
             ASSERT_EQ(step.branches.size(), 2u);

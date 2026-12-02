@@ -20,7 +20,7 @@ namespace BECore::Tests {
 
         /// A library, its scripted game and a runner over a progress the case owns
         struct Session {
-            Session(StringView steps, TutorialProgress& progress) : library(RequireTutorials(OneTutorial(steps))), runner(library, game, progress) {}
+            Session(StringView steps, TutorialProgress& progress) : library(RequireTutorials(OneTutorial(steps))), runner(library, game, progress, game.strings) {}
 
             /// The id of the current step, empty when idle
             [[nodiscard]] StringView Step() const {

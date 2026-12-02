@@ -29,6 +29,7 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 - A step needs a way to be done: `done`, `doneEvent` or `confirm="true"`. `done` is an `Optional`, so `done="false"` is written and never ends the step, unlike no `done`.
 - `startEvent` and `doneEvent` name events that can be subscribed by name (`Events/CLAUDE.md`, "By name"). Beside a `doneEvent`, `done` ends nothing by itself: it is the condition under which the event ends the step, since a condition cannot read the fields of an event.
 - `<situation name="deal" argument="pungHand"/>` in a step asks the game for a fixed situation ("Situations"). The argument is free text for the game; one without a name is refused.
+- `text` is the key of the step's text and `<args>` the values it shows ("Text").
 - `next` and a branch's `to` name a step of the same tutorial or `end`, which no step may take as its id. An empty `next` is the step that follows.
 
 ## Loading
@@ -39,13 +40,30 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 
 `TutorialRunner` runs one tutorial of a library at a time. The game implements `ITutorialHost` and calls `Update` once a frame; the runner draws nothing and takes no input.
 
-- **Borrowed:** the library, the host and the progress outlive the runner. The host builds its `Context` over the library's `context` field, so the library is not moved after that.
+- **Borrowed:** the library, the host, the progress and the string table outlive the runner. The host builds its `Context` over the library's `context` field, so the library is not moved after that.
 - **Phases:** `Idle`; `Waiting` until the step's `when` holds (and its `startEvent` came); `Active` until the step is done. `Update` makes at most one change of phase, so every phase is seen for a frame, and a steady one allocates nothing. `GetVersion` grows with every change of phase, step or tutorial.
 - **A condition holds only when it can be read:** with no context, or no object at a level the value reads, it is false. A literal needs no context. The host's context getter only answers and never calls the runner back.
 - **Done:** `done` ends an active step once it holds, a `doneEvent` when it comes ("Events"); `Confirm` ends an active step with `confirm`; a step with `confirm` alone waits for it.
 - **Next:** at the end of a step the first branch whose `when` holds names the step that follows, else `next`, else the step written after it. `end`, or past the last step, completes the tutorial. A branch may go back.
 - **Leaving:** `Skip` is the player's choice and ends the tutorial as skipped; `Stop` leaves it unfinished (a scene change). `Advance` is for tools and QA: it ends the current step, waiting or active, as if it were done, end rule included.
 - **Starting:** `Start` is refused for a finished tutorial (completed or skipped); `Replay` forgets what is known and starts. A `Replay` refused before a run begins forgets nothing.
+
+## Text
+
+`GetText` is the active step's `text` key in the current language of the `UIStrings` the runner borrows (a missing key shows as the key), its `{name}` filled as a tooltip fills them (`Values/Explain/CLAUDE.md`, "The tooltip"). It is empty when no step is active or the step has no key. Braces are the tooltip's business only: a screen that expands variables in what it shows escapes them first.
+
+```xml
+<step id="more" confirm="true" text="tutorial.need">
+  <args>
+    <arg name="n" explain="true"><integer expr="10 + 2 * view.level"/></arg>
+    <arg name="suit" key="true"><word from="view.suit"/></arg>
+  </args>
+</step>
+```
+
+- An argument has a name, unique in the step, and exactly one value: `integer`, `number` (float) or `word`, each a value over the context.
+- A number shows its value alone; with `explain` the parts of its formula follow, in the words of the string table. A word is its text without quotes; with `key` it is looked up in the table. A value the context cannot give is `?`.
+- **When it changes:** the text is made at activation and looked at again by each `Update` of an active step. It is made anew only when the strings or an evaluated value moved, or, for an explained argument, the version key of the levels it reads: the parts can differ under an unchanged value. A level with no version counter has no key, so such an explanation follows its value alone. A host that calls `Context::Set` again on a context it keeps moves the key each time. `GetVersion` grows with the text, and an update that finds nothing moved allocates nothing.
 
 ## Progress
 

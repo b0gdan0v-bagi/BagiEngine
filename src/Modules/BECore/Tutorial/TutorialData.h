@@ -7,6 +7,7 @@
 #include <BECore/Values/Formulas/NamedFormulas.h>
 #include <BECore/Values/Value.h>
 #include <cstddef>
+#include <cstdint>
 
 namespace BECore {
 
@@ -33,6 +34,20 @@ namespace BECore {
         BE_REFLECT_FIELD String argument;
     };
 
+    /// A value the text of a step shows as `{name}`: exactly one of `integer`, `number` and `word`
+    struct TutorialTextArg {
+        BE_CLASS(TutorialTextArg)
+
+        BE_REFLECT_FIELD PoolString name;
+        BE_REFLECT_FIELD Optional<Value<int32_t>> integer;
+        BE_REFLECT_FIELD Optional<Value<float>> number;
+        BE_REFLECT_FIELD Optional<Value<PoolString>> word;
+        /// The word is a key of the string table
+        BE_REFLECT_FIELD bool key = false;
+        /// The number is followed by the parts of its formula
+        BE_REFLECT_FIELD bool explain = false;
+    };
+
     /// One step: what it waits for, what ends it and where it leads (`Tutorial/CLAUDE.md`)
     struct TutorialStep {
         BE_CLASS(TutorialStep)
@@ -54,6 +69,7 @@ namespace BECore {
         BE_REFLECT_FIELD TutorialSituation situation;
         /// The key of the step's text in the string table
         BE_REFLECT_FIELD PoolString text;
+        BE_REFLECT_FIELD Vector<TutorialTextArg> args;
         /// Where the step leads when no branch holds: a step id or `TutorialNames::end`; empty is the step that follows
         BE_REFLECT_FIELD PoolString next;
         /// Tried in order when the step ends; the first whose `when` holds decides

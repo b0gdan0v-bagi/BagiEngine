@@ -3,6 +3,7 @@
 #include <BECore/Tutorial/TutorialData.h>
 #include <BECore/Tutorial/TutorialDeliveries.h>
 #include <BECore/Tutorial/TutorialProgress.h>
+#include <BECore/Tutorial/TutorialText.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
@@ -13,6 +14,7 @@ namespace BECore {
 
     class Context;
     class ITutorialHost;
+    class UIStrings;
 
     /// Where a runner is: no tutorial, a step that waits to start, a step that waits to be done
     CORE_ENUM(TutorialPhase, uint8_t, Idle, Waiting, Active)
@@ -28,12 +30,12 @@ namespace BECore {
     /**
      * @brief Runs one tutorial of a library at a time over the objects of a game (`Tutorial/CLAUDE.md`)
      *
-     * The library, the host and the progress are borrowed and outlive the runner. The library is one the loader accepted, and it is not moved while a `Context` of the host points at its
-     * declaration.
+     * The library, the host, the progress and the string table are borrowed and outlive the runner. The library is one the loader accepted, and it is not moved while a `Context` of the host points at
+     * its declaration.
      */
     class TutorialRunner {
     public:
-        TutorialRunner(const TutorialLibrary& library, ITutorialHost& host, TutorialProgress& progress);
+        TutorialRunner(const TutorialLibrary& library, ITutorialHost& host, TutorialProgress& progress, UIStrings& strings);
         ~TutorialRunner() = default;
 
         TutorialRunner(const TutorialRunner&) = delete;
@@ -82,12 +84,17 @@ namespace BECore {
             return _tutorial != nullptr ? &_tutorial->steps[_step] : nullptr;
         }
 
+        /// The text of the active step in the current language with its values, as the last change of phase or `Update` read them; empty when no step is active or it has none
+        [[nodiscard]] StringView GetText() const {
+            return _text.Get();
+        }
+
         /// The events the run listens to; none when idle
         [[nodiscard]] size_t GetListenedEventCount() const {
             return _deliveries.GetEventCount();
         }
 
-        /// Grows with every change of the phase, the step or the tutorial: what a screen over the tutorial rebuilds on
+        /// Grows with every change of the phase, the step, the tutorial or the text: what a screen over the tutorial rebuilds on
         [[nodiscard]] uint64_t GetVersion() const {
             return _version;
         }
@@ -111,7 +118,7 @@ namespace BECore {
          */
         std::expected<void, TutorialError> EnterStep(size_t index, const Context* context);
         std::expected<void, TutorialError> PrepareSituation();
-        void Activate();
+        void Activate(const Context* context);
         void Finish(TutorialRecordState state);
         void EndRun();
         void SetPhase(TutorialPhase phase);
@@ -122,6 +129,7 @@ namespace BECore {
         /// A flag per step of the running tutorial: an earlier run showed it, and this one has not come to it yet
         Vector<bool> _passOver;
         TutorialDeliveries _deliveries;
+        TutorialText _text;
         const TutorialDefinition* _tutorial = nullptr;
         size_t _step = 0;
         uint64_t _version = 0;
