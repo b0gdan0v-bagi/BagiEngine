@@ -62,7 +62,7 @@ namespace BECore {
         /// computer). An unknown connection (one the hub closed itself) is ignored.
         void OnDisconnected(ConnectionId connection, RoomTime now);
 
-        /// Time passes: idle connections are closed, computers move (at most one move per room per call, and per `computerDelay`),
+        /// Time passes: idle connections are closed, computers move, also for a person whose turn time is over (at most one move per room per call, and per `computerDelay`),
         /// rooms that are abandoned or have been finished for the abandoned timeout are closed, and what changed is sent.
         void Tick(RoomTime now);
 
@@ -148,8 +148,8 @@ namespace BECore {
 
         /// Sends `lobby` and `view` to every connection of the room whose copy is out of date
         void Flush(RoomEntry& entry, RoomTime now);
-        /// Sends the current view to one member again (after `stale_action`)
-        void ResendView(ConnectionId id, Connection& connection, RoomEntry& entry);
+        /// Sends one member the current view, with what its turn has left at @p now
+        void ResendView(ConnectionId id, Connection& connection, RoomEntry& entry, RoomTime now);
 
         RoomEntry* FindRoom(StringView code);
         void Detach(ConnectionId id, Connection& connection);

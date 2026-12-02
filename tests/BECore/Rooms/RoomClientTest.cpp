@@ -749,6 +749,28 @@ namespace BECore::Tests {
         EXPECT_EQ(_events.size(), 1u);
     }
 
+    TEST_F(RoomClientTest, TheTurnDeadlineCountsFromThePollThatTookTheViewAndLastsUntilAViewWithoutOne) {
+        FakeLink& link = EnterAsHost();
+        EXPECT_FALSE(_client->GetTurnDeadline().has_value());
+        const String timed = MakeViewMessage(kRoom, 0, 1, false, "{}", "[{}]", milliseconds(1500));
+        _clock.Advance(seconds(5));
+        Receive(link, timed);
+        const Optional<RoomTime> deadline(_clock.Now() + milliseconds(1500));
+        EXPECT_TRUE(_client->GetTurnDeadline() == deadline);
+        Advance(seconds(1));
+        EXPECT_TRUE(_client->GetTurnDeadline() == deadline) << "time alone moves nothing";
+
+        Receive(link, View(2));
+        EXPECT_FALSE(_client->GetTurnDeadline().has_value());
+
+        // Like the rest of the view it stays through a lost connection, and goes with the room
+        Receive(link, timed);
+        Lose(link);
+        EXPECT_TRUE(_client->GetTurnDeadline().has_value());
+        _client->Disconnect();
+        EXPECT_FALSE(_client->GetTurnDeadline().has_value());
+    }
+
     TEST_F(RoomClientTest, TheRoomStaysReadableWhileReconnecting) {
         FakeLink& link = EnterAsHost();
         Receive(link, View(4));

@@ -17,7 +17,10 @@ namespace BECore {
     }  // namespace
 
     Room::Room(String code, SeatedGameInfo info, RandomFn random, SeatedGameFactory factory, RoomTimings timings)
-        : _code(std::move(code)), _info(std::move(info)), _random(std::move(random)), _factory(std::move(factory)), _timings(timings) {}
+        : _code(std::move(code)), _info(std::move(info)), _random(std::move(random)), _factory(std::move(factory)), _timings(timings) {
+        // The upper bound keeps `now + turnLimit` inside the clock's range
+        _timings.turnLimit = std::clamp(_timings.turnLimit, std::chrono::milliseconds::zero(), std::chrono::milliseconds(RoomLimits::kMaxTurnLimit));
+    }
 
     const Room::Member* Room::FindMember(PlayerId player) const {
         for (const Member& member : _members) {
@@ -155,6 +158,7 @@ namespace BECore {
         _lastComputerMove = now;
         BumpLobbyRevision();
         FinishIfDone();
+        UpdateTurnClocks(now, std::nullopt);
         return {};
     }
 
@@ -165,11 +169,43 @@ namespace BECore {
         }
     }
 
+    void Room::UpdateTurnClocks(RoomTime now, Optional<int> mover) {
+        if (_timings.turnLimit == std::chrono::milliseconds::zero()) {
+            return;
+        }
+        for (Member& member : _members) {
+            if (_phase != RoomPhase::Playing) {
+                member.turnEnd.reset();
+                continue;
+            }
+            const auto actions = _game->GetSeatActions(member.seat);
+            if (!actions || (*actions)->Count() == 0) {
+                member.turnEnd.reset();
+            } else if (!member.turnEnd || mover == member.seat) {
+                member.turnEnd = now + _timings.turnLimit;
+            }
+        }
+    }
+
+    bool Room::IsTurnTimeOver(int seat, RoomTime now) const {
+        return std::any_of(_members.begin(), _members.end(), [seat, now](const Member& member) { return member.seat == seat && member.turnEnd && now >= *member.turnEnd; });
+    }
+
+    Optional<std::chrono::milliseconds> Room::GetTurnTimeLeft(PlayerId player, RoomTime now) const {
+        const Member* member = FindMember(player);
+        if (!member || !member->turnEnd) {
+            return std::nullopt;
+        }
+        // The upper bound holds for a caller whose time went back: a client refuses more than a limit can be
+        const auto left = std::chrono::ceil<std::chrono::milliseconds>(*member->turnEnd - now);
+        return std::clamp(left, std::chrono::milliseconds::zero(), _timings.turnLimit);
+    }
+
     uint64_t Room::GetGameVersion() const {
         return _game ? _game->GetStateVersion() : 0;
     }
 
-    std::expected<UniquePtr<SeatedOutcome>, ControlError> Room::PerformAction(PlayerId player, uint64_t version, JsonView action) {
+    std::expected<UniquePtr<SeatedOutcome>, ControlError> Room::PerformAction(PlayerId player, RoomTime now, uint64_t version, JsonView action) {
         const Member* member = FindMember(player);
         if (!member) {
             return std::unexpected(MakeError(RoomErrors::kNotInRoom, "You are not in this room"));
@@ -186,6 +222,7 @@ namespace BECore {
         auto outcome = _game->PerformSeatAction(member->seat, action);
         if (outcome) {
             FinishIfDone();
+            UpdateTurnClocks(now, member->seat);
         }
         return outcome;
     }
@@ -260,7 +297,7 @@ namespace BECore {
             return false;
         }
         for (int seat = 0; seat < _info.seatCount; ++seat) {
-            if (!IsSeatComputerControlled(seat, now)) {
+            if (!IsSeatComputerControlled(seat, now) && !IsTurnTimeOver(seat, now)) {
                 continue;
             }
             _scratchText.clear();
@@ -281,6 +318,7 @@ namespace BECore {
             }
             _lastComputerMove = now;
             FinishIfDone();
+            UpdateTurnClocks(now, seat);
             return true;
         }
         return false;

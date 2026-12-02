@@ -84,6 +84,7 @@ namespace BECore::Fuzz {
             const String actions = Format("[{}]", card);
             server("server-view.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions));
             server("server-view-small-limit.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions), 1);
+            server("server-view-time-left.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions, std::chrono::milliseconds(15000)));
             server("server-error.bin", MakeErrorMessage(RoomErrors::kNotYourTurn, "it is not your turn", RoomMessageTypes::kAction));
             server("server-left.bin", MakeLeftMessage("closed"));
             server("server-pong.bin", MakePongMessage());

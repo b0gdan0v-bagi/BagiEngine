@@ -301,6 +301,38 @@ namespace BECore::Tests {
         EXPECT_FALSE(ErrorOf({"--lobby-timeout-ms"}).empty()) << "a flag without its value";
     }
 
+    TEST(RoomServerArgsTest, TurnLimitIsOffByDefaultAndTakesAFlagAndAVariable) {
+        EXPECT_EQ(RoomServerArgs{}.turnLimit, 0ms);
+        EXPECT_EQ(ToSettings(RoomServerArgs{}).hub.timings.turnLimit, 0ms);
+
+        const auto flag = Parse({"--turn-limit-ms", "30000"});
+        ASSERT_TRUE(flag.has_value());
+        EXPECT_EQ(ToSettings(*flag).hub.timings.turnLimit, 30s);
+
+        const auto variable = ReadEnvironment({{"BAGI_ROOMS_TURN_LIMIT_MS", "45000"}});
+        ASSERT_TRUE(variable.has_value());
+        EXPECT_EQ(ToSettings(*variable).hub.timings.turnLimit, 45s);
+
+        const auto over = ParseOver({{"BAGI_ROOMS_TURN_LIMIT_MS", "45000"}}, {"--turn-limit-ms", "0"});
+        ASSERT_TRUE(over.has_value());
+        EXPECT_EQ(over->turnLimit, 0ms) << "the flag wins over the variable, also to switch the limit off";
+
+        const String usage = GetRoomServerUsage().c_str();
+        EXPECT_NE(usage.find("--turn-limit-ms"), String::npos);
+        EXPECT_NE(usage.find("BAGI_ROOMS_TURN_LIMIT_MS"), String::npos);
+    }
+
+    TEST(RoomServerArgsTest, TurnLimitIsRangeCheckedUpToTheLongestARoomTakes) {
+        const auto longest = Parse({"--turn-limit-ms", "86400000"});
+        ASSERT_TRUE(longest.has_value());
+        EXPECT_EQ(longest->turnLimit, RoomLimits::kMaxTurnLimit) << "a limit the server takes is not cut by the room";
+        for (const char* bad : {"-1", "86400001", "never"}) {
+            EXPECT_NE(ErrorOf({"--turn-limit-ms", bad}).find("--turn-limit-ms"), String::npos) << bad;
+            EXPECT_NE(EnvironmentErrorOf({{"BAGI_ROOMS_TURN_LIMIT_MS", bad}}).find("BAGI_ROOMS_TURN_LIMIT_MS"), String::npos) << bad;
+        }
+        EXPECT_NE(ErrorOf({"--turn-limit-ms"}).find("needs a value"), String::npos);
+    }
+
     TEST(RoomServerArgsTest, ToSettingsCarriesTheHealthPath) {
         const RoomServerSettings settings = ToSettings(RoomServerArgs{});
         EXPECT_EQ(settings.policy.healthPath, "/healthz");

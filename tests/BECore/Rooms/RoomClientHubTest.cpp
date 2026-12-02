@@ -109,6 +109,36 @@ namespace BECore::Tests {
         EXPECT_EQ(_players[1]->client->GetSeat(), 1);
     }
 
+    TEST_F(RoomClientHubTest, ASilentClientSeesItsTurnPlayedAtItsDeadline) {
+        constexpr seconds kTurn{5};
+        RoomHubSettings settings = HubWorld::MakeSettings();
+        settings.timings.turnLimit = kTurn;
+        ASSERT_NO_FATAL_FAILURE(ResetWorld(settings));
+        ASSERT_NO_FATAL_FAILURE(MakeLobby("cards", 2, R"({"firstSeat":0})"));
+        // The clients take what came and send nothing
+        const auto wait = [this](milliseconds step) {
+            World().Advance(step);
+            for (const auto& player : _players) {
+                player->client->Poll(World().Now());
+                player->TakeEvents();
+            }
+        };
+        ASSERT_TRUE(_players[0]->client->Start().has_value());
+        wait(milliseconds(0));
+        RoomClient& silent = *_players[0]->client;
+        EXPECT_TRUE(silent.GetTurnDeadline() == Optional<RoomTime>(World().Now() + kTurn));
+        EXPECT_FALSE(_players[1]->client->GetTurnDeadline().has_value());
+
+        wait(kTurn - milliseconds(1));
+        EXPECT_EQ(_players[0]->PlaysOf(0), 0);
+        wait(milliseconds(1));
+        EXPECT_EQ(_players[0]->PlaysOf(0), 1);
+        EXPECT_FALSE(silent.GetTurnDeadline().has_value());
+        EXPECT_TRUE(_players[1]->client->GetTurnDeadline().has_value());
+        EXPECT_TRUE(silent.IsInRoom());
+        EXPECT_EQ(_players[0]->Count(Kind::Error), 0u);
+    }
+
     TEST_F(RoomClientHubTest, FourHumansPlayAHand) {
         ASSERT_NO_FATAL_FAILURE(MakeLobby("cards", 4));
         ASSERT_TRUE(_players[0]->client->Start().has_value());

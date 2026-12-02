@@ -461,10 +461,10 @@ namespace BECore {
             return;
         }
         // The outcome is public information, but the clients learn the result from the next `view`, so it is not sent
-        if (auto performed = entry->room->PerformAction(connection.player, message.version, TapeDocument(message.action)); !performed) {
+        if (auto performed = entry->room->PerformAction(connection.player, now, message.version, TapeDocument(message.action)); !performed) {
             SendError(id, performed.error(), RoomMessageTypes::kAction);
             if (performed.error().code == RoomErrors::kStaleAction) {
-                ResendView(id, connection, *entry);
+                ResendView(id, connection, *entry, now);
             }
             return;
         }
@@ -489,7 +489,7 @@ namespace BECore {
         }
     }
 
-    void RoomHub::ResendView(ConnectionId id, Connection& connection, RoomEntry& entry) {
+    void RoomHub::ResendView(ConnectionId id, Connection& connection, RoomEntry& entry, RoomTime now) {
         Room& room = *entry.room;
         const auto view = room.GetSeatView(connection.player);
         const auto actions = room.GetSeatActions(connection.player);
@@ -498,7 +498,7 @@ namespace BECore {
             return;
         }
         _sendScratch.clear();
-        AppendViewMessage(_sendScratch, room.GetCode(), *seat, room.GetGameVersion(), room.GetPhase() == RoomPhase::Finished, **view, **actions);
+        AppendViewMessage(_sendScratch, room.GetCode(), *seat, room.GetGameVersion(), room.GetPhase() == RoomPhase::Finished, **view, **actions, room.GetTurnTimeLeft(connection.player, now));
         SendText(id, _sendScratch);
         connection.sentView = true;
         connection.sentGameVersion = room.GetGameVersion();
@@ -543,7 +543,7 @@ namespace BECore {
             Connection& connection = found->second;
             const Optional<int> seat = room.GetSeatOf(connection.player);
             if (seat && (!connection.sentView || connection.sentGameVersion != room.GetGameVersion() || connection.sentSeat != *seat)) {
-                ResendView(id, connection, entry);
+                ResendView(id, connection, entry, now);
             }
         }
     }
