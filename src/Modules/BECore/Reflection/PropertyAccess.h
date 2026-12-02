@@ -80,6 +80,15 @@ namespace BECore {
     [[nodiscard]] std::expected<ListEditResult, PropertyError> InsertListElement(TypedRef root, StringView path, Optional<size_t> at = {}, StringView type = {});
 
     /**
+     * @brief InsertListElement() of an element made of data: the current scope of @p element holds it, as a load of the list reads one element
+     *
+     * For a list of objects only. A list of values, a full list and data that makes no object (an `enabled` that is false in a list of a
+     * factory) are `type_mismatch`. What the load reports stays in @p element, and an element it made goes in all the same, one of the base
+     * class for an unknown `type` where that class can be made. Interns what @p element lets it (IDeserializer::SetPoolNameMode).
+     */
+    [[nodiscard]] std::expected<ListEditResult, PropertyError> InsertLoadedListElement(TypedRef root, StringView path, Optional<size_t> at, IDeserializer& element);
+
+    /**
      * @brief Takes the element at @p at out of the sequence at @p path; the refusals are those of `InsertListElement`
      * @param removed When given, gets the element ahead of the removal, for `RestoreListElement`; for a list of objects only (`type_mismatch`)
      */

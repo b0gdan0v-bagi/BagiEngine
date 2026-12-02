@@ -13,6 +13,7 @@
 
 namespace BECore {
 
+    class IDeserializer;
     class UIElement;
 
     /**
@@ -39,6 +40,8 @@ namespace BECore {
 
         /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo
         bool AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component);
+        /// SceneNode::InsertComponent: a component that is initialized already, at @p index among those of @p node; it replaces none, so a held type is refused
+        bool InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index);
         bool RemoveComponent(Scene& scene, SceneNode& node, StringView typeName);
 
         /**
@@ -48,6 +51,12 @@ namespace BECore {
          * holds one component of each class: a second one is `component_exists`.
          */
         std::expected<ListEditResult, PropertyError> InsertListElement(Scene& scene, IComponent& component, StringView path, Optional<size_t> at = {}, StringView type = {});
+        /**
+         * @brief InsertListElement() with BECore::InsertLoadedListElement: the element is a new object made of what the current scope of @p element holds
+         *
+         * What the load reports stays in @p element and the element goes in all the same, so a caller that must not take bad data checks it first.
+         */
+        std::expected<ListEditResult, PropertyError> InsertLoadedListElement(Scene& scene, IComponent& component, StringView path, Optional<size_t> at, IDeserializer& element);
         /// The same for BECore::RemoveListElement; the undo brings the element back
         std::expected<ListEditResult, PropertyError> RemoveListElement(Scene& scene, IComponent& component, StringView path, size_t at);
 
@@ -71,6 +80,16 @@ namespace BECore {
          * was open on another scene or not at all.
          */
         bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
+
+        /**
+         * @brief Makes one step, labelled @p label, of every edit of @p scene from here to EndGroup(): one undo takes all of them back
+         *
+         * The merge targets of those edits are not used. One group at a time and for one scene; Undo, Redo and JumpTo do nothing while it is open.
+         */
+        void BeginGroup(Scene& scene, String label);
+
+        /// Ends the group; false when no edit was recorded in it, which leaves no step and keeps the redo tail
+        bool EndGroup();
 
         /// The open top step takes nothing more: call it where a gesture ends
         void SealStep() {
@@ -137,9 +156,12 @@ namespace BECore {
             bool savedInTrial = false;
         };
 
-        /// Inserts at @p at (the end when empty), or removes there, which needs it
-        std::expected<ListEditResult, PropertyError> EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type);
+        /// Inserts at @p at (the end when empty) a new element of @p type, or the one @p element holds when given; or removes there, which needs @p at
+        std::expected<ListEditResult, PropertyError> EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type,
+                                                              IDeserializer* element = nullptr);
         void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {});
+        /// Every step goes through here: into the open group, or onto the history
+        void PushStep(EditStep step);
         /// Makes Version() answer more than @p previous, whichever steps are held now
         void ContinueVersion(uint64_t previous) {
             _versionOffset = previous + 1 - _steps.Version();
@@ -147,6 +169,7 @@ namespace BECore {
 
         CommandHistory _steps;
         Optional<SetAside> _setAside;  // holds a value while a trial is open
+        Optional<EditStep> _group;     // holds a value while a group is open
         uint64_t _scene = 0;           // the runtime id of the root of the bound scene; 0 while bound to none
         uint64_t _versionOffset = 0;   // what Version() adds to the version of the steps
         bool _changedOutside = false;
