@@ -125,6 +125,16 @@ namespace BECore {
         ReflectionTraits<T>::methods;
     };
 
+    /**
+     * @brief A reflected type with `ReflectionTraits<T>::eventFields` (written only for a class that has a `BE_EVENT_FIELD` member).
+     */
+    template <typename T>
+    concept HasEventFields = requires {
+        {ReflectionTraits<T>::reflected}->std::convertible_to<bool>;
+        requires ReflectionTraits<T>::reflected == true;
+        ReflectionTraits<T>::eventFields;
+    };
+
     template <typename T>
     requires HasMethodReflection<T> constexpr size_t MethodCount() {
         return std::tuple_size_v<decltype(ReflectionTraits<T>::methods)>;

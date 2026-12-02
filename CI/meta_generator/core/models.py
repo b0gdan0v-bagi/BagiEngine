@@ -3,7 +3,8 @@ Data Models for Meta-Generator
 
 Defines dataclasses for representing C++ reflection metadata:
 - FieldData: Reflected field information
-- MethodData: Reflected method information  
+- MethodData: Reflected method information
+- EventFieldData: Reflected event member information
 - ClassData: Reflected class/struct information
 - EnumData: Reflected enum information
 - FileMetadata: Per-file metadata with hash for caching
@@ -223,6 +224,23 @@ class MethodData:
 
 
 @dataclass
+class EventFieldData:
+    """Information about an event member (`BE_EVENT_FIELD ObjectEvent<Payload> _name;`)."""
+    name: str  # the member's name as written, with its leading underscore
+    type_name: str
+    line: int = 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        return {"name": self.name, "type_name": self.type_name, "line": self.line}
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'EventFieldData':
+        """Create from dictionary."""
+        return cls(name=data["name"], type_name=data["type_name"], line=data.get("line", 0))
+
+
+@dataclass
 class EnumValue:
     """Information about an enum constant."""
     name: str
@@ -282,6 +300,7 @@ class ClassData:
     namespace: str
     fields: List[FieldData] = field(default_factory=list)
     methods: List[MethodData] = field(default_factory=list)
+    event_fields: List[EventFieldData] = field(default_factory=list)
     is_factory_base: bool = False  # True if marked with BE_CLASS(Name, FACTORY_BASE)
     is_event: bool = False  # True if marked with BE_EVENT (lightweight, no _typeMeta)
     is_abstract: bool = False  # True if the class body declares a pure virtual method
@@ -312,6 +331,7 @@ class ClassData:
             "namespace": self.namespace,
             "fields": [f.to_dict() for f in self.fields],
             "methods": [m.to_dict() for m in self.methods],
+            "event_fields": [e.to_dict() for e in self.event_fields],
             "is_factory_base": self.is_factory_base,
             "is_event": self.is_event,
             "is_abstract": self.is_abstract,
@@ -331,6 +351,7 @@ class ClassData:
         """Create from dictionary."""
         fields = [FieldData.from_dict(f) for f in data.get("fields", [])]
         methods = [MethodData.from_dict(m) for m in data.get("methods", [])]
+        event_fields = [EventFieldData.from_dict(e) for e in data.get("event_fields", [])]
         return cls(
             name=data["name"],
             qualified_name=data["qualified_name"],
@@ -338,6 +359,7 @@ class ClassData:
             namespace=data["namespace"],
             fields=fields,
             methods=methods,
+            event_fields=event_fields,
             is_factory_base=data.get("is_factory_base", False),
             is_event=data.get("is_event", False),
             is_abstract=data.get("is_abstract", False),
@@ -433,7 +455,7 @@ class FactoryBaseData:
 class ParseWarning:
     """A reflection marker the parser saw but could not turn into metadata."""
     line: int
-    kind: str  # "class", "field" or "method"
+    kind: str  # "class", "field", "method" or "event"
     message: str
 
     def to_dict(self) -> Dict[str, Any]:

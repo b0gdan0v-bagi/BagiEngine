@@ -49,6 +49,21 @@ class MyWidget : public IWidget {   // IWidget and IRenderer already derive from
 
 `EventsQueueRegistry::UpdateAll()` runs once per frame from `CoreManager::OnGameCycle`, after the widgets' `Update()`. Do not call `Update()` by hand.
 
+## By name
+
+For a caller with no event type at compile time (the control API, a script). `BE_EVENT` + `EventBase<T>` is what it needs: `TypeInfo::events` (`EventOps`, `BECore/Reflection/EventOps.h`) holds plain thunks to the channel and queue of the type, set by `MakeTypeInfo` for a type that derives `EventBase`, null for a data-only `BE_EVENT`. The facade is `Events/EventsByName.h`, over `TypeRegistry::Find(StringView)`.
+
+- `EventSubscriptions::Subscribe(name, handler)` is the by-name `SubscriptionHolder`: the handler gets an `EventView` (`Save(ISerializer&)`, `As<T>()`) valid during the call, the order is the channel's, the subscriptions end in the destructor. One heap node per subscription, none per delivery.
+- `EmitByName` / `EnqueueByName(name, fields, options)` make the event from a reader (strict values and diagnostics `Error` for the call, put back after; a refused read delivers nothing and leaves its errors in the reader) and reach by-name and plain subscribers alike. The thunk copies the event into `Emit` / `Enqueue`.
+- The control API (`subscribe_event`, `emit_event`) makes an event from client fields only if it declares `kClientEmittable = true`: an event may hold what the reflection does not see (a pointer, a span), which a reader leaves null. A global event's flag is `EventOps::clientEmit`; a member of an object's is `EventFieldDesc::clientEmit`, on the member's descriptor because the payload there is no `EventBase` and has no `EventOps`. `EmitByName` itself does not check it.
+- `EventSubscriptions::LiveCount()` counts the subscriptions that can still be called; `Count()` also holds those of an object that died. The control API asks it to tell a dead object's subscription from a live one.
+- Statuses (`EventByNameStatus`, every one changes nothing): `unknown_event`, `not_dispatchable` (subscribe too), `not_emittable` (no default or copy constructor: it can be subscribed to, not made), `bad_fields`, `interning`, and for an object's event `no_object`, `const_object`. The name and the fields are client text: the name is looked up and quoted cut (`ShownName`), never interned; a type that holds a `PoolString` anywhere (`TypeInterns`) is refused before the first read unless `EmitOptions::allowInterning`.
+- **An event of an object** (`BE_EVENT_FIELD ObjectEvent<Payload> _clicked;`, `BECore/Reflection/ObjectEvent.h`, `Reflection/CLAUDE.md`): `Subscribe(TypedRef, event, handler)` and `EmitByName(TypedRef, event, fields, options)` take the same `EventView`, holder and statuses; the member is found in the object's type and its ancestors (`TypeRegistry::FindEvent`), the payload needs no `EventBase`, there is no `Enqueue` (an object has no queue). A `const` ref is `const_object` for both (they change the object's listeners or run its code), an empty one `no_object`; `unknown_event` also means the payload type is not registered. The order is the rule of the channel (last subscribed first) among by-name and raw listeners of that member alike, but the member's channel is an `ObjectEventChannel`, not an `EventChannel`: the **object may die in a handler** (the delivery stops there, the holder's nodes have nothing to reset, `EmitByName` touches nothing afterwards) and the object's death ends its subscriptions.
+- **Reentrancy:** a handler may subscribe, call `UnsubscribeAll()` on its own holder or destroy the holder (a node whose handler runs is orphaned and destroyed when its last call returns, so the running function is never destroyed under itself). A subscription made in a handler is called from the next emit.
+- An event that threads share (`AssertEvent`) must not be reachable by name without its lock: the thunks use the plain unlocked channel.
+- `EmitByName("SceneUpdateEvent")` goes through `Emit`, so it reaches plain subscribers only, not the scene's `SceneUpdateList` that `Scene::Update()` runs.
+- `SceneEvents.h` is reflected through `SceneEvents.cpp` (the engine's `reflection_targets.json` lists this folder); a header here with `BE_EVENT` needs its `.gen.hpp` included by a `.cpp` of the module.
+
 ## Event Categories
 
 | File | Purpose |

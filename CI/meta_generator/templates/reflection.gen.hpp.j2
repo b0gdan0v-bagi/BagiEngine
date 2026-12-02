@@ -153,6 +153,13 @@ namespace BECore {
  *   - {{ method.return_type }} {{ method.name }}({{ method.params | map(attribute='type_name') | join(', ') }}){% if method.is_const %} const{% endif %}
 {% endfor %}
 {% endif %}
+{% if cls.event_fields %}
+ *
+ * Events:
+{% for event in cls.event_fields %}
+ *   - {{ event.event_name }}
+{% endfor %}
+{% endif %}
  */
 template<>
 struct ReflectionTraits<{{ cls.qualified_name }}> {
@@ -188,6 +195,14 @@ struct ReflectionTraits<{{ cls.qualified_name }}> {
     static constexpr auto methods = std::make_tuple();
     
     static constexpr size_t method_count = 0;
+{% endif %}
+{% if cls.event_fields %}
+
+    static constexpr auto eventFields = std::make_tuple(
+{% for event in cls.event_fields %}
+        EventFieldInfo{ eastl::string_view{"{{ event.event_name }}"}, &{{ cls.qualified_name }}::{{ event.name }} }{{ "," if not loop.last else "" }}
+{% endfor %}
+    );
 {% endif %}
 };
 

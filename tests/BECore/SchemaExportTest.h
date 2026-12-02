@@ -5,11 +5,13 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Reflection/ObjectEvent.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Values/Value.h>
+#include <Events/EventBase.h>
 #include <cstdint>
 
 namespace BECore {
@@ -163,6 +165,55 @@ namespace BECore::SchemaTestData {
         BE_FUNCTION bool Initialize(IDeserializer& deserializer);
 
         BE_FUNCTION SchemaNode* Find(int32_t id) const;
+    };
+
+    /// A dispatchable event a client may emit
+    struct SchemaOpenEvent : EventBase<SchemaOpenEvent> {
+        BE_EVENT(SchemaOpenEvent)
+
+        static constexpr bool kClientEmittable = true;
+
+        BE_REFLECT_FIELD int32_t count = 0;
+    };
+
+    /// A dispatchable event that did not opt in
+    struct SchemaClosedEvent : EventBase<SchemaClosedEvent> {
+        BE_EVENT(SchemaClosedEvent)
+
+        BE_REFLECT_FIELD int32_t count = 0;
+    };
+
+    /// A client may emit it, but reading its field interns the client's text
+    struct SchemaTaggedEvent : EventBase<SchemaTaggedEvent> {
+        BE_EVENT(SchemaTaggedEvent)
+
+        static constexpr bool kClientEmittable = true;
+
+        BE_REFLECT_FIELD PoolString tag;
+    };
+
+    /// Reflection only: no channel, so `schema` does not list it
+    struct SchemaDataEvent {
+        BE_EVENT(SchemaDataEvent)
+
+        BE_REFLECT_FIELD int32_t value = 0;
+    };
+
+    /// Event members of an object: one a client may emit and one that did not opt in
+    struct SchemaGadget {
+        BE_CLASS(SchemaGadget)
+
+        BE_EVENT_FIELD ObjectEvent<SchemaOpenEvent> _opened;
+        BE_EVENT_FIELD ObjectEvent<SchemaClosedEvent> closed;
+    };
+
+    /// Adds members to its parent's and declares `opened` again, which hides the parent's member of that name
+    struct SchemaGizmo : SchemaGadget {
+        BE_CLASS(SchemaGizmo)
+
+        BE_EVENT_FIELD ObjectEvent<SchemaTaggedEvent> _tagged;
+        BE_EVENT_FIELD ObjectEvent<SchemaClosedEvent> _opened;
+        BE_EVENT_FIELD ObjectEvent<SchemaDataEvent> _data;
     };
 
 }  // namespace BECore::SchemaTestData

@@ -6,6 +6,7 @@ import textwrap
 import pytest
 
 from core.cache import MetadataCache
+from core.models import ClassData, EventFieldData
 
 CACHE_VERSION = MetadataCache.CACHE_VERSION
 
@@ -309,6 +310,18 @@ def test_cache_of_the_current_version_without_a_warnings_key_loads(tmp_path):
     cache = MetadataCache(path)
     assert cache.load()
     assert cache.files["a.h"].warnings == []
+
+
+def test_event_members_survive_the_cache_round_trip():
+    cls = ClassData(name="Foo", qualified_name="Foo", full_qualified_name="Foo", namespace="")
+    cls.event_fields.append(EventFieldData(name="_clicked", type_name="ObjectEvent<Ping>", line=4))
+    loaded = ClassData.from_dict(json.loads(json.dumps(cls.to_dict())))
+    assert [(e.name, e.type_name, e.line) for e in loaded.event_fields] == [("_clicked", "ObjectEvent<Ping>", 4)]
+
+
+def test_a_cached_class_without_event_members_loads():
+    data = {"name": "Foo", "qualified_name": "Foo", "full_qualified_name": "Foo", "namespace": ""}
+    assert ClassData.from_dict(data).event_fields == []
 
 
 def test_corrupt_cache_file_is_discarded(run_cli, tmp_path, source):

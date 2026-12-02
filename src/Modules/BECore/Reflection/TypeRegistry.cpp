@@ -152,20 +152,63 @@ namespace BECore {
         return info.create != nullptr ? info.create() : OwnedObject{};
     }
 
-    MethodRef TypeRegistry::FindMethod(const TypeInfo& info, StringView name) const {
+    template <typename TRef, typename TMembers>
+    TRef TypeRegistry::FindMember(const TypeInfo& info, StringView name, TMembers TypeInfo::* members) const {
         const TypeInfo* current = &info;
         size_t offset = 0;
         // The bound stops a parent cycle from looping
         for (size_t step = 0; current != nullptr && step <= _infos.size(); ++step) {
-            for (const MethodDesc& method : current->methods) {
-                if (method.name == name) {
-                    return MethodRef{&method, current, offset};
+            for (const auto& member : current->*members) {
+                if (member.name == name) {
+                    return TRef{&member, current, offset};
                 }
             }
             offset += current->parentOffset;
             current = Parent(*current);
         }
         return {};
+    }
+
+    MethodRef TypeRegistry::FindMethod(const TypeInfo& info, StringView name) const {
+        return FindMember<MethodRef>(info, name, &TypeInfo::methods);
+    }
+
+    EventFieldRef TypeRegistry::FindEvent(const TypeInfo& info, StringView name) const {
+        return FindMember<EventFieldRef>(info, name, &TypeInfo::eventFields);
+    }
+
+    Vector<EventFieldRef> TypeRegistry::AllEvents(const TypeInfo& info) const {
+        // The nearest declaration of a name wins, as in `FindMember`: walk from the type up and keep a member only when no nearer one has its name
+        Vector<EventFieldRef> nearestFirst;
+        const TypeInfo* current = &info;
+        size_t offset = 0;
+        for (size_t step = 0; current != nullptr && step <= _infos.size(); ++step) {
+            for (const EventFieldDesc& event : current->eventFields) {
+                bool hidden = false;
+                for (const EventFieldRef& taken : nearestFirst) {
+                    hidden = hidden || taken.event->name == event.name;
+                }
+                if (!hidden) {
+                    nearestFirst.push_back(EventFieldRef{&event, current, offset});
+                }
+            }
+            offset += current->parentOffset;
+            current = Parent(*current);
+        }
+
+        // Ancestors first; the members of one type keep their declaration order
+        Vector<EventFieldRef> events;
+        events.reserve(nearestFirst.size());
+        for (size_t end = nearestFirst.size(); end > 0;) {
+            const TypeInfo* owner = nearestFirst[end - 1].owner;
+            size_t begin = end;
+            while (begin > 0 && nearestFirst[begin - 1].owner == owner) {
+                --begin;
+            }
+            events.insert(events.end(), nearestFirst.begin() + begin, nearestFirst.begin() + end);
+            end = begin;
+        }
+        return events;
     }
 
     Vector<FieldRef> TypeRegistry::AllFields(const TypeInfo& info) const {

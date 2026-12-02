@@ -248,6 +248,103 @@ def test_method_in_a_nested_class_is_reported(parse):
     assert kinds_and_lines(warnings) == [("method", 4)]
 
 
+def test_event_member_in_a_nested_class_is_reported(parse):
+    classes, warnings = parse("""
+        struct Outer {
+            BE_CLASS(Outer)
+            struct Inner {
+                BE_EVENT_FIELD ObjectEvent<Ping> _done;
+            };
+        };
+    """)
+    assert kinds_and_lines(warnings) == [("event", 4)]
+    assert warnings[0].message == (
+        "BE_EVENT_FIELD sits in the nested class 'Inner' and is attributed to 'Outer'; reflect nested classes separately")
+
+
+def test_event_member_outside_a_class_is_reported(parse):
+    classes, warnings = parse("""
+        BE_EVENT_FIELD ObjectEvent<Ping> _done;
+    """)
+    assert classes == []
+    assert kinds_and_lines(warnings) == [("event", 1)]
+    assert warnings[0].message == "BE_EVENT_FIELD ignored: it is outside every class the parser recognizes"
+
+
+def test_event_member_in_a_class_without_a_marker_is_reported(parse):
+    classes, warnings = parse("""
+        struct Plain {
+            BE_EVENT_FIELD ObjectEvent<Ping> _done;
+        };
+    """)
+    assert kinds_and_lines(warnings) == [("event", 2)]
+    assert warnings[0].message == "BE_EVENT_FIELD ignored: it is inside 'Plain', which is not reflected"
+
+
+def test_event_member_without_a_semicolon_is_reported(parse):
+    classes, warnings = parse("""
+        struct Foo {
+            BE_CLASS(Foo)
+            BE_EVENT_FIELD ObjectEvent<Ping> _done
+        };
+    """)
+    assert kinds_and_lines(warnings) == [("event", 3)]
+    assert warnings[0].message == "BE_EVENT_FIELD ignored: no ';' ends its declaration"
+    assert classes[0].event_fields == []
+
+
+def test_event_member_swallowing_the_next_marker_is_reported_once(parse):
+    classes, warnings = parse("""
+        struct Foo {
+            BE_CLASS(Foo)
+            BE_EVENT_FIELD ObjectEvent<Ping> _done
+            BE_REFLECT_FIELD int _x = 0;
+        };
+    """)
+    assert kinds_and_lines(warnings) == [("event", 3)]
+    assert warnings[0].message == "BE_EVENT_FIELD declaration runs over the next marker 'BE_REFLECT_FIELD' (no ';' ends it)"
+    assert classes[0].event_fields == []
+
+
+def test_event_member_in_an_event_is_reported_and_dropped(parse):
+    classes, warnings = parse("""
+        struct Ping {
+            BE_EVENT(Ping)
+            BE_EVENT_FIELD ObjectEvent<Pong> _done;
+        };
+    """)
+    assert kinds_and_lines(warnings) == [("event", 3)]
+    assert warnings[0].message == (
+        "BE_EVENT_FIELD 'ObjectEvent<Pong> _done' ignored: 'Ping' is a BE_EVENT, which has no members of this kind (use BE_CLASS)")
+    assert classes[0].event_fields == []
+
+
+def test_two_declarators_in_one_event_member_are_reported_and_dropped(parse):
+    classes, warnings = parse("""
+        struct Foo {
+            BE_CLASS(Foo)
+            BE_EVENT_FIELD ObjectEvent<Ping> _a, _b;
+        };
+    """)
+    assert kinds_and_lines(warnings) == [("event", 3)]
+    assert warnings[0].message == (
+        "BE_EVENT_FIELD 'ObjectEvent<Ping> _a, _b' skipped: several declarators in one declaration "
+        "(declare one event member per marker)")
+    assert classes[0].event_fields == []
+
+
+def test_event_member_markers_in_comments_do_not_warn(parse):
+    classes, warnings = parse("""
+        struct Foo {
+            BE_CLASS(Foo)
+            // BE_EVENT_FIELD ObjectEvent<Ping> _done;
+            const char* note = "BE_EVENT_FIELD";
+        };
+    """)
+    assert warnings == []
+    assert classes[0].event_fields == []
+
+
 # ---------------------------------------------------------------------------
 # what is not a marker
 # ---------------------------------------------------------------------------

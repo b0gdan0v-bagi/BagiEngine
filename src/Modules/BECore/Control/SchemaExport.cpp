@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/JsonPayload.h>
+#include <BECore/Control/ReflectionControl.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -98,6 +99,23 @@ namespace BECore {
                 names.push_back(ToText(info->Name()));
             }
             return names;
+        }
+
+        /// The types the registry holds that have an event channel, by name; the list is counted first so the arena holds one block
+        ArenaVector<TypeSchemaEvent> MakeEvents(const ArenaVector<const TypeInfo*>& sorted, const TypeRegistry& registry) {
+            const auto isEvent = [](const TypeInfo* info) { return info->events != nullptr; };
+            ArenaVector<TypeSchemaEvent> events;
+            events.reserve(static_cast<size_t>(eastl::count_if(sorted.begin(), sorted.end(), isEvent)));
+            for (const TypeInfo* info : sorted) {
+                if (!isEvent(info)) {
+                    continue;
+                }
+                TypeSchemaEvent& entry = events.emplace_back();
+                entry.name = ToText(info->Name());
+                entry.emit = info->events->clientEmit && info->events->emitFrom != nullptr;
+                entry.interns = TypeInterns(*info, registry);
+            }
+            return events;
         }
 
         ArenaVector<TypeSchemaFactory> MakeFactories(const TypeRegistry& registry) {
@@ -224,6 +242,18 @@ namespace BECore {
             described.bases.push_back(ToText(base->Name()));
         }
         described.derived = NamesOf(registry.Derived(info, false));
+        const Vector<EventFieldRef> allEvents = registry.AllEvents(info);
+        described.allEvents.reserve(allEvents.size());
+        for (const EventFieldRef& ref : allEvents) {
+            TypeSchemaObjectEvent& entry = described.allEvents.emplace_back();
+            entry.name = ToText(ref.event->name);
+            entry.owner = ToText(ref.owner->Name());
+            entry.emit = ref.event->clientEmit && ref.event->emitFrom != nullptr;
+            if (const TypeInfo* payload = registry.Find(ref.event->payload); payload != nullptr) {
+                entry.payload = ToText(payload->Name());
+                entry.interns = TypeInterns(*payload, registry);
+            }
+        }
         const Vector<FieldRef> allFields = registry.AllFields(info);
         described.allFields.reserve(allFields.size());
         for (const FieldRef& ref : allFields) {
@@ -260,6 +290,7 @@ namespace BECore {
         for (const TypeInfo* info : sorted) {
             answer.types.push_back(MakeTypeSchemaEntry(*info, registry));
         }
+        answer.events = MakeEvents(sorted, registry);
         answer.factories = MakeFactories(registry);
         answer.roots = MakeRoots(roots);
         return answer;

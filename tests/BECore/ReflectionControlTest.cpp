@@ -255,6 +255,8 @@ namespace BECore::Tests {
                 writer.EndObject();
             });
         });
+        // An undescribed method is recorded in the activity journal, which allocates; `get_property` is described as quiet
+        service.DescribeMethod("reads_only", {"Reads one field, for the allocation measure", {}, /*quiet=*/true});
         const String params = PathParams("box", "count");
         // Post() parses the request and Drain() makes the call object, and both allocate whatever the handler is, so the two Drain() calls are compared after a first round
         // that grew the reply buffer
