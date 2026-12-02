@@ -526,6 +526,8 @@ class MatchServer(ThreadingHTTPServer):
     """The server; with a match store a daemon thread sweeps it, and server_close() stops that thread."""
 
     daemon_threads = True
+    # On Windows SO_REUSEADDR takes a port another server listens on, and which of the two gets a connection is left to chance
+    allow_reuse_address = os.name != "nt"
     sweeper: threading.Thread | None = None
     sweeper_stop: threading.Event | None = None
 
