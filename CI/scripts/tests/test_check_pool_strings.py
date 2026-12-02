@@ -1,5 +1,6 @@
 """check_pool_strings.py on small trees made in a temp folder."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -27,8 +28,8 @@ def call(argument: str, function: str = "Intern") -> str:
 
 def where(problem: str) -> tuple[str, str, str]:
     """(path, line, rule id) of a line of the output."""
-    path, line, rest = problem.split(":", 2)
-    return path, line, rest.split("]")[0].strip(" [")
+    path, line, rule = re.match(r"(.+?):(\d+): \[([^]]+)\]", problem).groups()  # not split(":"): a Windows path starts with `C:`
+    return path, line, rule
 
 
 def loose(count: int) -> str:

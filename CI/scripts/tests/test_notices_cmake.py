@@ -13,9 +13,12 @@ NOTICES_CMAKE = ENGINE_ROOT / "cmake" / "BagiNotices.cmake"
 FILE_NAME = "THIRD_PARTY_NOTICES.txt"
 # A component of the engine's table that needs no submodule
 COMPONENT = "* EABase (Electronic Arts)"
+# Left to itself cmake takes Visual Studio on Windows, which puts the program into a folder per configuration: configure as the presets do
+GENERATOR = ["-G", "Ninja", f"-DCMAKE_TOOLCHAIN_FILE={(ENGINE_ROOT / 'cmake' / 'toolchains' / 'windows.cmake').as_posix()}"] if sys.platform == "win32" else []
 
 pytestmark = pytest.mark.skipif(
-    shutil.which("cmake") is None or not any(shutil.which(cc) for cc in ("cc", "clang", "gcc")), reason="needs cmake and a C compiler")
+    shutil.which("cmake") is None or not any(shutil.which(cc) for cc in ("cc", "clang", "gcc")) or (bool(GENERATOR) and shutil.which("ninja") is None),
+    reason="needs cmake, a C compiler and on Windows ninja")
 
 
 def run(command: list[str], cwd: Path) -> None:
@@ -33,7 +36,7 @@ def make_project(tmp_path: Path, body: str, definitions: list[str]) -> Path:
         f'include("{NOTICES_CMAKE.as_posix()}")\n'
         "set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)\n" + body)
     build = tmp_path / "build"
-    run(["cmake", "-S", str(source), "-B", str(build), *definitions], tmp_path)
+    run(["cmake", "-S", str(source), "-B", str(build), *GENERATOR, *definitions], tmp_path)
     run(["cmake", "--build", str(build)], tmp_path)
     return build / "bin"
 

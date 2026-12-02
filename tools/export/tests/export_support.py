@@ -6,6 +6,8 @@ from pathlib import Path
 
 # tools/export, where the modules under test are (the tests run from a start folder of their own)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# fake_executable.py
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control" / "tests"))
 
 TARGET = "Game"
 

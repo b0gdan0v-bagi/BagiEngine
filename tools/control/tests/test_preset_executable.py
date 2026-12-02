@@ -8,6 +8,7 @@ import pytest
 
 import game_process
 from bagi_session import GameSession, SessionError
+from fake_executable import run_script, write_executable
 from game_process import preset_executable
 
 FAKE_GAME = Path(__file__).resolve().parent / "fake_game.py"
@@ -69,11 +70,7 @@ def test_launch_by_preset_names_the_missing_file(session, monkeypatch, tmp_path)
         session.launch(preset="p", game="G")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the fake game is a script with a shebang here")
 def test_launch_by_preset_starts_the_game_of_that_folder(session, monkeypatch, tmp_path):
-    exe = tmp_path / "build" / "p" / "bin" / "G"
-    exe.parent.mkdir(parents=True)
-    exe.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_GAME)!r}, run_name='__main__')\n")
-    exe.chmod(0o755)
+    write_executable(tmp_path / "build" / "p" / "bin" / "G", run_script(FAKE_GAME))
     monkeypatch.setattr(game_process, "REPOSITORY_ROOT", tmp_path)
     assert session.launch(preset="p", game="G")["activeGame"] == "Fake"
