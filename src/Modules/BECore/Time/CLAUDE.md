@@ -41,6 +41,13 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 
 `FrameWake::Wait` marks the loop as waiting, looks at the wake once more and only then blocks, so a `WakeMainLoop()` between the two is not lost (both sides are sequentially consistent). `IFrameWaiter::Interrupt` must therefore end the next `Wait` too when none is on. The waiter is set and taken away on the main thread; `FrameWake::SetWaiter` does not return while another thread is inside `Interrupt`. `ConditionFrameWaiter` serves a program without a platform event queue.
 
+## What the engine's services tell a plan
+
+| Service | Wakes the loop | Says |
+|---------|----------------|------|
+| Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock |
+| Control API | `ControlService::Post` and the client notices, any thread | `HasQueuedRequests` (posted, or held behind a barrier) is work; `HasPendingCall` (a deferred call: `step`, `screenshot`, `run_until`, `replay`) needs every frame |
+
 ## A test with a fake clock
 
 `Time::Advance(seconds)` takes the frame time as a number, so a test drives a component with a fake clock at any frame rate: `CoreManager::GetTime().Advance(1.0 / 32)` (a power of two keeps the sums exact; `Animation/CLAUDE.md`), then `SceneManager::UpdateAll()`. Reset the clock in `TearDown` (`Time::Reset()`, and `SetFixedDeltaTime` back if the test changed it). Example: `tests/BECore/TimeTest.cpp`.

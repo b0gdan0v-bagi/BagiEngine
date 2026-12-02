@@ -42,6 +42,10 @@ Coroutine-based asynchronous tasks (C++20 coroutines, no exceptions: results are
 
 **Tweens are not tasks** (`BECore/Animation/`). `AwaitTween(handle)` and `TweenManager::Wait(seconds)` (`TweenAwaiter.h`) resume from `TweenManager::Advance`, inline on the main thread on game time; the coroutine must already be on the main thread. Choose: `TweenManager::Wait` for an animation pause; `DelayGame*` / `RunDelayedGameTime` for a game-time timer on any thread type; `Delay*` / `RunDelayed` only for a wait that must ignore clamp, pause and manual clock (a timeout). The tween manager's `Clear()` never resumes a waiter.
 
+## A main loop that waits
+
+A loop that sleeps between frames (`BECore/Time/CLAUDE.md`) is woken by the task system (`WakeMainLoop`) for what **another thread** does: a job queued for the main thread, a delayed task (the loop has to plan for the nearer deadline) and the end of a task with a handle (`CompletionEvent::Signal`), so a result somebody polls through the handle is shown without input. What the main thread does itself sends no wake (`MainThreadWake.h`: the thread of `TaskManager::Initialize`). `TaskManager::HasQueuedWork`, `GetNextWallDeadline` and `GetGameSecondsToNextDelay` say what the loop has to wait for. Only `Update` runs any of it, so a loop must not count them for frames that skip `Update`, or it never sleeps in them.
+
 ## Single-thread build
 
 `ENGINE_SINGLE_THREAD=ON` (presets `web-*-single-thread`; Emscripten does not force it, "Browser") defines `BE_SINGLE_THREAD=1`, and `Initialize` creates an **inline** `ThreadPool`: no worker, `GetWorkerCount()` 0, `IsMainThread()` true. Scheduler, delays, main-thread queue and `TaskGroup` are unchanged.

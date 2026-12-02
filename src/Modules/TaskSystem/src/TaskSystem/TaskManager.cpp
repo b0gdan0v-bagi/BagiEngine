@@ -1,3 +1,4 @@
+#include <TaskSystem/MainThreadWake.h>
 #include <TaskSystem/TaskManager.h>
 
 namespace BECore {
@@ -18,6 +19,7 @@ namespace BECore {
         }
 
         _mainThreadId = Thread::CurrentId();
+        Detail::MarkMainThread();
 
 #if BE_SINGLE_THREAD
         // No thread at all (the single-thread build, BE_SINGLE_THREAD): background jobs run on the calling thread at submit time,
@@ -125,6 +127,14 @@ namespace BECore {
             BE_PROFILE_COUNTER("Cooperative queue: pending", _scheduler.GetBackgroundSliceCount());
         }
 #endif
+    }
+
+    Optional<double> TaskManager::GetGameSecondsToNextDelay() const {
+        const Optional<TaskScheduler::Duration> left = _scheduler.GetNextGameDelay();
+        if (!left) {
+            return {};
+        }
+        return std::chrono::duration<double>(*left).count();
     }
 
     size_t TaskManager::GetPendingTaskCount() const {

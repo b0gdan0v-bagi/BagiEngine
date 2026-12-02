@@ -1,3 +1,4 @@
+#include <TaskSystem/MainThreadWake.h>
 #include <TaskSystem/TaskScheduler.h>
 #include <cmath>
 
@@ -41,8 +42,11 @@ namespace BECore {
         }
 
         if (threadType == ThreadType::MainThread) {
-            LockGuard lock(_mainThreadMutex);
-            _mainThreadQueue.Push({std::move(task), priority});
+            {
+                LockGuard lock(_mainThreadMutex);
+                _mainThreadQueue.Push({std::move(task), priority});
+            }
+            Detail::WakeMainLoopFromOtherThread();
         } else {
             DispatchToThreadPool(std::move(task), priority);
         }
@@ -58,13 +62,14 @@ namespace BECore {
             LockGuard lock(_delayedMutex);
             const TimePoint executeTime = TimePoint{} + SaturatingAdd(_gameTime, delay);
             _gameDelayedTasks.Push({std::move(task), executeTime, priority, threadType});
-            return;
+        } else {
+            const TimePoint executeTime(SaturatingAdd(Clock::now().time_since_epoch(), delay));
+
+            LockGuard lock(_delayedMutex);
+            _delayedTasks.Push({std::move(task), executeTime, priority, threadType});
         }
-
-        const TimePoint executeTime(SaturatingAdd(Clock::now().time_since_epoch(), delay));
-
-        LockGuard lock(_delayedMutex);
-        _delayedTasks.Push({std::move(task), executeTime, priority, threadType});
+        // A deadline nearer than the one a waiting loop planned for: it has to plan again
+        Detail::WakeMainLoopFromOtherThread();
     }
 
     void TaskScheduler::AdvanceGameTime(double seconds) {
@@ -203,6 +208,29 @@ namespace BECore {
     size_t TaskScheduler::GetBackgroundSliceCount() const {
         LockGuard lock(_backgroundMutex);
         return _backgroundSlices.Size();
+    }
+
+    bool TaskScheduler::HasQueuedWork() const {
+        return GetMainThreadQueueSize() > 0 || GetBackgroundSliceCount() > 0;
+    }
+
+    Optional<TaskScheduler::TimePoint> TaskScheduler::GetNextDelayedTime() const {
+        LockGuard lock(_delayedMutex);
+        if (_delayedTasks.Empty()) {
+            return {};
+        }
+        return _delayedTasks.Top().executeTime;
+    }
+
+    Optional<TaskScheduler::Duration> TaskScheduler::GetNextGameDelay() const {
+        LockGuard lock(_delayedMutex);
+        if (_gameDelayedTasks.Empty()) {
+            return {};
+        }
+        // Compared before the subtraction: a saturated release time of the past would overflow it
+        const TimePoint release = _gameDelayedTasks.Top().executeTime;
+        const TimePoint gameNow = TimePoint{} + _gameTime;
+        return release <= gameNow ? Duration::zero() : release - gameNow;
     }
 
     void TaskScheduler::Shutdown() {

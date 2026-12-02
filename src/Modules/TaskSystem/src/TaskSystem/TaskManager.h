@@ -117,6 +117,21 @@ namespace BECore {
 
         [[nodiscard]] size_t GetPendingTaskCount() const;
 
+        // What a main loop that waits between frames has to know of the tasks (`BECore/Time/FrameDemand.h`). Only Update runs any of it
+
+        /// Whether the next Update has something to run now: a main-thread job or (single-thread build) a parked background slice
+        [[nodiscard]] bool HasQueuedWork() const {
+            return _scheduler.HasQueuedWork();
+        }
+
+        /// When the nearest wall-clock delayed task is due; empty without one
+        [[nodiscard]] Optional<std::chrono::steady_clock::time_point> GetNextWallDeadline() const {
+            return _scheduler.GetNextDelayedTime();
+        }
+
+        /// Game seconds the nearest game-time delayed task still needs, zero when it is due; empty without one
+        [[nodiscard]] Optional<double> GetGameSecondsToNextDelay() const;
+
         /**
          * Runs `body(begin, end)` over chunks of `[0, count)` on the pool's workers and on the calling thread, and returns when all are done
          * (the free `ParallelFor` of `TaskSystem/ParallelFor.h` over this manager's pool: its contract, the body's rules and `minChunk` are there).
