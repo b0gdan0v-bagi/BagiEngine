@@ -314,6 +314,22 @@ namespace BECore {
     }
 
     bool TypeInterns(const TypeInfo& type, const TypeRegistry& registry) {
+        // A type of its own fields that are all plain values answers without the walk, which allocates: a by-name emit of such an event allocates nothing
+        if (type.parentHash == 0) {
+            bool plain = true;
+            for (const FieldDesc& field : type.fields) {
+                if (field.type == nullptr) {
+                    continue;
+                }
+                if (field.type->interns) {
+                    return true;
+                }
+                plain = plain && field.type->element == nullptr && field.type->key == nullptr && field.type->alternatives.empty() && field.type->objectMeta == nullptr;
+            }
+            if (plain) {
+                return false;
+            }
+        }
         InternWalk walk(registry);
         return walk.ReachesType(type);
     }

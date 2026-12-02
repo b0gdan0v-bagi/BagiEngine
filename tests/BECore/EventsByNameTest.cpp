@@ -8,6 +8,7 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <Common/AllocCheck.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -63,6 +64,22 @@ namespace BECore::Tests {
 
         private:
             bool* _destroyed;
+        };
+
+        /// A plain subscriber that writes its id into a shared log when it hears an `EbnPing`
+        class PingLogger : public SubscriptionHolder {
+        public:
+            PingLogger(int32_t id, Vector<int32_t>& log) : _id(id), _log(&log) {
+                Subscribe<EbnPing, &PingLogger::OnPing>(this);
+            }
+
+        private:
+            void OnPing() {
+                _log->push_back(_id);
+            }
+
+            int32_t _id;
+            Vector<int32_t>* _log;
         };
 
         size_t PoolStrings() {
@@ -482,6 +499,42 @@ namespace BECore::Tests {
         ASSERT_TRUE(EmitByName("EbnTagged", allowed, EmitOptions{.allowInterning = true}, registry).has_value());
         EXPECT_EQ(seen.ToStringView(), StringView(fresh));
         EXPECT_TRUE(PoolString::Find(fresh).has_value());
+    }
+
+    // -------------------------------------------------------------------------
+    // Order and the steady frame
+    // -------------------------------------------------------------------------
+
+    TEST_F(EventsByNameTest, AByNameSubscriberIsOrderedAmongPlainOnesByTheChannelsRule) {
+        Vector<int32_t> log;
+        const PingLogger first(1, log);
+        EventSubscriptions subscriptions;
+        ASSERT_TRUE(subscriptions.Subscribe("EbnPing", [&](const EventView&) { log.push_back(2); }, registry).has_value());
+        const PingLogger third(3, log);
+
+        EbnPing::Emit();
+
+        EXPECT_EQ(log, (Vector<int32_t>{3, 2, 1}));
+    }
+
+    // The reader is made outside the counted block and read again by each call: what a reader allocates by its own rule is not the facade's
+    TEST_F(EventsByNameTest, AnEmitByNameOfNumberFieldsAllocatesNothingAfterTheFirst) {
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions.Subscribe("EbnMoved", [&](const EventView&) { ++calls; }, registry).has_value());
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="3" ratio="1"/>)");
+        ASSERT_TRUE(EmitByName("EbnMoved", reader, {}, registry).has_value());
+        ASSERT_TRUE(EnqueueByName("EbnMoved", reader, {}, registry).has_value());
+        EbnMoved::Update();
+
+        ExpectNoAllocations([&] {
+            EXPECT_TRUE(EmitByName("EbnMoved", reader, {}, registry).has_value());
+            EXPECT_TRUE(EnqueueByName("EbnMoved", reader, {}, registry).has_value());
+            EbnMoved::Update();
+            EbnMoved::Emit(1, 1.0f);
+        });
+        EXPECT_EQ(calls, 5);
     }
 
 }  // namespace BECore::Tests
