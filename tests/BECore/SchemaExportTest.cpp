@@ -52,6 +52,10 @@ namespace BECore::Tests {
                 &Add<SchemaNested>,
                 &Add<SchemaValueFields>,
                 &Add<SchemaMethods>,
+                &Add<SchemaOpenEvent>,
+                &Add<SchemaClosedEvent>,
+                &Add<SchemaTaggedEvent>,
+                &Add<SchemaDataEvent>,
             };
             const size_t count = sizeof(steps) / sizeof(steps[0]);
             for (size_t i = 0; i < count; ++i) {
@@ -403,6 +407,22 @@ namespace BECore::Tests {
         EXPECT_TRUE(ItemAt(derived, 2).TextEquals("SchemaSquare"));
     }
 
+    TEST_F(SchemaExportTest, EventsAreListedByNameWithWhatAClientMayDo) {
+        const JsonView events = Member(schema, "events");
+        ASSERT_TRUE(events.IsArray());
+        // Sorted by name; the data-only event has no channel and is not there
+        ASSERT_EQ(events.Size(), 3U);
+        const char* const names[] = {"SchemaClosedEvent", "SchemaOpenEvent", "SchemaTaggedEvent"};
+        const bool emit[] = {false, true, true};
+        const bool interns[] = {false, false, true};
+        for (size_t i = 0; i < 3; ++i) {
+            const JsonView entry = ItemAt(events, i);
+            EXPECT_EQ(StringOf(entry, "name"), names[i]);
+            EXPECT_EQ(BoolOf(entry, "emit"), emit[i]) << names[i];
+            EXPECT_EQ(BoolOf(entry, "interns"), interns[i]) << names[i];
+        }
+    }
+
     TEST_F(SchemaExportTest, RootsAreListedWithTheTypeOfTheirObject) {
         SchemaLeaf leaf;
         roots.Register("zeta", ControlRoot{[&leaf, this] { return TypedRef{&leaf, &Info("SchemaLeaf")}; }});
@@ -544,7 +564,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(
             WrittenText(MakeSchemaAnswer(registry, roots)),
-            R"json({"factories":[{"base":"SchemaShape","derived":["SchemaCircle"]}],"roots":[{"name":"alpha"},{"name":"zeta","type":"SchemaLeaf"}],"types":[{"abstract":false,"creatable":false,"fields":[{"attributes":{"range":[0.0,1.0],"step":0.05,"tooltip":"Share of the screen"},"name":"opacity","type":{"kind":"float"}},{"attributes":{"hidden":true,"readonly":true,"required":true},"name":"flags","type":{"kind":"bool"}},{"attributes":{},"name":"plain","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaAttributed","purpose":"common"},{"abstract":false,"creatable":true,"factoryBase":"SchemaShape","fields":[{"attributes":{},"name":"radius","type":{"kind":"float"}}],"icon":"circle","methods":[],"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"},{"abstract":false,"creatable":false,"fields":[{"attributes":{},"name":"id","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaLeaf","purpose":"common"},{"abstract":true,"creatable":false,"fields":[],"icon":"","methods":[],"name":"SchemaShape","purpose":"common"}],"version":1})json");
+            R"json({"events":[],"factories":[{"base":"SchemaShape","derived":["SchemaCircle"]}],"roots":[{"name":"alpha"},{"name":"zeta","type":"SchemaLeaf"}],"types":[{"abstract":false,"creatable":false,"fields":[{"attributes":{"range":[0.0,1.0],"step":0.05,"tooltip":"Share of the screen"},"name":"opacity","type":{"kind":"float"}},{"attributes":{"hidden":true,"readonly":true,"required":true},"name":"flags","type":{"kind":"bool"}},{"attributes":{},"name":"plain","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaAttributed","purpose":"common"},{"abstract":false,"creatable":true,"factoryBase":"SchemaShape","fields":[{"attributes":{},"name":"radius","type":{"kind":"float"}}],"icon":"circle","methods":[],"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"},{"abstract":false,"creatable":false,"fields":[{"attributes":{},"name":"id","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaLeaf","purpose":"common"},{"abstract":true,"creatable":false,"fields":[],"icon":"","methods":[],"name":"SchemaShape","purpose":"common"}],"version":1})json");
         EXPECT_EQ(
             WrittenText(DescribeTypeSchema(Require(registry.Find("SchemaCircle")), registry)),
             R"json({"abstract":false,"allFields":[{"attributes":{},"name":"radius","owner":"SchemaCircle","type":{"kind":"float"}}],"bases":["SchemaShape"],"creatable":true,"derived":[],"factoryBase":"SchemaShape","fields":[{"attributes":{},"name":"radius","type":{"kind":"float"}}],"icon":"circle","methods":[],"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"})json");
@@ -569,6 +589,7 @@ namespace BECore::Tests {
         const TypeRegistry empty;
         const JsonDoc schema = DocOf(MakeSchemaAnswer(empty, ControlRoots()));
         ExpectEmptyArray(Member(schema, "types"));
+        ExpectEmptyArray(Member(schema, "events"));
         ExpectEmptyArray(Member(schema, "factories"));
         ExpectEmptyArray(Member(schema, "roots"));
         ExpectEmptyArray(Member(DocOf(MakeListTypesAnswer(empty, {})), "types"));

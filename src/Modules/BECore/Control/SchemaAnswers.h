@@ -127,6 +127,15 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<TextView> elementName;
     };
 
+    /// An event the control API can subscribe to by name: `emit` is whether `emit_event` accepts it, `interns` whether reading its fields needs a root that allows interning
+    struct TypeSchemaEvent {
+        BE_CLASS(TypeSchemaEvent)
+
+        BE_REFLECT_FIELD bool emit = false;
+        BE_REFLECT_FIELD bool interns = false;
+        BE_REFLECT_FIELD TextView name;
+    };
+
     /// A root of the control service; `type` is the type of the object it resolves to now, absent when it resolves to none
     struct TypeSchemaRoot {
         BE_CLASS(TypeSchemaRoot)
@@ -142,10 +151,11 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<TypeSchemaListed> types;
     };
 
-    /// `schema`
+    /// `schema`: `events` are the dispatchable events by name (`subscribe_event`, `emit_event`)
     struct SchemaAnswer {
         BE_CLASS(SchemaAnswer)
 
+        BE_REFLECT_FIELD ArenaVector<TypeSchemaEvent> events;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaFactory> factories;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaRoot> roots;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaEntry> types;

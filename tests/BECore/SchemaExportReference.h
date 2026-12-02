@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/JsonPayload.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Control/ReflectionControl.h>
 #include <BECore/Control/SchemaExport.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <EASTL/sort.h>
@@ -223,6 +224,20 @@ namespace BECore::Tests {
 
     inline void WriteReferenceSchema(JsonWriter& writer, const TypeRegistry& registry, const ControlRoots& roots) {
         writer.BeginObject();
+
+        writer.Key("events");
+        writer.BeginArray();
+        for (const TypeInfo* info : ReferenceSortedByName(registry.All())) {
+            if (info->events == nullptr) {
+                continue;
+            }
+            writer.BeginObject();
+            writer.Member("emit", info->events->clientEmit && info->events->emitFrom != nullptr);
+            writer.Member("interns", TypeInterns(*info, registry));
+            writer.Member("name", info->Name());
+            writer.EndObject();
+        }
+        writer.EndArray();
 
         writer.Key("factories");
         writer.BeginArray();

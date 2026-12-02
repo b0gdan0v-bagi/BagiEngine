@@ -142,6 +142,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
     }
 
+    TEST_F(EventControlTest, TheSchemaListsTheEventsWithWhatAClientMayEmit) {
+        const ControlReply reply = Ask("schema", "{}");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView events = MemberOf(reply.Result(), "events");
+        ASSERT_TRUE(events.IsArray());
+        bool sawMoved = false;
+        bool sawClosed = false;
+        for (const JsonView entry : events.Items()) {
+            const String name = StringOf(entry, "name");
+            if (name == "EctMoved") {
+                sawMoved = true;
+                EXPECT_EQ(BoolOf(entry, "emit"), true);
+            } else if (name == "EctClosed") {
+                sawClosed = true;
+                EXPECT_EQ(BoolOf(entry, "emit"), false);
+            }
+        }
+        EXPECT_TRUE(sawMoved);
+        EXPECT_TRUE(sawClosed);
+    }
+
     TEST_F(EventControlTest, ADeliveredEventIsPushedWithItsFieldsOnce) {
         ASSERT_TRUE(Subscribe("EctMoved").IsOk());
 
