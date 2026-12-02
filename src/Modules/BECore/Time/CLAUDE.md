@@ -47,6 +47,9 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 |---------|----------------|------|
 | Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock |
 | Control API | `ControlService::Post` and the client notices, any thread | `HasQueuedRequests` (posted, or held behind a barrier) is work; `HasPendingCall` (a deferred call: `step`, `screenshot`, `run_until`, `replay`) needs every frame |
+| File watcher | every post, any thread (`FileSystem/CLAUDE.md`, "FileWatcher") | the time to the next settled change; the interval of a backend that must be ticked; whether an `Update` delivered |
+| Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame) |
+| Clipboard | no | `HasPending`, an unanswered read, is work |
 
 ## A test with a fake clock
 

@@ -1,8 +1,10 @@
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
+#include <BECore/FileSystem/PollingFileWatchBackend.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Time/FrameWake.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -280,6 +282,37 @@ namespace BECore::Tests {
         folder.Reset();
         ASSERT_EQ(_fake->Directories().size(), 1u);
         EXPECT_FALSE(_fake->AddedDirectories().back().recursive);
+    }
+
+    TEST_F(FileWatcherTest, APostWakesTheLoopAndAWaitOfTheToldLengthDeliversItOnce) {
+        MountLower();
+        FileWatchHandle handle = _watcher.WatchFile("fwtest/a.xml", Record());
+        EXPECT_FALSE(_watcher.GetSecondsToNextDelivery(0.0).has_value());
+        FrameWake::Consume();
+
+        std::thread([this] { _fake->Emit(_lower / "a.xml"); }).join();
+        EXPECT_TRUE(FrameWake::IsRequested());
+        FrameWake::Consume();
+        EXPECT_FALSE(_watcher.Update(10.0));
+
+        const Optional<double> left = _watcher.GetSecondsToNextDelivery(10.0);
+        ASSERT_TRUE(left.has_value());
+        EXPECT_GT(*left, 0.0);
+        EXPECT_EQ(_watcher.GetSecondsToNextDelivery(After(10.0)), Optional<double>(0.0));
+        EXPECT_TRUE(_watcher.Update(10.0 + *left));
+        EXPECT_FALSE(_watcher.Update(After(11.0)));
+        EXPECT_FALSE(_watcher.GetSecondsToNextDelivery(After(11.0)).has_value());
+        EXPECT_EQ(_seen.size(), 1u);
+    }
+
+    TEST_F(FileWatcherTest, OnlyABackendThatLooksFromTickAsksForATimer) {
+        FileWatcher watcher(_fileSystem);
+        EXPECT_EQ(watcher.GetTickInterval(), 0.0);
+        EXPECT_EQ(_watcher.GetTickInterval(), 0.0);
+
+        watcher.Start(IntrusivePtr<IFileWatchBackend>(New<PollingFileWatchBackend>()));
+
+        EXPECT_EQ(watcher.GetTickInterval(), kPollIntervalSeconds);
     }
 
     TEST_F(FileWatcherTest, AWatcherThatIsNotRunningGivesInactiveHandlesAndUpdatesWithoutAllocating) {

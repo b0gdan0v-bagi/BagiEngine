@@ -120,11 +120,22 @@ namespace BECore {
         /// Calls @p callback for every file inside the folder at @p virtualPath, subfolders included, with the virtual path of that file
         [[nodiscard]] FileWatchHandle WatchFolder(StringView virtualFolder, FileWatchCallback callback, StringView consumer = {});
 
-        /// Once per frame (CoreManager::OnGameCycle): ticks the backend, takes the posts and delivers the paths that were quiet for kFileWatchSettleSeconds
-        void Update();
+        /// Once per frame (CoreManager::OnGameCycle): ticks the backend, takes the posts and delivers the paths that were quiet for
+        /// kFileWatchSettleSeconds. True when a callback ran
+        bool Update();
 
         /// Update() at @p nowSeconds of a steady clock; tests pass their own time, so no sleep drives the settle window
-        void Update(double nowSeconds);
+        bool Update(double nowSeconds);
+
+        /// Seconds until the nearest waiting change is due (0: it is due now); empty when none waits. A post that no Update() has taken yet
+        /// has no time: its arrival wakes the main loop instead
+        [[nodiscard]] Optional<double> GetSecondsToNextDelivery() const;
+
+        /// GetSecondsToNextDelivery() at @p nowSeconds of the clock of Update(nowSeconds)
+        [[nodiscard]] Optional<double> GetSecondsToNextDelivery(double nowSeconds) const;
+
+        /// How often Update() must run for the backend to see a change, in seconds; 0: no timer (not running, or the backend needs no tick)
+        [[nodiscard]] double GetTickInterval() const;
 
         /**
          * @brief Looks at the disk now and lists what differs from the state at Start or the last delivery; delivers nothing
@@ -192,7 +203,7 @@ namespace BECore {
         void ReleaseDirectory(const Path& directory, bool recursive);
         void RouteChange(const Path& realPath, double nowSeconds);
         void Schedule(uint64_t watchId, PoolString virtualPath, double nowSeconds);
-        void Deliver(double nowSeconds);
+        bool Deliver(double nowSeconds);
         [[nodiscard]] Watch* FindWatch(uint64_t id) const;
         [[nodiscard]] bool IsWatchActive(uint64_t id) const;
         void EndWatch(uint64_t id);

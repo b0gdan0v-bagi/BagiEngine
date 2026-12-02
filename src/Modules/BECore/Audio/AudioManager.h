@@ -27,6 +27,10 @@ namespace BECore {
     /// How far ahead of the device the music is decoded: what a frame that comes late does not hear
     inline constexpr float kMusicBufferSeconds = 0.5f;
 
+    /// How often a main loop that runs no frame calls AudioManager::Update() while IsStreamingMusic(): well inside the buffer, so a late
+    /// wake still finds samples queued
+    inline constexpr float kMusicFeedIntervalSeconds = kMusicBufferSeconds / 4.0f;
+
     /// The frames of music decoded at a time
     inline constexpr size_t kMusicChunkFrames = 4096;
 
@@ -122,6 +126,12 @@ namespace BECore {
         void StopMusic(float fadeSeconds = 0.0f);
 
         [[nodiscard]] AudioMusicState GetMusicState() const;
+
+        /// Whether a track, one that fades out or plays its end included, needs Update() to go on; false while suspended
+        [[nodiscard]] bool IsStreamingMusic() const;
+
+        /// Whether a track fades: a fade moves by the frame time Update() gets, so it ends only if frames run; false while suspended
+        [[nodiscard]] bool IsFadingMusic() const;
 
         /**
          * @brief Once a frame (CoreManager, every kind of frame and the idle cycle): moves the fades by @p deltaSeconds and decodes the

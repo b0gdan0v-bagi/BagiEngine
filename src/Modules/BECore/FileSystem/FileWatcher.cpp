@@ -1,6 +1,7 @@
 #include "FileWatcher.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Time/FrameWake.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <chrono>
@@ -197,18 +198,16 @@ namespace BECore {
             _incoming.push_back(realPath);
         }
         _hasPosts.store(true, std::memory_order_release);
+        WakeMainLoop();
     }
 
-    void FileWatcher::Update() {
-        if (_backend == nullptr) {
-            return;
-        }
-        Update(SteadyNowSeconds());
+    bool FileWatcher::Update() {
+        return _backend != nullptr && Update(SteadyNowSeconds());
     }
 
-    void FileWatcher::Update(double nowSeconds) {
+    bool FileWatcher::Update(double nowSeconds) {
         if (_backend == nullptr || _delivering) {
-            return;
+            return false;
         }
         _backend->Tick(nowSeconds);
         if (_hasPosts.exchange(false, std::memory_order_acquire)) {
@@ -221,9 +220,29 @@ namespace BECore {
             }
             _routing.clear();
         }
-        if (!_pending.empty()) {
-            Deliver(nowSeconds);
+        return !_pending.empty() && Deliver(nowSeconds);
+    }
+
+    Optional<double> FileWatcher::GetSecondsToNextDelivery() const {
+        if (_pending.empty()) {
+            return {};
         }
+        return GetSecondsToNextDelivery(SteadyNowSeconds());
+    }
+
+    Optional<double> FileWatcher::GetSecondsToNextDelivery(double nowSeconds) const {
+        Optional<double> nearest;
+        for (const Pending& pending : _pending) {
+            const double left = std::max(pending.lastPost + kFileWatchSettleSeconds - nowSeconds, 0.0);
+            if (!nearest || left < *nearest) {
+                nearest = left;
+            }
+        }
+        return nearest;
+    }
+
+    double FileWatcher::GetTickInterval() const {
+        return _backend != nullptr ? _backend->GetTickInterval() : 0.0;
     }
 
     void FileWatcher::RouteChange(const Path& realPath, double nowSeconds) {
@@ -273,10 +292,11 @@ namespace BECore {
         _pending.push_back({watchId, virtualPath, nowSeconds});
     }
 
-    void FileWatcher::Deliver(double nowSeconds) {
+    bool FileWatcher::Deliver(double nowSeconds) {
         size_t kept = 0;
         for (size_t i = 0; i < _pending.size(); ++i) {
-            if (nowSeconds - _pending[i].lastPost >= kFileWatchSettleSeconds) {
+            // Compared as GetSecondsToNextDelivery() adds it, so an Update() after exactly that wait finds the change due
+            if (nowSeconds >= _pending[i].lastPost + kFileWatchSettleSeconds) {
                 _due.push_back(_pending[i]);
             } else {
                 _pending[kept++] = _pending[i];
@@ -284,6 +304,7 @@ namespace BECore {
         }
         _pending.resize(kept);
 
+        bool delivered = false;
         _delivering = true;
         for (size_t i = 0; i < _due.size(); ++i) {
             Watch* watch = FindWatch(_due[i].watchId);
@@ -291,11 +312,13 @@ namespace BECore {
                 RefreshBaseline(*watch, _due[i].virtualPath.ToStringView(), false);
                 FileChange change{_due[i].virtualPath};
                 watch->callback(change);
+                delivered = true;
             }
         }
         _delivering = false;
         _due.clear();
         SweepDeadWatches();
+        return delivered;
     }
 
     FileWatcher::Watch* FileWatcher::FindWatch(uint64_t id) const {

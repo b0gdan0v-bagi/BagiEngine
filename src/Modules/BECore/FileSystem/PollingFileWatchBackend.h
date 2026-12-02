@@ -32,6 +32,11 @@ namespace BECore {
         }
 
         void Tick(double nowSeconds) override;
+
+        [[nodiscard]] double GetTickInterval() const override {
+            return kPollIntervalSeconds;
+        }
+
         void Shutdown() override;
 
     private:
