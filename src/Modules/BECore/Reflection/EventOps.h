@@ -14,6 +14,16 @@ namespace BECore {
     }
     &&std::is_same_v<typename T::EventType, T>;
 
+    namespace Detail {
+
+        /// The step every by-name read of an event ends with, whatever type it loaded: closes the load and says whether the reader holds no error
+        inline bool FinishEventLoad(IDeserializer& fields) {
+            fields.FinishLoad();
+            return !fields.HasErrors();
+        }
+
+    }  // namespace Detail
+
     /**
      * @brief How to reach the channel and the queue of one event type without naming it: `TypeInfo::events`
      *
@@ -58,8 +68,7 @@ namespace BECore {
             if constexpr (kLoadsFields) {
                 event.Deserialize(fields);
             }
-            fields.FinishLoad();
-            return !fields.HasErrors();
+            return Detail::FinishEventLoad(fields);
         }
 
         template <typename T, bool kLoadsFields>

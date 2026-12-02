@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <type_traits>
 
 namespace BECore {
 
@@ -217,5 +218,11 @@ namespace BECore {
     private:
         ObjectEventChannel _channel;
     };
+
+    template <typename T>
+    struct IsObjectEvent : std::false_type {};
+
+    template <typename TPayload>
+    struct IsObjectEvent<ObjectEvent<TPayload>> : std::true_type {};
 
 }  // namespace BECore

@@ -3,10 +3,12 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/EventFieldInfo.h>
 #include <BECore/Reflection/EventOps.h>
 #include <BECore/Reflection/FactoryTraits.h>
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/MethodInfo.h>
+#include <BECore/Reflection/ObjectEvent.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeDesc.h>
 #include <BECore/Reflection/TypeTraits.h>
@@ -171,6 +173,31 @@ namespace BECore {
         bool (*invoke)(void* object, IDeserializer& args, ISerializer& result) = nullptr;
     };
 
+    struct TypeInfo;
+
+    /**
+     * @brief One event member marked `BE_EVENT_FIELD`: an `ObjectEvent<Payload>` of a class
+     *
+     * `payload` is the `ClassMeta::typeHash` of `Payload`, not a `TypeInfo*`: the payload registers in its own translation unit, in no
+     * defined order, so it is resolved with `TypeRegistry::Find(hash)` when it is used (null then means "not registered").
+     */
+    struct EventFieldDesc {
+        /// The name in a file and for a subscriber: the C++ name without its leading underscore (the generator writes this one)
+        StringView name;
+        uint64_t payload = 0;
+        /// The channel of the member in @p object, the address of an object of the **declaring** type; never null
+        ObjectEventChannel* (*channel)(void* object) = nullptr;
+        /**
+         * @brief Makes a `Payload{}`, loads it from @p fields and publishes it to @p channel; returns whether it did
+         *
+         * @p payloadInfo is the registered `TypeInfo` of `Payload`, whose `deserialize` does the loading (null for a fieldless payload):
+         * the payload's generated code is not visible where the owner is registered, so this thunk never names `Payload::Deserialize`.
+         * Then it calls `fields.FinishLoad()` and publishes only when @p fields holds no error, so the caller makes the reader strict
+         * first (`EmitByName` does). Null exactly when `Payload` has no default constructor. @p channel is the one `channel` gave.
+         */
+        bool (*emitFrom)(ObjectEventChannel& channel, const TypeInfo& payloadInfo, IDeserializer& fields) = nullptr;
+    };
+
     /**
      * @brief What the engine knows of one reflected type (`BE_CLASS`, `BE_EVENT`) at run time
      *
@@ -189,6 +216,8 @@ namespace BECore {
         bool isAbstract = false;
         Span<const FieldDesc> fields{};
         Span<const MethodDesc> methods{};
+        /// The type's own `BE_EVENT_FIELD` members, in declaration order (a parent's are found through `TypeRegistry::FindEvent`)
+        Span<const EventFieldDesc> eventFields{};
         /// Null for a type with no `AcceptPropertyVisitor` (a `BE_EVENT`)
         bool (*acceptVisitor)(void* object, IPropertyVisitor& visitor) = nullptr;
         void (*serialize)(const void* object, ISerializer& serializer) = nullptr;
@@ -491,6 +520,49 @@ namespace BECore {
             return desc;
         }
 
+        /// What a `BE_EVENT_FIELD` member needs of its payload: a reflected type (a complete one with generated meta)
+        template <typename P>
+        concept ReflectedPayload = requires {
+            {P::GetStaticTypeMeta().typeHash}->std::convertible_to<uint64_t>;
+        };
+
+        template <typename T, size_t I>
+        ObjectEventChannel* EventFieldChannel(void* object) {
+            constexpr auto ptr = std::get<I>(ReflectionTraits<T>::eventFields).ptr;
+            return &(static_cast<T*>(object)->*ptr).Channel();
+        }
+
+        template <typename P>
+        bool EmitEventPayloadFrom(ObjectEventChannel& channel, const TypeInfo& payloadInfo, IDeserializer& fields) {
+            P payload{};
+            if (payloadInfo.deserialize != nullptr) {
+                payloadInfo.deserialize(std::addressof(payload), fields);
+            }
+            if (!FinishEventLoad(fields)) {
+                return false;
+            }
+            channel.Publish(std::addressof(payload));
+            return true;
+        }
+
+        template <typename T, size_t I>
+        EventFieldDesc MakeEventFieldDesc() {
+            constexpr auto info = std::get<I>(ReflectionTraits<T>::eventFields);
+            using Member = typename MemberPointerTraits<std::remove_cv_t<decltype(info.ptr)>>::Member;
+            static_assert(IsObjectEvent<Member>::value, "BE_EVENT_FIELD goes on a member of type ObjectEvent<Payload> (Reflection/ObjectEvent.h)");
+            using Payload = typename Member::Payload;
+            static_assert(ReflectedPayload<Payload>, "The payload of a BE_EVENT_FIELD member must be a complete reflected type (BE_EVENT or BE_CLASS)");
+
+            EventFieldDesc desc;
+            desc.name = info.name;
+            desc.payload = Payload::GetStaticTypeMeta().typeHash;
+            desc.channel = &EventFieldChannel<T, I>;
+            if constexpr (std::is_default_constructible_v<Payload>) {
+                desc.emitFrom = &EmitEventPayloadFrom<Payload>;
+            }
+            return desc;
+        }
+
         template <typename T>
         OwnedObject CreateObject() {
             return OwnedObject::Adopt(New<T>());
@@ -511,6 +583,15 @@ namespace BECore {
         }
 
         template <typename T>
+        constexpr size_t EventFieldCountOf() {
+            if constexpr (HasEventFields<T>) {
+                return std::tuple_size_v<std::remove_cvref_t<decltype(ReflectionTraits<T>::eventFields)>>;
+            } else {
+                return 0;
+            }
+        }
+
+        template <typename T>
         concept HasAcceptPropertyVisitor = requires(T & object, IPropertyVisitor& visitor) {
             {object.AcceptPropertyVisitor(visitor)}->std::convertible_to<bool>;
         };
@@ -520,18 +601,22 @@ namespace BECore {
         struct TypeStorage {
             static constexpr size_t kFieldCount = FieldCountOf<T>();
             static constexpr size_t kMethodCount = MethodCountOf<T>();
+            static constexpr size_t kEventFieldCount = EventFieldCountOf<T>();
 
             Array<FieldDesc, kFieldCount> fields{};
             Array<MethodDesc, kMethodCount> methods{};
+            Array<EventFieldDesc, kEventFieldCount> eventFields{};
             TypeInfo info;
 
             TypeStorage() {
                 FillFields(std::make_index_sequence<kFieldCount>{});
                 FillMethods(std::make_index_sequence<kMethodCount>{});
+                FillEventFields(std::make_index_sequence<kEventFieldCount>{});
                 info.meta = T::GetStaticTypeMeta();
                 info.isAbstract = std::is_abstract_v<T>;
                 info.fields = Span<const FieldDesc>(fields.data(), fields.size());
                 info.methods = Span<const MethodDesc>(methods.data(), methods.size());
+                info.eventFields = Span<const EventFieldDesc>(eventFields.data(), eventFields.size());
 
                 if constexpr (!std::is_void_v<Parent>) {
                     static_assert(std::is_base_of_v<Parent, T>, "The parent of a reflected type must be one of its bases");
@@ -575,6 +660,11 @@ namespace BECore {
             template <size_t... Is>
             void FillMethods(std::index_sequence<Is...> /*indices*/) {
                 ((methods.data()[Is] = MakeMethodDesc<T, Is>()), ...);
+            }
+
+            template <size_t... Is>
+            void FillEventFields(std::index_sequence<Is...> /*indices*/) {
+                ((eventFields.data()[Is] = MakeEventFieldDesc<T, Is>()), ...);
             }
         };
 
