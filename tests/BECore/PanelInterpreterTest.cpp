@@ -14,6 +14,7 @@
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -1137,6 +1138,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(TryLocate(Chain(TableCellChain("rows", 0, "act"), {ICON_LC_CHECK " row 0##act"})).has_value());
         EXPECT_FALSE(TryLocate(Chain(TableCellChain("rows", 50, "act"), {ICON_LC_CHECK " row 50##act"})).has_value());
         EXPECT_FALSE(TryLocate(Chain(TableCellChain("rows", kManyRows - 1, "act"), {ICON_LC_CHECK " row 99##act"})).has_value());
+    }
+
+    TEST_F(PanelInterpreterTest, ANewTableHasMeasuredColumnsInItsFirstFrame) {
+        const PanelLoadResult loaded = LoadPanelAsset(Format(kScrolling, 50));
+        ASSERT_TRUE(loaded.asset);
+        interpreter.Prepare(loaded.asset);
+        Frame();
+
+        const ImGuiTable* table = ImGui::TableFindByID(Chain(HostId(), {"rows", "table"}));
+        ASSERT_NE(table, nullptr);
+        EXPECT_TRUE(std::isfinite(table->ColumnsAutoFitWidth));
+        EXPECT_TRUE(std::isfinite(ImGui::FindWindowByName(kHostName)->DC.CursorMaxPos.x));
+        for (int i = 0; i < table->ColumnsCount; ++i) {
+            EXPECT_GT(table->Columns[i].StretchWeight, 0.0f) << i;
+        }
     }
 
     TEST_F(PanelInterpreterTest, AScrollRowsTableThatFitsLeavesNoRoomEmptyBelowItsRows) {

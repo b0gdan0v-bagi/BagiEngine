@@ -262,6 +262,19 @@ namespace BECore {
             return PreparedKind::Unknown;
         }
 
+        /// Dear ImGui keeps the zero widths of a table it has just made and divides them by their sum: the weights, and from them the size of the
+        /// window's content, are NaN for a frame. Here the columns of a new table are measured in their first frame, as in every other
+        void MeasureNewTable(ImGuiTable& table) {
+            if (!table.IsInitializing) {
+                return;
+            }
+            for (ImGuiTableColumn& column : table.Columns) {
+                if (column.WidthAuto <= 0.0f) {
+                    column.IsPreserveWidthAuto = false;
+                }
+            }
+        }
+
     }  // namespace
 
     bool PanelInterpreter::CanDraw(const PanelElement& element) {
@@ -1058,6 +1071,7 @@ namespace BECore {
         if (!ImGui::BeginTable("table", static_cast<int>(prepared.columns.size()), flags, outerSize)) {
             return;
         }
+        MeasureNewTable(*ImGui::GetCurrentTable());
         if (table.header) {
             for (const PreparedColumn& column : prepared.columns) {
                 ImGui::TableSetupColumn(column.column->title.c_str());
