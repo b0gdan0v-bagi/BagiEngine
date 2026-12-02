@@ -27,6 +27,7 @@ namespace BECore {
         // Literals, one per source: the name table keys by pointer, so a source has exactly one. GlobalNew stays unnamed: an empty name
         // means a plain operator new
         constexpr const char* kSourceNames[EnumUtils<AllocSource>::Count()] = {nullptr, "pugixml", "ImGui", "SDL", "stb", "dr_libs"};
+        constexpr const char* kDriverName = "driver";  // of a block made under MemTag::Driver, whatever its source
 
         struct TagSlot {
             std::atomic<uint64_t> count{0};
@@ -191,7 +192,7 @@ namespace BECore {
             const char* name = state.nextName;
             state.nextName = nullptr;
             if (name == nullptr) {
-                name = kSourceNames[static_cast<size_t>(source)];
+                name = state.tag == MemTag::Driver ? kDriverName : kSourceNames[static_cast<size_t>(source)];
             }
             if (state.inTracker) {
                 return;
@@ -228,7 +229,7 @@ namespace BECore {
             tagSlot.count.fetch_add(1, std::memory_order_relaxed);
             tagSlot.bytes.fetch_add(size, std::memory_order_relaxed);
             RaiseTo(tagSlot.peakLiveBytes, tagSlot.liveBytes.fetch_add(usable, std::memory_order_relaxed) + usable);
-            if (state.noAllocDepth > 0) {
+            if (state.noAllocDepth > 0 && state.tag != MemTag::Driver) {
                 ++state.noAllocViolations;
                 g_noAllocViolations.fetch_add(1, std::memory_order_relaxed);
             }

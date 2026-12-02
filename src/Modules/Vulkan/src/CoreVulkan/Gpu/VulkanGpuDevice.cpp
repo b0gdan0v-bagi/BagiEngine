@@ -1,6 +1,7 @@
 #include "VulkanGpuDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
@@ -147,7 +148,10 @@ namespace BECore {
         beginInfo.renderArea = {{0, 0}, target->extent};
         beginInfo.clearValueCount = depth != nullptr ? 2 : 1;
         beginInfo.pClearValues = clearValues.data();
-        vkCmdBeginRenderPass(target->commandBuffer, &beginInfo, VK_SUBPASS_CONTENTS_INLINE);
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdBeginRenderPass(target->commandBuffer, &beginInfo, VK_SUBPASS_CONTENTS_INLINE);
+        }
 
         if (depth != nullptr) {
             depth->MarkWritten(_backend->GetWriteEpoch({}));
@@ -168,7 +172,10 @@ namespace BECore {
         if (!RequirePass("EndPass")) {
             return;
         }
-        vkCmdEndRenderPass(_cmd);
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdEndRenderPass(_cmd);
+        }
         _pass = VulkanGpuPassState::Closed;
         _bound = {};
         _backend->EndGpuTarget({});

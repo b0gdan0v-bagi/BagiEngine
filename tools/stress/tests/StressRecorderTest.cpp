@@ -41,6 +41,7 @@ namespace BECore::Stress::Tests {
                                          "drawCalls",
                                          "drawMs",
                                          "drawMsP50",
+                                         "driverAllocsPerFrame",
                                          "frameMsP50",
                                          "frameMsP99",
                                          "frames",
@@ -147,6 +148,7 @@ namespace BECore::Stress::Tests {
         a.textureSwitches = 4;
         a.allocCount = 6;
         a.allocBytes = 600;
+        a.driverAllocCount = 10;
         a.batchBreaks[+BatchBreak::Texture] = 8;
         a.batchBreaks[+BatchBreak::Clip] = 2;
         a.geometryUploadBytes = 1000;
@@ -175,6 +177,7 @@ namespace BECore::Stress::Tests {
         EXPECT_DOUBLE_EQ(summary.textureSwitches, 2.0);
         EXPECT_DOUBLE_EQ(summary.allocsPerFrame, 3.0);
         EXPECT_DOUBLE_EQ(summary.allocBytesPerFrame, 300.0);
+        EXPECT_DOUBLE_EQ(summary.driverAllocsPerFrame, 5.0);
         EXPECT_DOUBLE_EQ(summary.batchBreaks[+BatchBreak::Texture], 6.0);
         EXPECT_DOUBLE_EQ(summary.batchBreaks[+BatchBreak::Clip], 1.0);
         EXPECT_DOUBLE_EQ(summary.geometryUploadBytes, 2000.0);
@@ -214,6 +217,7 @@ namespace BECore::Stress::Tests {
         stats.draws.textureUploadBytes = 80;
         stats.allocCount = 5;
         stats.allocBytes = 50;
+        stats.driverAllocCount = 11;
         const StressSample sample = SampleOf(stats);
         EXPECT_DOUBLE_EQ(sample.workMs, 2.5);
         EXPECT_DOUBLE_EQ(sample.cpuMs, 10.0);
@@ -226,6 +230,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(sample.textureUploadBytes, 80u);
         EXPECT_EQ(sample.allocCount, 5u);
         EXPECT_EQ(sample.allocBytes, 50u);
+        EXPECT_EQ(sample.driverAllocCount, 11u);
 
         stats.stageMs[+FrameStage::Present] = 11.0;
         EXPECT_EQ(SampleOf(stats).workMs, 0.0) << "a present longer than the frame (a clock that stepped) is not a negative work time";

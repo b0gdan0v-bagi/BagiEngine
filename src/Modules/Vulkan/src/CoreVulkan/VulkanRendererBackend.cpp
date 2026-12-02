@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/ITexture.h>
 #include <CoreSDL/SDLEvents.h>
@@ -428,6 +429,7 @@ namespace BECore {
         {
             BE_PROFILE_SCOPE("Vulkan::WaitFence");
             const FrameStatsCollector::StageScope waitStage(frameStats, FrameStage::Wait);
+            BE_MEM_TAG(Driver);
             waited = vkWaitForFences(vkDevice, 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs);
         }
         if (!FrameCallSucceeded(waited, "waiting for the GPU")) {
@@ -452,11 +454,15 @@ namespace BECore {
         _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         VkCommandBuffer cmd = _commandBuffers[frameIdx];
-        VkResult result = vkResetCommandBuffer(cmd, 0);
-        if (result == VK_SUCCESS) {
-            VkCommandBufferBeginInfo beginInfo{};
-            beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-            result = vkBeginCommandBuffer(cmd, &beginInfo);
+        VkResult result = VK_SUCCESS;
+        {
+            BE_MEM_TAG(Driver);
+            result = vkResetCommandBuffer(cmd, 0);
+            if (result == VK_SUCCESS) {
+                VkCommandBufferBeginInfo beginInfo{};
+                beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+                result = vkBeginCommandBuffer(cmd, &beginInfo);
+            }
         }
         if (!FrameCallSucceeded(result, "beginning the command buffer")) {
             AbandonFrame(frameIdx);
@@ -534,14 +540,20 @@ namespace BECore {
         rpBegin.clearValueCount = 1;
         rpBegin.pClearValues    = &clearValue;
 
-        vkCmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
+        }
 
         _currentExtent   = GetBackBufferExtent();
         _inSwapchainPass = true;
     }
 
     void VulkanRendererBackend::EndSwapchainPass() {
-        vkCmdEndRenderPass(_commandBuffers[_currentFrame]);
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdEndRenderPass(_commandBuffers[_currentFrame]);
+        }
         _inSwapchainPass = false;
         _backBufferLayout = GetBackBufferFinalLayout();
     }
@@ -632,7 +644,12 @@ namespace BECore {
             capture = RecordCapture(cmd);
         }
         _gpuTimer.EndFrame(cmd, frameIdx);
-        if (!FrameCallSucceeded(vkEndCommandBuffer(cmd), "ending the command buffer")) {
+        VkResult endResult = VK_SUCCESS;
+        {
+            BE_MEM_TAG(Driver);
+            endResult = vkEndCommandBuffer(cmd);
+        }
+        if (!FrameCallSucceeded(endResult, "ending the command buffer")) {
             AbandonFrame(frameIdx);
             return;
         }
@@ -660,6 +677,7 @@ namespace BECore {
         VkResult submitResult = VK_SUCCESS;
         {
             BE_PROFILE_SCOPE("Vulkan::QueueSubmit");
+            BE_MEM_TAG(Driver);
             submitResult = vkQueueSubmit(_device.GetGraphicsQueue(), 1, &submitInfo, _inFlightFences[frameIdx]);
         }
         if (!FrameCallSucceeded(submitResult, "submitting the frame")) {
@@ -1158,7 +1176,10 @@ namespace BECore {
         rpInfo.clearValueCount = 1;
         rpInfo.pClearValues    = &clearValue;
 
-        vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
+        }
 
         VkViewport vp{};
         vp.x        = 0.0f;
@@ -1179,7 +1200,10 @@ namespace BECore {
 
     void VulkanRendererBackend::EndTargetPass() {
         // The pass leaves the image ready to be sampled by what comes after it
-        vkCmdEndRenderPass(_commandBuffers[_currentFrame]);
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdEndRenderPass(_commandBuffers[_currentFrame]);
+        }
         _inOffscreenPass = false;
     }
 
