@@ -46,6 +46,11 @@ namespace BECore {
         /// How long a person's seat that has to act may stay silent before a computer makes that one move (RoomTimings::turnLimit); 0 is off
         std::chrono::milliseconds turnLimit = RoomLimits::kTurnLimit;
 
+        /// The bounds of the turn limit a host may ask for its room (RoomHubSettings::minHostTurnLimit, maxHostTurnLimit); a maximum of 0 lets no host
+        /// choose. A maximum above 0 and below the minimum is refused by ParseRoomServerArgs(): every request above 0 would be
+        std::chrono::milliseconds minHostTurnLimit = RoomLimits::kMinHostTurnLimit;
+        std::chrono::milliseconds maxHostTurnLimit = RoomLimits::kMaxTurnLimit;
+
         /// 0 turns the liveness pings off (RoomServerSettings::pingInterval)
         std::chrono::milliseconds pingInterval{20'000};
 

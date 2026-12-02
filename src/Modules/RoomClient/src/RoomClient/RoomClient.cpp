@@ -3,6 +3,7 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <Rooms/RoomCode.h>
 #include <Rooms/RoomErrors.h>
+#include <Rooms/RoomLimits.h>
 
 namespace BECore {
 
@@ -39,7 +40,10 @@ namespace BECore {
 
     RoomClient::~RoomClient() = default;
 
-    std::expected<void, ControlError> RoomClient::Host(StringView url, StringView game, StringView name, StringView optionsJson, bool isPublic) {
+    std::expected<void, ControlError> RoomClient::Host(StringView url, StringView game, StringView name, StringView optionsJson, bool isPublic, Optional<std::chrono::milliseconds> turnLimit) {
+        if (turnLimit && (*turnLimit < std::chrono::milliseconds::zero() || *turnLimit > RoomLimits::kMaxTurnLimit)) {
+            return Fail(ControlErrors::kInvalidParams, Format("'turnLimit' must be from 0 to {} ms", std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count()));
+        }
         auto options = CompactObject(_tape, optionsJson, "options");
         if (!options) {
             return std::unexpected(options.error());
@@ -49,6 +53,7 @@ namespace BECore {
         message.name = String(name);
         message.options = std::move(*options);
         message.isPublic = isPublic;
+        message.turnLimit = turnLimit;
         return BeginRequest(url, SerializeClientMessage(message));
     }
 

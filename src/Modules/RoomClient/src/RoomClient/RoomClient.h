@@ -143,8 +143,14 @@ namespace BECore {
 
         /// Opens a connection to @p url and creates a room of @p game with the player @p name; @p optionsJson, the text of one JSON object, goes to the game's
         /// Start() (`invalid_params` for any other text, before any connection). @p isPublic asks the server to list the room for ListRooms() (a server that does not know the member keeps the room
-        /// private). `wrong_state` unless Disconnected, or Connected to the same @p url with no room and no request pending
-        [[nodiscard]] std::expected<void, ControlError> Host(StringView url, StringView game, StringView name, StringView optionsJson = "{}", bool isPublic = false);
+        /// private). `wrong_state` unless Disconnected, or Connected to the same @p url with no room and no request pending.
+        ///
+        /// @p turnLimit asks for the room's own turn limit: nothing takes the server's, 0 asks for none; one outside 0..RoomLimits::kMaxTurnLimit is
+        /// `invalid_params`, before any connection. A server that does not let the host have it answers with the event `Error turn_limit_refused`
+        /// (`ref: create_room`): no room, the state stays Connected. What the room runs is GetLobby().turnLimit, and GetRoomList().rooms[i].turnLimit
+        /// before a join (0: none). A server that does not know the request ignores it, so the lobby then lacks the asked value
+        [[nodiscard]] std::expected<void, ControlError> Host(StringView url, StringView game, StringView name, StringView optionsJson = "{}", bool isPublic = false,
+                                                             Optional<std::chrono::milliseconds> turnLimit = std::nullopt);
 
         /// Opens a connection to @p url and enters the room @p code (any case) as a new member named @p name. Same states as Host().
         /// A code that cannot be a room code is `unknown_room` at once, without a connection

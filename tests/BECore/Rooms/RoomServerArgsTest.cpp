@@ -333,6 +333,65 @@ namespace BECore::Tests {
         EXPECT_NE(ErrorOf({"--turn-limit-ms"}).find("needs a value"), String::npos);
     }
 
+    TEST(RoomServerArgsTest, TheHostsTurnLimitBoundsHaveDefaultsFlagsAndVariables) {
+        const RoomServerSettings defaults = ToSettings(RoomServerArgs{});
+        EXPECT_EQ(defaults.hub.minHostTurnLimit, RoomLimits::kMinHostTurnLimit);
+        EXPECT_EQ(defaults.hub.maxHostTurnLimit, RoomLimits::kMaxTurnLimit);
+
+        const auto flags = Parse({"--min-host-turn-limit-ms", "500", "--max-host-turn-limit-ms", "60000"});
+        ASSERT_TRUE(flags.has_value());
+        EXPECT_EQ(ToSettings(*flags).hub.minHostTurnLimit, 500ms);
+        EXPECT_EQ(ToSettings(*flags).hub.maxHostTurnLimit, 60s);
+
+        const Environment environment = {{"BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS", "2000"}, {"BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS", "90000"}};
+        const auto variables = ParseOver(environment, {});
+        ASSERT_TRUE(variables.has_value());
+        EXPECT_EQ(ToSettings(*variables).hub.minHostTurnLimit, 2s);
+        EXPECT_EQ(ToSettings(*variables).hub.maxHostTurnLimit, 90s);
+
+        const auto over = ParseOver(environment, {"--max-host-turn-limit-ms", "30000"});
+        ASSERT_TRUE(over.has_value());
+        EXPECT_EQ(over->maxHostTurnLimit, 30s) << "the flag wins over the variable";
+        EXPECT_EQ(over->minHostTurnLimit, 2s);
+
+        const String usage = GetRoomServerUsage().c_str();
+        for (const char* name : {"--min-host-turn-limit-ms", "--max-host-turn-limit-ms", "BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS", "BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS"}) {
+            EXPECT_NE(usage.find(name), String::npos) << name;
+        }
+    }
+
+    TEST(RoomServerArgsTest, TheHostsTurnLimitBoundsAreRangeChecked) {
+        for (const char* flag : {"--min-host-turn-limit-ms", "--max-host-turn-limit-ms"}) {
+            for (const char* bad : {"-1", "86400001", "never"}) {
+                EXPECT_NE(ErrorOf({flag, bad}).find(flag), String::npos) << flag << " " << bad;
+            }
+            EXPECT_NE(ErrorOf({flag}).find("needs a value"), String::npos) << flag;
+        }
+        for (const char* variable : {"BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS", "BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS"}) {
+            EXPECT_NE(EnvironmentErrorOf({{variable, "86400001"}}).find(variable), String::npos) << variable;
+        }
+        EXPECT_TRUE(ErrorOf({"--min-host-turn-limit-ms", "0"}).empty());
+        EXPECT_TRUE(ErrorOf({"--min-host-turn-limit-ms", "86400000"}).empty()) << "the longest limit alone";
+    }
+
+    TEST(RoomServerArgsTest, AMaximumBelowTheMinimumStopsTheServerUnlessItIsZero) {
+        const auto forbidding = Parse({"--max-host-turn-limit-ms", "0"});
+        ASSERT_TRUE(forbidding.has_value()) << "0 lets no host choose, whatever the minimum";
+        EXPECT_EQ(ToSettings(*forbidding).hub.maxHostTurnLimit, 0ms);
+        EXPECT_TRUE(ErrorOf({"--min-host-turn-limit-ms", "5000", "--max-host-turn-limit-ms", "5000"}).empty()) << "one value is a range";
+
+        // Against the default minimum, and against a given one; from flags and from variables
+        const String fromFlags = ErrorOf({"--max-host-turn-limit-ms", "5000"});
+        const auto fromVariables = ParseOver({{"BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS", "7000"}, {"BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS", "6999"}}, {});
+        ASSERT_FALSE(fromVariables.has_value());
+        for (const String& error : {fromFlags, fromVariables.error()}) {
+            EXPECT_NE(error.find("--min-host-turn-limit-ms"), String::npos) << error;
+            EXPECT_NE(error.find("--max-host-turn-limit-ms"), String::npos) << error;
+        }
+
+        EXPECT_TRUE(ParseOver({{"BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS", "5000"}}, {"--min-host-turn-limit-ms", "1000"}).has_value()) << "the merged result is judged";
+    }
+
     TEST(RoomServerArgsTest, ToSettingsCarriesTheHealthPath) {
         const RoomServerSettings settings = ToSettings(RoomServerArgs{});
         EXPECT_EQ(settings.policy.healthPath, "/healthz");

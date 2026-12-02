@@ -27,6 +27,8 @@ namespace BECore {
             PingInterval,
             StatsInterval,
             TurnLimit,
+            MinHostTurnLimit,
+            MaxHostTurnLimit,
             ShutdownGrace
         };
 
@@ -52,6 +54,8 @@ namespace BECore {
             OptionInfo{Option::PingInterval, "--ping-interval-ms", "BAGI_ROOMS_PING_INTERVAL_MS"},
             OptionInfo{Option::StatsInterval, "--stats-interval-ms", "BAGI_ROOMS_STATS_INTERVAL_MS"},
             OptionInfo{Option::TurnLimit, "--turn-limit-ms", "BAGI_ROOMS_TURN_LIMIT_MS"},
+            OptionInfo{Option::MinHostTurnLimit, "--min-host-turn-limit-ms", "BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS"},
+            OptionInfo{Option::MaxHostTurnLimit, "--max-host-turn-limit-ms", "BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS"},
             OptionInfo{Option::ShutdownGrace, "--shutdown-grace-ms", "BAGI_ROOMS_SHUTDOWN_GRACE_MS"},
         };
 
@@ -134,6 +138,8 @@ namespace BECore {
                 case Option::PingInterval:
                 case Option::StatsInterval:
                 case Option::TurnLimit:
+                case Option::MinHostTurnLimit:
+                case Option::MaxHostTurnLimit:
                 case Option::ShutdownGrace: {
                     const auto milliseconds = ParseMilliseconds(name, value, option == Option::ShutdownGrace ? kMaxShutdownGraceMs : kMaxMillisecondsLimit);
                     if (!milliseconds) {
@@ -151,6 +157,10 @@ namespace BECore {
                         args.statsInterval = *milliseconds;
                     } else if (option == Option::TurnLimit) {
                         args.turnLimit = *milliseconds;
+                    } else if (option == Option::MinHostTurnLimit) {
+                        args.minHostTurnLimit = *milliseconds;
+                    } else if (option == Option::MaxHostTurnLimit) {
+                        args.maxHostTurnLimit = *milliseconds;
                     } else {
                         args.shutdownGrace = *milliseconds;
                     }
@@ -235,6 +245,12 @@ namespace BECore {
             return std::unexpected(Format("Profiler: {}", profiler.error()));
         }
         args.profiler = *profiler;
+        // Judged on the merged result: a flag may mend what a variable alone would break
+        if (args.maxHostTurnLimit > std::chrono::milliseconds::zero() && args.maxHostTurnLimit < args.minHostTurnLimit) {
+            return std::unexpected(Format("--max-host-turn-limit-ms (BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS) {} is below --min-host-turn-limit-ms (BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS) {}: "
+                                          "no limit would fit between them (a maximum of 0 lets no host choose)",
+                                          args.maxHostTurnLimit.count(), args.minHostTurnLimit.count()));
+        }
         return args;
     }
 
@@ -305,6 +321,9 @@ namespace BECore {
                       "  --reconnect-grace-ms N   how long a dropped player keeps the seat (default {})\n"
                       "  --turn-limit-ms N        how long a player who has to act may stay silent before a computer makes that one move,\n"
                       "                           0 is off (default {})\n"
+                      "  --min-host-turn-limit-ms N the shortest turn limit above 0 a host may ask for its room (default {})\n"
+                      "  --max-host-turn-limit-ms N the longest one; below the default, asking for none is refused too while --turn-limit-ms is set;\n"
+                      "                           0 lets no host choose (default {})\n"
                       "  --ping-interval-ms N     a ping after this much silence, a drop after twice that, 0 is off (default {})\n"
                       "  --stats-interval-ms N    log the connections and rooms at most this often, when they changed, 0 is off (default {})\n"
                       "  --shutdown-grace-ms N    on SIGTERM, how long to wait for the clients to answer the close 1001 before stopping, 0 is off (default {})\n"
@@ -317,12 +336,12 @@ namespace BECore {
                       "  PORT=N  BAGI_ROOMS_BIND  BAGI_ROOMS_ORIGINS (comma-separated)  BAGI_ROOMS_MAX_CONNECTIONS  BAGI_ROOMS_MAX_PER_ADDRESS\n"
                       "  BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS  BAGI_ROOMS_LOBBY_TIMEOUT_MS  BAGI_ROOMS_TRUSTED_PROXY_HOPS\n"
                       "  BAGI_ROOMS_COMPUTER_DELAY_MS  BAGI_ROOMS_RECONNECT_GRACE_MS  BAGI_ROOMS_PING_INTERVAL_MS  BAGI_ROOMS_STATS_INTERVAL_MS\n"
-                      "  BAGI_ROOMS_SHUTDOWN_GRACE_MS  BAGI_ROOMS_TURN_LIMIT_MS\n"
+                      "  BAGI_ROOMS_SHUTDOWN_GRACE_MS  BAGI_ROOMS_TURN_LIMIT_MS  BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS  BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS\n"
                       "  {}=1  the --test-games flag\n"
                       "GET {} answers 200 ok (a hosting platform's health check).\n",
                       defaults.port, defaults.maxConnections, defaults.maxConnectionsPerAddress, defaults.maxRoomsPerAddress, defaults.lobbyTimeout.count(), defaults.trustedProxyHops,
-                      defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.turnLimit.count(), defaults.pingInterval.count(), defaults.statsInterval.count(),
-                      defaults.shutdownGrace.count(), kTestGamesVariable, kRoomServerHealthPath);
+                      defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.turnLimit.count(), defaults.minHostTurnLimit.count(), defaults.maxHostTurnLimit.count(),
+                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kTestGamesVariable, kRoomServerHealthPath);
     }
 
     RoomServerSettings ToSettings(const RoomServerArgs& args) {
@@ -341,6 +360,8 @@ namespace BECore {
         settings.hub.timings.computerDelay = args.computerDelay;
         settings.hub.timings.reconnectGrace = args.reconnectGrace;
         settings.hub.timings.turnLimit = args.turnLimit;
+        settings.hub.minHostTurnLimit = args.minHostTurnLimit;
+        settings.hub.maxHostTurnLimit = args.maxHostTurnLimit;
         settings.pingInterval = args.pingInterval;
         settings.statsLogInterval = args.statsInterval;
         settings.shutdownGrace = args.shutdownGrace;
