@@ -88,9 +88,14 @@ namespace BECore {
                 if (!d.ReadAttribute(key, text)) {
                     return false;
                 }
-                const auto color = UIText::ParseColorRef(StringView(text));
+                const size_t reported = d.GetErrors().size();
+                const auto tokens = [&d, key](StringView name) { return d.MakePoolName(key, name); };
+                const auto color = UIText::ParseColorRef(StringView(text), tokens);
                 if (!color) {
-                    d.ReportError(key, StringView(Format("Invalid color: '{}'", text).c_str()));
+                    // A refused token name is reported already
+                    if (d.GetErrors().size() == reported) {
+                        d.ReportError(key, StringView(Format("Invalid color: '{}'", text).c_str()));
+                    }
                     return false;
                 }
                 value = color->token.Empty() ? UIColor(color->color) : UIColor::FromToken(color->token);

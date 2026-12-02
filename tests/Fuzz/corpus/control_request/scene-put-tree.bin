@@ -1,0 +1,1 @@
+{"id":97,"method":"scene_put","params":{"node":"Board","snapshot":{"children":[{"children":[{"layer":2,"name":"Cell"}],"components":[{"type":"TransformComponent","x":1}],"name":"Hud"}],"components":[{"type":"QuadRendererComponent"},{"type":"ClipRectComponent"}]}}}

@@ -28,6 +28,15 @@ namespace BECore {
     CORE_ENUM(DiagnosticsMode, uint8_t, Off, Warn, Error)
 
     /**
+     * @brief What a load does with a name the PoolString table does not hold, for input whose author must not grow the table, which never frees
+     *
+     * Intern puts it there. KnownOnly refuses it. SkipUnknown takes it as the empty string and reports nothing: the checking pass of a load
+     * that is done again under Intern once it found no error. What depends on two new names differing (the keys of one map) shows only in
+     * that second load.
+     */
+    CORE_ENUM(PoolNameMode, uint8_t, Intern, KnownOnly, SkipUnknown)
+
+    /**
      * @brief Interface for deserialization (reading data)
      *
      * Path tracking is maintained automatically when subclasses call
@@ -111,6 +120,39 @@ namespace BECore {
         virtual bool IsStrictValues() const {
             return false;
         }
+
+        // =================================================================
+        // Names of the input
+        // =================================================================
+
+        /**
+         * @brief Choose the PoolNameMode; Intern by default
+         *
+         * Set it before the load; it stays for the next one. JsonDeserializer, the reader of a client's text, honours it for every PoolString
+         * it reads. XmlDeserializer and BinaryDeserializer read content and intern their own reads whatever the mode.
+         */
+        void SetPoolNameMode(PoolNameMode mode) {
+            _poolNameMode = mode;
+        }
+
+        PoolNameMode GetPoolNameMode() const {
+            return _poolNameMode;
+        }
+
+        /// Whether KnownOnly has refused a name since the load began or the errors were cleared; the errors say where
+        bool HasRefusedName() const {
+            return _hasRefusedName;
+        }
+
+        /**
+         * @brief The PoolString of a name the input gives, under the PoolNameMode
+         *
+         * **A loader that makes a PoolString by hand out of a text it read takes it from here**: an Intern of its own lets the input grow the
+         * pool. Intern gives the text, put in the pool when new. The other modes give the string the pool holds; for a text it does not hold,
+         * SkipUnknown gives the empty string and reports nothing, KnownOnly gives nothing, with an error under @p key. They also refuse, with
+         * an error, a text over ReaderLimits::kMaxPoolStringBytes.
+         */
+        [[nodiscard]] Optional<PoolString> MakePoolName(StringView key, StringView text);
 
         // =================================================================
         // Load diagnostics
@@ -303,6 +345,11 @@ namespace BECore {
          */
         bool AcceptPoolStringLength(StringView key, size_t length);
 
+        /// For a reader that starts a document or clears its errors
+        void ForgetRefusedName() {
+            _hasRefusedName = false;
+        }
+
         /**
          * @brief Subclasses call this to register a named path segment
          *        (BeginObject, BeginArray)
@@ -394,6 +441,8 @@ namespace BECore {
         String _attributeViewText;
         Vector<DeserializeError> _warnings;
         DiagnosticsMode _diagnostics = DiagnosticsMode::Off;
+        PoolNameMode _poolNameMode = PoolNameMode::Intern;
+        bool _hasRefusedName = false;
         Optional<AssetPurpose> _purposeFilter;
     };
 

@@ -81,6 +81,12 @@ namespace BECore {
         /// Puts the element `Save` wrote at @p at (null when it wrote nothing); false, with nothing changed, when the list is full or no object can be made of the data
         [[nodiscard]] virtual bool InsertSaved(size_t at, IDeserializer& deserializer) = 0;
 
+        /**
+         * @brief Puts at @p at a new element made of what the current scope of @p element holds, as a load of the list makes one
+         * @return False, with nothing changed, when the list is full or the data makes no object; what the load reports stays in @p element
+         */
+        [[nodiscard]] virtual bool InsertLoaded(size_t at, IDeserializer& element) = 0;
+
     protected:
         IPointerList() = default;
         ~IPointerList() = default;

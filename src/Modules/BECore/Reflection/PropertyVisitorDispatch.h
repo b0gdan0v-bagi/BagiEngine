@@ -518,6 +518,27 @@ namespace BECore {
                     return true;
                 }
 
+                bool InsertLoaded(size_t at, IDeserializer& element) override {
+                    if (Ser::Detail::IsFull(_items)) {
+                        return false;
+                    }
+                    if constexpr (HasFactory<Pointee>) {
+                        // A load of such a list drops a disabled element
+                        bool enabled = true;
+                        element.ReadAttribute("enabled", enabled);
+                        if (!enabled) {
+                            return false;
+                        }
+                    }
+                    Ptr item;
+                    Ser::Detail::LoadElement(element, item);
+                    if (!item) {
+                        return false;
+                    }
+                    Put(at, eastl::move(item));
+                    return true;
+                }
+
             private:
                 void Put(size_t at, Ptr item) {
                     _items.insert(_items.begin() + static_cast<ptrdiff_t>(at), eastl::move(item));

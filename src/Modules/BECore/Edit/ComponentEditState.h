@@ -26,6 +26,9 @@ namespace BECore {
         /// What changed since the last `Capture`, which must have been of @p component
         [[nodiscard]] ComponentEdit Diff(IComponent& component) const;
 
+        /// The fields that hold the tree of a canvas, whose elements and UI components are compared one by one
+        [[nodiscard]] static bool IsTreeField(const FieldRef& field);
+
     private:
         /// The component itself, an element of its canvas or a UI component of one
         struct Object {
@@ -39,8 +42,6 @@ namespace BECore {
             ReflectedEditState state;
         };
 
-        /// The fields that hold the tree of a canvas, which is captured object by object
-        static bool IsTreeField(const FieldRef& field);
         void CaptureObject(UIElement* element, UIComponent* part, const TypedRef& object);
         void CaptureChildren(UIElement& parent);
 

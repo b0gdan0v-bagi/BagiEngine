@@ -211,6 +211,40 @@ namespace BECore::Tests {
         EXPECT_EQ(Text().text, "bye");
     }
 
+    TEST_F(ComponentEditStateTest, AFlatStyleGoesBackToItsDefaults) {
+        BuildCanvas();
+        UITextComponent& text = Text();
+        const UIElementStyle style = _label->style;
+        const UIBoxStyle box = _label->box;
+        const UITextEffects effects = text.textEffects;
+
+        // The attributes of these are written only away from their defaults, so the text of the side to go back to names none of them
+        const auto command = Record(*_canvas, [&] {
+            _label->style.visible = false;
+            _label->style.rect.x = UILength::Px(10.0f);
+            _label->style.rect.anchorMin = Vec2{0.5f, 0.5f};
+            _label->box.cornerRadius = UICorners::Uniform(4.0f);
+            _label->box.borderColor = UIColor::FromToken("accent"_intern);
+            _label->box.shadow.blur = 2.0f;
+            _label->box.shadowColorToken = "accent"_intern;
+            text.textEffects.outlineWidth = 2.0f;
+            text.textEffects.shadowOffsetX = 3.0f;
+        });
+        const UIElementStyle editedStyle = _label->style;
+        const UIBoxStyle editedBox = _label->box;
+        const UITextEffects editedEffects = text.textEffects;
+
+        ASSERT_TRUE(command->Apply(*_canvas, EditSide::Before));
+        EXPECT_TRUE(_label->style == style);
+        EXPECT_TRUE(_label->box == box);
+        EXPECT_TRUE(text.textEffects == effects);
+
+        ASSERT_TRUE(command->Apply(*_canvas, EditSide::After));
+        EXPECT_TRUE(_label->style == editedStyle);
+        EXPECT_TRUE(_label->box == editedBox);
+        EXPECT_TRUE(text.textEffects == editedEffects);
+    }
+
     TEST_F(ComponentEditStateTest, AChangedElementTreeIsReportedAndOnlyTheElementsThatStayedHaveChanges) {
         BuildCanvas();
         const auto added = Record(*_canvas, [&] {
