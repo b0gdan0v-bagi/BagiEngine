@@ -116,6 +116,15 @@ namespace BECore::Tests {
         EXPECT_EQ(MakeTypeInfo<EbnObject>().events, nullptr);
     }
 
+    TEST_F(EventsByNameTest, OnlyAnEventThatDeclaresTheFlagMayBeEmittedByAClient) {
+        EXPECT_TRUE(MakeTypeInfo<EbnOpen>().events->clientEmit);
+        EXPECT_TRUE(MakeTypeInfo<EbnOpenPing>().events->clientEmit);
+        EXPECT_FALSE(MakeTypeInfo<EbnMoved>().events->clientEmit);
+        EXPECT_FALSE(MakeTypeInfo<EbnPing>().events->clientEmit);
+        EXPECT_FALSE(MakeTypeInfo<EbnOptedOut>().events->clientEmit);
+        EXPECT_EQ(MakeTypeInfo<EbnPlain>().events, nullptr);
+    }
+
     TEST_F(EventsByNameTest, AnEventWithNoDefaultConstructorCanBeSubscribedToButNotMade) {
         const EventOps& ops = OpsOf("EbnSealed");
         EXPECT_NE(ops.connect, nullptr);

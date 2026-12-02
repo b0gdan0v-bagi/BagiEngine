@@ -90,7 +90,7 @@ struct Button { BE_CLASS(Button)
 // _clicked.Emit(Clicked{.button = 1});  or by name: EventSubscriptions::Subscribe(ref, "clicked", handler)
 ```
 
-`ObjectEvent.h` (`BECore/Reflection`): the member owns its listeners, so an object that dies drops them and a subscription that dies first leaves the object; the object may even die in a handler. The payload must be complete and reflected (a `static_assert` names `BE_EVENT_FIELD` otherwise); a payload with no default constructor can be subscribed to, not emitted by name (`not_emittable`). Not allowed in a `BE_EVENT`. Each member costs one channel (about 48 bytes) and a copy of the object starts with none of the original's listeners. By name: `src/Modules/Events/CLAUDE.md`, "By name".
+`ObjectEvent.h` (`BECore/Reflection`): the member owns its listeners, so an object that dies drops them and a subscription that dies first leaves the object; the object may even die in a handler. The payload must be complete and reflected (a `static_assert` names `BE_EVENT_FIELD` otherwise); a payload with no default constructor can be subscribed to, not emitted by name (`not_emittable`). Not allowed in a `BE_EVENT`. Each member costs one channel (about 40 bytes) and a copy of the object starts with none of the original's listeners. By name: `src/Modules/Events/CLAUDE.md`, "By name".
 
 ## Best Practices
 

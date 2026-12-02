@@ -178,6 +178,9 @@ namespace BECore {
         using DerivedMap = HashMap<uint64_t, Vector<const TypeInfo*>>;
 
         void EnsureIndex() const;
+        /// The walk of the parent chain `FindMethod` and `FindEvent` share: @p members is the list of `TypeInfo` to look a name in
+        template <typename TRef, typename TMembers>
+        TRef FindMember(const TypeInfo& info, StringView name, TMembers TypeInfo::* members) const;
         const Vector<const TypeInfo*>& DerivedFrom(const DerivedMap& map, const TypeInfo& info) const;
 
         Vector<const TypeInfo*> _infos;

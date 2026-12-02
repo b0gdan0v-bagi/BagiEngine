@@ -38,6 +38,10 @@ namespace BECore {
         /// strict first. Null for a type that cannot be made by default and copied.
         bool (*emitFrom)(IDeserializer& fields) = nullptr;
         bool (*enqueueFrom)(IDeserializer& fields) = nullptr;
+        /// True for an event that declares `static constexpr bool kClientEmittable = true;`. An event may hold state the reflection does
+        /// not see (a pointer, a view), so what a client makes from fields (the control API) is limited to the events that opted in:
+        /// every member of such an event is a reflected field. Code that emits by name is not limited by it.
+        bool clientEmit = false;
 
         /// @tparam kLoadsFields whether the type has a `Deserialize` (the generator never defines one for a fieldless `BE_EVENT`)
         template <DispatchableEvent T, bool kLoadsFields>
@@ -51,6 +55,9 @@ namespace BECore {
         static constexpr EventOps MakeOps() {
             EventOps ops;
             ops.connect = &Connect<T>;
+            if constexpr (requires { requires T::kClientEmittable; }) {
+                ops.clientEmit = true;
+            }
             if constexpr (std::is_default_constructible_v<T> && std::is_copy_constructible_v<T>) {
                 ops.emitFrom = &EmitFrom<T, kLoadsFields>;
                 ops.enqueueFrom = &EnqueueFrom<T, kLoadsFields>;

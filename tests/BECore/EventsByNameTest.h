@@ -48,6 +48,29 @@ namespace BECore::EventsByNameData {
         EbnTagged() = default;
     };
 
+    /// A client may emit it (`EventOps::clientEmit`): with fields
+    struct EbnOpen : EventBase<EbnOpen> {
+        BE_EVENT(EbnOpen)
+
+        static constexpr bool kClientEmittable = true;
+
+        BE_REFLECT_FIELD int32_t count = 0;
+    };
+
+    /// A client may emit it: no fields
+    struct EbnOpenPing : EventBase<EbnOpenPing> {
+        BE_EVENT(EbnOpenPing)
+
+        static constexpr bool kClientEmittable = true;
+    };
+
+    /// The flag is there and false: the same as no flag
+    struct EbnOptedOut : EventBase<EbnOptedOut> {
+        BE_EVENT(EbnOptedOut)
+
+        static constexpr bool kClientEmittable = false;
+    };
+
     /// Reflection only: no channel to reach
     struct EbnPlain {
         BE_EVENT(EbnPlain)

@@ -88,7 +88,6 @@ namespace BECore {
         void Publish(const void* event) {
             DispatchFrame frame{_innermost, false};
             _innermost = &frame;
-            ++_publishDepth;
             for (size_t pos = _entries.size(); pos; --pos) {
                 // A copy: the handler may connect and grow the list.
                 const Entry entry = _entries[pos - 1];
@@ -101,7 +100,7 @@ namespace BECore {
                 }
             }
             _innermost = frame.outer;
-            if (--_publishDepth == 0 && _hasRemoved) {
+            if (_innermost == nullptr && _hasRemoved) {
                 Compact();
             }
         }
@@ -137,7 +136,7 @@ namespace BECore {
                 if (_entries[pos - 1].link != &link) {
                     continue;
                 }
-                if (_publishDepth > 0) {
+                if (_innermost != nullptr) {
                     _entries[pos - 1].link = nullptr;
                     _entries[pos - 1].invoker = nullptr;
                     _hasRemoved = true;
@@ -164,7 +163,6 @@ namespace BECore {
 
         Vector<Entry> _entries;
         DispatchFrame* _innermost = nullptr;
-        uint32_t _publishDepth = 0;
         bool _hasRemoved = false;
     };
 
@@ -185,7 +183,7 @@ namespace BECore {
      *
      * Copy and move make an **empty** channel and assignment keeps the listeners: they belong to the instance, not to the
      * value (a copied node must not call the original's listeners, and a link would otherwise point at a moved address).
-     * Every event member costs one channel: about 48 bytes.
+     * Every event member costs one channel: about 40 bytes (64-bit build).
      */
     template <typename TPayload>
     class ObjectEvent {

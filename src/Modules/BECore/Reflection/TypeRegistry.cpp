@@ -152,14 +152,15 @@ namespace BECore {
         return info.create != nullptr ? info.create() : OwnedObject{};
     }
 
-    MethodRef TypeRegistry::FindMethod(const TypeInfo& info, StringView name) const {
+    template <typename TRef, typename TMembers>
+    TRef TypeRegistry::FindMember(const TypeInfo& info, StringView name, TMembers TypeInfo::* members) const {
         const TypeInfo* current = &info;
         size_t offset = 0;
         // The bound stops a parent cycle from looping
         for (size_t step = 0; current != nullptr && step <= _infos.size(); ++step) {
-            for (const MethodDesc& method : current->methods) {
-                if (method.name == name) {
-                    return MethodRef{&method, current, offset};
+            for (const auto& member : current->*members) {
+                if (member.name == name) {
+                    return TRef{&member, current, offset};
                 }
             }
             offset += current->parentOffset;
@@ -168,20 +169,12 @@ namespace BECore {
         return {};
     }
 
+    MethodRef TypeRegistry::FindMethod(const TypeInfo& info, StringView name) const {
+        return FindMember<MethodRef>(info, name, &TypeInfo::methods);
+    }
+
     EventFieldRef TypeRegistry::FindEvent(const TypeInfo& info, StringView name) const {
-        const TypeInfo* current = &info;
-        size_t offset = 0;
-        // The bound stops a parent cycle from looping
-        for (size_t step = 0; current != nullptr && step <= _infos.size(); ++step) {
-            for (const EventFieldDesc& event : current->eventFields) {
-                if (event.name == name) {
-                    return EventFieldRef{&event, current, offset};
-                }
-            }
-            offset += current->parentOffset;
-            current = Parent(*current);
-        }
-        return {};
+        return FindMember<EventFieldRef>(info, name, &TypeInfo::eventFields);
     }
 
     Vector<FieldRef> TypeRegistry::AllFields(const TypeInfo& info) const {
