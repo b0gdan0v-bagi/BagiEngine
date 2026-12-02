@@ -1,0 +1,46 @@
+# Time Module Guidelines
+
+## Overview
+
+The frame clock, the pause, and who asks the main loop for a frame. The clock and the pause in the frame: `BECore/CLAUDE.md`, "Frame order and time".
+
+| File | Purpose |
+|------|---------|
+| `Time.h/.cpp` | The frame clock (`CoreManager::GetTime()`), and `SkipWait` for a wait of the loop |
+| `GamePause.h/.cpp`, `FrameKind.h` | Whether a frame is Running, Stepped or Held |
+| `FrameDemand.h/.cpp` | Who asks for the next frame, and how long the loop may wait when nobody does. Pure: every moment is passed in |
+| `FrameWake.h/.cpp` | `WakeMainLoop()` from any thread, and `IFrameWaiter`, the platform half of a wait |
+
+The main loop does not use `FrameDemand` yet.
+
+## Pacing
+
+`FramePacingMode::Always` is the default and every rule below is inert in it: each iteration is a frame. Rendering on demand is opt-in because a program that moves something by adding up `deltaTime` and asks for no frame stops in it.
+
+In `OnDemand` the loop asks `Plan(now, sources)`. `sources` is what the engine's services say at that moment; everything else is what was said to the `FrameDemand`:
+
+| Said with | Lives | For |
+|-----------|-------|-----|
+| `Hold(class)` → `FrameToken` | until the token is given back | an activity with an owner that lives across frames |
+| `Need(class)` | until the next frame begins | a system that runs in a frame and says it again while it lasts. Prefer it to a token when the system may stop running without ending (an inactive scene) |
+| `Request()` | until the next frame begins | something changed: draw it once. Also from outside a frame |
+| `WakeAtGameTime`, `WakeAt` | until the next frame begins, over any number of waits | a deadline on game time or on the wall clock. The frame that runs earlier for another reason forgets it, so whoever still waits says it again there |
+| `WakeMainLoop()` | until a frame begins | another thread. Called after the result is in place; one that arrives during a frame gives another frame |
+
+- After the last thing that asked, `kSettleFrames` more frames run: what a frame changed is drawn, and what reacts to it one frame later can ask.
+- **Rate classes** (`Animation/AnimationFrameClass.h`): `Interactive` and `FiniteEffect` run at the full rate. `DecorativeLoop` alone is capped (the wait is **paced**), and while `IsDecorativeHeld()` (low power, or no input for the idle limit) it asks for nothing and must not advance either, so a frame run for another reason leaves its picture as it is.
+- A wait is never longer than `kMaxSleep`: what polls and states no deadline is still looked at.
+
+## Time over a wait
+
+Game time does not jump over a sleep; it moves over one only as far as somebody awaits it. Each sleeping wait ends with `Time::SkipWait(now, plan.awaitedGameSeconds)`, where the awaited seconds are those left to the nearest game deadline **when that wait began** (none while the game is paused). It adds no frame, no delta and no fixed step, and the next `Tick()` measures at most one nominal frame. A **paced** wait calls none of this: the next frame measures it as any other.
+
+So a component that adds up `deltaTime` does not see a sleep. A wait is measured on `Time::GetTotalTime()`, with `WakeAtGameTime` said in every frame until it is reached.
+
+## Wakes
+
+`FrameWake::Wait` marks the loop as waiting, looks at the wake once more and only then blocks, so a `WakeMainLoop()` between the two is not lost (both sides are sequentially consistent). `IFrameWaiter::Interrupt` must therefore end the next `Wait` too when none is on. The waiter is set and taken away on the main thread; `FrameWake::SetWaiter` does not return while another thread is inside `Interrupt`. `ConditionFrameWaiter` serves a program without a platform event queue.
+
+## A test with a fake clock
+
+`Time::Advance(seconds)` takes the frame time as a number, so a test drives a component with a fake clock at any frame rate: `CoreManager::GetTime().Advance(1.0 / 32)` (a power of two keeps the sums exact; `Animation/CLAUDE.md`), then `SceneManager::UpdateAll()`. Reset the clock in `TearDown` (`Time::Reset()`, and `SetFixedDeltaTime` back if the test changed it). Example: `tests/BECore/TimeTest.cpp`.

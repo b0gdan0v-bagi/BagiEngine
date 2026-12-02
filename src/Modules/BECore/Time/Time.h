@@ -24,6 +24,9 @@ namespace BECore {
      *
      * The time scale stretches the measured time of Tick() only: a frame time given as a number (a step, the manual
      * clock, a replay, a test) is what it says.
+     *
+     * Total time is not only the sum of the frame times: a loop that sleeps (`Time/CLAUDE.md`) moves it, without a
+     * frame, over the part of a wait that somebody awaits (SkipWait).
      */
     class Time {
     public:
@@ -71,6 +74,16 @@ namespace BECore {
         void Hold(Clock::time_point now = Clock::now());
 
         /**
+         * @brief A wait of the main loop ended at @p now: the time since the mark of Tick() was slept, not played.
+         *
+         * Total time grows by the slept seconds (scaled), but by no more than @p awaitedGameSeconds: what somebody was waiting
+         * for when the wait began (zero or less: nobody, and game time stands). No frame runs, so there is no frame time, no frame
+         * count and no fixed step. The mark moves to @p now and the next Tick() measures at most one nominal frame
+         * (kDefaultStepSeconds), however late it comes. Returns the seconds total time grew by; before the first Tick() nothing happens.
+         */
+        double SkipWait(Clock::time_point now, double awaitedGameSeconds);
+
+        /**
          * @brief Moves the wall-clock mark of Tick() to @p now, so the time since the last frame is no frame (the app came back from the
          * background: `Lifecycle/AppLifecycle.h`). Nothing else changes; before the first Tick() it does nothing
          */
@@ -93,7 +106,7 @@ namespace BECore {
         /// Seconds the last frame took (clamped); zero before the first Advance()
         float GetDeltaTime() const;
 
-        /// Seconds of game time since the first frame (sum of the clamped frame times)
+        /// Seconds of game time since the first frame (the clamped frame times and what SkipWait added)
         double GetTotalTime() const;
 
         /// Frames advanced so far; the first frame is 1
@@ -116,6 +129,7 @@ namespace BECore {
         float _deltaTime = 0.0f;
         uint64_t _frameCount = 0;
         uint32_t _fixedStepCount = 0;
+        bool _afterWait = false;  // the next Tick() follows a SkipWait
     };
 
 }  // namespace BECore
