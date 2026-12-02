@@ -1,6 +1,7 @@
 #include "TutorialRunner.h"
 
 #include <BECore/Tutorial/TutorialHost.h>
+#include <BECore/Tutorial/TutorialHub.h>
 #include <BECore/Tutorial/TutorialRead.h>
 #include <BECore/Values/Context.h>
 
@@ -36,6 +37,23 @@ namespace BECore {
 
     TutorialRunner::TutorialRunner(const TutorialLibrary& library, ITutorialHost& host, TutorialProgress& progress, UIStrings& strings)
         : _library(library), _host(host), _progress(progress), _text(library.context, strings) {}
+
+    TutorialRunner::~TutorialRunner() {
+        Detach();
+    }
+
+    void TutorialRunner::AttachTo(TutorialHub& hub) {
+        Detach();
+        hub.Hold({}, *this);
+        _hub = &hub;
+    }
+
+    void TutorialRunner::Detach() {
+        if (_hub != nullptr) {
+            _hub->Release({});
+            _hub = nullptr;
+        }
+    }
 
     std::expected<void, TutorialError> TutorialRunner::Start(StringView tutorialId) {
         const auto found = FindStartable(tutorialId);

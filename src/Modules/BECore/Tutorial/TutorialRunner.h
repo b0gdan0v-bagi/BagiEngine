@@ -6,6 +6,7 @@
 #include <BECore/Tutorial/TutorialText.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/PassKey.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -14,6 +15,7 @@ namespace BECore {
 
     class Context;
     class ITutorialHost;
+    class TutorialHub;
     class UIStrings;
 
     /// Where a runner is: no tutorial, a step that waits to start, a step that waits to be done
@@ -36,7 +38,7 @@ namespace BECore {
     class TutorialRunner {
     public:
         TutorialRunner(const TutorialLibrary& library, ITutorialHost& host, TutorialProgress& progress, UIStrings& strings);
-        ~TutorialRunner() = default;
+        ~TutorialRunner();
 
         TutorialRunner(const TutorialRunner&) = delete;
         TutorialRunner& operator=(const TutorialRunner&) = delete;
@@ -70,6 +72,25 @@ namespace BECore {
         /// The game leaves the tutorial unfinished (a scene change); nothing when idle
         void Stop();
 
+        /// Offers this runner to the tools that reach @p hub, in the place of any other, until `Detach` or the end of either of the two
+        void AttachTo(TutorialHub& hub);
+
+        /// The tools no longer reach this runner; nothing when it is attached nowhere
+        void Detach();
+
+        /// The hub holds this runner no more
+        void LoseHub(PassKey<TutorialHub>) {
+            _hub = nullptr;
+        }
+
+        [[nodiscard]] const TutorialLibrary& GetLibrary() const {
+            return _library;
+        }
+
+        [[nodiscard]] const TutorialProgress& GetProgress() const {
+            return _progress;
+        }
+
         [[nodiscard]] TutorialPhase GetPhase() const {
             return _phase;
         }
@@ -82,6 +103,11 @@ namespace BECore {
         /// The step that waits or is active, null when idle
         [[nodiscard]] const TutorialStep* GetStep() const {
             return _tutorial != nullptr ? &_tutorial->steps[_step] : nullptr;
+        }
+
+        /// The position of the current step in its tutorial, 0 when idle
+        [[nodiscard]] size_t GetStepIndex() const {
+            return _step;
         }
 
         /// The text of the active step in the current language with its values, as the last change of phase or `Update` read them; empty when no step is active or it has none
@@ -130,6 +156,7 @@ namespace BECore {
         Vector<bool> _passOver;
         TutorialDeliveries _deliveries;
         TutorialText _text;
+        TutorialHub* _hub = nullptr;
         const TutorialDefinition* _tutorial = nullptr;
         size_t _step = 0;
         uint64_t _version = 0;

@@ -45,6 +45,7 @@ namespace BECore {
     class UIBoxTextureCache;
     class TextureLibrary;
     class Time;
+    class TutorialHub;
     class TweenManager;
     class UIEnvironment;
     class UIInput;
@@ -211,6 +212,11 @@ namespace BECore {
             return *GetInstance()._uiInput;
         }
 
+        /// Where the tools find the tutorial a game runs: it attaches its `TutorialRunner` here (`Tutorial/CLAUDE.md`). Main thread only
+        static TutorialHub& GetTutorials() {
+            return *GetInstance()._tutorials;
+        }
+
         static UIEnvironment& GetUIEnvironment() {
             return *GetInstance()._uiEnvironment;
         }
@@ -300,6 +306,7 @@ namespace BECore {
         UniquePtr<UIVars> _uiVars;
         UniquePtr<UIStrings> _uiStrings;
         UniquePtr<UIThemes> _uiThemes;
+        UniquePtr<TutorialHub> _tutorials;
         IntrusivePtr<SceneManager> _sceneManager;
         UniquePtr<TextureLibrary> _textureLibrary;
         UniquePtr<FontAtlasLibrary> _fontAtlasLibrary;

@@ -90,3 +90,14 @@ A tutorial asks for a hand or a board without knowing the game: `ITutorialHost::
 - `Start` and `Replay` refuse a tutorial that names a situation the host has not (`missing_situation`), before anything changes.
 - The host prepares once when the step begins to wait, a resume included, a passed-over step not. The runner is already at the step, so an event the host emits then is heard by its wait: it can start the step, but not end one that is not active yet.
 - The host may `Skip` or `Stop` from inside the call, and its answer is then ignored. A false answer otherwise ends the run as `Stop` does, with one error in the log; when `Start` made that call it answers `situation_failed`.
+
+## Control methods
+
+A game that wants its tutorial driven attaches its runner to `CoreManager::GetTutorials()` (`TutorialRunner::AttachTo`). The hub holds one runner: a later attach replaces it, `Detach` and the runner's destructor take it away, and a hub that dies first is forgotten by its runner. `RegisterTutorialControl` (`TutorialControl.h`) offers it to tools; every method answers the state after it.
+
+- `tutorial_state` (quiet): `{attached, confirm?, phase, step?, stepCount?, stepIndex?, text?, tutorial?, tutorials: [{id, state}]}`. `phase` is `idle`, `waiting` or `active`; `confirm`, `step`, `stepCount`, `stepIndex` and `tutorial` are there while a tutorial runs, `text` while the active step says something. `state` is `new`, `inProgress`, `completed` or `skipped`. With no runner it is not an error: `attached` false, `idle`, no tutorials.
+- `tutorial_start {id, replay?}`: `Start`, or `Replay` with `replay` true. A `replay` that ends in `situation_failed` has forgotten the old record.
+- `tutorial_advance`: `Advance`. **It does not perform what the step asks of the player**: the game stays as it was, so a later step may meet a state it did not expect.
+- `tutorial_skip`: `Skip`.
+- **Codes:** `no_tutorial` (nothing attached), `invalid_params`, `unknown_tutorial`, `tutorial_busy`, `tutorial_finished`, `missing_situation`, `situation_failed`, `not_running`.
+- A call changes the runner at once, but a step becomes active, with its text, only at an `Update` of the game: with the manual clock send a `step` after it.
