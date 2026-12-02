@@ -9,7 +9,7 @@
 # The compiler itself comes from the preset (clang++ from PATH); for `cl` it is taken from the toolset found here.
 
 # Every check of a compiler feature reads this file again, in a project of its own: the answers go along instead of being searched again
-list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES ENGINE_VC_TOOLS_DIR ENGINE_WINDOWS_SDK_DIR ENGINE_WINDOWS_SDK_VERSION)
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES ENGINE_VC_TOOLS_DIR ENGINE_WINDOWS_SDK_DIR ENGINE_WINDOWS_SDK_VERSION ENGINE_WINDOWS_CL)
 
 foreach(_name ENGINE_VC_TOOLS_DIR ENGINE_WINDOWS_SDK_DIR ENGINE_WINDOWS_SDK_VERSION)
     if(NOT ${_name} AND NOT "$ENV{${_name}}" STREQUAL "")
@@ -108,7 +108,14 @@ set(CMAKE_MT "${_sdk_bin}/mt.exe")
 set(CMAKE_AR "${ENGINE_VC_TOOLS_DIR}/bin/Hostx64/x64/lib.exe")
 set(CMAKE_RC_STANDARD_INCLUDE_DIRECTORIES "${_sdk_include}/um" "${_sdk_include}/shared" "${_sdk_include}/ucrt" "${ENGINE_VC_TOOLS_DIR}/include")
 
-if(CMAKE_CXX_COMPILER MATCHES "(^|[/\\\\])cl(\\.exe)?$")
+# A check of a compiler feature reads this file before its compiler is known, so it takes the answer of the project
+if(NOT DEFINED ENGINE_WINDOWS_CL)
+    set(ENGINE_WINDOWS_CL OFF)
+    if(CMAKE_CXX_COMPILER MATCHES "(^|[/\\\\])cl(\\.exe)?$")
+        set(ENGINE_WINDOWS_CL ON)
+    endif()
+endif()
+if(ENGINE_WINDOWS_CL)
     set(_vc_bin "${ENGINE_VC_TOOLS_DIR}/bin/Hostx64/x64")
     set(CMAKE_C_COMPILER "${_vc_bin}/cl.exe")
     set(CMAKE_CXX_COMPILER "${_vc_bin}/cl.exe")
