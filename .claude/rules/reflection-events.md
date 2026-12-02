@@ -78,6 +78,20 @@ Choose:
 
 A subscriber or a caller that has the event's name only (the control API, a script) reaches the global channel through `Events/EventsByName.h` (`EventSubscriptions`, `EmitByName`, `EnqueueByName`; contract and statuses: `src/Modules/Events/CLAUDE.md`, "By name"). It needs `BE_EVENT` **and** `EventBase<T>`: that pair fills `TypeInfo::events`. A data-only `BE_EVENT` is `not_dispatchable`; one with no default constructor can be subscribed to but is `not_emittable`. The header of the event must be in a folder of `CI/meta_generator/reflection_targets.json` and its `.gen.hpp` included by a `.cpp`, or the event is never registered.
 
+## Events of an object
+
+A class that has events of its own (a button's click) declares each as a member, on the same line as the marker, in a `BE_CLASS`:
+
+```cpp
+struct Clicked { BE_EVENT(Clicked) BE_REFLECT_FIELD int32_t button = 0; };   // the payload: a BE_EVENT or a BE_CLASS, no EventBase
+struct Button { BE_CLASS(Button)
+    BE_EVENT_FIELD ObjectEvent<Clicked> _clicked;   // by name "clicked"; the member is no serialized field
+};
+// _clicked.Emit(Clicked{.button = 1});  or by name: EventSubscriptions::Subscribe(ref, "clicked", handler)
+```
+
+`ObjectEvent.h` (`BECore/Reflection`): the member owns its listeners, so an object that dies drops them and a subscription that dies first leaves the object; the object may even die in a handler. The payload must be complete and reflected (a `static_assert` names `BE_EVENT_FIELD` otherwise); a payload with no default constructor can be subscribed to, not emitted by name (`not_emittable`). Not allowed in a `BE_EVENT`. Each member costs one channel (about 48 bytes) and a copy of the object starts with none of the original's listeners. By name: `src/Modules/Events/CLAUDE.md`, "By name".
+
 ## Best Practices
 
 ### DO
@@ -90,4 +104,4 @@ A subscriber or a caller that has the event's name only (the control API, a scri
 - Use it for polymorphic types (use `BE_CLASS`).
 - Modify event fields after construction.
 - Expect `Is<T>()` / `Cast<T>()` (not available).
-- Use `BE_FUNCTION` (events have no reflected methods).
+- Use `BE_FUNCTION` or `BE_EVENT_FIELD` in a `BE_EVENT` (an event has no reflected methods or event members).
