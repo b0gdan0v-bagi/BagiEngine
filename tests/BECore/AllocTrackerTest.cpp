@@ -386,6 +386,16 @@ namespace BECore::Tests {
         EXPECT_EQ(AllocTracker::GetTotals().noAllocViolations, before + 1);
     }
 
+    TEST(AllocTrackerTest, AnAllocationOfTheDriverIsNoViolationOfANoAllocScope) {
+        const uint64_t before = AllocTracker::GetTotals().noAllocViolations;
+        {
+            BE_PROFILE_NO_ALLOC("DriverAllocates");
+            BE_MEM_TAG(Driver);
+            ::operator delete(::operator new(kBlock));
+        }
+        EXPECT_EQ(AllocTracker::GetTotals().noAllocViolations, before);
+    }
+
     TEST(AllocTrackerTest, ABlockFreedOutsideItsScopeIsSubtractedFromItsTag) {
         const AllocTagTotals before = AllocTracker::GetTagTotals(MemTag::UI);
         void* block = nullptr;

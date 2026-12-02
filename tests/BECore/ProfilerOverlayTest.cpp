@@ -141,6 +141,16 @@ namespace BECore::Tests {
         EXPECT_FALSE(AnyLineContains(lines, "Live"));
     }
 
+    TEST(FrameStatsTextTest, TheDriversAllocationsHaveALineOnlyWhenThereAreSome) {
+        FrameStats stats = SampleFrame();
+        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(stats, AllocTotals{}, true), "Driver"));
+        stats.driverAllocCount = 12;
+        stats.driverAllocBytes = 3072;
+        const Vector<String> lines = FormatOverlayLines(stats, AllocTotals{}, true);
+        EXPECT_TRUE(AnyLineContains(lines, "Driver allocations 12 (3.0 KB)"));
+        EXPECT_TRUE(AnyLineContains(lines, "Allocations 7 (2.0 KB)"));
+    }
+
     TEST(FrameStatsTextTest, TheLinesToAVisitorAreTheLinesOfTheVector) {
         AllocTotals totals;
         totals.liveBytes = 3 * 1024 * 1024;

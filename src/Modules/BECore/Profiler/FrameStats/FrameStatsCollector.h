@@ -38,8 +38,10 @@ namespace BECore {
         /// behind the CPU); 0: no value
         double gpuMs = 0.0;
         RenderCounters draws;
-        uint64_t allocCount = 0;  // the allocations of the frame (ENGINE_PROFILER_ALLOC; 0 without it)
+        uint64_t allocCount = 0;  // the allocations of the frame without the driver's below (ENGINE_PROFILER_ALLOC; 0 without it)
         uint64_t allocBytes = 0;
+        uint64_t driverAllocCount = 0;  // what the graphics driver and the system allocated inside its calls (MemTag::Driver)
+        uint64_t driverAllocBytes = 0;
         uint64_t liveBytes = 0;                         // at the end of the frame
         Array<uint64_t, kMemTagCount> tagAllocCount{};  // the allocations of the frame per MemTag (Alloc/CLAUDE.md, "Tags"); zeros without ENGINE_PROFILER_ALLOC
         Array<uint64_t, kMemTagCount> tagLiveBytes{};   // per MemTag at the end of the frame

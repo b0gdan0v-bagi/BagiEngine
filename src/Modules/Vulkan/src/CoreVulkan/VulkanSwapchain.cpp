@@ -3,6 +3,7 @@
 #include <CoreVulkan/VulkanDevice.h>
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 
 #include <optional>
 
@@ -101,6 +102,7 @@ namespace BECore {
 
     SwapchainStatus VulkanSwapchain::AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore,
                                                       uint32_t& outImageIndex) {
+        BE_MEM_TAG(Driver);
         const VkResult result = vkAcquireNextImageKHR(
             device.GetDevice(), _chain.swapchain,
             UINT64_MAX,               // no timeout
@@ -121,6 +123,7 @@ namespace BECore {
         presentInfo.pSwapchains        = &_chain.swapchain;
         presentInfo.pImageIndices      = &imageIndex;
 
+        BE_MEM_TAG(Driver);
         return VulkanSwapchainPolicy::ClassifyResult(vkQueuePresentKHR(device.GetPresentQueue(), &presentInfo));
     }
 

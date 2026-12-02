@@ -55,6 +55,8 @@ namespace BECore {
             WriteMembersByName(writer, stats.counters.size(), [&](size_t i) { return stats.counters[i].name.ToStringView(); }, [&](size_t i) { writer.Value(stats.counters[i].value); });
             writer.Member("cpuMs", stats.cpuMs);
             writer.Member("drawCalls", stats.draws.drawCalls);
+            writer.Member("driverAllocBytes", stats.driverAllocBytes);
+            writer.Member("driverAllocCount", stats.driverAllocCount);
             writer.Member("frame", stats.frame);
             writer.Member("frameMs", stats.frameMs);
             writer.Member("gpuMs", stats.gpuMs);
