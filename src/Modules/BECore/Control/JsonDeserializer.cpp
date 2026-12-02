@@ -58,6 +58,7 @@ namespace BECore {
         }
         ClearPathSegments();
         _errors.clear();
+        ForgetRefusedName();
         ClearWarnings();
         Scope root;
         root.node = rootView;
@@ -307,8 +308,11 @@ namespace BECore {
         if (!AcceptPoolStringLength(name, text.size())) {
             return false;
         }
-        // The one intern of a read: the value is what the field holds
-        outValue = PoolString::Intern(text);
+        const Optional<PoolString> pooled = MakePoolName(name, text);
+        if (!pooled) {
+            return false;
+        }
+        outValue = *pooled;
         return true;
     }
 
@@ -598,6 +602,7 @@ namespace BECore {
 
     void JsonDeserializer::ClearErrors() {
         _errors.clear();
+        ForgetRefusedName();
     }
 
 }  // namespace BECore

@@ -93,6 +93,25 @@ namespace BECore {
         return false;
     }
 
+    Optional<PoolString> IDeserializer::MakePoolName(StringView key, StringView text) {
+        if (_poolNameMode == PoolNameMode::Intern) {
+            return PoolString::Intern(text);
+        }
+        if (!AcceptPoolStringLength(key, text.size())) {
+            return std::nullopt;
+        }
+        if (const Optional<PoolString> known = PoolString::Find(text)) {
+            return known;
+        }
+        if (_poolNameMode == PoolNameMode::SkipUnknown) {
+            return PoolString{};
+        }
+        _hasRefusedName = true;
+        const StringView shown = CutText(text, ReaderLimits::kMaxQuotedValueBytes);
+        ReportError(key, Format("The new name '{}{}' is not accepted here", shown, shown.size() < text.size() ? "..." : ""));
+        return std::nullopt;
+    }
+
     bool IDeserializer::ReadAttributeView(StringView name, StringView& outView) {
         if (!ReadAttribute(name, _attributeViewText)) {
             return false;

@@ -23,8 +23,8 @@ namespace BECore::UIText {
         constexpr char TokenSign = '@';
 
         /// A colour text of a composite attribute: a literal, or a token when @p token is given. Without @p token a "@name" is refused
-        bool ParseColorPart(StringView text, Color& color, PoolString* token) {
-            const auto parsed = ParseColorRef(text);
+        bool ParseColorPart(StringView text, Color& color, PoolString* token, TokenPool pool) {
+            const auto parsed = ParseColorRef(text, pool);
             if (!parsed || (!parsed->token.Empty() && !token)) {
                 return false;
             }
@@ -207,7 +207,7 @@ namespace BECore::UIText {
                       static_cast<int>(shadow.color.b), static_cast<int>(shadow.color.a));
     }
 
-    Optional<UIShadowSpec> ParseShadow(StringView text, PoolString* colorToken) {
+    Optional<UIShadowSpec> ParseShadow(StringView text, PoolString* colorToken, TokenPool pool) {
         text = Trim(text);
         float numbers[ShadowNumberCount] = {};
         for (float& number : numbers) {
@@ -223,7 +223,7 @@ namespace BECore::UIText {
             text.remove_prefix(comma + 1);
         }
         Color color;
-        if (numbers[ShadowBlurIndex] < 0.0f || !ParseColorPart(text, color, colorToken)) {
+        if (numbers[ShadowBlurIndex] < 0.0f || !ParseColorPart(text, color, colorToken, pool)) {
             return std::nullopt;
         }
         return UIShadowSpec{numbers[0], numbers[1], numbers[ShadowBlurIndex], numbers[3], color};
@@ -236,7 +236,7 @@ namespace BECore::UIText {
         return Format("{},#{:02X}{:02X}{:02X}{:02X}", width, static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
     }
 
-    bool ParseTextOutline(StringView text, float& width, Color& color, PoolString* token) {
+    bool ParseTextOutline(StringView text, float& width, Color& color, PoolString* token, TokenPool pool) {
         text = Trim(text);
         const size_t comma = text.find(',');
         if (comma == StringView::npos) {
@@ -244,7 +244,7 @@ namespace BECore::UIText {
         }
         const auto parsedWidth = ParseFiniteFloat(text.substr(0, comma));
         Color parsedColor;
-        if (!parsedWidth || *parsedWidth < 0.0f || !ParseColorPart(text.substr(comma + 1), parsedColor, token)) {
+        if (!parsedWidth || *parsedWidth < 0.0f || !ParseColorPart(text.substr(comma + 1), parsedColor, token, pool)) {
             return false;
         }
         width = *parsedWidth;
@@ -259,7 +259,7 @@ namespace BECore::UIText {
         return Format("{},{},#{:02X}{:02X}{:02X}{:02X}", offsetX, offsetY, static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), static_cast<int>(color.a));
     }
 
-    bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token) {
+    bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token, TokenPool pool) {
         text = Trim(text);
         float numbers[TextShadowNumberCount] = {};
         for (float& number : numbers) {
@@ -275,7 +275,7 @@ namespace BECore::UIText {
             text.remove_prefix(comma + 1);
         }
         Color parsedColor;
-        if (!ParseColorPart(text, parsedColor, token)) {
+        if (!ParseColorPart(text, parsedColor, token, pool)) {
             return false;
         }
         offsetX = numbers[0];
@@ -325,14 +325,22 @@ namespace BECore::UIText {
         return FormatColor(color);
     }
 
-    Optional<ColorRef> ParseColorRef(StringView text) {
+    Optional<PoolString> InternTokenName(StringView name) {
+        return PoolString::Intern(name);
+    }
+
+    Optional<ColorRef> ParseColorRef(StringView text, TokenPool pool) {
         text = Trim(text);
         if (!text.empty() && text.front() == TokenSign) {
             const StringView name = text.substr(1);
             if (!UIThemes::IsValidToken(name)) {
                 return std::nullopt;
             }
-            return ColorRef{Color{}, PoolString::Intern(name)};
+            const Optional<PoolString> token = pool(name);
+            if (!token) {
+                return std::nullopt;
+            }
+            return ColorRef{Color{}, *token};
         }
         const auto color = ParseColor(text);
         if (!color) {

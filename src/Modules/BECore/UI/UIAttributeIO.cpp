@@ -21,6 +21,21 @@ namespace BECore::UIAttr {
             d.ReportError(key, StringView(Format("Invalid value: '{}'", text).c_str()));
         }
 
+        /// A text with a theme token in it, parsed by @p parse with the TokenPool of @p d; false when it was refused, the error recorded
+        template <typename Parse>
+        bool ParseWithTokens(IDeserializer& d, StringView key, const String& text, Parse&& parse) {
+            const size_t reported = d.GetErrors().size();
+            const auto tokens = [&d, key](StringView name) { return d.MakePoolName(key, name); };
+            if (parse(UIText::TokenPool(tokens))) {
+                return true;
+            }
+            // A refused token name is reported already
+            if (d.GetErrors().size() == reported) {
+                ReportMalformed(d, key, text);
+            }
+            return false;
+        }
+
     }  // namespace
 
     void WriteLength(ISerializer& s, StringView key, const UILength& length) {
@@ -123,9 +138,8 @@ namespace BECore::UIAttr {
             return false;
         }
         PoolString token;
-        const auto shadow = UIText::ParseShadow(StringView(text), &token);
-        if (!shadow) {
-            ReportMalformed(d, key, text);
+        Optional<UIShadowSpec> shadow;
+        if (!ParseWithTokens(d, key, text, [&](UIText::TokenPool pool) { return (shadow = UIText::ParseShadow(StringView(text), &token, pool)).has_value(); })) {
             return false;
         }
         out = *shadow;
@@ -145,8 +159,7 @@ namespace BECore::UIAttr {
         float parsedWidth = 0.0f;
         Color parsedColor;
         PoolString token;
-        if (!UIText::ParseTextOutline(StringView(text), parsedWidth, parsedColor, &token)) {
-            ReportMalformed(d, key, text);
+        if (!ParseWithTokens(d, key, text, [&](UIText::TokenPool pool) { return UIText::ParseTextOutline(StringView(text), parsedWidth, parsedColor, &token, pool); })) {
             return false;
         }
         width = parsedWidth;
@@ -167,8 +180,7 @@ namespace BECore::UIAttr {
         float parsedY = 0.0f;
         Color parsedColor;
         PoolString token;
-        if (!UIText::ParseTextShadow(StringView(text), parsedX, parsedY, parsedColor, &token)) {
-            ReportMalformed(d, key, text);
+        if (!ParseWithTokens(d, key, text, [&](UIText::TokenPool pool) { return UIText::ParseTextShadow(StringView(text), parsedX, parsedY, parsedColor, &token, pool); })) {
             return false;
         }
         offsetX = parsedX;
