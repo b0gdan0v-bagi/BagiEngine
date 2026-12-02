@@ -44,6 +44,10 @@ Besides what the tables below name, a frame is asked for by `AppLifecycle::Enter
 - what waits says `WakeAtGameTime` and compares `Time::GetTotalTime()`, or awaits a `DelayGame*` task ("Time over a wait");
 - what polls says `WakeAt` for its next look; a result of another thread arrives through a task or is followed by `WakeMainLoop()`.
 
+## A UI that moves by time
+
+What the in-game UI moves with no input says, in the draw that shows it, `WakeAtGameTime` of the next moment that matters, and a new feature of that kind does the same. A run that is on (a state blend, `UIElement::FollowState`; a canvas or element transition) names the present game time, which is the next frame in which game time moves; the frame after the run draws its end and lays a leaving element out of the picture. What happens only later (the tooltip's hover delay, long press and linger, `UITooltip::Tracker::GetNextChangeTime`) names that moment, and the loop sleeps until then. A game deadline and not a `Need`, because these run on game time: in a paused game they stand, and a `Need` said by their draw would keep it at the full rate.
+
 ## Time over a wait
 
 Game time does not jump over a sleep; it moves over one only as far as somebody awaits it. Each sleeping wait ends with `Time::SkipWait(now, plan.awaitedGameSeconds)`, where the awaited seconds are those left to the nearest game deadline **when that wait began** (none while the game is paused). It adds no frame, no delta and no fixed step, and the next `Tick()` measures at most one nominal frame. A **paced** wait calls none of this: the next frame measures it as any other.

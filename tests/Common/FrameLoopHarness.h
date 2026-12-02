@@ -23,11 +23,11 @@ namespace BECore::Tests {
 
     /**
      * @brief The main loop of Application::RunFrame over the test environment, on a fake clock: a plan, then a frame (the clock, the clipboard, the
-     * watched files, the control requests, EngineEnvironment::UpdateGame, the audio) or a sleep cycle. The window, the widgets and the drawing are not
-     * part of it.
+     * watched files, the control requests, EngineEnvironment::UpdateGame, the audio) or a sleep cycle. The window and the widgets are not part of it.
      *
      * The harness is the loop's waiter: a wait takes no real time and moves the fake clock by its whole length. It owns the demand, the clock, the
      * pause, the tweens and the scene manager of the core while it lives. The core services have to be up (EngineEnvironment::EnsureCoreServices).
+     * Nothing is drawn unless a case gives the loop a draw (SetDraw).
      */
     class FrameLoopHarness final : public IFrameWaiter {
     public:
@@ -98,6 +98,9 @@ namespace BECore::Tests {
                 MoveOnlyFunction<void()> action = std::exchange(_afterNextUpdate, {});
                 action();
             }
+            if (_draw) {
+                _draw();
+            }
             CoreManager::GetAudio().Update(time.GetDeltaTime());
             control.EndFrame();
             core.EndDemandedFrame();
@@ -125,6 +128,11 @@ namespace BECore::Tests {
                 }
             }
             return false;
+        }
+
+        /// What every frame draws, after the update
+        void SetDraw(MoveOnlyFunction<void()> draw) {
+            _draw = std::move(draw);
         }
 
         /// The next frame runs @p action after the scene update: what happens too late for the updates of that frame to see
@@ -185,6 +193,7 @@ namespace BECore::Tests {
         ConditionFrameWaiter _interruption;
         MoveOnlyFunction<void()> _duringNextWait;
         MoveOnlyFunction<void()> _afterNextUpdate;
+        MoveOnlyFunction<void()> _draw;
         // Far behind the real clock, so a wall-clock task another case left in the scheduler is never due in this loop
         Clock::time_point _now = Clock::time_point{} + std::chrono::hours(1);
         Clock::duration _longestWait{};

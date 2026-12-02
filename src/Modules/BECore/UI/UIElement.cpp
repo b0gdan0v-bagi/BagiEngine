@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/FrameAllocator.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIEnvironment.h>
@@ -81,8 +82,21 @@ namespace BECore {
         return stateDuration >= 0.0f ? UISettings::ClampStateTransition(stateDuration) : CoreManager::GetUIEnvironment().GetSettings().stateTransition;
     }
 
+    template <typename T>
+    const T& UIElement::FollowState(UIBlend<T>& blend, const T& target) const {
+        const double now = CoreManager::GetTime().GetTotalTime();
+        const T& shown = blend.Follow(target, now, GetStateDuration(), UIStateLook::kTransitionEase);
+        if (blend.IsRunning()) {
+            CoreManager::GetFrameDemand().WakeAtGameTime(now);  // the next frame in which game time moves
+        }
+        return shown;
+    }
+
+    template const Color& UIElement::FollowState<Color>(UIBlend<Color>&, const Color&) const;
+    template const UIStateLook::Look& UIElement::FollowState<UIStateLook::Look>(UIBlend<UIStateLook::Look>&, const UIStateLook::Look&) const;
+
     const UIStateLook::Look& UIElement::ShownLook(const UIStateLook::Look& target) {
-        return _lookBlend.Follow(target, CoreManager::GetTime().GetTotalTime(), GetStateDuration(), UIStateLook::kTransitionEase);
+        return FollowState(_lookBlend, target);
     }
 
     UIStateLook::State UIElement::GetVisualState() const {

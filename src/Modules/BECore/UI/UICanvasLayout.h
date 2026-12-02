@@ -43,6 +43,9 @@ namespace BECore {
         /// is cleared) and unlocks the input of a shown one. A steady canvas pays a loop over the elements that have the component. @return true when a run ended
         bool AdvanceTransitions(double now);
 
+        /// Whether a transition run of an element, as the last Update() found them, is on at @p now
+        [[nodiscard]] bool IsTransitioning(double now) const;
+
         /// The tree or the variants were edited: the next Update() chooses the variants and lays out again
         void Invalidate() {
             _valid = false;
