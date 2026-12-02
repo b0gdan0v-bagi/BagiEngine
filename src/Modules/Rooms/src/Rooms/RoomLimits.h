@@ -90,6 +90,12 @@ namespace BECore {
 
         /// The pause between two moves of computers in one room
         inline constexpr std::chrono::milliseconds kComputerDelay{800};
+
+        /// How long a person's seat that has to act may stay silent before the game's computer makes one move for it; 0 is no limit
+        inline constexpr std::chrono::milliseconds kTurnLimit{0};
+
+        /// The longest turn limit a room takes: a longer one is cut to it
+        inline constexpr std::chrono::hours kMaxTurnLimit{24};
     }  // namespace RoomLimits
 
     /// The times a room works with (RoomLimits by default)
@@ -100,6 +106,8 @@ namespace BECore {
         std::chrono::milliseconds abandonedTimeout = RoomLimits::kAbandonedTimeout;
         /// The pause between two moves of computers
         std::chrono::milliseconds computerDelay = RoomLimits::kComputerDelay;
+        /// The time a person's seat has for a move before the computer makes that one move; 0 is no limit (Room cuts it to 0..kMaxTurnLimit)
+        std::chrono::milliseconds turnLimit = RoomLimits::kTurnLimit;
     };
 
     /// The limits one hub runs with (RoomLimits by default)

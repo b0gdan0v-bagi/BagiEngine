@@ -62,7 +62,7 @@ namespace BECore {
         /// computer). An unknown connection (one the hub closed itself) is ignored.
         void OnDisconnected(ConnectionId connection, RoomTime now);
 
-        /// Time passes: idle connections are closed, computers move (at most one move per room per call, and per `computerDelay`),
+        /// Time passes: idle connections are closed, computers move, also for a person whose turn time is over (at most one move per room per call, and per `computerDelay`),
         /// rooms that are abandoned or have been finished for the abandoned timeout are closed, and what changed is sent.
         void Tick(RoomTime now);
 

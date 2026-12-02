@@ -29,6 +29,11 @@ namespace BECore {
      * The room is in the lobby until the host calls Start(); then it owns the game (made by the factory) and plays it.
      * A seat nobody holds (an empty one, one whose player left, one whose player has been away
      * longer than the grace) is played by a computer through StepComputers().
+     *
+     * With RoomTimings::turnLimit set, a member's seat that has to act (ISeatedGame::GetSeatActions is not empty) has that long: when the
+     * time is over, StepComputers() makes one move for it, and the seat stays the member's. A seat's time starts when it comes to have
+     * actions and starts again only when the seat itself moves and still has some, so no other seat and nothing a client does to its
+     * connection (a refused action, a drop, a return) can move it. A dropped player's time runs on.
      */
     class Room {
     public:
@@ -63,19 +68,25 @@ namespace BECore {
         /**
          * @brief A member plays an action for its seat.
          *
+         * @param now When the action arrived: the seat's next turn time counts from it. An action that comes after the seat's time is over
+         *        and before StepComputers() moved for it is accepted.
          * @param version The game version the member saw; must equal GetGameVersion().
          * @param action Untrusted; checked by the game.
          * @return the outcome of the action (public information), or `not_in_room`, `not_started`, `stale_action`, `not_your_turn`
          *         (also for a member who is away), or the game's own error (`illegal_action`, `invalid_params`). Nothing changes on an
          *         error. When the action ends the game the phase becomes Finished.
          */
-        [[nodiscard]] std::expected<UniquePtr<SeatedOutcome>, ControlError> PerformAction(PlayerId player, uint64_t version, JsonView action);
+        [[nodiscard]] std::expected<UniquePtr<SeatedOutcome>, ControlError> PerformAction(PlayerId player, RoomTime now, uint64_t version, JsonView action);
 
         /// What the member's seat may see now (`not_in_room`, `not_started`)
         [[nodiscard]] std::expected<UniquePtr<SeatedView>, ControlError> GetSeatView(PlayerId player) const;
 
         /// What the member's seat may send now (`not_in_room`, `not_started`)
         [[nodiscard]] std::expected<UniquePtr<SeatedActions>, ControlError> GetSeatActions(PlayerId player) const;
+
+        /// How long the member's seat has left before the computer moves for it: rounded up to a millisecond, from 0 to the turn limit.
+        /// Nothing without a limit, for an unknown player, and while the seat has nothing to do or the game is not being played
+        [[nodiscard]] Optional<std::chrono::milliseconds> GetTurnTimeLeft(PlayerId player, RoomTime now) const;
 
         /// The version of the game, 0 before the start
         [[nodiscard]] uint64_t GetGameVersion() const;
@@ -92,9 +103,11 @@ namespace BECore {
         [[nodiscard]] bool IsSeatComputerControlled(int seat, RoomTime now) const;
 
         /**
-         * @brief Makes one move for a computer-controlled seat, if the game wants one and the delay has passed.
+         * @brief Makes one move for a computer-controlled seat or for a member's seat whose turn time is over, if the game wants one and the
+         * delay has passed.
          *
-         * The delay counts from the start and from the last computer move. The move goes through ISeatedGame::PerformSeatAction, like a
+         * A member moved for this way stays a member on its seat (IsSeatComputerControlled and the lobby do not change). The delay counts
+         * from the start and from the last move made here. The move goes through ISeatedGame::PerformSeatAction, like a
          * person's, and is atomic. A computer choice that the game refuses is logged as an error and not retried in this call (the
          * call gives false and tries no other seat), so a misbehaving game cannot loop. A seat whose game writes no complete object is logged and
          * skipped (the next seat is tried).
@@ -192,6 +205,8 @@ namespace BECore {
             bool connected = true;
             /// Since when the connection is down; meaningful only while connected is false
             RoomTime awaySince{};
+            /// When the seat's turn time is over; nothing without a limit and while the seat has nothing to do (UpdateTurnClocks)
+            Optional<RoomTime> turnEnd;
         };
 
         [[nodiscard]] const Member* FindMember(PlayerId player) const;
@@ -199,6 +214,11 @@ namespace BECore {
         [[nodiscard]] Optional<int> FindLowestFreeSeat() const;
         void EraseMember(PlayerId player);
         void FinishIfDone();
+        /// Brings the turn clocks up to the game after a change of it, and only then: asking a game for actions allocates, and an idle tick
+        /// must not. A seat with nothing to do loses its clock; a seat without one that has to act gets a full one, and so does @p mover,
+        /// the seat that made the change, when it still has to act; every other running clock stays
+        void UpdateTurnClocks(RoomTime now, Optional<int> mover);
+        [[nodiscard]] bool IsTurnTimeOver(int seat, RoomTime now) const;
         void PassHost();
         void BumpLobbyRevision();
 

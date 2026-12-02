@@ -461,7 +461,7 @@ namespace BECore {
             return;
         }
         // The outcome is public information, but the clients learn the result from the next `view`, so it is not sent
-        if (auto performed = entry->room->PerformAction(connection.player, message.version, TapeDocument(message.action)); !performed) {
+        if (auto performed = entry->room->PerformAction(connection.player, now, message.version, TapeDocument(message.action)); !performed) {
             SendError(id, performed.error(), RoomMessageTypes::kAction);
             if (performed.error().code == RoomErrors::kStaleAction) {
                 ResendView(id, connection, *entry);
