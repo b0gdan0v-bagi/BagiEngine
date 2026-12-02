@@ -1,5 +1,6 @@
 // The edits a scene history makes and records, taken back and made again, and what it knows about the saved scene (Edit/SceneEditHistory).
 
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
@@ -597,6 +598,127 @@ namespace BECore::Tests {
         EXPECT_FALSE(_history.IsDirty());
         EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
         EXPECT_EQ(Written(), one);
+    }
+
+    TEST_F(SceneEditHistoryTest, AGroupOfEditsIsOneStep) {
+        _history.MarkSaved();
+        const String start = Written();
+
+        _history.BeginGroup(*_scene, "Several");
+        ASSERT_TRUE(_history.MoveNode(*_scene, Node("A"), &Node("B"), 1));
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Renamed"_intern, "name"));
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { Transform("A")._x = kMovedX; }, "drag"));
+        ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "elements[0].children", {}, "UIElement").has_value());
+        ASSERT_TRUE(EditComponent(Canvas(), [&] { Panel().children.front()->name = "Inner"_intern; }));
+        ASSERT_TRUE(_history.AddComponent(*_scene, Node("A"), New<QuadRendererComponent>()));
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::NothingToDo) << "the group is open";
+        ASSERT_TRUE(_history.EndGroup());
+        const String end = Written();
+
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Several");
+        EXPECT_TRUE(_history.IsDirty());
+        for (int32_t round = 0; round < 2; ++round) {
+            ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+            EXPECT_EQ(Written(), start);
+            EXPECT_FALSE(_history.IsDirty());
+            ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+            EXPECT_EQ(Written(), end);
+            EXPECT_TRUE(_history.IsDirty());
+        }
+        // The next edit of a gesture of the group joins nothing
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { Transform("A")._x = 0.0f; }, "drag"));
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
+    }
+
+    TEST_F(SceneEditHistoryTest, AGroupWithNothingInItRecordsNothingAndKeepsTheRedoTail) {
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Ab"_intern));
+        _history.MarkSaved();
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        const uint64_t version = _history.Version();
+
+        _history.BeginGroup(*_scene, "Nothing");
+        EXPECT_FALSE(_history.RenameNode(*_scene, Node("A"), "A"_intern));
+        EXPECT_FALSE(EditComponent(Transform("A"), [] {}));
+        EXPECT_FALSE(_history.EndGroup());
+
+        EXPECT_EQ(_history.Version(), version);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_FALSE(_history.IsDirty());
+        EXPECT_FALSE(_history.EndGroup()) << "none is open";
+    }
+
+    TEST_F(SceneEditHistoryTest, AGroupInATrialStaysInTheTrial) {
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Before"_intern));
+        _history.OpenTrial();
+        const String start = Written();
+
+        _history.BeginGroup(*_scene, "In the trial");
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Node("B"), 7));
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("C")));
+        ASSERT_TRUE(_history.EndGroup());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+
+        _history.DropTrial();
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Rename to Before");
+    }
+
+    TEST_F(SceneEditHistoryTest, AComponentGoesInAtItsPlace) {
+        const String start = Written();
+        IntrusivePtr<IComponent> quad = New<QuadRendererComponent>();
+
+        ASSERT_TRUE(_history.InsertComponent(*_scene, Node("A"), quad, 1));
+        const String end = Written();
+        EXPECT_EQ(Node("A").GetComponents()[1], quad);
+        EXPECT_FALSE(_history.InsertComponent(*_scene, Node("A"), New<TransformComponent>(), 0)) << "the node holds the type";
+        EXPECT_FALSE(_history.InsertComponent(*_scene, Node("C"), quad, 0)) << "it has a node";
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+
+        for (int32_t round = 0; round < 2; ++round) {
+            ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+            EXPECT_EQ(Written(), start);
+            ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+            EXPECT_EQ(Written(), end);
+        }
+    }
+
+    TEST_F(SceneEditHistoryTest, AnElementOfACanvasMadeOfDataGoesInAsAStep) {
+        const String start = Written();
+        JsonDeserializer data;
+        ASSERT_TRUE(data.Load(R"({"type":"UIElement","enabled":true,"name":"Made","components":[{"type":"HistoryListPart","enabled":true,"marks":[{"value":4}]}]})"));
+
+        const auto element = _history.InsertLoadedListElement(*_scene, Canvas(), "elements", 0, data);
+        ASSERT_TRUE(element.has_value()) << element.error().message.c_str();
+        EXPECT_FALSE(data.HasErrors()) << data.GetErrors().front().errorMessage.c_str();
+        ASSERT_EQ(Canvas().GetRoot().children.size(), 2u);
+        EXPECT_EQ(Canvas().GetRoot().children.front()->name, "Made"_intern);
+
+        const char* const part = R"({"type":"HistoryListPart","enabled":true,"marks":[]})";
+        ASSERT_TRUE(data.Load(part));
+        ASSERT_TRUE(_history.InsertLoadedListElement(*_scene, Canvas(), "elements[1].components", {}, data).has_value());
+        const String end = Written();
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 2u);
+
+        const auto expectRefused = [&](const std::expected<ListEditResult, PropertyError>& result, PropertyErrorCode code) {
+            ASSERT_FALSE(result.has_value());
+            EXPECT_EQ(result.error().code, code) << result.error().message.c_str();
+            EXPECT_EQ(Written(), end);
+            EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
+        };
+        ASSERT_TRUE(data.Load(part));
+        expectRefused(_history.InsertLoadedListElement(*_scene, Canvas(), "elements[1].components", {}, data), PropertyErrorCode::component_exists);
+        ASSERT_TRUE(data.Load(R"({"type":"UIElement","enabled":false})"));
+        expectRefused(_history.InsertLoadedListElement(*_scene, Canvas(), "elements", {}, data), PropertyErrorCode::type_mismatch);
+
+        ASSERT_EQ(_history.JumpTo(*_scene, 0), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+        ASSERT_EQ(_history.JumpTo(*_scene, 2), EditResult::Applied);
+        EXPECT_EQ(Written(), end);
     }
 
     TEST_F(SceneEditHistoryTest, ARefusedListEditChangesAndRecordsNothing) {

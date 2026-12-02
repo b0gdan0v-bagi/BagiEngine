@@ -2,6 +2,7 @@
 
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UIRectSpec.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
@@ -38,10 +39,16 @@ namespace BECore {
             PoolString token;  ///< empty: a literal
         };
 
+        /// How a parser makes the PoolString of the token name it found; nothing refuses the text. A loader passes its reader's IDeserializer::MakePoolName
+        using TokenPool = FunctionRef<Optional<PoolString>(StringView)>;
+
+        /// The TokenPool of a text no reader guards: PoolString::Intern
+        [[nodiscard]] Optional<PoolString> InternTokenName(StringView name);
+
         /// "@name" for a non-empty @p token (the colour is ignored), else FormatColor()
         [[nodiscard]] String FormatColorRef(const Color& color, PoolString token);
-        /// Any form of ParseColor(), or "@name" with a legal token name (UIThemes::IsValidToken) that is interned into the pool of names. Nothing for anything else
-        [[nodiscard]] Optional<ColorRef> ParseColorRef(StringView text);
+        /// Any form of ParseColor(), or "@name" with a legal token name (UIThemes::IsValidToken) whose PoolString @p pool makes. Nothing for anything else
+        [[nodiscard]] Optional<ColorRef> ParseColorRef(StringView text, TokenPool pool = InternTokenName);
 
         /// One radius when the four corners are equal, otherwise "topLeft,topRight,bottomRight,bottomLeft"
         [[nodiscard]] String FormatCorners(const UICorners& corners);
@@ -53,19 +60,19 @@ namespace BECore {
         /// "offsetX,offsetY,blur,spread,color", the colour in any form of ParseColor (so also "r,g,b,a": the first four commas split the numbers, the rest is the colour). The numbers
         /// are finite and the blur is not negative. A colour "@name" is refused unless @p colorToken is given: it gets the name and the spec's colour stays transparent (a literal
         /// colour sets it empty)
-        [[nodiscard]] Optional<UIShadowSpec> ParseShadow(StringView text, PoolString* colorToken = nullptr);
+        [[nodiscard]] Optional<UIShadowSpec> ParseShadow(StringView text, PoolString* colorToken = nullptr, TokenPool pool = InternTokenName);
 
         /// "width,#RRGGBBAA": the outline of a text in UI units ("@name" for a non-empty @p token)
         [[nodiscard]] String FormatTextOutline(float width, const Color& color, PoolString token = {});
         /// "width,color", the colour in any form of ParseColor (the first comma splits the width, the rest is the colour); the width is finite and not negative. "@name" as the
         /// colour is refused unless @p token is given (see ParseShadow)
-        [[nodiscard]] bool ParseTextOutline(StringView text, float& width, Color& color, PoolString* token = nullptr);
+        [[nodiscard]] bool ParseTextOutline(StringView text, float& width, Color& color, PoolString* token = nullptr, TokenPool pool = InternTokenName);
 
         /// "offsetX,offsetY,#RRGGBBAA": the hard shadow of a text in UI units ("@name" for a non-empty @p token)
         [[nodiscard]] String FormatTextShadow(float offsetX, float offsetY, const Color& color, PoolString token = {});
         /// "offsetX,offsetY,color", the colour in any form of ParseColor (the first two commas split the numbers); the numbers are finite. "@name" as the colour is refused unless
         /// @p token is given (see ParseShadow)
-        [[nodiscard]] bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token = nullptr);
+        [[nodiscard]] bool ParseTextShadow(StringView text, float& offsetX, float& offsetY, Color& color, PoolString* token = nullptr, TokenPool pool = InternTokenName);
 
         /// A number that fills the whole text (surrounding spaces are allowed)
         [[nodiscard]] Optional<float> ParseFloat(StringView text);

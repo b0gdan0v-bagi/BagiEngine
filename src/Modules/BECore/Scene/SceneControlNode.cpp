@@ -5,10 +5,14 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
     namespace {
+
+        /// DEL, the one control character above the space
+        constexpr char kDelete = 0x7F;
 
         SceneNode* FindBelow(SceneNode& root, uint64_t id) {
             for (const auto& child : root.GetChildren()) {
@@ -73,6 +77,15 @@ namespace BECore {
                 return std::unexpected(MakeControlError(SceneControlErrors::kGeneratedNode,
                                                         Format("node '{}' is made at run time, or is below such a node: a save would leave the edit out", ShownClientText(named.path))));
             }
+        }
+        return {};
+    }
+
+    std::expected<void, String> CheckClientNodeName(StringView name) {
+        // The bytes of a UTF-8 sequence are negative where `char` is signed, so they are compared unsigned
+        const bool control = eastl::any_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < ' ' || c == kDelete; });
+        if (name.size() > SceneNode::kMaxNameBytes || control || name.find_first_not_of(' ') == StringView::npos) {
+            return std::unexpected(Format("has to be 1 to {} bytes, not all spaces, with no control character", SceneNode::kMaxNameBytes));
         }
         return {};
     }

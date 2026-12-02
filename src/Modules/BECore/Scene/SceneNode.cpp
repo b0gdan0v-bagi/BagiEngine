@@ -113,6 +113,14 @@ namespace BECore {
         return true;
     }
 
+    bool SceneNode::AppendLoadedComponent(IntrusivePtr<IComponent> component) {
+        if (_scene != nullptr || _parent != nullptr || !component || component->_node != nullptr || GetComponent(component->GetTypeMeta().typeName)) {
+            return false;
+        }
+        _components.push_back(eastl::move(component));
+        return true;
+    }
+
     void SceneNode::RemoveComponent(PoolString typeName) {
         auto it = eastl::find_if(_components.begin(), _components.end(), [&typeName](const IntrusivePtr<IComponent>& comp) { return PoolString::Intern(comp->GetTypeMeta().typeName) == typeName; });
 

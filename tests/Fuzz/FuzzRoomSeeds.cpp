@@ -429,6 +429,25 @@ namespace BECore::Fuzz {
             add("scene-list-insert-component.bin", Request("70", "scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements[0].components","type":"UITextComponent"})"));
             add("scene-list-insert-value.bin", Request("71", "scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"variants","at":4294967295})"));
             add("scene-list-remove.bin", Request("72", "scene_list_remove", R"({"node":"Hud","component":"UICanvasComponent","path":"elements","at":0})"));
+            add("scene-snapshot.bin", Request("91", "scene_snapshot", R"({"node":null})"));
+            add("scene-snapshot-node.bin", Request("92", "scene_snapshot", R"({"node":"Board","depth":0})"));
+            add("scene-snapshot-bad-depth.bin", Request("93", "scene_snapshot", R"({"node":"Hud","depth":-1})"));
+            add("scene-put-node.bin",
+                Request(
+                    "94", "scene_put",
+                    R"({"node":"Board","snapshot":{"name":"Hud","layer":3,"components":[{"type":"TransformComponent","x":5.5},{"type":"QuadRendererComponent","enabled":false,"color":{"r":9}}]}})"));
+            add("scene-put-canvas.bin",
+                Request("95", "scene_put",
+                        R"({"node":"Hud","snapshot":{"components":[{"type":"UICanvasComponent","opacity":0.5,"elements":[{"type":"UIElement","name":"Panel","color":"@primary","width":"10"}]}]}})"));
+            add("scene-put-refused.bin", Request("96", "scene_put", R"({"node":null,"snapshot":{"children":[{"id":999,"components":[{"type":"NoSuchComponent"}]}]}})"));
+            add("scene-put-tree.bin",
+                Request(
+                    "97", "scene_put",
+                    R"({"node":"Board","snapshot":{"components":[{"type":"QuadRendererComponent"},{"type":"ClipRectComponent"}],"children":[{"name":"Hud","components":[{"type":"TransformComponent","x":1}],"children":[{"name":"Cell","layer":2}]}]}})"));
+            add("scene-put-elements.bin",
+                Request(
+                    "98", "scene_put",
+                    R"({"node":"Hud","snapshot":{"components":[{"type":"UICanvasComponent","elements":[{"type":"UIElement","name":"Board","components":[{"type":"UITextComponent","text":"x"}],"children":[{"type":"UIElement","name":"Cell"}]},{"type":"UIElement","name":"Panel"}]}]}})"));
             add("doc-list.bin", Request("73", "doc_list", R"({"kind":"config"})"));
             add("doc-open.bin", Request("74", "doc_open", R"({"path":"config/Closed.xml"})"));
             add("doc-open-scene.bin", Request("75", "doc_open", R"({"path":"config/SceneConfig.xml"})"));

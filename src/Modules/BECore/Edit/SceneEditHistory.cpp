@@ -3,6 +3,7 @@
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <EASTL/algorithm.h>
@@ -96,6 +97,7 @@ namespace BECore {
         if (root == _scene) {
             return;
         }
+        ASSERT(!_group, "a group of edits is for one scene");
         if (IsDirty()) {
             MarkChangedOutside();
         }
@@ -106,7 +108,34 @@ namespace BECore {
     void SceneEditHistory::Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget) {
         EditStep step{eastl::move(label), String(mergeTarget.data(), mergeTarget.size()), {}};
         step.commands.push_back(eastl::move(command));
+        PushStep(eastl::move(step));
+    }
+
+    void SceneEditHistory::PushStep(EditStep step) {
+        if (!_group) {
+            _steps.Push(eastl::move(step));
+            return;
+        }
+        for (UniquePtr<IEditCommand>& command : step.commands) {
+            _group->commands.push_back(eastl::move(command));
+        }
+    }
+
+    void SceneEditHistory::BeginGroup(Scene& scene, String label) {
+        Bind(scene);
+        ASSERT(!_group, "a group of edits is open already");
+        _group.emplace(EditStep{eastl::move(label), {}, {}});
+    }
+
+    bool SceneEditHistory::EndGroup() {
+        if (!_group) {
+            return false;
+        }
+        EditStep step = eastl::move(*_group);
+        _group.reset();
+        const uint64_t version = _steps.Version();
         _steps.Push(eastl::move(step));
+        return _steps.Version() != version;
     }
 
     IntrusivePtr<SceneNode> SceneEditHistory::AddNode(Scene& scene, PoolString name, SceneNode* parent, size_t index) {
@@ -186,7 +215,17 @@ namespace BECore {
         }
         node.AddComponent(component);
         step.commands.push_back(MakeUnique<SceneComponentPresenceCommand>(*component, true));
-        _steps.Push(eastl::move(step));
+        PushStep(eastl::move(step));
+        return true;
+    }
+
+    bool SceneEditHistory::InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index) {
+        Bind(scene);
+        const IComponent* const inserted = component.Get();
+        if (!IsInScene(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
+            return false;
+        }
+        Record("Add {} to {}"_format(inserted->GetTypeMeta().typeName, node.GetName().CStr()), MakeUnique<SceneComponentPresenceCommand>(*inserted, true));
         return true;
     }
 
@@ -209,11 +248,16 @@ namespace BECore {
         return EditList(scene, component, path, true, at, type);
     }
 
+    std::expected<ListEditResult, PropertyError> SceneEditHistory::InsertLoadedListElement(Scene& scene, IComponent& component, StringView path, Optional<size_t> at, IDeserializer& element) {
+        return EditList(scene, component, path, true, at, {}, &element);
+    }
+
     std::expected<ListEditResult, PropertyError> SceneEditHistory::RemoveListElement(Scene& scene, IComponent& component, StringView path, size_t at) {
         return EditList(scene, component, path, false, at, {});
     }
 
-    std::expected<ListEditResult, PropertyError> SceneEditHistory::EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type) {
+    std::expected<ListEditResult, PropertyError> SceneEditHistory::EditList(Scene& scene, IComponent& component, StringView path, bool insert, Optional<size_t> at, StringView type,
+                                                                            IDeserializer* element) {
         Bind(scene);
         const SceneNode* const node = component.TryGetNode();
         if (node == nullptr || !IsInScene(scene, *node)) {
@@ -224,16 +268,27 @@ namespace BECore {
         String label = insert ? "Insert into {} of {}"_format(path, typeName) : "Remove from {} of {}"_format(path, typeName);
         const auto parsed = ParsePropertyPath(path);
         UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
+        const auto apply = [&](ISerializer* removed) {
+            if (!insert) {
+                return BECore::RemoveListElement(object, path, *at, removed);
+            }
+            return element != nullptr ? BECore::InsertLoadedListElement(object, path, at, *element) : BECore::InsertListElement(object, path, at, type);
+        };
 
         if (canvas != nullptr && parsed && IsCanvasTreeList(*parsed)) {
             if (insert && parsed->segments.back().text == "components") {
                 const UIElement* const owner = FindCanvasListOwner(*canvas, *parsed);
-                if (owner != nullptr && HoldsPart(*owner, type)) {
+                // The class of loaded data is what it names itself
+                StringView added = type;
+                if (element != nullptr) {
+                    element->ReadAttributeView("type", added);
+                }
+                if (owner != nullptr && HoldsPart(*owner, added)) {
                     return std::unexpected(PropertyError{PropertyErrorCode::component_exists, "path '{}': the element holds a component of that class already"_format(path)});
                 }
             }
             BinarySerializer removed;
-            const auto result = insert ? BECore::InsertListElement(object, path, at, type) : BECore::RemoveListElement(object, path, *at, &removed);
+            const auto result = apply(&removed);
             if (result) {
                 NotifyCanvasListChanged(*canvas, *parsed);
                 Record(eastl::move(label), MakeUnique<CanvasListElementCommand>(component, *parsed, result->at, insert, insert ? Vector<uint8_t>{} : removed.GetData()));
@@ -245,7 +300,7 @@ namespace BECore {
         SceneEditCapture capture;
         IComponent* const edited[] = {&component};
         BeginEdit(scene, capture, edited);
-        const auto result = insert ? BECore::InsertListElement(object, path, at, type) : BECore::RemoveListElement(object, path, *at);
+        const auto result = apply(nullptr);
         if (result) {
             component.OnPropertyWritten(parsed->segments.front().text);
             if (!CommitEdit(scene, capture, label)) {
@@ -311,7 +366,7 @@ namespace BECore {
         if (step.commands.empty()) {
             return false;
         }
-        _steps.Push(eastl::move(step));
+        PushStep(eastl::move(step));
         return true;
     }
 
@@ -327,6 +382,9 @@ namespace BECore {
 
     EditResult SceneEditHistory::JumpTo(Scene& scene, size_t position) {
         Bind(scene);
+        if (_group) {
+            return EditResult::NothingToDo;
+        }
         SceneEditEffect effect;
         const EditResult result = _steps.JumpTo(position, [&](IEditCommand& command, EditSide side) { return ApplySceneEditCommand(scene, command, side, effect); });
         if (result != EditResult::NothingToDo) {
@@ -359,6 +417,7 @@ namespace BECore {
             ++_versionOffset;
         }
         _steps.Clear();
+        _group.reset();
         _scene = 0;
     }
 
@@ -366,6 +425,7 @@ namespace BECore {
         if (_setAside) {
             return;
         }
+        ASSERT(!_group, "a trial does not open inside a group of edits");
         const uint64_t version = Version();
         const bool dirty = IsDirty();
         _setAside.emplace(SetAside{eastl::exchange(_steps, CommandHistory{}), eastl::exchange(_scene, uint64_t{0}), eastl::exchange(_changedOutside, false), dirty, false});
@@ -376,6 +436,7 @@ namespace BECore {
         if (!_setAside) {
             return;
         }
+        ASSERT(!_group, "a trial does not end inside a group of edits");
         const uint64_t version = Version();
         _steps = eastl::move(_setAside->steps);
         _scene = _setAside->scene;

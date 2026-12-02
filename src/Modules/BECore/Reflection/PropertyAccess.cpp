@@ -59,6 +59,7 @@ namespace BECore {
             StringView type;
             ISerializer* removed = nullptr;
             IDeserializer* saved = nullptr;
+            IDeserializer* element = nullptr;  // an insert of the element this data holds
             ListEditResult result;
         };
 
@@ -387,8 +388,8 @@ namespace BECore {
                 if (!TakeList(info.size)) {
                     return false;
                 }
-                if (_list->removed != nullptr || _list->saved != nullptr) {
-                    return Fail(PropertyErrorCode::type_mismatch, "only an element of a list of objects can be saved and restored");
+                if (_list->removed != nullptr || _list->saved != nullptr || _list->element != nullptr) {
+                    return Fail(PropertyErrorCode::type_mismatch, "only an element of a list of objects can be saved and made of data");
                 }
                 if (!_list->type.empty()) {
                     return Fail(PropertyErrorCode::type_mismatch, "the list holds values, it takes no type");
@@ -415,6 +416,9 @@ namespace BECore {
                 }
                 if (_list->saved != nullptr) {
                     return list.InsertSaved(at, *_list->saved) || Fail(PropertyErrorCode::type_mismatch, "no element can be made of the saved data");
+                }
+                if (_list->element != nullptr) {
+                    return list.InsertLoaded(at, *_list->element) || Fail(PropertyErrorCode::type_mismatch, "no element can be made of the data");
                 }
                 switch (list.Insert(at, _list->type)) {
                     case PointerInsertResult::Inserted:
@@ -658,15 +662,19 @@ namespace BECore {
     }
 
     std::expected<ListEditResult, PropertyError> InsertListElement(TypedRef root, StringView path, Optional<size_t> at, StringView type) {
-        return EditList(root, path, ListEdit{ListAction::Insert, at, type, nullptr, nullptr, {}});
+        return EditList(root, path, ListEdit{ListAction::Insert, at, type, nullptr, nullptr, nullptr, {}});
+    }
+
+    std::expected<ListEditResult, PropertyError> InsertLoadedListElement(TypedRef root, StringView path, Optional<size_t> at, IDeserializer& element) {
+        return EditList(root, path, ListEdit{ListAction::Insert, at, {}, nullptr, nullptr, &element, {}});
     }
 
     std::expected<ListEditResult, PropertyError> RemoveListElement(TypedRef root, StringView path, size_t at, ISerializer* removed) {
-        return EditList(root, path, ListEdit{ListAction::Remove, at, {}, removed, nullptr, {}});
+        return EditList(root, path, ListEdit{ListAction::Remove, at, {}, removed, nullptr, nullptr, {}});
     }
 
     std::expected<ListEditResult, PropertyError> RestoreListElement(TypedRef root, StringView path, size_t at, IDeserializer& saved) {
-        return EditList(root, path, ListEdit{ListAction::Insert, at, {}, nullptr, &saved, {}});
+        return EditList(root, path, ListEdit{ListAction::Insert, at, {}, nullptr, &saved, nullptr, {}});
     }
 
 }  // namespace BECore

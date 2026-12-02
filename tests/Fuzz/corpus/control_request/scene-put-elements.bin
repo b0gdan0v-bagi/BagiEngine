@@ -1,0 +1,1 @@
+{"id":98,"method":"scene_put","params":{"node":"Hud","snapshot":{"components":[{"elements":[{"children":[{"name":"Cell","type":"UIElement"}],"components":[{"text":"x","type":"UITextComponent"}],"name":"Board","type":"UIElement"},{"name":"Panel","type":"UIElement"}],"type":"UICanvasComponent"}]}}}

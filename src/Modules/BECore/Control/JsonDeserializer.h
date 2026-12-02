@@ -16,10 +16,13 @@ namespace BECore {
      * object whatever the order of the text, with a cursor after the last match, so a document that keeps the order of the reads costs one key
      * compare each.
      *
-     * One reader serves many messages: Load() resets the document, the errors and the scopes, keeps the settings (diagnostics, purpose filter)
-     * and the buffers, so the second load of a message of the same shape allocates nothing. **The text, or the tape passed to Load(), must stay
+     * One reader serves many messages: Load() resets the document, the errors and the scopes, keeps the settings (diagnostics, purpose filter,
+     * pool name mode) and the buffers, so the second load of a message of the same shape allocates nothing. **The text, or the tape passed to Load(), must stay
      * alive and unchanged until the next Load() or the end of the reader**: strings are read from it on demand. The text is a client's: Load()
      * bounds it (ReaderLimits::kMaxJsonDocumentBytes, kMaxJsonNesting) and the reader counts open scopes against ReaderLimits::kMaxXmlNesting.
+     *
+     * **A client's names:** under a PoolNameMode other than Intern a load adds nothing to the PoolString table, neither for a PoolString field
+     * or map key nor for a name inside a text that a loader parses (a theme token of a colour).
      */
     class JsonDeserializer final : public IDeserializer {
     public:
