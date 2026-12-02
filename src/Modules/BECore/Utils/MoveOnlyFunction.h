@@ -3,6 +3,7 @@
 #include <BECore/Assert/AssertMacros.h>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -150,14 +151,15 @@ namespace BECore {
                 return std::invoke_r<R>(*HeapPointer<TCallable>(buffer), std::forward<Args>(args)...);
             }
 
+            // std::destroy_at, not `->~TCallable()`: cl refuses the named call on a closure type here (C2300)
             template <typename TCallable>
             static constexpr Ops kInlineOps{
                 [](void* from, void* to) noexcept {
                     TCallable* source = InlineCallable<TCallable>(from);
                     ::new (to) TCallable(std::move(*source));
-                    source->~TCallable();
+                    std::destroy_at(source);
                 },
-                [](void* buffer) noexcept { InlineCallable<TCallable>(buffer)->~TCallable(); },
+                [](void* buffer) noexcept { std::destroy_at(InlineCallable<TCallable>(buffer)); },
             };
 
             template <typename TCallable>
