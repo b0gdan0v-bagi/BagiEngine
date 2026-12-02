@@ -88,7 +88,8 @@ namespace BECore::Tests {
             return text;
         }
 
-        void ExpectCompilesOrRefusesInsideTheText(HostileWorld& world, StringView text, EmitBuffer& buffer) {
+        /// True when the text compiled
+        bool ExpectCompilesOrRefusesInsideTheText(HostileWorld& world, StringView text, EmitBuffer& buffer) {
             const size_t pooled = ProgramPool::Count();
             const auto compiled = CompileEffects(text, world.declaration, world.options);
             if (!compiled.has_value()) {
@@ -97,11 +98,12 @@ namespace BECore::Tests {
                 EXPECT_GE(error.column, 1U) << error.message.c_str();
                 EXPECT_LE(error.column, text.size() + 1) << error.message.c_str();
                 EXPECT_EQ(ProgramPool::Count(), pooled) << error.message.c_str();
-                return;
+                return false;
             }
             buffer.Clear();
             const EffectResult result = compiled->Run(world.context, buffer);
             EXPECT_EQ(result.refused, 0U);
+            return true;
         }
 
     }  // namespace
@@ -115,9 +117,9 @@ namespace BECore::Tests {
         uint32_t compiled = 0;
         for (uint32_t i = 0; i < kCases; ++i) {
             const String text = Mutated(good, i % kMutationKinds, rng);
-            const size_t before = ProgramPool::Count();
-            ExpectCompilesOrRefusesInsideTheText(world, text, storage.Buffer());
-            compiled += ProgramPool::Count() != before ? 1U : 0U;
+            // Not the growth of the pool: it is process-wide, so a repeated run adds nothing to it
+            const bool accepted = ExpectCompilesOrRefusesInsideTheText(world, text, storage.Buffer());
+            compiled += accepted ? 1U : 0U;
             if (::testing::Test::HasFailure()) {
                 FAIL() << "case " << i << " of kind " << i % kMutationKinds << ", " << text.size() << " bytes: " << String(text.substr(0, 200)).c_str();
             }
