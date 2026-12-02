@@ -254,6 +254,12 @@ namespace BECore {
             return _finished;
         }
 
+        /// When this seat's turn time ends, on the clock of Poll(now); nullopt when the last `view` named none. It counts from the Poll()
+        /// that took that view, so it is late by the network's delay: it is for a countdown, the server alone decides when the time is over
+        [[nodiscard]] Optional<RoomTime> GetTurnDeadline() const {
+            return _turnDeadline;
+        }
+
         /// The room, the token and the address, valid from `joined` until `left` or Leave(); not valid before. It survives a lost connection
         /// and Disconnect() (that is its use). The game saves it to Resume() later; it is a secret
         [[nodiscard]] const RoomSession& GetSession() const {
@@ -350,6 +356,7 @@ namespace BECore {
         String _actions = "[]";
         uint64_t _viewVersion = 0;
         bool _finished = false;
+        Optional<RoomTime> _turnDeadline;
         RoomSession _session;
         ControlError _lastError;
 

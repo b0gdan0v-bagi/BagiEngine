@@ -147,6 +147,17 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(RoomProtocolWriterTest, AViewNamesTheTimeLeftOnlyWhenItIsGivenOne) {
+        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, "{}", "[{}]", std::nullopt), R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"type":"view","v":1,"version":5,"view":{}})");
+        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, "{}", "[{}]", std::chrono::milliseconds(1500)),
+                  R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"timeLeftMs":1500,"type":"view","v":1,"version":5,"view":{}})");
+
+        SeatedActionList<SeatedAction> actions;
+        actions.Add(SeatedAction{});
+        EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, SeatedView{}, actions, std::chrono::milliseconds(0)),
+                  R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"timeLeftMs":0,"type":"view","v":1,"version":5,"view":{}})");
+    }
+
     TEST(RoomProtocolWriterTest, ServerMessagesAreWrittenWithTheirKeysInAlphabeticalOrder) {
         EXPECT_EQ(MakeJoinedMessage(kRoomCode, 7, kToken, 2, false), R"({"host":false,"player":7,"room":"ABCDE","seat":2,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
 

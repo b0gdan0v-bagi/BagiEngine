@@ -43,7 +43,7 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 |--------|---------|------|
 | `joined` | `room`, `player`, `token`, `seat`, `host` | to the new member, or to a returning one. The **token is a secret and goes to its owner only** |
 | `lobby` | `room`, `game`, `phase` (`lobby`, `playing`, `finished`), `host` (the host's seat, -1 when no human is left), `seats: [{seat, kind: human\|computer\|empty, name?, connected?}]`, `options?` | to every member when it changes. `name` and `connected` only for a human. `options`: the public options of the room (`Room::SetLobbyOptions`, the keys of `SeatedGameInfo::publicOptions` with a boolean or integer value, at most `kMaxLobbyOptions`), absent when none; a reader keeps only booleans and integers |
-| `view` | `room`, `seat`, `version`, `finished`, `view`, `actions` | to a member when the game version moves or its seat changes. `view` is `ISeatedGame::GetSeatView`, `actions` is `GetSeatActions` |
+| `view` | `room`, `seat`, `version`, `finished`, `view`, `actions`, `timeLeftMs?` | to a member when the game version moves or its seat changes. `view` is `ISeatedGame::GetSeatView`, `actions` is `GetSeatActions`. `timeLeftMs` is what the receiver has left of its turn limit, only while its own clock runs and in no message to anybody else: who has to act can be hidden (a claim window). A reader takes an integer from 0 to the longest limit |
 | `error` | `code`, `message`, `ref?` | `ref` is the type of the message it answers |
 | `left` | `reason` | the receiver is no longer in the room |
 | `pong` | | answer to `ping` |

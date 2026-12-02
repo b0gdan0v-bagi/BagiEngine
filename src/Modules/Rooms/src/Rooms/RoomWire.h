@@ -32,7 +32,8 @@ namespace BECore {
         explicit RoomWireEnvelope(StringView messageType) : type(messageType) {}
     };
 
-    /// `view`: `view` and `actions` are the game's own documents for the seat; `actions` is written as it is, an array or not
+    /// `view`: `view` and `actions` are the game's own documents for the seat; `actions` is written as it is, an array or not. `timeLeftMs` only
+    /// while the receiving seat has a turn time
     struct RoomWireView : RoomWireEnvelope {
         BE_CLASS(RoomWireView)
 
@@ -40,6 +41,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool finished = false;
         BE_REFLECT_FIELD TextView room;
         BE_REFLECT_FIELD int seat = 0;
+        BE_REFLECT_FIELD Optional<uint64_t> timeLeftMs;
         BE_REFLECT_FIELD uint64_t version = 0;
         BE_REFLECT_FIELD JsonPayload view;
 

@@ -174,7 +174,7 @@ namespace BECore::Fuzz {
                 return MakeLobbyMessage(*lobby);
             }
             if (const auto* view = std::get_if<ViewMessage>(&message)) {
-                return MakeViewMessage(view->room, view->seat, view->version, view->finished, view->view, view->actions);
+                return MakeViewMessage(view->room, view->seat, view->version, view->finished, view->view, view->actions, view->timeLeft);
             }
             if (const auto* error = std::get_if<ErrorMessage>(&message)) {
                 return MakeErrorMessage(error->code, error->message, error->ref);
@@ -234,6 +234,8 @@ namespace BECore::Fuzz {
                 FUZZ_CHECK(lobby->seats.size() <= RoomLimits::kMaxLobbySeats);
             } else if (const auto* rooms = std::get_if<RoomListMessage>(&*parsed)) {
                 CheckRoomList(*rooms);
+            } else if (const auto* view = std::get_if<ViewMessage>(&*parsed)) {
+                FUZZ_CHECK(!view->timeLeft || (view->timeLeft->count() >= 0 && *view->timeLeft <= RoomLimits::kMaxTurnLimit));
             }
 
             // What the builders make of a message that was read reads back, and builds the same text again
@@ -245,6 +247,9 @@ namespace BECore::Fuzz {
             const auto again = ParseServerMessage(rebuilt, std::max(maxBytes, rebuilt.size()));
             FUZZ_CHECK(again.has_value());
             FUZZ_CHECK(again->index() == parsed->index());
+            if (const auto* view = std::get_if<ViewMessage>(&*parsed)) {
+                FUZZ_CHECK(std::get<ViewMessage>(*again).timeLeft == view->timeLeft);
+            }
             FUZZ_CHECK(RebuildServerText(*again) == rebuilt);
         }
 

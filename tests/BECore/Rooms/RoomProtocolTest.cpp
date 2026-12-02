@@ -741,6 +741,27 @@ namespace BECore::Tests {
         EXPECT_EQ(read->actions, "[]");
     }
 
+    TEST(RoomProtocolTest, TheTimeLeftOfAViewIsOptionalAndBoundedByTheLongestTurnLimit) {
+        const auto without = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, "{}", "[]"));
+        const auto* plain = ServerAs<ViewMessage>(without);
+        ASSERT_NE(plain, nullptr);
+        EXPECT_FALSE(plain->timeLeft.has_value());
+
+        const std::chrono::milliseconds longest = RoomLimits::kMaxTurnLimit;
+        for (const std::chrono::milliseconds left : {std::chrono::milliseconds(0), longest}) {
+            const auto parsed = ParseServerMessage(MakeViewMessage("ABCDE", 0, 1, false, "{}", "[]", left));
+            const auto* read = ServerAs<ViewMessage>(parsed);
+            ASSERT_NE(read, nullptr);
+            EXPECT_EQ(read->timeLeft, Optional<std::chrono::milliseconds>(left));
+        }
+
+        const String tooLong = Format("{}", longest.count() + 1);
+        for (const StringView value : {StringView("-1"), StringView(tooLong.c_str()), StringView("1.5"), StringView("\"100\""), StringView("true"), StringView("null")}) {
+            const String text = Message("view", Format(R"("room":"ABCDE","seat":0,"version":1,"finished":false,"view":{{}},"actions":[],"timeLeftMs":{})", value));
+            EXPECT_EQ(ServerErrorCodeOf(text), String("bad_message")) << String(value).c_str();
+        }
+    }
+
     TEST(RoomProtocolTest, ParseServerMessageReadsErrorsWithAndWithoutRef) {
         const auto plain = ParseServerMessage(MakeErrorMessage("bad_message", "nope"));
         const auto* plainError = ServerAs<ErrorMessage>(plain);

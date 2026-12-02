@@ -359,6 +359,7 @@ namespace BECore {
         _seat = message.seat;
         _viewVersion = message.version;
         _finished = message.finished;
+        _turnDeadline = message.timeLeft ? Optional<RoomTime>(_now + *message.timeLeft) : std::nullopt;
         _view = std::move(message.view);
         _actions = std::move(message.actions);
         _host = _lobby.hostSeat >= 0 && _lobby.hostSeat == _seat;
@@ -544,6 +545,7 @@ namespace BECore {
         _actions = "[]";
         _viewVersion = 0;
         _finished = false;
+        _turnDeadline.reset();
     }
 
     void RoomClient::Emit(RoomClientEventKind kind, StringView code, StringView message, StringView ref, uint16_t closeCode, bool willRetry) {

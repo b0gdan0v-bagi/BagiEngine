@@ -537,6 +537,13 @@ namespace BECore {
             }
             message.view = CompactText(*view);
             message.actions = CompactText(*actions);
+            if (FindParam(root, "timeLeftMs")) {
+                const auto timeLeft = RequireInt(root, "timeLeftMs", 0, std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count());
+                if (!timeLeft) {
+                    return std::unexpected(timeLeft.error());
+                }
+                message.timeLeft = std::chrono::milliseconds(*timeLeft);
+            }
             return ServerMessage(std::move(message));
         }
 
@@ -813,9 +820,20 @@ namespace BECore {
         return out;
     }
 
-    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson) {
+    namespace {
+
+        void SetTimeLeft(RoomWireView& wire, Optional<std::chrono::milliseconds> timeLeft) {
+            if (timeLeft) {
+                wire.timeLeftMs = static_cast<uint64_t>(timeLeft->count());
+            }
+        }
+
+    }  // namespace
+
+    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson, Optional<std::chrono::milliseconds> timeLeft) {
         ScratchScope scratch;
         RoomWireView wire;
+        SetTimeLeft(wire, timeLeft);
         wire.actions = JsonPayload::Text(actionsJson);
         wire.finished = finished;
         wire.room = TextView(room);
@@ -827,13 +845,14 @@ namespace BECore {
         EXPECT(writer.IsComplete());
     }
 
-    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson) {
+    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson, Optional<std::chrono::milliseconds> timeLeft) {
         String out;
-        AppendViewMessage(out, room, seat, version, finished, viewJson, actionsJson);
+        AppendViewMessage(out, room, seat, version, finished, viewJson, actionsJson, timeLeft);
         return out;
     }
 
-    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions) {
+    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
+                           Optional<std::chrono::milliseconds> timeLeft) {
         ScratchScope scratch;
         // The payloads are views of these named callables, which outlive the one write below (JsonPayload.h: a temporary lambda does not compile)
         const auto writeView = [&view](JsonWriter& writer) -> std::expected<void, ControlError> {
@@ -846,6 +865,7 @@ namespace BECore {
         };
         RoomWireView wire;
         wire.actions = JsonPayload::Streamed(writeActions);
+        SetTimeLeft(wire, timeLeft);
         wire.finished = finished;
         wire.room = TextView(room);
         wire.seat = seat;
@@ -856,9 +876,9 @@ namespace BECore {
         EXPECT(writer.IsComplete());
     }
 
-    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions) {
+    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions, Optional<std::chrono::milliseconds> timeLeft) {
         String out;
-        AppendViewMessage(out, room, seat, version, finished, view, actions);
+        AppendViewMessage(out, room, seat, version, finished, view, actions, timeLeft);
         return out;
     }
 

@@ -5,6 +5,7 @@
 #include <Games/SeatedAnswers.h>
 #include <Rooms/RoomLimits.h>
 #include <Rooms/RoomTypes.h>
+#include <chrono>
 
 namespace BECore {
 
@@ -207,17 +208,23 @@ namespace BECore {
     void AppendLobbyMessage(String& out, const LobbySnapshot& lobby);
     [[nodiscard]] String MakeLobbyMessage(const LobbySnapshot& lobby);
 
-    /// `view {room, seat, version, finished, view, actions}`: what the game says the seat sees and may send now (no hidden information
-    /// of the others: the game's contract). @p viewJson and @p actionsJson are each exactly one JSON value, written as they are (compact
-    /// text stays compact, blanks stay blanks), an @p actionsJson that is no array too; a text that is no value makes no valid message.
-    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson);
-    [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson);
+    /// `view {room, seat, version, finished, view, actions, timeLeftMs?}`: what the game says the seat sees and may send now (no hidden
+    /// information of the others: the game's contract). @p viewJson and @p actionsJson are each exactly one JSON value, written as they are
+    /// (compact text stays compact, blanks stay blanks), an @p actionsJson that is no array too; a text that is no value makes no valid message.
+    /// @p timeLeft is what the receiving seat has left for its turn (Room::GetTurnTimeLeft), from 0 to RoomLimits::kMaxTurnLimit, written as
+    /// `timeLeftMs`; nullopt leaves it out. It is for that seat alone: who has to act can be hidden from the others
+    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson,
+                           Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
+    [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson,
+                                         Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
 
     /// The same message from the typed answers of a game: @p view and @p actions are written by their generated `WriteJson` straight into the message, and the
     /// bytes are those of the text overload given the equal compact documents. This is the form the room and the hub use; the text overload is for what a
     /// test or a client fixture holds as text.
-    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions);
-    [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions);
+    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
+                           Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
+    [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
+                                         Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
 
     /// `rooms {game, rooms:[{room, host, taken, seats, started, options?}], more}`: the answer to `list_rooms`
     void AppendRoomListMessage(String& out, const RoomListMessage& list);
@@ -258,6 +265,8 @@ namespace BECore {
         bool finished = false;
         String view = "{}";
         String actions = "[]";
+        /// What this seat had left for its turn when the server wrote the message; nullopt when it named none
+        Optional<std::chrono::milliseconds> timeLeft;
     };
 
     /// `error`

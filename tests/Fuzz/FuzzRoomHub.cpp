@@ -242,6 +242,15 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(viewSeat == connection.joinedSeat);
                 }
                 connection.viewSeat = viewSeat;
+                // A time is told exactly to a seat that has something to do, and is never more than a turn has
+                const Optional<JsonView> actions = FindParam(message, "actions");
+                FUZZ_CHECK(actions && actions->IsArray());
+                const Optional<JsonView> timeLeft = FindParam(message, "timeLeftMs");
+                FUZZ_CHECK(timeLeft.has_value() == (actions->Size() > 0));
+                if (timeLeft) {
+                    const auto left = GetParamInt(message, "timeLeftMs");
+                    FUZZ_CHECK(left && *left >= 0 && *left <= kTurnLimit.count());
+                }
             }
 
             /// After every operation: what the hub counts agrees with what the transport was told

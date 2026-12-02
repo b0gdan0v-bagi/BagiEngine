@@ -94,7 +94,7 @@ namespace BECore {
         /// How long a person's seat that has to act may stay silent before the game's computer makes one move for it; 0 is no limit
         inline constexpr std::chrono::milliseconds kTurnLimit{0};
 
-        /// The longest turn limit a room takes: a longer one is cut to it
+        /// The longest turn limit a room takes (a longer one is cut to it), so also the most time left a reader accepts in a `view`
         inline constexpr std::chrono::hours kMaxTurnLimit{24};
     }  // namespace RoomLimits
 

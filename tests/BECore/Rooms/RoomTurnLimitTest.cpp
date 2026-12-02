@@ -373,4 +373,49 @@ namespace BECore::Tests {
         EXPECT_EQ(game.GetPlayCount(), 1);
     }
 
+    TEST(RoomTurnLimitTest, EachSeatIsToldOnlyItsOwnTimeAndWhatIsLeftOfIt) {
+        RoomHubSettings settings = HubHarness::MakeSettings();
+        settings.timings.turnLimit = kLimit;
+        HubHarness harness(settings, false, MakeSequence(42),
+                           [](HubHarness&, SeatedGameRegistry& registry) { EXPECT_TRUE(registry.Register(SeatedGameInfo{"ready", 4}, [] { return MakeUnique<ReadyGame>(Needed{2, 1, 0, 0}); })); });
+        const Vector<ConnectionId> players = harness.MakeLobby(3, "ready");
+        harness.Start(At(players, 0));
+
+        const auto timeOf = [&harness](ConnectionId id) -> Optional<int64_t> {
+            const ReceivedMessage& view = Require(harness.Client(id).Last(RoomMessageTypes::kView));
+            return GetParamInt(view.Root(), "timeLeftMs");
+        };
+        const auto left = [](milliseconds rest) { return Optional<int64_t>(rest.count()); };
+        EXPECT_EQ(timeOf(At(players, 0)), left(kLimit));
+        EXPECT_EQ(timeOf(At(players, 1)), left(kLimit));
+        EXPECT_FALSE(timeOf(At(players, 2)).has_value());
+
+        harness.Tick(std::chrono::seconds(3));
+        ASSERT_TRUE(harness.PlayFirstAction(At(players, 0)));
+        EXPECT_EQ(timeOf(At(players, 0)), left(kLimit));
+        EXPECT_EQ(timeOf(At(players, 1)), left(kLimit - std::chrono::seconds(3)));
+
+        // The view after a stale action and the view of a return carry the rest as of then
+        harness.Tick(std::chrono::seconds(1));
+        harness.SendText(At(players, 1), R"({"v":1,"type":"action","version":0,"action":{}})");
+        EXPECT_EQ(harness.Client(At(players, 1)).LastErrorCode(), RoomErrors::kStaleAction);
+        EXPECT_EQ(timeOf(At(players, 1)), left(kLimit - std::chrono::seconds(4)));
+
+        const String code = harness.Client(At(players, 1)).roomCode;
+        const String token = harness.Client(At(players, 1)).token;
+        harness.Disconnect(At(players, 1));
+        harness.Tick(std::chrono::seconds(1));
+        const ConnectionId returned = harness.Connect();
+        harness.JoinByToken(returned, code, token);
+        EXPECT_EQ(timeOf(returned), left(kLimit - std::chrono::seconds(5)));
+
+        for (const auto& [id, client] : harness.Clients()) {
+            for (const ReceivedMessage& message : client.received) {
+                if (message.type != RoomMessageTypes::kView || client.seat == 2) {
+                    EXPECT_EQ(message.text.find("timeLeftMs"), String::npos) << message.text.c_str();
+                }
+            }
+        }
+    }
+
 }  // namespace BECore::Tests
