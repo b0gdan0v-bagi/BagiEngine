@@ -1,6 +1,6 @@
 # Tutorial: guided steps described in data
 
-A game's tutorial is a document: tutorials of steps, each with conditions over objects of the game (`Values/CLAUDE.md`) and events by name. Nothing here knows a game or draws.
+A game's tutorial is a document: tutorials of steps, each with conditions over objects of the game (`Values/CLAUDE.md`), events by name and the situation it asks the game for. Nothing here knows a game or draws.
 
 ## The document
 
@@ -28,6 +28,7 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 - `when` (true when not written), `done` (optional) and the `when` of a branch are `Value<bool>`: a literal, `from` or `expr`.
 - A step needs a way to be done: `done`, `doneEvent` or `confirm="true"`. `done` is an `Optional`, so `done="false"` is written and never ends the step, unlike no `done`.
 - `startEvent` and `doneEvent` name events that can be subscribed by name (`Events/CLAUDE.md`, "By name"). Beside a `doneEvent`, `done` ends nothing by itself: it is the condition under which the event ends the step, since a condition cannot read the fields of an event.
+- `<situation name="deal" argument="pungHand"/>` in a step asks the game for a fixed situation ("Situations"). The argument is free text for the game; one without a name is refused.
 - `next` and a branch's `to` name a step of the same tutorial or `end`, which no step may take as its id. An empty `next` is the step that follows.
 
 ## Loading
@@ -39,12 +40,12 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 `TutorialRunner` runs one tutorial of a library at a time. The game implements `ITutorialHost` and calls `Update` once a frame; the runner draws nothing and takes no input.
 
 - **Borrowed:** the library, the host and the progress outlive the runner. The host builds its `Context` over the library's `context` field, so the library is not moved after that.
-- **Phases:** `Idle`; `Waiting` until the step's `when` holds; `Active` until the step is done. `Update` makes at most one change of phase, so every phase is seen for a frame, and a steady one allocates nothing. `GetVersion` grows with every change of phase, step or tutorial.
+- **Phases:** `Idle`; `Waiting` until the step's `when` holds (and its `startEvent` came); `Active` until the step is done. `Update` makes at most one change of phase, so every phase is seen for a frame, and a steady one allocates nothing. `GetVersion` grows with every change of phase, step or tutorial.
 - **A condition holds only when it can be read:** with no context, or no object at a level the value reads, it is false. A literal needs no context. The host's context getter only answers and never calls the runner back.
-- **Done:** `done` ends an active step once it holds; `Confirm` ends an active step with `confirm`; a step with `confirm` alone waits for it. The runner listens to no event yet, so a step with a `startEvent` never leaves `Waiting` by `Update`, and one with a `doneEvent` is not ended by its `done`.
+- **Done:** `done` ends an active step once it holds, a `doneEvent` when it comes ("Events"); `Confirm` ends an active step with `confirm`; a step with `confirm` alone waits for it.
 - **Next:** at the end of a step the first branch whose `when` holds names the step that follows, else `next`, else the step written after it. `end`, or past the last step, completes the tutorial. A branch may go back.
 - **Leaving:** `Skip` is the player's choice and ends the tutorial as skipped; `Stop` leaves it unfinished (a scene change). `Advance` is for tools and QA: it ends the current step, waiting or active, as if it were done, end rule included.
-- **Starting:** `Start` is refused for a finished tutorial (completed or skipped); `Replay` forgets what is known and starts. A refused `Replay` forgets nothing.
+- **Starting:** `Start` is refused for a finished tutorial (completed or skipped); `Replay` forgets what is known and starts. A `Replay` refused before a run begins forgets nothing.
 
 ## Progress
 
@@ -54,3 +55,20 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 - **Resume:** `Start` of an unfinished tutorial goes on at its step, or at the first step when the content no longer has it.
 - **Shown once:** a step that was seen when the run started is passed over the first time the run meets it: its end rule runs, branches included, and it never waits. The step resumed at and a step with `repeat` are shown. A step the same run comes back to is shown, so a retry branch works and passing over cannot loop. A run left with nothing to show is completed inside the call that moved it, `Start` included.
 - **Untrusted:** a record of a tutorial or a step the content does not have is kept (a newer build may know it); of two records of one id the first counts, and a replay forgets both.
+
+## Events
+
+`Start` subscribes once to each event the tutorial names and the end of the run (completed, skipped, stopped, the runner destroyed) ends the subscriptions. A delivery is only recorded (`TutorialDeliveries`): it moves nothing, calls nobody and allocates nothing, and the next `Update` decides. Events are emitted on the thread that updates the runner.
+
+- **What a wait hears:** a `startEvent` since the step began to wait, a `doneEvent` since it became active. The `Update` that looks takes the delivery when the condition holds then (`when` for a start, `done`, if written, for the end) and drops it when it does not: the condition filters the event.
+- **One delivery, one wait:** what came after a delivery that was taken counts for the next wait even before the next `Update`, the `doneEvent` of a step that its first look makes active included. So two discards in one frame finish two steps in a row, and a step that starts and ends on one event needs it twice.
+- **A step that ends otherwise** (`done`, `Confirm`, `Advance`) leaves nothing behind: the next wait hears what comes afterwards.
+- **Bounded:** between two updates a fixed number of deliveries of each event is held; more are dropped.
+
+## Situations
+
+A tutorial asks for a hand or a board without knowing the game: `ITutorialHost::HasTutorialSituation` and `PrepareTutorialSituation`, both false until the game overrides them.
+
+- `Start` and `Replay` refuse a tutorial that names a situation the host has not (`missing_situation`), before anything changes.
+- The host prepares once when the step begins to wait, a resume included, a passed-over step not. The runner is already at the step, so an event the host emits then is heard by its wait: it can start the step, but not end one that is not active yet.
+- The host may `Skip` or `Stop` from inside the call, and its answer is then ignored. A false answer otherwise ends the run as `Stop` does, with one error in the log; when `Start` made that call it answers `situation_failed`.

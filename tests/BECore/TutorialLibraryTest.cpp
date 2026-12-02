@@ -35,6 +35,7 @@ namespace BECore::Tests {
         /// Every field of a step away from its default, and a `done` that is written and false
         constexpr StringView kEveryField = R"(
             <step id="a" startEvent="TutorialTestClaimed" doneEvent="TutorialTestClaimed" confirm="true" repeat="true" text="tutorial.a" next="b" done="false" when="false">
+              <situation name="deal" argument="pung hand"/>
               <branches><branch to="end"/><branch to="a"><when from="view.canPung"/></branch></branches>
             </step>
             <step id="b" confirm="true"/>)";
@@ -56,6 +57,8 @@ namespace BECore::Tests {
             EXPECT_TRUE(step.repeat);
             EXPECT_EQ(step.text, "tutorial.a"_intern);
             EXPECT_EQ(step.next, "b"_intern);
+            EXPECT_EQ(step.situation.name, "deal"_intern);
+            EXPECT_EQ(step.situation.argument, "pung hand");
             EXPECT_EQ(step.when, Value<bool>(false));
             EXPECT_EQ(Require(step.done), Value<bool>(false));
             ASSERT_EQ(step.branches.size(), 2u);
@@ -155,6 +158,10 @@ namespace BECore::Tests {
     TEST(TutorialLibraryTest, AnEventIsOneThatCanBeSubscribedByName) {
         ExpectRefused(OneTutorial(R"(<step id="a" doneEvent="TutorialTestMissing"/>)"), "TutorialTestMissing");
         ExpectRefused(OneTutorial(R"(<step id="a" confirm="true" startEvent="TutorialTestView"/>)"), "startEvent");
+    }
+
+    TEST(TutorialLibraryTest, ASituationWithAnArgumentHasAName) {
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><situation argument="hand"/></step>)"), "step 'a': the situation has an argument and no name");
     }
 
     TEST(TutorialLibraryTest, EveryProblemIsReported) {

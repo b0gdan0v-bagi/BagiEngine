@@ -45,6 +45,9 @@ namespace BECore {
             if (!step.done.has_value() && step.doneEvent.Empty() && !step.confirm) {
                 problems.push_back(Format("{}: nothing ends the step, it needs 'done', 'doneEvent' or 'confirm'", where));
             }
+            if (step.situation.name.Empty() && !step.situation.argument.empty()) {
+                problems.push_back(Format("{}: the situation has an argument and no name", where));
+            }
             CheckEvent(where, "startEvent", step.startEvent, problems);
             CheckEvent(where, "doneEvent", step.doneEvent, problems);
             if (!step.next.Empty()) {

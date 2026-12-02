@@ -1,5 +1,8 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Types/Types.h>
+
 namespace BECore {
 
     class Context;
@@ -15,6 +18,20 @@ namespace BECore {
          * Asked at each use and not kept. It only answers: it must not call back into the runner that asks.
          */
         [[nodiscard]] virtual const Context* GetTutorialContext() = 0;
+
+        /// Whether the game can make the situation @p name: a tutorial with a step that names one it cannot is not started. It only answers, as the context getter does
+        [[nodiscard]] virtual bool HasTutorialSituation(PoolString /*name*/) const {
+            return false;
+        }
+
+        /**
+         * @brief Makes the situation a step asks for, once when the step begins to wait; false when it could not, which ends the run unfinished
+         *
+         * It may emit events, and it may call `Skip` or `Stop` of the runner that asks: the answer is then ignored. @p argument is the text of the step, valid as long as the library.
+         */
+        [[nodiscard]] virtual bool PrepareTutorialSituation(PoolString /*name*/, StringView /*argument*/) {
+            return false;
+        }
     };
 
 }  // namespace BECore

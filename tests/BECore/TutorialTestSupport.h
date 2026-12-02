@@ -5,7 +5,9 @@
 #include <BECore/Tutorial/TutorialLibrary.h>
 #include <BECore/TutorialTestTypes.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Values/Context.h>
+#include <EASTL/algorithm.h>
 #include <expected>
 #include <gtest/gtest.h>
 
@@ -60,10 +62,25 @@ namespace BECore::Tests {
             return readable ? &context : nullptr;
         }
 
+        bool HasTutorialSituation(PoolString name) const override {
+            return eastl::find(situations.begin(), situations.end(), name) != situations.end();
+        }
+
+        bool PrepareTutorialSituation(PoolString name, StringView argument) override {
+            requests.push_back(Format("{}:{}", name.ToStringView(), argument));
+            return !prepare || prepare();
+        }
+
         TutorialTestData::TutorialTestView view;
         Context context;
         /// False: the game has nothing to read now
         bool readable = true;
+        /// The situations the game says it can make
+        Vector<PoolString> situations;
+        /// What was asked for, `name:argument` each
+        Vector<String> requests;
+        /// What the game does when asked, its answer included; empty: it can
+        MoveOnlyFunction<bool()> prepare;
     };
 
 }  // namespace BECore::Tests

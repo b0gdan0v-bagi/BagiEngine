@@ -24,6 +24,15 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString to;
     };
 
+    /// A fixed situation a step asks the game for (`ITutorialHost`); an empty name asks for none
+    struct TutorialSituation {
+        BE_CLASS(TutorialSituation)
+
+        BE_REFLECT_FIELD PoolString name;
+        /// What the game makes of it; the tutorial does not read it
+        BE_REFLECT_FIELD String argument;
+    };
+
     /// One step: what it waits for, what ends it and where it leads (`Tutorial/CLAUDE.md`)
     struct TutorialStep {
         BE_CLASS(TutorialStep)
@@ -41,6 +50,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool confirm = false;
         /// The step is shown even when an earlier run has shown it
         BE_REFLECT_FIELD bool repeat = false;
+        /// What the game prepares when the step begins to wait
+        BE_REFLECT_FIELD TutorialSituation situation;
         /// The key of the step's text in the string table
         BE_REFLECT_FIELD PoolString text;
         /// Where the step leads when no branch holds: a step id or `TutorialNames::end`; empty is the step that follows

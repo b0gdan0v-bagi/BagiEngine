@@ -37,4 +37,14 @@ namespace BECore::TutorialTestData {
         BE_EVENT(TutorialTestClaimed)
     };
 
+    /// The scripted game drew a tile
+    struct TutorialTestDrawn : EventBase<TutorialTestDrawn> {
+        BE_EVENT(TutorialTestDrawn)
+    };
+
+    /// The scripted game discarded a tile
+    struct TutorialTestDiscarded : EventBase<TutorialTestDiscarded> {
+        BE_EVENT(TutorialTestDiscarded)
+    };
+
 }  // namespace BECore::TutorialTestData
