@@ -26,10 +26,23 @@ namespace BECore {
             }
         }
 
-        void CheckTarget(const TutorialDefinition& tutorial, StringView where, StringView key, PoolString target, Vector<String>& problems) {
-            if (target != TutorialNames::end && !tutorial.FindStep(target).has_value()) {
+        void CheckDestination(const TutorialDefinition& tutorial, StringView where, StringView key, PoolString destination, Vector<String>& problems) {
+            if (destination != TutorialNames::end && !tutorial.FindStep(destination).has_value()) {
                 const PoolString end = TutorialNames::end;
-                problems.push_back(Format("{}: {} '{}' names no step of the tutorial and is not '{}'", where, key, target.ToStringView(), end.ToStringView()));
+                problems.push_back(Format("{}: {} '{}' names no step of the tutorial and is not '{}'", where, key, destination.ToStringView(), end.ToStringView()));
+            }
+        }
+
+        void CheckTarget(const TutorialStep& step, StringView where, Vector<String>& problems) {
+            const TutorialTarget& target = step.target;
+            if (int{!target.element.empty()} + int{!target.node.empty()} + int{!target.rect.Empty()} > 1) {
+                problems.push_back(Format("{}: the target names more than one of 'element', 'node' and 'rect'", where));
+            }
+            if (target.canvas.empty() != target.element.empty()) {
+                problems.push_back(Format("{}: the target has one of 'canvas' and 'element' without the other", where));
+            }
+            if (step.input == TutorialInput::Target && target.IsEmpty()) {
+                problems.push_back(Format("{}: input 'Target' needs a target", where));
             }
         }
 
@@ -71,14 +84,15 @@ namespace BECore {
             if (step.situation.name.Empty() && !step.situation.argument.empty()) {
                 problems.push_back(Format("{}: the situation has an argument and no name", where));
             }
+            CheckTarget(step, where, problems);
             CheckArgs(step, where, problems);
             CheckEvent(where, "startEvent", step.startEvent, problems);
             CheckEvent(where, "doneEvent", step.doneEvent, problems);
             if (!step.next.Empty()) {
-                CheckTarget(tutorial, where, "next", step.next, problems);
+                CheckDestination(tutorial, where, "next", step.next, problems);
             }
             for (const TutorialBranch& branch : step.branches) {
-                CheckTarget(tutorial, where, "branch to", branch.to, problems);
+                CheckDestination(tutorial, where, "branch to", branch.to, problems);
             }
         }
 
@@ -108,6 +122,8 @@ namespace BECore {
         TutorialLibrary library;
         // A boolean that is not one would read as false in silence, and the document is refused on any error anyway
         deserializer.SetStrictValues(true);
+        // So is a misspelt key: what it was meant to write keeps its default
+        deserializer.SetDiagnostics(DiagnosticsMode::Error);
         {
             const ValueLinkScope scope(documentName);
             library.Deserialize(deserializer);

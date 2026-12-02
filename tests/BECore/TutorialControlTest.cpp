@@ -8,6 +8,7 @@
 #include <BECore/Tutorial/TutorialRunner.h>
 #include <BECore/TutorialTestSupport.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <gtest/gtest.h>
 
@@ -177,6 +178,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(TutorialControlTest, TheEngineOffersItsHubToItsOwnControlService) {
+        EngineEnvironment::EnsureCoreServices();
         Play play;
         play.runner.AttachTo(CoreManager::GetTutorials());
         const ControlReply state = CallControlText(CoreManager::GetControlService(), 1, "tutorial_state");

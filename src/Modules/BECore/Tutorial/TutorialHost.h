@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Rect.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 
@@ -31,6 +32,15 @@ namespace BECore {
          */
         [[nodiscard]] virtual bool PrepareTutorialSituation(PoolString /*name*/, StringView /*argument*/) {
             return false;
+        }
+
+        /**
+         * @brief Where the thing a target calls @p name is now, in scene units of the scene the tutorial is shown in; empty while it is not on screen
+         *
+         * It only answers, as the context getter does, and allocates nothing: it may be asked every frame.
+         */
+        [[nodiscard]] virtual Optional<Rect> GetTutorialRect(PoolString /*name*/) {
+            return {};
         }
     };
 

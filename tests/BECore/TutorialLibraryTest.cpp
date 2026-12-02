@@ -34,8 +34,9 @@ namespace BECore::Tests {
 
         /// Every field of a step away from its default, and a `done` that is written and false
         constexpr StringView kEveryField = R"(
-            <step id="a" startEvent="TutorialTestClaimed" doneEvent="TutorialTestClaimed" confirm="true" repeat="true" text="tutorial.a" next="b" done="false" when="false">
+            <step id="a" startEvent="TutorialTestClaimed" doneEvent="TutorialTestClaimed" confirm="true" repeat="true" text="tutorial.a" next="b" done="false" when="false" input="Target" dim="true">
               <situation name="deal" argument="pung hand"/>
+              <target canvas="Panel" element="Plate/Burst"/>
               <args>
                 <arg name="n" explain="true"><integer expr="view.needed + 1"/></arg>
                 <arg name="share" number="0.5"/>
@@ -44,6 +45,13 @@ namespace BECore::Tests {
               <branches><branch to="end"/><branch to="a"><when from="view.canPung"/></branch></branches>
             </step>
             <step id="b" confirm="true"/>)";
+
+        /// A step for each kind of thing a target can name, and one that points at nothing
+        constexpr StringView kTargets = R"(
+            <step id="element" confirm="true" input="Target" dim="true"><target canvas="Panel" element="ControlsPlate/Burst"/></step>
+            <step id="node" confirm="true" input="Target"><target node="Sprites/Gem"/></step>
+            <step id="rect" confirm="true" dim="true"><target rect="fountain"/></step>
+            <step id="none" confirm="true"/>)";
 
         String SaveXml(const TutorialLibrary& library) {
             XmlSerializer serializer;
@@ -64,6 +72,10 @@ namespace BECore::Tests {
             EXPECT_EQ(step.next, "b"_intern);
             EXPECT_EQ(step.situation.name, "deal"_intern);
             EXPECT_EQ(step.situation.argument, "pung hand");
+            EXPECT_EQ(step.target.canvas, "Panel");
+            EXPECT_EQ(step.target.element, "Plate/Burst");
+            EXPECT_EQ(step.input, TutorialInput::Target);
+            EXPECT_TRUE(step.dim);
             ASSERT_EQ(step.args.size(), 3u);
             EXPECT_EQ(step.args[0].name, "n"_intern);
             EXPECT_TRUE(step.args[0].explain);
@@ -80,6 +92,26 @@ namespace BECore::Tests {
             EXPECT_EQ(step.branches[0].when, Value<bool>(true));
             EXPECT_TRUE(step.branches[1].when.IsSlot());
             EXPECT_FALSE(tutorial.steps[1].done.has_value());
+        }
+
+        void ExpectTargets(const TutorialLibrary& library) {
+            const TutorialDefinition& tutorial = Require(library.Find("t"));
+            ASSERT_EQ(tutorial.steps.size(), 4u);
+            const TutorialStep& element = tutorial.steps[0];
+            EXPECT_EQ(element.target.canvas, "Panel");
+            EXPECT_EQ(element.target.element, "ControlsPlate/Burst");
+            EXPECT_TRUE(element.target.node.empty());
+            EXPECT_TRUE(element.target.rect.Empty());
+            EXPECT_EQ(element.input, TutorialInput::Target);
+            EXPECT_TRUE(element.dim);
+            EXPECT_EQ(tutorial.steps[1].target.node, "Sprites/Gem");
+            EXPECT_TRUE(tutorial.steps[1].target.element.empty());
+            EXPECT_FALSE(tutorial.steps[1].dim);
+            EXPECT_EQ(tutorial.steps[2].target.rect, "fountain"_intern);
+            EXPECT_EQ(tutorial.steps[2].input, TutorialInput::All);
+            EXPECT_TRUE(tutorial.steps[3].target.IsEmpty());
+            EXPECT_EQ(tutorial.steps[3].input, TutorialInput::All);
+            EXPECT_FALSE(tutorial.steps[3].dim);
         }
 
         void ExpectRefused(StringView xml, StringView part) {
@@ -134,6 +166,42 @@ namespace BECore::Tests {
         ASSERT_TRUE(second.has_value()) << JoinTutorialProblems(second.error()).c_str();
         ASSERT_NO_FATAL_FAILURE(ExpectEveryField(*second));
         EXPECT_EQ(SaveXml(*second), SaveXml(*first));
+    }
+
+    TEST(TutorialLibraryTest, EveryKindOfTargetLoadsAndRoundTrips) {
+        const auto loaded = ReadTutorialXml(OneTutorial(kTargets));
+        ASSERT_TRUE(loaded.has_value()) << JoinTutorialProblems(loaded.error()).c_str();
+        ASSERT_NO_FATAL_FAILURE(ExpectTargets(*loaded));
+
+        const auto fromXml = ReadTutorialXml(SaveXml(*loaded));
+        ASSERT_TRUE(fromXml.has_value()) << JoinTutorialProblems(fromXml.error()).c_str();
+        ASSERT_NO_FATAL_FAILURE(ExpectTargets(*fromXml));
+
+        BinarySerializer serializer;
+        loaded->Serialize(serializer);
+        BinaryDeserializer reader;
+        ASSERT_TRUE(reader.LoadFromBuffer(serializer.GetData()));
+        const auto fromBinary = ReadTutorialLibrary(reader, "binary");
+        ASSERT_TRUE(fromBinary.has_value()) << JoinTutorialProblems(fromBinary.error()).c_str();
+        ASSERT_NO_FATAL_FAILURE(ExpectTargets(*fromBinary));
+    }
+
+    TEST(TutorialLibraryTest, ATargetNamesOneThing) {
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target canvas="Panel" element="Burst" node="Gem"/></step>)"), "step 'a': the target names more than one");
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target node="Gem" rect="fountain"/></step>)"), "more than one");
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target element="Burst"/></step>)"), "one of 'canvas' and 'element' without the other");
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target canvas="Panel"/></step>)"), "one of 'canvas' and 'element' without the other");
+    }
+
+    TEST(TutorialLibraryTest, InputForTheTargetOnlyNeedsATarget) {
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true" input="Target"/>)"), "step 'a': input 'Target' needs a target");
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true" input="Nothing"/>)"), "Nothing");
+    }
+
+    TEST(TutorialLibraryTest, AMisspeltKeyRefusesTheDocument) {
+        // Left a warning, the step would load with the `when` that is always true
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><wehn expr="view.canPung"/></step>)"), "wehn");
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target nod="Gem"/></step>)"), "nod");
     }
 
     TEST(TutorialLibraryTest, AConditionThatDoesNotCompileRefusesTheDocument) {

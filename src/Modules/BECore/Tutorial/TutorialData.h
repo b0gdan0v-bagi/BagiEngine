@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Values/Context.h>
 #include <BECore/Values/Formulas/NamedFormulas.h>
 #include <BECore/Values/Value.h>
@@ -32,6 +33,27 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString name;
         /// What the game makes of it; the tutorial does not read it
         BE_REFLECT_FIELD String argument;
+    };
+
+    /// What takes input while a step is shown: everything, or its target only
+    CORE_ENUM(TutorialInput, uint8_t, All, Target)
+
+    /// What a step points at (`Tutorial/CLAUDE.md`, "Targets"): an element of a canvas, a world node or a rect the game names. Empty is no target
+    struct TutorialTarget {
+        BE_CLASS(TutorialTarget)
+
+        /// The scene node path (`Scene/SceneNodePath.h`) of the node with the canvas of `element`
+        BE_REFLECT_FIELD String canvas;
+        /// An element of that canvas by its name; of names joined by `/` each next one is looked for below the one before
+        BE_REFLECT_FIELD String element;
+        /// The scene node path of a world object
+        BE_REFLECT_FIELD String node;
+        /// A name the game answers (`ITutorialHost::GetTutorialRect`)
+        BE_REFLECT_FIELD PoolString rect;
+
+        [[nodiscard]] bool IsEmpty() const {
+            return canvas.empty() && element.empty() && node.empty() && rect.Empty();
+        }
     };
 
     /// A value the text of a step shows as `{name}`: exactly one of `integer`, `number` and `word`
@@ -67,6 +89,11 @@ namespace BECore {
         BE_REFLECT_FIELD bool repeat = false;
         /// What the game prepares when the step begins to wait
         BE_REFLECT_FIELD TutorialSituation situation;
+        /// What the step points at
+        BE_REFLECT_FIELD TutorialTarget target;
+        BE_REFLECT_FIELD TutorialInput input = TutorialInput::All;
+        /// The screen is darkened around the target while the step is shown, all of it when the step points at nothing
+        BE_REFLECT_FIELD bool dim = false;
         /// The key of the step's text in the string table
         BE_REFLECT_FIELD PoolString text;
         BE_REFLECT_FIELD Vector<TutorialTextArg> args;
@@ -84,6 +111,8 @@ namespace BECore {
 
         /// The position of the first step with this id
         [[nodiscard]] Optional<size_t> FindStep(PoolString stepId) const;
+        /// The same by text, so an id that comes from a save is never interned
+        [[nodiscard]] Optional<size_t> FindStep(StringView stepId) const;
     };
 
     /// A tutorial document: the context its conditions read and its tutorials

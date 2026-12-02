@@ -14,25 +14,6 @@ namespace BECore {
             return ReadTutorialValue(condition, context).value_or(false);
         }
 
-        /// By text: the ids of a progress are never interned
-        Optional<size_t> FindStepByText(const TutorialDefinition& tutorial, StringView stepId) {
-            for (size_t index = 0; index < tutorial.steps.size(); ++index) {
-                if (tutorial.steps[index].id.ToStringView() == stepId) {
-                    return index;
-                }
-            }
-            return {};
-        }
-
-        bool Contains(const Vector<String>& texts, StringView text) {
-            for (const String& entry : texts) {
-                if (entry == text) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
     }  // namespace
 
     TutorialRunner::TutorialRunner(const TutorialLibrary& library, ITutorialHost& host, TutorialProgress& progress, UIStrings& strings)
@@ -94,11 +75,11 @@ namespace BECore {
 
     std::expected<void, TutorialError> TutorialRunner::Run(const TutorialDefinition& tutorial) {
         const TutorialRecord* record = _progress.Find(tutorial.id.ToStringView());
-        const Optional<size_t> resume = record != nullptr ? FindStepByText(tutorial, record->step) : Optional<size_t>{};
+        const Optional<size_t> resume = record != nullptr ? tutorial.FindStep(StringView(record->step)) : Optional<size_t>{};
         _passOver.clear();
         for (size_t index = 0; index < tutorial.steps.size(); ++index) {
             const TutorialStep& step = tutorial.steps[index];
-            _passOver.push_back(record != nullptr && index != resume && !step.repeat && Contains(record->seen, step.id.ToStringView()));
+            _passOver.push_back(record != nullptr && index != resume && !step.repeat && record->HasSeen(step.id.ToStringView()));
         }
         _tutorial = &tutorial;
         _deliveries.Listen(tutorial);

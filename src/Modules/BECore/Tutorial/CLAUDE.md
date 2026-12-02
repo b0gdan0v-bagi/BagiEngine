@@ -30,11 +30,25 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 - `startEvent` and `doneEvent` name events that can be subscribed by name (`Events/CLAUDE.md`, "By name"). Beside a `doneEvent`, `done` ends nothing by itself: it is the condition under which the event ends the step, since a condition cannot read the fields of an event.
 - `<situation name="deal" argument="pungHand"/>` in a step asks the game for a fixed situation ("Situations"). The argument is free text for the game; one without a name is refused.
 - `text` is the key of the step's text and `<args>` the values it shows ("Text").
+- `target`, `input` and `dim` say what the step points at and what it asks of the screen ("Targets").
 - `next` and a branch's `to` name a step of the same tutorial or `end`, which no step may take as its id. An empty `next` is the step that follows.
+
+## Targets
+
+```xml
+<step id="burst" confirm="true" input="Target" dim="true">
+  <target canvas="Panel" element="ControlsPlate/Burst"/>   <!-- or: node="Sprites/Gem"  or: rect="fountain" -->
+</step>
+```
+
+- `target` names one thing, or is not written. `canvas` and `element`, always together: the scene node path (`Scene/SceneNodePath.h`) of the node with a canvas, and an element name, or names joined by `/` where each next one is looked for below the one found. `node`: the scene node path of a world object. `rect`: a name the game answers (`ITutorialHost::GetTutorialRect`), in scene units of the scene the tutorial is shown in; an empty answer means the thing is not on screen now.
+- `input` is `All` (when not written) or `Target`, the target only, which needs a target.
+- `dim="true"` darkens the screen around the target, all of it in a step that points at nothing.
+- The runner reads none of the three: they are for what shows the step.
 
 ## Loading
 
-`ReadTutorialLibrary` takes any deserializer, `LoadTutorialLibrary` a config by name. **Any error refuses the whole document**: a field that failed to load keeps its default, and the default of `when` is true, so a half-read tutorial would run past the condition it lost. For the same reason the read is strict about booleans and numbers. A finding (an unknown key, a misspelt `<when>` among them) is a warning unless the deserializer's diagnostics make it an error (`--strict-config` for a config). After a clean read every problem of the checks above is reported, one message each, naming the tutorial and the step.
+`ReadTutorialLibrary` takes any deserializer, `LoadTutorialLibrary` a config by name. **Any error refuses the whole document**: a field that failed to load keeps its default, and the default of `when` is true, so a half-read tutorial would run past the condition it lost. For the same reason the read is strict about booleans and numbers, and a finding of the load diagnostics (an unknown key, a misspelt `<when>` among them) is an error here, with or without `--strict-config`; a cooked file has none, the cook refuses them. After a clean read every problem of the checks above is reported, one message each, naming the tutorial and the step.
 
 ## The runner
 
@@ -88,7 +102,7 @@ A game's tutorial is a document: tutorials of steps, each with conditions over o
 A tutorial asks for a hand or a board without knowing the game: `ITutorialHost::HasTutorialSituation` and `PrepareTutorialSituation`, both false until the game overrides them.
 
 - `Start` and `Replay` refuse a tutorial that names a situation the host has not (`missing_situation`), before anything changes.
-- The host prepares once when the step begins to wait, a resume included, a passed-over step not. The runner is already at the step, so an event the host emits then is heard by its wait: it can start the step, but not end one that is not active yet.
+- The host prepares once when the step begins to wait, a resume included, a passed-over step not. The runner is already at the step, so an event the host emits then is heard by its wait; what it can do there is "Events", "One delivery, one wait" (a `doneEvent` emitted in the hook can count).
 - The host may `Skip` or `Stop` from inside the call, and its answer is then ignored. A false answer otherwise ends the run as `Stop` does, with one error in the log; when `Start` made that call it answers `situation_failed`.
 
 ## Control methods

@@ -23,6 +23,8 @@ namespace BECore {
         BE_REFLECT_FIELD String step;
         /// The ids of the steps that were shown
         BE_REFLECT_FIELD Vector<String> seen;
+
+        [[nodiscard]] bool HasSeen(StringView stepId) const;
     };
 
     /**

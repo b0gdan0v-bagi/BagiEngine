@@ -5,6 +5,10 @@
 
 namespace BECore {
 
+    bool TutorialRecord::HasSeen(StringView stepId) const {
+        return eastl::any_of(seen.begin(), seen.end(), [stepId](const String& entry) { return entry == stepId; });
+    }
+
     const TutorialRecord* TutorialProgress::Find(StringView tutorialId) const {
         for (const TutorialRecord& record : _records) {
             if (record.tutorial == tutorialId) {
@@ -39,13 +43,10 @@ namespace BECore {
     void TutorialProgress::MarkSeen(PassKey<TutorialRunner>, StringView tutorialId, StringView stepId) {
         TutorialRecord& record = Require(tutorialId);
         MoveTo(record, TutorialRecordState::InProgress, stepId);
-        for (const String& seen : record.seen) {
-            if (seen == stepId) {
-                return;
-            }
+        if (!record.HasSeen(stepId)) {
+            record.seen.emplace_back(stepId);
+            ++_version;
         }
-        record.seen.emplace_back(stepId);
-        ++_version;
     }
 
     void TutorialProgress::Finish(PassKey<TutorialRunner>, StringView tutorialId, TutorialRecordState state) {

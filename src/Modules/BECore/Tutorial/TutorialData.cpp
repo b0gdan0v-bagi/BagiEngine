@@ -5,8 +5,12 @@
 namespace BECore {
 
     Optional<size_t> TutorialDefinition::FindStep(PoolString stepId) const {
+        return FindStep(stepId.ToStringView());
+    }
+
+    Optional<size_t> TutorialDefinition::FindStep(StringView stepId) const {
         for (size_t index = 0; index < steps.size(); ++index) {
-            if (steps[index].id == stepId) {
+            if (steps[index].id.ToStringView() == stepId) {
                 return index;
             }
         }
