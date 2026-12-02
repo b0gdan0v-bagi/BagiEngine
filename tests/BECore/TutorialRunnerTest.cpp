@@ -27,6 +27,13 @@ namespace BECore::Tests {
                 EXPECT_EQ(runner.GetPhase(), phase);
             }
 
+            /// From the first step, whatever an earlier run left
+            void Restart() {
+                runner.Stop();
+                progress.Clear();
+                Begin();
+            }
+
             void Begin(StringView id = "t") {
                 const auto started = runner.Start(id);
                 ASSERT_TRUE(started.has_value()) << started.error().message.c_str();
@@ -34,7 +41,8 @@ namespace BECore::Tests {
 
             const TutorialLibrary library;
             ScriptedTutorialGame game{library};
-            TutorialRunner runner{library, game};
+            TutorialProgress progress;
+            TutorialRunner runner{library, game, progress};
         };
 
         /// Two levels of which the scripted game fills the first alone
@@ -111,10 +119,9 @@ namespace BECore::Tests {
             <step id="c" confirm="true" next="end"/>
             <step id="d" confirm="true"/>)"));
         const auto leaveFirst = [&play](int32_t melds, int32_t turn) {
-            play.runner.Stop();
             play.game.view.melds = melds;
             play.game.view.turn = turn;
-            play.Begin();
+            play.Restart();
             play.runner.Update();
             EXPECT_TRUE(play.runner.Confirm());
         };
@@ -168,8 +175,7 @@ namespace BECore::Tests {
         play.game.context.Set(1, play.game.view);
         play.game.view.turn = 0;
         play.game.view.canPung = true;
-        play.runner.Stop();
-        ASSERT_NO_FATAL_FAILURE(play.Begin());
+        ASSERT_NO_FATAL_FAILURE(play.Restart());
         play.runner.Update();
         play.ExpectAt("slot", TutorialPhase::Active);
     }
@@ -215,7 +221,7 @@ namespace BECore::Tests {
         EXPECT_EQ(play.runner.GetPhase(), TutorialPhase::Idle);
         EXPECT_EQ(play.runner.GetTutorial(), nullptr);
 
-        ASSERT_NO_FATAL_FAILURE(play.Begin());
+        ASSERT_NO_FATAL_FAILURE(play.Restart());
         play.runner.Update();
         const uint64_t active = play.runner.GetVersion();
         play.runner.Stop();

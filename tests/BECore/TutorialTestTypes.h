@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
+#include <BECore/Tutorial/TutorialProgress.h>
 #include <Events/EventBase.h>
 #include <cstdint>
 
@@ -21,6 +22,14 @@ namespace BECore::TutorialTestData {
         BE_REFLECT_FIELD int32_t melds = 0;
         BE_REFLECT_FIELD bool canPung = false;
         BE_REFLECT_FIELD int32_t needed = 0;
+    };
+
+    /// The save of the scripted game, which carries the progress of the tutorials as a field
+    struct TutorialTestSave {
+        BE_CLASS(TutorialTestSave)
+
+        BE_REFLECT_FIELD int32_t level = 0;
+        BE_REFLECT_FIELD TutorialProgress tutorials;
     };
 
     /// The scripted game claimed a set
