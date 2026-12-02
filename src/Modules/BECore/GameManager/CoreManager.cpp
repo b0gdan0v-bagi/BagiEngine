@@ -374,6 +374,9 @@ namespace BECore {
         }
         FrameWake::Wait(wait);
 #endif
+        // What was waited, here or in the animation frames a page skipped, is no part of the next frame's time
+        _frameStats->LoopWaited();
+        BE_PROFILE_LOOP_WAITED();
         if (plan.kind == FramePlanKind::Sleep) {
             const double awaited = _time->SkipWait(clock(), plan.awaitedGameSeconds);
             TaskManager::GetInstance().AdvanceGameTime(PassKey<CoreManager>{}, awaited);

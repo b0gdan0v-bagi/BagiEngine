@@ -51,6 +51,7 @@ namespace BECore {
         void EndZone(uint64_t token, const ProfileSite& site, const ZoneAllocs& allocs) override;
         void RecordZone(const ProfileSite& site, uint64_t beginTicks, uint64_t endTicks) override;
         void FrameMark() override;
+        void LoopWaited() override;
         void Counter(const char* /*name*/, double /*value*/) override {}
         void SetThreadName(const char* /*name*/) override {}
 
@@ -84,8 +85,10 @@ namespace BECore {
         std::atomic<uint32_t> _bufferCount{0};
 
         // Frame marks: any thread may mark, so writers take a mutex among themselves; readers take nothing
-        std::mutex _markMutex;                      //-NoStd: the profiler cannot profile itself (Threading/CLAUDE.md)
-        mutable uint64_t _markTicks[kMaxFrames]{};  // accessed through std::atomic_ref (mutable: Snapshot() reads it atomically)
+        std::mutex _markMutex;                       //-NoStd: the profiler cannot profile itself (Threading/CLAUDE.md)
+        mutable uint64_t _markTicks[kMaxFrames]{};   // accessed through std::atomic_ref (mutable: Snapshot() reads it atomically)
+        mutable uint64_t _markBegins[kMaxFrames]{};  // where the frame that each mark ends began, accessed the same way
+        uint64_t _openBegin = 0;                     // under _markMutex: where the frame that the next mark ends began
         std::atomic<uint64_t> _markReserved{0};
         std::atomic<uint64_t> _markCount{0};
 

@@ -33,6 +33,8 @@ In `OnDemand` the loop asks `Plan(now, sources)`. `sources` is what the engine's
 
 `Application::RunFrame` asks `CoreManager::PlanFrame` after its background and manual-clock branches, which keep their own idle cycle. A frame that is due runs between `BeginDemandedFrame` and `EndDemandedFrame`. Otherwise `RunSleepCycle`: nothing is updated or drawn and the window keeps its picture. It waits (never in a page, which skips the animation frame instead), moves the clocks over a sleep, calls `FileWatcher::Update` (a delivery asks for a frame) and `AudioManager::Update(0)`. What needs the loop back and no frame shortens the wait: a streaming track, a watch backend that is polled, a change that settles. `tests/Common/FrameLoopHarness.h` plays this loop on a fake clock.
 
+A wait is no long frame: after it `FrameStatsCollector::LoopWaited` and `BE_PROFILE_LOOP_WAITED` start the next frame's time anew. Full-rate tokens are held by `ImGuiWidget` (the editor and an ImGui HUD) for its life, by `SessionRecorder` while it records (a recording counts frames) and by an `RmlUiDocumentComponent` with a document (RmlUi animates by itself).
+
 Besides what the tables below name, a frame is asked for by `AppLifecycle::EnterForeground` and by a frame in which the version of `UIStrings`, `UIThemes` or `UIVars` or the active scene moved. Pointers (`UIInput`, injected ones too) and keys (`SDLEventsProvider`) are `NoteInput`.
 
 **A game opts in** with `<framePacing mode="OnDemand"/>` in its `config/ApplicationConfig.xml` (`Application/FramePacingSettings.h`; `--frames=always|on-demand` overrides the mode for one run). Then a component that asks for nothing is not run at all, whatever it would have found:

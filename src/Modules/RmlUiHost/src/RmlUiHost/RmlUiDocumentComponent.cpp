@@ -93,6 +93,7 @@ namespace BECore {
         }
         _context = nullptr;
         _document = nullptr;
+        _frameToken.Release();
         _varsModel = {};
         _holdsRuntime = false;
         runtime.Release();
@@ -100,6 +101,9 @@ namespace BECore {
 
     void RmlUiDocumentComponent::AttachDocument(Rml::ElementDocument* document) {
         _document = document;
+        if (!_frameToken.IsHeld()) {
+            _frameToken = CoreManager::GetFrameDemand().Hold(AnimationFrameClass::Interactive);
+        }
         document->AddEventListener("click", &_listener);
         document->Show();
     }
@@ -176,6 +180,7 @@ namespace BECore {
         if (_document) {
             _context->UnloadDocument(_document);
             _document = nullptr;
+            _frameToken.Release();
         }
         Rml::ElementDocument* document = _context->LoadDocumentFromMemory(Rml::String(markup.data(), markup.size()));
         if (!document) {

@@ -56,6 +56,7 @@ namespace BECore {
 
     FrameRingBackend::FrameRingBackend(const Options& options) : _options(options), _id(g_nextRingId.fetch_add(1, std::memory_order_relaxed)) {
         _epochTicks = options.now();
+        _openBegin = _epochTicks;
     }
 
     FrameRingBackend::~FrameRingBackend() {
@@ -76,6 +77,7 @@ namespace BECore {
         std::lock_guard epochLock(_epochMutex);  //-NoStd: profiler lock (Threading/CLAUDE.md)
         _epochMark = _markCount.load(std::memory_order_relaxed);
         _epochTicks = ticks;
+        _openBegin = ticks;
         return true;
     }
 
@@ -213,8 +215,15 @@ namespace BECore {
         const uint64_t index = _markCount.load(std::memory_order_relaxed);
         _markReserved.store(index + 1, std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_release);
+        StoreWord(_markBegins[index % kMaxFrames], _openBegin);
         StoreWord(_markTicks[index % kMaxFrames], ticks);
         _markCount.store(index + 1, std::memory_order_release);
+        _openBegin = ticks;
+    }
+
+    void FrameRingBackend::LoopWaited() {
+        std::lock_guard lock(_markMutex);  //-NoStd: profiler lock (Threading/CLAUDE.md)
+        _openBegin = _options.now();
     }
 
     uint64_t FrameRingBackend::GetDroppedCount() const {
@@ -232,9 +241,8 @@ namespace BECore {
         into.dropped = GetDroppedCount();
         into.frames.clear();
 
-        // Frames: mark k ends frame k, which begins at mark k-1; the first frame of an epoch (the ring made, or Start) begins at the epoch's
-        // tick, and what came before the epoch is left out. The oldest mark still held has lost its predecessor, so the frame it ends is
-        // left out. The marks are counted before the epoch is read: a Start between the two leaves no frame instead of one over the gap
+        // Frames: mark k ends frame k, whose begin is kept with the mark; what came before the epoch (the ring made, or Start) is left out.
+        // The marks are counted before the epoch is read: a Start between the two leaves no frame instead of one over the gap
         uint64_t epochMark = 0;
         uint64_t epochTicks = 0;
         {
@@ -245,18 +253,17 @@ namespace BECore {
                 epochTicks = _epochTicks;
             }
             const uint64_t first = count > kMaxFrames ? count - kMaxFrames : 0;
-            uint64_t ticks[kMaxFrames];  // on the stack: a refill allocates nothing
+            uint64_t begins[kMaxFrames];  // on the stack, as the ticks: a refill allocates nothing
+            uint64_t ticks[kMaxFrames];
             for (uint64_t index = first; index < count; ++index) {
+                begins[index - first] = LoadWord(_markBegins[index % kMaxFrames]);
                 ticks[index - first] = LoadWord(_markTicks[index % kMaxFrames]);
             }
             std::atomic_thread_fence(std::memory_order_acquire);
             const uint64_t intact = std::max(first, FirstIntactIndex(_markReserved.load(std::memory_order_relaxed), kMaxFrames));
             for (uint64_t index = std::max(intact, epochMark); index < count; ++index) {
-                if (index == epochMark) {
-                    into.frames.push_back(RingFrame{index, epochTicks, ticks[static_cast<size_t>(index - first)]});
-                } else if (index > intact) {
-                    into.frames.push_back(RingFrame{index, ticks[static_cast<size_t>(index - 1 - first)], ticks[static_cast<size_t>(index - first)]});
-                }
+                const size_t slot = static_cast<size_t>(index - first);
+                into.frames.push_back(RingFrame{index, begins[slot], ticks[slot]});
             }
         }
 

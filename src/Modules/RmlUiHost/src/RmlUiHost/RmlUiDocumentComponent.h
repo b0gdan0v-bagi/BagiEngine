@@ -2,6 +2,7 @@
 
 #include <BECore/Input/UIInput.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/UI/UICanvasSeam.h>
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/EventListener.h>
@@ -39,6 +40,9 @@ namespace BECore {
      * **Hot reload.** A document that comes from `source` notes the files it read (the `.rml`, its `.rcss`, templates) and every `UISettings::hotReloadInterval` seconds
      * of game time the draw calls ReloadIfChanged(). RmlUi's parser takes nearly any text for a document, so a typo in markup shows on screen (and in the log), it does not fail the load.
      * Not reloaded: images and fonts, and a document from SetMarkup().
+     *
+     * **Frames on demand.** RmlUi runs its animations and transitions by itself and says nothing about them, so a component that has a document keeps
+     * the main loop at the full rate.
      */
     class RmlUiDocumentComponent : public IComponent, public IUIInputHandler {
         BE_CLASS(RmlUiDocumentComponent, ICON = file - code, CATEGORY = ui)
@@ -141,6 +145,7 @@ namespace BECore {
 
         Rml::Context* _context = nullptr;
         Rml::ElementDocument* _document = nullptr;
+        FrameToken _frameToken;  // held while there is a document
         Rml::String _contextName;
         Rml::DataModelHandle _varsModel;
         RmlUiVarsDefinition _vars;

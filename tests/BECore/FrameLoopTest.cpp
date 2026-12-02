@@ -3,10 +3,14 @@
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/ReplayTestGame.h>
 #include <BECore/TimeTest.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/FrameLoopHarness.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Games/SessionRecorder.h>
 #include <TaskSystem/Awaitables.h>
 #include <TaskSystem/TaskManager.h>
 #include <atomic>
@@ -194,6 +198,26 @@ namespace BECore::Tests {
         CoreManager::GetUIInput().DispatchMouseMotion(motion);  // noted on the real clock, which is ahead of the loop's
 
         EXPECT_FALSE(demand.IsDecorativeHeld());
+    }
+
+    TEST_F(FrameLoopTest, ARecordingKeepsTheFullRateAndGivesItBack) {
+        const Path path = TestTempPath("frame_loop_recording");
+        const auto game = New<ReplayTestGame>();
+        FrameLoopHarness loop;
+        ASSERT_TRUE(loop.Settle());
+        SessionRecorder& recorder = SessionRecorder::GetInstance();
+        ASSERT_TRUE(recorder.Start(path.View(), *game).has_value());
+
+        constexpr int kFrames = 50;
+        for (int i = 0; i < kFrames; ++i) {
+            ASSERT_EQ(loop.Step(), FramePlanKind::Frame);
+        }
+
+        recorder.Stop();
+        ASSERT_TRUE(loop.Settle());
+        EXPECT_EQ(loop.Run(kLongSeconds), 0);
+        SessionRecorder::DestroyInstance();
+        RemoveFileIfPresent(path);
     }
 
     TEST_F(FrameLoopTest, MusicIsFedFromASleepAndAFadeRunsFrames) {

@@ -190,6 +190,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(collector.GetLast()->counters.empty());
     }
 
+    TEST(FrameStatsCollectorTest, AWaitOfTheLoopIsNoPartOfTheNextFrameTime) {
+        FrameStatsCollector collector;
+        collector.SetClock(FakeNow);
+        g_fakeNow = 0;
+        collector.BeginFrame();
+        AdvanceMs(6);
+        collector.EndFrame({}, AllocTotals{});
+
+        AdvanceMs(1000);
+        collector.LoopWaited();
+        AdvanceMs(2);
+        collector.BeginFrame();
+        AdvanceMs(3);
+        collector.EndFrame({}, AllocTotals{});
+        EXPECT_DOUBLE_EQ(collector.GetLast()->frameMs, 5.0);
+
+        AdvanceMs(10);
+        collector.BeginFrame();
+        AdvanceMs(3);
+        collector.EndFrame({}, AllocTotals{});
+        EXPECT_DOUBLE_EQ(collector.GetLast()->frameMs, 13.0) << "without a wait the time between the frames counts";
+    }
+
     TEST(FrameStatsCollectorTest, TheWaitStageAccumulatesOverTheScopesOfAFrame) {
         FrameStatsCollector collector;
         collector.SetClock(FakeNow);

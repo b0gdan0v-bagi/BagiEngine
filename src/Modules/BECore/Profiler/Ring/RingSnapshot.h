@@ -24,7 +24,7 @@ namespace BECore {
         Vector<ZoneRecord> zones;
     };
 
-    /// The interval between two frame marks. @c index counts the marks since the ring was made, so a frame keeps its number while older ones fall out
+    /// A frame, ended by a frame mark. @c index counts the marks since the ring was made, so a frame keeps its number while older ones fall out
     struct RingFrame {
         uint64_t index = 0;
         uint64_t beginTicks = 0;
@@ -34,8 +34,9 @@ namespace BECore {
     /**
      * @brief A copy of what the ring held at one moment: plain data, no atomics, safe to keep and to hand to the panels.
      *
-     * Frame k is the interval between mark k-1 and mark k; a zone belongs to the frame its begin tick falls in (a zone that
-     * begins in one frame and ends in the next stays with the first). Zones still running are not in it.
+     * Frame k ends at mark k and begins at mark k-1, or where the main loop's last wait after that mark ended (IProfilerBackend::LoopWaited),
+     * so frames need not touch. A zone belongs to the frame its begin tick falls in (a zone that begins in one frame and ends in the next
+     * stays with the first). Zones still running are not in it.
      */
     struct RingSnapshot {
         Vector<RingThread> threads;
