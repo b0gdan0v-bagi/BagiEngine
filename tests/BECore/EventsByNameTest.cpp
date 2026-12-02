@@ -1,4 +1,5 @@
-// The hook of the type registry that reaches the channel of an event by its type (`TypeInfo::events`, Reflection/EventOps.h).
+// The global events by name: the hook of the type registry that reaches the channel of an event by its type (`TypeInfo::events`,
+// Reflection/EventOps.h), `EventSubscriptions`, `EmitByName` and `EnqueueByName`. The events of one object are in ObjectEventsByNameTest.cpp.
 
 #include "EventsByNameTest.h"
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ObjectEvent.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
@@ -68,7 +69,7 @@ namespace BECore::ObjectEventsData {
         BE_CLASS(OebShifted)
     };
 
-    /// Payloads that cannot be made by default
+    /// An event member whose payload cannot be made by default
     struct OebStrict {
         BE_CLASS(OebStrict)
 
@@ -80,6 +81,29 @@ namespace BECore::ObjectEventsData {
         BE_CLASS(OebPlain)
 
         BE_REFLECT_FIELD int32_t value = 0;
+    };
+
+    /// A `PoolString` field: reading it from a client interns the client's text
+    struct OebTagged {
+        BE_EVENT(OebTagged)
+
+        BE_REFLECT_FIELD PoolString tag;
+        BE_REFLECT_FIELD int32_t code = 0;
+    };
+
+    /// A payload the tests never register
+    struct OebUnlisted {
+        BE_EVENT(OebUnlisted)
+
+        BE_REFLECT_FIELD int32_t value = 0;
+    };
+
+    /// Payloads that intern, and one that is not registered
+    struct OebLabel {
+        BE_CLASS(OebLabel)
+
+        BE_EVENT_FIELD ObjectEvent<OebTagged> _tagged;
+        BE_EVENT_FIELD ObjectEvent<OebUnlisted> _lost;
     };
 
 }  // namespace BECore::ObjectEventsData

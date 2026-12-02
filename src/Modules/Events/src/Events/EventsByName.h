@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -12,8 +13,9 @@
 
 namespace BECore {
 
-    /// Why an event was not subscribed to, emitted or queued by name; none of them changes anything
-    CORE_ENUM(EventByNameStatus, uint8_t, unknown_event, not_dispatchable, not_emittable, bad_fields, interning)
+    /// Why an event was not subscribed to, emitted or queued by name; none of them changes anything. `no_object` and `const_object` are
+    /// those of an event of an object: an empty reference, and a reference that promises the object is only read
+    CORE_ENUM(EventByNameStatus, uint8_t, unknown_event, not_dispatchable, not_emittable, bad_fields, interning, no_object, const_object)
 
     /// A refused subscribe, emit or enqueue: the status and a message that names the event and, for bad fields, the field and the reason
     struct EventByNameError {
@@ -54,11 +56,13 @@ namespace BECore {
     };
 
     /**
-     * @brief The subscriptions to global events that were made by the name of the event; they end in the destructor
+     * @brief The subscriptions to events that were made by the name of the event, global or of an object; they end in the destructor
      *
      * The by-name twin of `SubscriptionHolder`, for a caller that has no event type at compile time (a script, the control API). The
      * handler is called with the order and the reentrancy rules of the channel (`Events/CLAUDE.md`): a handler may call `Subscribe`,
-     * `UnsubscribeAll` or destroy this object, and the handler that is running is destroyed after it returns. One thread only.
+     * `UnsubscribeAll` or destroy this object, and the handler that is running is destroyed after it returns. A subscription to an
+     * object's event ends also when the object dies (even inside one of its handlers; the holder then has nothing to reset),
+     * and the holder never owns the object. One thread only.
      * Not copied or moved: a subscription is bound to the address of its node.
      */
     class EventSubscriptions {
@@ -76,6 +80,16 @@ namespace BECore {
         /// Calls @p handler on every `Emit` of the event type named @p name. `unknown_event` for no such type, `not_dispatchable` for a
         /// type that is no `EventBase`. One subscription is one allocation, a delivery none. The name is client text: it is looked up, never interned.
         [[nodiscard]] std::expected<void, EventByNameError> Subscribe(StringView name, Handler handler, const TypeRegistry& registry = TypeRegistry::GetInstance());
+
+        /**
+         * @brief Calls @p handler on every `Emit` of the event member @p event of @p object (`BE_EVENT_FIELD`), found in its type and its ancestors
+         *
+         * The handler gets the same `EventView` as for a global event, of the member's payload type. `no_object` for an empty @p object,
+         * `const_object` for a const one (a subscription changes the object's listeners), `unknown_event` for no such member and for a
+         * payload type that is not registered. One subscription is one allocation, a delivery none. @p event is client text: looked up, never interned.
+         * The reference is not kept: the subscription follows the object's member, not the `TypedRef`.
+         */
+        [[nodiscard]] std::expected<void, EventByNameError> Subscribe(TypedRef object, StringView event, Handler handler, const TypeRegistry& registry = TypeRegistry::GetInstance());
 
         /// Ends every subscription now; a handler that is running finishes first
         void UnsubscribeAll();
@@ -97,11 +111,24 @@ namespace BECore {
      *
      * @p fields is read at its current scope (the reflected fields of the event under their names) and made strict for the call (a wrong
      * type, a missing value and an unknown key are errors) and put back afterwards. Nothing is delivered and nothing changes when
-     * the event is refused: `unknown_event`, `not_dispatchable` (no `EventBase`), `not_emittable` (no default constructor),
+     * the event is refused: `unknown_event`, `not_dispatchable` (no `EventBase`), `not_emittable` (no default or copy constructor),
      * `interning` (a field holds a `PoolString` and @p options does not allow it; decided before the first read), `bad_fields` (the
      * errors stay in @p fields for the caller). The name is client text, never interned. Not for an event that threads share without their own lock.
      */
     [[nodiscard]] std::expected<void, EventByNameError> EmitByName(StringView name, IDeserializer& fields, EmitOptions options = {}, const TypeRegistry& registry = TypeRegistry::GetInstance());
+
+    /**
+     * @brief Makes the payload of the event member @p event of @p object from @p fields and delivers it at once to the listeners of that member
+     *
+     * Reaches the by-name subscribers of that member (`EventSubscriptions::Subscribe(TypedRef, ...)`) and the raw listeners of its channel
+     * alike. Reads @p fields as the global overload does (strict for the call, the errors stay in it). Nothing is delivered and nothing
+     * changes when it is refused: `no_object`, `const_object` (emitting runs code of the object), `unknown_event` (no such member, or its
+     * payload type is not registered), `not_emittable` (the payload has no default constructor), `interning` (a field of the payload
+     * holds a `PoolString` and @p options does not allow it), `bad_fields`. A handler may destroy @p object: it is not touched after the delivery.
+     * @p event is client text, never interned. There is no queued form: an object has no queue of its own.
+     */
+    [[nodiscard]] std::expected<void, EventByNameError> EmitByName(TypedRef object, StringView event, IDeserializer& fields, EmitOptions options = {},
+                                                                   const TypeRegistry& registry = TypeRegistry::GetInstance());
 
     /// As `EmitByName`, but the event waits in the queue of its type until its `Update()`
     [[nodiscard]] std::expected<void, EventByNameError> EnqueueByName(StringView name, IDeserializer& fields, EmitOptions options = {}, const TypeRegistry& registry = TypeRegistry::GetInstance());

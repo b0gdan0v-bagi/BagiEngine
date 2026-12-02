@@ -1,13 +1,20 @@
-// What the type registry knows of the event members of a class (`TypeInfo::eventFields`, `TypeRegistry::FindEvent`, Reflection/ObjectEvent.h).
+// The event members of a class: what the type registry knows of them (`TypeInfo::eventFields`, `TypeRegistry::FindEvent`) and the by-name
+// subscribe and emit of an object's event (`EventSubscriptions::Subscribe(TypedRef, ...)`, `EmitByName(TypedRef, ...)`; Reflection/ObjectEvent.h).
 
 #include "ObjectEventsByNameTest.h"
 
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlSerializer.h>
+#include <Common/AllocCheck.h>
+#include <Common/DestroyTally.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Events/EventsByName.h>
 #include <Generated/ObjectEventsByNameTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -40,6 +47,10 @@ namespace BECore::Tests {
             ASSERT_TRUE(reader.LoadFromString(xml)) << String(xml).c_str();
         }
 
+        size_t PoolStrings() {
+            return PoolString::GetStats().stringCount;
+        }
+
         /// A registry of its own with every test type, the parents named by hand
         class ObjectEventsByNameTest : public ::testing::Test {
         protected:
@@ -53,6 +64,15 @@ namespace BECore::Tests {
                 registry.Register(MakeTypeInfo<OebShifted, OebToggle>());
                 registry.Register(MakeTypeInfo<OebStrict, void>());
                 registry.Register(MakeTypeInfo<OebPlain, void>());
+                registry.Register(MakeTypeInfo<OebTagged, void>());
+                registry.Register(MakeTypeInfo<OebLabel, void>());  // its `OebUnlisted` payload is left out on purpose
+            }
+
+            template <typename T>
+            TypedRef Ref(T& object) const {
+                const TypedRef ref = TypedRef::Of(object, registry);
+                EXPECT_TRUE(ref);
+                return ref;
             }
 
             const TypeInfo& Get(StringView name) const {
@@ -199,6 +219,411 @@ namespace BECore::Tests {
 
         EXPECT_EQ(seen.calls, 1);
         EXPECT_EQ(seen.lastCount, 7);
+    }
+
+    // -------------------------------------------------------------------------
+    // EventSubscriptions::Subscribe and EmitByName of an object's event
+    // -------------------------------------------------------------------------
+
+    TEST_F(ObjectEventsByNameTest, ASubscriberOfAMemberGetsEveryEmitWithTheViewOfThePayload) {
+        OebButton button;
+        OebButton other;
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        int32_t seenCount = 0;
+        String saved;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            Ref(button), "clicked",
+                            [&](const EventView& view) {
+                                ++calls;
+                                const OebAmount* amount = view.As<OebAmount>();
+                                seenCount = amount != nullptr ? amount->count : -1;
+                                EXPECT_EQ(view.As<OebNothing>(), nullptr);
+                                XmlSerializer writer;
+                                writer.BeginObject("event");
+                                view.Save(writer);
+                                writer.EndObject();
+                                saved = writer.SaveToString();
+                            },
+                            registry)
+                        .has_value());
+
+        button._clicked.Emit(OebAmount{.count = 5, .ratio = 0.5f});
+        other._clicked.Emit(OebAmount{.count = 9, .ratio = 0.0f});
+        button.hovered.Emit(OebNothing{});
+
+        EXPECT_EQ(calls, 1) << "another object and another member are not this subscription";
+        EXPECT_EQ(seenCount, 5);
+        EXPECT_NE(saved.find("count=\"5\""), String::npos) << saved.c_str();
+    }
+
+    TEST_F(ObjectEventsByNameTest, AnEventOfTheParentIsFoundThroughTheDerivedObjectsRefAlsoWhenTheParentIsNotAtTheStart) {
+        OebShifted shifted;
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(shifted), "clicked", [&](const EventView&) { ++calls; }, registry).has_value());
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(shifted), "toggled", [&](const EventView&) { calls += 10; }, registry).has_value());
+
+        shifted._clicked.Emit(OebAmount{});
+        shifted._toggled.Emit(OebRecord{});
+
+        EXPECT_EQ(calls, 11);
+    }
+
+    TEST_F(ObjectEventsByNameTest, EmitByNameReachesByNameSubscribersAndRawListenersAlike) {
+        OebButton button;
+        OebButton other;
+        EventSubscriptions subscriptions;
+        int32_t byNameCount = 0;
+        int32_t otherCalls = 0;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(button), "clicked", [&](const EventView& view) { byNameCount = Require(view.As<OebAmount>()).count; }, registry).has_value());
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(other), "clicked", [&](const EventView&) { ++otherCalls; }, registry).has_value());
+        Seen raw;
+        ObjectEventLink link;
+        button._clicked.Channel().Connect(link, &raw, &RecordAmount);
+
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="9" ratio="1.5"/>)");
+        const auto emitted = EmitByName(Ref(button), "clicked", reader, {}, registry);
+
+        ASSERT_TRUE(emitted.has_value()) << emitted.error().message.c_str();
+        EXPECT_EQ(byNameCount, 9);
+        EXPECT_EQ(raw.calls, 1);
+        EXPECT_EQ(raw.lastCount, 9);
+        EXPECT_EQ(otherCalls, 0);
+    }
+
+    TEST_F(ObjectEventsByNameTest, EmitByNameMakesAFieldlessAndAClassPayload) {
+        OebToggle toggle;
+        EventSubscriptions subscriptions;
+        int32_t hovered = 0;
+        int32_t id = 0;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(toggle), "hovered", [&](const EventView&) { ++hovered; }, registry).has_value());
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(toggle), "toggled", [&](const EventView& view) { id = Require(view.As<OebRecord>()).id; }, registry).has_value());
+
+        XmlDeserializer none;
+        LoadFields(none, "<root/>");
+        ASSERT_TRUE(EmitByName(Ref(toggle), "hovered", none, {}, registry).has_value());
+        XmlDeserializer record;
+        LoadFields(record, R"(<root id="4"/>)");
+        ASSERT_TRUE(EmitByName(Ref(toggle), "toggled", record, {}, registry).has_value());
+
+        EXPECT_EQ(hovered, 1);
+        EXPECT_EQ(id, 4);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ASubscribeRefusesWhatHasNoMemberToReach) {
+        OebButton button;
+        OebLabel label;
+        EventSubscriptions subscriptions;
+        const auto handler = [](const EventView&) {};
+
+        const auto empty = subscriptions.Subscribe(TypedRef{}, "clicked", handler, registry);
+        ASSERT_FALSE(empty.has_value());
+        EXPECT_EQ(empty.error().status, EventByNameStatus::no_object);
+
+        TypedRef constRef = Ref(button);
+        constRef.isConst = true;
+        const auto constant = subscriptions.Subscribe(constRef, "clicked", handler, registry);
+        ASSERT_FALSE(constant.has_value());
+        EXPECT_EQ(constant.error().status, EventByNameStatus::const_object);
+
+        for (const StringView name : {StringView("nothing"), StringView("_clicked"), StringView("")}) {
+            const auto unknown = subscriptions.Subscribe(Ref(button), name, handler, registry);
+            ASSERT_FALSE(unknown.has_value()) << String(name).c_str();
+            EXPECT_EQ(unknown.error().status, EventByNameStatus::unknown_event);
+        }
+        const auto unlisted = subscriptions.Subscribe(Ref(label), "lost", handler, registry);
+        ASSERT_FALSE(unlisted.has_value());
+        EXPECT_EQ(unlisted.error().status, EventByNameStatus::unknown_event) << "the payload type is not registered";
+        EXPECT_EQ(subscriptions.Count(), 0U);
+        EXPECT_EQ(button._clicked.Channel().ListenerCount(), 0U);
+    }
+
+    TEST_F(ObjectEventsByNameTest, EveryRefusalOfAnEmitChangesNothingAndInternsNothing) {
+        OebButton button;
+        OebStrict strict;
+        OebLabel label;
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(button), "clicked", [&](const EventView&) { ++calls; }, registry).has_value());
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(strict), "sealed", [&](const EventView&) { ++calls; }, registry).has_value());
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(label), "tagged", [&](const EventView&) { ++calls; }, registry).has_value());
+        const String fresh = FreshText("oeb_client_text");
+        const String longName(10000, 'x');
+        TypedRef constRef = Ref(button);
+        constRef.isConst = true;
+        const size_t poolBefore = PoolStrings();
+
+        struct Case {
+            TypedRef object;
+            StringView event;
+            String xml;
+            EventByNameStatus status;
+        };
+        const Vector<Case> cases = {
+            {TypedRef{}, "clicked", "<root/>", EventByNameStatus::no_object},
+            {constRef, "clicked", "<root count=\"1\"/>", EventByNameStatus::const_object},
+            {Ref(button), longName, "<root/>", EventByNameStatus::unknown_event},
+            {Ref(label), "lost", "<root value=\"1\"/>", EventByNameStatus::unknown_event},
+            {Ref(strict), "sealed", "<root code=\"1\"/>", EventByNameStatus::not_emittable},
+            {Ref(button), "clicked", "<root count=\"many\"/>", EventByNameStatus::bad_fields},
+            {Ref(button), "clicked", "<root count=\"1\" ratoi=\"1\"/>", EventByNameStatus::bad_fields},
+            {Ref(label), "tagged", Format("<root tag=\"{}\" code=\"1\"/>", fresh), EventByNameStatus::interning},
+        };
+        for (const Case& refused : cases) {
+            XmlDeserializer reader;
+            LoadFields(reader, refused.xml);
+            const auto outcome = EmitByName(refused.object, refused.event, reader, {}, registry);
+            ASSERT_FALSE(outcome.has_value()) << String(refused.xml).c_str();
+            EXPECT_EQ(outcome.error().status, refused.status) << outcome.error().message.c_str();
+            EXPECT_LT(outcome.error().message.size(), 300U);
+        }
+
+        EXPECT_EQ(calls, 0);
+        EXPECT_EQ(PoolStrings(), poolBefore);
+        EXPECT_FALSE(PoolString::Find(fresh).has_value());
+    }
+
+    TEST_F(ObjectEventsByNameTest, ABadFieldIsNamedAndTheReaderKeepsItsErrorsAndItsMode) {
+        OebButton button;
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="many" ratoi="1"/>)");
+
+        const auto refused = EmitByName(Ref(button), "clicked", reader, {}, registry);
+
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().message.find("clicked: field 'count'"), String::npos) << refused.error().message.c_str();
+        EXPECT_TRUE(reader.HasErrors());
+        EXPECT_FALSE(reader.IsStrictValues());
+        EXPECT_EQ(reader.GetDiagnostics(), DiagnosticsMode::Off);
+    }
+
+    TEST_F(ObjectEventsByNameTest, APoolStringFieldIsReadWhenTheCallerAllowsIt) {
+        OebLabel label;
+        EventSubscriptions subscriptions;
+        PoolString seen;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(label), "tagged", [&](const EventView& view) { seen = Require(view.As<OebTagged>()).tag; }, registry).has_value());
+        const String fresh = FreshText("oeb_allowed_text");
+        XmlDeserializer refusedReader;
+        LoadFields(refusedReader, Format("<root tag=\"{}\"/>", fresh));
+
+        EXPECT_FALSE(EmitByName(Ref(label), "tagged", refusedReader, {}, registry).has_value());
+        EXPECT_FALSE(PoolString::Find(fresh).has_value());
+
+        XmlDeserializer allowed;
+        LoadFields(allowed, Format("<root tag=\"{}\"/>", fresh));
+        ASSERT_TRUE(EmitByName(Ref(label), "tagged", allowed, EmitOptions{.allowInterning = true}, registry).has_value());
+        EXPECT_EQ(seen.ToStringView(), StringView(fresh));
+    }
+
+    // -------------------------------------------------------------------------
+    // Lifetimes: the object, the holder and the node end in either order
+    // -------------------------------------------------------------------------
+
+    TEST_F(ObjectEventsByNameTest, TheObjectMayDieBeforeItsHolderAndTheHolderThenHasNothingToReset) {
+        auto button = MakeUnique<OebButton>();
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(*button), "clicked", [&](const EventView&) { ++calls; }, registry).has_value());
+        button->_clicked.Emit(OebAmount{});
+
+        button.reset();
+
+        EXPECT_EQ(calls, 1);
+        EXPECT_EQ(subscriptions.Count(), 1U);
+        subscriptions.UnsubscribeAll();
+        EXPECT_EQ(subscriptions.Count(), 0U);
+    }
+
+    TEST_F(ObjectEventsByNameTest, TheHolderMayDieBeforeTheObjectAndUnsubscribeAllEndsTheSubscriptions) {
+        OebButton button;
+        int32_t calls = 0;
+        {
+            EventSubscriptions subscriptions;
+            ASSERT_TRUE(subscriptions.Subscribe(Ref(button), "clicked", [&](const EventView&) { ++calls; }, registry).has_value());
+            ASSERT_TRUE(subscriptions.Subscribe(Ref(button), "hovered", [&](const EventView&) { ++calls; }, registry).has_value());
+            subscriptions.UnsubscribeAll();
+            button._clicked.Emit(OebAmount{});
+            EXPECT_EQ(calls, 0);
+            ASSERT_TRUE(subscriptions.Subscribe(Ref(button), "clicked", [&](const EventView&) { ++calls; }, registry).has_value());
+            button._clicked.Emit(OebAmount{});
+            EXPECT_EQ(calls, 1);
+        }
+
+        button._clicked.Emit(OebAmount{});
+
+        EXPECT_EQ(calls, 1);
+        EXPECT_EQ(button._clicked.Channel().ListenerCount(), 0U);
+    }
+
+    TEST_F(ObjectEventsByNameTest, AHandlerMayDropItsOwnHolderAndTheFunctionLivesUntilItReturns) {
+        OebButton button;
+        EventSubscriptions subscriptions;
+        int tally = 0;
+        bool aliveAfterUnsubscribe = false;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            Ref(button), "clicked",
+                            [&subscriptions, &tally, &aliveAfterUnsubscribe, &calls, end = DestroyTally(tally)](const EventView&) {
+                                ++calls;
+                                subscriptions.UnsubscribeAll();
+                                aliveAfterUnsubscribe = tally == 0;
+                            },
+                            registry)
+                        .has_value());
+
+        button._clicked.Emit(OebAmount{});
+        button._clicked.Emit(OebAmount{});
+
+        EXPECT_TRUE(aliveAfterUnsubscribe);
+        EXPECT_EQ(tally, 1);
+        EXPECT_EQ(calls, 1);
+    }
+
+    TEST_F(ObjectEventsByNameTest, AHandlerMayDestroyTheHolderThatOwnsIt) {
+        OebButton button;
+        auto subscriptions = MakeUnique<EventSubscriptions>();
+        EventSubscriptions bystander;
+        int32_t others = 0;
+        int tally = 0;
+        bool aliveAfterDestroy = false;
+        ASSERT_TRUE(bystander.Subscribe(Ref(button), "clicked", [&](const EventView&) { ++others; }, registry).has_value());
+        ASSERT_TRUE(subscriptions
+                        ->Subscribe(
+                            Ref(button), "clicked",
+                            [&subscriptions, &tally, &aliveAfterDestroy, end = DestroyTally(tally)](const EventView&) {
+                                subscriptions.reset();
+                                aliveAfterDestroy = tally == 0;
+                            },
+                            registry)
+                        .has_value());
+
+        button._clicked.Emit(OebAmount{});
+        button._clicked.Emit(OebAmount{});
+
+        EXPECT_TRUE(aliveAfterDestroy);
+        EXPECT_EQ(tally, 1);
+        EXPECT_EQ(others, 2);
+    }
+
+    TEST_F(ObjectEventsByNameTest, AHandlerThatDestroysTheObjectStopsTheDeliveryAndTheHoldersEndSafely) {
+        auto button = MakeUnique<OebButton>();
+        EventSubscriptions subscriptions;
+        int32_t earlier = 0;
+        int32_t destroying = 0;
+        int tally = 0;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(*button), "clicked", [&](const EventView&) { ++earlier; }, registry).has_value());
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            Ref(*button), "clicked",
+                            [&button, &destroying, end = DestroyTally(tally)](const EventView&) {
+                                ++destroying;
+                                button.reset();
+                            },
+                            registry)
+                        .has_value());
+
+        button->_clicked.Emit(OebAmount{});
+
+        EXPECT_EQ(button, nullptr);
+        EXPECT_EQ(destroying, 1);
+        EXPECT_EQ(earlier, 0) << "the channel is gone: the listeners it had not reached are not called";
+        EXPECT_EQ(subscriptions.Count(), 2U);
+        subscriptions.UnsubscribeAll();
+        EXPECT_EQ(tally, 1);
+    }
+
+    TEST_F(ObjectEventsByNameTest, AnEmitByNameWhoseHandlerDestroysTheObjectTouchesNothingAfterwards) {
+        auto button = MakeUnique<OebButton>();
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            Ref(*button), "clicked",
+                            [&](const EventView&) {
+                                ++calls;
+                                button.reset();
+                            },
+                            registry)
+                        .has_value());
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="1" ratio="1"/>)");
+
+        const auto emitted = EmitByName(Ref(*button), "clicked", reader, {}, registry);
+
+        EXPECT_TRUE(emitted.has_value());
+        EXPECT_EQ(calls, 1);
+        EXPECT_EQ(button, nullptr);
+    }
+
+    TEST_F(ObjectEventsByNameTest, ASubscriptionMadeInsideAHandlerIsCalledFromTheNextEmit) {
+        OebButton button;
+        EventSubscriptions subscriptions;
+        EventSubscriptions later;
+        int32_t laterCalls = 0;
+        bool subscribed = false;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            Ref(button), "clicked",
+                            [&](const EventView&) {
+                                if (!subscribed) {
+                                    subscribed = true;
+                                    EXPECT_TRUE(later.Subscribe(Ref(button), "clicked", [&](const EventView&) { ++laterCalls; }, registry).has_value());
+                                }
+                            },
+                            registry)
+                        .has_value());
+
+        button._clicked.Emit(OebAmount{});
+        EXPECT_EQ(laterCalls, 0);
+        button._clicked.Emit(OebAmount{});
+        EXPECT_EQ(laterCalls, 1);
+    }
+
+    TEST_F(ObjectEventsByNameTest, AByNameSubscriberIsOrderedAmongRawListenersByTheChannelsRule) {
+        OebButton button;
+        Vector<int32_t> log;
+        struct Tagged {
+            Vector<int32_t>* log;
+            int32_t id;
+        };
+        Tagged first{&log, 1};
+        Tagged third{&log, 3};
+        const ObjectEventInvoker push = [](void* instance, const void*) {
+            const auto* tagged = static_cast<const Tagged*>(instance);
+            tagged->log->push_back(tagged->id);
+        };
+        ObjectEventLink firstLink;
+        ObjectEventLink thirdLink;
+        button._clicked.Channel().Connect(firstLink, &first, push);
+        EventSubscriptions subscriptions;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(button), "clicked", [&](const EventView&) { log.push_back(2); }, registry).has_value());
+        button._clicked.Channel().Connect(thirdLink, &third, push);
+
+        button._clicked.Emit(OebAmount{});
+
+        EXPECT_EQ(log, (Vector<int32_t>{3, 2, 1}));
+    }
+
+    // The reader is made outside the counted block and read again by each call: what a reader allocates by its own rule is not the facade's
+    TEST_F(ObjectEventsByNameTest, AnEmitByNameAndTheDeliveryToAByNameSubscriberAllocateNothingAfterTheFirst) {
+        OebButton button;
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions.Subscribe(Ref(button), "clicked", [&](const EventView&) { ++calls; }, registry).has_value());
+        const TypedRef ref = Ref(button);
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="3" ratio="1"/>)");
+        ASSERT_TRUE(EmitByName(ref, "clicked", reader, {}, registry).has_value());
+
+        ExpectNoAllocations([&] {
+            EXPECT_TRUE(EmitByName(ref, "clicked", reader, {}, registry).has_value());
+            button._clicked.Emit(OebAmount{.count = 1, .ratio = 1.0f});
+        });
+        EXPECT_EQ(calls, 3);
     }
 
 }  // namespace BECore::Tests

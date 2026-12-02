@@ -7,8 +7,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kUnknownKeyPrefix = "Unknown key ";
-        constexpr size_t kMaxQuotedErrors = 3;
+        constexpr StringView kFieldNoun = "field";
 
         std::unexpected<EventByNameError> Fail(EventByNameStatus status, String message) {
             return std::unexpected(EventByNameError{status, std::move(message)});
@@ -26,29 +25,6 @@ namespace BECore {
             return info;
         }
 
-        /// `Moved: field 'count': Invalid integer value 'many'`, the first errors one after the other; an unknown key reads `Unknown field 'x'`
-        String FieldsMessage(StringView event, const IDeserializer& fields) {
-            const Vector<DeserializeError>& errors = fields.GetErrors();
-            String text = String(event.data(), event.size());
-            text += ':';
-            for (size_t i = 0; i < errors.size() && i < kMaxQuotedErrors; ++i) {
-                const StringView path = errors[i].path;
-                const StringView message = errors[i].errorMessage;
-                text += i == 0 ? " " : "; ";
-                if (message.starts_with(kUnknownKeyPrefix)) {
-                    text += Format("Unknown field {}", message.substr(kUnknownKeyPrefix.size()));
-                } else if (path.empty()) {
-                    text.append(message.data(), message.size());
-                } else {
-                    text += Format("field '{}': {}", path, message);
-                }
-            }
-            if (errors.size() > kMaxQuotedErrors) {
-                text += Format(" (and {} more)", errors.size() - kMaxQuotedErrors);
-            }
-            return text;
-        }
-
         std::expected<void, EventByNameError> Dispatch(StringView name, IDeserializer& fields, EmitOptions options, const TypeRegistry& registry, bool enqueue) {
             const auto found = FindDispatchable(name, registry);
             if (!found) {
@@ -57,7 +33,7 @@ namespace BECore {
             const TypeInfo& info = **found;
             const EventOps& ops = *info.events;
             if (ops.emitFrom == nullptr) {
-                return Fail(EventByNameStatus::not_emittable, Format("Event '{}' cannot be made from fields: it has no default constructor", info.Name()));
+                return Fail(EventByNameStatus::not_emittable, Format("Event '{}' cannot be made from fields: it has no default or copy constructor", info.Name()));
             }
             if (!options.allowInterning && TypeInterns(info, registry)) {
                 return Fail(EventByNameStatus::interning, Format("Event '{}' has a PoolString field: reading it would grow the pool of texts", info.Name()));
@@ -69,9 +45,35 @@ namespace BECore {
                 delivered = enqueue ? ops.enqueueFrom(fields) : ops.emitFrom(fields);
             }
             if (!delivered) {
-                return Fail(EventByNameStatus::bad_fields, FieldsMessage(info.Name(), fields));
+                return Fail(EventByNameStatus::bad_fields, ArgumentMessage(info.Name(), kFieldNoun, fields));
             }
             return {};
+        }
+
+        /// The member of an object's type (or an ancestor's) that a name asks for, with its payload type: what both object overloads check first
+        struct ObjectEventTarget {
+            const EventFieldDesc* event = nullptr;
+            const TypeInfo* payload = nullptr;
+            ObjectEventChannel* channel = nullptr;
+        };
+
+        std::expected<ObjectEventTarget, EventByNameError> FindObjectEvent(TypedRef object, StringView name, const TypeRegistry& registry) {
+            if (!object) {
+                return Fail(EventByNameStatus::no_object, Format("Cannot reach event '{}': there is no object", ShownName(name)));
+            }
+            if (object.isConst) {
+                return Fail(EventByNameStatus::const_object, Format("Event '{}' of '{}' changes the object, and the object is const", ShownName(name), object.type->Name()));
+            }
+            const EventFieldRef found = registry.FindEvent(*object.type, name);
+            if (!found) {
+                return Fail(EventByNameStatus::unknown_event, Format("Type '{}' has no event '{}'", object.type->Name(), ShownName(name)));
+            }
+            const TypeInfo* payload = registry.Find(found.event->payload);
+            if (payload == nullptr) {
+                return Fail(EventByNameStatus::unknown_event, Format("The payload of event '{}' of '{}' is not a registered type", found.event->name, found.owner->Name()));
+            }
+            // The owner's subobject: the offsets of the chain are the registry's rule
+            return ObjectEventTarget{found.event, payload, found.event->channel(static_cast<char*>(object.Address()) + found.offset)};
         }
 
     }  // namespace
@@ -80,7 +82,9 @@ namespace BECore {
     struct EventSubscriptions::Node {
         const TypeInfo* type = nullptr;
         Handler handler;
+        /// Exactly one of the two is bound: a global event's connection, or the link to the member of an object
         EventConnection connection;
+        ObjectEventLink link;
         /// How many calls of the handler are on the stack (a handler may emit its own event)
         uint32_t running = 0;
         /// Dropped by its holder while it ran: the last call to return destroys it
@@ -106,12 +110,27 @@ namespace BECore {
         return {};
     }
 
+    std::expected<void, EventByNameError> EventSubscriptions::Subscribe(TypedRef object, StringView event, Handler handler, const TypeRegistry& registry) {
+        const auto target = FindObjectEvent(object, event, registry);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        UniquePtr<Node> node = MakeUnique<Node>();
+        node->type = target->payload;
+        node->handler = std::move(handler);
+        target->channel->Connect(node->link, node.get(), &Invoke);
+        _nodes.push_back(std::move(node));
+        return {};
+    }
+
     void EventSubscriptions::UnsubscribeAll() {
         // A handler may drop its own holder, or this holder may be destroyed inside it: a node that runs outlives the holder and goes when its last call returns
         for (UniquePtr<Node>& node : _nodes) {
             node->connection.Reset();
+            node->link.Reset();
             if (node->running > 0) {
                 node->orphaned = true;
+                // Not a leak: the last `Invoke` that returns destroys the node (the handler on the stack still uses it)
                 static_cast<void>(node.release());
             }
         }
@@ -129,6 +148,31 @@ namespace BECore {
 
     std::expected<void, EventByNameError> EmitByName(StringView name, IDeserializer& fields, EmitOptions options, const TypeRegistry& registry) {
         return Dispatch(name, fields, options, registry, /*enqueue=*/false);
+    }
+
+    std::expected<void, EventByNameError> EmitByName(TypedRef object, StringView event, IDeserializer& fields, EmitOptions options, const TypeRegistry& registry) {
+        const auto target = FindObjectEvent(object, event, registry);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        const EventFieldDesc& desc = *target->event;
+        if (desc.emitFrom == nullptr) {
+            return Fail(EventByNameStatus::not_emittable, Format("Event '{}' cannot be made from fields: its payload has no default constructor", desc.name));
+        }
+        if (!options.allowInterning && TypeInterns(*target->payload, registry)) {
+            return Fail(EventByNameStatus::interning, Format("Event '{}' has a PoolString field: reading it would grow the pool of texts", desc.name));
+        }
+
+        bool delivered = false;
+        {
+            const StrictReading strict(fields);
+            // A handler may destroy the object: nothing of it is read after this call
+            delivered = desc.emitFrom(*target->channel, *target->payload, fields);
+        }
+        if (!delivered) {
+            return Fail(EventByNameStatus::bad_fields, ArgumentMessage(desc.name, kFieldNoun, fields));
+        }
+        return {};
     }
 
     std::expected<void, EventByNameError> EnqueueByName(StringView name, IDeserializer& fields, EmitOptions options, const TypeRegistry& registry) {
