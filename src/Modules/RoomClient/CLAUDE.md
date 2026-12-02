@@ -2,7 +2,7 @@
 
 ## Overview
 
-The client of the rooms (the entry `network-rooms` of the todo store, slice 3 of 4): what a game links to host or join a room on a room server (`Rooms/CLAUDE.md`, `RoomServer/CLAUDE.md`) and to play its seat. Two layers: `IRoomTransport`, one polled connection (the desktop and the browser each have one), and `RoomClient`, the protocol client over it. Namespace `BECore`; no static initializers, so it is linked as an ordinary static library (`RoomClientModule`). Built in **every** configuration, the web build included; with `ENGINE_WITH_REMOTE_CONTROL` it links `RemoteControlModule` for the desktop transport, and on Emscripten the SDK library `websocket.js` for the browser one (a game that links the module inherits both).
+The client of the rooms: what a game links to host or join a room on a room server (`Rooms/CLAUDE.md`, `RoomServer/CLAUDE.md`) and to play its seat. Two layers: `IRoomTransport`, one polled connection (the desktop and the browser each have one), and `RoomClient`, the protocol client over it. Namespace `BECore`; no static initializers, so it is linked as an ordinary static library (`RoomClientModule`). Built in **every** configuration, the web build included; with `ENGINE_WITH_REMOTE_CONTROL` it links `RemoteControlModule` for the desktop transport, and on Emscripten the SDK library `websocket.js` for the browser one (a game that links the module inherits both).
 
 **How a game uses it:** a component owns one `RoomClient`, calls `Poll()` once per frame on the main thread, then `DrainEvents(events)` (a member vector, so it keeps its capacity) and redraws from `GetState()`, `GetLobby()`, `GetViewText()` and `GetActionsText()` when an event says they changed. Commands (`Host` (`isPublic` lists the room), `Join`, `ListRooms`, `Resume`, `ChooseSeat`, `Start`, `SendAction`, `Leave`, `Disconnect`) are asked of the server; the outcome is an event. A command returns an error itself only when it cannot be sent (`wrong_state`, `transport_unavailable`, `connect_failed`, `unknown_room` for a code that cannot exist, `invalid_session`). The game saves `GetSession()` (room, token, address; **the token is the player's secret**) and calls `Resume()` with it to come back later (see "The session"). The client keeps `view` and `actions` as the compact JSON text the server sent them (read them with a `JsonTape` of the game's own; the text stays valid until the next `view`) and reads no game. `Host` (`options`) and `SendAction` (`action`) take the document as JSON text; one that is not a single object is `invalid_params` (`ControlErrors`) and nothing is sent, otherwise it is sent compacted.
 
@@ -61,6 +61,8 @@ Time is the `now` of `Poll(now)`; a command knows no time, so a clock that a com
 
 Every other close retries, 1013 (server full) and a normal 1000 from the server included. `reconnect = false` in the settings turns the retry off: a lost connection is `ConnectionLost {willRetry = false}` then `Closed`.
 
+**A main loop that runs on demand** (`BECore/Time/CLAUDE.md`) needs nothing from the owner but the poll in every frame: `Poll` names the next moment a timer above acts (`WakeAt`), a command that leaves work for the next `Poll` asks for a frame, and both transports wake the loop for what arrives. A program without `CoreManager` is not told.
+
 ## The session
 
 `RoomSession {url, room, token}` is plain data, valid from `joined` and kept through losses and `Disconnect()`; the game saves it where its platform keeps things (the token is a secret of the player) and forgets it on `Closed` with `room_gone`, `replaced` or `gave_up` (the client has already cleared its own copy). `Resume(session)` makes the state `Reconnecting` at once, so the retry and stop rules above apply to a restart as they do to a drop, and a server that is not up yet is waited for. A session that cannot be one (no address, a code that is not a room code, a token that is not 32 hex characters) is `invalid_session` and makes no connection; a server that no longer has the room gives `Closed {room_gone}`. A second device that resumes the same session replaces the first (`replaced` above).
@@ -91,10 +93,10 @@ for (const RoomClientEvent& event : _events) {
 // a click: _client.ChooseSeat(n) / Start() / SendAction(<the i-th action of GetActionsText()>); at start-up with a saved session: _client.Resume(session)
 ```
 
-`probe/main.cpp` is the same in a loop. A frame in which nothing came allocates nothing (above); redraw only on an event.
+`probe/main.cpp` is the same in a loop.
 
 ## Limits and what is left
 
 - **Linux desktop `wss://`** has no backend: `IsTlsSupported()` is false there and `Open` refuses `wss://` (a Linux client reaches a hosted server through a proxy that speaks `ws://`, or in the browser build). A backend over the system's OpenSSL or GnuTLS is a later entry (`RemoteControl/Tls/CLAUDE.md`, "Adding a backend").
 - **Not run:** Windows (`Socket::Connect` with `getaddrinfo`, the client threads, and the Schannel TLS backend, which has not even been compiled) and Linux are written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the protocol's first run there.
-- IPv6 (the `Socket` is IPv4), a proxy setting, spectators, chat and accounts are not in scope. The Mahjong adapter and screens are entries of the `mahjong` area; hosting is slice 4 (`Rooms/CLAUDE.md`).
+- IPv6 (the `Socket` is IPv4), a proxy setting, spectators, chat and accounts are not in scope.

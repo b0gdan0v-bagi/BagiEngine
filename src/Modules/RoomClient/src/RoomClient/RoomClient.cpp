@@ -1,6 +1,8 @@
 #include "RoomClient.h"
 
 #include <BECore/Control/JsonViewOps.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Time/FrameDemand.h>
 #include <Rooms/RoomCode.h>
 #include <Rooms/RoomErrors.h>
 
@@ -31,6 +33,18 @@ namespace BECore {
             JsonWriter writer(compact);
             WriteJson(writer, JsonView(tape, 0));
             return compact;
+        }
+
+        /// The demand of the main loop; nullptr in a program without the core services (BagiRoomClientProbe), whose loop polls by itself
+        [[nodiscard]] FrameDemand* FindFrameDemand() {
+            return CoreManager::IsInstanceCreated() ? &CoreManager::GetFrameDemand() : nullptr;
+        }
+
+        /// A command left something that only the next Poll() and drain do: a clock to arm, an event to hand over
+        void RequestNextPoll() {
+            if (FrameDemand* demand = FindFrameDemand()) {
+                demand->Request();
+            }
         }
 
     }  // namespace
@@ -87,6 +101,7 @@ namespace BECore {
         }
         _endReason.clear();
         _state = RoomClientState::Connecting;
+        RequestNextPoll();
         return {};
     }
 
@@ -125,6 +140,7 @@ namespace BECore {
         _room = *code;
         ClearReconnect();
         _state = RoomClientState::Reconnecting;
+        RequestNextPoll();
         return {};
     }
 
@@ -205,6 +221,7 @@ namespace BECore {
         }
         if (active) {
             Emit(RoomClientEventKind::Closed, {}, "disconnected", {}, kRoomTransportNormalClosure);
+            RequestNextPoll();
         }
         ResetConnection();
         ClearReconnect();
@@ -256,6 +273,7 @@ namespace BECore {
             HandleTransportEvent(_polled);
         }
         CheckTimers();
+        WakeAtNextTimer();
     }
 
     void RoomClient::DrainEvents(Vector<RoomClientEvent>& out) {
@@ -528,6 +546,35 @@ namespace BECore {
             _sendScratch.clear();
             AppendClientMessage(_sendScratch, PingMessage{});
             _transport->SendText(_sendScratch);
+        }
+    }
+
+    void RoomClient::WakeAtNextTimer() const {
+        FrameDemand* demand = FindFrameDemand();
+        if (demand == nullptr) {
+            return;
+        }
+        // Every moment at which Poll() acts by time alone; the demand keeps the nearest
+        if (_state == RoomClientState::Reconnecting && _lostAt) {
+            demand->WakeAt(*_lostAt + _settings.reconnectGiveUp);
+        }
+        if (_retryAt) {
+            demand->WakeAt(*_retryAt);
+        }
+        if (!_transport) {
+            return;
+        }
+        if (!_transportOpened) {
+            if (_connectStart) {
+                demand->WakeAt(*_connectStart + _settings.connectTimeout);
+            }
+            return;
+        }
+        if (_settings.silenceLimit.count() > 0) {
+            demand->WakeAt(_lastReceived + _settings.silenceLimit);
+        }
+        if (_settings.pingInterval.count() > 0 && !_pingOutstanding) {
+            demand->WakeAt(_lastReceived + _settings.pingInterval);
         }
     }
 

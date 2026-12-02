@@ -289,6 +289,8 @@ namespace BECore {
         /// Ends the client for good: forgets the room, Disconnected, the event Closed
         void GiveUp(StringView code, StringView message, bool forgetSession, uint16_t closeCode = kRoomTransportAbnormalClosure);
         void CheckTimers();
+        /// Tells a main loop that runs on demand when the next Poll() has something to do by time alone (`BECore/Time/CLAUDE.md`)
+        void WakeAtNextTimer() const;
         /// Forgets what belongs to the transport that is gone (the first message, the clocks of the connection)
         void ResetConnection();
         /// Forgets the retry state: the first loss, the next attempt, the failures

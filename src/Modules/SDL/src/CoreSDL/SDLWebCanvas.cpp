@@ -3,6 +3,7 @@
 #include <cmath>
 
 #ifdef __EMSCRIPTEN__
+#include <BECore/Time/FrameWake.h>
 #include <SDL3/SDL.h>
 #include <emscripten/em_asm.h>
 #include <emscripten/html5.h>
@@ -136,6 +137,8 @@ namespace BECore {
             auto* window = static_cast<SDL_Window*>(userData);
             FitWindowToPage(window, event->windowInnerWidth, event->windowInnerHeight);
             RefreshInsets(window, true);
+            // A resized canvas is empty, whether or not SDL sends an event for it: the same after the two changes of the page below
+            WakeMainLoop();
             return false;  // the result only decides preventDefault; SDL's own resize handler gets the event as well
         }
 
@@ -144,11 +147,13 @@ namespace BECore {
         // after it and puts the size of the page back; the browser's own resize may come before the change or stale
         EM_BOOL OnFullscreenChange(int /*eventType*/, const EmscriptenFullscreenChangeEvent* /*event*/, void* userData) {
             FitAndRefresh(static_cast<SDL_Window*>(userData), true);
+            WakeMainLoop();
             return false;
         }
 
         EM_BOOL OnOrientationChange(int /*eventType*/, const EmscriptenOrientationChangeEvent* /*event*/, void* userData) {
             FitAndRefresh(static_cast<SDL_Window*>(userData), true);
+            WakeMainLoop();
             return false;
         }
 

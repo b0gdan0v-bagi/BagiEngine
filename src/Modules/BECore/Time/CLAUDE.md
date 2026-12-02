@@ -69,6 +69,11 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 | File watcher | every post, any thread (`FileSystem/CLAUDE.md`, "FileWatcher") | the time to the next settled change; the interval of a backend that must be ticked; whether an `Update` delivered |
 | Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame, unless paused) |
 | Clipboard | no | `HasPending`, an unanswered read, is work |
+| Rooms | the desktop socket's reader (`WebSocketClient`) and the page's transport, for every event they queue | `RoomClient::Poll` names its next timer with `WakeAt`; a command that leaves work for the next `Poll` asks for a frame |
+
+## In a page
+
+The page owns the loop and calls `RunFrame` once per animation frame (`src/main.cpp`). Nothing may block there, since events and answers arrive on that very thread: a wait, a paced one too, is an animation frame that returns without update or draw, and the canvas keeps the picture of the last frame that drew. The next animation frame sees what arrived: SDL's events through the waiter, a callback of the page through `WakeMainLoop()` (`EmscriptenRoomTransport`; `SDLWebCanvas`, since a resized canvas is empty). What a script of the page never calls back is asked frame by frame (`WebPostPoll` needs the next one while pending). A new callback that changes what a frame shows calls `WakeMainLoop()`.
 
 ## A test with a fake clock
 
