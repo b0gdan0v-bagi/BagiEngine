@@ -338,6 +338,10 @@ class CodeGenerator:
                     }
                     for m in cls.methods
                 ],
+                'event_fields': [
+                    {'name': e.name, 'event_name': e.name[1:] if e.name.startswith('_') else e.name}
+                    for e in cls.event_fields
+                ],
                 'is_factory_base': cls.is_factory_base,
                 'is_event': cls.is_event,
                 'icon': cls.icon,
