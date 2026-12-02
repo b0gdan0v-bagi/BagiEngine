@@ -1,0 +1,1 @@
+{"id":52,"method":"subscribe_event","params":{"event":"SceneUpdateEvent","path":"tree.clicked","root":"state"}}

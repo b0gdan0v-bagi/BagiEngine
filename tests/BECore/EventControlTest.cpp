@@ -65,6 +65,21 @@ namespace BECore::Tests {
             return text;
         }
 
+        /// The params of `emit_event` of an object: root, path and the text of `fields` when it is not empty
+        String EmitObjectParams(StringView root, StringView path, StringView fieldsText = {}) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            if (!fieldsText.empty()) {
+                writer.Key("fields");
+                writer.Raw(fieldsText);
+            }
+            writer.Member("path", path);
+            writer.Member("root", root);
+            writer.EndObject();
+            return text;
+        }
+
         /// What a push of an event of an object looks like on the wire
         String ObjectPush(StringView data, StringView event, StringView path, StringView root) {
             return Format(R"({{"data":{{"data":{},"event":"{}","path":"{}","root":"{}"}},"event":"object_event"}})", data, event, path, root);
@@ -97,6 +112,7 @@ namespace BECore::Tests {
                 service.Roots().Register("open", ControlRoot{[] { return TypedRef{}; }, true});
                 service.Roots().Register("panel", ControlRoot{[this] { return TypedRef::Of(*current); }});
                 service.Roots().Register("frozen", ControlRoot{[this] { return TypedRef::Of(std::as_const(panel)); }});
+                service.Roots().Register("internable", ControlRoot{[this] { return TypedRef::Of(panel); }, true});
                 service.Roots().Register("movable", ControlRoot{[this] { return movable ? TypedRef::Of(*movable) : TypedRef{}; }});
                 service.SetEventSink([this](const String& text) { pushes.emplace_back(text.c_str(), text.size()); });
             }
@@ -123,6 +139,10 @@ namespace BECore::Tests {
 
             ControlReply SubscribeObject(StringView root, StringView path, IntrusivePtr<ControlClient> client = {}) {
                 return Ask("subscribe_event", ObjectParams(root, path), std::move(client));
+            }
+
+            ControlReply EmitObject(StringView root, StringView path, StringView fieldsText = {}) {
+                return Ask("emit_event", EmitObjectParams(root, path, fieldsText));
             }
 
             ControlReply UnsubscribeObject(StringView root, StringView path, IntrusivePtr<ControlClient> client = {}) {
@@ -799,6 +819,163 @@ namespace BECore::Tests {
 
         ExpectNoAllocations([this] { panel.first._clicked.Emit(EctPress{.count = 2}); });
         EXPECT_EQ(sunk, 2u);
+    }
+
+    // =========================================================================
+    // emit_event with root and path
+    // =========================================================================
+
+    TEST_F(EventControlTest, EmitEventOfAnObjectDeliversTheEventToEveryListenerOfTheMemberAndPushesIt) {
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked").IsOk());
+        EventSubscriptions byName;
+        int32_t byNameCount = 0;
+        ASSERT_TRUE(byName.Subscribe(TypedRef::Of(panel.first), "clicked", [&byNameCount](const EventView& view) { byNameCount = view.As<EctPress>()->count; }).has_value());
+        ObjectEventLink link;
+        int32_t raw = 0;
+        panel.first._clicked.Channel().Connect(link, &raw, [](void* instance, const void*) { ++*static_cast<int32_t*>(instance); });
+        int32_t untouched = 0;
+        ObjectEventLink otherLink;
+        panel.second._clicked.Channel().Connect(otherLink, &untouched, [](void* instance, const void*) { ++*static_cast<int32_t*>(instance); });
+
+        const ControlReply reply = EmitObject("panel", "first.clicked", R"({"count":7,"ratio":0.25})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str() << ": " << reply.ErrorMessage().c_str();
+        EXPECT_EQ(String(reply.Result().Raw()), String(R"({"event":"clicked","path":"first","root":"panel"})"));
+        EXPECT_EQ(byNameCount, 7);
+        EXPECT_EQ(raw, 1);
+        EXPECT_EQ(untouched, 0);
+        ASSERT_EQ(pushes.size(), 1u);
+        EXPECT_EQ(pushes[0], ObjectPush(R"({"count":7,"ratio":0.25})", "clicked", "first", "panel"));
+    }
+
+    TEST_F(EventControlTest, EmitEventOfAnObjectMakesAFieldlessPayloadAndTakesMissingFieldsAsDefaults) {
+        ASSERT_TRUE(SubscribeObject("panel", "first.hovered").IsOk());
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked").IsOk());
+        ASSERT_TRUE(SubscribeObject("panel", "changed").IsOk());
+
+        EXPECT_TRUE(EmitObject("panel", "first.hovered").IsOk());
+        EXPECT_TRUE(EmitObject("panel", "first.hovered", "{}").IsOk());
+        EXPECT_TRUE(EmitObject("panel", "first.clicked", R"({"count":2})").IsOk());
+        const ControlReply own = EmitObject("panel", "changed");
+        ASSERT_TRUE(own.IsOk());
+        EXPECT_EQ(String(own.Result().Raw()), String(R"({"event":"changed","path":"","root":"panel"})"));
+
+        ASSERT_EQ(pushes.size(), 4u);
+        EXPECT_EQ(pushes[0], ObjectPush("{}", "hovered", "first", "panel"));
+        EXPECT_EQ(pushes[2], ObjectPush(R"({"count":2,"ratio":0.0})", "clicked", "first", "panel"));
+        EXPECT_EQ(pushes[3], ObjectPush(R"({"count":0,"ratio":0.0})", "changed", "", "panel"));
+    }
+
+    TEST_F(EventControlTest, ARefusedEmitToAnObjectDeliversNothingAndInternsNothing) {
+        EventSubscriptions byName;
+        int32_t heard = 0;
+        for (const StringView member : {"clicked", "hovered", "noted", "labelled", "locked"}) {
+            ASSERT_TRUE(byName.Subscribe(TypedRef::Of(panel.first), member, [&heard](const EventView&) { ++heard; }).has_value());
+            ASSERT_TRUE(SubscribeObject("panel", Format("first.{}", member)).IsOk());
+        }
+        const String fresh = FreshText("ect_emitted_object_text");
+        const String freshFields = Format(R"({{"tag":"{}"}})", fresh);
+        const String longPath(10000, 'x');
+        const size_t poolBefore = PoolStrings();
+
+        struct Case {
+            String params;
+            StringView code;
+        };
+        const Vector<Case> cases = {
+            {EmitObjectParams("nowhere", "first.clicked"), "unknown_root"},
+            {EmitObjectParams("closed", "first.clicked"), "no_object"},
+            {EmitObjectParams("frozen", "first.clicked"), "const_object"},
+            {EmitObjectParams("panel", "locked.clicked"), "read_only"},
+            {EmitObjectParams("panel", "secret.clicked"), "hidden"},
+            {EmitObjectParams("panel", "first.nothing"), "unknown_event"},
+            {EmitObjectParams("panel", "list[0].clicked"), "not_found"},
+            {EmitObjectParams("panel", "number.clicked"), "type_mismatch"},
+            {EmitObjectParams("panel", longPath), "invalid_path"},
+            {EmitObjectParams("panel", "first.noted", R"({"code":1})"), "not_emittable"},
+            {EmitObjectParams("panel", "first.noted", "5"), "not_emittable"},
+            {EmitObjectParams("panel", "first.locked", R"({"code":1})"), "not_emittable"},
+            {EmitObjectParams("panel", "first.clicked", R"({"count":"many"})"), "bad_fields"},
+            {EmitObjectParams("panel", "first.clicked", R"({"count":1,"ratoi":2})"), "bad_fields"},
+            {EmitObjectParams("panel", "first.clicked", "5"), "invalid_params"},
+            {EmitObjectParams("panel", "first.clicked", "[]"), "invalid_params"},
+            {R"({"root":"panel","event":"EctMoved","path":"first.clicked"})", "invalid_params"},
+            {R"({"path":"first.clicked"})", "invalid_params"},
+            {R"({"root":"panel","path":5})", "invalid_params"},
+            {EmitObjectParams("panel", "first.labelled", freshFields), "interning"},
+        };
+        for (const Case& refused : cases) {
+            const ControlReply reply = Ask("emit_event", refused.params);
+            EXPECT_FALSE(reply.IsOk()) << refused.params.c_str();
+            EXPECT_EQ(reply.ErrorCode(), String(refused.code)) << refused.params.c_str() << ": " << reply.ErrorMessage().c_str();
+            EXPECT_LT(reply.ErrorMessage().size(), 600u) << refused.params.c_str();
+        }
+
+        EXPECT_EQ(heard, 0);
+        EXPECT_TRUE(pushes.empty());
+        EXPECT_EQ(PoolStrings(), poolBefore);
+        EXPECT_FALSE(PoolString::Find(fresh).has_value());
+    }
+
+    TEST_F(EventControlTest, APayloadThatDidNotOptInSaysSoBeforeItsFieldsAreRead) {
+        const ControlReply reply = EmitObject("panel", "first.noted", R"({"code":"not a number"})");
+        EXPECT_EQ(reply.ErrorCode(), "not_emittable");
+        EXPECT_NE(reply.ErrorMessage().find("does not allow clients"), String::npos) << reply.ErrorMessage().c_str();
+    }
+
+    TEST_F(EventControlTest, ASubscriptionPassesAReadonlyOrHiddenFieldThatAnEmitRefuses) {
+        EXPECT_TRUE(SubscribeObject("panel", "locked.clicked").IsOk());
+        EXPECT_TRUE(SubscribeObject("panel", "secret.clicked").IsOk());
+    }
+
+    TEST_F(EventControlTest, ARootThatAllowsInterningLetsAPayloadWithAPoolStringBeRead) {
+        ASSERT_TRUE(SubscribeObject("internable", "first.labelled").IsOk());
+        const String fresh = FreshText("ect_allowed_object_text");
+
+        const ControlReply reply = EmitObject("internable", "first.labelled", Format(R"({{"tag":"{}"}})", fresh));
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_TRUE(PoolString::Find(fresh).has_value());
+        ASSERT_EQ(pushes.size(), 1u);
+        EXPECT_EQ(pushes[0], ObjectPush(Format(R"({{"tag":"{}"}})", fresh), "labelled", "first", "internable"));
+    }
+
+    TEST_F(EventControlTest, AListenerThatEmitsAnotherEventOrPostsAnUnsubscribeWhileItRunsIsSafe) {
+        const IntrusivePtr<ControlClient> client = Connect();
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked", client).IsOk());
+        ASSERT_TRUE(SubscribeObject("panel", "second.clicked", client).IsOk());
+        EventSubscriptions byName;
+        ASSERT_TRUE(byName
+                        .Subscribe(TypedRef::Of(panel.first), "clicked",
+                                   [this, &client](const EventView&) {
+                                       panel.second._clicked.Emit(EctPress{.count = 5});
+                                       service.Post(MakeRequestText(300, "unsubscribe_event", ObjectParams("panel", "first.clicked")), [](const String&) {}, client);
+                                   })
+                        .has_value());
+
+        ASSERT_TRUE(EmitObject("panel", "first.clicked").IsOk());
+        ASSERT_EQ(pushes.size(), 2u);
+        EXPECT_EQ(pushes[0], ObjectPush(R"({"count":5,"ratio":0.0})", "clicked", "second", "panel"));
+
+        // The listener still emits the second event; the first one is no longer pushed
+        service.Drain();
+        pushes.clear();
+        panel.first._clicked.Emit(EctPress{});
+        ASSERT_EQ(pushes.size(), 1u);
+        EXPECT_EQ(pushes[0], ObjectPush(R"({"count":5,"ratio":0.0})", "clicked", "second", "panel"));
+    }
+
+    TEST_F(EventControlTest, AHandlerThatDestroysTheObjectDoesNotMakeTheControlTouchItAfterTheDelivery) {
+        struct Killer {
+            UniquePtr<EctPanel>* object = nullptr;
+        } killer{&movable};
+        ObjectEventLink link;
+        movable->first._clicked.Channel().Connect(link, &killer, [](void* instance, const void*) { static_cast<Killer*>(instance)->object->reset(); });
+        ASSERT_TRUE(SubscribeObject("movable", "first.clicked").IsOk());
+
+        const ControlReply reply = EmitObject("movable", "first.clicked", R"({"count":1})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str() << ": " << reply.ErrorMessage().c_str();
+        EXPECT_EQ(String(reply.Result().Raw()), String(R"({"event":"clicked","path":"first","root":"movable"})"));
+        EXPECT_EQ(movable, nullptr);
+        service.EndFrame();
     }
 
 }  // namespace BECore::Tests

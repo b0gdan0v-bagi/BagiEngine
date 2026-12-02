@@ -1,0 +1,1 @@
+{"id":49,"method":"subscribe_event","params":{"path":"leaves[0].clicked","root":"state"}}

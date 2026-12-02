@@ -475,6 +475,15 @@ namespace BECore::Fuzz {
             add("emit-event-unknown.bin", Request("44", "emit_event", R"({"event":"NoSuchEvent","fields":{"x":1}})"));
             add("emit-event-bad-root.bin", Request("45", "emit_event", R"({"event":"SceneUpdateEvent","root":"nowhere"})"));
             add("emit-event-deep.bin", Request("46", "emit_event", Format(R"({{"event":"SceneUpdateEvent","fields":{}}})", NodeChain(kBeyondRequestDepth))));
+            add("subscribe-event-object.bin", Request("47", "subscribe_event", R"({"root":"state","path":"tree.clicked"})"));
+            add("subscribe-event-object-own.bin", Request("48", "subscribe_event", R"({"root":"probe","path":"clicked"})"));
+            add("subscribe-event-object-list.bin", Request("49", "subscribe_event", R"({"root":"state","path":"leaves[0].clicked"})"));
+            add("subscribe-event-object-unknown-root.bin", Request("50", "subscribe_event", R"({"root":"nowhere","path":"tree.clicked"})"));
+            add("subscribe-event-object-long-path.bin", Request("51", "subscribe_event", Format(R"({{"root":"state","path":"{}"}})", String(600, 'a'))));
+            add("subscribe-event-object-and-event.bin", Request("52", "subscribe_event", R"({"root":"state","event":"SceneUpdateEvent","path":"tree.clicked"})"));
+            add("unsubscribe-event-object.bin", Request("53", "unsubscribe_event", R"({"root":"state","path":"tree.clicked"})"));
+            add("emit-event-object.bin", Request("54", "emit_event", R"({"root":"state","path":"tree.clicked","fields":{"x":1}})"));
+            add("emit-event-object-deep.bin", Request("55", "emit_event", Format(R"({{"root":"state","path":"tree.clicked","fields":{}}})", NodeChain(kBeyondRequestDepth))));
             add("unknown-method.bin", Request("20", "no_such_method", R"({"x":{}})"));
             add("params-not-an-object.bin", Request("21", "ping", "[1,2]"));
             add("id-is-a-float.bin", Request("1.5", "ping"));

@@ -41,7 +41,7 @@ namespace BECore {
         class EventControlState final : public RefCountedNonAtomic {
         public:
             EventEntries entries;        // a global event, by the registry's name of the type
-            EventEntries objectEntries;  // an event of an object, by `ObjectAddress::Key`; a name of the first kind never collides with a key of this one
+            EventEntries objectEntries;  // an event of an object, by `ObjectAddress::Key`
 
             /// Ends the subscriptions of the connection clients that are gone, the entries nobody holds any more and the ones whose object died (nobody is told)
             void DropGoneClients() {
@@ -289,7 +289,7 @@ namespace BECore {
          * type holds that the reflection does not see (a pointer, a view), so such an event would reach its subscribers half made. The optional `root` is
          * not read for its object: it only says whether text of the client may be interned (`allowInterning`), as for `call_method`.
          */
-        void HandleEmit(ControlCall& call, const ControlService& service) {
+        void HandleEmitGlobal(ControlCall& call, const ControlService& service) {
             const auto type = ReadEventType(call);
             if (!type) {
                 call.Fail(type.error());
@@ -332,6 +332,80 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        /**
+         * @brief Makes the payload of an event member of an object from `fields` and delivers it at once to the listeners of that member, by-name or raw, and to the push
+         *
+         * The order of the refusals is the order of what is read: the root and the object, a `readonly` or `hidden` field on the way (as a write is refused; a subscription is not,
+         * it only reads), the member, then whether the payload opted in (`EventFieldDesc::clientEmit`), and only then `fields`: what a client's fields cannot set (a pointer, a view)
+         * is why the opt-in comes first. `allowInterning` is the root's, which is also the object. Nothing of the object is read after `EmitByName`: a handler may destroy it.
+         */
+        void HandleEmitObject(ControlCall& call, const ControlService& service, const ObjectAddress& address) {
+            const auto target = ResolveRoot(service, address.root);
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            if (target->object.isConst) {
+                call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::const_object),
+                          Format("The root '{}' is const, and emitting an event runs the code of the object", ShownClientText(address.root)));
+                return;
+            }
+            const auto object = ResolveObject(target->object, address.objectPath);
+            if (!object) {
+                call.Fail(MakePropertyControlError(object.error()));
+                return;
+            }
+            if (object->readOnly || object->hidden) {
+                const PropertyErrorCode code = object->readOnly ? PropertyErrorCode::read_only : PropertyErrorCode::hidden;
+                call.Fail(EnumUtils<PropertyErrorCode>::ToString(code),
+                          Format("The path '{}' passes a {} field: its object takes no emit", ShownClientText(address.objectPath), object->readOnly ? "readonly" : "hidden"));
+                return;
+            }
+            const EventFieldRef member = TypeRegistry::GetInstance().FindEvent(*object->object.type, address.member);
+            if (!member) {
+                call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::unknown_event),
+                          Format("Type '{}' has no event '{}'", object->object.type->Name(), ShownClientText(address.member)));
+                return;
+            }
+            if (!member.event->clientEmit) {
+                call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::not_emittable), Format("Event '{}' does not allow clients to emit it", member.event->name));
+                return;
+            }
+            const Optional<JsonView> fields = FindParam(call.Params(), "fields");
+            if (fields && !fields->IsObject()) {
+                call.Fail(ControlErrors::kInvalidParams, "'fields' has to be an object");
+                return;
+            }
+
+            const StringView name = member.event->name;
+            const bool allowInterning = target->root->allowInterning;
+            JsonDeserializer reader;
+            reader.Load(fields ? *fields : EmptyParamsView());
+            const auto emitted = EmitByName(object->object, name, reader, EmitOptions{allowInterning});
+            if (!emitted) {
+                call.Fail(FromEventError(emitted.error()));
+                return;
+            }
+            EventEmitAnswer answer;
+            answer.event = TextView(name);
+            answer.path = TextView(address.objectPath);
+            answer.root = TextView(address.root);
+            call.ReplyObject(answer);
+        }
+
+        void HandleEmit(ControlCall& call, const ControlService& service) {
+            const auto address = ReadObjectAddress(call.Params());
+            if (!address) {
+                call.Fail(address.error());
+                return;
+            }
+            if (*address) {
+                HandleEmitObject(call, service, **address);
+            } else {
+                HandleEmitGlobal(call, service);
+            }
+        }
+
     }  // namespace
 
     void RegisterEventControl(ControlService& service) {
@@ -352,7 +426,8 @@ namespace BECore {
         service.DescribeMethod("emit_event", {"Delivers an event that allows clients to emit it, made from its fields",
                                               {event,
                                                {"fields", "object", false, "The fields of the event by name; none for an event with no fields"},
-                                               {"root", "string", false, "A named object: its allowInterning lets a field that holds a PoolString be read"}}});
+                                               {"root", "string", false, "A named object: its allowInterning lets a field that holds a PoolString be read; with path, the object the event is of"},
+                                               path}});
     }
 
 }  // namespace BECore
