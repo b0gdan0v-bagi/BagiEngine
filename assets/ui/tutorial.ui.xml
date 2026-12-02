@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+  The plate of a tutorial step, for the canvas on the node of TutorialOverlayComponent (src/Modules/BECore/Tutorial/CLAUDE.md,
+  "The screen"). A game's file of the same name restyles it: the plate keeps the region, and the overlay finds the text and the
+  buttons by their names. Widths are percents because the plate is cut to the safe area of a narrow window.
+-->
+<ui>
+  <elements>
+    <element type="UIPanel" name="TutorialPlate" region="tutorial.plate" anchor="Stretch" color="24,28,40,240" cornerRadius="14">
+      <children>
+        <element type="UIElement" name="TutorialText" anchorMin="0,0" anchorMax="1,1" margin="16,12,16,80" fontSize="26">
+          <components><component type="UITextComponent" align="Center" verticalAlign="Center" overflow="AutoFit" minFontSize="10"/></components>
+        </element>
+        <element type="UIElement" name="TutorialSkip" anchor="BottomLeft" x="12" y="-12" width="44%" height="56" fontSize="24" color="62,66,84,255" cornerRadius="10">
+          <components>
+            <component type="UITextComponent" text="{#tutorial.skip}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit"/>
+            <component type="UIInputClicker" action="TutorialSkip"/>
+          </components>
+        </element>
+        <element type="UIElement" name="TutorialNext" anchor="BottomRight" x="-12" y="-12" width="44%" height="56" fontSize="24" color="52,112,196,255" cornerRadius="10">
+          <components>
+            <component type="UITextComponent" text="{#tutorial.next}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit"/>
+            <component type="UIInputClicker" action="TutorialNext"/>
+          </components>
+        </element>
+      </children>
+    </element>
+  </elements>
+</ui>

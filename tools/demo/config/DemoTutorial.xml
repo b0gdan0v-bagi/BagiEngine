@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The tour of the demo scene (tools/demo/CLAUDE.md): `BagiDemo --tutorial` starts it, and so does the control method tutorial_start with the id demoTour.
+     The grammar: src/Modules/BECore/Tutorial/CLAUDE.md. The host is DemoTutorialComponent, its words are in UIStrings.xml. -->
+<Tutorials>
+  <context view="DemoTutorialView"/>
+  <tutorials>
+    <tutorial id="demoTour">
+      <steps>
+        <step id="welcome" confirm="true" dim="true" text="demo.tour.welcome"/>
+        <step id="burst" doneEvent="DemoBurstEvent" input="Target" dim="true" text="demo.tour.burst">
+          <target canvas="Panel" element="Burst"/>
+        </step>
+        <step id="gem" confirm="true" dim="true" text="demo.tour.gem">
+          <target node="Sprites/Gem"/>
+        </step>
+        <step id="fountain" confirm="true" dim="true" text="demo.tour.fountain">
+          <target rect="fountain"/>
+          <args>
+            <arg name="rate"><number from="view.emission"/></arg>
+          </args>
+        </step>
+        <step id="animate" input="Target" dim="true" text="demo.tour.animate">
+          <done expr="!view.animate"/>
+          <situation name="tweensOn"/>
+          <target canvas="Panel" element="Animate"/>
+        </step>
+        <step id="bye" confirm="true" text="demo.tour.bye">
+          <situation name="tweensOn"/>
+        </step>
+      </steps>
+    </tutorial>
+  </tutorials>
+</Tutorials>

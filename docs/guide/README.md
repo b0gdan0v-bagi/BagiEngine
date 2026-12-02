@@ -31,6 +31,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 16. [What to review in an agent's work](review-agent-work.md): where a finished branch waits, the order to read in, the review report line by line, the decisions list, the red flags, and how to merge, send back or leave it.
 17. [The C++ rules](cpp-rules.md): the rules a C++ file of the engine follows, each with its reason and the code that obeys it, and where your Python goes next to the C++.
 18. [Where the data lives](where-the-data-lives.md): where each kind of file is, which file wins when two have the same name, how to change data without code, how a mistake in a file shows, and what the cook does for a release.
+19. [A tutorial](tutorial.md): play the demo's tour, read the steps that describe it, put its screen on a scene, write the C++ that answers for the game, keep the progress, and play the tour from a Python script.
 
 ## Where to start
 

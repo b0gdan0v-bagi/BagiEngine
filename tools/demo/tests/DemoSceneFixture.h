@@ -106,17 +106,26 @@ namespace BECore::Demo::Tests {
         }
 
         UIElement& Element(const char* name) const {
-            UIElement* element = Panel().GetRoot().FindByName(PoolString::Intern(name));
-            EXPECT_NE(element, nullptr) << "no element " << name << " on the panel";
-            return element ? *element : Panel().GetRoot();
+            return ElementOf(Panel(), name);
+        }
+
+        static UIElement& ElementOf(UICanvasComponent& canvas, const char* name) {
+            UIElement* element = canvas.GetRoot().FindByName(PoolString::Intern(name));
+            EXPECT_NE(element, nullptr) << "no element " << name << " on the canvas";
+            return element ? *element : canvas.GetRoot();
         }
 
         /// A left click on the panel's element @p name, @p at of its width from the left, through UIInput as a mouse's; draws first, so the layout is current
         void Click(const char* name, float at = 0.5f) {
+            ClickOn(Panel(), name, at);
+        }
+
+        /// `Click` on an element of @p canvas
+        void ClickOn(UICanvasComponent& canvas, const char* name, float at = 0.5f) {
             Draw();
-            const Rect& rect = Element(name).rect;
+            const Rect& rect = ElementOf(canvas, name).rect;
             ASSERT_FALSE(rect.IsEmpty()) << name;
-            const Rect target = Panel().GetLayout().GetResolved().transform.ToOutput(rect.x, rect.y, rect.w, rect.h);
+            const Rect target = canvas.GetLayout().GetResolved().transform.ToOutput(rect.x, rect.y, rect.w, rect.h);
             // Half a pixel inside the edges, so that `at` of 0 and 1 still hit the element
             const float x = std::clamp(target.x + target.w * at, target.x + 0.5f, target.x + target.w - 0.5f);
             const float y = target.y + target.h * 0.5f;

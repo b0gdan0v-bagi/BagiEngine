@@ -8,6 +8,7 @@
 cmake --build --preset macos-debug --target BagiDemo DemoTests
 build/macos-debug/bin/BagiDemo            # Game mode (config/ApplicationConfig.xml)
 build/macos-debug/bin/BagiDemo --editor   # the editor on the scene; Ctrl+Shift+E switches
+build/macos-debug/bin/BagiDemo --tutorial # the tour of the scene starts at once
 ```
 
 The editor page in a browser: `python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-editor`, then `python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1`. `web/targets.json` names it as the target `engine-demo`, the page `demo` of the engine's site (`tools/web/DEPLOY.md`).
@@ -24,24 +25,26 @@ A 1280 x 720 view. Each kind of thing sits under a group node (no components of 
 | `Tweens` | `SlidingStar`, `TurningRing`, `BobbingArrow` | `DemoTweenComponent`: move and turn there and back |
 | `Particles` | `Fountain`, `Sparks` | a looping emitter, and a one-shot one that fires at the start and again on the action `DemoBurst` |
 | `Panel` (layer 10) | the node itself | a `SceneView` canvas (it scales with the editor's viewport): `Burst`, the `Animate` toggle, the `Emission` slider and its label; beside it `DemoControlsComponent` |
+| `Tutorial` (layer 100) | the node itself | the screen of the tour (`Tutorial/CLAUDE.md`, "The screen"): the overlay, its canvas and `DemoTutorialComponent`; it shows nothing until the tour runs |
 
 Moving a node does not move its caption.
 
-## The two components (`src/Demo/Components/`)
+## The components (`src/Demo/Components/`)
 
 The contract of each is on its class.
 
 - **`DemoTweenComponent`** writes the transform as a change of what it added before (the delta rule), so an editor drag or a typed value is kept and the node moves around it; with `Animate` off the node stands without the addition. **Limit:** the transform is the node's one position, so a Duplicate, or a save of a run in the Game mode, while a tween runs takes the pose of that moment (the editor refuses a Save during Play, and nothing moves while it edits).
 - **`DemoControlsComponent`** is the game side of the panel (`UI/CLAUDE.md`: a widget owns no state): it sets `demoAnimate` from the toggle's action, and the slider's action sets the rate of the emitter named by `emitterNode`, from which `demoEmission` follows. A lower rate restarts that emitter's schedule, or it would stay silent (`Particles/CLAUDE.md`, "The simulation"). `Burst` needs no code: the button's action is `Sparks`' `burstAction`.
+- **`DemoTutorialComponent`** is the host of the tour `demoTour` (`config/DemoTutorial.xml`), the example of a game side of `src/Modules/BECore/Tutorial/`: a reflected view for the conditions, the event `DemoBurstEvent` it makes of the action `DemoBurst`, a situation that switches the tweens on and a rect it names around the fountain's spray (a node of no size is no target). `--tutorial` or the control method `tutorial_start` starts the tour; the panel has no button for it, so the idle scene stays as the pictures show it. The progress is saved nowhere. It registers the file for the cook.
 - The names the XML shares with the code are in `DemoNames.h`.
 
 ## Content
 
-- `config/`: `ApplicationConfig.xml` (the engine's file with `mode="Game"`), `SceneConfig.xml` (a content file: a migration step rewrites it too, `tools/migrate/CLAUDE.md`), `TextureLibrary.xml`.
+- `config/`: `ApplicationConfig.xml` (the engine's file with `mode="Game"`), `SceneConfig.xml` (a content file: a migration step rewrites it too, `tools/migrate/CLAUDE.md`), `TextureLibrary.xml`, `DemoTutorial.xml` and `UIStrings.xml` (the words of the tour and of the buttons of its screen, English and Russian).
 - `assets/textures/demo_atlas.png`: the engine's own drawing, cells of 64 pixels; the transparent pixels are white, so a sprite of it cannot show `Multiply` (a quad does).
 
 ## Tests
 
-- `DemoTests` (`tests/`): `DemoSceneFixture.h` is the shipped scene and sprite library on a `RecordingRenderer` the size of the view, with clicks on the panel through `UIInput`; the configs are checked here and not in `BagiEngineTests`, which does not link the demo's classes. `DemoGuideTweenTest` loads the example scene of the tween page (`docs/guide/examples/tween/`) and pins where its three movers are after a fixed time. `DemoGuideActionTest` loads the example of the input page (`docs/guide/examples/input-actions/`): a press on its pad bursts the emitter, one beside the pad does not. `DemoSaveTest` saves a copy of the shipped scene file after a title edit: the diff is that line alone, so a component that changes a reflected field while it runs, or at attach, shows there.
+- `DemoTests` (`tests/`): `DemoSceneFixture.h` is the shipped scene and sprite library on a `RecordingRenderer` the size of the view, with clicks on the panel through `UIInput`; the configs are checked here and not in `BagiEngineTests`, which does not link the demo's classes. `DemoGuideTweenTest` loads the example scene of the tween page (`docs/guide/examples/tween/`) and pins where its three movers are after a fixed time. `DemoGuideActionTest` loads the example of the input page (`docs/guide/examples/input-actions/`): a press on its pad bursts the emitter, one beside the pad does not. `DemoTutorialTest` plays the tour to its end over the shipped scene, giving the component the library and the strings from the source folder (`DemoTutorialComponent::Use`: the test environment mounts no config of the demo). `DemoSaveTest` saves a copy of the shipped scene file after a title edit: the diff is that line alone, so a component that changes a reflected field while it runs, or at attach, shows there.
 - `BagiDemoControlSmoke` is the engine's generic control smoke (`tools/control/tests/smoke.py`), `BagiDemoCookVerify` cooks the demo's content.
 - `BagiDemoScenario.title` (`tests/scenarios/title.jsonl`) pins the title text written over `scene_set` and what the first frames draw: the screenshot is compared with `references/title.png` at `threshold` 24 and `maxShare` 0.2%, chosen to absorb another machine's anti-aliasing (taken and checked on macOS only) and to fail a changed word; `bagi_play.py <exe> <file> --update` retakes it and the PNG is reviewed like code. `BagiDemoGuideScript.<name>` run the Python of the guide (`docs/guide/scripts/`).

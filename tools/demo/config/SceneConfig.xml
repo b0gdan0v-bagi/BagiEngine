@@ -312,6 +312,14 @@
             <component type="DemoControlsComponent" emitterNode="Fountain" />
           </components>
         </node>
+        <!-- The screen of the demo's tour, over everything; it shows nothing until the tour runs (DemoTutorial.xml) -->
+        <node name="Tutorial" layer="100">
+          <components>
+            <component type="TutorialOverlayComponent" />
+            <component type="UICanvasComponent" source="assets/ui/tutorial.ui.xml" space="Screen" scaleMode="ScaleWithScreen" referenceWidth="1280" referenceHeight="720" minScale="0.7" useSafeArea="true" visible="false" />
+            <component type="DemoTutorialComponent" fountainNode="Particles/Fountain" />
+          </components>
+        </node>
       </nodes>
     </scene>
   </scenes>

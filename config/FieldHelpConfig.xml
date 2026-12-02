@@ -58,6 +58,14 @@
     <item component="TransformComponent" field="width" text="The width of the node's rect, in scene units." />
     <item component="TransformComponent" field="x" text="The left edge of the node's rect, in scene units." />
     <item component="TransformComponent" field="y" text="The top edge of the node's rect, in scene units; y grows downwards." />
+    <item component="TutorialOverlayComponent" field="arrowSize" text="The length of the arrow that points at the target and the width of its base, in units of the canvas of the node." />
+    <item component="TutorialOverlayComponent" field="dimColor" text="What a step that dims draws over the screen around its target; the alpha says how dark." />
+    <item component="TutorialOverlayComponent" field="frameColor" text="The colour of the frame around the target and of the arrow." />
+    <item component="TutorialOverlayComponent" field="framePadding" text="The space between the target and its frame, in units of the canvas of the node." />
+    <item component="TutorialOverlayComponent" field="frameWidth" text="The thickness of the frame around the target, in units of the canvas of the node." />
+    <item component="TutorialOverlayComponent" field="gap" text="The space between the frame and the plate beside it, in units of the canvas of the node; shorter than the arrow, it leaves no arrow." />
+    <item component="TutorialOverlayComponent" field="plateHeight" text="The height of the plate with the text, in units of the canvas of the node, cut to the safe area." />
+    <item component="TutorialOverlayComponent" field="plateWidth" text="The width of the plate with the text, in units of the canvas of the node, cut to the safe area." />
     <item component="UICanvasComponent" field="elements" text="The elements written in the scene file. They are saved with the scene and drawn after those of the source file." />
     <item component="UICanvasComponent" field="extendToOutput" text="SceneView only: the canvas covers the whole output, so it also reaches the bars around the view." />
     <item component="UICanvasComponent" field="inputEnabled" text="Whether a shown canvas takes mouse input." />

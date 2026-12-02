@@ -1,5 +1,7 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Tutorial/TutorialData.h>
+#include <BECore/Values/ValueLinkScope.h>
 #include <Common/ConfigFilesCheck.h>
 #include <Common/ContentFilesCheck.h>
 #include <tests/DemoSceneFixture.h>
@@ -31,10 +33,16 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoContentTest, TheConfigsAreCleanUnderTheStrictMode) {
         const Vector<BECore::Tests::ConfigReader> readers{
             {"ApplicationConfig", [](IDeserializer& d) { ApplicationConfig{}.Deserialize(d); }},
+            {"DemoTutorial",
+             [](IDeserializer& d) {
+                 const ValueLinkScope scope("DemoTutorial");
+                 TutorialLibrary{}.Deserialize(d);
+             }},
             {"SceneConfig", [](IDeserializer& d) { New<SceneManager>()->Deserialize(d); }},
             {"TextureLibrary", [](IDeserializer& d) { TextureLibrary{}.Load(d); }},
         };
-        BECore::Tests::ExpectConfigFilesClean(DemoRoot() / "config", readers, {});
+        const Vector<BECore::Tests::HandReadConfig> byHand{{"UIStrings", "UIStrings::LoadFromXml reads it, DemoTutorialTest loads it"}};
+        BECore::Tests::ExpectConfigFilesClean(DemoRoot() / "config", readers, byHand);
     }
 
     TEST_F(DemoContentTest, EverySpriteOfTheSceneIsInTheLibrary) {

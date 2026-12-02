@@ -18,7 +18,7 @@ namespace BECore {
 
         /// One segment of a path: the name with its escapes resolved and which of the children of that name is meant
         struct Segment {
-            String name;
+            String& name;  ///< the caller's buffer, which keeps its capacity from segment to segment
             uint32_t sibling = 0;
         };
 
@@ -80,11 +80,16 @@ namespace BECore {
     }  // namespace
 
     std::expected<SceneNode*, StringView> FindSceneNodeByPath(SceneNode& root, StringView path) {
+        String segmentBuffer;
+        return FindSceneNodeByPath(root, path, segmentBuffer);
+    }
+
+    std::expected<SceneNode*, StringView> FindSceneNodeByPath(SceneNode& root, StringView path, String& segmentBuffer) {
         if (path.size() > SceneNodePathLimits::kMaxPathBytes) {
             return std::unexpected(StringView("the node path is too long"));
         }
         SceneNode* node = &root;
-        Segment segment;
+        Segment segment{segmentBuffer};
         size_t position = 0;
         // The whole text is read even past a node that is not there, so that a bad path is told from a missing node
         for (size_t count = 1;; ++count, ++position) {
