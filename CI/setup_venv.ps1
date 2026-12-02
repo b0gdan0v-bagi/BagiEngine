@@ -107,7 +107,12 @@ function Repair-Links($Repo) {
     git -C $Repo config core.symlinks true
     foreach ($Path in $Remade) { Remove-Item -LiteralPath (Join-Path $Repo $Path) -Force }
     git -C $Repo checkout -- $Remade
-    if ($LASTEXITCODE -ne 0) { Warn "git could not write the symbolic links of $Repo" } else { Write-Host "[OK] $($Remade.Count) symbolic links made again in $Repo" -ForegroundColor Green }
+    if ($LASTEXITCODE -ne 0) {
+        # The text files come back, as they were
+        git -C $Repo config core.symlinks false
+        git -C $Repo checkout -- $Remade
+        Warn "git could not write the symbolic links of $Repo"
+    } else { Write-Host "[OK] $($Remade.Count) symbolic links made again in $Repo" -ForegroundColor Green }
 }
 if (Get-Command git -ErrorAction SilentlyContinue) {
     Repair-Links $Root

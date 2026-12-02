@@ -218,7 +218,7 @@ def configure_command(preset: str, build_dir: Path, definition: str) -> list[str
     return ["cmake", "--preset", preset, "-B", str(build_dir), definition]
 
 
-def build_commands(build_dir: Path, preset: str, target: str, system: str, platform_name: str) -> list[list[str]]:
+def build_commands(build_dir: Path, preset: str, target: str, platform_name: str) -> list[list[str]]:
     """The commands of the steps `configure` and `build`."""
     # Web: the folder an earlier export left in the cache is cleared. Desktop: nothing of the tests is exported
     definition = WEB_CONTENT_DEFINITION if platform_name == WEB else "-DENGINE_BUILD_TESTS=OFF"
@@ -259,7 +259,7 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         cancel.check()
         say(f"== step {number}/{len(STEPS)}: {STEPS[number - 1]}")
 
-    configure, build = build_commands(build_dir, preset, target, system, args.platform)
+    configure, build = build_commands(build_dir, preset, target, args.platform)
 
     announce(1)
     if web and not args.dry_run and not build_and_deploy.is_sdk_installed(emsdk_dir):
