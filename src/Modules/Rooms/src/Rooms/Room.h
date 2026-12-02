@@ -156,7 +156,7 @@ namespace BECore {
         }
 
         /// What a `rooms` entry says now: the code, the host's name (empty when no human is left to host), the humans, the seat
-        /// count, whether the game has started, the public options. Whether the room may be listed is the hub's to judge.
+        /// count, whether the game has started, the public options, the turn limit. Whether the room may be listed is the hub's to judge.
         [[nodiscard]] RoomListing GetListing() const;
 
         /**

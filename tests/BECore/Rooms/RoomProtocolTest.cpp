@@ -2,6 +2,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Rooms/RoomErrors.h>
 #include <Rooms/RoomProtocol.h>
 #include <gtest/gtest.h>
@@ -168,6 +169,33 @@ namespace BECore::Tests {
         const auto parsed = ParseClientMessage(SerializeClientMessage(create));
         ASSERT_NE(As<CreateRoomMessage>(parsed), nullptr);
         EXPECT_TRUE(As<CreateRoomMessage>(parsed)->isPublic);
+    }
+
+    TEST(RoomProtocolTest, CreateRoomTurnLimitTellsNothingAskedFromNoLimitAsked) {
+        const auto absent = ParseClientMessage(Message("create_room", R"("game":"g","name":"Bob")"));
+        ASSERT_NE(As<CreateRoomMessage>(absent), nullptr);
+        EXPECT_FALSE(As<CreateRoomMessage>(absent)->turnLimit.has_value());
+
+        const std::chrono::milliseconds longest = RoomLimits::kMaxTurnLimit;
+        for (const std::chrono::milliseconds limit : {std::chrono::milliseconds(0), std::chrono::milliseconds(30000), longest}) {
+            const auto parsed = ParseClientMessage(Message("create_room", Format(R"("game":"g","name":"Bob","turnLimitMs":{})", limit.count())));
+            ASSERT_NE(As<CreateRoomMessage>(parsed), nullptr) << limit.count();
+            EXPECT_EQ(As<CreateRoomMessage>(parsed)->turnLimit, Optional<std::chrono::milliseconds>(limit));
+        }
+    }
+
+    TEST(RoomProtocolTest, CreateRoomIsWrittenWithATurnLimitWheneverOneIsSet) {
+        CreateRoomMessage create;
+        create.game = "g";
+        create.name = "Bob";
+        EXPECT_FALSE(FindParam(JsonDoc(SerializeClientMessage(create)).Root(), "turnLimitMs").has_value());
+        const std::chrono::milliseconds longest = RoomLimits::kMaxTurnLimit;
+        for (const std::chrono::milliseconds limit : {std::chrono::milliseconds(0), std::chrono::milliseconds(30000), longest}) {
+            create.turnLimit = limit;
+            const auto parsed = ParseClientMessage(SerializeClientMessage(create));
+            ASSERT_NE(As<CreateRoomMessage>(parsed), nullptr) << limit.count();
+            EXPECT_EQ(As<CreateRoomMessage>(parsed)->turnLimit, create.turnLimit);
+        }
     }
 
     TEST(RoomProtocolTest, ListRoomsParsesTheGame) {
@@ -1055,6 +1083,7 @@ namespace BECore::Tests {
         for (size_t i = 0; i < RoomLimits::kMaxListedRooms; ++i) {
             RoomListing listing = MakeListing("ABCDE", 1, static_cast<int>(RoomLimits::kMaxLobbySeats));
             listing.host = Repeat('h', RoomLimits::kMaxNameBytes);
+            listing.turnLimit = RoomLimits::kMaxTurnLimit;
             listing.options = "{";
             for (size_t option = 0; option < RoomLimits::kMaxLobbyOptions; ++option) {
                 listing.options += Format(R"({}"option{}":1000000)", option == 0 ? "" : ",", option);
@@ -1125,6 +1154,44 @@ namespace BECore::Tests {
         String withNul = rooms;
         withNul.insert(withNul.size() - 1, 1, '\0');
         EXPECT_EQ(ServerErrorCodeOf(withNul), "bad_message");
+    }
+
+    TEST(RoomProtocolTest, TheTurnLimitOfALobbyAndOfAListingIsZeroWhenAbsent) {
+        const std::chrono::milliseconds longest = RoomLimits::kMaxTurnLimit;
+        for (const std::chrono::milliseconds limit : {std::chrono::milliseconds(0), std::chrono::milliseconds(30000), longest}) {
+            LobbySnapshot lobby;
+            lobby.room = "ABCDE";
+            lobby.game = "fake";
+            lobby.turnLimit = limit;
+            const auto lobbyParsed = ParseServerMessage(MakeLobbyMessage(lobby));
+            ASSERT_NE(ServerAs<LobbyMessage>(lobbyParsed), nullptr) << limit.count();
+            EXPECT_EQ(ServerAs<LobbyMessage>(lobbyParsed)->turnLimit, limit);
+
+            RoomListMessage list;
+            list.game = "fake";
+            list.rooms.push_back(MakeListing("ABCDE", 1, 4));
+            list.rooms[0].turnLimit = limit;
+            const auto listParsed = ParseServerMessage(MakeRoomListMessage(list));
+            ASSERT_NE(ServerAs<RoomListMessage>(listParsed), nullptr) << limit.count();
+            EXPECT_EQ(At(ServerAs<RoomListMessage>(listParsed)->rooms, 0).turnLimit, limit);
+        }
+
+        // A server may write the 0 it need not write
+        const auto zero = ParseServerMessage(Message("lobby", R"("room":"ABCDE","game":"fake","phase":"lobby","host":0,"seats":[],"turnLimitMs":0)"));
+        ASSERT_NE(ServerAs<LobbyMessage>(zero), nullptr);
+        EXPECT_EQ(ServerAs<LobbyMessage>(zero)->turnLimit, std::chrono::milliseconds(0));
+    }
+
+    TEST(RoomProtocolTest, ATurnLimitOutOfRangeOrNoIntegerIsBadMessageInEveryMessageThatCarriesIt) {
+        const std::chrono::milliseconds longest = RoomLimits::kMaxTurnLimit;
+        const Vector<String> bad = {"-1", Format("{}", longest.count() + 1), "1.5", "1e30", "99999999999999999999", "\"100\"", "true", "null", "[]", "{}"};
+        for (const String& value : bad) {
+            EXPECT_EQ(ErrorCodeOfText(Message("create_room", Format(R"("game":"g","name":"Bob","turnLimitMs":{})", value))), RoomErrors::kBadMessage) << value.c_str();
+            const String lobby = Message("lobby", Format(R"("room":"ABCDE","game":"fake","phase":"lobby","host":0,"seats":[],"turnLimitMs":{})", value));
+            EXPECT_EQ(ServerErrorCodeOf(lobby), "bad_message") << value.c_str();
+            const String listing = Format(R"({{"room":"ABCDE","host":"Ann","taken":1,"seats":4,"started":false,"turnLimitMs":{}}})", value);
+            EXPECT_EQ(ServerErrorCodeOf(RoomsWith(listing)), "bad_message") << value.c_str();
+        }
     }
 
     // ---- What the tape reads differently from the DOM ----------------------------------------------------------------------------

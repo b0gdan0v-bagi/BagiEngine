@@ -324,6 +324,19 @@ namespace BECore::Tests {
         EXPECT_FALSE(endless.room.StepComputers(kStart));
     }
 
+    TEST(RoomTurnLimitTest, TheLobbyAndTheListingNameTheLimitTheRoomRuns) {
+        const auto expectLimit = [](const RoomTimings& timings, milliseconds expected) {
+            const auto test = MakeCardRoom(1, timings);
+            EXPECT_EQ(test.room.GetLobbySnapshot().turnLimit, expected);
+            EXPECT_EQ(test.room.GetListing().turnLimit, expected);
+        };
+        expectLimit(LimitTimings(), kLimit);
+        expectLimit(NoComputerDelayTimings(), milliseconds(0));
+        // The cut value, not the one asked for
+        expectLimit(LimitTimings(milliseconds(-5)), milliseconds(0));
+        expectLimit(LimitTimings(milliseconds::max()), RoomLimits::kMaxTurnLimit);
+    }
+
     TEST(RoomTurnLimitTest, ThroughTheHubTheTimeCountsFromTheActionAndOnlyThePlayersTurnIsPlayed) {
         RoomHubSettings settings = HubHarness::MakeSettings();
         settings.timings.turnLimit = kLimit;

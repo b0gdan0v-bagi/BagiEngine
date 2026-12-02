@@ -20,6 +20,7 @@ namespace BECore::Fuzz {
         constexpr size_t kBigOptionsBytes = RoomHubInput::kMaxMessageBytes + 100;
         constexpr uint16_t kPlayPause = 900;
         constexpr uint16_t kLongPause = 40000;
+        constexpr std::chrono::milliseconds kRoomTurnLimit{30000};
         constexpr uint16_t kListPause = 2100;  // a little over the refill of the list bucket
         constexpr int kPlayRounds = 6;
         constexpr int kFailedJoins = 6;
@@ -54,6 +55,7 @@ namespace BECore::Fuzz {
             client("client-create-room-name-too-long.bin", CreateRoomMessage{String(kGame), String(RoomLimits::kMaxNameBytes + 1, 'n'), String()});
             client("client-create-room-small-limit.bin", CreateRoomMessage{String(kGame), "Ann", String(options)}, 1);
             client("client-create-room-public.bin", CreateRoomMessage{String(kGame), "Ann", String(options), true});
+            client("client-create-room-turn-limit.bin", CreateRoomMessage{String(kGame), "Ann", String(options), true, kRoomTurnLimit});
             client("client-list-rooms.bin", ListRoomsMessage{String(kGame)});
             JoinRoomMessage joinByName;
             joinByName.code = "ABCDE";
@@ -80,6 +82,8 @@ namespace BECore::Fuzz {
             lobby.seats = {LobbySeat{0, SeatKind::Human, "Ann", true}, LobbySeat{1, SeatKind::Human, "Bob", false}, LobbySeat{2, SeatKind::Computer, {}, false},
                            LobbySeat{3, SeatKind::Empty, {}, false}};
             server("server-lobby.bin", MakeLobbyMessage(lobby));
+            lobby.turnLimit = kRoomTurnLimit;
+            server("server-lobby-turn-limit.bin", MakeLobbyMessage(lobby));
             constexpr StringView view = R"({"hand":["c1_0","c1_1"],"turn":1})";
             const String actions = Format("[{}]", card);
             server("server-view.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions));
@@ -92,6 +96,8 @@ namespace BECore::Fuzz {
             list.game = kGame;
             list.rooms = {RoomListing{"ABCDE", "Ann", 1, DemoCardGame::kSeatCount, false, R"({"firstSeat":2})"}, RoomListing{"FGHJK", "Bob", 3, DemoCardGame::kSeatCount, false, String()}};
             server("server-rooms.bin", MakeRoomListMessage(list));
+            list.rooms[0].turnLimit = kRoomTurnLimit;
+            server("server-rooms-turn-limit.bin", MakeRoomListMessage(list));
             list.rooms.clear();
             list.more = true;
             server("server-rooms-empty.bin", MakeRoomListMessage(list));

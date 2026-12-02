@@ -18,6 +18,10 @@ namespace BECore::Fuzz {
                    code == RoomErrors::kUnknownRoom || code == RoomErrors::kBadToken;
         }
 
+        bool IsTurnLimit(std::chrono::milliseconds limit) {
+            return limit >= std::chrono::milliseconds::zero() && limit <= RoomLimits::kMaxTurnLimit;
+        }
+
         bool IsServerRefusalCode(StringView code) {
             return code == RoomErrors::kBadMessage || code == RoomErrors::kUnsupportedVersion || code == RoomErrors::kMessageTooLarge;
         }
@@ -73,7 +77,7 @@ namespace BECore::Fuzz {
         // ---- Client messages ------------------------------------------------------------------------------------------------------------
 
         bool Same(const CreateRoomMessage& a, const CreateRoomMessage& b) {
-            return a.game == b.game && a.name == b.name && a.options == b.options && a.isPublic == b.isPublic;
+            return a.game == b.game && a.name == b.name && a.options == b.options && a.isPublic == b.isPublic && a.turnLimit == b.turnLimit;
         }
         bool Same(const JoinRoomMessage& a, const JoinRoomMessage& b) {
             return a.code == b.code && a.name == b.name && a.token == b.token;
@@ -151,6 +155,7 @@ namespace BECore::Fuzz {
                 FUZZ_CHECK(!create->game.empty() && create->game.size() <= RoomLimits::kMaxGameNameBytes);
                 FUZZ_CHECK(SanitizePlayerName(create->name) == Optional<String>(create->name));
                 FUZZ_CHECK(IsObjectText(create->options));
+                FUZZ_CHECK(!create->turnLimit || IsTurnLimit(*create->turnLimit));
             } else if (const auto* join = std::get_if<JoinRoomMessage>(&*parsed)) {
                 FUZZ_CHECK(join->code.size() == RoomLimits::kRoomCodeLength);
                 FUZZ_CHECK(join->name.empty() != join->token.empty());
@@ -198,6 +203,7 @@ namespace BECore::Fuzz {
                 FUZZ_CHECK(NormalizeRoomCode(listing.room) == Optional<String>(listing.room));
                 FUZZ_CHECK(listing.seats >= 1 && static_cast<size_t>(listing.seats) <= RoomLimits::kMaxLobbySeats);
                 FUZZ_CHECK(listing.taken >= 0 && listing.taken <= listing.seats);
+                FUZZ_CHECK(IsTurnLimit(listing.turnLimit));
                 if (listing.options.empty()) {
                     continue;
                 }
@@ -232,10 +238,11 @@ namespace BECore::Fuzz {
                 FUZZ_CHECK(joined->token.size() == RoomLimits::kTokenLength);
             } else if (const auto* lobby = std::get_if<LobbyMessage>(&*parsed)) {
                 FUZZ_CHECK(lobby->seats.size() <= RoomLimits::kMaxLobbySeats);
+                FUZZ_CHECK(IsTurnLimit(lobby->turnLimit));
             } else if (const auto* rooms = std::get_if<RoomListMessage>(&*parsed)) {
                 CheckRoomList(*rooms);
             } else if (const auto* view = std::get_if<ViewMessage>(&*parsed)) {
-                FUZZ_CHECK(!view->timeLeft || (view->timeLeft->count() >= 0 && *view->timeLeft <= RoomLimits::kMaxTurnLimit));
+                FUZZ_CHECK(!view->timeLeft || IsTurnLimit(*view->timeLeft));
             }
 
             // What the builders make of a message that was read reads back, and builds the same text again
@@ -249,6 +256,11 @@ namespace BECore::Fuzz {
             FUZZ_CHECK(again->index() == parsed->index());
             if (const auto* view = std::get_if<ViewMessage>(&*parsed)) {
                 FUZZ_CHECK(std::get<ViewMessage>(*again).timeLeft == view->timeLeft);
+            } else if (const auto* lobby = std::get_if<LobbyMessage>(&*parsed)) {
+                FUZZ_CHECK(std::get<LobbyMessage>(*again).turnLimit == lobby->turnLimit);
+            } else if (const auto* rooms = std::get_if<RoomListMessage>(&*parsed)) {
+                const Vector<RoomListing>& listed = std::get<RoomListMessage>(*again).rooms;
+                FUZZ_CHECK(std::equal(rooms->rooms.begin(), rooms->rooms.end(), listed.begin(), listed.end(), [](const RoomListing& a, const RoomListing& b) { return a.turnLimit == b.turnLimit; }));
             }
             FUZZ_CHECK(RebuildServerText(*again) == rebuilt);
         }
