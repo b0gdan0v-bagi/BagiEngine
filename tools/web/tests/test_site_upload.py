@@ -14,6 +14,7 @@ import os
 import socket
 import ssl
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -377,6 +378,8 @@ class UploadTest(SiteUploadTestCase):
             server.mode = "early"
             server.answers(401, {"detail": "wrong token"})
             error = self.refused(self.upload, server, tar_path, sha)
+            if sys.platform == "win32" and "broke while sending" in str(error):
+                continue  # Windows drops an answer that was received but not read yet when the reset of the closed connection arrives
             self.assertIn("401", str(error))
             self.assertIn("wrong token", str(error))
 

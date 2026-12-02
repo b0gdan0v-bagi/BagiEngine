@@ -91,7 +91,7 @@ class DeployTestCase(unittest.TestCase):
     def setUp(self):
         self._temp = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp.cleanup)
-        self.source = Path(self._temp.name) / "source"
+        self.source = Path(self._temp.name).resolve() / "source"  # as the script prints it: the temp folder of Windows may be a short 8.3 name
         self.source.mkdir()
         # A fake emsdk folder with the files the SDK check looks for (the real SDK is not needed)
         self.emsdk = Path(self._temp.name) / "emsdk"
@@ -709,7 +709,9 @@ class PreconditionTest(DeployTestCase):
             code, _, err, _ = self.run_script("--dry-run", emsdk=Path(self._temp.name) / "no-sdk")
         self.assertNotEqual(code, 0)
         self.assertIn("setup_emsdk.py", err)
-        with unittest.mock.patch.dict("os.environ", {}, clear=True):
+        # Windows starts no program without these two
+        needed = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if os.name == "nt"}
+        with unittest.mock.patch.dict("os.environ", needed, clear=True):
             code, _, err, _ = self.run_script("--dry-run")
         self.assertEqual(code, 0, err)
 

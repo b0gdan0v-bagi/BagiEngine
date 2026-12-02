@@ -162,7 +162,7 @@ def main() -> int:
                 target = save_target()
                 if target is not None:
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(os.environ.get("QA_FAKE_SAVE_TEXT", "saved"), encoding="utf-8")
+                    target.write_text(os.environ.get("QA_FAKE_SAVE_TEXT", "saved"), encoding="utf-8", newline="\n")
         return {"events": len(params.get("events", [])), "frames": 1, "wantCaptureMouse": False, "wantCaptureKeyboard": False, "wantTextInput": False}
 
     def handle(method: str, params: dict | None):
