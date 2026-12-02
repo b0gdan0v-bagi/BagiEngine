@@ -24,6 +24,8 @@ namespace BECore {
         float duration = 0.25f;            ///< seconds from the end of the delay to the target; zero or less (or not finite) completes on the first `Advance` after the delay
         float delay = 0.0f;                ///< seconds before the first setter call (not finite counts as zero); the setter is not called during it
         EaseType ease = EaseType::Linear;  ///< the curve of the progress, see `Ease`
+        /// The frame class of a `TweenManager::Start` or `Loop` (a clip of a `Timeline` has none of its own); unset: `FiniteEffect`, and `DecorativeLoop` of a loop
+        Optional<AnimationFrameClass> frameClass{};
     };
 
     /// The inline buffer of a tween setter, which holds `from`, `to` and the user's callable: one cache line with its two pointers, enough for a
@@ -92,7 +94,8 @@ namespace BECore {
         /// Of a `TweenManager::Loop`, the progress of the current turn. Always 0 for the handle of an endless timeline (`TweenManager::Play`): it has no end to measure against
         [[nodiscard]] float GetProgress() const;
 
-        /// The frame class of the tween: `FiniteEffect` for `Start` and `Delay`, `DecorativeLoop` for `Loop`, the class of the timeline for `Play`
+        /// The frame class of the tween: `FiniteEffect` for `Start` and `Delay`, `DecorativeLoop` for `Loop` (both unless `TweenSettings::frameClass` names
+        /// another), the class of the timeline for `Play`
         [[nodiscard]] AnimationFrameClass GetFrameClass() const {
             return _frameClass;
         }

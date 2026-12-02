@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Animation/TweenManager.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Control/ControlService.h>
@@ -26,7 +27,7 @@ namespace BECore::Tests {
      * part of it.
      *
      * The harness is the loop's waiter: a wait takes no real time and moves the fake clock by its whole length. It owns the demand, the clock, the
-     * pause and the scene manager of the core while it lives. The core services have to be up (EngineEnvironment::EnsureCoreServices).
+     * pause, the tweens and the scene manager of the core while it lives. The core services have to be up (EngineEnvironment::EnsureCoreServices).
      */
     class FrameLoopHarness final : public IFrameWaiter {
     public:
@@ -41,6 +42,7 @@ namespace BECore::Tests {
         explicit FrameLoopHarness(StringView sceneXml = kEmptyScene, FramePacingParams params = {.mode = FramePacingMode::OnDemand}) {
             CoreManager::GetTime().Reset();
             CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetTweens().Clear();  // a tween another case left behind would ask this loop for frames
             FrameDemand& demand = CoreManager::GetFrameDemand();
             demand.Reset();
             demand.Configure(params);
@@ -55,6 +57,7 @@ namespace BECore::Tests {
 
         ~FrameLoopHarness() override {
             FrameWake::SetWaiter(nullptr);
+            CoreManager::GetTweens().Clear();
             EngineEnvironment::UseSceneManager({});
             CoreManager::GetPause().SetPaused(false);
             CoreManager::GetFrameDemand().Reset();
@@ -91,6 +94,10 @@ namespace BECore::Tests {
             ControlService& control = CoreManager::GetControlService();
             control.Drain();
             EngineEnvironment::UpdateGame(decision.kind);
+            if (_afterNextUpdate) {
+                MoveOnlyFunction<void()> action = std::exchange(_afterNextUpdate, {});
+                action();
+            }
             CoreManager::GetAudio().Update(time.GetDeltaTime());
             control.EndFrame();
             core.EndDemandedFrame();
@@ -118,6 +125,11 @@ namespace BECore::Tests {
                 }
             }
             return false;
+        }
+
+        /// The next frame runs @p action after the scene update: what happens too late for the updates of that frame to see
+        void RunAfterNextUpdate(MoveOnlyFunction<void()> action) {
+            _afterNextUpdate = std::move(action);
         }
 
         /// The next wait runs @p action, which has another thread do something, and then blocks for real until WakeMainLoop() ends it
@@ -172,6 +184,7 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> _scenes;
         ConditionFrameWaiter _interruption;
         MoveOnlyFunction<void()> _duringNextWait;
+        MoveOnlyFunction<void()> _afterNextUpdate;
         // Far behind the real clock, so a wall-clock task another case left in the scheduler is never due in this loop
         Clock::time_point _now = Clock::time_point{} + std::chrono::hours(1);
         Clock::duration _longestWait{};

@@ -28,6 +28,7 @@ In `OnDemand` the loop asks `Plan(now, sources)`. `sources` is what the engine's
 - After the last thing that asked, `kSettleFrames` more frames run: what a frame changed is drawn, and what reacts to it one frame later can ask.
 - **Rate classes** (`Animation/AnimationFrameClass.h`): `Interactive` and `FiniteEffect` run at the full rate. `DecorativeLoop` alone is capped (the wait is **paced**), and while `IsDecorativeHeld()` (low power, or no input for the idle limit) it asks for nothing and must not advance either, so a frame run for another reason leaves its picture as it is.
 - A wait is never longer than `kMaxSleep`: what polls and states no deadline is still looked at.
+- Tweens and particle emitters ask for themselves (`Animation/CLAUDE.md`, rule 16; `Particles/CLAUDE.md`, "The component"). Under the manual clock every plan counts as input, so a step does not depend on how long its client waited; low power still holds decoration.
 
 ## The loop
 
