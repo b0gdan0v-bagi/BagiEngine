@@ -18,7 +18,7 @@ Per-machine settings go in `CMakeUserPresets.json` (git-ignored). Without preset
 
 ## The Windows toolchain
 
-The Windows presets take `toolchains/windows.cmake`: it names the MSVC libraries and the newest Windows SDK to clang or `cl`, `rc`, `mt` and `lib`, so no IDE or developer prompt is needed; LLVM and Ninja come from `PATH`. `ENGINE_VC_TOOLS_DIR`, `ENGINE_WINDOWS_SDK_DIR` and `ENGINE_WINDOWS_SDK_VERSION` (`-D` or environment) name others. A build folder from before it needs `cmake --preset <p> --fresh` once.
+The Windows presets take `toolchains/windows.cmake`: it names the MSVC libraries and the newest Windows SDK to clang or `cl`, `rc`, `mt` and `lib`, so no IDE or developer prompt is needed; LLVM and Ninja come from `PATH`. `ENGINE_VC_TOOLS_DIR`, `ENGINE_WINDOWS_SDK_DIR` and `ENGINE_WINDOWS_SDK_VERSION` (`-D` or environment) name others. Configure says when a folder needs `--fresh` (another toolset).
 
 ## The editor option
 

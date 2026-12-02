@@ -169,8 +169,7 @@
             "name": "msvc",
             "hidden": true,
             "cacheVariables": {
-                "CMAKE_C_COMPILER": "cl",
-                "CMAKE_CXX_COMPILER": "cl"
+                "ENGINE_WINDOWS_CL": "ON"
             }
         },
         {
