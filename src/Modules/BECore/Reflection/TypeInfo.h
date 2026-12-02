@@ -3,6 +3,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/EventOps.h>
 #include <BECore/Reflection/FactoryTraits.h>
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/MethodInfo.h>
@@ -194,6 +195,8 @@ namespace BECore {
         void (*deserialize)(void* object, IDeserializer& deserializer) = nullptr;
         /// Null for an abstract type and for a type that registers in no `AbstractFactory`
         OwnedObject (*create)() = nullptr;
+        /// How to reach the channel of the event; null unless the type derives `EventBase<T>` (a data-only `BE_EVENT` has none)
+        const EventOps* events = nullptr;
 
         [[nodiscard]] StringView Name() const {
             return meta.typeName;
@@ -545,6 +548,12 @@ namespace BECore {
                 }
                 if constexpr (kDefinesSerialize && requires(T & object, IDeserializer & deserializer) { object.Deserialize(deserializer); }) {
                     info.deserialize = [](void* object, IDeserializer& deserializer) { static_cast<T*>(object)->Deserialize(deserializer); };
+                }
+                if constexpr (DispatchableEvent<T>) {
+                    constexpr bool kLoadsFields = kDefinesSerialize && requires(T & object, IDeserializer & deserializer) {
+                        object.Deserialize(deserializer);
+                    };
+                    info.events = &EventOps::Of<T, kLoadsFields>();
                 }
                 if constexpr (!std::is_void_v<FactoryBase>) {
                     info.factoryBase = FactoryBase::GetStaticTypeMeta().typeHash;

@@ -9,6 +9,8 @@
 
 namespace BECore {
 
+    struct EventOps;
+
     struct BaseEvent {
         virtual ~BaseEvent() = default;
 
@@ -22,10 +24,17 @@ namespace BECore {
     // CRTP base: every event type has its own channel of listeners and its own queue (see Events/CLAUDE.md).
     template <typename Derived>
     struct EventBase : public BaseEvent {
+        /// The event type; `DispatchableEvent` (`Reflection/EventOps.h`) tells an `EventBase` event by it
+        using EventType = Derived;
 
         template <auto Candidate, typename Type>
         static EventConnection Subscribe(Type* instance, PassKey<SubscriptionHolder>) {
             return GetChannel().Connect(ErasedInstance(instance), &Invoke<Candidate, Type>);
+        }
+
+        /// Connects a raw invoker of an event type that is found at run time (`EventOps`); the caller keeps the connection
+        static EventConnection ConnectErased(void* instance, EventInvoker invoker, PassKey<EventOps>) {
+            return GetChannel().Connect(instance, invoker);
         }
 
         template <auto Candidate, typename Type>
