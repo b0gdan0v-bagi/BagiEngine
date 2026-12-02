@@ -3,8 +3,11 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Time/FrameKind.h>
 #include <BECore/Types/Containers.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/PassKey.h>
 #include <BECore/Utils/Singleton.h>
+#include <chrono>
+#include <cstdint>
 
 namespace BECore {
 
@@ -23,6 +26,9 @@ namespace BECore {
     class EditorDocumentsHandle;
     class FileWatcher;
     class FontAtlasLibrary;
+    class FrameDemand;
+    struct FramePlan;
+    struct FrameSources;
     class FrameStatsCollector;
     class GamePause;
     class AppLifecycle;
@@ -35,6 +41,7 @@ namespace BECore {
     class PoolStringMonitor;
     class RendererManager;
     class ResourceManager;
+    class Scene;
     class NodeFileDocumentSource;
     class SceneDocumentSource;
     class UIFileDocumentSource;
@@ -154,6 +161,11 @@ namespace BECore {
             return *GetInstance()._lifecycle;
         }
 
+        /// Who asks the main loop for its next frame, and what holds a token of that demand (`Time/CLAUDE.md`). Main thread only
+        static FrameDemand& GetFrameDemand() {
+            return *GetInstance()._frameDemand;
+        }
+
         /// The tweens of the game, ticked once per frame from the frame time (`Animation/CLAUDE.md`). Main thread only
         static TweenManager& GetTweens() {
             return *GetInstance()._tweenManager;
@@ -263,6 +275,20 @@ namespace BECore {
         // Idle cycle of the manual clock: no frame runs, the window stays alive and control requests are answered (Control/CLAUDE.md)
         void OnIdleCycle(PassKey<Application>);
 
+        // The main loop between its frames (`Time/CLAUDE.md`, "The loop"): for Application::RunFrame, and for a test that plays the loop
+
+        /// What the loop does at @p now: a frame, or a wait. With FramePacingMode::Always it is a frame, and no service is asked
+        [[nodiscard]] FramePlan PlanFrame(std::chrono::steady_clock::time_point now);
+
+        /// An iteration that runs no frame, for a plan that is none: waits (never in a page), moves the clocks over a sleep, takes the changed files and
+        /// feeds the music. @p clock is asked after the wait
+        void RunSleepCycle(const FramePlan& plan, FunctionRef<std::chrono::steady_clock::time_point()> clock);
+
+        /// Around a frame that runs: FrameDemand::BeginFrame and EndFrame. A language, a theme, a UI variable or an active scene that moved in between
+        /// asks for one more frame, since what was drawn before the change does not show it
+        void BeginDemandedFrame(std::chrono::steady_clock::time_point now);
+        void EndDemandedFrame();
+
         // Функция деинициализации приложения
         void OnApplicationDeinit(PassKey<Application>);
 
@@ -274,8 +300,25 @@ namespace BECore {
         // Game time of the delayed tasks, tasks, tweens and the scene update: everything a Held frame leaves out. Does nothing for FrameKind::Held
         void UpdateGame(FrameKind kind);
 
+        [[nodiscard]] FrameSources GatherFrameSources() const;
+
+        /// What a frame shows that can move without anybody asking for another one
+        struct ShownState {
+            uint64_t strings = 0;
+            uint64_t themes = 0;
+            uint64_t vars = 0;
+            const Scene* scene = nullptr;
+
+            bool operator==(const ShownState&) const = default;
+        };
+
+        [[nodiscard]] ShownState GetShownState() const;
+
+        ShownState _shownAtFrameStart;
+
         // Declaration order is construction order and the reverse of destruction order, as for members held by value: the constructor creates the
         // services in this order and the order comments below still hold
+        UniquePtr<FrameDemand> _frameDemand;  // first, so destroyed last: what holds a token of it (a tween, a widget, a component) goes before
         UniquePtr<CommandLine> _commandLine;
         UniquePtr<FileSystem> _fileSystem;
         UniquePtr<FileWatcher> _fileWatcher;            // after _fileSystem, which it resolves paths with; the handles of the services below must not outlive it

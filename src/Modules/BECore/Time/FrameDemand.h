@@ -22,7 +22,8 @@ namespace BECore {
     CORE_ENUM(FramePlanKind, uint8_t, Frame, Paced, Sleep)
 
     struct FramePacingParams {
-        static constexpr double kDefaultDecorativeInterval = 1.0 / 30.0;
+        static constexpr double kDefaultDecorativeFps = 30.0;
+        static constexpr double kDefaultDecorativeInterval = 1.0 / kDefaultDecorativeFps;
         static constexpr double kDefaultIdleSeconds = 30.0;
 
         FramePacingMode mode = FramePacingMode::Always;

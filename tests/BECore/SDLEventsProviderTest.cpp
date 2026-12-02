@@ -10,8 +10,12 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Threading/Thread.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/FrameWake.h>
 #include <BECore/Time/GamePause.h>
 #include <Common/Printers.h>
+#include <Common/Wait.h>
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLEventsProvider.h>
 #include <Events/ApplicationEvents.h>
@@ -1176,6 +1180,47 @@ namespace BECore::Tests {
         EXPECT_FALSE(lifecycle.IsInBackground());
         _provider.ProcessEvents();  // the queued copies change nothing
         EXPECT_FALSE(lifecycle.IsInBackground());
+    }
+
+    TEST_F(SDLEventsProviderTest, TheMainLoopWaitsOnTheQueueAndAnotherThreadEndsTheWait) {
+        IFrameWaiter* const waiter = FrameWake::GetWaiter();
+        ASSERT_NE(waiter, nullptr);
+        EXPECT_FALSE(waiter->Wait(std::chrono::milliseconds(2))) << "nothing came";
+
+        Thread thread("FrameWaiterTest", [waiter] { waiter->Interrupt(); });
+        thread.join();
+        EXPECT_TRUE(waiter->Wait(kWaitLimit)) << "an interrupt before the wait ends it too";
+        _provider.ProcessEvents();
+        EXPECT_FALSE(waiter->HasPending());
+
+        _provider.Destroy();
+        EXPECT_EQ(FrameWake::GetWaiter(), nullptr);
+    }
+
+    TEST_F(SDLEventsProviderTest, TheInputThatFollowsAWaitIsTakenByTheNextPoll) {
+        InputRecorder recorder;
+        EXPECT_FALSE(FrameWake::GetWaiter()->Wait(std::chrono::milliseconds(2)));
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_A));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(recorder.keyDowns.size(), 1u) << "no poll sentinel of the wait stands in front of it";
+    }
+
+    TEST_F(SDLEventsProviderTest, AKeyEndsTheIdleTimeOfTheDecorativeLoops) {
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        demand.Reset();
+        demand.Configure({.mode = FramePacingMode::OnDemand, .idleSeconds = 60.0});
+        const auto now = std::chrono::steady_clock::now();
+        (void)demand.Plan(now - std::chrono::hours(1), {});
+        (void)demand.Plan(now, {});
+        ASSERT_TRUE(demand.IsDecorativeHeld());
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_A));
+        _provider.ProcessEvents();
+
+        EXPECT_FALSE(demand.IsDecorativeHeld());
+        demand.Reset();
     }
 
 }  // namespace BECore::Tests

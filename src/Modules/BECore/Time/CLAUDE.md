@@ -11,8 +11,6 @@ The frame clock, the pause, and who asks the main loop for a frame. The clock an
 | `FrameDemand.h/.cpp` | Who asks for the next frame, and how long the loop may wait when nobody does. Pure: every moment is passed in |
 | `FrameWake.h/.cpp` | `WakeMainLoop()` from any thread, and `IFrameWaiter`, the platform half of a wait |
 
-The main loop does not use `FrameDemand` yet.
-
 ## Pacing
 
 `FramePacingMode::Always` is the default and every rule below is inert in it: each iteration is a frame. Rendering on demand is opt-in because a program that moves something by adding up `deltaTime` and asks for no frame stops in it.
@@ -31,6 +29,18 @@ In `OnDemand` the loop asks `Plan(now, sources)`. `sources` is what the engine's
 - **Rate classes** (`Animation/AnimationFrameClass.h`): `Interactive` and `FiniteEffect` run at the full rate. `DecorativeLoop` alone is capped (the wait is **paced**), and while `IsDecorativeHeld()` (low power, or no input for the idle limit) it asks for nothing and must not advance either, so a frame run for another reason leaves its picture as it is.
 - A wait is never longer than `kMaxSleep`: what polls and states no deadline is still looked at.
 
+## The loop
+
+`Application::RunFrame` asks `CoreManager::PlanFrame` after its background and manual-clock branches, which keep their own idle cycle. A frame that is due runs between `BeginDemandedFrame` and `EndDemandedFrame`. Otherwise `RunSleepCycle`: nothing is updated or drawn and the window keeps its picture. It waits (never in a page, which skips the animation frame instead), moves the clocks over a sleep, calls `FileWatcher::Update` (a delivery asks for a frame) and `AudioManager::Update(0)`. What needs the loop back and no frame shortens the wait: a streaming track, a watch backend that is polled, a change that settles. `tests/Common/FrameLoopHarness.h` plays this loop on a fake clock.
+
+Besides what the tables below name, a frame is asked for by `AppLifecycle::EnterForeground` and by a frame in which the version of `UIStrings`, `UIThemes` or `UIVars` or the active scene moved. Pointers (`UIInput`, injected ones too) and keys (`SDLEventsProvider`) are `NoteInput`.
+
+**A game opts in** with `<framePacing mode="OnDemand"/>` in its `config/ApplicationConfig.xml` (`Application/FramePacingSettings.h`; `--frames=always|on-demand` overrides the mode for one run). Then a component that asks for nothing is not run at all, whatever it would have found:
+
+- what moves by itself says `Need` in each update while it moves, or holds a token;
+- what waits says `WakeAtGameTime` and compares `Time::GetTotalTime()`, or awaits a `DelayGame*` task ("Time over a wait");
+- what polls says `WakeAt` for its next look; a result of another thread arrives through a task or is followed by `WakeMainLoop()`.
+
 ## Time over a wait
 
 Game time does not jump over a sleep; it moves over one only as far as somebody awaits it. Each sleeping wait ends with `Time::SkipWait(now, plan.awaitedGameSeconds)`, where the awaited seconds are those left to the nearest game deadline **when that wait began** (none while the game is paused). It adds no frame, no delta and no fixed step, and the next `Tick()` measures at most one nominal frame. A **paced** wait calls none of this: the next frame measures it as any other.
@@ -45,10 +55,12 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 
 | Service | Wakes the loop | Says |
 |---------|----------------|------|
-| Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock |
+| Platform events | the waiter's own (`SDL/CLAUDE.md`, `SDLFrameWaiter`) | any event that waits, a window's too, is a reason for a frame |
+| Pause | no | a step that is due is work; while paused or editing, game time stands |
+| Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock; counted only while frames run the tasks, so not in a paused game |
 | Control API | `ControlService::Post` and the client notices, any thread | `HasQueuedRequests` (posted, or held behind a barrier) is work; `HasPendingCall` (a deferred call: `step`, `screenshot`, `run_until`, `replay`) needs every frame |
 | File watcher | every post, any thread (`FileSystem/CLAUDE.md`, "FileWatcher") | the time to the next settled change; the interval of a backend that must be ticked; whether an `Update` delivered |
-| Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame) |
+| Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame, unless paused) |
 | Clipboard | no | `HasPending`, an unanswered read, is work |
 
 ## A test with a fake clock

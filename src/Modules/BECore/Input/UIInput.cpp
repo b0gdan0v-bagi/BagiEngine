@@ -1,9 +1,21 @@
 #include "UIInput.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Time/FrameDemand.h>
 #include <CoreSDL/SDLEvents.h>
 #include <EASTL/algorithm.h>
+#include <chrono>
 
 namespace BECore {
+
+    namespace {
+
+        /// Every pointer comes through a Dispatch*, a real one and an injected one: the idle time of the decorative loops starts again
+        void NotePointerInput() {
+            CoreManager::GetFrameDemand().NoteInput(std::chrono::steady_clock::now());
+        }
+
+    }  // namespace
 
     void UIInput::Register(IUIInputHandler& handler, int order) {
         ASSERT(!IsRegistered(handler), "UIInput: the handler is registered twice");
@@ -84,6 +96,7 @@ namespace BECore {
     }
 
     bool UIInput::DispatchMouseButtonDown(const SDL_MouseButtonEvent& event) {
+        NotePointerInput();
         BeginDispatch();
         const Consumption result = Walk(event, event.x, event.y, &IUIInputHandler::OnMouseButtonDown, nullptr);
         _lastPressTaker = result.taker;
@@ -99,6 +112,7 @@ namespace BECore {
     }
 
     bool UIInput::DispatchMouseButtonUp(const SDL_MouseButtonEvent& event) {
+        NotePointerInput();
         BeginDispatch();
         bool consumed = false;
         // A dispatch nested in a handler's up has its own answer to IsDeliveringCapture, so the outer holder is put back after
@@ -123,6 +137,7 @@ namespace BECore {
     }
 
     bool UIInput::DispatchMouseMotion(const SDL_MouseMotionEvent& event) {
+        NotePointerInput();
         BeginDispatch();
 
         Consumption result;
@@ -155,6 +170,7 @@ namespace BECore {
     }
 
     bool UIInput::DispatchMouseWheel(const SDL_MouseWheelEvent& event) {
+        NotePointerInput();
         BeginDispatch();
         const bool consumed = Walk(event, event.mouse_x, event.mouse_y, &IUIInputHandler::OnMouseWheel, nullptr).consumed;
         EndDispatch();
