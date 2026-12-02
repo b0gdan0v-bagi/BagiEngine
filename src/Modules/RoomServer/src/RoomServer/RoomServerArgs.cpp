@@ -26,6 +26,7 @@ namespace BECore {
             ReconnectGrace,
             PingInterval,
             StatsInterval,
+            TurnLimit,
             ShutdownGrace
         };
 
@@ -50,6 +51,7 @@ namespace BECore {
             OptionInfo{Option::ReconnectGrace, "--reconnect-grace-ms", "BAGI_ROOMS_RECONNECT_GRACE_MS"},
             OptionInfo{Option::PingInterval, "--ping-interval-ms", "BAGI_ROOMS_PING_INTERVAL_MS"},
             OptionInfo{Option::StatsInterval, "--stats-interval-ms", "BAGI_ROOMS_STATS_INTERVAL_MS"},
+            OptionInfo{Option::TurnLimit, "--turn-limit-ms", "BAGI_ROOMS_TURN_LIMIT_MS"},
             OptionInfo{Option::ShutdownGrace, "--shutdown-grace-ms", "BAGI_ROOMS_SHUTDOWN_GRACE_MS"},
         };
 
@@ -131,6 +133,7 @@ namespace BECore {
                 case Option::ReconnectGrace:
                 case Option::PingInterval:
                 case Option::StatsInterval:
+                case Option::TurnLimit:
                 case Option::ShutdownGrace: {
                     const auto milliseconds = ParseMilliseconds(name, value, option == Option::ShutdownGrace ? kMaxShutdownGraceMs : kMaxMillisecondsLimit);
                     if (!milliseconds) {
@@ -146,6 +149,8 @@ namespace BECore {
                         args.pingInterval = *milliseconds;
                     } else if (option == Option::StatsInterval) {
                         args.statsInterval = *milliseconds;
+                    } else if (option == Option::TurnLimit) {
+                        args.turnLimit = *milliseconds;
                     } else {
                         args.shutdownGrace = *milliseconds;
                     }
@@ -298,6 +303,8 @@ namespace BECore {
                       "                           0 reads the socket's address (default {}). Only behind a proxy that appends the header\n"
                       "  --computer-delay-ms N    pause between two moves of computers (default {})\n"
                       "  --reconnect-grace-ms N   how long a dropped player keeps the seat (default {})\n"
+                      "  --turn-limit-ms N        how long a player who has to act may stay silent before a computer makes that one move,\n"
+                      "                           0 is off (default {})\n"
                       "  --ping-interval-ms N     a ping after this much silence, a drop after twice that, 0 is off (default {})\n"
                       "  --stats-interval-ms N    log the connections and rooms at most this often, when they changed, 0 is off (default {})\n"
                       "  --shutdown-grace-ms N    on SIGTERM, how long to wait for the clients to answer the close 1001 before stopping, 0 is off (default {})\n"
@@ -310,12 +317,12 @@ namespace BECore {
                       "  PORT=N  BAGI_ROOMS_BIND  BAGI_ROOMS_ORIGINS (comma-separated)  BAGI_ROOMS_MAX_CONNECTIONS  BAGI_ROOMS_MAX_PER_ADDRESS\n"
                       "  BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS  BAGI_ROOMS_LOBBY_TIMEOUT_MS  BAGI_ROOMS_TRUSTED_PROXY_HOPS\n"
                       "  BAGI_ROOMS_COMPUTER_DELAY_MS  BAGI_ROOMS_RECONNECT_GRACE_MS  BAGI_ROOMS_PING_INTERVAL_MS  BAGI_ROOMS_STATS_INTERVAL_MS\n"
-                      "  BAGI_ROOMS_SHUTDOWN_GRACE_MS\n"
+                      "  BAGI_ROOMS_SHUTDOWN_GRACE_MS  BAGI_ROOMS_TURN_LIMIT_MS\n"
                       "  {}=1  the --test-games flag\n"
                       "GET {} answers 200 ok (a hosting platform's health check).\n",
                       defaults.port, defaults.maxConnections, defaults.maxConnectionsPerAddress, defaults.maxRoomsPerAddress, defaults.lobbyTimeout.count(), defaults.trustedProxyHops,
-                      defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(),
-                      kTestGamesVariable, kRoomServerHealthPath);
+                      defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.turnLimit.count(), defaults.pingInterval.count(), defaults.statsInterval.count(),
+                      defaults.shutdownGrace.count(), kTestGamesVariable, kRoomServerHealthPath);
     }
 
     RoomServerSettings ToSettings(const RoomServerArgs& args) {
@@ -333,6 +340,7 @@ namespace BECore {
         settings.hub.lobbyTimeout = args.lobbyTimeout;
         settings.hub.timings.computerDelay = args.computerDelay;
         settings.hub.timings.reconnectGrace = args.reconnectGrace;
+        settings.hub.timings.turnLimit = args.turnLimit;
         settings.pingInterval = args.pingInterval;
         settings.statsLogInterval = args.statsInterval;
         settings.shutdownGrace = args.shutdownGrace;

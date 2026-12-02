@@ -24,6 +24,7 @@ A game that carries the engine builds from its own root, with its server target 
 | `BAGI_ROOMS_TRUSTED_PROXY_HOPS` | `--trusted-proxy-hops` | 0 | proxies in front that append to `X-Forwarded-For` (0..4): the client is the entry that many places from the right; 0 reads the socket's address |
 | `BAGI_ROOMS_COMPUTER_DELAY_MS` | `--computer-delay-ms` | 800 | the pause before a computer player moves |
 | `BAGI_ROOMS_RECONNECT_GRACE_MS` | `--reconnect-grace-ms` | 30000 | how long a dropped human keeps the seat before a computer plays it |
+| `BAGI_ROOMS_TURN_LIMIT_MS` | `--turn-limit-ms` | 0 | how long a human who has to act may stay silent before a computer makes that one move (the seat stays theirs; 0..86400000), 0 is off |
 | `BAGI_ROOMS_PING_INTERVAL_MS` | `--ping-interval-ms` | 20000 | liveness pings, 0 is off |
 | `BAGI_ROOMS_STATS_INTERVAL_MS` | `--stats-interval-ms` | 30000 | the log line with connections and rooms, at most this often, 0 is off |
 | `BAGI_ROOMS_SHUTDOWN_GRACE_MS` | `--shutdown-grace-ms` | 1000 | after SIGTERM, how long to wait for the clients to end (0..60000) |

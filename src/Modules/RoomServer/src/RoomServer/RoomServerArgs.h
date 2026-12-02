@@ -43,6 +43,9 @@ namespace BECore {
         std::chrono::milliseconds computerDelay = RoomLimits::kComputerDelay;
         std::chrono::milliseconds reconnectGrace = RoomLimits::kReconnectGrace;
 
+        /// How long a person's seat that has to act may stay silent before a computer makes that one move (RoomTimings::turnLimit); 0 is off
+        std::chrono::milliseconds turnLimit = RoomLimits::kTurnLimit;
+
         /// 0 turns the liveness pings off (RoomServerSettings::pingInterval)
         std::chrono::milliseconds pingInterval{20'000};
 

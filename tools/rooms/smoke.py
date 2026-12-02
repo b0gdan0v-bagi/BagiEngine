@@ -15,6 +15,8 @@ Scenarios, on a server with --test-games --computer-delay-ms 0 --reconnect-grace
     output that is block-buffered fails this;
   * `list`: a public and a private `cards` room, a third socket lists them: only the public one is there (host, taken, seats), the private code is on no wire
     of the browser, `no-such-game` is `unknown_game`; the browser joins from the list and the hand is played to the end under the judge;
+  * `turn-limit` (--turn-limit-ms 300): two humans and two computers, the humans only poll; the hand is finished by one computer move per silent turn, both are
+    still `human` and connected in the lobby, every `view` with actions carries `timeLeftMs` within the limit and no other message does;
   * SIGTERM with a client connected (--shutdown-grace-ms 3000): the client is closed with 1001 `server_stopping` and the process exits 0 well inside the grace
     (not on Windows, where a process is terminated without a signal handler).
 With the probe (the C++ client of RoomClient, a process of its own; its scenarios are skipped with a line when there is none):
@@ -67,6 +69,7 @@ IO_TIMEOUT_SECONDS = 10.0
 POLL_SECONDS = 0.01
 STEP_LIMIT_SECONDS = 20.0
 RECONNECT_GRACE_MS = 300
+TURN_LIMIT_MS = 300
 GUEST_SEAT = 1
 GUEST_DROP_TABLE_SIZE = 4  # guest, two computers, host have played: the guest's second turn
 TOTAL_PLAYS = 12
@@ -412,6 +415,19 @@ def check_no_error(humans: list[Human]) -> None:
             raise SmokeFailure(f"the server answered an error: {errors[0]}")
 
 
+def check_turn_times(human: Human, limit_ms: int) -> int:
+    """`timeLeftMs` is on every `view` with actions, within the limit, and on no other message; returns how many views had actions."""
+    timed = 0
+    for message in human.messages:
+        if message.get("type") == "view" and message["actions"]:
+            left = message.get("timeLeftMs")
+            check(isinstance(left, int) and 0 <= left <= limit_ms, f"seat {human.seat} has to act and was told {left!r} of {limit_ms} ms: {message}")
+            timed += 1
+        else:
+            check("timeLeftMs" not in message, f"seat {human.seat} was sent a turn time with nothing to do: {message}")
+    return timed
+
+
 def shows_away_human(message: dict[str, Any]) -> bool:
     """A `lobby` that lists a human whose connection is down."""
     return message.get("type") == "lobby" and any(seat.get("kind") == "human" and seat.get("connected") is False for seat in message.get("seats", []))
@@ -456,6 +472,35 @@ def scenario_reconnect(port: int) -> None:
     play_to_the_end([host, back])
     check_no_error([host, back])
     for human in (host, guest, back):
+        check(not human.leaks, f"seat {human.seat} was sent hidden cards: {human.leaks}")
+        human.close()
+
+
+def scenario_turn_limit(port: int) -> None:
+    host, guest = open_room(port, "cards")
+    humans = [host, guest]
+    started = time.monotonic()
+    host.send({"type": "start"})
+
+    def step() -> None:
+        for human in humans:
+            human.poll()
+
+    run_until(lambda: all(human.sees_the_end() for human in humans), step, "the hand of two silent humans did not end")
+    elapsed = time.monotonic() - started
+    turns_each = TOTAL_PLAYS // GAME_SEATS
+    # The computers have no delay here, so the hand takes at least the humans' turns, each waited out
+    silent_seconds = len(humans) * turns_each * TURN_LIMIT_MS / 1000.0
+    check(elapsed >= silent_seconds, f"the hand ended after {elapsed:.2f} s, the silent turns alone take {silent_seconds:.2f} s")
+    check_no_error(humans)
+    for human in humans:
+        timed = check_turn_times(human, TURN_LIMIT_MS)
+        check(timed == turns_each, f"seat {human.seat} was told its turn {timed} times, not {turns_each}")
+        lobby = [message for message in human.messages if message.get("type") == "lobby"][-1]
+        check(lobby.get("phase") == "finished", f"the last lobby of seat {human.seat} is not the one of the finished hand: {lobby}")
+        for other in humans:
+            seat = lobby["seats"][other.seat]
+            check(seat.get("kind") == "human" and seat.get("connected") is True, f"a silent human lost the seat: {lobby}")
         check(not human.leaks, f"seat {human.seat} was sent hidden cards: {human.leaks}")
         human.close()
 
@@ -671,6 +716,7 @@ def by_port(scenario: Callable[[int], None]) -> Callable[[RoomServer, Path | Non
 SCENARIOS: list[tuple[str, list[str], Callable[[RoomServer, Path | None], None], bool, dict[str, str]]] = [
     ("hand", [], by_port(scenario_hand), False, {}),
     ("reconnect", [], by_port(scenario_reconnect), False, {}),
+    ("turn-limit", ["--turn-limit-ms", str(TURN_LIMIT_MS)], by_port(scenario_turn_limit), False, {}),
     ("leaky", [], by_port(scenario_leaky), False, {}),
     ("list", [], by_port(scenario_list), False, {}),
     ("origin", ["--origin", GOOD_ORIGIN], by_port(scenario_origin), False, {}),
