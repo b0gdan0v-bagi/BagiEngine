@@ -98,7 +98,7 @@ The vendored `src/Modules/imgui/CMakeLists.txt` uses `${CMAKE_SOURCE_DIR}/extern
 | `be_add_game_cook_test(<ExeTarget>)` | ctest entry `<ExeTarget>CookVerify` (label `smoke`, no lock: no window, no port): `<exe> --cook=<folder of its own under the build dir> --cook-verify` through `cmake/BagiCookVerify.cmake`, so the game's `config/` is cooked and read back against its XML. A missing executable is a skip (`SKIP_REGULAR_EXPRESSION`; `cmake -P` cannot return 77). Call it from the game's CMakeLists, as the control tests (only when `ENGINE_BUILD_TESTS`) |
 | `be_add_game_scenario_tests(<ExeTarget> DIR <folder> [INVARIANTS <module>])` | One ctest entry `<ExeTarget>Scenario.<file>` per `*.jsonl` file of `DIR` (relative to the calling CMakeLists, globbed with `CONFIGURE_DEPENDS`): `tools/control/bagi_play.py` plays the recorded control session against the game executable (77 skips when it is not built; no file registers nothing); a screenshot line with `reference` compares the picture with a PNG in the scenario's folder (`tools/control/CLAUDE.md`, "Playing a scenario"; the PNG is not a scenario file, so it registers nothing). Same lock and limits as the control smoke test. `INVARIANTS` (a Python module, relative to the calling CMakeLists; a missing file is a configure error) adds `<ExeTarget>QaReplay.<file>` per scenario: `tools/qa/bagi_qa.py replay` with the generic checks and the module's invariants, which also holds a fix whose scenario has no failing `expect` (a version that goes back, a game's invariant); the scenario header's flags must hold `--headless` and `--manual-clock`; without it nothing changes. A game in another repository calls it with its own folder (`tools/stress/tests/scenarios` is the engine's example: `BagiStressScenario.*`) |
 | `be_link_engine(<target> [WITH_RUNTIME])` | `WHOLE_ARCHIVE` link of the engine core (and, with `WITH_RUNTIME`, renderer backends, `Games`, `Runtime`) |
-| `be_force_include_pch(<target>)` | `/FI"BECore/pch.h"` (MSVC) or `-include "BECore/pch.h"` |
+| `be_force_include_pch(<target>)` | `/FIBECore/pch.h` (MSVC) or `-include "BECore/pch.h"` |
 
 There is no `Math` CMake module: the math types live in `BECore/Math/` and are part of `BECoreModule`.
 
@@ -167,7 +167,7 @@ BECoreModule must be first (provides PCH):
 
 ## Platform-Specific
 
-- MSVC: `/FI"BECore/pch.h"` for force include; exceptions off with `/EHs-c-`
+- MSVC: `/FIBECore/pch.h` for force include; exceptions off with `/EHs-c-`
 - Clang/GCC: `-include "BECore/pch.h"`; exceptions off with `-fno-exceptions`
 - The project sets no `/W4` or `-Wall -Wextra` of its own for engine targets; `COMPILER_CLANG` / `COMPILER_GCC` / `COMPILER_MSVC` are defined globally
 

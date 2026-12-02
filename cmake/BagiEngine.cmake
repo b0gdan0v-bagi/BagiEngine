@@ -419,7 +419,8 @@ endif()
 # BagiTestPch (BECore/pch.h and gtest) for a gtest target.
 function(be_force_include_pch TARGET_NAME)
     if(MSVC)
-        target_compile_options(${TARGET_NAME} PRIVATE /FI"BECore/pch.h")
+        # One argument without quotes: in the form /FI"..." CMake keeps the quotes and cl looks for a file of that name
+        target_compile_options(${TARGET_NAME} PRIVATE /FIBECore/pch.h)
     else()
         target_compile_options(${TARGET_NAME} PRIVATE -include "BECore/pch.h")
     endif()
