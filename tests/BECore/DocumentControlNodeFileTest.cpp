@@ -21,10 +21,8 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -60,8 +58,8 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// A node file source and the source of a real Config Editor model, with a ControlService and document registries of the test's own, wired as
-    /// CoreManager wires the node file source
+    /// A node file source with a ControlService and document registries of the test's own, wired as CoreManager wires it. Beside the source of the
+    /// Config Editor, which is there only with the editor: ConfigDocumentControlTest
     class DocumentControlNodeFileTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -74,16 +72,12 @@ namespace BECore::Tests {
             _original = Format(kNode, kContentVersion);
             WriteFile(NodeFile(), _original);
             WriteFile(_base / "root" / "config" / "SceneConfig.xml", Format(kSceneConfig, kContentVersion));
-            WriteFile(_base / "root" / "config" / "LoggerConfig.xml", ReadShippedConfig("LoggerConfig.xml"));
             MakeDirectory(_base / "root" / "assets");
         }
 
         void TearDown() override {
             _rowsHandle.Reset();
             _nodesHandle.Reset();
-            _configsHandle.Reset();
-            _panelHandle.Reset();
-            _model.Reset();
             _scenes.Reset();
             RemoveDirectory(_base);
         }
@@ -100,16 +94,9 @@ namespace BECore::Tests {
             }
             _fileSystem.Initialize();
             _manager.Initialize();
-            _model = New<ConfigEditorPanelModel>();
-            _model->Initialize();
-            _model->UseConfigManager(&_manager);
-            _model->Update();
             _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, [this] { return &_manager; }, [this] { return _active; });
-            // The configs first: a content file is not theirs whatever the order
-            _configsHandle = _documents.Add(_model->GetDocumentSource());
             _nodesHandle = _documents.Add(*_nodes);
             _rowsHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _nodes->AppendUnsaved(out); });
-            _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
         }
 
@@ -148,16 +135,13 @@ namespace BECore::Tests {
         String _original;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
-        IntrusivePtr<ConfigEditorPanelModel> _model;
         IntrusivePtr<SceneManager> _scenes;
         Scene* _active = nullptr;  // what the provider of the source gives
         ContentDocuments _documents;
         UniquePtr<NodeFileDocumentSource> _nodes;
-        ContentDocumentsHandle _configsHandle;
         ContentDocumentsHandle _nodesHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _rowsHandle;
-        EditorDocumentsHandle _panelHandle;
         ControlService _service;
     };
 
@@ -256,17 +240,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Value("doc_set", R"({"document":"nodeFile:nodes/Box","path":"name","value":"Chest"})"), "read_only");
         WriteFile(NodeFile(), "<node");
         EXPECT_EQ(Value("doc_get", kGetX), "not_editable");
-    }
-
-    TEST_F(DocumentControlNodeFileTest, TheConfigsAndTheNodeFilesEachOpenTheirOwnFiles) {
-        ASSERT_NO_FATAL_FAILURE(Start());
-
-        const ControlReply config = Call("doc_open", R"({"path":"config/LoggerConfig.xml"})");
-        const ControlReply node = Call("doc_open", kOpen);
-
-        EXPECT_EQ(StringOf(config.Result(), "kind"), "config") << config.ErrorMessage().c_str();
-        EXPECT_EQ(StringOf(node.Result(), "kind"), "nodeFile") << node.ErrorMessage().c_str();
-        EXPECT_EQ(Call("doc_open", R"({"path":"config/SceneConfig.xml"})").ErrorCode(), "unknown_document");
     }
 
 }  // namespace BECore::Tests

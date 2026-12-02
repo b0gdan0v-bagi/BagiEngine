@@ -382,6 +382,10 @@ else()
     message(STATUS "Editor: DISABLED (BE_WITH_EDITOR=${BE_WITH_EDITOR_VALUE})")
 endif()
 
+# The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
+# and tests/CMakeLists.txt the tests that include their headers
+set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|PoolStrings|Profiler|RemoteEditor|SceneEditor|TextureEditor|Viewport")
+
 # =============================================================================
 # Python Virtual Environment Detection
 # =============================================================================
