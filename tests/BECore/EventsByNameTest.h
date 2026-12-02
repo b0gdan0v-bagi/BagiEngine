@@ -38,6 +38,16 @@ namespace BECore::EventsByNameData {
         explicit EbnSealed(int32_t c) : code(c) {}
     };
 
+    /// A `PoolString` field: reading it from a client interns the client's text
+    struct EbnTagged : EventBase<EbnTagged> {
+        BE_EVENT(EbnTagged)
+
+        BE_REFLECT_FIELD PoolString tag;
+        BE_REFLECT_FIELD int32_t code = 0;
+
+        EbnTagged() = default;
+    };
+
     /// Reflection only: no channel to reach
     struct EbnPlain {
         BE_EVENT(EbnPlain)

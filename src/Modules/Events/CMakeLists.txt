@@ -48,6 +48,9 @@ target_include_directories(EventsModule PUBLIC
     ${PROJECT_ROOT}/src/Modules
 )
 
+# SceneEvents.cpp includes <Generated/SceneEvents.gen.hpp> of the engine's reflection (the registration of its BE_EVENT types)
+target_include_directories(EventsModule PRIVATE ${CMAKE_BINARY_DIR})
+
 # Подключаем зависимости
 # EventsModule зависит от BECoreModule (RefCounted, IntrusivePtr, PassKey, Math::Color для RenderEvents)
 target_link_libraries(EventsModule PUBLIC

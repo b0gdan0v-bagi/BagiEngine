@@ -10,45 +10,9 @@ namespace BECore {
         constexpr StringView kUnknownKeyPrefix = "Unknown key ";
         constexpr size_t kMaxQuotedErrors = 3;
 
-        /// Client text in a message: cut, and free of control characters that would break a line of the log
-        String Shown(StringView text) {
-            const bool cut = text.size() > MethodCallLimits::kMaxShownNameBytes;
-            String shown;
-            for (const char c : text.substr(0, MethodCallLimits::kMaxShownNameBytes)) {
-                const auto byte = static_cast<unsigned char>(c);
-                shown += (byte < kFirstPrintable || byte == kDelete) ? kReplacementChar : c;
-            }
-            if (cut) {
-                shown += "...";
-            }
-            return shown;
-        }
-
         std::unexpected<CallError> Fail(CallStatus status, String message) {
             return std::unexpected(CallError{status, std::move(message)});
         }
-
-        /// Puts the reader's settings back whatever way the call ends
-        class StrictArguments {
-        public:
-            explicit StrictArguments(IDeserializer& args) : _args(args), _strict(args.IsStrictValues()), _diagnostics(args.GetDiagnostics()) {
-                _args.SetStrictValues(true);
-                _args.SetDiagnostics(DiagnosticsMode::Error);
-            }
-
-            ~StrictArguments() {
-                _args.SetStrictValues(_strict);
-                _args.SetDiagnostics(_diagnostics);
-            }
-
-            StrictArguments(const StrictArguments&) = delete;
-            StrictArguments& operator=(const StrictArguments&) = delete;
-
-        private:
-            IDeserializer& _args;
-            bool _strict;
-            DiagnosticsMode _diagnostics;
-        };
 
         /// `Add: argument 'amount': Invalid integer value '3.5'`, the first errors one after the other; an unknown key reads
         /// `Unknown argument 'x', did you mean 'amount'?`
@@ -76,13 +40,26 @@ namespace BECore {
 
     }  // namespace
 
+    String ShownName(StringView text) {
+        const bool cut = text.size() > MethodCallLimits::kMaxShownNameBytes;
+        String shown;
+        for (const char c : text.substr(0, MethodCallLimits::kMaxShownNameBytes)) {
+            const auto byte = static_cast<unsigned char>(c);
+            shown += (byte < kFirstPrintable || byte == kDelete) ? kReplacementChar : c;
+        }
+        if (cut) {
+            shown += "...";
+        }
+        return shown;
+    }
+
     std::expected<void, CallError> CallMethod(TypedRef object, StringView name, IDeserializer& args, ISerializer& result, const TypeRegistry& registry) {
         if (!object) {
-            return Fail(CallStatus::unknown_method, Format("Cannot call '{}': there is no object", Shown(name)));
+            return Fail(CallStatus::unknown_method, Format("Cannot call '{}': there is no object", ShownName(name)));
         }
         const MethodRef found = registry.FindMethod(*object.type, name);
         if (!found) {
-            return Fail(CallStatus::unknown_method, Format("Type '{}' has no method '{}'", object.type->Name(), Shown(name)));
+            return Fail(CallStatus::unknown_method, Format("Type '{}' has no method '{}'", object.type->Name(), ShownName(name)));
         }
         const MethodDesc& method = *found.method;
         if (!method.callable || method.invoke == nullptr) {
@@ -96,7 +73,7 @@ namespace BECore {
         void* const owner = static_cast<char*>(object.Address()) + found.offset;
         bool ran = false;
         {
-            const StrictArguments strict(args);
+            const StrictReading strict(args);
             ran = method.invoke(owner, args, result);
         }
         if (!ran) {

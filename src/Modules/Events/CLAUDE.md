@@ -49,6 +49,17 @@ class MyWidget : public IWidget {   // IWidget and IRenderer already derive from
 
 `EventsQueueRegistry::UpdateAll()` runs once per frame from `CoreManager::OnGameCycle`, after the widgets' `Update()`. Do not call `Update()` by hand.
 
+## By name
+
+For a caller with no event type at compile time (the control API, a script). `BE_EVENT` + `EventBase<T>` is what it needs: `TypeInfo::events` (`EventOps`, `BECore/Reflection/EventOps.h`) holds plain thunks to the channel and queue of the type, set by `MakeTypeInfo` for a type that derives `EventBase`, null for a data-only `BE_EVENT`. The facade is `Events/EventsByName.h`, over `TypeRegistry::Find(StringView)`.
+
+- `EventSubscriptions::Subscribe(name, handler)` is the by-name `SubscriptionHolder`: the handler gets an `EventView` (`Save(ISerializer&)`, `As<T>()`) valid during the call, the order is the channel's, the subscriptions end in the destructor. One heap node per subscription, none per delivery.
+- `EmitByName` / `EnqueueByName(name, fields, options)` make the event from a reader (strict values and diagnostics `Error` for the call, put back after; a refused read delivers nothing and leaves its errors in the reader) and reach by-name and plain subscribers alike. The thunk copies the event into `Emit` / `Enqueue`.
+- Statuses (`EventByNameStatus`, every one changes nothing): `unknown_event`, `not_dispatchable` (subscribe too), `not_emittable` (no default or copy constructor: it can be subscribed to, not made), `bad_fields`, `interning`. The name and the fields are client text: the name is looked up and quoted cut (`ShownName`), never interned; a type that holds a `PoolString` anywhere (`TypeInterns`) is refused before the first read unless `EmitOptions::allowInterning`.
+- **Reentrancy:** a handler may subscribe, call `UnsubscribeAll()` on its own holder or destroy the holder (a node whose handler runs is orphaned and destroyed when its last call returns, so the running function is never destroyed under itself). A subscription made in a handler is called from the next emit.
+- An event that threads share (`AssertEvent`) must not be reachable by name without its lock: the thunks use the plain unlocked channel.
+- `SceneEvents.h` is reflected through `SceneEvents.cpp` (the engine's `reflection_targets.json` lists this folder); a header here with `BE_EVENT` needs its `.gen.hpp` included by a `.cpp` of the module.
+
 ## Event Categories
 
 | File | Purpose |

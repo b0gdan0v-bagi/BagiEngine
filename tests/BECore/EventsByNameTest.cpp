@@ -3,11 +3,16 @@
 #include "EventsByNameTest.h"
 
 #include <BECore/Control/JsonDeserializer.h>
+#include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlSerializer.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Events/EventsByName.h>
+#include <Events/SceneEvents.h>
 #include <Generated/EventsByNameTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -41,10 +46,27 @@ namespace BECore::Tests {
             ASSERT_TRUE(reader.LoadFromString(xml)) << String(xml).c_str();
         }
 
-        /// Strict values and unknown keys as errors: how the by-name calls read (`StrictArguments`, Reflection/MethodCall.h)
-        void MakeStrict(IDeserializer& reader) {
-            reader.SetStrictValues(true);
-            reader.SetDiagnostics(DiagnosticsMode::Error);
+        /// Sets its flag when the callable that holds it is destroyed: a handler that captures one shows when its function goes
+        class LifeFlag {
+        public:
+            explicit LifeFlag(bool& destroyed) : _destroyed(&destroyed) {}
+            LifeFlag(LifeFlag&& other) noexcept : _destroyed(std::exchange(other._destroyed, nullptr)) {}
+            LifeFlag(const LifeFlag&) = delete;
+            LifeFlag& operator=(const LifeFlag&) = delete;
+            LifeFlag& operator=(LifeFlag&&) = delete;
+
+            ~LifeFlag() {
+                if (_destroyed != nullptr) {
+                    *_destroyed = true;
+                }
+            }
+
+        private:
+            bool* _destroyed;
+        };
+
+        size_t PoolStrings() {
+            return PoolString::GetStats().stringCount;
         }
 
         class EventsByNameTest : public ::testing::Test {
@@ -53,6 +75,7 @@ namespace BECore::Tests {
                 ASSERT_TRUE(registry.Register(MakeTypeInfo<EbnMoved>()));
                 ASSERT_TRUE(registry.Register(MakeTypeInfo<EbnPing>()));
                 ASSERT_TRUE(registry.Register(MakeTypeInfo<EbnSealed>()));
+                ASSERT_TRUE(registry.Register(MakeTypeInfo<EbnTagged>()));
                 ASSERT_TRUE(registry.Register(MakeTypeInfo<EbnPlain>()));
                 ASSERT_TRUE(registry.Register(MakeTypeInfo<EbnObject>()));
             }
@@ -138,13 +161,13 @@ namespace BECore::Tests {
         const EventOps& ops = OpsOf("EbnMoved");
 
         XmlDeserializer unknownKey;
-        MakeStrict(unknownKey);
+        const StrictReading strictUnknownKey(unknownKey);
         LoadFields(unknownKey, R"(<root count="1" ratoi="2"/>)");
         EXPECT_FALSE(ops.emitFrom(unknownKey));
         EXPECT_TRUE(unknownKey.HasErrors());
 
         XmlDeserializer wrongType;
-        MakeStrict(wrongType);
+        const StrictReading strictWrongType(wrongType);
         LoadFields(wrongType, R"(<root count="many"/>)");
         EXPECT_FALSE(ops.enqueueFrom(wrongType));
 
@@ -160,6 +183,305 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.Load(R"({"count": 4, "ratio": 0.25})"));
         EXPECT_TRUE(OpsOf("EbnMoved").emitFrom(reader));
         EXPECT_EQ(seen.lastCount, 4);
+    }
+
+    // -------------------------------------------------------------------------
+    // EventSubscriptions
+    // -------------------------------------------------------------------------
+
+    TEST_F(EventsByNameTest, ASubscriberOfTheGlobalRegistryGetsTheEventAndItsFields) {
+        EventSubscriptions subscriptions;
+        float seenDelta = 0.0f;
+        String saved;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe("SceneUpdateEvent",
+                                   [&](const EventView& view) {
+                                       const auto* event = view.As<SceneEvents::SceneUpdateEvent>();
+                                       seenDelta = event != nullptr ? event->deltaTime : -1.0f;
+                                       EXPECT_EQ(view.As<SceneEvents::SceneFixedUpdateEvent>(), nullptr);
+                                       XmlSerializer writer;
+                                       writer.BeginObject("event");
+                                       view.Save(writer);
+                                       writer.EndObject();
+                                       saved = writer.SaveToString();
+                                   })
+                        .has_value());
+
+        SceneEvents::SceneUpdateEvent::Emit(0.25f);
+
+        EXPECT_FLOAT_EQ(seenDelta, 0.25f);
+        EXPECT_NE(saved.find("deltaTime=\"0.25\""), String::npos) << saved.c_str();
+    }
+
+    TEST_F(EventsByNameTest, TwoHoldersAndAPlainSubscriberAllGetTheEvent) {
+        EventSubscriptions first;
+        EventSubscriptions second;
+        int32_t firstCalls = 0;
+        int32_t secondCalls = 0;
+        ASSERT_TRUE(first.Subscribe("EbnPing", [&](const EventView&) { ++firstCalls; }, registry).has_value());
+        ASSERT_TRUE(second.Subscribe("EbnPing", [&](const EventView&) { ++secondCalls; }, registry).has_value());
+
+        EbnPing::Emit();
+
+        EXPECT_EQ(firstCalls, 1);
+        EXPECT_EQ(secondCalls, 1);
+    }
+
+    TEST_F(EventsByNameTest, UnsubscribeAllAndTheDestructorEndTheSubscriptions) {
+        int32_t calls = 0;
+        {
+            EventSubscriptions subscriptions;
+            ASSERT_TRUE(subscriptions.Subscribe("EbnPing", [&](const EventView&) { ++calls; }, registry).has_value());
+            ASSERT_TRUE(subscriptions.Subscribe("EbnMoved", [&](const EventView&) { ++calls; }, registry).has_value());
+            EXPECT_EQ(subscriptions.Count(), 2u);
+
+            subscriptions.UnsubscribeAll();
+            EXPECT_EQ(subscriptions.Count(), 0u);
+            EbnPing::Emit();
+            EXPECT_EQ(calls, 0);
+
+            ASSERT_TRUE(subscriptions.Subscribe("EbnPing", [&](const EventView&) { ++calls; }, registry).has_value());
+            EbnPing::Emit();
+            EXPECT_EQ(calls, 1);
+        }
+        EbnPing::Emit();
+        EbnMoved::Emit(1, 1.0f);
+        EXPECT_EQ(calls, 1);
+    }
+
+    TEST_F(EventsByNameTest, AHandlerMayDropItsOwnHolderAndTheFunctionLivesUntilItReturns) {
+        EventSubscriptions subscriptions;
+        bool destroyed = false;
+        bool aliveAfterUnsubscribe = false;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            "EbnPing",
+                            [&subscriptions, &destroyed, &aliveAfterUnsubscribe, &calls, flag = LifeFlag(destroyed)](const EventView&) {
+                                ++calls;
+                                subscriptions.UnsubscribeAll();
+                                aliveAfterUnsubscribe = !destroyed;
+                            },
+                            registry)
+                        .has_value());
+
+        EbnPing::Emit();
+
+        EXPECT_TRUE(aliveAfterUnsubscribe);
+        EXPECT_TRUE(destroyed);
+        EbnPing::Emit();
+        EXPECT_EQ(calls, 1);
+    }
+
+    TEST_F(EventsByNameTest, AHandlerMayDestroyTheHolderThatOwnsIt) {
+        auto subscriptions = MakeUnique<EventSubscriptions>();
+        bool destroyed = false;
+        bool aliveAfterDestroy = false;
+        int32_t others = 0;
+        EventSubscriptions bystander;
+        ASSERT_TRUE(bystander.Subscribe("EbnPing", [&](const EventView&) { ++others; }, registry).has_value());
+        ASSERT_TRUE(subscriptions
+                        ->Subscribe(
+                            "EbnPing",
+                            [&subscriptions, &destroyed, &aliveAfterDestroy, flag = LifeFlag(destroyed)](const EventView&) {
+                                subscriptions.reset();
+                                aliveAfterDestroy = !destroyed;
+                            },
+                            registry)
+                        .has_value());
+
+        EbnPing::Emit();
+
+        EXPECT_TRUE(aliveAfterDestroy);
+        EXPECT_TRUE(destroyed);
+        EXPECT_EQ(others, 1);
+        EbnPing::Emit();
+        EXPECT_EQ(others, 2);
+    }
+
+    TEST_F(EventsByNameTest, AHandlerThatEmitsItsOwnEventIsNotDestroyedByTheInnerReturn) {
+        EventSubscriptions subscriptions;
+        bool destroyed = false;
+        int32_t depth = 0;
+        bool aliveAtTheEnd = false;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            "EbnPing",
+                            [&subscriptions, &destroyed, &depth, &aliveAtTheEnd, flag = LifeFlag(destroyed)](const EventView&) {
+                                if (++depth == 1) {
+                                    subscriptions.UnsubscribeAll();
+                                    EbnPing::Emit();  // the connection is gone: the nested emit does not reach this handler
+                                }
+                                aliveAtTheEnd = !destroyed;
+                            },
+                            registry)
+                        .has_value());
+
+        EbnPing::Emit();
+
+        EXPECT_EQ(depth, 1);
+        EXPECT_TRUE(aliveAtTheEnd);
+        EXPECT_TRUE(destroyed);
+    }
+
+    TEST_F(EventsByNameTest, ASubscriptionMadeInsideAHandlerIsCalledFromTheNextEmit) {
+        EventSubscriptions subscriptions;
+        EventSubscriptions later;
+        int32_t laterCalls = 0;
+        bool subscribed = false;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe(
+                            "EbnPing",
+                            [&](const EventView&) {
+                                if (!subscribed) {
+                                    subscribed = true;
+                                    EXPECT_TRUE(later.Subscribe("EbnPing", [&](const EventView&) { ++laterCalls; }, registry).has_value());
+                                }
+                            },
+                            registry)
+                        .has_value());
+
+        EbnPing::Emit();
+        EXPECT_EQ(laterCalls, 0);
+        EbnPing::Emit();
+        EXPECT_EQ(laterCalls, 1);
+    }
+
+    TEST_F(EventsByNameTest, ASubscribeRefusesWhatIsNoEventWithAChannel) {
+        EventSubscriptions subscriptions;
+        const auto handler = [](const EventView&) {};
+
+        const auto unknown = subscriptions.Subscribe("NoSuchEvent", handler, registry);
+        ASSERT_FALSE(unknown.has_value());
+        EXPECT_EQ(unknown.error().status, EventByNameStatus::unknown_event);
+
+        for (const StringView name : {StringView("EbnPlain"), StringView("EbnObject")}) {
+            const auto refused = subscriptions.Subscribe(name, handler, registry);
+            ASSERT_FALSE(refused.has_value()) << String(name).c_str();
+            EXPECT_EQ(refused.error().status, EventByNameStatus::not_dispatchable);
+        }
+        EXPECT_EQ(subscriptions.Count(), 0u);
+    }
+
+    // -------------------------------------------------------------------------
+    // EmitByName and EnqueueByName
+    // -------------------------------------------------------------------------
+
+    TEST_F(EventsByNameTest, EmitByNameReachesByNameAndPlainSubscribers) {
+        struct PlainListener : SubscriptionHolder {
+            using SubscriptionHolder::Subscribe;
+            void OnMoved(const EbnMoved& event) {
+                count = event.count;
+            }
+            int32_t count = 0;
+        };
+        PlainListener plain;
+        plain.Subscribe<EbnMoved, &PlainListener::OnMoved>(&plain);
+        EventSubscriptions subscriptions;
+        int32_t byNameCount = 0;
+        ASSERT_TRUE(subscriptions.Subscribe("EbnMoved", [&](const EventView& view) { byNameCount = Require(view.As<EbnMoved>()).count; }, registry).has_value());
+
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="9" ratio="1.5"/>)");
+        const auto emitted = EmitByName("EbnMoved", reader, {}, registry);
+
+        ASSERT_TRUE(emitted.has_value()) << emitted.error().message.c_str();
+        EXPECT_EQ(plain.count, 9);
+        EXPECT_EQ(byNameCount, 9);
+    }
+
+    TEST_F(EventsByNameTest, EnqueueByNameDeliversAtTheUpdateAndNotBefore) {
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        ASSERT_TRUE(subscriptions.Subscribe("EbnMoved", [&](const EventView&) { ++calls; }, registry).has_value());
+
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="2" ratio="1"/>)");
+        ASSERT_TRUE(EnqueueByName("EbnMoved", reader, {}, registry).has_value());
+        EXPECT_EQ(calls, 0);
+
+        EbnMoved::Update();
+        EXPECT_EQ(calls, 1);
+    }
+
+    TEST_F(EventsByNameTest, EveryRefusalChangesNothingAndInternsNothing) {
+        EventSubscriptions subscriptions;
+        int32_t calls = 0;
+        for (const StringView name : {"EbnMoved", "EbnSealed", "EbnTagged"}) {
+            ASSERT_TRUE(subscriptions.Subscribe(name, [&](const EventView&) { ++calls; }, registry).has_value());
+        }
+        const String fresh = FreshText("ebn_client_text");
+        const String unknownName(10000, 'x');
+        const size_t poolBefore = PoolStrings();
+
+        struct Case {
+            StringView name;
+            String xml;
+            EventByNameStatus status;
+        };
+        const Vector<Case> cases = {
+            {unknownName, "<root/>", EventByNameStatus::unknown_event},
+            {"EbnPlain", "<root value=\"1\"/>", EventByNameStatus::not_dispatchable},
+            {"EbnSealed", "<root code=\"1\"/>", EventByNameStatus::not_emittable},
+            {"EbnMoved", "<root count=\"many\"/>", EventByNameStatus::bad_fields},
+            {"EbnMoved", "<root count=\"1\" ratoi=\"1\"/>", EventByNameStatus::bad_fields},
+            {"EbnTagged", Format("<root tag=\"{}\" code=\"1\"/>", fresh), EventByNameStatus::interning},
+        };
+        for (const Case& refused : cases) {
+            for (const bool enqueue : {false, true}) {
+                XmlDeserializer reader;
+                LoadFields(reader, refused.xml);
+                const auto outcome = enqueue ? EnqueueByName(refused.name, reader, {}, registry) : EmitByName(refused.name, reader, {}, registry);
+                ASSERT_FALSE(outcome.has_value()) << String(refused.xml).c_str();
+                EXPECT_EQ(outcome.error().status, refused.status) << outcome.error().message.c_str();
+                EXPECT_LT(outcome.error().message.size(), 300u);
+            }
+        }
+
+        EbnMoved::Update();
+        EbnTagged::Update();
+        EXPECT_EQ(calls, 0);
+        EXPECT_EQ(PoolStrings(), poolBefore);
+        EXPECT_FALSE(PoolString::Find(fresh).has_value());
+    }
+
+    TEST_F(EventsByNameTest, ABadFieldIsNamedInTheMessageAndTheReaderKeepsItsErrors) {
+        XmlDeserializer reader;
+        LoadFields(reader, R"(<root count="many" ratio="1"/>)");
+        const auto refused = EmitByName("EbnMoved", reader, {}, registry);
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_NE(refused.error().message.find("count"), String::npos) << refused.error().message.c_str();
+        EXPECT_TRUE(reader.HasErrors());
+        EXPECT_FALSE(reader.IsStrictValues());
+        EXPECT_EQ(reader.GetDiagnostics(), DiagnosticsMode::Off);
+    }
+
+    TEST_F(EventsByNameTest, ALongUnknownNameIsCutInTheMessage) {
+        XmlDeserializer reader;
+        LoadFields(reader, "<root/>");
+        const String name(10000, 'y');
+        const auto refused = EmitByName(name, reader, {}, registry);
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_EQ(refused.error().status, EventByNameStatus::unknown_event);
+        EXPECT_LT(refused.error().message.size(), 200u);
+    }
+
+    TEST_F(EventsByNameTest, APoolStringFieldIsReadWhenTheCallerAllowsIt) {
+        EventSubscriptions subscriptions;
+        PoolString seen;
+        ASSERT_TRUE(subscriptions.Subscribe("EbnTagged", [&](const EventView& view) { seen = Require(view.As<EbnTagged>()).tag; }, registry).has_value());
+        const String fresh = FreshText("ebn_allowed_text");
+        XmlDeserializer reader;
+        LoadFields(reader, Format("<root tag=\"{}\"/>", fresh));
+
+        EXPECT_FALSE(EmitByName("EbnTagged", reader, {}, registry).has_value());
+        EXPECT_FALSE(PoolString::Find(fresh).has_value());
+
+        XmlDeserializer allowed;
+        LoadFields(allowed, Format("<root tag=\"{}\"/>", fresh));
+        ASSERT_TRUE(EmitByName("EbnTagged", allowed, EmitOptions{.allowInterning = true}, registry).has_value());
+        EXPECT_EQ(seen.ToStringView(), StringView(fresh));
+        EXPECT_TRUE(PoolString::Find(fresh).has_value());
     }
 
 }  // namespace BECore::Tests

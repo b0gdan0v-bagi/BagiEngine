@@ -26,6 +26,9 @@ namespace BECore {
      */
     [[nodiscard]] bool MethodInterns(const MethodDesc& method, const TypeRegistry& registry = TypeRegistry::GetInstance());
 
+    /// Whether reading a @p type puts text into the `PoolString` pool: a field of it or of an ancestor holds a `PoolString` anywhere, as `MethodInterns` looks
+    [[nodiscard]] bool TypeInterns(const TypeInfo& type, const TypeRegistry& registry = TypeRegistry::GetInstance());
+
     /**
      * @brief Registers the methods that reach the objects under the roots of @p service by name (`ControlRoots`)
      *

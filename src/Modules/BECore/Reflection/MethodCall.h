@@ -26,6 +26,32 @@ namespace BECore {
 
     }  // namespace MethodCallLimits
 
+    /// Client text in a message: cut to `kMaxShownNameBytes`, a control character replaced, so it cannot break a line of the log
+    [[nodiscard]] String ShownName(StringView text);
+
+    /// Makes @p reader strict (a wrong type, a number out of range and a missing value are errors) with the diagnostics `Error` (an unknown key is
+    /// one), and puts both back when it ends: how a call by name reads what a client sent
+    class StrictReading {
+    public:
+        explicit StrictReading(IDeserializer& reader) : _reader(reader), _strict(reader.IsStrictValues()), _diagnostics(reader.GetDiagnostics()) {
+            _reader.SetStrictValues(true);
+            _reader.SetDiagnostics(DiagnosticsMode::Error);
+        }
+
+        ~StrictReading() {
+            _reader.SetStrictValues(_strict);
+            _reader.SetDiagnostics(_diagnostics);
+        }
+
+        StrictReading(const StrictReading&) = delete;
+        StrictReading& operator=(const StrictReading&) = delete;
+
+    private:
+        IDeserializer& _reader;
+        bool _strict;
+        DiagnosticsMode _diagnostics;
+    };
+
     /**
      * @brief Calls the `BE_FUNCTION` method @p name of @p object, its arguments read from @p args and its result written to @p result
      *

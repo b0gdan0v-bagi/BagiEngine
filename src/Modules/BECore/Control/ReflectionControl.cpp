@@ -72,6 +72,19 @@ namespace BECore {
         public:
             explicit InternWalk(const TypeRegistry& registry) : _registry(registry) {}
 
+            /// Whether the fields of @p info and of its ancestors hold one
+            bool ReachesType(const TypeInfo& info) {
+                if (!_entered.insert(info.Hash()).second) {
+                    return false;
+                }
+                for (const FieldRef& field : _registry.AllFields(info)) {
+                    if (field.field->type != nullptr && Reaches(*field.field->type)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
             bool Reaches(const TypeDesc& desc) {
                 if (desc.interns) {
                     return true;
@@ -92,19 +105,8 @@ namespace BECore {
 
         private:
             bool ReachesObject(uint64_t hash) {
-                if (!_entered.insert(hash).second) {
-                    return false;
-                }
                 const TypeInfo* info = _registry.Find(hash);
-                if (info == nullptr) {
-                    return false;
-                }
-                for (const FieldRef& field : _registry.AllFields(*info)) {
-                    if (field.field->type != nullptr && Reaches(*field.field->type)) {
-                        return true;
-                    }
-                }
-                return false;
+                return info != nullptr && ReachesType(*info);
             }
 
             const TypeRegistry& _registry;
@@ -309,6 +311,11 @@ namespace BECore {
             }
         }
         return false;
+    }
+
+    bool TypeInterns(const TypeInfo& type, const TypeRegistry& registry) {
+        InternWalk walk(registry);
+        return walk.ReachesType(type);
     }
 
     void RegisterReflectionControl(ControlService& service) {
