@@ -179,12 +179,26 @@ namespace BECore::Tests {
 
         const auto flushed = file->Flush();
         ASSERT_TRUE(flushed.has_value()) << flushed.error();
-#ifndef _WIN32  // Windows lets nobody read a file that is open for writing
         EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "text");
-#endif
 
         const auto synced = file->Sync();
         EXPECT_TRUE(synced.has_value()) << synced.error();
+    }
+
+    TEST_F(FileTest, AFileOpenForReadingCanBeAppendedToAndTheReaderGoesOn) {
+        const String path = _folder.Write("growing.txt", "one");
+        auto reader = File::Open(path, FileMode::Read);
+        ASSERT_TRUE(reader.has_value()) << reader.error();
+        char piece[8];
+        ASSERT_EQ(reader->Read(piece, sizeof(piece)).value_or(0), 3u);
+
+        auto writer = File::Open(path, FileMode::Append);
+        ASSERT_TRUE(writer.has_value()) << writer.error();
+        ASSERT_TRUE(writer->Write("two").has_value());
+        ASSERT_TRUE(writer->Sync().has_value());
+
+        ASSERT_EQ(reader->Read(piece, sizeof(piece)).value_or(0), 3u);
+        EXPECT_EQ(StringView(piece, 3), "two");
     }
 
 #ifndef _WIN32
