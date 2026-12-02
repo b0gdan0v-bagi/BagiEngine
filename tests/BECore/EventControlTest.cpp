@@ -54,6 +54,22 @@ namespace BECore::Tests {
             return text;
         }
 
+        /// The params that address an event member of an object by root and path
+        String ObjectParams(StringView root, StringView path) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            writer.Member("path", path);
+            writer.Member("root", root);
+            writer.EndObject();
+            return text;
+        }
+
+        /// What a push of an event of an object looks like on the wire
+        String ObjectPush(StringView data, StringView event, StringView path, StringView root) {
+            return Format(R"({{"data":{{"data":{},"event":"{}","path":"{}","root":"{}"}},"event":"object_event"}})", data, event, path, root);
+        }
+
         /// A plain subscriber of an `EctMoved`: the last one it heard
         class MovedListener : public SubscriptionHolder {
         public:
@@ -79,6 +95,9 @@ namespace BECore::Tests {
                 RegisterReflectionControl(service);
                 service.Roots().Register("closed", ControlRoot{[] { return TypedRef{}; }});
                 service.Roots().Register("open", ControlRoot{[] { return TypedRef{}; }, true});
+                service.Roots().Register("panel", ControlRoot{[this] { return TypedRef::Of(*current); }});
+                service.Roots().Register("frozen", ControlRoot{[this] { return TypedRef::Of(std::as_const(panel)); }});
+                service.Roots().Register("movable", ControlRoot{[this] { return movable ? TypedRef::Of(*movable) : TypedRef{}; }});
                 service.SetEventSink([this](const String& text) { pushes.emplace_back(text.c_str(), text.size()); });
             }
 
@@ -102,6 +121,14 @@ namespace BECore::Tests {
                 return Ask("emit_event", EmitParams(event, fieldsText, root));
             }
 
+            ControlReply SubscribeObject(StringView root, StringView path, IntrusivePtr<ControlClient> client = {}) {
+                return Ask("subscribe_event", ObjectParams(root, path), std::move(client));
+            }
+
+            ControlReply UnsubscribeObject(StringView root, StringView path, IntrusivePtr<ControlClient> client = {}) {
+                return Ask("unsubscribe_event", ObjectParams(root, path), std::move(client));
+            }
+
             /// A client of a connection, which the service has heard of
             IntrusivePtr<ControlClient> Connect() {
                 IntrusivePtr<ControlClient> client = service.OpenConnectionClient();
@@ -123,9 +150,20 @@ namespace BECore::Tests {
                 EXPECT_EQ(IntOf(reply.Result(), "subscribers"), subscribers);
             }
 
+            /// The whole answer, as the generated writer puts its keys in order
+            static void ExpectObjectSubscription(const ControlReply& reply, StringView event, StringView path, StringView root, bool subscribed, int64_t subscribers) {
+                ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str() << ": " << reply.ErrorMessage().c_str();
+                EXPECT_EQ(String(reply.Result().Raw()),
+                          Format(R"({{"event":"{}","path":"{}","root":"{}","subscribed":{},"subscribers":{}}})", event, path, root, subscribed ? "true" : "false", subscribers));
+            }
+
             ControlService service;
             Vector<String> pushes;
             int64_t nextId = 0;
+            EctPanel panel;
+            EctPanel other;
+            EctPanel* current = &panel;
+            UniquePtr<EctPanel> movable = MakeUnique<EctPanel>();
         };
 
     }  // namespace
@@ -475,6 +513,291 @@ namespace BECore::Tests {
         ASSERT_EQ(sunk, 1u);
 
         ExpectNoAllocations([] { EctMoved::Emit(2, 0.25f); });
+        EXPECT_EQ(sunk, 2u);
+    }
+
+    // =========================================================================
+    // The events of an object: subscribe_event / unsubscribe_event with root and path
+    // =========================================================================
+
+    TEST_F(EventControlTest, AnEventOfAnObjectIsSubscribedToByRootAndPathAndPushedOnce) {
+        ExpectObjectSubscription(SubscribeObject("panel", "first.clicked"), "clicked", "first", "panel", true, 1);
+
+        panel.first._clicked.Emit(EctPress{.count = 3, .ratio = 0.5f});
+        ASSERT_EQ(pushes.size(), 1u);
+        EXPECT_EQ(pushes[0], ObjectPush(R"({"count":3,"ratio":0.5})", "clicked", "first", "panel"));
+
+        pushes.clear();
+        XmlDeserializer fields;
+        ASSERT_TRUE(fields.LoadFromString(R"(<root count="4" ratio="0.25"/>)"));
+        ASSERT_TRUE(EmitByName(TypedRef::Of(panel.first), "clicked", fields).has_value());
+        ASSERT_EQ(pushes.size(), 1u);
+        EXPECT_EQ(pushes[0], ObjectPush(R"({"count":4,"ratio":0.25})", "clicked", "first", "panel"));
+    }
+
+    TEST_F(EventControlTest, AFieldlessEventOfAnObjectPushesEmptyData) {
+        ASSERT_TRUE(SubscribeObject("panel", "first.hovered").IsOk());
+
+        panel.first.hovered.Emit(EctPressPing{});
+        ASSERT_EQ(pushes.size(), 1u);
+        EXPECT_EQ(pushes[0], ObjectPush("{}", "hovered", "first", "panel"));
+    }
+
+    TEST_F(EventControlTest, AMemberOfTheRootsOwnObjectHasAnEmptyPath) {
+        ExpectObjectSubscription(SubscribeObject("panel", "changed"), "changed", "", "panel", true, 1);
+
+        panel._changed.Emit(EctPress{.count = 1});
+        ASSERT_EQ(pushes.size(), 1u);
+        EXPECT_EQ(pushes[0], ObjectPush(R"({"count":1,"ratio":0.0})", "changed", "", "panel"));
+    }
+
+    TEST_F(EventControlTest, AParentsMemberAndAnObjectBehindAFieldAreReached) {
+        ExpectObjectSubscription(SubscribeObject("panel", "second.clicked"), "clicked", "second", "panel", true, 1);
+        ExpectObjectSubscription(SubscribeObject("panel", "second.toggled"), "toggled", "second", "panel", true, 1);
+
+        panel.second._clicked.Emit(EctPress{.count = 2});
+        panel.second._toggled.Emit(EctPressPing{});
+        panel.first._clicked.Emit(EctPress{.count = 9});
+        ASSERT_EQ(pushes.size(), 2u);
+        EXPECT_EQ(pushes[0], ObjectPush(R"({"count":2,"ratio":0.0})", "clicked", "second", "panel"));
+        EXPECT_EQ(pushes[1], ObjectPush("{}", "toggled", "second", "panel"));
+    }
+
+    TEST_F(EventControlTest, TwoClientsShareOneSubscriptionOfAnObjectAndAnotherPathKeepsItsOwn) {
+        const IntrusivePtr<ControlClient> first = Connect();
+        const IntrusivePtr<ControlClient> second = Connect();
+        ExpectObjectSubscription(SubscribeObject("panel", "first.clicked", first), "clicked", "first", "panel", true, 1);
+        ExpectObjectSubscription(SubscribeObject("panel", "first.clicked", first), "clicked", "first", "panel", true, 1);
+        ExpectObjectSubscription(SubscribeObject("panel", "first.clicked", second), "clicked", "first", "panel", true, 2);
+        ExpectObjectSubscription(SubscribeObject("panel", "second.clicked", second), "clicked", "second", "panel", true, 1);
+
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 1u);
+
+        ExpectObjectSubscription(UnsubscribeObject("panel", "first.clicked", first), "clicked", "first", "panel", false, 1);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 2u);
+
+        ExpectObjectSubscription(UnsubscribeObject("panel", "first.clicked", second), "clicked", "first", "panel", false, 0);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 2u);
+        panel.second._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 3u);
+    }
+
+    TEST_F(EventControlTest, UnsubscribeOfAnObjectWithoutASubscriptionChangesNothing) {
+        const IntrusivePtr<ControlClient> first = Connect();
+        const IntrusivePtr<ControlClient> second = Connect();
+        ExpectObjectSubscription(UnsubscribeObject("panel", "first.clicked", first), "clicked", "first", "panel", false, 0);
+
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked", first).IsOk());
+        ExpectObjectSubscription(UnsubscribeObject("panel", "first.clicked", second), "clicked", "first", "panel", false, 1);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 1u);
+    }
+
+    TEST_F(EventControlTest, AClosedConnectionLosesItsSubscriptionToAnObjectButALocalClientKeepsIt) {
+        const IntrusivePtr<ControlClient> leaving = Connect();
+        const IntrusivePtr<ControlClient> local = service.OpenLocalClient("tool");
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked", leaving).IsOk());
+        ASSERT_TRUE(SubscribeObject("panel", "first.hovered", local).IsOk());
+
+        Disconnect(leaving);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_TRUE(pushes.empty());
+        panel.first.hovered.Emit(EctPressPing{});
+        EXPECT_EQ(pushes.size(), 1u);
+    }
+
+    TEST_F(EventControlTest, AnObjectThatDiesPushesNothingAndItsEntryEndsAtTheFrameEnd) {
+        ASSERT_TRUE(SubscribeObject("movable", "first.clicked").IsOk());
+        movable->first._clicked.Emit(EctPress{});
+        ASSERT_EQ(pushes.size(), 1u);
+
+        movable.reset();
+        service.EndFrame();
+        EXPECT_EQ(pushes.size(), 1u);
+
+        movable = MakeUnique<EctPanel>();
+        ExpectObjectSubscription(SubscribeObject("movable", "first.clicked"), "clicked", "first", "movable", true, 1);
+        movable->first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 2u);
+    }
+
+    TEST_F(EventControlTest, ASubscribeBetweenTheDeathAndTheFrameEndRebindsAndKeepsTheClients) {
+        const IntrusivePtr<ControlClient> first = Connect();
+        const IntrusivePtr<ControlClient> second = Connect();
+        ASSERT_TRUE(SubscribeObject("movable", "first.clicked", first).IsOk());
+
+        movable.reset();
+        movable = MakeUnique<EctPanel>();
+        ExpectObjectSubscription(SubscribeObject("movable", "first.clicked", second), "clicked", "first", "movable", true, 2);
+        movable->first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 1u);
+
+        service.EndFrame();
+        movable->first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 2u);
+        ExpectObjectSubscription(UnsubscribeObject("movable", "first.clicked", first), "clicked", "first", "movable", false, 1);
+    }
+
+    TEST_F(EventControlTest, ARootThatNamesAnotherObjectNowIsRebound) {
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked").IsOk());
+        panel.first._clicked.Emit(EctPress{});
+        ASSERT_EQ(pushes.size(), 1u);
+
+        current = &other;
+        // Still bound to the first object until a client asks again
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 2u);
+
+        ExpectObjectSubscription(SubscribeObject("panel", "first.clicked"), "clicked", "first", "panel", true, 1);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 2u);
+        other.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 3u);
+    }
+
+    TEST_F(EventControlTest, UnsubscribeOfAnObjectThatDiedOrOfARootWithNoObjectAnswersAndDropsTheClient) {
+        const IntrusivePtr<ControlClient> client = Connect();
+        ASSERT_TRUE(SubscribeObject("movable", "first.clicked", client).IsOk());
+        movable.reset();
+
+        ExpectObjectSubscription(UnsubscribeObject("movable", "first.clicked", client), "clicked", "first", "movable", false, 0);
+        ExpectObjectSubscription(UnsubscribeObject("movable", "first.clicked", client), "clicked", "first", "movable", false, 0);
+        ExpectObjectSubscription(UnsubscribeObject("closed", "first.clicked", client), "clicked", "first", "closed", false, 0);
+        ExpectObjectSubscription(UnsubscribeObject("nowhere", "first.clicked", client), "clicked", "first", "nowhere", false, 0);
+    }
+
+    TEST_F(EventControlTest, ARefusedSubscribeToAnObjectChangesNothingAndInternsNothing) {
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked").IsOk());
+        const String fresh = FreshText("ect_client_path");
+        const String longPath(10000, 'x');
+        const size_t poolBefore = PoolStrings();
+
+        struct Case {
+            String params;
+            StringView code;
+        };
+        // What the text of the request decides: both methods refuse it
+        const Vector<Case> badText = {
+            {ObjectParams("panel", "first..clicked"), "invalid_path"},
+            {ObjectParams("panel", longPath), "invalid_path"},
+            {ObjectParams("panel", "first.clicked[0]"), "invalid_params"},
+            {ObjectParams("panel", ""), "invalid_params"},
+            {R"({"root":"panel","event":"EctMoved","path":"first.clicked"})", "invalid_params"},
+            {R"({"path":"first.clicked"})", "invalid_params"},
+            {R"({"root":5,"path":"first.clicked"})", "invalid_params"},
+            {R"({"root":"panel","path":5})", "invalid_params"},
+            {R"({"root":"panel"})", "invalid_params"},
+        };
+        // What the object decides: only subscribe resolves it
+        const Vector<Case> badObject = {
+            {ObjectParams("nowhere", "first.clicked"), "unknown_root"}, {ObjectParams("closed", "first.clicked"), "no_object"}, {ObjectParams("frozen", "first.clicked"), "const_object"},
+            {ObjectParams("panel", "first.nothing"), "unknown_event"},  {ObjectParams("panel", fresh), "unknown_event"},        {ObjectParams("panel", "first.clicked.deeper"), "not_found"},
+            {ObjectParams("panel", "list[0].clicked"), "not_found"},    {ObjectParams("panel", "list.clicked"), "not_found"},   {ObjectParams("panel", "missing.clicked"), "not_found"},
+            {ObjectParams("panel", "number.clicked"), "type_mismatch"},
+        };
+        for (const StringView method : {"subscribe_event", "unsubscribe_event"}) {
+            for (const Case& refused : badText) {
+                const ControlReply reply = Ask(method, refused.params);
+                EXPECT_FALSE(reply.IsOk()) << method.data() << ' ' << refused.params.c_str();
+                EXPECT_EQ(reply.ErrorCode(), String(refused.code)) << refused.params.c_str() << ": " << reply.ErrorMessage().c_str();
+                EXPECT_LT(reply.ErrorMessage().size(), 600u) << refused.params.c_str();
+            }
+        }
+        for (const Case& refused : badObject) {
+            const ControlReply reply = Ask("subscribe_event", refused.params);
+            EXPECT_FALSE(reply.IsOk()) << refused.params.c_str();
+            EXPECT_EQ(reply.ErrorCode(), String(refused.code)) << refused.params.c_str() << ": " << reply.ErrorMessage().c_str();
+            EXPECT_LT(reply.ErrorMessage().size(), 600u) << refused.params.c_str();
+            EXPECT_TRUE(Ask("unsubscribe_event", refused.params).IsOk()) << refused.params.c_str();
+        }
+
+        EXPECT_EQ(PoolStrings(), poolBefore);
+        EXPECT_FALSE(PoolString::Find(fresh).has_value());
+        panel.first._clicked.Emit(EctPress{});
+        ASSERT_EQ(pushes.size(), 1u);
+        ExpectObjectSubscription(SubscribeObject("panel", "first.clicked"), "clicked", "first", "panel", true, 1);
+    }
+
+    TEST_F(EventControlTest, AGlobalSubscriptionAndAnObjectsDoNotTouchEachOther) {
+        const IntrusivePtr<ControlClient> client = Connect();
+        ASSERT_TRUE(Subscribe("EctMoved", client).IsOk());
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked", client).IsOk());
+
+        ExpectSubscription(Unsubscribe("EctMoved", client), "EctMoved", false, 0);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 1u);
+        EctMoved::Emit(1, 1.0f);
+        EXPECT_EQ(pushes.size(), 1u);
+
+        ASSERT_TRUE(Subscribe("EctMoved", client).IsOk());
+        ExpectObjectSubscription(UnsubscribeObject("panel", "first.clicked", client), "clicked", "first", "panel", false, 0);
+        EctMoved::Emit(2, 1.0f);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 2u);
+    }
+
+    TEST_F(EventControlTest, ASubscriberThatPostsRequestsWhileAnObjectEventIsDeliveredIsSafe) {
+        const IntrusivePtr<ControlClient> client = Connect();
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked", client).IsOk());
+        // The sink runs inside the delivery; the request that ends the subscription runs there too, so the entry goes while its handler is on the stack
+        service.SetEventSink([this, &client](const String& text) {
+            pushes.emplace_back(text.c_str(), text.size());
+            service.Post(MakeRequestText(200, "unsubscribe_event", ObjectParams("panel", "first.clicked")), [](const String&) {}, client);
+            service.Drain();
+        });
+
+        panel.first._clicked.Emit(EctPress{});
+        ASSERT_EQ(pushes.size(), 1u);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 1u);
+    }
+
+    TEST_F(EventControlTest, AnObjectEventDeliveredOnAnotherThreadIsNotPushed) {
+        if constexpr (!Thread::kAvailable) {
+            GTEST_SKIP() << "no threads in this build";
+        }
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked").IsOk());
+
+        Thread emitter("EventControlObjectEmitter", [this] { panel.first._clicked.Emit(EctPress{}); });
+        emitter.join();
+        EXPECT_TRUE(pushes.empty());
+
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_EQ(pushes.size(), 1u);
+    }
+
+    TEST_F(EventControlTest, TheObjectSubscriptionsEndWithTheServiceAndRegisteringAgainReplacesThem) {
+        {
+            ControlService shortLived;
+            RegisterReflectionControl(shortLived);
+            shortLived.Roots().Register("panel", ControlRoot{[this] { return TypedRef::Of(panel); }});
+            Vector<String> seen;
+            shortLived.SetEventSink([&seen](const String& text) { seen.push_back(text); });
+            ASSERT_TRUE(CallControlText(shortLived, 1, "subscribe_event", ObjectParams("panel", "first.clicked")).IsOk());
+            panel.first._clicked.Emit(EctPress{});
+            EXPECT_EQ(seen.size(), 1u);
+        }
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_TRUE(pushes.empty());
+
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked").IsOk());
+        RegisterReflectionControl(service);
+        panel.first._clicked.Emit(EctPress{});
+        EXPECT_TRUE(pushes.empty());
+        ExpectObjectSubscription(SubscribeObject("panel", "first.clicked"), "clicked", "first", "panel", true, 1);
+    }
+
+    TEST_F(EventControlTest, ASecondPushOfTheSameEventOfAnObjectAllocatesNothing) {
+        size_t sunk = 0;
+        service.SetEventSink([&sunk](const String&) { ++sunk; });
+        ASSERT_TRUE(SubscribeObject("panel", "first.clicked").IsOk());
+        panel.first._clicked.Emit(EctPress{.count = 1});
+        ASSERT_EQ(sunk, 1u);
+
+        ExpectNoAllocations([this] { panel.first._clicked.Emit(EctPress{.count = 2}); });
         EXPECT_EQ(sunk, 2u);
     }
 

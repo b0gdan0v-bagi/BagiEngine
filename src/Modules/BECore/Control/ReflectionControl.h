@@ -1,8 +1,11 @@
 #pragma once
 
+#include <BECore/Control/ControlTypes.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
+#include <expected>
 
 namespace BECore {
 
@@ -28,6 +31,17 @@ namespace BECore {
 
     /// Whether reading a @p type puts text into the `PoolString` pool: a field of it or of an ancestor holds a `PoolString` anywhere, as `MethodInterns` looks
     [[nodiscard]] bool TypeInterns(const TypeInfo& type, const TypeRegistry& registry = TypeRegistry::GetInstance());
+
+    struct ControlRoot;
+
+    /// What a root names for one request: its entry (for its options) and the object it resolves to now, never empty
+    struct RootTarget {
+        const ControlRoot* root = nullptr;
+        TypedRef object;
+    };
+
+    /// The root @p name of @p service and its object now. Refused with `unknown_root` (no such root) and `no_object` (the provider gives none); @p name is client text, looked up and never interned
+    [[nodiscard]] std::expected<RootTarget, ControlError> ResolveRoot(const ControlService& service, StringView name);
 
     /**
      * @brief Registers the methods that reach the objects under the roots of @p service by name (`ControlRoots`)

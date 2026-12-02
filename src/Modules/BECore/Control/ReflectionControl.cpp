@@ -40,24 +40,6 @@ namespace BECore {
             return PropertyNames{std::move(*root), std::move(*path)};
         }
 
-        /// What a root names: the entry (for its options) and the object it has now
-        struct Target {
-            const ControlRoot* root = nullptr;
-            TypedRef object;
-        };
-
-        std::expected<Target, ControlError> ResolveRoot(const ControlService& service, StringView name) {
-            const ControlRoot* root = service.Roots().Find(name);
-            if (root == nullptr) {
-                return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name))));
-            }
-            const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
-            if (!object) {
-                return std::unexpected(MakeControlError(ReflectionControlErrors::kNoObject, Format("The root '{}' has no object now", ShownClientText(name))));
-            }
-            return Target{root, object};
-        }
-
         /// By hand, not a reflected struct: `value` is a `PropertyValue`, written as the bare scalar a client sent, where a reflected variant is `{index, value}`
         void WriteAccess(JsonWriter& writer, StringView root, StringView path, const PropertyValue& value) {
             writer.BeginObject();
@@ -311,6 +293,18 @@ namespace BECore {
         }
 
     }  // namespace
+
+    std::expected<RootTarget, ControlError> ResolveRoot(const ControlService& service, StringView name) {
+        const ControlRoot* root = service.Roots().Find(name);
+        if (root == nullptr) {
+            return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name))));
+        }
+        const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
+        if (!object) {
+            return std::unexpected(MakeControlError(ReflectionControlErrors::kNoObject, Format("The root '{}' has no object now", ShownClientText(name))));
+        }
+        return RootTarget{root, object};
+    }
 
     bool MethodInterns(const MethodDesc& method, const TypeRegistry& registry) {
         InternWalk walk(registry);
