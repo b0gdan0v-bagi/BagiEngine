@@ -16,10 +16,19 @@ namespace BECore {
     // new object of the class is a write under the rules of `scene_set`, and the whole of it has to come back from the XML the edit history keeps.
 
     /**
-     * @brief The refusal of what a load of the element entries @p entries of a canvas would drop without a word, at any depth: `component_exists` for a
-     * second UI component of one class on an element, `bad_snapshot` for an entry that is disabled
+     * @brief The refusal of what a load of the element entries @p entries of a canvas would drop or make up without a word, at any depth:
+     * `component_exists` for a second UI component of one class on an element, `bad_snapshot` for an entry that is no object, that is disabled and for
+     * a UI component with no `type`
      */
     [[nodiscard]] std::expected<void, ControlError> CheckElementEntries(JsonView entries, StringView path);
+
+    /**
+     * @brief The refusal of the entry @p entry of an element that a canvas that is in the scene is to get (a UI component of one with @p isPart), under
+     * the rules of LoadNewComponent()
+     *
+     * CheckElementEntries() has passed the list it stands in.
+     */
+    [[nodiscard]] std::expected<void, ControlError> CheckNewElement(JsonView entry, bool isPart, StringView path, PoolNameMode names);
 
     /**
      * @brief A component of the class @p meta made of the entry @p given, as a load makes one but not initialized; nothing attaches it

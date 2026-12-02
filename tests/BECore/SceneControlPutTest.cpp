@@ -251,7 +251,6 @@ namespace BECore::Tests {
 
         ExpectRefused("Hud", With(retitled, R"("width":"4")", R"("width":"wide")"), "bad_snapshot", "components[0].elements");
         ExpectRefused("Hud", With(retitled, R"("name":"Mark")", R"("name":"Mark","nmae":1)"), "bad_snapshot", "nmae");
-        ExpectRefused("Hud", With(retitled, R"("type":"UITextComponent")", R"("type":"UIInputClicker")"), "bad_snapshot", "components[0]");
 
         const String cell = Format(R"("id":{})", Node("Cell").GetRuntimeId());
         const String other = Format(R"("id":{})", Node("Other").GetRuntimeId());

@@ -11,11 +11,21 @@ namespace BECore {
 
     class IComponent;
 
+    /// The elements a put takes from one list of the element tree of a canvas, and those it makes in their place
+    struct ElementListPut {
+        String path;                        ///< the property path of the list below the component
+        SmallVector<size_t, 4> removed;     ///< places in the list, the last one first
+        size_t at = 0;                      ///< the place of the first new element once the others are out
+        SmallVector<JsonView, 4> inserted;  ///< the entries of the new elements in their order, borrowed from the snapshot
+    };
+
     /// What a put writes into one component that is in the scene
     struct ComponentPut {
         IComponent* component = nullptr;
         /// The side to write is `after`; the elements of a canvas are named as they are before the put
         ComponentEdit edit;
+        /// Of a canvas, to apply after the edit. No list lies below another, so none moves what another one's path names
+        Vector<ElementListPut> lists;
     };
 
     /**

@@ -440,6 +440,14 @@ namespace BECore::Fuzz {
                 Request("95", "scene_put",
                         R"({"node":"Hud","snapshot":{"components":[{"type":"UICanvasComponent","opacity":0.5,"elements":[{"type":"UIElement","name":"Panel","color":"@primary","width":"10"}]}]}})"));
             add("scene-put-refused.bin", Request("96", "scene_put", R"({"node":null,"snapshot":{"children":[{"id":999,"components":[{"type":"NoSuchComponent"}]}]}})"));
+            add("scene-put-tree.bin",
+                Request(
+                    "97", "scene_put",
+                    R"({"node":"Board","snapshot":{"components":[{"type":"QuadRendererComponent"},{"type":"ClipRectComponent"}],"children":[{"name":"Hud","components":[{"type":"TransformComponent","x":1}],"children":[{"name":"Cell","layer":2}]}]}})"));
+            add("scene-put-elements.bin",
+                Request(
+                    "98", "scene_put",
+                    R"({"node":"Hud","snapshot":{"components":[{"type":"UICanvasComponent","elements":[{"type":"UIElement","name":"Board","components":[{"type":"UITextComponent","text":"x"}],"children":[{"type":"UIElement","name":"Cell"}]},{"type":"UIElement","name":"Panel"}]}]}})"));
             add("doc-list.bin", Request("73", "doc_list", R"({"kind":"config"})"));
             add("doc-open.bin", Request("74", "doc_open", R"({"path":"config/Closed.xml"})"));
             add("doc-open-scene.bin", Request("75", "doc_open", R"({"path":"config/SceneConfig.xml"})"));

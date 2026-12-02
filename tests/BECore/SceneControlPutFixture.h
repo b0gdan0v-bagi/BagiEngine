@@ -17,6 +17,7 @@
 #include <BECore/Scene/SceneSaveControl.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -69,6 +70,31 @@ namespace BECore::Tests {
         }
         out.append(snapshot.data() + at, snapshot.size() - at);
         return out;
+    }
+
+    /// A list of a snapshot with these entries
+    template <typename... TEntries>
+    String ListOf(const TEntries&... entries) {
+        String list = "[";
+        const auto append = [&list](StringView entry) {
+            if (list.size() > 1) {
+                list.append(",");
+            }
+            list.append(entry.data(), entry.size());
+        };
+        (append(StringView(entries)), ...);
+        list.append("]");
+        return list;
+    }
+
+    /// The entries of the list @p key of the snapshot entry @p entry, as they are written there
+    inline Vector<String> EntriesIn(StringView entry, StringView key) {
+        const JsonDoc doc{entry};
+        Vector<String> entries;
+        for (const JsonView item : MemberOf(doc.Root(), key).Items()) {
+            entries.emplace_back(item.Raw());
+        }
+        return entries;
     }
 
     class ScenePutFixture : public ::testing::Test {
@@ -147,6 +173,43 @@ namespace BECore::Tests {
             EXPECT_EQ(_history.GetSteps().GetStepCount(), steps);
             EXPECT_EQ(_service.Touches().Size(), touches);
             EXPECT_EQ(events.structure + events.node, 0u);
+        }
+
+        /// The component entries of the node at @p path, as the snapshot writes them
+        Vector<String> ComponentsOf(StringView path) {
+            return EntriesIn(Snapshot(path), "components");
+        }
+
+        /// A put that changes what the scene is made of: one step and one event, whose undo gives the scene back and whose redo gives the result back,
+        /// ids included. The answer
+        ControlReply PutStructure(StringView path, StringView snapshot) {
+            const String before = Snapshot();
+            const size_t steps = _history.GetSteps().GetStepCount();
+            const PutEvents events;
+
+            ControlReply reply = Put(path, snapshot);
+
+            EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str() << "\n" << String(snapshot.data(), snapshot.size()).c_str();
+            EXPECT_EQ(BoolOf(reply.Result(), "changed"), true);
+            EXPECT_EQ(_history.GetSteps().GetStepCount(), steps + 1);
+            EXPECT_EQ(events.structure, 1u);
+            EXPECT_EQ(events.node, 0u);
+            const String after = Snapshot();
+            EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+            EXPECT_EQ(Snapshot(), before);
+            EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
+            EXPECT_EQ(Snapshot(), after);
+            return reply;
+        }
+
+        bool IsTouched(uint64_t node, StringView component = {}) const {
+            const ControlTouches& touches = _service.Touches();
+            for (size_t i = 0; i < touches.Size(); ++i) {
+                if (touches.At(i).nodeId == node && StringView(touches.At(i).component) == component) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         ControlService _service;

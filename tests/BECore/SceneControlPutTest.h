@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
@@ -16,6 +17,19 @@ namespace BECore::Tests {
     public:
         BE_REFLECT_FIELD int32_t score = 0;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t stamp = 1;
+    };
+
+    /// Containers whose entries and alternative come and go: field changes like any other
+    class PutShapesComponent : public IComponent {
+        BE_CLASS(PutShapesComponent)
+    public:
+        BE_REFLECT_FIELD HashMap<String, int32_t> table;
+        BE_REFLECT_FIELD Optional<int32_t> maybe;
+        BE_REFLECT_FIELD Variant<Vec2, Vector<int32_t>> shape;
+
+        bool HasOnDraw() const override {
+            return false;
+        }
     };
 
     struct PutProbePart {

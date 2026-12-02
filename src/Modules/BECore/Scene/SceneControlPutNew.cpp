@@ -7,6 +7,7 @@
 #include <BECore/Edit/ComponentEditState.h>
 #include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/SceneControl.h>
@@ -25,13 +26,18 @@ namespace BECore {
         constexpr StringView kTypeKey = "type";
         constexpr StringView kEnabledKey = "enabled";
         constexpr StringView kElementsKey = "elements";
+        /// The UI components of the first element of a canvas, as a property path
+        constexpr StringView kFirstPartsPath = "elements[0].components";
         /// The members of a node entry that the fields of a subclass do not come from
         constexpr Array<StringView, 6> kCommonNodeMembers = {"name", "layer", kTypeKey, kNodeSourceAttribute, kComponentsElementName, kChildrenElementName};
 
         std::expected<void, ControlError> CheckElementEntry(JsonView entry, StringView path);
 
-        /// A load of a canvas drops a disabled entry of an element list and says nothing
+        /// A load of a canvas drops a disabled entry of an element list without a word, and may make an element of one that is no object
         std::expected<void, ControlError> RequireKept(JsonView entry, StringView path) {
+            if (!entry.IsObject()) {
+                return std::unexpected(MakeSnapshotError(path, "an entry of this list is an object"));
+            }
             if (const Optional<JsonView> enabled = entry.Find(kEnabledKey); enabled && enabled->AsBool() == false) {
                 return std::unexpected(MakeSnapshotError(Format("{}.{}", path, kEnabledKey), "a load drops a disabled entry of this list: leave the entry out instead"));
             }
@@ -50,8 +56,8 @@ namespace BECore {
                     return kept;
                 }
                 String type;
-                if (const Optional<JsonView> member = entry.Find(kTypeKey)) {
-                    static_cast<void>(member->ReadText(type));
+                if (const Optional<JsonView> member = entry.Find(kTypeKey); !member || !member->ReadText(type)) {
+                    return std::unexpected(MakeSnapshotError(entryPath, "a UI component entry is an object with its 'type'"));
                 }
                 if (!types.insert(type).second) {
                     return std::unexpected(MakeControlError(SceneControlErrors::kComponentExists, Format("{}: an element holds one UI component of each class", StringView(entryPath))));
@@ -174,6 +180,37 @@ namespace BECore {
             if (const auto checked = CheckElementEntry(entry, Format("{}[{}]", path, index++)); !checked) {
                 return checked;
             }
+        }
+        return {};
+    }
+
+    std::expected<void, ControlError> CheckNewElement(JsonView entry, bool isPart, StringView path, PoolNameMode names) {
+        // A canvas of its own takes the element as the one in the scene is to, and gives the history's XML something to hold it in
+        const IntrusivePtr<UICanvasComponent> canvas = New<UICanvasComponent>();
+        const TypedRef object = TypedRef::Of(*canvas);
+        if (isPart && !InsertListElement(object, kElementsKey, {}, UIElement::GetStaticTypeName())) {
+            return std::unexpected(MakeSnapshotError(path, "no element can be made to hold the UI component"));
+        }
+        JsonDeserializer reader;
+        SetUpStrictReader(reader, names);
+        reader.Load(entry);
+        const auto inserted = InsertLoadedListElement(object, isPart ? kFirstPartsPath : kElementsKey, {}, reader);
+        reader.FinishLoad();
+        if (const auto clean = RequireCleanLoad(reader, path); !clean) {
+            return clean;
+        }
+        if (!inserted) {
+            return std::unexpected(MakeSnapshotError(path, inserted.error().message));
+        }
+        UIElement& element = *canvas->_elements.front();
+        const auto writable = isPart ? RequireWritableObject(*element.components.front(), nullptr, path) : RequireWritableElement(element, String(path.data(), path.size()));
+        if (!writable) {
+            return writable;
+        }
+        pugi::xml_document document;
+        AppendComponentElement(document, *canvas, NodeWriteOptions{.keepUnsavedFields = true});
+        if (!IsReadBack<IComponent>(*canvas, document)) {
+            return NotHeld(path);
         }
         return {};
     }

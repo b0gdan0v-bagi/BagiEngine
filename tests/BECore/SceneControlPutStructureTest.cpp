@@ -1,11 +1,9 @@
 // The control method `scene_put` for the tree of a scene: the nodes and components a put adds, removes, moves and reorders.
 
-#include <BECore/Control/ControlTouches.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/SceneControlPutFixture.h>
 #include <BECore/SceneControlPutTest.h>
 #include <Common/FreshText.h>
-#include <Common/JsonDoc.h>
 
 namespace BECore::Tests {
 
@@ -30,21 +28,6 @@ namespace BECore::Tests {
 
         constexpr StringView kClip = R"({"enabled":true,"type":"ClipRectComponent"})";
 
-        /// A list of a snapshot with these entries
-        template <typename... TEntries>
-        String ListOf(const TEntries&... entries) {
-            String list = "[";
-            const auto append = [&list](StringView entry) {
-                if (list.size() > 1) {
-                    list.append(",");
-                }
-                list.append(entry.data(), entry.size());
-            };
-            (append(StringView(entries)), ...);
-            list.append("]");
-            return list;
-        }
-
         /// The entry of a new node, in the shape a snapshot writes one but without its id
         String NewNode(StringView name, StringView children = "[]", StringView components = "[]") {
             return Format(R"({{"children":{},"components":{},"layer":0,"name":"{}"}})", children, components, name);
@@ -60,17 +43,6 @@ namespace BECore::Tests {
             template <typename... TEntries>
             static String RootOf(const TEntries&... entries) {
                 return Format(R"({{"children":{}}})", ListOf(entries...));
-            }
-
-            /// The component entries of the node at @p path, as the snapshot writes them
-            Vector<String> ComponentsOf(StringView path) {
-                const String snapshot = Snapshot(path);
-                const JsonDoc doc{snapshot};
-                Vector<String> entries;
-                for (const JsonView entry : MemberOf(doc.Root(), "components").Items()) {
-                    entries.emplace_back(entry.Raw());
-                }
-                return entries;
             }
 
             /// The names of the children of @p node, joined by spaces
@@ -94,38 +66,6 @@ namespace BECore::Tests {
                     types.append(component->GetTypeMeta().typeName.data(), component->GetTypeMeta().typeName.size());
                 }
                 return types;
-            }
-
-            /// A put that changes the tree: one step and one event, whose undo gives the scene back and whose redo gives the result back, ids included.
-            /// The answer
-            ControlReply PutStructure(StringView path, StringView snapshot) {
-                const String before = Snapshot();
-                const size_t steps = _history.GetSteps().GetStepCount();
-                const PutEvents events;
-
-                ControlReply reply = Put(path, snapshot);
-
-                EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str() << "\n" << String(snapshot).c_str();
-                EXPECT_EQ(BoolOf(reply.Result(), "changed"), true);
-                EXPECT_EQ(_history.GetSteps().GetStepCount(), steps + 1);
-                EXPECT_EQ(events.structure, 1u);
-                EXPECT_EQ(events.node, 0u);
-                const String after = Snapshot();
-                EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
-                EXPECT_EQ(Snapshot(), before);
-                EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);
-                EXPECT_EQ(Snapshot(), after);
-                return reply;
-            }
-
-            bool IsTouched(uint64_t node, StringView component = {}) const {
-                const ControlTouches& touches = _service.Touches();
-                for (size_t i = 0; i < touches.Size(); ++i) {
-                    if (touches.At(i).nodeId == node && StringView(touches.At(i).component) == component) {
-                        return true;
-                    }
-                }
-                return false;
             }
         };
 

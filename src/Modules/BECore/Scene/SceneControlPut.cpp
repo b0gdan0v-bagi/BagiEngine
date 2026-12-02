@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/ComponentEditCommand.h>
@@ -75,6 +76,9 @@ namespace BECore {
                 WriteNodeValues(plan.nodes);
                 // Ahead of what shifts the places of the components, and of the elements of a canvas, which the edits name them by
                 WriteFields(plan.components, label);
+                for (const ComponentPut& put : plan.components) {
+                    ChangeElements(put);
+                }
                 for (ComponentListPut& list : plan.componentLists) {
                     ChangeComponents(list);
                 }
@@ -125,32 +129,58 @@ namespace BECore {
                 }
             }
 
-            void WriteFields(Vector<ComponentPut>& puts, StringView label) {
-                if (puts.empty()) {
-                    return;
+            /// A canvas is touched at `elements` once, whatever was written or replaced in its tree
+            void NoteWritten(const ComponentPut& put) {
+                const uint64_t node = put.component->GetNode().GetRuntimeId();
+                const StringView type = put.component->GetTypeMeta().typeName;
+                bool wroteElements = !put.lists.empty();
+                for (const EditedField& change : put.edit.fields) {
+                    if (change.element) {
+                        wroteElements = true;
+                    } else {
+                        _components.push_back({node, type, change.field->name});
+                    }
                 }
+                if (wroteElements) {
+                    _components.push_back({node, type, kElementsField});
+                }
+            }
+
+            void WriteFields(Vector<ComponentPut>& puts, StringView label) {
                 SmallVector<IComponent*, 16> components;
                 for (const ComponentPut& put : puts) {
-                    components.push_back(put.component);
+                    NoteWritten(put);
+                    if (!put.edit.fields.empty()) {
+                        components.push_back(put.component);
+                    }
+                }
+                if (components.empty()) {
+                    return;
                 }
                 SceneEditCapture capture;
                 _history.BeginEdit(_scene, capture, {components.data(), components.size()});
                 for (ComponentPut& put : puts) {
-                    const uint64_t node = put.component->GetNode().GetRuntimeId();
-                    const StringView type = put.component->GetTypeMeta().typeName;
-                    bool wroteElements = false;
-                    for (const EditedField& change : put.edit.fields) {
-                        if (!change.element) {
-                            _components.push_back({node, type, change.field->name});
-                        } else if (!wroteElements) {
-                            _components.push_back({node, type, kElementsField});
-                            wroteElements = true;
-                        }
+                    if (put.edit.fields.empty()) {
+                        continue;
                     }
                     const ComponentEditCommand command(AddressOf(*put.component), eastl::move(put.edit));
                     Check(command.Apply(*put.component, EditSide::After));
                 }
                 _history.CommitEdit(_scene, capture, label);
+            }
+
+            void ChangeElements(const ComponentPut& put) {
+                for (const ElementListPut& list : put.lists) {
+                    for (const size_t at : list.removed) {
+                        Check(_history.RemoveListElement(_scene, *put.component, list.path, at).has_value());
+                    }
+                    size_t at = list.at;
+                    for (const JsonView entry : list.inserted) {
+                        JsonDeserializer reader;
+                        reader.Load(entry);
+                        Check(_history.InsertLoadedListElement(_scene, *put.component, list.path, at++, reader).has_value());
+                    }
+                }
             }
 
             void ChangeComponents(ComponentListPut& list) {
