@@ -46,6 +46,9 @@ namespace BECore {
         if (allocTracking) {
             give(FormatToN(buffer, kOverlayLineCapacity, "Allocations {} ({}) this frame  Live {}  Peak {}", stats.allocCount, FormatBytes(stats.allocBytes), FormatBytes(totals.liveBytes),
                            FormatBytes(totals.peakLiveBytes)));
+            if (stats.driverAllocCount > 0) {
+                give(FormatToN(buffer, kOverlayLineCapacity, "Driver allocations {} ({}) this frame", stats.driverAllocCount, FormatBytes(stats.driverAllocBytes)));
+            }
         } else {
             emit("Allocations not counted (ENGINE_PROFILER_ALLOC=OFF)");
         }

@@ -43,8 +43,9 @@ namespace BECore::Stress {
         Array<uint32_t, kBatchBreakCount> batchBreaks{};  // by BatchBreak
         uint64_t geometryUploadBytes = 0;
         uint64_t textureUploadBytes = 0;
-        uint64_t allocCount = 0;  // 0 without ENGINE_PROFILER_ALLOC
+        uint64_t allocCount = 0;  // without the driver's; 0 without ENGINE_PROFILER_ALLOC
         uint64_t allocBytes = 0;
+        uint64_t driverAllocCount = 0;
     };
 
     /// The sample of @p stats; `workMs` is `cpuMs` minus the Present and Wait stages and `drawMs` is SceneDraw minus Submit, neither below 0
@@ -80,6 +81,7 @@ namespace BECore::Stress {
         double textureUploadBytes = 0.0;
         double allocsPerFrame = 0.0;
         double allocBytesPerFrame = 0.0;
+        double driverAllocsPerFrame = 0.0;
         StageTimes stages;     // means
         StageTimes stagesP50;  // medians, `gpuMs` of the frames that have one
         double gpuMsP99 = 0.0;

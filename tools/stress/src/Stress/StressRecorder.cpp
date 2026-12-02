@@ -59,6 +59,7 @@ namespace BECore::Stress {
         sample.textureUploadBytes = stats.draws.textureUploadBytes;
         sample.allocCount = stats.allocCount;
         sample.allocBytes = stats.allocBytes;
+        sample.driverAllocCount = stats.driverAllocCount;
         return sample;
     }
 
@@ -145,6 +146,7 @@ namespace BECore::Stress {
         double textureSwitches = 0.0;
         double allocCount = 0.0;
         double allocBytes = 0.0;
+        double driverAllocCount = 0.0;
         StageSum stages;
         for (const StressSample& sample : _samples) {
             stages.Add(sample);
@@ -161,6 +163,7 @@ namespace BECore::Stress {
             summary.textureUploadBytes += static_cast<double>(sample.textureUploadBytes);
             allocCount += static_cast<double>(sample.allocCount);
             allocBytes += static_cast<double>(sample.allocBytes);
+            driverAllocCount += static_cast<double>(sample.driverAllocCount);
         }
         const double n = static_cast<double>(_samples.size());
         summary.cpuMs /= n;
@@ -176,6 +179,7 @@ namespace BECore::Stress {
         summary.textureUploadBytes /= n;
         summary.allocsPerFrame = allocCount / n;
         summary.allocBytesPerFrame = allocBytes / n;
+        summary.driverAllocsPerFrame = driverAllocCount / n;
         summary.stages = stages.Mean();
         return summary;
     }
@@ -247,6 +251,7 @@ namespace BECore::Stress {
         line.AddNumber("drawCalls", summary.drawCalls);
         line.AddNumber("drawMs", summary.stages.drawMs);
         line.AddNumber("drawMsP50", summary.stagesP50.drawMs);
+        line.AddNumber("driverAllocsPerFrame", summary.driverAllocsPerFrame);
         line.AddNumber("frameMsP50", summary.frameMsP50);
         line.AddNumber("frameMsP99", summary.frameMsP99);
         line.AddInteger("frames", summary.frames);

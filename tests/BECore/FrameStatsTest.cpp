@@ -279,6 +279,35 @@ namespace BECore::Tests {
         ::operator delete(block);
     }
 
+    TEST(FrameStatsCollectorTest, TheAllocationsOfTheDriverAreCountedApartFromTheFrames) {
+        constexpr size_t kOwnBytes = 4096;
+        constexpr size_t kDriverBytes = 1 << 20;  // far above what another thread of the process may add to the frame
+        FrameStatsCollector collector;
+        collector.SetClock(FakeNow);
+        collector.BeginFrame();
+        void* own = ::operator new(kOwnBytes);
+        void* driver = nullptr;
+        {
+            BE_MEM_TAG(Driver);
+            driver = ::operator new(kDriverBytes);
+        }
+        collector.EndFrame({}, AllocTracker::GetTotals());
+        const FrameStats& frame = *collector.GetLast();
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(frame.driverAllocCount, 1u);
+            EXPECT_EQ(frame.driverAllocBytes, kDriverBytes);
+            EXPECT_EQ(frame.tagAllocCount[+MemTag::Driver], 1u);
+            EXPECT_GE(frame.allocCount, 1u);
+            EXPECT_GE(frame.allocBytes, kOwnBytes);
+            EXPECT_LT(frame.allocBytes, kDriverBytes);
+        } else {
+            EXPECT_EQ(frame.driverAllocCount, 0u);
+            EXPECT_EQ(frame.allocCount, 0u);
+        }
+        ::operator delete(driver);
+        ::operator delete(own);
+    }
+
     TEST(FrameStatsCollectorTest, AFrameSeesTheTotalsOfTheArenasAliveAtItsEnd) {
         constexpr size_t kFromHeap = 100;
         constexpr size_t kFromBuffer = 200;

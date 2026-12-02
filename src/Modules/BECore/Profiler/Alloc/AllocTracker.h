@@ -24,7 +24,7 @@ namespace BECore {
         uint64_t liveBytes = 0;          // usable bytes of the blocks alive now
         uint64_t peakLiveBytes = 0;      // the most liveBytes ever was
         uint64_t largest = 0;            // the largest single allocation asked for
-        uint64_t noAllocViolations = 0;  // allocations inside a BE_PROFILE_NO_ALLOC scope
+        uint64_t noAllocViolations = 0;  // allocations inside a BE_PROFILE_NO_ALLOC scope, the driver's (MemTag::Driver) left out
         uint64_t untrackedBlocks = 0;    // tagged blocks the block-tag table could not hold: counted under Untagged
     };
 
