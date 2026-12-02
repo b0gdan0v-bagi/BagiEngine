@@ -3,10 +3,13 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Tutorial/TutorialControlAnswers.h>
 #include <BECore/Tutorial/TutorialHub.h>
 #include <BECore/Tutorial/TutorialRunner.h>
+#include <BECore/Tutorial/TutorialTarget.h>
 #include <Generated/TutorialControlAnswers.gen.hpp>
 
 namespace BECore {
@@ -60,6 +63,27 @@ namespace BECore {
             return "new";
         }
 
+        StringView InputName(TutorialInput input) {
+            switch (input) {
+                case TutorialInput::All:
+                    return "all";
+                case TutorialInput::Target:
+                    return "target";
+            }
+            return "all";
+        }
+
+        /// Where @p target is on the screen of the active scene; empty with no scene to look in
+        Optional<Rect> FindShownTarget(const TutorialRunner& runner, const TutorialTarget& target) {
+            const SceneManager* scenes = CoreManager::FindSceneManager();
+            Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+            if (scene == nullptr) {
+                return {};
+            }
+            String scratch;
+            return FindTutorialTargetRect(*scene, target, runner.GetHost(), scratch);
+        }
+
         /// The runner is asked of the hub here, not passed in: what a method did may have detached it
         void ReplyState(ControlCall& call, const TutorialHub& hub) {
             TutorialStateAnswer answer;
@@ -73,6 +97,11 @@ namespace BECore {
                     answer.stepCount = runner->GetTutorial()->steps.size();
                     answer.stepIndex = runner->GetStepIndex();
                     answer.tutorial = runner->GetTutorial()->id;
+                }
+                if (runner->GetPhase() == TutorialPhase::Active) {
+                    const TutorialStep& step = *runner->GetStep();
+                    answer.input = TextView(InputName(step.input));
+                    answer.target = FindShownTarget(*runner, step.target);
                 }
                 if (!runner->GetText().empty()) {
                     answer.text = TextView(runner->GetText());
@@ -145,7 +174,7 @@ namespace BECore {
         service.RegisterHandler("tutorial_advance", [&hub](ControlCall& call) { HandleMove(call, hub, &TutorialRunner::Advance); });
         service.RegisterHandler("tutorial_skip", [&hub](ControlCall& call) { HandleMove(call, hub, &TutorialRunner::Skip); });
 
-        service.DescribeMethod("tutorial_state", {"The tutorial that runs, its step and text, and the state of every tutorial", {}, /*quiet=*/true});
+        service.DescribeMethod("tutorial_state", {"The tutorial that runs, its step, text and target, and the state of every tutorial", {}, /*quiet=*/true});
         service.DescribeMethod("tutorial_start", {"Starts a tutorial, or goes on with an unfinished one",
                                                   {{"id", "string", true, "the id of the tutorial"}, {"replay", "boolean", false, "true forgets what was done and starts anew"}}});
         service.DescribeMethod("tutorial_advance", {"Ends the current step as if it were done, without doing what it asks of the player", {}});

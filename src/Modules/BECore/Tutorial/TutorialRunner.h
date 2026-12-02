@@ -83,6 +83,11 @@ namespace BECore {
             _hub = nullptr;
         }
 
+        /// The game the runner was made over: what shows a step asks it where a rect of the game is
+        [[nodiscard]] ITutorialHost& GetHost() const {
+            return _host;
+        }
+
         [[nodiscard]] const TutorialLibrary& GetLibrary() const {
             return _library;
         }

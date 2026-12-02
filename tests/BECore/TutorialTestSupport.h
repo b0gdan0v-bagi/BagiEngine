@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Rect.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Tutorial/TutorialHost.h>
 #include <BECore/Tutorial/TutorialLibrary.h>
@@ -72,6 +73,10 @@ namespace BECore::Tests {
             return !prepare || prepare();
         }
 
+        Optional<Rect> GetTutorialRect(PoolString name) override {
+            return name == "spot"_intern ? spot : Optional<Rect>{};
+        }
+
         TutorialTestData::TutorialTestView view;
         Context context;
         /// The string table the runners of this game take
@@ -84,6 +89,8 @@ namespace BECore::Tests {
         Vector<String> requests;
         /// What the game does when asked, its answer included; empty: it can
         MoveOnlyFunction<bool()> prepare;
+        /// Where the thing the game calls `spot` is; empty: not on screen
+        Optional<Rect> spot;
     };
 
 }  // namespace BECore::Tests

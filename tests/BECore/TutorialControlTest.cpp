@@ -22,7 +22,7 @@ namespace BECore::Tests {
         constexpr StringView kTwoTutorials = R"(
             <tutorial id="first"><steps>
                 <step id="a" confirm="true" text="tutorial.a"/>
-                <step id="b" doneEvent="TutorialTestDrawn"><when expr="view.turn > 0"/></step>
+                <step id="b" doneEvent="TutorialTestDrawn" input="Target"><target rect="spot"/><when expr="view.turn > 0"/></step>
             </steps></tutorial>
             <tutorial id="second"><steps><step id="deal" confirm="true"><situation name="deal" argument="x"/></step></steps></tutorial>)";
 
@@ -102,6 +102,29 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(finished.Result(), "phase"), "idle");
         EXPECT_EQ(RawOf(finished.Result(), "tutorial"), "");
         EXPECT_EQ(StateOf(finished.Result(), "first"), "completed");
+    }
+
+    TEST_F(TutorialControlTest, WhatAStepAsksOfTheScreenIsToldWhileItIsActive) {
+        Play play;
+        play.game.spot = Rect{1.0f, 2.0f, 3.0f, 4.0f};
+        play.runner.AttachTo(hub);
+        const ControlReply waiting = Call("tutorial_start", R"({"id":"first"})");
+        EXPECT_EQ(RawOf(waiting.Result(), "input"), "");
+
+        play.runner.Update();
+        const ControlReply plain = Call("tutorial_state");
+        EXPECT_EQ(StringOf(plain.Result(), "input"), "all");
+        EXPECT_EQ(RawOf(plain.Result(), "target"), "");
+
+        const ControlReply next = Call("tutorial_advance");
+        EXPECT_EQ(StringOf(next.Result(), "phase"), "waiting");
+        EXPECT_EQ(RawOf(next.Result(), "input"), "");
+
+        play.game.view.turn = 1;
+        play.runner.Update();
+        const ControlReply pointed = Call("tutorial_state");
+        EXPECT_EQ(StringOf(pointed.Result(), "input"), "target") << String(pointed.Text()).c_str();
+        EXPECT_EQ(RawOf(pointed.Result(), "target"), "") << "with no scene there is no screen to place the target on";
     }
 
     TEST_F(TutorialControlTest, EveryRefusalHasItsCode) {
