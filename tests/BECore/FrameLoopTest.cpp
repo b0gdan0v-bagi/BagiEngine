@@ -231,7 +231,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(loop.Settle());
 
         backend->queuedFrames[voice] = 0;  // played out
-        (void)loop.TakeLongestWait();
+        static_cast<void>(loop.TakeLongestWait());
         EXPECT_EQ(loop.Step(), FramePlanKind::Sleep);
         EXPECT_GT(backend->queuedFrames[voice], 0u) << "the sleep cycle feeds the stream";
         EXPECT_LE(loop.TakeLongestWait(), FrameLoopHarness::ToClock(kMusicFeedIntervalSeconds) + std::chrono::microseconds(1));

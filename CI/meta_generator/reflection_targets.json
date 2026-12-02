@@ -1,6 +1,7 @@
 {
   "BECoreModule": {
     "source_dirs": [
+      "src/Modules/BECore/Animation",
       "src/Modules/BECore/Application",
       "src/Modules/BECore/Assert",
       "src/Modules/BECore/Audio",
@@ -31,6 +32,7 @@
       "tests/BECore"
     ],
     "scan_dirs": [
+      "src/Modules/BECore/Animation",
       "src/Modules/BECore/Application",
       "src/Modules/BECore/Assert",
       "src/Modules/BECore/Audio",

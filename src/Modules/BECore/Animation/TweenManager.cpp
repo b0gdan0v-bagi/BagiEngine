@@ -1,5 +1,6 @@
 #include "TweenManager.h"
 
+#include <Generated/Tween.gen.hpp>
 #include <cmath>
 
 namespace BECore {

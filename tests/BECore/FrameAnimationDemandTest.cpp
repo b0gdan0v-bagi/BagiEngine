@@ -1,5 +1,7 @@
 #include <BECore/Animation/ScopedTween.h>
+#include <BECore/Animation/Timeline.h>
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/ControlTestSupport.h>
@@ -85,6 +87,15 @@ namespace BECore::Tests {
             ASSERT_EQ(loop.Step(), FramePlanKind::Frame);
         }
 
+        /// Reads the root element of @p xml into @p out, as whatever carries the type in data does. Use through ASSERT_NO_FATAL_FAILURE
+        template <typename T>
+        void ReadData(StringView xml, T& out) {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(xml)) << xml.data();
+            out.Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors()) << xml.data();
+        }
+
         ScopedTween Spin(float& seconds) {
             return ScopedTween(CoreManager::GetTweens().Loop<float>(0.0f, kTurnSeconds, {.duration = kTurnSeconds}, [&seconds](const float& value) { seconds = value; }));
         }
@@ -138,6 +149,27 @@ namespace BECore::Tests {
             EXPECT_EQ(Asked(demand), FramePlanKind::Frame);
         }
         EXPECT_EQ(Asked(demand), FramePlanKind::Sleep) << "the manager gave its tokens back";
+    }
+
+    TEST_F(FrameAnimationDemandTest, TheFrameClassOfATweenAndOfATimelineIsReadFromData) {
+        FrameDemand demand;
+        demand.Configure({.mode = FramePacingMode::OnDemand});
+        TweenManager tweens(demand);
+
+        TweenSettings settings;
+        ASSERT_NO_FATAL_FAILURE(ReadData(R"(<tween duration="2" frameClass="Interactive"/>)", settings));
+        EXPECT_FLOAT_EQ(settings.duration, 2.0f);
+        const auto loop = tweens.Loop<float>(0.0f, 1.0f, settings, [](const float&) {});
+        EXPECT_EQ(loop->GetFrameClass(), AnimationFrameClass::Interactive);
+        EXPECT_EQ(Asked(demand), FramePlanKind::Frame) << "a loop is paced unless its data says otherwise";
+        loop->Cancel();
+
+        Timeline timeline;
+        ASSERT_NO_FATAL_FAILURE(ReadData(R"(<timeline frameClass="DecorativeLoop"/>)", timeline));
+        timeline.AppendDelay(kShortSeconds);
+        const auto play = tweens.Play(std::move(timeline));
+        EXPECT_EQ(play->GetFrameClass(), AnimationFrameClass::DecorativeLoop);
+        EXPECT_EQ(Asked(demand), FramePlanKind::Paced) << "a finite timeline runs at the full rate unless its data says otherwise";
     }
 
     TEST_F(FrameAnimationDemandTest, TweensThatStartAndEndInsideAWalkKeepTheTokensExact) {

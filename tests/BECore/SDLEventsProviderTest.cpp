@@ -1212,8 +1212,8 @@ namespace BECore::Tests {
         demand.Reset();
         demand.Configure({.mode = FramePacingMode::OnDemand, .idleSeconds = 60.0});
         const auto now = std::chrono::steady_clock::now();
-        (void)demand.Plan(now - std::chrono::hours(1), {});
-        (void)demand.Plan(now, {});
+        static_cast<void>(demand.Plan(now - std::chrono::hours(1), {}));
+        static_cast<void>(demand.Plan(now, {}));
         ASSERT_TRUE(demand.IsDecorativeHeld());
 
         ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_A));
