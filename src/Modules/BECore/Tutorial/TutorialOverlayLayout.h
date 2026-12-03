@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Tutorial/TutorialPlateSide.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 
@@ -18,6 +19,8 @@ namespace BECore {
         bool targetWritten = false;
         bool dim = false;
         Vec2 plateSize;
+        /// The side of the frame that is tried first
+        TutorialPlateSide plateSide = TutorialPlateSide::Below;
         /// Between the target and the frame around it
         float framePadding = 0.0f;
         /// Between the frame and a plate beside it
@@ -31,8 +34,8 @@ namespace BECore {
      *
      * A target counts as far as it is on the output; with no area left there it is no target. **Dim:** with a target on the output, the output around its frame; for a step that writes no target, the
      * whole output; for a written target that is not there, nothing, because the player has to find the thing. **Plate:** no larger than the safe rect and inside it: at the bottom centre with no
-     * target; else on the first side of the frame (below, above, right, left) where it fits `gap` away; with no such side against the safe edge farthest from the centre of the target, where it may
-     * cover it. **Arrow:** between the frame and a plate beside it, its tip on the frame; none when there is no room for it.
+     * target; else on `plateSide` of the frame, or on the first other side (below, above, right, left), where it fits `gap` away; with no such side against the safe edge farthest from the centre of
+     * the target, where it may cover it. **Arrow:** between the frame and a plate beside it, its tip on the frame; none when there is no room for it.
      */
     struct TutorialOverlayLayout {
         static constexpr size_t kMaxDimRects = 4;

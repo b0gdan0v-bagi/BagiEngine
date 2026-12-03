@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Tutorial/TutorialPlateSide.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Values/Context.h>
@@ -94,6 +95,8 @@ namespace BECore {
         BE_REFLECT_FIELD TutorialInput input = TutorialInput::All;
         /// The screen is darkened around the target while the step is shown, all of it when the step points at nothing
         BE_REFLECT_FIELD bool dim = false;
+        /// The side of the target the plate goes to when it fits there; else the first of the others that has room (`TutorialOverlayLayout`)
+        BE_REFLECT_FIELD TutorialPlateSide plate = TutorialPlateSide::Below;
         /// The key of the step's text in the string table
         BE_REFLECT_FIELD PoolString text;
         BE_REFLECT_FIELD Vector<TutorialTextArg> args;

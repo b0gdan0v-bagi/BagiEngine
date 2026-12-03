@@ -136,7 +136,8 @@ namespace BECore {
         }
     }
 
-    TutorialOverlayLayout TutorialOverlayComponent::LayOut(const UICanvasResolved& canvas, const Vec2& outputSize, const Optional<Rect>& target, bool targetWritten, bool dim) const {
+    TutorialOverlayLayout TutorialOverlayComponent::LayOut(const UICanvasResolved& canvas, const Vec2& outputSize, const Optional<Rect>& target, bool targetWritten, bool dim,
+                                                           TutorialPlateSide plateSide) const {
         const float scale = canvas.transform.scale;
         const Rect& safe = canvas.safeBounds;
         return LayOutTutorialOverlay({.output = {0.0f, 0.0f, outputSize.x, outputSize.y},
@@ -145,6 +146,7 @@ namespace BECore {
                                       .targetWritten = targetWritten,
                                       .dim = dim,
                                       .plateSize = {_plateWidth * scale, _plateHeight * scale},
+                                      .plateSide = plateSide,
                                       .framePadding = _framePadding * scale,
                                       .gap = _gap * scale,
                                       .arrowSize = _arrowSize * scale});
@@ -200,7 +202,7 @@ namespace BECore {
         const TutorialStep& step = *runner->GetStep();
         const Optional<Rect> target = FindTutorialTargetRect(GetScene(), step.target, runner->GetHost(), _pathScratch);
         const UICanvasResolved& resolved = canvas.GetLayout().GetResolved();
-        const TutorialOverlayLayout layout = LayOut(resolved, output, target, !step.target.IsEmpty(), step.dim);
+        const TutorialOverlayLayout layout = LayOut(resolved, output, target, !step.target.IsEmpty(), step.dim, step.plate);
         DrawMarks(renderer, layout, _frameWidth * resolved.transform.scale);
 
         canvas.SetRegion(TutorialOverlayNames::plateRegion, GetPlateRegion(resolved, layout));

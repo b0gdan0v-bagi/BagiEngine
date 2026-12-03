@@ -148,6 +148,29 @@ namespace BECore::Tests {
         EXPECT_GT(below.plate.y, 640.0f);
     }
 
+    TEST(TutorialOverlayLayoutTest, TheSideOfTheStepIsTriedFirstAndTheOthersFollow) {
+        TutorialOverlayLayoutInput input = Pointing(kPortrait, {300.0f, 600.0f, 80.0f, 40.0f});
+        input.plateSide = TutorialPlateSide::Above;
+        const TutorialOverlayLayout above = LayOutTutorialOverlay(input);
+        ASSERT_TRUE(above.frame.has_value());
+        EXPECT_NEAR(BottomOf(above.plate), above.frame->y - kGap, kNear);
+        ExpectArrowToTheFrame(above);
+
+        // No room above a target at the top
+        input.target = Rect{300.0f, 20.0f, 80.0f, 40.0f};
+        const TutorialOverlayLayout below = LayOutTutorialOverlay(input);
+        ASSERT_TRUE(below.frame.has_value());
+        EXPECT_NEAR(below.plate.y, BottomOf(*below.frame) + kGap, kNear);
+
+        // Below and above have room too
+        TutorialOverlayLayoutInput wide = Pointing(kLandscape, {900.0f, 340.0f, 80.0f, 40.0f});
+        wide.plateSide = TutorialPlateSide::Left;
+        const TutorialOverlayLayout left = LayOutTutorialOverlay(wide);
+        ASSERT_TRUE(left.frame.has_value());
+        EXPECT_NEAR(RightOf(left.plate), left.frame->x - kGap, kNear);
+        ExpectArrowToTheFrame(left);
+    }
+
     TEST(TutorialOverlayLayoutTest, WithNoSideThatFitsThePlateGoesToTheFarthestEdge) {
         // Left of the middle of a landscape output, so the right edge is the farthest
         const TutorialOverlayLayout layout = LayOutTutorialOverlay(Pointing(kLandscape, {100.0f, 100.0f, 700.0f, 520.0f}, {500.0f, 200.0f}));
