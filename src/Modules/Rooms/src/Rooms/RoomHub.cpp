@@ -45,6 +45,30 @@ namespace BECore {
     RoomHub::RoomHub(const SeatedGameRegistry& registry, RoomHubSettings settings, RandomFn random, HubSink sink)
         : _registry(registry), _settings(settings), _random(std::move(random)), _sink(std::move(sink)), _serverJoinBudget(settings.serverJoinBurst, RefillRate(settings.serverJoinRefill)) {}
 
+    void RoomHub::EnableAccounts(RoomTicketVerifier verifier) {
+        ASSERT(_connections.empty(), "accounts are enabled before the first connection");
+        _accounts.emplace(std::move(verifier));
+    }
+
+    std::expected<Optional<RoomTicketClaims>, ControlError> RoomHub::CheckTicket(StringView ticket) {
+        if (!_accounts || ticket.empty()) {
+            return Optional<RoomTicketClaims>();
+        }
+        auto claims = _accounts->Check(ticket);
+        if (!claims) {
+            return std::unexpected(std::move(claims.error()));
+        }
+        return Optional<RoomTicketClaims>(std::move(*claims));
+    }
+
+    std::expected<RoomMemberJoined, ControlError> RoomHub::AdmitMember(Room& room, StringView name, const Optional<RoomTicketClaims>& claims, RoomTime now) {
+        auto joined = room.AddMember(name, now, claims ? StringView(claims->account) : StringView());
+        if (joined && claims) {
+            _accounts->Redeem(*claims);
+        }
+        return joined;
+    }
+
     bool RoomHub::HasRoom(StringView code) const {
         return _rooms.find(code) != _rooms.end();
     }
@@ -292,6 +316,11 @@ namespace BECore {
             SendError(id, RoomErrors::kTooManyRooms, "The server has no room for another room", ref);
             return;
         }
+        const auto claims = CheckTicket(message.ticket);
+        if (!claims) {
+            SendError(id, claims.error(), ref);
+            return;
+        }
         String code = MakeUnusedRoomCode();
         if (code.empty()) {
             SendError(id, RoomErrors::kInternalError, "No free room code could be made", ref);
@@ -313,7 +342,7 @@ namespace BECore {
         entry->room->SetPublic(message.isPublic);
         entry->address = connection.address;
         entry->lastActivity = now;
-        auto joined = entry->room->AddMember(message.name, now);
+        auto joined = AdmitMember(*entry->room, message.name, *claims, now);
         if (!joined) {
             SendError(id, joined.error(), ref);
             return;
@@ -326,7 +355,7 @@ namespace BECore {
         _rooms.emplace(code, std::move(entry));
 
         _sendScratch.clear();
-        AppendJoinedMessage(_sendScratch, code, joined->player, joined->token, joined->seat, stored.room->IsHost(joined->player));
+        AppendJoinedMessage(_sendScratch, code, joined->player, joined->token, joined->seat, stored.room->IsHost(joined->player), stored.room->HasAccount(joined->player));
         SendText(id, _sendScratch);
         Flush(stored, now);
     }
@@ -389,6 +418,13 @@ namespace BECore {
                 return;
             }
         }
+        // Before the code means anything, so a refused ticket gets one answer whether the room exists or not. It guesses no code and no
+        // token, so it is no failed join. A return by token carries none: the member keeps its account
+        const auto claims = CheckTicket(message.ticket);
+        if (!claims) {
+            SendError(id, claims.error(), RoomMessageTypes::kJoinRoom);
+            return;
+        }
         if (!entry) {
             FailJoin(id, connection, ControlError{String(RoomErrors::kUnknownRoom), "No room has this code"}, now);
             return;
@@ -423,13 +459,13 @@ namespace BECore {
             entry->connections.push_back(id);
             entry->lastActivity = now;
             _sendScratch.clear();
-            AppendJoinedMessage(_sendScratch, room.GetCode(), *player, message.token, *room.GetSeatOf(*player), room.IsHost(*player));
+            AppendJoinedMessage(_sendScratch, room.GetCode(), *player, message.token, *room.GetSeatOf(*player), room.IsHost(*player), room.HasAccount(*player));
             SendText(id, _sendScratch);
             Flush(*entry, now);
             return;
         }
 
-        auto joined = room.AddMember(message.name, now);
+        auto joined = AdmitMember(room, message.name, *claims, now);
         if (!joined) {
             // The code was right, so this is not a guess
             SendError(id, joined.error(), RoomMessageTypes::kJoinRoom);
@@ -441,7 +477,7 @@ namespace BECore {
         entry->connections.push_back(id);
         entry->lastActivity = now;
         _sendScratch.clear();
-        AppendJoinedMessage(_sendScratch, room.GetCode(), joined->player, joined->token, joined->seat, room.IsHost(joined->player));
+        AppendJoinedMessage(_sendScratch, room.GetCode(), joined->player, joined->token, joined->seat, room.IsHost(joined->player), room.HasAccount(joined->player));
         SendText(id, _sendScratch);
         Flush(*entry, now);
     }

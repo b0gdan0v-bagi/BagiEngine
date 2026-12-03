@@ -14,7 +14,6 @@ namespace BECore::Fuzz {
 
         using namespace RoomHubInput;
 
-        constexpr RoomTime kStart{std::chrono::seconds(1000)};
         /// After the stream: everyone is gone and this much time passes in each of a few ticks, which is more than every timeout of the hub together
         constexpr std::chrono::hours kFinalStep{2};
         constexpr int kFinalTicks = 3;
@@ -71,6 +70,22 @@ namespace BECore::Fuzz {
             Vector<String> ownTokens;
         };
 
+        /// Whether the last text of a connection, as the hub read it, asked for a new member with a ticket; none when it asked for no new member
+        Optional<bool> ShowsATicket(StringView lastSent) {
+            const auto parsed = ParseClientMessage(lastSent, kMaxMessageBytes);
+            if (!parsed) {
+                return std::nullopt;
+            }
+            if (const auto* create = std::get_if<CreateRoomMessage>(&*parsed)) {
+                return !create->ticket.empty();
+            }
+            const auto* join = std::get_if<JoinRoomMessage>(&*parsed);
+            if (join == nullptr || join->IsReconnect()) {
+                return std::nullopt;
+            }
+            return !join->ticket.empty();
+        }
+
         /// What the last text of a connection, as the hub read it, said about listing the room: none when it was no create_room
         Optional<bool> AsksToListTheRoom(StringView lastSent) {
             const auto parsed = ParseClientMessage(lastSent, kMaxMessageBytes);
@@ -86,6 +101,7 @@ namespace BECore::Fuzz {
             HubRun() : _hub(_registry, MakeSettings(), MakeRandom(), MakeSink()) {
                 const bool registered = RegisterDemoGame(_registry);
                 FUZZ_CHECK(registered);
+                _hub.EnableAccounts(MakeVerifier(_now));
             }
 
             void Apply(Op op, uint8_t number, uint16_t length, StringView text) {
@@ -180,6 +196,11 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(own || connection.lastSent.find(word) != String::npos);
                 }
 
+                // No message names an account, which the hub reads out of the tickets (an error may repeat what the sender wrote)
+                for (const StringView account : {Tests::kTestAccount, Tests::kOtherTestAccount}) {
+                    FUZZ_CHECK(StringView(text).find(account) == StringView::npos || StringView(connection.lastSent).find(account) != StringView::npos);
+                }
+
                 // A card the connection may not know: the judge of the socket scenarios, on the text alone
                 const int seat = connection.viewSeat >= 0 ? connection.viewSeat : connection.joinedSeat;
                 const auto leaked = Tests::FindLeakedCardIds(text, seat);
@@ -206,6 +227,10 @@ namespace BECore::Fuzz {
                 } else {
                     FUZZ_CHECK(known->second == member);
                     FUZZ_CHECK(connection.lastSent.find(*token) != String::npos);
+                }
+                // A new member has an account exactly when it showed a ticket: a ticket that is refused admits nobody, as a guest either
+                if (const auto showed = ShowsATicket(connection.lastSent)) {
+                    FUZZ_CHECK(GetParamBool(message, "account").value_or(false) == *showed);
                 }
                 // The answer to a create_room is the only way a code becomes listable, and only when it asked for it (a code can come round again for a private room)
                 if (const auto listed = AsksToListTheRoom(connection.lastSent)) {
@@ -288,7 +313,7 @@ namespace BECore::Fuzz {
             Map<ConnectionId, ConnectionModel> _connections;
             HashMap<String, String> _tokenOwners;
             HashSet<String> _publicRooms;  ///< The codes that were answered to a create_room with "public":true
-            RoomTime _now = kStart;
+            RoomTime _now = kStartTime;
             RoomHub _hub;
         };
 

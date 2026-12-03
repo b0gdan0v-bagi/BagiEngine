@@ -44,10 +44,13 @@ namespace BECore {
          * @brief A new member takes the lowest free seat. The first member is the host.
          *
          * @param name Untrusted; sanitised again (SanitizePlayerName). Names may repeat: the seat tells people apart.
+         * @param account The account id of a verified ticket, opaque to the room; empty for a guest. The member keeps it while it is one.
+         *        The lobby says only that a seat has an account, never which.
          * @return `bad_name`, `game_started` (the room is no longer in the lobby: only a member can return, by token), `room_full`,
-         *         `internal_error` (no free token in a bounded number of tries: a broken RandomFn).
+         *         `account_in_room` (a member has the account already: one account, one seat), `internal_error` (no free token in a bounded
+         *         number of tries: a broken RandomFn).
          */
-        [[nodiscard]] std::expected<RoomMemberJoined, ControlError> AddMember(StringView name, RoomTime now);
+        [[nodiscard]] std::expected<RoomMemberJoined, ControlError> AddMember(StringView name, RoomTime now, StringView account = {});
 
         /// Removes a member of a room in the lobby: the seat is free again, and when it was the host, the host passes to the human
         /// of the lowest seat. False (and nothing changes) for an unknown player or a room that has started (see Leave).
@@ -141,6 +144,8 @@ namespace BECore {
         /// The player on @p seat, or nullopt when nobody is
         [[nodiscard]] Optional<PlayerId> GetPlayerAt(int seat) const;
         [[nodiscard]] bool HasMember(PlayerId player) const;
+        /// Whether the member is in the room with an account; false for an unknown player
+        [[nodiscard]] bool HasAccount(PlayerId player) const;
 
         /// What a `lobby` message says now
         [[nodiscard]] LobbySnapshot GetLobbySnapshot() const;
@@ -200,6 +205,8 @@ namespace BECore {
             PlayerId id = 0;
             String name;
             String token;
+            /// The account id, empty for a guest. In no message and no log line
+            String account;
             int seat = 0;
             /// Whether the connection of the member is up (always true in the lobby: a dropped connection removes the member)
             bool connected = true;

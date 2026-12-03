@@ -53,7 +53,7 @@ namespace BECore {
         ++_lobbyRevision;
     }
 
-    std::expected<RoomMemberJoined, ControlError> Room::AddMember(StringView name, RoomTime /*now*/) {
+    std::expected<RoomMemberJoined, ControlError> Room::AddMember(StringView name, RoomTime /*now*/, StringView account) {
         Optional<String> cleanName = SanitizePlayerName(name);
         if (!cleanName) {
             return std::unexpected(MakeError(RoomErrors::kBadName, "The name must be 1 to 24 bytes of printable text"));
@@ -64,6 +64,9 @@ namespace BECore {
         const Optional<int> freeSeat = FindLowestFreeSeat();
         if (!freeSeat) {
             return std::unexpected(MakeError(RoomErrors::kRoomFull, "The room is full"));
+        }
+        if (!account.empty() && std::any_of(_members.begin(), _members.end(), [account](const Member& member) { return StringView(member.account) == account; })) {
+            return std::unexpected(MakeError(RoomErrors::kAccountInRoom, "Your account has a seat in this room already"));
         }
         const int seat = *freeSeat;
 
@@ -79,6 +82,7 @@ namespace BECore {
         member.id = _nextPlayer++;
         member.name = std::move(*cleanName);
         member.token = token;
+        member.account = String(account);
         member.seat = seat;
         const PlayerId id = member.id;
         _members.push_back(std::move(member));
@@ -406,6 +410,11 @@ namespace BECore {
         return FindMember(player) != nullptr;
     }
 
+    bool Room::HasAccount(PlayerId player) const {
+        const Member* member = FindMember(player);
+        return member && !member->account.empty();
+    }
+
     void Room::SetLobbyOptions(JsonView options) {
         String kept;
         if (options.IsObject()) {
@@ -444,6 +453,7 @@ namespace BECore {
                 entry.kind = SeatKind::Human;
                 entry.name = member->name;
                 entry.connected = member->connected;
+                entry.account = !member->account.empty();
                 if (*player == _host) {
                     lobby.hostSeat = seat;
                 }

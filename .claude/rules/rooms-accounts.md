@@ -46,6 +46,8 @@ The version stays `v` 1, every member is optional. `create_room` and a `join_roo
 - A `join_room` by name checks the ticket before it looks the code up, so a bad ticket is no oracle of which codes exist.
 - One account holds at most one seat of a room (`account_in_room`, no nonce redeemed): otherwise a rating is farmed against oneself. The same account may be in several rooms.
 
+In code: `RoomHub::EnableAccounts` takes the verifier; the hub checks, adds the member and spends the ticket in one handler. The room keeps the id on the member for as long as it is one (`Room::AddMember`; a return by token keeps it, a leave frees it) and the lobby says only that the seat has one.
+
 ## Environment
 
 | Variable | Who | Rule |

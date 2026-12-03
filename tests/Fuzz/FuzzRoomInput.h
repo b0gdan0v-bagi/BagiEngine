@@ -1,9 +1,11 @@
 #pragma once
 
+#include <BECore/Rooms/RoomTestTickets.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Games/SeatedGameRegistry.h>
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomHub.h>
+#include <Rooms/RoomTicket.h>
 
 namespace BECore::Fuzz {
 
@@ -69,6 +71,16 @@ namespace BECore::Fuzz {
             settings.timings.turnLimit = kTurnLimit;
             settings.minHostTurnLimit = kMinHostTurnLimit;
             return settings;
+        }
+
+        /// Where the clock of an input starts, and the wall time (unix seconds) that goes with that moment
+        inline constexpr RoomTime kStartTime{std::chrono::seconds(1000)};
+        inline constexpr int64_t kStartUnixSeconds = 1700000000;
+
+        /// The hub of the target takes accounts: the test secret, and a wall clock that runs with the ticks of the input. @p now is the clock of the
+        /// caller and outlives the hub
+        inline RoomTicketVerifier MakeVerifier(const RoomTime& now) {
+            return RoomTicketVerifier(String(Tests::kTestTicketSecret), [&now] { return kStartUnixSeconds + std::chrono::duration_cast<std::chrono::seconds>(now - kStartTime).count(); });
         }
 
         /// The connection id a number of an operation stands for

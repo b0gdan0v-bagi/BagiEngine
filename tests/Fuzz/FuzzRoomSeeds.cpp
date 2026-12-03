@@ -19,8 +19,8 @@ namespace BECore::Fuzz {
 
         constexpr StringView kGame = "demo";
         constexpr StringView kUnknownCode = "ZZZZZ";
-        constexpr StringView kSeedNonce = "ffeeddccbbaa99887766554433221100";
-        constexpr int64_t kSeedExpiry = 1700000120;
+        /// How long a ticket of a recorded session lives from its start, in seconds
+        constexpr int64_t kSeedLifetime = 120;
         constexpr size_t kBigOptionsBytes = RoomHubInput::kMaxMessageBytes + 100;
         constexpr uint16_t kPlayPause = 900;
         constexpr uint16_t kLongPause = 40000;
@@ -39,9 +39,9 @@ namespace BECore::Fuzz {
             return bytes;
         }
 
-        /// A ticket as the page signs one; the nonce and the expiry are fixed, so that the seeds are the same bytes every time
-        String SeedTicket() {
-            return MakeRoomTicket(Tests::kTestTicketSecret, RoomTicketClaims{String(Tests::kTestAccount), String(kSeedNonce), kSeedExpiry});
+        /// A ticket as the page signs one; the nonce and the expiry are given, so that the seeds are the same bytes every time
+        String SeedTicket(StringView account = Tests::kTestAccount, uint32_t nonce = 0, int64_t expires = RoomHubInput::kStartUnixSeconds + kSeedLifetime) {
+            return MakeRoomTicket(Tests::kTestTicketSecret, RoomTicketClaims{String(account), Format("{:032x}", nonce), expires});
         }
 
         // =============================================================================
@@ -134,6 +134,7 @@ namespace BECore::Fuzz {
         public:
             Recorder() : _hub(_registry, RoomHubInput::MakeSettings(), RoomHubInput::MakeRandom(), MakeSink()) {
                 RoomHubInput::RegisterDemoGame(_registry);
+                _hub.EnableAccounts(RoomHubInput::MakeVerifier(_now));
             }
 
             void Connect(uint8_t number) {
@@ -156,6 +157,20 @@ namespace BECore::Fuzz {
                 const String text = SerializeClientMessage(message);
                 RoomHubInput::AppendMessage(_bytes, number, text);
                 _hub.OnMessage(RoomHubInput::ConnectionOf(number), text, _now);
+            }
+
+            void CreateSigned(uint8_t number, StringView name, StringView ticket) {
+                CreateRoomMessage create{String(kGame), String(name)};
+                create.ticket = String(ticket);
+                Send(number, create);
+            }
+
+            void JoinSigned(uint8_t number, StringView code, StringView name, StringView ticket) {
+                JoinRoomMessage join;
+                join.code = String(code);
+                join.name = String(name);
+                join.ticket = String(ticket);
+                Send(number, join);
             }
 
             void Create(uint8_t number, StringView name, StringView game = kGame, bool isPublic = false, Optional<std::chrono::milliseconds> turnLimit = std::nullopt) {
@@ -250,7 +265,7 @@ namespace BECore::Fuzz {
 
             SeatedGameRegistry _registry;
             RoomHub _hub;
-            RoomTime _now{std::chrono::seconds(1000)};
+            RoomTime _now = RoomHubInput::kStartTime;
             FuzzBytes _bytes;
             Map<uint8_t, Known> _known;
         };
@@ -382,6 +397,36 @@ namespace BECore::Fuzz {
             }
             recorder.PlayFirstAction(1);
             recorder.PlayFirstAction(2);
+            recorder.Tick(kLongPause);
+            return recorder.TakeBytes();
+        }
+
+        /// Members with accounts and the ways a ticket is refused: shown twice, a second seat of one account, expired, forged against a room that is not
+        /// there. A leave frees the account, a return by token shows nothing, and the account of one room takes a seat in another
+        FuzzBytes RecordAccounts() {
+            Recorder recorder;
+            for (uint8_t number = 0; number < 5; ++number) {
+                recorder.Connect(number);
+            }
+            const String first = SeedTicket(Tests::kTestAccount, 1);
+            recorder.CreateSigned(0, "Ann", first);
+            const String code = recorder.RoomOf(0);
+            recorder.JoinSigned(1, code, "Bob", SeedTicket(Tests::kOtherTestAccount, 2));
+            recorder.JoinSigned(2, code, "Replay", first);
+            const String spare = SeedTicket(Tests::kTestAccount, 3);
+            recorder.JoinSigned(2, code, "Twin", spare);
+            recorder.JoinSigned(2, code, "Late", SeedTicket(Tests::kOtherTestAccount, 4, RoomHubInput::kStartUnixSeconds));
+            String forged = SeedTicket(Tests::kOtherTestAccount, 5);
+            forged.back() = forged.back() == 'A' ? 'B' : 'A';
+            recorder.JoinSigned(2, kUnknownCode, "Forger", forged);
+            recorder.Send(1, LeaveMessage{});
+            recorder.JoinSigned(2, code, "Bob again", SeedTicket(Tests::kOtherTestAccount, 6));
+            recorder.CreateSigned(3, "Ann elsewhere", spare);
+            recorder.Send(0, StartMessage{});
+            const String token = recorder.TokenOf(2);
+            recorder.Disconnect(2);
+            recorder.Tick(kPlayPause);
+            recorder.JoinByToken(4, code, token);
             recorder.Tick(kLongPause);
             return recorder.TakeBytes();
         }
@@ -570,6 +615,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kRoomHubFolder, "full-hub.bin", RecordFullHub()});
         seeds.push_back({kRoomHubFolder, "list.bin", RecordList()});
         seeds.push_back({kRoomHubFolder, "turn-limit.bin", RecordTurnLimits()});
+        seeds.push_back({kRoomHubFolder, "accounts.bin", RecordAccounts()});
         AddControlSeeds(seeds);
     }
 

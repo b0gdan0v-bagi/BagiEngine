@@ -5,6 +5,7 @@
 #include <Rooms/RateLimiter.h>
 #include <Rooms/Room.h>
 #include <Rooms/RoomLimits.h>
+#include <Rooms/RoomTicket.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -52,6 +53,11 @@ namespace BECore {
         /// The rooms draw from the hub's one RandomFn through a pointer to it, so the hub stays where it was made.
         RoomHub(const RoomHub&) = delete;
         RoomHub& operator=(const RoomHub&) = delete;
+
+        /// Makes the hub take account tickets (.claude/rules/rooms-accounts.md): @p verifier judges the ticket of a `create_room` or of a
+        /// `join_room` by name, and a refused ticket refuses the whole message. Without this call a ticket is ignored and every member is a
+        /// guest. Call it before the first connection.
+        void EnableAccounts(RoomTicketVerifier verifier);
 
         /// A transport connection opened. Over the connection limit it is closed at once (`server_full`).
         /// @param address The client's address as an opaque string, empty when unknown (then no per-address rule applies to the
@@ -125,6 +131,12 @@ namespace BECore {
         /// a handler or of TapeDocument, and @p text must outlive it. Not valid when the text is no JSON (only a message built by hand can be)
         [[nodiscard]] JsonView TapeDocument(StringView text);
 
+        /// What a new member that shows @p ticket is admitted with: nothing for a guest (no ticket, or a hub without accounts), else the claims
+        /// of the verifier, or its refusal. Spends nothing: AdmitMember does, and the same handler calls both, or one ticket admits twice
+        [[nodiscard]] std::expected<Optional<RoomTicketClaims>, ControlError> CheckTicket(StringView ticket);
+        /// Room::AddMember under the account of @p claims, which CheckTicket gave. The ticket is spent only when the room took the member
+        [[nodiscard]] std::expected<RoomMemberJoined, ControlError> AdmitMember(Room& room, StringView name, const Optional<RoomTicketClaims>& claims, RoomTime now);
+
         void HandleCreate(ConnectionId id, Connection& connection, const CreateRoomMessage& message, RoomTime now);
         void HandleJoin(ConnectionId id, Connection& connection, const JoinRoomMessage& message, RoomTime now);
         void HandleChooseSeat(ConnectionId id, Connection& connection, const ChooseSeatMessage& message, RoomTime now);
@@ -169,6 +181,8 @@ namespace BECore {
         RoomHubSettings _settings;
         RandomFn _random;
         HubSink _sink;
+        /// Nothing while the hub takes no tickets (EnableAccounts)
+        Optional<RoomTicketVerifier> _accounts;
         /// What the hub keeps per client address while it has connections or a budget not yet refilled
         struct AddressState {
             RateLimiter joinBudget;
