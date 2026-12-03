@@ -1,0 +1,53 @@
+---
+paths:
+  - "src/Modules/Games/**/*"
+  - "src/Modules/Rooms/**/*"
+  - "src/Modules/RoomStore/**/*"
+  - "src/Modules/RoomServer/**/*"
+  - "src/Modules/RoomClient/**/*"
+  - "tests/BECore/Rooms/**/*"
+  - "tests/BECore/RoomStore/**/*"
+---
+
+# Records of players in rooms: the contract
+
+A room server may keep one record per game and account (`.claude/rules/rooms-accounts.md`: what an account is). The engine knows no rating and no statistics: a record is the game's, and the engine reads nothing of it but its form.
+
+## The game's side (`Games`)
+
+- `ISeatedGame::WriteMatchResult` writes one object: what the game's rule needs of the match as it stands, finished or not. It goes to the rule only, never to a client.
+- `Games/SeatedRecords.h`: `SeatedRecord` is `data` (empty, or the text of a JSON object that only its owner sees) and an optional integer `number`, public in a room. `SeatedMatch` is a match id, `finished`, the result and one `SeatedMatchSeat` per seat: person or computer, account or guest, `Present`, `Away` or `Left`. The facts are for every seat because what counts is the game's to say.
+- `SeatedRecordRule` is registered with the game (`SeatedGameRegistry`). `records[i]` comes with the old record of `seats[i]` and leaves with the new one; only entries with an account are stored; false stores nothing. It is pure: it runs on the storage thread, inside the transaction, touches no game object and no shared state. A game without a rule keeps nothing.
+
+## When a match is settled (`Rooms`)
+
+- Only in a hub with records enabled, for a game with a rule, when at least one seat started with an account. The room takes the roster at the start (who held each seat) and a match id of 128 random bits, drawn after the game's seed and only for such a room, so that nothing else draws differently.
+- Exactly once: when the room's phase becomes `Finished`, or when a started room that is not settled yet is closed (everybody left, or all away for the abandoned timeout; `finished` false). A reconnect, a later close of a finished room and a repeated call give nothing more.
+- The end of a seat at that moment: `Left` (the member sent `leave`, recorded before the member is erased), `Away` (its connection is down), `Present`.
+- A server that stops or restarts settles nothing: the rooms are lost, and that is nobody's leaving.
+
+## The port (`Rooms/RoomRecords.h`)
+
+The hub stays pure and single-threaded: `RoomHub::EnableRecords(submit)` (after `EnableAccounts`, before the first connection) hands out `RoomRecordRequest {id, op: Apply | Read | Delete, connection (0: the hub's own), game, account, match}`; the caller brings `RoomRecordResult {id, op, connection, game, account, ok, records}` back through `OnRecordResult(result, now)`. The results of successful requests come in the order of the requests.
+
+## Storage (`RoomStore`)
+
+- `IRoomStore` (`src/Modules/RoomStore/CLAUDE.md`): `Open`, `ApplyMatch` (one transaction, idempotent by match id: a known id changes nothing and answers the current records), `ReadRecord`, `DeleteAccount` (every game). `storage_unavailable` is worth a retry; `record_rule_failed` (the rule said false, or left data that is no object or past `RoomLimits::kMaxRecordDataBytes` / `kMaxRecordJsonDepth`) stores nothing, marks no id and is not retried.
+- Backends: memory (tests), SQLite (development and tests), Postgres (production). The tables hold ids of applied matches without an account, so that deleting an account stays one deletion; one record per game and account and no history. A record that the rule leaves empty makes no row. Values are bound parameters, never pasted into SQL. A later store of accounts and state may sit beside them, keyed by the same account id.
+- `RoomStoreWorker`: one thread and one FIFO; `Submit` never blocks. A failed `Apply` stays at the head and is retried (1 s, doubling to 30 s, at most 100 tries, then dropped with a log line); at most 256 applies wait (the newest is dropped with a log line). While the head waits for a retry, a `Read` or `Delete` is answered `ok = false` at once and is not run, so nothing overtakes an unsaved match. `Stop()` writes what it can within a drain time (5 s on the server) and logs the count lost. There is no second store on disk: what is unwritten at a restart is lost.
+- **No log line holds an account id, a record, a database URL or a libpq message of a failed connection** (it can quote the URL): operation, error code, SQLSTATE and counts only.
+
+## Protocol (`v` 1, additive)
+
+- `get_record {game, ticket?}`: with a ticket, the record of the ticket's account (anywhere; the ticket is redeemed); without, of the account of the sender's seat. `delete_account {ticket}`: always a ticket, also in a room, because a deletion cannot be undone and wants fresh proof.
+- `record {game, number?, data?}` (`data` an object, absent with `number` for no record) answers `get_record` and is pushed after a match is stored to every connected member whose account it holds. `account_deleted {}`.
+- `lobby.seats[].number?`: the public number of a seat with an account, an integer, only when known.
+- Error codes: `no_records` (the server keeps none, or the game has no rule), `no_account` (`get_record` without a ticket and without an account on a seat), `storage_unavailable`.
+- The order of checks for both requests: the connection's general bucket; `unknown_game` (`get_record`); `no_records`; a second bucket per connection (burst 5, one per 2 s) and one request outstanding per connection (`rate_limited`); the ticket (`bad_ticket`, `ticket_expired`, `ticket_used`), or `no_account`. A refused request redeems nothing and is no failed join.
+- `delete_account` detaches the account from every live room at once (members and rosters: the seat plays on as a guest, `account` and `number` leave the lobby), then asks the store; `account_deleted` only after the store did it.
+- The hub reads a member's number when it joins or creates with an account (a request of its own), and sets numbers from every successful result in every room of that game.
+- No account id and no ticket in any server message or log line.
+
+## The server
+
+`BAGI_ROOMS_DATABASE`, from the environment only (it holds a password): `sqlite:<path>`, `postgres://...` or `postgresql://...`; empty is no records. Set without `BAGI_ROOMS_TICKET_SECRET`, with an unknown scheme or for a backend the build lacks, the server exits 1 naming the variable, never the value. A database that cannot be reached does not stop the start: a storage failure must not stop rooms. The settings line says `records sqlite|postgres|off`. `--delete-account <32 hex>` is the operator's deletion: it opens the database of the variable, deletes, exits 0 (1 on failure) and serves nothing. There is no tombstone, so no id is kept after a deletion: a match running at that moment may write the record again.

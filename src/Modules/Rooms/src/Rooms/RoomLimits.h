@@ -60,6 +60,11 @@ namespace BECore {
         /// The redeemed, unexpired tickets a verifier remembers
         inline constexpr size_t kMaxUsedTickets = 16384;
 
+        /// What a record rule may leave as the `data` of one account, in bytes and in nesting; a record past either is not stored. The text goes
+        /// back to its owner inside a message, whose size and nesting a client bounds
+        inline constexpr size_t kMaxRecordDataBytes = 8 * 1024;
+        inline constexpr size_t kMaxRecordJsonDepth = 32;
+
         inline constexpr size_t kMaxRooms = 64;
         inline constexpr size_t kMaxConnections = 512;
 

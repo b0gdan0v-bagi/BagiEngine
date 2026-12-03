@@ -72,7 +72,11 @@ add_subdirectory(Fuzz)
 # gives BagiEngineTests (tests/NativePrograms/CMakeLists.txt)
 add_subdirectory(NativePrograms)
 
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet)
+be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet)
+# The tests of the SQLite store look into a database file with SQLite itself
+if(BE_ROOMSTORE_SQLITE_TARGET)
+    target_link_libraries(BagiEngineTests PRIVATE ${BE_ROOMSTORE_SQLITE_TARGET})
+endif()
 be_add_native_programs(BagiEngineTests GENERATOR BagiNativeProgramsTool)
 
 # The tests that compare the bits of a program with plain C++ compile without floating-point contraction, as the interpreter does

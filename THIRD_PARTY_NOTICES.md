@@ -41,6 +41,10 @@ rows to the file.
 | `external/googletest` | GoogleTest | 1.17.0 | BSD 3-Clause | `external/googletest/LICENSE` | build only (tests) |
 | `external/emsdk` | Emscripten SDK | 4.0.23 | MIT (Emscripten itself: MIT or University of Illinois NCSA) | `external/emsdk/LICENSE` | build only (the toolchain; its runtime in a web build is under the same licence) |
 
+## System libraries of the room server
+
+The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. Nothing of it is vendored, so it has no row above, and no game client links it: only a room server and the engine's tests do.
+
 ## Fonts
 
 | Path | Font | Version | Licence | Licence file | In a game |
