@@ -73,7 +73,7 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 
 ## In a page
 
-The page owns the loop and calls `RunFrame` once per animation frame (`src/main.cpp`). Nothing may block there, since events and answers arrive on that very thread: a wait, a paced one too, is an animation frame that returns without update or draw, and the canvas keeps the picture of the last frame that drew. The next animation frame sees what arrived: SDL's events through the waiter, a callback of the page through `WakeMainLoop()` (`EmscriptenRoomTransport`; `SDLWebCanvas`, since a resized canvas is empty). What a script of the page never calls back is asked frame by frame (`WebPostPoll` needs the next one while pending). A new callback that changes what a frame shows calls `WakeMainLoop()`.
+The page owns the loop and calls `RunFrame` once per animation frame (`src/main.cpp`). Nothing may block there, since events and answers arrive on that very thread: a wait, a paced one too, is an animation frame that returns without update or draw, and the canvas keeps the picture of the last frame that drew. The next animation frame sees what arrived: SDL's events through the waiter, a callback of the page through `WakeMainLoop()` (`EmscriptenRoomTransport`; `SDLWebCanvas`, since a resized canvas is empty). What a script of the page never calls back is asked frame by frame (`WebPostPoll` needs the next one while pending). A new callback that changes what a frame shows calls `WakeMainLoop()`. `tools/web/tests/web_smoke.py --on-demand` checks on a built page that it rests and wakes (`tools/web/tests/CLAUDE.md`).
 
 ## A test with a fake clock
 

@@ -23,7 +23,8 @@ an earlier run that this run does not make (another game's, a .data the game no 
 folder holds what the manifest lists and nothing else of the kinds named here; other files in it are left alone.
 
 The web app manifest is written too: manifest.webmanifest (never manifest.json, which is the package manifest above), with `display:
-fullscreen`, and the folder icons/ with the PNGs it lists plus icons/apple-touch-icon.png (the largest of them; iOS scales it). They come
+fullscreen`, and the folder icons/ with the PNGs it lists plus icons/apple-touch-icon.png (the largest of them; iOS scales it, and the page
+links it as the picture of its browser tab too). They come
 from the game's file `--app web/app.json`, all keys optional: `name`, `short_name`, `orientation` (any | landscape | portrait),
 `background_color`, `theme_color` (#rrggbb) and `icons` (a list of {"src": a PNG path relative to the file, "sizes", "purpose"}). Without
 the file, or without icons in it, the defaults are the game's name, the color #101114 and two generated flat-color PNGs (192 and 512): a
