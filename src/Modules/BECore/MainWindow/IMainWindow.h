@@ -54,6 +54,15 @@ namespace BECore {
         }
 
         /**
+         * @brief A real window that the run started hidden (`--hidden-window`), so nobody sees it.
+         *
+         * False for a headless window (IsHeadless() answers that one) and for a window the person hides or minimises later.
+         */
+        virtual bool IsHidden() const {
+            return false;
+        }
+
+        /**
          * @brief Makes a headless window pretend to be @p simulation: the size, the pixel density and the safe area the getters answer.
          *
          * @p simulation passed ValidateWindowSimulation. The default refuses: only a headless window can be simulated.
