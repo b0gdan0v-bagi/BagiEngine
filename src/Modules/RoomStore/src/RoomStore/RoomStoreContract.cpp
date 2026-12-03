@@ -214,7 +214,9 @@ namespace BECore {
             run.Applies("the id is not marked", game, match, Leaving({good}), {good});
 
             run.Case("data that may not be stored");
-            const Vector<String> refused = {"[1]", "1", R"("text")", "{", "{} {}", ObjectOfSize(RoomLimits::kMaxRecordDataBytes + 1), ObjectOfDepth(RoomLimits::kMaxRecordJsonDepth + 1)};
+            // a NUL byte after the object: a database that ends a text there would keep another text than the rule left
+            const Vector<String> refused = {
+                "[1]", "1", R"("text")", "{", "{} {}", String("{}\0x", 4), ObjectOfSize(RoomLimits::kMaxRecordDataBytes + 1), ObjectOfDepth(RoomLimits::kMaxRecordJsonDepth + 1)};
             for (size_t index = 0; index < refused.size(); ++index) {
                 const String first = run.Name(Format("first-{}", index));
                 const String second = run.Name(Format("second-{}", index));

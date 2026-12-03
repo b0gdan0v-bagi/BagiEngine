@@ -182,7 +182,7 @@ namespace BECore::Tests {
 
         const String usage = GetRoomServerUsage().c_str();
         for (const char* flag : {"--port", "--bind", "--origin", "--max-connections", "--max-per-address", "--computer-delay-ms", "--reconnect-grace-ms", "--ping-interval-ms", "--stats-interval-ms",
-                                 "--shutdown-grace-ms", "--trace=", "--profiler=", "--test-games", "--help"}) {
+                                 "--shutdown-grace-ms", "--trace=", "--profiler=", "--delete-account", "--test-games", "--help"}) {
             EXPECT_NE(usage.find(flag), String::npos) << flag;
         }
     }
@@ -528,6 +528,72 @@ namespace BECore::Tests {
         EXPECT_EQ(error.find("qqq"), String::npos) << error;
     }
 
+    TEST(RoomServerArgsTest, TheDatabaseComesFromItsVariableOnly) {
+        const auto set = ReadEnvironment({{"BAGI_ROOMS_DATABASE", "sqlite:/tmp/rooms.db"}});
+        ASSERT_TRUE(set.has_value());
+        EXPECT_EQ(set->database, "sqlite:/tmp/rooms.db");
+        EXPECT_NE(ErrorOf({"--database", "sqlite:/tmp/rooms.db"}), "") << "a flag would show a password to everybody who can list the processes";
+    }
+
+    TEST(RoomServerArgsTest, AStoreThatCannotServeIsAnErrorThatNamesTheVariableAndNeverItsValue) {
+        const String secret(RoomLimits::kMinTicketSecretBytes, 's');
+        const auto error = [](const RoomServerArgs& args) {
+            const auto store = MakeRoomServerStore(args);
+            return store ? String() : store.error();
+        };
+        RoomServerArgs args;
+        const auto none = MakeRoomServerStore(args);
+        ASSERT_TRUE(none.has_value());
+        EXPECT_EQ(none->get(), nullptr);
+
+        // Without the secret, whatever the database; then databases that no build can use
+        args.database = "sqlite:/home/hidden-word/rooms.db";
+        EXPECT_NE(error(args).find("BAGI_ROOMS_TICKET_SECRET"), String::npos);
+        Vector<String> messages = {error(args)};
+        args.ticketSecret = secret;
+        for (const char* database : {"mysql://hidden-word:pw@host/db", "hidden-word", "sqlite:"}) {
+            args.database = database;
+            messages.push_back(error(args));
+        }
+        for (const String& message : messages) {
+            EXPECT_NE(message.find("BAGI_ROOMS_DATABASE"), String::npos) << message.c_str();
+            EXPECT_EQ(message.find("hidden-word"), String::npos) << message.c_str();
+        }
+    }
+
+#if BE_ROOMSTORE_SQLITE
+    TEST(RoomServerArgsTest, ADeletionNeedsADatabaseAndNoTicketSecret) {
+        RoomServerArgs args;
+        args.deleteAccount = "00112233445566778899aabbccddeeff";
+        const auto without = MakeRoomServerStore(args);
+        ASSERT_FALSE(without.has_value());
+        EXPECT_NE(without.error().find("BAGI_ROOMS_DATABASE"), String::npos);
+        EXPECT_EQ(without.error().find(args.deleteAccount), String::npos);
+
+        // Not opened here, so no file is made
+        args.database = "sqlite:rooms.db";
+        const auto store = MakeRoomServerStore(args);
+        ASSERT_TRUE(store.has_value()) << store.error().c_str();
+        EXPECT_NE(store->get(), nullptr);
+    }
+#endif
+
+    TEST(RoomServerArgsTest, DeleteAccountTakesAnAccountIdAndNoMessageRepeatsWhatItGot) {
+        const auto taken = Parse({"--delete-account", "00112233445566778899aabbccddeeff"});
+        ASSERT_TRUE(taken.has_value()) << taken.error().c_str();
+        EXPECT_EQ(taken->deleteAccount, "00112233445566778899aabbccddeeff");
+
+        EXPECT_NE(ErrorOf({"--delete-account"}).find("--delete-account"), String::npos);
+        for (const char* wrong : {"0011", "00112233445566778899AABBCCDDEEFF", "00112233445566778899aabbccddeefg"}) {
+            const String message = ErrorOf({"--delete-account", wrong});
+            EXPECT_NE(message.find("--delete-account"), String::npos) << wrong;
+            EXPECT_EQ(message.find(wrong), String::npos) << wrong;
+        }
+        const String joined = ErrorOf({"--delete-account=00112233445566778899aabbccddeeff"});
+        EXPECT_NE(joined, "");
+        EXPECT_EQ(joined.find("00112233"), String::npos);
+    }
+
     TEST(RoomServerArgsTest, FlagBeatsVariableBeatsDefault) {
         const Environment environment = {{"PORT", "9001"}, {"BAGI_ROOMS_BIND", "loopback"}, {"BAGI_ROOMS_PING_INTERVAL_MS", "1500"}};
         const auto args = ParseOver(environment, {"--port", "9002", "--max-per-address", "7"});
@@ -561,10 +627,26 @@ namespace BECore::Tests {
 
     TEST(RoomServerArgsTest, UsageNamesTheVariablesAndTheHealthPath) {
         const String usage = GetRoomServerUsage().c_str();
-        for (const char* name :
-             {"PORT", "BAGI_ROOMS_BIND", "BAGI_ROOMS_ORIGINS", "BAGI_ROOMS_MAX_CONNECTIONS", "BAGI_ROOMS_MAX_PER_ADDRESS", "BAGI_ROOMS_COMPUTER_DELAY_MS", "BAGI_ROOMS_RECONNECT_GRACE_MS",
-              "BAGI_ROOMS_PING_INTERVAL_MS", "BAGI_ROOMS_STATS_INTERVAL_MS", "BAGI_ROOMS_SHUTDOWN_GRACE_MS", "BAGI_ROOMS_TEST_GAMES", "/healthz", "--max-rooms-per-address", "--lobby-timeout-ms",
-              "--trusted-proxy-hops", "BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS", "BAGI_ROOMS_LOBBY_TIMEOUT_MS", "BAGI_ROOMS_TRUSTED_PROXY_HOPS", "BAGI_ROOMS_TICKET_SECRET"}) {
+        for (const char* name : {"PORT",
+                                 "BAGI_ROOMS_BIND",
+                                 "BAGI_ROOMS_ORIGINS",
+                                 "BAGI_ROOMS_MAX_CONNECTIONS",
+                                 "BAGI_ROOMS_MAX_PER_ADDRESS",
+                                 "BAGI_ROOMS_COMPUTER_DELAY_MS",
+                                 "BAGI_ROOMS_RECONNECT_GRACE_MS",
+                                 "BAGI_ROOMS_PING_INTERVAL_MS",
+                                 "BAGI_ROOMS_STATS_INTERVAL_MS",
+                                 "BAGI_ROOMS_SHUTDOWN_GRACE_MS",
+                                 "BAGI_ROOMS_TEST_GAMES",
+                                 "/healthz",
+                                 "--max-rooms-per-address",
+                                 "--lobby-timeout-ms",
+                                 "--trusted-proxy-hops",
+                                 "BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS",
+                                 "BAGI_ROOMS_LOBBY_TIMEOUT_MS",
+                                 "BAGI_ROOMS_TRUSTED_PROXY_HOPS",
+                                 "BAGI_ROOMS_TICKET_SECRET",
+                                 "BAGI_ROOMS_DATABASE"}) {
             EXPECT_NE(usage.find(name), String::npos) << name;
         }
     }

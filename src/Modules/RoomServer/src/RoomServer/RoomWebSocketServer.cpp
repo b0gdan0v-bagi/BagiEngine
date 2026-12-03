@@ -51,7 +51,7 @@ namespace BECore {
     RoomWebSocketServer::RoomWebSocketServer(const SeatedGameRegistry& registry, RoomServerSettings settings)
         : _registry(registry), _clock(settings.clock ? std::move(settings.clock) : MoveOnlyFunction<RoomTime()>([] { return std::chrono::steady_clock::now(); })),
           _random(settings.random ? std::move(settings.random) : MakeSecureRandom()),
-          _unixSeconds(settings.unixSeconds ? std::move(settings.unixSeconds) : MoveOnlyFunction<int64_t()>(&ReadSystemUnixSeconds)), _settings(std::move(settings)),
+          _unixSeconds(settings.unixSeconds ? std::move(settings.unixSeconds) : MoveOnlyFunction<int64_t()>(&ReadSystemUnixSeconds)), _store(std::move(settings.store)), _settings(std::move(settings)),
           _passAddress(_settings.maxConnectionsPerAddress != 0 || _settings.policy.trustedProxyHops != 0), _listener(MakeListenerSettings(_settings), MakeHandler()) {}
 
     RoomWebSocketServer::~RoomWebSocketServer() {
@@ -97,6 +97,7 @@ namespace BECore {
             _stopping = false;
             _queue.clear();
             _queueBytes = 0;
+            _recordsReady = false;
         }
         {
             LockGuard lock(_connectionsMutex);
@@ -106,6 +107,11 @@ namespace BECore {
         if (!started) {
             LOG_ERROR("{}: {}", kLogName, started.error().message);
             return started;
+        }
+
+        // Records need accounts. A worker of its own per run: what a stopped one could not write is gone with it
+        if (_store && !_settings.ticketSecret.empty()) {
+            _storeWorker = MakeUnique<RoomStoreWorker>(*_store, _registry, _settings.storeWorker, [this] { WakeForRecords(); });
         }
 
         // A connection that arrives before the hub thread runs waits in the queue
@@ -136,6 +142,8 @@ namespace BECore {
         if (_hubThread.joinable()) {
             _hubThread.join();
         }
+        // After the hub thread, which submits to it: the writes the hub handed out still get their drain time
+        _storeWorker.reset();
         {
             LockGuard lock(_connectionsMutex);
             _connections.clear();
@@ -205,21 +213,27 @@ namespace BECore {
         if (!_settings.ticketSecret.empty()) {
             hub.EnableAccounts(RoomTicketVerifier(_settings.ticketSecret, [this] { return _unixSeconds(); }));
         }
+        if (_storeWorker) {
+            hub.EnableRecords([this](RoomRecordRequest request) { _storeWorker->Submit(std::move(request)); });
+        }
 
         LivenessMap liveness;
         RoomServerStats lastLoggedStats;
         RoomTime lastStatsLoggedAt = Now();
         auto nextTick = std::chrono::steady_clock::now() + _settings.tickInterval;
         Fifo<Event> batch;
+        Vector<RoomRecordResult> recordResults;
         for (;;) {
+            bool recordsReady = false;
             {
                 UniqueLock lock(_queueMutex);
-                _hubWake.wait_until(lock, nextTick, [this] { return _stopping || !_queue.empty(); });
+                _hubWake.wait_until(lock, nextTick, [this] { return _stopping || _recordsReady || !_queue.empty(); });
                 if (_stopping) {
                     return;
                 }
                 batch.swap(_queue);
                 _queueBytes = 0;
+                recordsReady = std::exchange(_recordsReady, false);
             }
             _notFull.notify_all();
 
@@ -250,6 +264,9 @@ namespace BECore {
             }
             // Keeps the capacity: the swap above hands it to the queue and takes the queue's back
             batch.clear();
+            if (recordsReady) {
+                TakeRecordResults(hub, recordResults);
+            }
 
             if (std::chrono::steady_clock::now() >= nextTick) {
                 BE_PROFILE_SCOPE("Room tick");
@@ -259,6 +276,22 @@ namespace BECore {
                 LogStats(hub, lastLoggedStats, lastStatsLoggedAt, now);
                 nextTick = std::chrono::steady_clock::now() + _settings.tickInterval;
             }
+        }
+    }
+
+    void RoomWebSocketServer::WakeForRecords() {
+        {
+            LockGuard lock(_queueMutex);
+            _recordsReady = true;
+        }
+        _hubWake.notify_one();
+    }
+
+    void RoomWebSocketServer::TakeRecordResults(RoomHub& hub, Vector<RoomRecordResult>& results) {
+        _storeWorker->Drain(results);
+        for (const RoomRecordResult& result : results) {
+            BE_PROFILE_SCOPE("Room records");
+            hub.OnRecordResult(result, Now());
         }
     }
 

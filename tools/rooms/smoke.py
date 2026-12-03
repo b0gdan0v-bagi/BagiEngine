@@ -32,7 +32,13 @@ With the probe (the C++ client of RoomClient, a process of its own; its scenario
   * the server is killed after the probe's first view: the probe fails by itself, fast and non-zero, without waiting for its 30 s;
   * `probe-load`: three clients of one probe process (`--clients 3 --messages 20`) play against a server without the address limits
     and print `PROBE LOAD OK`.
-Outside that list, `trace`: the server (and the probe) started with `--trace=FILE`. A build without the profiler must refuse the flag before it
+Outside that list, `records` (BAGI_ROOMS_DATABASE=sqlite:<a temporary file>, the ticket secret; skipped in a build without SQLite): two humans with
+tickets play a hand: each is sent its `record` and both `lobby` seats carry `number`; the server is ended and another started over the file:
+`get_record` with a fresh ticket answers the record, a room of the other account shows its number, `delete_account` is `account_deleted` and the record
+is then empty; `--delete-account` of the other account exits 0 and a third server answers an empty record; a server whose database cannot be opened
+starts and answers `storage_unavailable`; a database without the secret or of an unknown scheme, `--delete-account` without a database and on one that
+cannot be opened exit 1; no output of any of these processes holds the secret, a ticket, an account id or the database's address.
+And `trace`: the server (and the probe) started with `--trace=FILE`. A build without the profiler must refuse the flag before it
 listens (exit 1 for the server, 2 for the probe, the profiler's message); a build with it writes, after SIGTERM, a trace that parses, names the
 `Main` and `Room hub` threads (`Client poll` on `Main` for the probe), holds the zone `Room message` and has every zone closed.
 The process is ended with SIGTERM and has to exit 0 in time (on Windows it is terminated, and its exit code is not checked).
@@ -87,6 +93,11 @@ GUEST_SEAT = 1
 SMOKE_TICKET_SECRET = "smoke-test-ticket-secret-of-no-deployment"
 ID_BYTES = 16  # an account id and a nonce are this many random bytes, as hex
 ACCOUNTS_ON = "accounts on"
+DATABASE_VARIABLE = "BAGI_ROOMS_DATABASE"
+RECORDS_SQLITE = "records sqlite"
+NO_SQLITE_REFUSAL = "this build has no SQLite backend"
+UNUSABLE_URL = "mysql://smoke:smoke-database-password@nowhere.invalid/records"
+UNUSABLE_URL_PASSWORD = "smoke-database-password"
 GUEST_DROP_TABLE_SIZE = 4  # guest, two computers, host have played: the guest's second turn
 TOTAL_PLAYS = 12
 GAME_SEATS = 4  # the seats of the demo game `cards`
@@ -163,6 +174,13 @@ class ServerExitedEarly(SmokeFailure):
         self.output = output
 
 
+def server_environment(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment of a server process: the server's own variables of the machine (PORT, BAGI_ROOMS_*) would change a scenario, so only what
+    the scenario sets reaches it."""
+    inherited = {key: value for key, value in os.environ.items() if key != "PORT" and not key.startswith("BAGI_ROOMS_")}
+    return {**inherited, **(extra or {})}
+
+
 class RoomServer:
     """One BagiRoomServer process on a port it picked itself (--port 0), its output in a temporary file."""
 
@@ -170,9 +188,7 @@ class RoomServer:
         # A server given PORT in its environment gets no --port: the variable is what is tried
         port_flags = [] if environment and "PORT" in environment else ["--port", "0"]
         self.command = [str(exe), "--test-games", *port_flags, "--computer-delay-ms", "0", "--reconnect-grace-ms", str(RECONNECT_GRACE_MS), "--bind", "loopback", *extra_args]
-        # The server's own variables of the machine (PORT, BAGI_ROOMS_*) would change a scenario: only what the scenario sets reaches it
-        inherited = {key: value for key, value in os.environ.items() if key != "PORT" and not key.startswith("BAGI_ROOMS_")}
-        self.environment = {**inherited, **(environment or {})}
+        self.environment = server_environment(environment)
         self.exe = exe
         self.port = 0
         self._log_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -599,6 +615,14 @@ def check_ticket_refused(port: int, code: str, ticket: str, error: str) -> None:
     check(answer.get("type") == "error" and answer.get("code") == error and answer.get("ref") == "join_room", f"expected {error}, got {answer}")
 
 
+def end_and_read_log(server: RoomServer) -> str:
+    """Ends the server with SIGTERM, which has to exit 0, and gives its whole log: all of it is there only once the process has ended."""
+    server.terminate()
+    code = server.wait_for_exit(SHUTDOWN_SECONDS)
+    check(code == 0 or sys.platform == "win32", f"the server exited with {code} after SIGTERM, not 0\n--- server log (tail) ---\n{log_tail(server.log_path)}")
+    return server.output()
+
+
 def scenario_accounts(server: RoomServer) -> None:
     accounts = [secrets.token_hex(ID_BYTES), secrets.token_hex(ID_BYTES)]
     tickets = [make_ticket(account) for account in accounts]
@@ -624,15 +648,134 @@ def scenario_accounts(server: RoomServer) -> None:
     host.close()
     guest.close()
 
-    # The whole log is there once the process has ended
-    server.terminate()
-    code = server.wait_for_exit(SHUTDOWN_SECONDS)
-    check(code == 0 or sys.platform == "win32", f"the server exited with {code} after SIGTERM, not 0\n--- server log (tail) ---\n{log_tail(server.log_path)}")
-    log = server.output()
+    log = end_and_read_log(server)
     check(sys.platform == "win32" or ACCOUNTS_ON in log, f"the settings line does not say '{ACCOUNTS_ON}'\n--- server log ---\n{log}")
     hidden = {"the secret": [SMOKE_TICKET_SECRET], "a ticket": [*tickets, second], "an account id": accounts}
     shown = [what for what, texts in hidden.items() if any(text in log for text in texts)]
     check(not shown, f"the server log holds {shown}")
+
+
+def run_server_once(exe: Path, arguments: list[str], environment: dict[str, str]) -> tuple[int, str]:
+    """A server process that is expected to end by itself: its exit code and everything it printed."""
+    done = subprocess.run([str(exe), *arguments], cwd=exe.parent, env=server_environment(environment), capture_output=True, text=True,
+                          errors="replace", timeout=STARTUP_SECONDS)
+    return done.returncode, done.stdout + done.stderr
+
+
+def human_numbers(human: Human) -> list[int | None]:
+    """The `number` beside each human seat of the last `lobby` of `human`."""
+    lobbies = [message for message in human.messages if message.get("type") == "lobby"]
+    return [seat.get("number") for seat in lobbies[-1]["seats"] if seat.get("kind") == "human"] if lobbies else []
+
+
+class RecordsRun:
+    """What the `records` scenario hands out and collects: its tickets, and every output of its processes for the check that none of it shows."""
+
+    def __init__(self, exe: Path):
+        self.exe = exe
+        self.accounts = [secrets.token_hex(ID_BYTES), secrets.token_hex(ID_BYTES)]
+        self.tickets: list[str] = []
+        self.outputs: list[str] = []
+
+    def ticket(self, account: int) -> str:
+        self.tickets.append(make_ticket(self.accounts[account]))
+        return self.tickets[-1]
+
+    def read_record(self, reader: Human, account: int) -> dict[str, Any]:
+        answer = exchange(reader, {"type": "get_record", "game": "cards", "ticket": self.ticket(account)})
+        check(answer.get("type") == "record" and answer.get("game") == "cards", f"expected a record, got {answer}")
+        return answer
+
+    def play_a_hand(self, server: RoomServer) -> None:
+        host = Human(server.port)
+        host.send({"type": "create_room", "game": "cards", "name": "Host", "options": {}, "ticket": self.ticket(0)})
+        host.wait_for("joined")
+        guest = Human(server.port)
+        guest.send({"type": "join_room", "code": host.room, "name": "Guest", "ticket": self.ticket(1)})
+        guest.wait_for("joined")
+        host.send({"type": "start"})
+        play_to_the_end([host, guest])
+        for human in (host, guest):
+            record = human.wait_for("record")
+            check(record.get("number") == 1 and record.get("data", {}).get("matches") == 1, f"the record after one hand is {record}")
+            check(human_numbers(human) == [1, 1], f"the lobby should carry both numbers: {human_numbers(human)}")
+        check_no_error([host, guest])
+        host.close()
+        guest.close()
+
+    def read_and_delete(self, server: RoomServer) -> None:
+        reader = Human(server.port)
+        record = self.read_record(reader, 0)
+        check(record.get("number") == 1 and record.get("data", {}).get("matches") == 1, f"the record after a restart is {record}")
+        host = Human(server.port)
+        host.send({"type": "create_room", "game": "cards", "name": "Host", "options": {}, "ticket": self.ticket(1)})
+        # The number is read from the storage after the member is in, so a later lobby brings it
+        run_until(lambda: human_numbers(host) == [1], host.poll, "no lobby with the number of a returning account")
+        host.send({"type": "leave"})
+        host.wait_for("left")
+        deleted = exchange(reader, {"type": "delete_account", "ticket": self.ticket(0)})
+        check(deleted.get("type") == "account_deleted", f"expected account_deleted, got {deleted}")
+        empty = self.read_record(reader, 0)
+        check("number" not in empty and "data" not in empty, f"a deleted account still has {empty}")
+        host.close()
+        reader.close()
+
+
+def scenario_records(exe: Path) -> bool:
+    """False when the build has no SQLite, so there is nothing to run."""
+    run = RecordsRun(exe)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        url = f"sqlite:{Path(folder) / 'records.db'}"
+        unopenable = f"sqlite:{Path(folder) / 'no-such-folder' / 'records.db'}"
+        environment = {TICKET_SECRET_VARIABLE: SMOKE_TICKET_SECRET, DATABASE_VARIABLE: url}
+        try:
+            with RoomServer(exe, [], environment) as server:
+                run.play_a_hand(server)
+                run.outputs.append(end_and_read_log(server))
+        except ServerExitedEarly as refused:
+            if NO_SQLITE_REFUSAL in refused.output:
+                return False
+            raise
+        check(sys.platform == "win32" or RECORDS_SQLITE in run.outputs[0], f"the settings line does not say '{RECORDS_SQLITE}'\n--- server log ---\n{run.outputs[0]}")
+
+        with RoomServer(exe, [], environment) as server:
+            run.read_and_delete(server)
+            run.outputs.append(end_and_read_log(server))
+
+        code, output = run_server_once(exe, ["--delete-account", run.accounts[1]], {DATABASE_VARIABLE: url})
+        check(code == 0, f"--delete-account exited with {code}\n{output}")
+        run.outputs.append(output)
+        with RoomServer(exe, [], environment) as server:
+            reader = Human(server.port)
+            empty = run.read_record(reader, 1)
+            check("number" not in empty and "data" not in empty, f"--delete-account left {empty}")
+            reader.close()
+            run.outputs.append(end_and_read_log(server))
+
+        with RoomServer(exe, [], {**environment, DATABASE_VARIABLE: unopenable}) as server:
+            reader = Human(server.port)
+            answer = exchange(reader, {"type": "get_record", "game": "cards", "ticket": run.ticket(0)})
+            check(answer.get("code") == "storage_unavailable", f"a database that cannot be opened answers {answer}")
+            reader.close()
+            run.outputs.append(end_and_read_log(server))
+
+        start = ["--test-games", "--port", "0", "--bind", "loopback"]
+        refusals = [
+            ("a database without the ticket secret", start, {DATABASE_VARIABLE: url}, DATABASE_VARIABLE),
+            ("an unknown scheme", start, {**environment, DATABASE_VARIABLE: UNUSABLE_URL}, DATABASE_VARIABLE),
+            ("a deletion without a database", ["--delete-account", run.accounts[0]], {}, DATABASE_VARIABLE),
+            ("a deletion on a database that cannot be opened", ["--delete-account", run.accounts[0]], {DATABASE_VARIABLE: unopenable}, "storage_unavailable"),
+        ]
+        for what, arguments, variables, named in refusals:
+            code, output = run_server_once(exe, arguments, variables)
+            check(code == SERVER_EXIT_REFUSED and named in output, f"{what}: expected exit {SERVER_EXIT_REFUSED} naming {named}, got {code}\n{output}")
+            run.outputs.append(output)
+
+        hidden = {"the secret": [SMOKE_TICKET_SECRET], "a ticket": run.tickets, "an account id": run.accounts,
+                  "the database": [url, unopenable, folder, UNUSABLE_URL_PASSWORD]}
+        shown = [what for what, texts in hidden.items() if any(text in output for text in texts for output in run.outputs)]
+        check(not shown, f"the output of a server holds {shown}")
+    return True
 
 
 def scenario_origin(port: int) -> None:
@@ -860,6 +1003,14 @@ def main() -> int:
         except (SmokeFailure, OSError, ConnectionClosed, HandshakeError, ValueError) as error:
             print(f"FAILED ({name}): {error}")
             return EXIT_FAILED
+
+    print("records: running", flush=True)
+    try:
+        if not scenario_records(exe.resolve()):
+            print("records: skipped (the build has no SQLite)", flush=True)
+    except (SmokeFailure, OSError, ConnectionClosed, HandshakeError, ValueError, subprocess.TimeoutExpired) as error:
+        print(f"FAILED (records): {error}")
+        return EXIT_FAILED
 
     print("trace: running", flush=True)
     try:

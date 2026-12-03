@@ -37,4 +37,11 @@ namespace BECore {
         return Refused("the database has to be `sqlite:<path>`, `postgres://...` or `postgresql://...`");
     }
 
+    StringView GetRoomStoreKind(StringView url) {
+        if (url.starts_with(kSqliteScheme)) {
+            return "sqlite";
+        }
+        return url.starts_with(kPostgresScheme) || url.starts_with(kPostgresqlScheme) ? StringView("postgres") : StringView();
+    }
+
 }  // namespace BECore

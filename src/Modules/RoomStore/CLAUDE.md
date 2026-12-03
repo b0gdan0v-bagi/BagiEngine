@@ -2,7 +2,7 @@
 
 Where a server keeps what a game keeps about its players: one record per game and account, and the ids of the matches already applied. What a record is, when a match reaches the store and why: `.claude/rules/rooms-records.md`.
 
-Built only with `ENGINE_WITH_REMOTE_CONTROL` (a store is for a server). Module order: after `Rooms`, before `RoomServer`. No sockets and no thread of its own, so a server of another kind can use it.
+Built only with `ENGINE_WITH_REMOTE_CONTROL` (a store is for a server). Module order: after `Rooms`, before `RoomServer`. No sockets, and no thread but the worker's, so a server of another kind can use it.
 
 | File | Content |
 |------|---------|
@@ -11,6 +11,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (a store is for a server). Module o
 | `MemoryRoomStore.h/.cpp` | a store that dies with its object, for tests |
 | `SqliteRoomStore.h/.cpp` | the store in a SQLite file |
 | `RoomStoreRun.h/.cpp` | one `RoomRecordRequest` of a hub run against a store, with the record rule of the registry |
+| `RoomStoreWorker.h/.cpp` | the thread that runs the requests of a hub in order: retries, caps, the drain at `Stop()` (`.claude/rules/rooms-records.md`, "Storage") |
 | `MakeRoomStore.h/.cpp` | the store of a database URL; its errors never quote the URL |
 | `RoomStoreContract.h/.cpp` | the contract of `IRoomStore` as checks without gtest, so that they also run against a real database |
 
@@ -29,4 +30,4 @@ The system's library, found by CMake; nothing is vendored (`THIRD_PARTY_NOTICES.
 
 ## Tests
 
-`tests/BECore/RoomStore/`: the contract over memory and over a SQLite file. On a Mac a build without SQLite fails them; elsewhere they skip. A promise of `IRoomStore` that every backend must keep goes into `RoomStoreContract.cpp`, not into the test of one.
+`tests/BECore/RoomStore/`: the contract over memory and over a SQLite file, and the worker over `ScriptedRoomStore.h` (a store that a test makes fail or stall). On a Mac a build without SQLite fails them; elsewhere they skip. A promise of `IRoomStore` that every backend must keep goes into `RoomStoreContract.cpp`, not into the test of one.

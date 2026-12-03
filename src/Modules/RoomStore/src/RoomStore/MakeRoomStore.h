@@ -15,4 +15,7 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<UniquePtr<IRoomStore>, ControlError> MakeRoomStore(StringView url);
 
+    /// The backend the scheme of @p url names, `sqlite` or `postgres`, empty for another: what a log may say of a database
+    [[nodiscard]] StringView GetRoomStoreKind(StringView url);
+
 }  // namespace BECore

@@ -45,6 +45,9 @@ namespace BECore {
      * every recipient, `close` queues a close frame. For one connection the order of
      * the frames is the order the hub produced them.
      *
+     * Records: with a `store` and a ticket secret a RoomStoreWorker runs what the hub asks of the storage on a third thread. Its results wake
+     * the hub thread, which hands them to the hub; they wait in the worker, so a full queue of the readers does not hold them.
+     *
      * Liveness: on every tick the hub thread looks at the byte counter of each open connection. One that sent nothing for
      * `pingInterval` gets a ping, one that sent nothing (a pong counts) for twice that is dropped, which the hub learns as a
      * disconnect.
@@ -53,7 +56,8 @@ namespace BECore {
      * the fast sender and the memory stays bounded.
      *
      * Stop() with `shutdownGrace` first tells every client (close 1001 `server_stopping`) and waits, on the real clock, until the connections
-     * have ended or the grace has passed; the hub thread runs meanwhile.
+     * have ended or the grace has passed; the hub thread runs meanwhile. Once the hub thread has ended, the record writes that wait get the
+     * drain time of `storeWorker`.
      *
      * Start() and Stop() belong to one thread. See RoomServer/CLAUDE.md for the limits and the close codes.
      */
@@ -110,6 +114,12 @@ namespace BECore {
         [[nodiscard]] WebSocketHandler MakeHandler();
         void RunHub();
 
+        /// The store worker has results: wakes the hub thread (called from the worker's thread, and from the hub's own when it refuses a request)
+        void WakeForRecords();
+
+        /// Gives the hub what the store worker has ready (hub thread). @p results is the thread's scratch list
+        void TakeRecordResults(RoomHub& hub, Vector<RoomRecordResult>& results);
+
         /// The first part of Stop() with a grace: queues close 1001 `server_stopping` on every open connection (and, through `_draining`, on one that opens meanwhile)
         /// and waits until all have ended or `shutdownGrace` has passed
         void DrainConnections();
@@ -133,6 +143,7 @@ namespace BECore {
         const MoveOnlyFunction<RoomTime()> _clock;
         const RandomFn _random;  // the hub thread draws from it through a forwarding function, so a restarted server keeps it
         const MoveOnlyFunction<int64_t()> _unixSeconds;
+        const UniquePtr<IRoomStore> _store;  // called by the store worker only
         const RoomServerSettings _settings;
         const bool _passAddress;  // the hub applies per-address rules: a limit of sockets per address, or an address behind trusted proxies
 
@@ -141,12 +152,15 @@ namespace BECore {
         bool _draining = false;                                               // Stop() is telling the clients; guarded by _connectionsMutex
         ConditionVariable _connectionsChanged;                                // a connection ended (with _connectionsMutex); Stop() waits here during the drain
 
-        Mutex _queueMutex{BE_LOCK_SITE("Room event queue")};  // guards the queue, its byte count and _stopping
-        ConditionVariable _hubWake;                           // the hub thread waits here for an event, the tick or the stop
+        Mutex _queueMutex{BE_LOCK_SITE("Room event queue")};  // guards the queue, its byte count, _recordsReady and _stopping
+        ConditionVariable _hubWake;                           // the hub thread waits here for an event, a record result, the tick or the stop
         ConditionVariable _notFull;                           // a reader waits here while the queue is full
         Fifo<Event> _queue;
         size_t _queueBytes = 0;
+        bool _recordsReady = false;
         bool _stopping = false;
+        // From Start() to Stop(), null without records; the hub thread, which both calls frame, submits to it and takes its results
+        UniquePtr<RoomStoreWorker> _storeWorker;
         Thread _hubThread;
         // The recipients of one BroadcastTo, found under one lock and queued outside it; touched by the hub thread only
         Vector<WebSocketHandler::ConnectionPtr> _broadcastTargets;
