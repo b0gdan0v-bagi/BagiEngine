@@ -77,6 +77,8 @@ It runs the `build` stage of `Dockerfile` (`docker build --platform linux/amd64 
 
 `Dockerfile.prebuilt` and the last stage of `Dockerfile` run the same binary the same way: change one, change the other (a test compares `WORKDIR`, `ENV`, `EXPOSE`, `USER`, `ENTRYPOINT` and the installed packages; the base image stays equal by hand). Both `Dockerfile` stage names (`build`) and `/out/room-server` are a contract with the script.
 
+`Dockerfile.dockerignore` keeps secrets (`.env*`, signing keys) out of the context at every depth: `COPY . /src` takes whatever else a checkout holds, so a new kind of secret file gets a line there and in `tests/test_dockerignore.py`. The test certificates of `tests/` go out with them; the server's preset builds no tests.
+
 ## The judge
 
 A card id is `c<digit>_<digit>`, a whole token. A message to the client of seat S may name `c<S>_*` and the ids in its own `view.table`; any other id is a leak. Every text the client receives goes through it, a `rooms` answer too (it names no card; the scenarios also look for the private room's code in it). The rule is also in `tests/BECore/Rooms/WireJudge.h`: **change both together**. The `cards-leaky` hand is the negative control: the smoke test fails when the judge finds nothing there. Binary and masked frames are not checked here (the gtest scenarios do).
