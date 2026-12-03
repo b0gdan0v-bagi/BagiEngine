@@ -26,6 +26,10 @@ The module: `src/Modules/Rooms/CLAUDE.md`.
 - **When a computer takes over an absent seat:** nothing is sent at the end of the grace; clients know the player is gone (`connected: false`) and see the computer from the next `view`.
 - **Browsing is polled, not pushed.** A push needs subscription state and a send to every subscriber on every join, leave and start: an amplification that no rate limit bounds. A client asks again (not faster than the bucket refills); the join path re-checks everything, so a list a few seconds old is fine. A list counts as activity for the idle timeout (a `ping` does not). No server-wide list bucket: a list is O(rooms) over 64 rooms and 20 entries, and a shared bucket would let one flooder starve the honest.
 
+## How the messages are written
+
+Every message goes through the wire structs of `RoomWire.h`, whose header comment says what a writer borrows and for how long (`Append*Message` keep their signatures and bytes; the readers stay hand-checked on purpose). The `view` and `actions` of a seated game are its typed answers (`Room::GetSeatView` / `GetSeatActions`; `PerformAction` returns a `SeatedOutcome` the hub drops), and the overload of `AppendViewMessage` / `MakeViewMessage` that takes them writes each through `JsonPayload::Streamed`, with the same bytes as the text overload (that one is for fixtures that build a view by hand).
+
 ## The host's turn limit
 
 `create_room.turnLimitMs` is a member of the protocol and not one of the game's `options`: the hub refuses a bad value when the room is made, the operator's bounds hold for every game without a change of `ISeatedGame`, and `lobby` and `rooms` show what the room really runs. Absent takes the server's (`timings.turnLimit`), 0 asks for none, above 0 is the room's own. It is fixed for the life of the room, so a guest's choice to join cannot be changed under it.

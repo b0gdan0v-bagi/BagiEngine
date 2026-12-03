@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Rooms/RoomTestTickets.h>
 #include <Common/JsonDoc.h>
 #include <Fuzz/FuzzJsonText.h>
 #include <Fuzz/FuzzRoomInput.h>
@@ -6,6 +7,7 @@
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomErrors.h>
 #include <Rooms/RoomProtocol.h>
+#include <Rooms/RoomTicket.h>
 
 namespace BECore::Fuzz {
 
@@ -17,6 +19,8 @@ namespace BECore::Fuzz {
 
         constexpr StringView kGame = "demo";
         constexpr StringView kUnknownCode = "ZZZZZ";
+        constexpr StringView kSeedNonce = "ffeeddccbbaa99887766554433221100";
+        constexpr int64_t kSeedExpiry = 1700000120;
         constexpr size_t kBigOptionsBytes = RoomHubInput::kMaxMessageBytes + 100;
         constexpr uint16_t kPlayPause = 900;
         constexpr uint16_t kLongPause = 40000;
@@ -33,6 +37,11 @@ namespace BECore::Fuzz {
             bytes.push_back(header);
             bytes.insert(bytes.end(), text.begin(), text.end());
             return bytes;
+        }
+
+        /// A ticket as the page signs one; the nonce and the expiry are fixed, so that the seeds are the same bytes every time
+        String SeedTicket() {
+            return MakeRoomTicket(Tests::kTestTicketSecret, RoomTicketClaims{String(Tests::kTestAccount), String(kSeedNonce), kSeedExpiry});
         }
 
         // =============================================================================
@@ -58,11 +67,19 @@ namespace BECore::Fuzz {
             client("client-create-room-small-limit.bin", CreateRoomMessage{String(kGame), "Ann", String(options)}, 1);
             client("client-create-room-public.bin", CreateRoomMessage{String(kGame), "Ann", String(options), true});
             client("client-create-room-turn-limit.bin", CreateRoomMessage{String(kGame), "Ann", String(options), true, kRoomTurnLimit});
+            const String ticket = SeedTicket();
+            CreateRoomMessage signedCreate{String(kGame), "Ann", String(options)};
+            signedCreate.ticket = ticket;
+            client("client-create-room-ticket.bin", signedCreate);
+            signedCreate.ticket = String(RoomLimits::kMaxTicketBytes + 1, 't');
+            client("client-create-room-ticket-too-long.bin", signedCreate);
             client("client-list-rooms.bin", ListRoomsMessage{String(kGame)});
             JoinRoomMessage joinByName;
             joinByName.code = "ABCDE";
             joinByName.name = "Cy";
             client("client-join-by-name.bin", joinByName);
+            joinByName.ticket = ticket;
+            client("client-join-by-name-ticket.bin", joinByName);
             JoinRoomMessage joinByToken;
             joinByToken.code = "ABCDE";
             joinByToken.token = String(RoomLimits::kTokenLength, 'a');
@@ -76,6 +93,7 @@ namespace BECore::Fuzz {
             client("client-ping.bin", PingMessage{});
 
             server("server-joined.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false));
+            server("server-joined-account.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false, true));
             LobbySnapshot lobby;
             lobby.room = "ABCDE";
             lobby.game = kGame;
@@ -86,6 +104,8 @@ namespace BECore::Fuzz {
             server("server-lobby.bin", MakeLobbyMessage(lobby));
             lobby.turnLimit = kRoomTurnLimit;
             server("server-lobby-turn-limit.bin", MakeLobbyMessage(lobby));
+            lobby.seats[0].account = true;
+            server("server-lobby-account.bin", MakeLobbyMessage(lobby));
             constexpr StringView view = R"({"hand":["c1_0","c1_1"],"turn":1})";
             const String actions = Format("[{}]", card);
             server("server-view.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions));

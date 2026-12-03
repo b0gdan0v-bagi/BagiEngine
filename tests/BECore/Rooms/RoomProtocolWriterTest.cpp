@@ -113,6 +113,7 @@ namespace BECore::Tests {
             String actions = R"([{"pass":true},{"play":1}])";
             ClientMessage create = CreateRoomMessage{String(kLongGame), String(kLongText), R"({"rounds":3})", true, std::chrono::milliseconds(RoomLimits::kMaxTurnLimit)};
             ClientMessage join = JoinRoomMessage{String(kRoomCode), String(), String(kLongToken)};
+            ClientMessage signedJoin = JoinRoomMessage{String(kRoomCode), String(kLongText), String(), String(kLongText)};
             ClientMessage listRooms = ListRoomsMessage{String(kLongGame)};
 
             LongMessages() {
@@ -122,8 +123,10 @@ namespace BECore::Tests {
                 for (LobbySeat& seat : lobby.seats) {
                     if (seat.kind == SeatKind::Human) {
                         seat.name = kLongText;
+                        seat.account = true;
                     }
                 }
+                std::get<CreateRoomMessage>(create).ticket = kLongText;
                 for (RoomListing& listing : list.rooms) {
                     listing.host = kLongText;
                     listing.options = R"({"fast":true})";
@@ -138,11 +141,12 @@ namespace BECore::Tests {
                 AppendLobbyMessage(out, lobby);
                 AppendRoomListMessage(out, list);
                 AppendErrorMessage(out, "illegal_action", kLongText, "action");
-                AppendJoinedMessage(out, kRoomCode, 7, kLongToken, 2, true);
+                AppendJoinedMessage(out, kRoomCode, 7, kLongToken, 2, true, true);
                 AppendLeftMessage(out, kLongText);
                 AppendPongMessage(out);
                 AppendClientMessage(out, create);
                 AppendClientMessage(out, join);
+                AppendClientMessage(out, signedJoin);
                 AppendClientMessage(out, listRooms);
             }
         };
@@ -181,6 +185,37 @@ namespace BECore::Tests {
         list.rooms[0].turnLimit = std::chrono::milliseconds(30000);
         EXPECT_EQ(MakeRoomListMessage(list), R"({"game":"cards","more":false,"rooms":[{"host":"Host 0","room":"ABCDE","seats":4,"started":false,"taken":0,"turnLimitMs":30000},)"
                                              R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
+    }
+
+    TEST(RoomProtocolWriterTest, ATicketAndTheAccountFlagStandAmongTheSortedKeys) {
+        CreateRoomMessage create;
+        create.game = "cards";
+        create.name = "Ann";
+        create.isPublic = true;
+        create.turnLimit = std::chrono::milliseconds(0);
+        create.ticket = "bt1.p.m";
+        EXPECT_EQ(SerializeClientMessage(create), R"({"game":"cards","name":"Ann","options":{},"public":true,"ticket":"bt1.p.m","turnLimitMs":0,"type":"create_room","v":1})");
+
+        JoinRoomMessage join;
+        join.code = kRoomCode;
+        join.name = "Bob";
+        join.ticket = "bt1.p.m";
+        EXPECT_EQ(SerializeClientMessage(join), R"({"code":"ABCDE","name":"Bob","ticket":"bt1.p.m","type":"join_room","v":1})");
+        // A return by token sends no ticket: the member keeps its account
+        join.name.clear();
+        join.token = kToken;
+        EXPECT_EQ(SerializeClientMessage(join), R"({"code":"ABCDE","token":"0123456789abcdef0123456789abcdef","type":"join_room","v":1})");
+
+        EXPECT_EQ(MakeJoinedMessage(kRoomCode, 7, kToken, 2, false, true),
+                  R"({"account":true,"host":false,"player":7,"room":"ABCDE","seat":2,"token":"0123456789abcdef0123456789abcdef","type":"joined","v":1})");
+
+        LobbySnapshot lobby = MakeLobby(2);
+        for (LobbySeat& seat : lobby.seats) {
+            seat.account = true;
+        }
+        // The second seat is a computer's, which has no account to name
+        EXPECT_EQ(MakeLobbyMessage(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"account":true,"connected":true,"kind":"human","name":"Player 0","seat":0},)"
+                                           R"({"kind":"computer","seat":1}],"type":"lobby","v":1})");
     }
 
     TEST(RoomProtocolWriterTest, ServerMessagesAreWrittenWithTheirKeysInAlphabeticalOrder) {

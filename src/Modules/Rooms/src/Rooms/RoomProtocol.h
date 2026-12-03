@@ -35,7 +35,7 @@ namespace BECore {
 
     // ---- Client to server -------------------------------------------------------------------------------------------------------
 
-    /// `create_room {game, name, options?, public?, turnLimitMs?}`: a new room; the sender takes the lowest seat and is the host
+    /// `create_room {game, name, options?, public?, turnLimitMs?, ticket?}`: a new room; the sender takes the lowest seat and is the host
     struct CreateRoomMessage {
         String game;
         /// Already sanitised (SanitizePlayerName)
@@ -47,9 +47,11 @@ namespace BECore {
         /// The turn limit the host asks for this room (RoomTimings::turnLimit), for the room's whole life, written as `turnLimitMs` whenever set:
         /// nothing takes the server's, 0 asks for none, above 0 is the room's own, at most RoomLimits::kMaxTurnLimit
         Optional<std::chrono::milliseconds> turnLimit;
+        /// The account ticket of the sender (.claude/rules/rooms-accounts.md), 1 to RoomLimits::kMaxTicketBytes; empty is none. A secret: never logged
+        String ticket;
     };
 
-    /// `join_room {code, name}` (a new member) or `join_room {code, token}` (a member returns). Exactly one of name and token is set.
+    /// `join_room {code, name, ticket?}` (a new member) or `join_room {code, token}` (a member returns). Exactly one of name and token is set.
     struct JoinRoomMessage {
         /// Normalised (upper case, NormalizeRoomCode)
         String code;
@@ -57,6 +59,8 @@ namespace BECore {
         String name;
         /// Well-formed (IsWellFormedToken); empty for a new member
         String token;
+        /// As in CreateRoomMessage, for a new member only: a member that returns keeps its account, so a reconnect neither reads nor writes it
+        String ticket;
 
         [[nodiscard]] bool IsReconnect() const {
             return !token.empty();
@@ -101,6 +105,7 @@ namespace BECore {
      *
      * Errors by field: a missing or wrong-typed field, a fractional or huge number, a negative `action.version`, an `options` that is
      * not an object, a `public` that is not a boolean, a `turnLimitMs` that is not an integer from 0 to RoomLimits::kMaxTurnLimit in milliseconds,
+     * a `ticket` (of `create_room` or of a `join_room` by name) that is not a string of 1 to RoomLimits::kMaxTicketBytes bytes,
      * a `game` that is empty or longer than kMaxGameNameBytes, a `join_room` with both or neither of `name` and `token`: `bad_message`. A name that SanitizePlayerName refuses: `bad_name`. A `code`
      * that is not a room code: `unknown_room` (a code that could not exist is the same answer as one that does not). A `token` that is not well formed: `bad_token`.
      *
@@ -159,6 +164,8 @@ namespace BECore {
         String name;
         /// Whether the human's connection is up; not sent for the other kinds
         bool connected = false;
+        /// Whether the human is in the room with an account; written only when true and not sent for the other kinds. No message says which account
+        bool account = false;
     };
 
     /// What a `lobby` message says, as plain data (the protocol knows nothing of the Room class that fills it)
@@ -208,11 +215,12 @@ namespace BECore {
     // a message are in alphabetical order on purpose: those are the bytes of every message the protocol has written, and a client of another language may
     // rely on them, so a change of the order is a protocol decision of the owner.
 
-    /// `joined {room, player, token, seat, host}`. The token is a secret: this message goes to its owner only.
-    void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host);
-    [[nodiscard]] String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host);
+    /// `joined {room, player, token, seat, host, account?}`. The token is a secret: this message goes to its owner only. @p account: the member is in the
+    /// room with an account; written only when true
+    void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host, bool account = false);
+    [[nodiscard]] String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host, bool account = false);
 
-    /// `lobby {room, game, phase, host, seats:[{seat, kind, name?, connected?}], options?, turnLimitMs?}`; to every member when it changes
+    /// `lobby {room, game, phase, host, seats:[{seat, kind, name?, connected?, account?}], options?, turnLimitMs?}`; to every member when it changes
     void AppendLobbyMessage(String& out, const LobbySnapshot& lobby);
     [[nodiscard]] String MakeLobbyMessage(const LobbySnapshot& lobby);
 
@@ -260,6 +268,8 @@ namespace BECore {
         String token;
         int seat = 0;
         bool host = false;
+        /// The member is in the room with an account
+        bool account = false;
     };
 
     /// `lobby`, as the client reads it
@@ -305,7 +315,8 @@ namespace BECore {
      *
      * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte, nesting not deeper than kMaxServerJsonDepth (`bad_message`), a JSON object, `v` an integer
      * (`bad_message`; another number than kRoomProtocolVersion is `unsupported_version`), `type` a string, then the fields of that
-     * type. A missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, a token that is
+     * type. A missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, an `account` of
+     * `joined` or of a human seat that is not a boolean (absent is false), a token that is
      * not well formed, more than kMaxLobbySeats seats are `bad_message`. In `rooms`: more than kMaxListedRooms entries, a code that
      * NormalizeRoomCode does not keep as it is, `seats` outside 1..kMaxLobbySeats, `taken` outside 0..`seats`, `options` that is not an
      * object of at most kMaxLobbyOptions booleans and integers are `bad_message` too, and so is a `timeLeftMs` of `view` or a `turnLimitMs` of

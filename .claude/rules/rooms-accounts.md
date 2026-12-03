@@ -37,7 +37,7 @@ The redeemed nonces live in memory: after a restart of the room server (or a wal
 
 ## Protocol
 
-The version stays `v` 1, every member is optional. `create_room` and a `join_room` by name take `ticket?` (a string of 1 to 512 bytes; another type or length is `bad_message`). A `join_room` by token ignores it: the member keeps its account. `joined` and a human seat of `lobby` get `account: true`, written only when true. **The account id and the ticket are in no server message and no log line.** Error codes: `bad_ticket`, `ticket_expired`, `ticket_used`, `account_in_room`.
+The version stays `v` 1, every member is optional. `create_room` and a `join_room` by name take `ticket?` (a string of 1 to 512 bytes; another type or length is `bad_message`). A `join_room` by token ignores it: the member keeps its account. `joined` and a human seat of `lobby` get `account: true`, written only when true; a client reads an absent one as false and refuses another type. A message without accounts has the bytes it had before they existed. **The account id and the ticket are in no server message and no log line.** Error codes: `bad_ticket`, `ticket_expired`, `ticket_used`, `account_in_room`.
 
 ## Rules
 

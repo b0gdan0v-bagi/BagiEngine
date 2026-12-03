@@ -29,8 +29,8 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 
 | `type` | Members | Notes |
 |--------|---------|-------|
-| `create_room` | `game` (1 to 64 bytes), `name`, `options?`, `public?`, `turnLimitMs?` | `options` is an object or absent; anything else is `bad_message`. It is kept as text and handed to `ISeatedGame::Start` as a view: untrusted. `public` is a boolean or absent (false; another type is `bad_message`): it is the server's business, not a game option, so it works for every game; an old server ignores it and the room stays private. `turnLimitMs` is the turn limit the host asks for the room ("Turn limit"): an integer from 0 (none) to the longest limit, or absent |
-| `join_room` | `code`, and **exactly one** of `name` (a new member) or `token` (a member returns) | the code is normalised to upper case; the token is 32 lower-case hex characters |
+| `create_room` | `game` (1 to 64 bytes), `name`, `options?`, `public?`, `turnLimitMs?`, `ticket?` (1 to 512 bytes: an account, `.claude/rules/rooms-accounts.md`) | `options` is an object or absent; anything else is `bad_message`. It is kept as text and handed to `ISeatedGame::Start` as a view: untrusted. `public` is a boolean or absent (false; another type is `bad_message`): it is the server's business, not a game option, so it works for every game; an old server ignores it and the room stays private. `turnLimitMs` is the turn limit the host asks for the room ("Turn limit"): an integer from 0 (none) to the longest limit, or absent |
+| `join_room` | `code`, and **exactly one** of `name` (a new member, who may add `ticket?`) or `token` (a member returns) | the code is normalised to upper case; the token is 32 lower-case hex characters |
 | `choose_seat` | `seat` (any integer) | the range is the room's to check (`invalid_seat`) |
 | `start` | | the host only |
 | `action` | `version` (integer, 0 or more), `action` (object) | `version` is the game version the client saw (`stale_action` when it moved) |
@@ -42,15 +42,13 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 
 | `type` | Members | When |
 |--------|---------|------|
-| `joined` | `room`, `player`, `token`, `seat`, `host` | to the new member, or to a returning one. The **token is a secret and goes to its owner only** |
-| `lobby` | `room`, `game`, `phase` (`lobby`, `playing`, `finished`), `host` (the host's seat, -1 when no human is left), `seats: [{seat, kind: human\|computer\|empty, name?, connected?}]`, `options?`, `turnLimitMs?` | to every member when it changes. `name` and `connected` only for a human. `options`: the public options of the room (`Room::SetLobbyOptions`, the keys of `SeatedGameInfo::publicOptions` with a boolean or integer value, at most `kMaxLobbyOptions`), absent when none; a reader keeps only booleans and integers. `turnLimitMs`: the room's turn limit, only when above 0; a reader takes an integer from 0 to the longest limit |
+| `joined` | `room`, `player`, `token`, `seat`, `host`, `account?` (only when true) | to the new member, or to a returning one. The **token is a secret and goes to its owner only** |
+| `lobby` | `room`, `game`, `phase` (`lobby`, `playing`, `finished`), `host` (the host's seat, -1 when no human is left), `seats: [{seat, kind: human\|computer\|empty, name?, connected?, account?}]`, `options?`, `turnLimitMs?` | to every member when it changes. `name`, `connected` and `account` (only when true) only for a human. `options`: the public options of the room (`Room::SetLobbyOptions`, the keys of `SeatedGameInfo::publicOptions` with a boolean or integer value, at most `kMaxLobbyOptions`), absent when none; a reader keeps only booleans and integers. `turnLimitMs`: the room's turn limit, only when above 0; a reader takes an integer from 0 to the longest limit |
 | `view` | `room`, `seat`, `version`, `finished`, `view`, `actions`, `timeLeftMs?` | to a member when the game version moves or its seat changes. `view` is `ISeatedGame::GetSeatView`, `actions` is `GetSeatActions`. `timeLeftMs` is what the receiver has left of its turn limit, only while its own clock runs and in no message to anybody else: who has to act can be hidden (a claim window). A reader takes an integer from 0 to the longest limit |
 | `error` | `code`, `message`, `ref?` | `ref` is the type of the message it answers |
 | `left` | `reason` | the receiver is no longer in the room |
 | `pong` | | answer to `ping` |
 | `rooms` | `game`, `rooms: [{room, host, taken, seats, started, options?, turnLimitMs?}]`, `more` | answer to `list_rooms`. `room` is the code (public by the host's choice), `host` the host's name, `taken` the humans, `seats` the game's seat count, `options` and `turnLimitMs` as in `lobby`. At most 20 entries, oldest room first; `more` says it was cut. A reader refuses more entries, a code `NormalizeRoomCode` would change, `seats` outside 1..64, `taken` outside 0..`seats`, and options that are not booleans and integers (the `lobby` reader drops those instead) |
-
-**How the messages are written.** Every message goes through the wire structs of `RoomWire.h`, whose header comment says what a writer borrows and for how long (`Append*Message` keep their signatures and bytes; the readers stay hand-checked on purpose). The `view` and `actions` of a seated game are its typed answers (`Room::GetSeatView` / `GetSeatActions`; `PerformAction` returns a `SeatedOutcome` the hub drops), and the overload of `AppendViewMessage` / `MakeViewMessage` that takes them writes each through `JsonPayload::Streamed`, with the same bytes as the text overload (that one is for fixtures that build a view by hand).
 
 `ParseClientMessage(text, maxBytes)` never throws, aborts or asserts, whatever the bytes. Order of checks: the size (`message_too_large`), no raw NUL byte (the JSON lexer would ignore what follows it), a JSON object, `v`, `type`, then the fields. The text goes through a `JsonTape` and every member is read with the checked helpers of `BECore/Control/ControlParams.h` over the root `JsonView` (an absent key or a wrong type reads as nothing, never an assertion); the order of the checks, the codes and the messages are the protocol, which is why the readers stay hand-written and `JsonDeserializer` is not used. The nesting limits are text scans before the tape. A client string is never interned into `PoolString`. Of two equal keys the first counts, a byte order mark is `bad_message`, and a number past a double (`1e999`) is valid JSON inside a game document: the message is accepted and the game receives `null` for it.
 
@@ -58,7 +56,7 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 
 | Code | Meaning |
 |------|---------|
-| `bad_message` | not JSON or not an object, a NUL byte, a missing or wrong-typed field (`options` not an object, `public` not a boolean, a `turnLimitMs` out of range), an unknown `type`, a bad `v`, a fractional or huge number, a `join_room` with both or neither of `name` and `token` |
+| `bad_message` | not JSON or not an object, a NUL byte, a missing or wrong-typed field (`options` not an object, `public` not a boolean, a `turnLimitMs` out of range, a `ticket` of another type or length), an unknown `type`, a bad `v`, a fractional or huge number, a `join_room` with both or neither of `name` and `token` |
 | `unsupported_version` | `v` is an integer other than 1 |
 | `message_too_large` | over the size limit |
 | `rate_limited` | the connection sent too fast (hub) |
@@ -69,6 +67,7 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 | `bad_name` | `SanitizePlayerName` refuses the name |
 | `bad_token` | not 32 lower-case hex characters (parser), or no member of the room has it |
 | `too_many_rooms` | the room limit (hub) |
+| `bad_ticket`, `ticket_expired`, `ticket_used`, `account_in_room` | the account ticket (`.claude/rules/rooms-accounts.md`) |
 | `turn_limit_refused` | `create_room` asks a turn limit the server does not let a host have; the message names what it takes (hub) |
 | `internal_error` | a bug on the server's side, never a client's fault |
 

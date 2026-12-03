@@ -59,7 +59,8 @@ namespace BECore {
         RoomWireAction() : RoomWireEnvelope(RoomMessageTypes::kAction) {}
     };
 
-    /// `create_room`: `_public` is the wire key `public` (a C++ keyword; a leading underscore is not part of a key), written only when true
+    /// `create_room`: `_public` is the wire key `public` (a C++ keyword; a leading underscore is not part of a key), written only when true; `ticket`
+    /// only when the sender has one
     struct RoomWireCreateRoom : RoomWireEnvelope {
         BE_CLASS(RoomWireCreateRoom)
 
@@ -67,15 +68,17 @@ namespace BECore {
         BE_REFLECT_FIELD TextView name;
         BE_REFLECT_FIELD JsonPayload options;
         BE_REFLECT_FIELD Optional<bool> _public;
+        BE_REFLECT_FIELD Optional<TextView> ticket;
         BE_REFLECT_FIELD Optional<uint64_t> turnLimitMs;
 
         RoomWireCreateRoom() : RoomWireEnvelope(RoomMessageTypes::kCreateRoom) {}
     };
 
-    /// `joined`
+    /// `joined`: `account` only when the member has one
     struct RoomWireJoined : RoomWireEnvelope {
         BE_CLASS(RoomWireJoined)
 
+        BE_REFLECT_FIELD Optional<bool> account;
         BE_REFLECT_FIELD bool host = false;
         BE_REFLECT_FIELD PlayerId player = 0;
         BE_REFLECT_FIELD TextView room;
@@ -112,10 +115,11 @@ namespace BECore {
         RoomWirePong() : RoomWireEnvelope(RoomMessageTypes::kPong) {}
     };
 
-    /// One seat of `lobby`: `connected` and `name` only for a human; `kind` is the lower case wire name, not the enum
+    /// One seat of `lobby`: `connected` and `name` only for a human, `account` only for a human who has one; `kind` is the lower case wire name, not the enum
     struct RoomWireSeat {
         BE_CLASS(RoomWireSeat)
 
+        BE_REFLECT_FIELD Optional<bool> account;
         BE_REFLECT_FIELD Optional<bool> connected;
         BE_REFLECT_FIELD TextView kind;
         BE_REFLECT_FIELD Optional<TextView> name;
@@ -161,12 +165,13 @@ namespace BECore {
         RoomWireRooms() : RoomWireEnvelope(RoomMessageTypes::kRooms) {}
     };
 
-    /// `join_room`: `token` when a member returns, `name` otherwise, never both
+    /// `join_room`: `token` when a member returns, `name` (and `ticket` when it has one) otherwise
     struct RoomWireJoinRoom : RoomWireEnvelope {
         BE_CLASS(RoomWireJoinRoom)
 
         BE_REFLECT_FIELD TextView code;
         BE_REFLECT_FIELD Optional<TextView> name;
+        BE_REFLECT_FIELD Optional<TextView> ticket;
         BE_REFLECT_FIELD Optional<TextView> token;
 
         RoomWireJoinRoom() : RoomWireEnvelope(RoomMessageTypes::kJoinRoom) {}
