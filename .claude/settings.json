@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -f \"$HOME/.claude/todo/buildslots/state.json\" ] && cd \"$CLAUDE_PROJECT_DIR\" && for p in .venv/Scripts/python.exe .venv/bin/python3 python3 python; do \"$p\" -c \"\" && { \"$p\" tools/todo/buildslots.py session-env; break; }; done >/dev/null 2>&1 </dev/null; exit 0",
+            "command": "for f in \"$CLAUDE_PROJECT_DIR/engine/.claude/hooks/bagi-session-start.sh\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/bagi-session-start.sh\"; do [ -f \"$f\" ] && { sh \"$f\"; break; }; done; exit 0",
             "timeout": 20
           }
         ]
