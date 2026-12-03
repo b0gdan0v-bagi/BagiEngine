@@ -83,6 +83,36 @@ namespace BECore::Tests {
         EXPECT_TRUE(window.GetSafeArea().IsEmpty());
     }
 
+    TEST(WindowMetricsTest, AWindowThatKnowsOnlyItsSizeIsNotHidden) {
+        const SizeOnlyWindow window(1280, 720);
+        const IMainWindow& asked = window;
+
+        EXPECT_FALSE(asked.IsHidden());
+    }
+
+    TEST(WindowMetricsTest, AnSDLWindowStartedHiddenSaysSo) {
+        SDLMainWindow window;
+        const IMainWindow& asked = window;
+        EXPECT_FALSE(asked.IsHidden());
+
+        window.SetStartOptions(true, RenderBackendChoice::Auto);
+
+        EXPECT_TRUE(asked.IsHidden());
+        EXPECT_FALSE(asked.IsHeadless());
+    }
+
+    TEST(WindowMetricsTest, AHeadlessWindowIsNotHiddenInWhicheverOrderItWasTold) {
+        SDLMainWindow headlessFirst;
+        headlessFirst.SetHeadless(true);
+        headlessFirst.SetStartOptions(true, RenderBackendChoice::Auto);
+        SDLMainWindow hiddenFirst;
+        hiddenFirst.SetStartOptions(true, RenderBackendChoice::Auto);
+        hiddenFirst.SetHeadless(true);
+
+        EXPECT_FALSE(headlessFirst.IsHidden());
+        EXPECT_FALSE(hiddenFirst.IsHidden());
+    }
+
     /// A headless window: the dummy video driver has no notch, no scaling and no high-density mode
     class SDLWindowMetricsTest : public ::testing::Test {
     protected:

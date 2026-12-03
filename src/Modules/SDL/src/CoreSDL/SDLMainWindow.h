@@ -27,6 +27,10 @@ namespace BECore {
         bool IsHeadless() const override {
             return _headless;
         }
+        /// Answers from the start option, never from the SDL flags: Initialize() shows a hidden window off every display, so SDL does not call it hidden
+        bool IsHidden() const override {
+            return _hidden && !_headless;
+        }
         std::expected<void, String> Simulate(const WindowSimulation& simulation) override;
         StringView GetConfiguredTitle() const override {
             return _configuredTitle;
