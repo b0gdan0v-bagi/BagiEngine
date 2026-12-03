@@ -161,6 +161,7 @@ def test_a_dry_run_needs_no_sdk_and_writes_nothing(tmp_path, capsys):
 @pytest.mark.parametrize("make_out, reason", [
     (lambda game: write(game.project.parent / "mine" / "photo.png").parent, "is not empty and is no package"),
     (lambda game: game.engine_root / "web" / "config" / "page", "inside the content folder"),
+    (lambda game: game.game_root / "web" / "config" / "page", "inside the content folder"),
     (lambda game: game.build / "page", "inside the build folder"),
 ])
 def test_a_refused_output_folder_stops_before_the_build(tmp_path, capsys, make_out, reason):
@@ -179,6 +180,17 @@ def test_a_refused_scene_stops_before_the_build(tmp_path, capsys):
 
     assert lines_of(capsys)[-1].startswith("== export failed: the scene 'Menu' is the first of ")
     assert [command[1] for command in game.calls] == ["--preset"]
+
+
+def test_scenes_cannot_be_left_out_of_a_game_with_scenes_for_its_page(tmp_path, capsys):
+    game = FakeWebGame(tmp_path)
+    overlay = write(game.game_root / "web" / "config" / "SceneConfig.xml", SCENES)
+
+    assert game.export("--exclude-scene", "Level") == 1
+
+    assert lines_of(capsys)[-1].startswith(f"== export failed: the page reads {overlay} over the packaged copies")
+    assert [command[1] for command in game.calls] == ["--preset"]
+    assert game.export() == 0  # the file itself is no reason to refuse
 
 
 @pytest.mark.parametrize("failing, reason", [

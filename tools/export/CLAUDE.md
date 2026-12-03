@@ -39,7 +39,7 @@ Exit codes: 0 ok, 1 failed, 2 a wrong command line (no result line), 3 cancelled
 
 - **Steps:** `configure` clears `ENGINE_WEB_COOKED_DIR`, reads the manifest and checks the output folder before the long build; `package` runs `tools/web/package.py` as a child (so a cancel stops it) with `--game`, `--single-thread` for a preset whose name holds `-single-thread`, and `--app <project>/web/app.json` when that file exists. The package is what it writes plus the marker, whose first line is `index.html`.
 - It needs the Emscripten SDK of the engine checkout (`CI/scripts/setup_emsdk.py`); without it the export fails before the configure.
-- **Scenes left out:** the `config/` of the engine and the game are copied to `<build folder>/export-content/layer<k>/config` (numbered as a cook's output, times kept), the scenes are cut there, and a second configure points `ENGINE_WEB_COOKED_DIR` at it. That variable already replaces those two folders in the page's content, so CMake needs no option of its own; the first configure of every export empties it, or an earlier export's content would stay in the cache.
+- **Scenes left out:** the `config/` of the engine and the game are copied to `<build folder>/export-content/layer<k>/config` (numbered as a cook's output, times kept), the scenes are cut there, and a second configure points `ENGINE_WEB_COOKED_DIR` at it. That variable already replaces those two folders in the page's content, so CMake needs no option of its own; the first configure of every export empties it, or an earlier export's content would stay in the cache. A game with `web/config/SceneConfig.xml` is refused: the page reads that file over the copies, so the scene would ship.
 - The page ships XML in both configurations: a cook needs a desktop build with the same types.
 - It does not go through `tools/web/build_and_deploy.py`: that script takes no build folder, so the content override would stay in the cache of the developer's `build/web-*`.
 
@@ -74,7 +74,7 @@ Refused, with the old package kept: an unknown name, the first scene (the game o
 The export replaces the output folder as a whole, so it refuses, before it writes anything:
 
 - a folder that exists, is not empty and has no marker (the owner's files);
-- one that is or contains the project or a content root (a package there would replace the sources; on the web the engine's `web/` overlay is a root too);
+- one that is or contains the project or a content root (a package there would replace the sources; on the web the `web/` folders of the engine and the game are roots too);
 - one inside a content root's `config/` or `assets/` (the game would read the package as content) or inside the export's build folder.
 
 The checks compare the folders themselves, not their spelling, so a link or another letter case is refused too. The package is made in `<out>.partial` and takes the place of the old one (moved to `<out>.previous` for that moment) only after every step succeeded: a failed or cancelled export leaves the old package as it was. Both siblings obey the first rule. The marker is written first into `<out>.partial`, which is what lets a later export remove the left-over of a killed one.

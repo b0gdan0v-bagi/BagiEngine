@@ -19,7 +19,7 @@ Python tools for the browser build (entry `web-build` of the todo store; the CMa
 ## The package
 
 - **The four files are the same for both configurations:** emcc 4.0.23 writes no `<game>.worker.js`; a Worker starts from `<game>.js`.
-- **The `.data` package** holds the `config/` and `assets/` of the engine, the game and the web overlay (`be_web_preload_args`); nothing unneeded is packed. SDL_image is built without TIFF and WebP on the web (`cmake/BagiEngine.cmake`).
+- **The `.data` package** holds the `config/` and `assets/` of the engine, the game and the web overlay, and the game's `web/config/` (`be_web_preload_args`); nothing unneeded is packed. SDL_image is built without TIFF and WebP on the web (`cmake/BagiEngine.cmake`).
 - **`-O2` stays the default** (`BE_WEB_OPTIMIZATION`): `-Oz` saves a fraction of the download and costs run time. `-Wno-pthreads-mem-growth` is a link option on purpose (`cmake/BagiWeb.cmake`).
 - **Debug** gives a `.wasm` of tens of MB; brotli at quality 11 takes minutes on it, so package it with a Python that has no `brotli`.
 
@@ -86,7 +86,7 @@ The other messages of the shell: "WebGL is not available" (after `kWebGLReloads`
 
 `DEPLOY.md` holds it: a hand run (the SDK, the Railway CLI, the staging, the gate), the named targets of `<project>/web/targets.json` (`--target`, which refuses every free option), the checkout of its own at `origin/<base>` (`--fetch`) and the git commands it never runs, the gate that starts the full test run itself, the progress file (`--status-file`), `commits` in the manifest and what stays the owner's. The tests and the loop deploy nothing.
 
-**The `.data` package and relinks.** The content is packed into `<game>.data` at **link time**. `be_web_configure_target` lists every content file in `LINK_DEPENDS` (globbed with `CONFIGURE_DEPENDS`) and, per folder, a stamp `web-content/<target>_bagi_<layer>_<folder>.txt` with the sorted file list (`be_web_content_inputs`, written with `file(CONFIGURE)`, so only when the list changes). An edit relinks because the file is newer than the package; an added or deleted file because the stamp changes (a deleted file alone leaves no other trace).
+**The `.data` package and relinks.** The content is packed into `<game>.data` at **link time**. `be_web_configure_target` lists every content file in `LINK_DEPENDS` (globbed with `CONFIGURE_DEPENDS`; a missing `<game>/web/config` too) and, per folder, a stamp `web-content/<target>_bagi_<layer>_<folder>.txt` with the sorted list (`be_web_content_inputs`, written with `file(CONFIGURE)`, so only when the list changes). An edit relinks because the file is newer than the package; an added or deleted file because the stamp changes (a deleted file alone leaves no other trace).
 
 ## Tests
 

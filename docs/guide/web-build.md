@@ -140,8 +140,27 @@ A game that saves ([A save](save-game.md)) writes into a folder that the page ke
 
 Putting a page on a server for other people is a separate step that the owner of the repository keeps, and this guide does not describe it.
 
+## 8. Settings of your game's page
+
+The engine has a few config files that only a page reads, in its `web/config/`. One of them replaces the `ApplicationConfig.xml` of every game, because a browser needs another renderer:
+
+<!-- source: web/config/ApplicationConfig.xml -->
+```xml
+<root
+  type="SDL3ApplicationFabric"
+  renderer="SDLRendererBackend"
+  path="config/SDLWindowConfig.xml"
+  mode="Game">
+  <clearColor r="30" g="30" b="30" a="255" />
+</root>
+```
+
+So a value you wrote in your game's `config/ApplicationConfig.xml` does not reach the page. To set it there, copy the engine's file into a folder `web/config/` of your game and change the copy, for example `clearColor`, the colour around the game when the window has another shape than it. Keep the other lines: your file replaces the engine's as a whole, and the page needs them.
+
+Build the page again as in section 3. The build notices a new, changed or deleted file of that folder by itself. Only `web/config/` goes into the page, nothing else of the `web/` folder.
+
 ## What you did
 
-You installed a compiler into the checkout, built the demo for the web, looked at what the page is made of, served it on your own machine and saw why a threaded page needs two headers and how the single-thread build avoids them.
+You installed a compiler into the checkout, built the demo for the web, looked at what the page is made of, served it on your own machine, saw why a threaded page needs two headers and how the single-thread build avoids them, and learnt where a page gets its own settings.
 
 Next: [The control API from Python](control-api.md), how a script starts the demo, drives it and records what it did as a test.

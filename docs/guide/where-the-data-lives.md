@@ -35,7 +35,7 @@ The three example paths are folders laid out like a game's content, so the scree
 
 ## The layers
 
-A **content root** is a folder with `config/` and `assets/` in it. A game has the engine's root, and its own root on top of it (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"). In a browser there is a third root on top, the engine's `web/` folder with a few files for the page (`web/config/`).
+A **content root** is a folder with `config/` and `assets/` in it. A game has the engine's root, and its own root on top of it (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"). In a browser there is a third root on top, the engine's `web/` folder with a few files for the page (`web/config/`), and over it a fourth when the game has a `web/config/` of its own ([The web build](web-build.md)).
 
 A file is looked up from the top root down, and **a file of the same name in a higher root replaces the whole file**. It is not merged. A file that exists in one root only is used as it is. The consequence: to change one value of the engine's `SceneConfig.xml`, a game copies the whole file and changes the value. For a config file (a file of `config/` that a config type reads) the log names the winner (the run below shows it); for other files it says nothing.
 
