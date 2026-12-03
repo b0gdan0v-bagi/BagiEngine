@@ -96,6 +96,10 @@ namespace BECore {
         inline constexpr int kListBurst = 5;
         inline constexpr std::chrono::seconds kListRefill{2};
 
+        /// The bucket of one connection for `get_record` and `delete_account`: this many at once, then one per refill (each one costs the storage)
+        inline constexpr int kRecordBurst = 5;
+        inline constexpr std::chrono::seconds kRecordRefill{2};
+
         /// A room in the lobby that has had no message but `ping` for this long is closed (0 in the settings: never)
         inline constexpr std::chrono::minutes kLobbyTimeout{15};
 

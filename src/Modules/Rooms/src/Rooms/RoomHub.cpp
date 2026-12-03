@@ -272,6 +272,10 @@ namespace BECore {
                     HandleLeave(id, connection, now);
                 } else if constexpr (std::is_same_v<T, ListRoomsMessage>) {
                     HandleList(id, connection, typed, now);
+                } else if constexpr (std::is_same_v<T, GetRecordMessage>) {
+                    HandleGetRecord(id, typed);
+                } else if constexpr (std::is_same_v<T, DeleteAccountMessage>) {
+                    HandleDeleteAccount(id);
                 } else {
                     static_assert(std::is_same_v<T, PingMessage>, "a new client message needs its handler");
                     _sendScratch.clear();
@@ -401,6 +405,19 @@ namespace BECore {
         _sendScratch.clear();
         AppendRoomListMessage(_sendScratch, list);
         SendText(id, _sendScratch);
+    }
+
+    void RoomHub::HandleGetRecord(ConnectionId id, const GetRecordMessage& message) {
+        const StringView ref = RoomMessageTypes::kGetRecord;
+        if (!_registry.Find(message.game)) {
+            SendError(id, RoomErrors::kUnknownGame, "No such game", ref);
+            return;
+        }
+        SendError(id, RoomErrors::kNoRecords, "This server keeps no records", ref);
+    }
+
+    void RoomHub::HandleDeleteAccount(ConnectionId id) {
+        SendError(id, RoomErrors::kNoRecords, "This server keeps no records", RoomMessageTypes::kDeleteAccount);
     }
 
     void RoomHub::HandleJoin(ConnectionId id, Connection& connection, const JoinRoomMessage& message, RoomTime now) {

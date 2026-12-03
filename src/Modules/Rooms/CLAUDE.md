@@ -14,7 +14,7 @@ The client is `RoomClient/CLAUDE.md`.
 | `RoomLimits.h` | `RoomLimits::k*` (the constants of the table below), `RoomTimings` (grace, abandoned timeout, computer delay, turn limit) and `RoomHubSettings` (the same values as defaults, so a test overrides them; the times are its member `timings`, handed to every room with the room's own turn limit) |
 | `RoomErrors.h` | `RoomErrors::k*`, the stable error codes |
 | `RoomWire.h/.cpp` | The reflected wire structs (`RoomWireEnvelope`, one struct per message, `RoomWireSeat`, `RoomWireListing`); the generated `WriteJson` writes them. The envelope is their reflected parent: the generator merges its `type` and `v` into the sorted keys. Plain data structs of `RoomProtocol.h` stay plain (aggregates that clients and the fuzz seeds brace-initialise) |
-| `RoomProtocol.h/.cpp` | `ClientMessage` (the eight client messages), `ParseClientMessage`, `SerializeClientMessage`, `SanitizePlayerName`, `Append*Message` writers of the server messages, `LobbySnapshot`, `ParseServerMessage` (their inverse, for clients; an unknown `type` is ignorable). The game documents of a message (`options`, `action`, `view`, `actions`) are compact JSON **text** (`String`) in the structs; a parser has an overload that takes a caller-held `JsonTape`, the old signature makes a local one |
+| `RoomProtocol.h/.cpp` | `ClientMessage`, `ParseClientMessage`, `SerializeClientMessage`, `SanitizePlayerName`, `Append*Message` writers of the server messages, `LobbySnapshot`, `ParseServerMessage` (their inverse, for clients; an unknown `type` is ignorable). The game documents of a message (`options`, `action`, `view`, `actions`) are compact JSON **text** (`String`) in the structs; a parser has an overload that takes a caller-held `JsonTape`, the old signature makes a local one |
 | `RoomCode.h/.cpp` | `GenerateRoomCode`, `NormalizeRoomCode`, `GenerateToken`, `IsWellFormedToken` |
 | `RateLimiter.h/.cpp` | a token bucket over `RoomTime` |
 | `RoomTicket.h/.cpp` | `RoomTicketVerifier`, `MakeRoomTicket`: the account ticket (`.claude/rules/rooms-accounts.md`) |
@@ -23,7 +23,7 @@ The client is `RoomClient/CLAUDE.md`.
 
 ## Protocol
 
-JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (`kRoomProtocolVersion`). A change that an old client cannot read bumps `v`; an unknown member is ignored when read. The list messages are additive: an old server answers `list_rooms` with `bad_message`, an old client ignores `rooms`.
+JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (`kRoomProtocolVersion`). A change that an old client cannot read bumps `v`; an unknown member is ignored when read. The list and record messages are additive: an old server answers them with `bad_message`, an old client ignores the answers.
 
 **Client to server** (`ParseClientMessage`):
 
@@ -37,26 +37,28 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 | `leave` | | |
 | `ping` | | |
 | `list_rooms` | `game` (1 to 64 bytes, as in `create_room`) | for a connection in no room: the public rooms of that game; see "RoomHub" |
+| `get_record`, `delete_account` | `game`, `ticket?`; `ticket` | the records: `.claude/rules/rooms-records.md` |
 
 **Server to client** (`Append*Message` writes, `Make*Message` returns):
 
 | `type` | Members | When |
 |--------|---------|------|
 | `joined` | `room`, `player`, `token`, `seat`, `host`, `account?` (only when true) | to the new member, or to a returning one. The **token is a secret and goes to its owner only** |
-| `lobby` | `room`, `game`, `phase` (`lobby`, `playing`, `finished`), `host` (the host's seat, -1 when no human is left), `seats: [{seat, kind: human\|computer\|empty, name?, connected?, account?}]`, `options?`, `turnLimitMs?` | to every member when it changes. `name`, `connected` and `account` (only when true) only for a human. `options`: the public options of the room (`Room::SetLobbyOptions`, the keys of `SeatedGameInfo::publicOptions` with a boolean or integer value, at most `kMaxLobbyOptions`), absent when none; a reader keeps only booleans and integers. `turnLimitMs`: the room's turn limit, only when above 0; a reader takes an integer from 0 to the longest limit |
+| `lobby` | `room`, `game`, `phase` (`lobby`, `playing`, `finished`), `host` (the host's seat, -1 when no human is left), `seats: [{seat, kind: human\|computer\|empty, name?, connected?, account?, number?}]`, `options?`, `turnLimitMs?` | to every member when it changes. `name`, `connected`, `account` (only when true) and `number` (an integer, only when known) only for a human. `options`: the public options of the room (`Room::SetLobbyOptions`, the keys of `SeatedGameInfo::publicOptions` with a boolean or integer value, at most `kMaxLobbyOptions`), absent when none; a reader keeps only booleans and integers. `turnLimitMs`: the room's turn limit, only when above 0; a reader takes an integer from 0 to the longest limit |
 | `view` | `room`, `seat`, `version`, `finished`, `view`, `actions`, `timeLeftMs?` | to a member when the game version moves or its seat changes. `view` is `ISeatedGame::GetSeatView`, `actions` is `GetSeatActions`. `timeLeftMs` is what the receiver has left of its turn limit, only while its own clock runs and in no message to anybody else: who has to act can be hidden (a claim window). A reader takes an integer from 0 to the longest limit |
 | `error` | `code`, `message`, `ref?` | `ref` is the type of the message it answers |
 | `left` | `reason` | the receiver is no longer in the room |
 | `pong` | | answer to `ping` |
 | `rooms` | `game`, `rooms: [{room, host, taken, seats, started, options?, turnLimitMs?}]`, `more` | answer to `list_rooms`. `room` is the code (public by the host's choice), `host` the host's name, `taken` the humans, `seats` the game's seat count, `options` and `turnLimitMs` as in `lobby`. At most 20 entries, oldest room first; `more` says it was cut. A reader refuses more entries, a code `NormalizeRoomCode` would change, `seats` outside 1..64, `taken` outside 0..`seats`, and options that are not booleans and integers (the `lobby` reader drops those instead) |
+| `record`, `account_deleted` | `game`, `number?`, `data?`; none | `.claude/rules/rooms-records.md` |
 
-`ParseClientMessage(text, maxBytes)` never throws, aborts or asserts, whatever the bytes. Order of checks: the size (`message_too_large`), no raw NUL byte (the JSON lexer would ignore what follows it), a JSON object, `v`, `type`, then the fields. The text goes through a `JsonTape` and every member is read with the checked helpers of `BECore/Control/ControlParams.h` over the root `JsonView` (an absent key or a wrong type reads as nothing, never an assertion); the order of the checks, the codes and the messages are the protocol, which is why the readers stay hand-written and `JsonDeserializer` is not used. The nesting limits are text scans before the tape. A client string is never interned into `PoolString`. Of two equal keys the first counts, a byte order mark is `bad_message`, and a number past a double (`1e999`) is valid JSON inside a game document: the message is accepted and the game receives `null` for it.
+`ParseClientMessage` never throws, aborts or asserts, whatever the bytes (the order of its checks: `RoomProtocol.h`). Every member is read with the checked helpers of `BECore/Control/ControlParams.h` over the root `JsonView` of a `JsonTape`: the order of the checks, the codes and the messages are the protocol, which is why the readers stay hand-written and `JsonDeserializer` is not used. A client string is never interned into `PoolString`. A number past a double (`1e999`) is valid JSON inside a game document: the game receives `null` for it.
 
 **Error codes** (`RoomErrors`, part of the protocol; the codes of the game itself, `illegal_action`, `not_your_turn`, `invalid_seat`, are passed on as it gave them):
 
 | Code | Meaning |
 |------|---------|
-| `bad_message` | not JSON or not an object, a NUL byte, a missing or wrong-typed field (`options` not an object, `public` not a boolean, a `turnLimitMs` out of range, a `ticket` of another type or length), an unknown `type`, a bad `v`, a fractional or huge number, a `join_room` with both or neither of `name` and `token` |
+| `bad_message` | not JSON or not an object, a NUL byte, a missing, wrong-typed or out-of-range field, an unknown `type`, a bad `v`, a `join_room` with both or neither of `name` and `token` |
 | `unsupported_version` | `v` is an integer other than 1 |
 | `message_too_large` | over the size limit |
 | `rate_limited` | the connection sent too fast (hub) |
@@ -68,6 +70,7 @@ JSON text, one message per WebSocket text message, `{"v":1,"type":"...", ...}` (
 | `bad_token` | not 32 lower-case hex characters (parser), or no member of the room has it |
 | `too_many_rooms` | the room limit (hub) |
 | `bad_ticket`, `ticket_expired`, `ticket_used`, `account_in_room` | the account ticket (`.claude/rules/rooms-accounts.md`) |
+| `no_records`, `no_account`, `storage_unavailable` | the records (`.claude/rules/rooms-records.md`) |
 | `turn_limit_refused` | `create_room` asks a turn limit the server does not let a host have; the message names what it takes (hub) |
 | `internal_error` | a bug on the server's side, never a client's fault |
 

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Types/Types.h>
 #include <Games/SeatedRecords.h>
+#include <Rooms/RoomErrors.h>
 #include <Rooms/RoomRecords.h>
 #include <expected>
 
@@ -11,7 +12,7 @@ namespace BECore {
     /// Error codes of a store
     namespace RoomStoreErrors {
         /// The database cannot be reached or refused the operation: worth a retry
-        inline constexpr StringView kStorageUnavailable = "storage_unavailable";
+        inline constexpr StringView kStorageUnavailable = RoomErrors::kStorageUnavailable;
         /// The record rule said false or left a record that may not be stored (RoomRecordStep.h): nothing is stored, the match is not marked as
         /// applied, and a retry is pointless
         inline constexpr StringView kRecordRuleFailed = "record_rule_failed";

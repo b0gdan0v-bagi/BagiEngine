@@ -145,6 +145,8 @@ namespace BECore {
         void HandleLeave(ConnectionId id, Connection& connection, RoomTime now);
         /// `list_rooms`: the public rooms of the game that could take a member, oldest first, at most the cap; touches no room and no join budget
         void HandleList(ConnectionId id, Connection& connection, const ListRoomsMessage& message, RoomTime now);
+        void HandleGetRecord(ConnectionId id, const GetRecordMessage& message);
+        void HandleDeleteAccount(ConnectionId id);
 
         /// Sends `error`
         void SendError(ConnectionId id, const ControlError& error, StringView ref);

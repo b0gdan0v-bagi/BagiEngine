@@ -53,7 +53,7 @@ namespace BECore::Tests {
     }  // namespace
 
     static_assert(kRoomProtocolVersion == 1);
-    static_assert(std::variant_size_v<ClientMessage> == 8);
+    static_assert(std::variant_size_v<ClientMessage> == 10);
 
     TEST(RoomProtocolTest, CompileTimeChecks) {
         static_assert(std::is_same_v<std::variant_alternative_t<0, ClientMessage>, CreateRoomMessage>);
@@ -290,7 +290,21 @@ namespace BECore::Tests {
         signedJoin.ticket = signedCreate.ticket;
 
         const Vector<ClientMessage> messages = {
-            create, publicCreate, joinByName, reconnect, ChooseSeatMessage{2}, StartMessage{}, action, LeaveMessage{}, PingMessage{}, ListRoomsMessage{"mahjong"}, signedCreate, signedJoin,
+            create,
+            publicCreate,
+            joinByName,
+            reconnect,
+            ChooseSeatMessage{2},
+            StartMessage{},
+            action,
+            LeaveMessage{},
+            PingMessage{},
+            ListRoomsMessage{"mahjong"},
+            signedCreate,
+            signedJoin,
+            GetRecordMessage{"mahjong", String()},
+            GetRecordMessage{"mahjong", signedCreate.ticket},
+            DeleteAccountMessage{signedCreate.ticket},
         };
         for (const ClientMessage& original : messages) {
             const String text = SerializeClientMessage(original);
@@ -311,6 +325,8 @@ namespace BECore::Tests {
         EXPECT_EQ(GetClientMessageType(LeaveMessage{}), "leave");
         EXPECT_EQ(GetClientMessageType(PingMessage{}), "ping");
         EXPECT_EQ(GetClientMessageType(ListRoomsMessage{}), "list_rooms");
+        EXPECT_EQ(GetClientMessageType(GetRecordMessage{}), "get_record");
+        EXPECT_EQ(GetClientMessageType(DeleteAccountMessage{}), "delete_account");
     }
 
     // ---- Client messages: malformed input -----------------------------------------------------------------------------------------

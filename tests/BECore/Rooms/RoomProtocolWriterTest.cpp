@@ -115,6 +115,9 @@ namespace BECore::Tests {
             ClientMessage join = JoinRoomMessage{String(kRoomCode), String(), String(kLongToken)};
             ClientMessage signedJoin = JoinRoomMessage{String(kRoomCode), String(kLongText), String(), String(kLongText)};
             ClientMessage listRooms = ListRoomsMessage{String(kLongGame)};
+            ClientMessage getRecord = GetRecordMessage{String(kLongGame), String(kLongText)};
+            ClientMessage deleteAccount = DeleteAccountMessage{String(kLongText)};
+            SeatedRecord record{R"({"title":"a text of more than twenty-three bytes"})", 1500};
 
             LongMessages() {
                 lobby.game = kLongGame;
@@ -124,6 +127,7 @@ namespace BECore::Tests {
                     if (seat.kind == SeatKind::Human) {
                         seat.name = kLongText;
                         seat.account = true;
+                        seat.number = std::numeric_limits<int64_t>::min();
                     }
                 }
                 std::get<CreateRoomMessage>(create).ticket = kLongText;
@@ -148,6 +152,10 @@ namespace BECore::Tests {
                 AppendClientMessage(out, join);
                 AppendClientMessage(out, signedJoin);
                 AppendClientMessage(out, listRooms);
+                AppendClientMessage(out, getRecord);
+                AppendClientMessage(out, deleteAccount);
+                AppendRecordMessage(out, kLongGame, record);
+                AppendAccountDeletedMessage(out);
             }
         };
 

@@ -356,6 +356,9 @@ namespace BECore {
                        [&](RoomListMessage& message) { OnRoomList(std::move(message)); },
                        // A newer server may send messages this client does not know
                        [](const UnknownServerMessage&) {},
+                       // This client asks for no record: what a server pushes of one is dropped
+                       [](const RecordMessage&) {},
+                       [](const AccountDeletedMessage&) {},
                    },
                    *parsed);
     }

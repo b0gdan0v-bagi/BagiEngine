@@ -115,7 +115,7 @@ namespace BECore {
         RoomWirePong() : RoomWireEnvelope(RoomMessageTypes::kPong) {}
     };
 
-    /// One seat of `lobby`: `connected` and `name` only for a human, `account` only for a human who has one; `kind` is the lower case wire name, not the enum
+    /// One seat of `lobby`: `connected` and `name` only for a human, `account` and `number` only for a human who has one; `kind` is the lower case wire name, not the enum
     struct RoomWireSeat {
         BE_CLASS(RoomWireSeat)
 
@@ -123,6 +123,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<bool> connected;
         BE_REFLECT_FIELD TextView kind;
         BE_REFLECT_FIELD Optional<TextView> name;
+        BE_REFLECT_FIELD Optional<int64_t> number;
         BE_REFLECT_FIELD int seat = 0;
     };
 
@@ -163,6 +164,43 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<RoomWireListing> rooms;
 
         RoomWireRooms() : RoomWireEnvelope(RoomMessageTypes::kRooms) {}
+    };
+
+    /// `record`: `data` is the record's own document, written as it is; it and `number` are absent for what the record lacks
+    struct RoomWireRecord : RoomWireEnvelope {
+        BE_CLASS(RoomWireRecord)
+
+        BE_REFLECT_FIELD Optional<JsonPayload> data;
+        BE_REFLECT_FIELD TextView game;
+        BE_REFLECT_FIELD Optional<int64_t> number;
+
+        RoomWireRecord() : RoomWireEnvelope(RoomMessageTypes::kRecord) {}
+    };
+
+    /// `account_deleted`
+    struct RoomWireAccountDeleted : RoomWireEnvelope {
+        BE_CLASS(RoomWireAccountDeleted)
+
+        RoomWireAccountDeleted() : RoomWireEnvelope(RoomMessageTypes::kAccountDeleted) {}
+    };
+
+    /// `get_record`: `ticket` only when the sender shows one
+    struct RoomWireGetRecord : RoomWireEnvelope {
+        BE_CLASS(RoomWireGetRecord)
+
+        BE_REFLECT_FIELD TextView game;
+        BE_REFLECT_FIELD Optional<TextView> ticket;
+
+        RoomWireGetRecord() : RoomWireEnvelope(RoomMessageTypes::kGetRecord) {}
+    };
+
+    /// `delete_account`
+    struct RoomWireDeleteAccount : RoomWireEnvelope {
+        BE_CLASS(RoomWireDeleteAccount)
+
+        BE_REFLECT_FIELD TextView ticket;
+
+        RoomWireDeleteAccount() : RoomWireEnvelope(RoomMessageTypes::kDeleteAccount) {}
     };
 
     /// `join_room`: `token` when a member returns, `name` (and `ticket` when it has one) otherwise

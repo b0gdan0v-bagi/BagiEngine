@@ -40,6 +40,12 @@ namespace BECore {
         inline constexpr StringView kTicketUsed = "ticket_used";
         /// The account holds a seat of the room already
         inline constexpr StringView kAccountInRoom = "account_in_room";
+        /// The server keeps no records at all, or the game has no record rule (.claude/rules/rooms-records.md)
+        inline constexpr StringView kNoRecords = "no_records";
+        /// `get_record` without a ticket from a connection whose seat has no account
+        inline constexpr StringView kNoAccount = "no_account";
+        /// The records cannot be read or written now: worth another try later
+        inline constexpr StringView kStorageUnavailable = "storage_unavailable";
         /// `create_room` asks for a turn limit that the server does not let a host have
         inline constexpr StringView kTurnLimitRefused = "turn_limit_refused";
         inline constexpr StringView kInternalError = "internal_error";

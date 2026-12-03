@@ -91,6 +91,10 @@ namespace BECore::Fuzz {
             client("client-action.bin", ActionMessage{12, String(card)});
             client("client-leave.bin", LeaveMessage{});
             client("client-ping.bin", PingMessage{});
+            client("client-get-record.bin", GetRecordMessage{String(kGame), String()});
+            client("client-get-record-ticket.bin", GetRecordMessage{String(kGame), ticket});
+            client("client-delete-account.bin", DeleteAccountMessage{ticket});
+            client("client-delete-account-no-ticket.bin", DeleteAccountMessage{});
 
             server("server-joined.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false));
             server("server-joined-account.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false, true));
@@ -106,6 +110,11 @@ namespace BECore::Fuzz {
             server("server-lobby-turn-limit.bin", MakeLobbyMessage(lobby));
             lobby.seats[0].account = true;
             server("server-lobby-account.bin", MakeLobbyMessage(lobby));
+            lobby.seats[0].number = 1500;
+            server("server-lobby-number.bin", MakeLobbyMessage(lobby));
+            server("server-record.bin", MakeRecordMessage(kGame, SeatedRecord{R"({"matches":3})", 3}));
+            server("server-record-empty.bin", MakeRecordMessage(kGame, SeatedRecord{}));
+            server("server-account-deleted.bin", MakeAccountDeletedMessage());
             constexpr StringView view = R"({"hand":["c1_0","c1_1"],"turn":1})";
             const String actions = Format("[{}]", card);
             server("server-view.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions));
