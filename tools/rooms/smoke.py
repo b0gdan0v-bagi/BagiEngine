@@ -671,8 +671,7 @@ def human_numbers(human: Human) -> list[int | None]:
 class RecordsRun:
     """What the `records` scenario hands out and collects: its tickets, and every output of its processes for the check that none of it shows."""
 
-    def __init__(self, exe: Path):
-        self.exe = exe
+    def __init__(self):
         self.accounts = [secrets.token_hex(ID_BYTES), secrets.token_hex(ID_BYTES)]
         self.tickets: list[str] = []
         self.outputs: list[str] = []
@@ -686,15 +685,21 @@ class RecordsRun:
         check(answer.get("type") == "record" and answer.get("game") == "cards", f"expected a record, got {answer}")
         return answer
 
-    def play_a_hand(self, server: RoomServer) -> None:
-        host = Human(server.port)
+    def play_two_users(self, port: int) -> list[Human]:
+        """A `cards` room of the two accounts, played to the end; its host and its guest, still connected."""
+        host = Human(port)
         host.send({"type": "create_room", "game": "cards", "name": "Host", "options": {}, "ticket": self.ticket(0)})
         host.wait_for("joined")
-        guest = Human(server.port)
+        guest = Human(port)
         guest.send({"type": "join_room", "code": host.room, "name": "Guest", "ticket": self.ticket(1)})
         guest.wait_for("joined")
         host.send({"type": "start"})
         play_to_the_end([host, guest])
+        return [host, guest]
+
+    def play_a_hand(self, port: int) -> None:
+        """A hand whose match is stored while its players are there: each is sent its record, and the lobby carries both numbers."""
+        host, guest = self.play_two_users(port)
         for human in (host, guest):
             record = human.wait_for("record")
             check(record.get("number") == 1 and record.get("data", {}).get("matches") == 1, f"the record after one hand is {record}")
@@ -723,14 +728,14 @@ class RecordsRun:
 
 def scenario_records(exe: Path) -> bool:
     """False when the build has no SQLite, so there is nothing to run."""
-    run = RecordsRun(exe)
+    run = RecordsRun()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         url = f"sqlite:{Path(folder) / 'records.db'}"
         unopenable = f"sqlite:{Path(folder) / 'no-such-folder' / 'records.db'}"
         environment = {TICKET_SECRET_VARIABLE: SMOKE_TICKET_SECRET, DATABASE_VARIABLE: url}
         try:
             with RoomServer(exe, [], environment) as server:
-                run.play_a_hand(server)
+                run.play_a_hand(server.port)
                 run.outputs.append(end_and_read_log(server))
         except ServerExitedEarly as refused:
             if NO_SQLITE_REFUSAL in refused.output:

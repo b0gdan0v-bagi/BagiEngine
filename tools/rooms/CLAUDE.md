@@ -52,12 +52,15 @@ Scenarios, each on a fresh server (`--port 0`): wrong seat numbers; wrong and ma
 ```bash
 python3 tools/rooms/docker_check.py                       # from the engine root: builds the image bagi-room-server-check, runs, checks
 python3 tools/rooms/docker_check.py --image bagi-room-server   # an image that exists: no build
+python3 tools/rooms/docker_check.py --postgres            # the records over a real Postgres
 python3 tools/rooms/docker_check.py --context . --dockerfile engine/tools/rooms/Dockerfile   # from a game's root
 python3 -m unittest discover tools/rooms/tests            # the unit test: a fake runner, no docker
 python -m pytest tools/web/tests tools/rooms/tests    # both folders in one run (each has a build_and_deploy.py; the tests load their own by path)
 ```
 
-It runs the container with `PORT=9090`, `BAGI_ROOMS_TEST_GAMES=1`, `BAGI_ROOMS_ORIGINS` and `BAGI_ROOMS_SHUTDOWN_GRACE_MS`, publishes the port on a free one of 127.0.0.1, and checks: the listening line for `PORT` and the settings line in `docker logs`; `/healthz`; the Origin rules; a `cards` room (`joined`); `docker stop` ends with exit code 0 and the connected client is closed with 1001. Exit codes as `smoke.py` (77: no `docker` or no daemon). The container is always removed, the image stays. It reuses `Human` and `http_get` of `smoke.py`; every `docker` call goes through `run_docker`, which the unit test replaces.
+`--postgres` is the only run of the Postgres backend: the engine's server over a `postgres:17-alpine` container on a network of the check's own, and an image of `BagiRoomStoreCheck` built from the same Dockerfile (`--check-image` takes one that exists). The contract twice; a hand stored; the record after a restart of the server; the database stopped and started again (`storage_unavailable`, then the match arrives); the database paused (the server still stops, exit code 0, one write reported lost); nothing secret in any output. It plays `cards`, so a game's server image cannot take its place.
+
+Without it the check runs the container with `PORT=9090`, `BAGI_ROOMS_TEST_GAMES=1`, `BAGI_ROOMS_ORIGINS` and `BAGI_ROOMS_SHUTDOWN_GRACE_MS`, publishes the port on a free one of 127.0.0.1, and checks: the listening line for `PORT` and the settings line in `docker logs`; `/healthz`; the Origin rules; a `cards` room (`joined`); `docker stop` ends with exit code 0 and the connected client is closed with 1001. Exit codes as `smoke.py` (77: no `docker` or no daemon). In either mode what was started is removed and the images stay. It reuses `Human` and `http_get` of `smoke.py`; every `docker` call goes through `run_docker`, which the unit test replaces.
 
 ## The deploy without a build on Railway
 
@@ -70,9 +73,9 @@ python3 engine/tools/rooms/build_and_deploy.py --server-target BagiMahjongServer
 python3 -m unittest discover tools/rooms/tests                         # the unit test: a fake runner, no docker, no railway
 ```
 
-It runs the `build` stage of `Dockerfile` (`docker build --platform linux/amd64 --target build`), takes `/out` out of it with `docker create` / `cp` / `rm`, and stages `app/` (the executable `room-server` and its shared libraries) beside `Dockerfile.prebuilt` copied as `Dockerfile` (debian-slim, `libstdc++6`); `railway up <stage> --path-as-root --service <name> --detach` uploads that folder only (a few MB). `--deploy` first needs a green full test run of HEAD of the source and a tree that is HEAD (`tools/alltests/CLAUDE.md`), checked before the Docker build; `--skip-alltests` deploys anyway and says so, `--dry-run` only reports it. `linux/amd64` is Railway's architecture: on an arm machine the compiler runs in emulation and is slow. Its model is `tools/web/build_and_deploy.py`; it reads and writes no secret (the Railway CLI has its own login or `RAILWAY_TOKEN`). **Manual:** the real build and deploy are not run by any test.
+It runs the `build` stage of `Dockerfile` (`docker build --platform linux/amd64 --target build`), takes `/out` out of it with `docker create` / `cp` / `rm`, and stages `app/` (the executable `room-server` and its shared libraries) beside `Dockerfile.prebuilt` copied as `Dockerfile` (debian-slim and the same system libraries); `railway up <stage> --path-as-root --service <name> --detach` uploads that folder only (a few MB). `--deploy` first needs a green full test run of HEAD of the source and a tree that is HEAD (`tools/alltests/CLAUDE.md`), checked before the Docker build; `--skip-alltests` deploys anyway and says so, `--dry-run` only reports it. `linux/amd64` is Railway's architecture: on an arm machine the compiler runs in emulation and is slow. Its model is `tools/web/build_and_deploy.py`; it reads and writes no secret (the Railway CLI has its own login or `RAILWAY_TOKEN`). **Manual:** the real build and deploy are not run by any test.
 
-`Dockerfile.prebuilt` and the last stage of `Dockerfile` run the same binary the same way: change one, change the other (a test compares `WORKDIR`, `ENV`, `EXPOSE`, `USER`, `ENTRYPOINT`; `libstdc++6` and the base image stay equal by hand). Both `Dockerfile` stage names (`build`) and `/out/room-server` are a contract with the script.
+`Dockerfile.prebuilt` and the last stage of `Dockerfile` run the same binary the same way: change one, change the other (a test compares `WORKDIR`, `ENV`, `EXPOSE`, `USER`, `ENTRYPOINT` and the installed packages; the base image stays equal by hand). Both `Dockerfile` stage names (`build`) and `/out/room-server` are a contract with the script.
 
 ## The judge
 

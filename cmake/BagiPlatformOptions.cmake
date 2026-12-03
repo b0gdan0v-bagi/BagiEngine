@@ -7,6 +7,7 @@
 #   ENGINE_WITH_REMOTE_CONTROL  ON   The sockets of the engine: RemoteControlModule (the WebSocket server of the control API and the WebSocket
 #                                    client) with its start in Application, RoomServer, and the desktop transport of RoomClient. RoomClient
 #                                    itself is built without it (the browser transport is its web half). Forced OFF on the web.
+#   ENGINE_WITH_POSTGRES        OFF  The Postgres backend of RoomStore over the system's libpq, which must then be found. ON in linux-server-release.
 #   ENGINE_STATIC_SDL           OFF  SDL3 and SDL3_image as static libraries. The target name SDL3-shared stays (an INTERFACE
 #                                    shim over SDL3::SDL3-static, made in cmake/BagiEngine.cmake), because the vendored imgui
 #                                    CMake file and our modules link that name.
@@ -47,6 +48,7 @@ set(ENGINE_TARGET_MOBILE ${ENGINE_TARGET_ANDROID})
 
 option(ENGINE_WITH_VULKAN "Build the Vulkan renderer backend (VulkanModule)" ON)
 option(ENGINE_WITH_REMOTE_CONTROL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" ON)
+option(ENGINE_WITH_POSTGRES "Build the Postgres backend of the room server's store (RoomStore; needs libpq)" OFF)
 option(ENGINE_STATIC_SDL "Build SDL3 and SDL3_image as static libraries" OFF)
 option(ENGINE_SINGLE_THREAD "Run the task system without worker threads" OFF)
 option(ENGINE_PROFILER "Record the BE_PROFILE_* zones, frames and counters" OFF)

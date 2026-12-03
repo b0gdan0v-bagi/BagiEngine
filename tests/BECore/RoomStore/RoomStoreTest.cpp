@@ -51,7 +51,14 @@ namespace BECore::Tests {
     }
 
     TEST(RoomStoreTest, AUrlThatNamesNoStoreOfThisBuildIsRefusedWithoutBeingQuoted) {
-        for (const char* url : {"", "sqlite:", "mysql://user:hunter2@host/db", "postgres://user:hunter2@host/db", "postgresql://user:hunter2@host/db", "hunter2.db", "SQLITE:hunter2.db"}) {
+        Vector<const char*> urls = {"", "sqlite:", "mysql://user:hunter2@host/db", "hunter2.db", "SQLITE:hunter2.db"};
+#if BE_ROOMSTORE_POSTGRES
+        urls.push_back("postgres://user:hunter2@host/db?no_such_parameter=1");
+#else
+        urls.push_back("postgres://user:hunter2@host/db");
+        urls.push_back("postgresql://user:hunter2@host/db");
+#endif
+        for (const char* url : urls) {
             const auto store = MakeRoomStore(url);
             ASSERT_FALSE(store.has_value()) << url;
             EXPECT_EQ(store.error().code, String(ControlErrors::kInvalidParams)) << url;
@@ -95,6 +102,11 @@ namespace BECore::Tests {
     TEST_F(RoomStoreSqliteTest, KeepsItsDataForTheNextStoreOverTheFile) {
         const String path = DatabasePath();
         ExpectNoFailures(CheckRoomStoreKeepsData([&path] { return OpenStore(path); }));
+    }
+
+    TEST_F(RoomStoreSqliteTest, TwoStoresThatWriteToTheFileAtOnceLoseNoMatch) {
+        const String path = DatabasePath();
+        ExpectNoFailures(CheckRoomStoreSharedByTwo([&path] { return OpenStore(path); }));
     }
 
     TEST_F(RoomStoreSqliteTest, ASecondConnectionToTheFileDeletesWhileTheFirstStaysOpen) {

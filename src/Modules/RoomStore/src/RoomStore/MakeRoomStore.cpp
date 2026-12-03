@@ -1,5 +1,8 @@
 #include "MakeRoomStore.h"
 
+#if BE_ROOMSTORE_POSTGRES
+#include <RoomStore/PostgresRoomStore.h>
+#endif
 #if BE_ROOMSTORE_SQLITE
 #include <RoomStore/SqliteRoomStore.h>
 #endif
@@ -32,7 +35,15 @@ namespace BECore {
 #endif
         }
         if (url.starts_with(kPostgresScheme) || url.starts_with(kPostgresqlScheme)) {
+#if BE_ROOMSTORE_POSTGRES
+            String text(url);
+            if (!PostgresRoomStore::CanReadUrl(text)) {
+                return Refused("the Postgres URL cannot be read");
+            }
+            return UniquePtr<IRoomStore>(MakeUnique<PostgresRoomStore>(std::move(text)));
+#else
             return Refused("this build has no Postgres backend");
+#endif
         }
         return Refused("the database has to be `sqlite:<path>`, `postgres://...` or `postgresql://...`");
     }

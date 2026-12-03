@@ -108,6 +108,52 @@ class RunTest(unittest.TestCase):
         self.assertEqual(started[-1], "img")
 
 
+class PostgresTest(unittest.TestCase):
+    class FailingContract(FakeDocker):
+        """Everything succeeds but the run of the image of the store's contract."""
+
+        def __call__(self, arguments, capture=True):
+            result = super().__call__(arguments, capture)
+            if arguments[0] == "run" and arguments[-1] == docker_check.STORE_CHECK_TAG:
+                result.returncode, result.stderr = 1, "BagiRoomStoreCheck: a check failed"
+            return result
+
+    def run_failing(self) -> tuple["PostgresTest.FailingContract", int, str]:
+        runner = self.FailingContract()
+        code, text = run_check(["--postgres"], runner)
+        return runner, code, text
+
+    def test_the_server_and_the_contract_images_are_built_from_the_same_dockerfile(self):
+        runner, _, _ = self.run_failing()
+        server, contract = [call for call in runner.calls if call[0] == "build"]
+        self.assertNotIn("--build-arg", server)
+        self.assertEqual(contract[contract.index("--build-arg") + 1], f"SERVER_TARGET={docker_check.STORE_CHECK_TARGET}")
+        self.assertEqual(server[server.index("-f") + 1], contract[contract.index("-f") + 1])
+
+    def test_a_failed_contract_fails_the_check_and_leaves_no_container_volume_or_network(self):
+        runner, code, text = self.run_failing()
+        self.assertEqual(code, docker_check.EXIT_FAILED)
+        self.assertIn("a check failed", text)
+        network = next(call for call in runner.calls if call[:2] == ["network", "create"])[2]
+        database = next(call for call in runner.calls if call[0] == "run" and call[-1] == docker_check.POSTGRES_IMAGE)
+        removed = [call[-1] for call in runner.calls if call[:3] == ["rm", "-f", "-v"]]
+        self.assertIn(database[database.index("--name") + 1], removed)
+        self.assertEqual(runner.calls[-1], ["network", "rm", network])
+
+    def test_the_contract_gets_the_password_the_database_was_made_with(self):
+        runner, _, _ = self.run_failing()
+        database = next(call for call in runner.calls if call[0] == "run" and call[-1] == docker_check.POSTGRES_IMAGE)
+        password = next(item for item in database if item.startswith("POSTGRES_PASSWORD=")).split("=", 1)[1]
+        contract = next(call for call in runner.calls if call[0] == "run" and call[-1] == docker_check.STORE_CHECK_TAG)
+        self.assertTrue(any(f":{password}@{docker_check.DATABASE_HOST}/" in item for item in contract), contract)
+
+    def test_without_the_flag_no_network_and_no_database_are_made(self):
+        runner = FakeDocker(run_code=125)
+        run_check(["--image", "img"], runner)
+        self.assertNotIn("network", runner.verbs())
+        self.assertNotIn(docker_check.POSTGRES_IMAGE, [call[-1] for call in runner.calls])
+
+
 class PureTest(unittest.TestCase):
     def test_the_listening_port_is_read_from_the_server_line(self):
         self.assertEqual(docker_check.listening_port("x\nBagiRoomServer listening on ws://0.0.0.0:9090\n"), 9090)

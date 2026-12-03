@@ -184,30 +184,18 @@ namespace BECore {
                 }
                 applied = code == SQLITE_ROW;
             }
-            Vector<SeatedRecord> records(match.seats.size());
-            for (size_t seat = 0; seat < match.seats.size(); ++seat) {
-                if (match.seats[seat].account.empty()) {
-                    continue;
-                }
-                auto record = SelectRecord(db, game, match.seats[seat].account);
-                if (!record) {
-                    return std::unexpected(std::move(record.error()));
-                }
-                records[seat] = std::move(*record);
+            auto records = ReadSeatRecords(match, [&](const String& account) { return SelectRecord(db, game, account); });
+            if (!records) {
+                return std::unexpected(std::move(records.error()));
             }
             if (applied) {
-                return TakeAccountRecords(match, records);
+                return TakeAccountRecords(match, *records);
             }
-            if (auto ran = RunRecordRule(match, rule, records); !ran) {
+            if (auto ran = RunRecordRule(match, rule, *records); !ran) {
                 return std::unexpected(std::move(ran.error()));
             }
-            for (size_t seat = 0; seat < match.seats.size(); ++seat) {
-                if (match.seats[seat].account.empty()) {
-                    continue;
-                }
-                if (auto stored = StoreRecord(db, game, match.seats[seat].account, records[seat]); !stored) {
-                    return std::unexpected(std::move(stored.error()));
-                }
+            if (auto stored = WriteSeatRecords(match, *records, [&](const String& account, const SeatedRecord& record) { return StoreRecord(db, game, account, record); }); !stored) {
+                return std::unexpected(std::move(stored.error()));
             }
             {
                 Statement mark(db, "INSERT INTO bagi_room_matches(match_id, game, applied_at) VALUES(?1, ?2, CAST(strftime('%s', 'now') AS INTEGER))");
@@ -218,7 +206,7 @@ namespace BECore {
             if (const int code = transaction.Commit(); code != SQLITE_OK) {
                 return Unavailable("commit a match", code);
             }
-            return TakeAccountRecords(match, records);
+            return TakeAccountRecords(match, *records);
         }
 
     }  // namespace

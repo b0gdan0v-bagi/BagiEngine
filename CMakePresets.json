@@ -322,6 +322,7 @@
                 "ENGINE_WITH_VULKAN": "OFF",
                 "ENGINE_BUILD_TESTS": "OFF",
                 "ENGINE_STATIC_SDL": "ON",
+                "ENGINE_WITH_POSTGRES": "ON",
                 "BE_WITH_EDITOR": "OFF",
                 "SDL_UNIX_CONSOLE_BUILD": "ON",
                 "CMAKE_POSITION_INDEPENDENT_CODE": "OFF"

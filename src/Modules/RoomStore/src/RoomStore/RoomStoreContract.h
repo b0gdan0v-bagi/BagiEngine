@@ -18,4 +18,8 @@ namespace BECore {
     /// What outlives a store, for a backend that keeps its data: what one store wrote, the next over the same database has. The same answer
     [[nodiscard]] Vector<String> CheckRoomStoreKeepsData(RoomStoreOpener open);
 
+    /// What two stores over one database promise while both write at once, as two servers over it do: a match that both are given counts once, and no
+    /// match of either is lost under the other's. Runs a thread of its own. The same answer
+    [[nodiscard]] Vector<String> CheckRoomStoreSharedByTwo(RoomStoreOpener open);
+
 }  // namespace BECore

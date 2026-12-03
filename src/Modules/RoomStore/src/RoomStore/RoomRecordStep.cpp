@@ -45,6 +45,34 @@ namespace BECore {
         return {};
     }
 
+    std::expected<Vector<SeatedRecord>, ControlError> ReadSeatRecords(const SeatedMatch& match, FunctionRef<std::expected<SeatedRecord, ControlError>(const String& account)> read) {
+        Vector<SeatedRecord> records(match.seats.size());
+        for (size_t seat = 0; seat < match.seats.size(); ++seat) {
+            if (match.seats[seat].account.empty()) {
+                continue;
+            }
+            auto record = read(match.seats[seat].account);
+            if (!record) {
+                return std::unexpected(std::move(record.error()));
+            }
+            records[seat] = std::move(*record);
+        }
+        return records;
+    }
+
+    std::expected<void, ControlError> WriteSeatRecords(const SeatedMatch& match, Span<const SeatedRecord> records,
+                                                       FunctionRef<std::expected<void, ControlError>(const String& account, const SeatedRecord& record)> write) {
+        for (size_t seat = 0; seat < match.seats.size(); ++seat) {
+            if (match.seats[seat].account.empty()) {
+                continue;
+            }
+            if (auto written = write(match.seats[seat].account, records[seat]); !written) {
+                return written;
+            }
+        }
+        return {};
+    }
+
     Vector<RoomAccountRecord> TakeAccountRecords(const SeatedMatch& match, Span<SeatedRecord> records) {
         Vector<RoomAccountRecord> taken;
         for (size_t seat = 0; seat < match.seats.size(); ++seat) {

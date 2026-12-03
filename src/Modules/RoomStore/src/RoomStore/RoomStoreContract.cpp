@@ -143,6 +143,30 @@ namespace BECore {
 
         const SeatedRecord kNone;
 
+        /// How many matches each of two stores applies on its own, and how many more both apply
+        constexpr int kSharedRounds = 20;
+
+        /// Adds one to the number of every account
+        bool CountMatch(const SeatedMatch&, Span<SeatedRecord> records) {
+            for (SeatedRecord& record : records) {
+                record.number = record.number.value_or(0) + 1;
+            }
+            return true;
+        }
+
+        /// The matches of one of the two stores: in each round one that both have and one of its own, all of the same accounts
+        void ApplyRounds(IRoomStore& store, StringView side, const ContractRun& run, StringView game, const Vector<String>& accounts, Vector<String>& failures) {
+            const SeatedRecordRule rule = &CountMatch;
+            for (int round = 0; round < kSharedRounds; ++round) {
+                for (const String& id : {run.Name(Format("both-{}", round)), run.Name(Format("{}-{}", side, round))}) {
+                    if (const auto applied = store.ApplyMatch(game, MakeMatch(id, accounts), rule); !applied) {
+                        failures.push_back(Format("two stores at once: the {} store is refused: {} ({})", side, applied.error().code, applied.error().message));
+                        return;
+                    }
+                }
+            }
+        }
+
         void CheckMatches(ContractRun& run) {
             const String game = run.Name("game");
             const String other = run.Name("other-game");
@@ -315,6 +339,33 @@ namespace BECore {
         run.Use(*store);
         run.Holds("read", game, account, kNone);
         return run.TakeFailures();
+    }
+
+    Vector<String> CheckRoomStoreSharedByTwo(RoomStoreOpener open) {
+        const UniquePtr<IRoomStore> first = open();
+        const UniquePtr<IRoomStore> second = open();
+        // one after the other: what is checked is the writing, not the making of a database by two at once
+        if (!first || !second || !first->Open() || !second->Open()) {
+            return {String("two stores at once: they do not open")};
+        }
+        ContractRun run(*first);
+        const String game = run.Name("shared-game");
+        const Vector<String> accounts = {run.Name("shared-a"), run.Name("shared-b")};
+        Vector<String> firstFailures;
+        Vector<String> secondFailures;
+        Thread other("Second store", [&] { ApplyRounds(*second, "second", run, game, accounts, secondFailures); });
+        ApplyRounds(*first, "first", run, game, accounts, firstFailures);
+        other.join();
+
+        run.Case("two stores at once");
+        const SeatedRecord counted{"", 3 * kSharedRounds};
+        for (const String& account : accounts) {
+            run.Holds("each match once", game, account, counted);
+        }
+        Vector<String> failures = run.TakeFailures();
+        failures.insert(failures.end(), firstFailures.begin(), firstFailures.end());
+        failures.insert(failures.end(), secondFailures.begin(), secondFailures.end());
+        return failures;
     }
 
 }  // namespace BECore
