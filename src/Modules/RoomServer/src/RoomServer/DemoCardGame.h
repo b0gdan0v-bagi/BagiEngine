@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <Games/ISeatedGame.h>
+#include <Games/SeatedRecords.h>
 #include <cstdint>
 
 namespace BECore {
@@ -72,7 +73,7 @@ namespace BECore {
      *
      * The view of a seat is {"seat", "hand", "cardCounts", "table", "turn", "finished"}: its own cards, how many cards every
      * seat holds, the cards played (seat and card) and whose turn it is, and nothing else. ChooseComputerAction plays the
-     * lowest card id of the hand.
+     * lowest card id of the hand. The result of a match is {"plays"}, the cards played so far; ApplyDemoCardRecords is its record rule.
      *
      * The view, the actions and the outcome are the reflected structs above; the server writes them through their generated `WriteJson`.
      */
@@ -91,6 +92,7 @@ namespace BECore {
         std::expected<UniquePtr<SeatedOutcome>, ControlError> PerformSeatAction(int seat, JsonView action) override;
         bool ChooseComputerAction(int seat, JsonWriter& action) const override;
         bool IsFinished() const override;
+        bool WriteMatchResult(JsonWriter& result) const override;
         uint64_t GetStateVersion() const override;
 
         /// Test access to the truth, not part of the contract: the cards @p seat still holds (empty for a seat out of range)
@@ -123,6 +125,10 @@ namespace BECore {
     public:
         std::expected<UniquePtr<SeatedView>, ControlError> GetSeatView(int seat) const override;
     };
+
+    /// The record rule of the demo game: `data` counts the matches of the account (`matches`), those of them that were played to the end (`finished`)
+    /// and those it left (`left`); the public `number` is `matches`. False when an old record is not one this rule wrote
+    [[nodiscard]] bool ApplyDemoCardRecords(const SeatedMatch& match, Span<SeatedRecord> records);
 
     /// The card ids that @p text mentions and that sit in the hand of a seat other than @p seat in @p game right now
     [[nodiscard]] Vector<String> FindHiddenCards(const String& text, int seat, const DemoCardGame& game);

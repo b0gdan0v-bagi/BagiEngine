@@ -1,6 +1,7 @@
 #include "DemoCardGame.h"
 
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/JsonTape.h>
 #include <Generated/DemoCardGame.gen.hpp>
 
 namespace BECore {
@@ -25,6 +26,42 @@ namespace BECore {
         }
 
         const Vector<String> kNoCards;
+
+        struct DemoRecordCounts {
+            int64_t finished = 0;
+            int64_t left = 0;
+            int64_t matches = 0;
+        };
+
+        /// The counts that @p data holds (all zero for no record), or nothing for a text the rule did not write
+        Optional<DemoRecordCounts> ReadRecordCounts(const String& data) {
+            if (data.empty()) {
+                return DemoRecordCounts{};
+            }
+            JsonTape tape;
+            if (!tape.Parse(data)) {
+                return std::nullopt;
+            }
+            const JsonView root(tape, 0);
+            const auto finished = GetParamInt(root, "finished");
+            const auto left = GetParamInt(root, "left");
+            const auto matches = GetParamInt(root, "matches");
+            if (!finished || !left || !matches) {
+                return std::nullopt;
+            }
+            return DemoRecordCounts{*finished, *left, *matches};
+        }
+
+        String WriteRecordCounts(const DemoRecordCounts& counts) {
+            String data;
+            JsonWriter writer(data);
+            writer.BeginObject();
+            writer.Member("finished", counts.finished);
+            writer.Member("left", counts.left);
+            writer.Member("matches", counts.matches);
+            writer.EndObject();
+            return data;
+        }
 
     }  // namespace
 
@@ -160,6 +197,13 @@ namespace BECore {
         return _started && static_cast<int>(_table.size()) >= kTotalPlays;
     }
 
+    bool DemoCardGame::WriteMatchResult(JsonWriter& result) const {
+        result.BeginObject();
+        result.Member("plays", GetPlayCount());
+        result.EndObject();
+        return true;
+    }
+
     uint64_t DemoCardGame::GetStateVersion() const {
         return _version;
     }
@@ -185,6 +229,24 @@ namespace BECore {
             view->allHands.emplace_back().cards = GetHand(other);
         }
         return UniquePtr<SeatedView>(std::move(view));
+    }
+
+    bool ApplyDemoCardRecords(const SeatedMatch& match, Span<SeatedRecord> records) {
+        for (size_t seat = 0; seat < match.seats.size() && seat < records.size(); ++seat) {
+            if (match.seats[seat].account.empty()) {
+                continue;
+            }
+            auto counts = ReadRecordCounts(records[seat].data);
+            if (!counts) {
+                return false;
+            }
+            ++counts->matches;
+            counts->finished += match.finished ? 1 : 0;
+            counts->left += match.seats[seat].end == SeatedSeatEnd::Left ? 1 : 0;
+            records[seat].data = WriteRecordCounts(*counts);
+            records[seat].number = counts->matches;
+        }
+        return true;
     }
 
     Vector<String> FindHiddenCards(const String& text, int seat, const DemoCardGame& game) {
