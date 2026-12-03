@@ -50,6 +50,86 @@ namespace BECore {
         _accounts.emplace(std::move(verifier));
     }
 
+    void RoomHub::EnableRecords(RoomRecordSubmit submit) {
+        ASSERT(_connections.empty() && _accounts, "records are enabled after accounts and before the first connection");
+        _records = std::move(submit);
+    }
+
+    bool RoomHub::KeepsRecordsOf(StringView game) const {
+        return _records && _registry.FindRecordRule(game);
+    }
+
+    void RoomHub::SubmitRecordRequest(RoomRecordRequest request) {
+        request.id = ++_recordRequests;
+        _records(std::move(request));
+    }
+
+    void RoomHub::ReadNumber(const Room& room, const Optional<RoomTicketClaims>& claims) {
+        if (!claims || !KeepsRecordsOf(room.GetGameInfo().name)) {
+            return;
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Read;
+        request.game = room.GetGameInfo().name;
+        request.account = claims->account;
+        SubmitRecordRequest(std::move(request));
+    }
+
+    void RoomHub::SettleMatch(RoomEntry& entry) {
+        // Only a room of a hub that keeps records has a match to give
+        Optional<SeatedMatch> match = entry.room->TakeMatch();
+        if (!match) {
+            return;
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Apply;
+        request.game = entry.room->GetGameInfo().name;
+        request.match = std::move(*match);
+        SubmitRecordRequest(std::move(request));
+    }
+
+    void RoomHub::OnRecordResult(const RoomRecordResult& result, RoomTime now) {
+        if (!result.ok || result.op == RoomRecordOp::Delete) {
+            return;
+        }
+        for (auto& [code, entry] : _rooms) {
+            Room& room = *entry->room;
+            if (room.GetGameInfo().name != result.game) {
+                continue;
+            }
+            for (const RoomAccountRecord& record : result.records) {
+                room.SetAccountNumber(record.account, record.record.number);
+            }
+            Flush(*entry, now);
+        }
+        if (result.op == RoomRecordOp::Apply) {
+            PushRecords(result.game, Span<const RoomAccountRecord>(result.records.data(), result.records.size()));
+        }
+    }
+
+    void RoomHub::PushRecords(StringView game, Span<const RoomAccountRecord> records) {
+        for (const RoomAccountRecord& record : records) {
+            _broadcastIds.clear();
+            for (const auto& [code, entry] : _rooms) {
+                if (StringView(entry->room->GetGameInfo().name) != game) {
+                    continue;
+                }
+                for (const ConnectionId id : entry->connections) {
+                    const auto found = _connections.find(id);
+                    if (found != _connections.end() && entry->room->GetAccountOf(found->second.player) == StringView(record.account)) {
+                        _broadcastIds.push_back(id);
+                    }
+                }
+            }
+            if (_broadcastIds.empty()) {
+                continue;
+            }
+            _sendScratch.clear();
+            AppendRecordMessage(_sendScratch, game, record.record);
+            SendTextToMany(_broadcastIds, _sendScratch);
+        }
+    }
+
     std::expected<Optional<RoomTicketClaims>, ControlError> RoomHub::CheckTicket(StringView ticket) {
         if (!_accounts || ticket.empty()) {
             return Optional<RoomTicketClaims>();
@@ -344,6 +424,9 @@ namespace BECore {
         entry->options = message.options;
         entry->room->SetLobbyOptions(TapeDocument(message.options));
         entry->room->SetPublic(message.isPublic);
+        if (KeepsRecordsOf(info->name)) {
+            entry->room->KeepMatchRecord();
+        }
         entry->address = connection.address;
         entry->lastActivity = now;
         auto joined = AdmitMember(*entry->room, message.name, *claims, now);
@@ -362,6 +445,7 @@ namespace BECore {
         AppendJoinedMessage(_sendScratch, code, joined->player, joined->token, joined->seat, stored.room->IsHost(joined->player), stored.room->HasAccount(joined->player));
         SendText(id, _sendScratch);
         Flush(stored, now);
+        ReadNumber(*stored.room, *claims);
     }
 
     void RoomHub::HandleList(ConnectionId id, Connection& connection, const ListRoomsMessage& message, RoomTime now) {
@@ -497,6 +581,7 @@ namespace BECore {
         AppendJoinedMessage(_sendScratch, room.GetCode(), joined->player, joined->token, joined->seat, room.IsHost(joined->player), room.HasAccount(joined->player));
         SendText(id, _sendScratch);
         Flush(*entry, now);
+        ReadNumber(room, *claims);
     }
 
     void RoomHub::HandleChooseSeat(ConnectionId id, Connection& connection, const ChooseSeatMessage& message, RoomTime now) {
@@ -589,6 +674,7 @@ namespace BECore {
         if (room.GetPhase() == RoomPhase::Finished && !entry.finished) {
             entry.finished = true;
             entry.finishedAt = now;
+            SettleMatch(entry);
         }
         const uint64_t revision = room.GetLobbyRevision();
         const bool started = room.GetPhase() != RoomPhase::Lobby;
@@ -653,6 +739,8 @@ namespace BECore {
             connection->second.sentSeat = -1;
             connection->second.lastActivity = now;
         }
+        // A match that was broken off, or one that ended in the step that closes the room
+        SettleMatch(*found->second);
         _rooms.erase(found);
     }
 

@@ -147,8 +147,31 @@ namespace BECore {
         /// Whether the member is in the room with an account; false for an unknown player
         [[nodiscard]] bool HasAccount(PlayerId player) const;
 
+        /// The account of a member; empty for a guest and for an unknown player. In no message and no log line. Good until the next change of the room
+        [[nodiscard]] StringView GetAccountOf(PlayerId player) const;
+
         /// What a `lobby` message says now
         [[nodiscard]] LobbySnapshot GetLobbySnapshot() const;
+
+        /// Makes a start keep the match for the records (.claude/rules/rooms-records.md): who holds each seat and an id, which only such a room
+        /// draws from its RandomFn, after the game's seed. Nothing is kept of a start without any account. Before Start()
+        void KeepMatchRecord() {
+            _keepsRecord = true;
+        }
+
+        /**
+         * @brief The match to be settled, as it stands now: finished or not, the game's result and how each seat ends it. Once: later calls and a
+         * room that keeps no match give nothing. When a match has to be settled is the caller's to judge.
+         *
+         * A result of the game that is no complete object is logged and left out.
+         */
+        [[nodiscard]] Optional<SeatedMatch> TakeMatch();
+
+        /// The public number of the record of @p account, shown beside its member's seat
+        void SetAccountNumber(StringView account, Optional<int64_t> number);
+
+        /// Forgets @p account: its member stays on the seat as a guest, and the match that is kept no longer names it
+        void DetachAccount(StringView account);
 
         /// Whether the room is listed for `list_rooms` (the host's choice at `create_room`). Not part of the lobby snapshot, so
         /// it never moves the lobby revision. A room is private until this is set.
@@ -207,6 +230,8 @@ namespace BECore {
             String token;
             /// The account id, empty for a guest. In no message and no log line
             String account;
+            /// The public number of the account's record, when it is known
+            Optional<int64_t> number;
             int seat = 0;
             /// Whether the connection of the member is up (always true in the lobby: a dropped connection removes the member)
             bool connected = true;
@@ -216,6 +241,20 @@ namespace BECore {
             Optional<RoomTime> turnEnd;
         };
 
+        /// One seat of the match as it started
+        struct RosterSeat {
+            /// 0 for a seat a computer played from the start
+            PlayerId player = 0;
+            String account;
+        };
+
+        struct Roster {
+            String id;
+            Vector<RosterSeat> seats;
+        };
+
+        void TakeRoster();
+        [[nodiscard]] String ReadMatchResult();
         [[nodiscard]] const Member* FindMember(PlayerId player) const;
         [[nodiscard]] Member* FindMember(PlayerId player);
         [[nodiscard]] Optional<int> FindLowestFreeSeat() const;
@@ -249,6 +288,9 @@ namespace BECore {
         String _scratchText;
         JsonTape _scratchTape;
         bool _public = false;
+        bool _keepsRecord = false;
+        /// The match that is not settled yet; nothing when there is none to settle
+        Optional<Roster> _roster;
     };
 
 }  // namespace BECore

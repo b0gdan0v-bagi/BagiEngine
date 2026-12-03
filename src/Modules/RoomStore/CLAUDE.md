@@ -10,6 +10,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (a store is for a server). Module o
 | `RoomRecordStep.h/.cpp` | what every backend does between reading and writing: the rule, the check of what it left, the answer. A new backend goes through it, so none stores what another refuses |
 | `MemoryRoomStore.h/.cpp` | a store that dies with its object, for tests |
 | `SqliteRoomStore.h/.cpp` | the store in a SQLite file |
+| `RoomStoreRun.h/.cpp` | one `RoomRecordRequest` of a hub run against a store, with the record rule of the registry |
 | `MakeRoomStore.h/.cpp` | the store of a database URL; its errors never quote the URL |
 | `RoomStoreContract.h/.cpp` | the contract of `IRoomStore` as checks without gtest, so that they also run against a real database |
 

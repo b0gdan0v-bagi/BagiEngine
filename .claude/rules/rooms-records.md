@@ -23,12 +23,15 @@ A room server may keep one record per game and account (`.claude/rules/rooms-acc
 
 - Only in a hub with records enabled, for a game with a rule, when at least one seat started with an account. The room takes the roster at the start (who held each seat) and a match id of 128 random bits, drawn after the game's seed and only for such a room, so that nothing else draws differently.
 - Exactly once: when the room's phase becomes `Finished`, or when a started room that is not settled yet is closed (everybody left, or all away for the abandoned timeout; `finished` false). A reconnect, a later close of a finished room and a repeated call give nothing more.
-- The end of a seat at that moment: `Left` (the member sent `leave`, recorded before the member is erased), `Away` (its connection is down), `Present`.
+- The end of a seat at that moment: `Left` (the member sent `leave`: after the start nothing else takes a member out), `Away` (its connection is down), `Present`.
+- The game's result is read at that moment too; one that is no complete object is logged and left empty. A match whose accounts were all deleted before it ended is still applied and stores nothing.
 - A server that stops or restarts settles nothing: the rooms are lost, and that is nobody's leaving.
 
 ## The port (`Rooms/RoomRecords.h`)
 
-The hub stays pure and single-threaded: `RoomHub::EnableRecords(submit)` (after `EnableAccounts`, before the first connection) hands out `RoomRecordRequest {id, op: Apply | Read | Delete, connection (0: the hub's own), game, account, match}`; the caller brings `RoomRecordResult {id, op, connection, game, account, ok, records}` back through `OnRecordResult(result, now)`. The results of successful requests come in the order of the requests.
+The hub stays pure and single-threaded: `RoomHub::EnableRecords(submit)` (after `EnableAccounts`, before the first connection) hands out `RoomRecordRequest {id, op: Apply | Read | Delete, connection (0: the hub's own), game, account, match}`; the caller brings `RoomRecordResult {id, op, connection, game, account, ok, records}` back through `OnRecordResult(result, now)`. The results of successful requests come in the order of the requests. `submit` must not call back into the hub. `RoomStore/RoomStoreRun.h` runs one request against a store with the registry's rule.
+
+A successful result of an `Apply` or a `Read` sets the numbers in every room of its game, which is flushed; after an `Apply` each connected member of such a room whose account the result holds is then sent its `record`. A result may come for a room that is gone: what was stored stays and nobody is told. A failed one changes no room.
 
 ## Storage (`RoomStore`)
 
