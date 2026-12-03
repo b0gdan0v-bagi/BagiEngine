@@ -29,11 +29,12 @@ namespace BECore {
                 origins += origin;
             }
             return Format("Room server settings: port {}, bind {}, origins {} [{}], max connections {} (+{} in the handshake), max per address {}, per-address rules {}, max rooms per address {}, "
-                          "lobby timeout {} ms, trusted proxy hops {}, computer delay {} ms, reconnect grace {} ms, turn limit {} ms, "
+                          "lobby timeout {} ms, trusted proxy hops {}, computer delay {} ms, reconnect grace {} ms, turn limit {} ms, host turn limit {}..{} ms, "
                           "ping interval {} ms, stats interval {} ms, shutdown grace {} ms",
                           port, args.bind == SocketBind::AnyAddress ? "any" : "loopback", args.origins.size(), origins, args.maxConnections, kHandshakeConnectionReserve, args.maxConnectionsPerAddress,
                           args.maxConnectionsPerAddress != 0 || args.trustedProxyHops != 0 ? "on" : "off", args.maxRoomsPerAddress, args.lobbyTimeout.count(), args.trustedProxyHops,
-                          args.computerDelay.count(), args.reconnectGrace.count(), args.turnLimit.count(), args.pingInterval.count(), args.statsInterval.count(), args.shutdownGrace.count());
+                          args.computerDelay.count(), args.reconnectGrace.count(), args.turnLimit.count(), args.minHostTurnLimit.count(), args.maxHostTurnLimit.count(), args.pingInterval.count(),
+                          args.statsInterval.count(), args.shutdownGrace.count());
         }
 
         int Serve(const SeatedGameRegistry& registry, const RoomServerArgs& args) {

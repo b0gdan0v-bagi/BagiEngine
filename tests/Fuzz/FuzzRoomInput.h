@@ -40,6 +40,8 @@ namespace BECore::Fuzz {
         inline constexpr size_t kMaxMessageBytes = 2048;
         /// Short enough for the ticks of one input to run a member's turn out
         inline constexpr std::chrono::milliseconds kTurnLimit{5000};
+        /// The floor of a limit a host asks for, low for the same reason
+        inline constexpr std::chrono::milliseconds kMinHostTurnLimit{100};
         /// The words of the random function of the hub (a recorded session names the codes and tokens this makes)
         inline constexpr uint64_t kRandomSeed = 0x9E3779B97F4A7C15ULL;
 
@@ -65,6 +67,7 @@ namespace BECore::Fuzz {
             settings.ratePerSecond = kUnlimitedRate;
             settings.timings.computerDelay = std::chrono::milliseconds(0);
             settings.timings.turnLimit = kTurnLimit;
+            settings.minHostTurnLimit = kMinHostTurnLimit;
             return settings;
         }
 

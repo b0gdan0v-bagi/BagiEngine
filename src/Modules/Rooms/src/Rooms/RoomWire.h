@@ -18,8 +18,9 @@ namespace BECore {
     // message struct, a fixture of a test): a wire struct is a local of the `Append*Message` that fills it and never outlives that document.
     // The texts are `TextView`s of what the writer's caller passes in (its arguments, the `LobbySnapshot`, `RoomListMessage` or `ClientMessage`) or of static names
     // (`RoomMessageTypes::k*`, `GetPhaseName`, `GetSeatKindName`), all alive for the whole call, and the two lists are `ArenaVector`s on the scratch scope the
-    // `Append*Message` opens above the struct (`Reflection/CLAUDE.md`, "Answers on the scratch arena"). A view is never read back, so no wire struct is parsed into. `options` of `lobby` and of a
-    // listing are present only when the room has public options (a non-empty object): the one who fills the struct decides, the writer only skips an absent `Optional`.
+    // `Append*Message` opens above the struct (`Reflection/CLAUDE.md`, "Answers on the scratch arena"). A view is never read back, so no wire struct is parsed into. `options` and `turnLimitMs` of
+    // `lobby` and of a listing are present only when the room has public options (a non-empty object) or a turn limit: the one who fills the struct decides, the writer only skips an absent
+    // `Optional`.
 
     /// `type` and `v`, which every message has; the generator merges these keys with those of the derived struct, so they land between its own keys in the sorted order
     struct RoomWireEnvelope {
@@ -66,6 +67,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView name;
         BE_REFLECT_FIELD JsonPayload options;
         BE_REFLECT_FIELD Optional<bool> _public;
+        BE_REFLECT_FIELD Optional<uint64_t> turnLimitMs;
 
         RoomWireCreateRoom() : RoomWireEnvelope(RoomMessageTypes::kCreateRoom) {}
     };
@@ -130,6 +132,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView phase;
         BE_REFLECT_FIELD TextView room;
         BE_REFLECT_FIELD ArenaVector<RoomWireSeat> seats;
+        BE_REFLECT_FIELD Optional<uint64_t> turnLimitMs;
 
         RoomWireLobby() : RoomWireEnvelope(RoomMessageTypes::kLobby) {}
     };
@@ -144,6 +147,7 @@ namespace BECore {
         BE_REFLECT_FIELD int seats = 0;
         BE_REFLECT_FIELD bool started = false;
         BE_REFLECT_FIELD int taken = 0;
+        BE_REFLECT_FIELD Optional<uint64_t> turnLimitMs;
     };
 
     /// `rooms`

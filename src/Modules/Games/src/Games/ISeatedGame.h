@@ -67,14 +67,15 @@ namespace BECore {
          * by PerformSeatAction() (the client sends back what it read).
          *
          * Empty when the seat cannot act (not its turn, the game is finished or not started). A list that is not empty means the seat has
-         * to act: a server with a turn limit starts the seat's time on it. invalid_seat for a seat out of range.
+         * to act: a room with a turn limit starts the seat's time on it. Any room may have one (the server's, or the one its host asked
+         * for), so every seated game has to be ready for it. invalid_seat for a seat out of range.
          */
         [[nodiscard]] virtual std::expected<UniquePtr<SeatedActions>, ControlError> GetSeatActions(int seat) const = 0;
 
         /**
          * @brief Applies @p action for @p seat after checking it is the seat's to make.
          *
-         * An applied action has to be progress: a server with a turn limit gives the actor its full time again after every one, so a seat
+         * An applied action has to be progress: a room with a turn limit gives the actor its full time again after every one, so a seat
          * that is offered optional or endlessly repeatable actions can keep its turn for ever.
          *
          * @param action An object from a client, a view valid for the call only. Malformed (no `type`, wrong types): invalid_params.

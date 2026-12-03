@@ -156,6 +156,27 @@ namespace BECore {
             return std::move(*game);
         }
 
+        /// An integer member in [min, max]
+        [[nodiscard]] std::expected<int64_t, ControlError> RequireInt(JsonView root, StringView key, int64_t min, int64_t max) {
+            const auto value = GetParamInt(root, key);
+            if (!value || *value < min || *value > max) {
+                return BadMessage(Format("'{}' must be an integer from {} to {}", key, min, max));
+            }
+            return *value;
+        }
+
+        /// An optional member in milliseconds of a turn: nothing when absent, else an integer from 0 to RoomLimits::kMaxTurnLimit
+        [[nodiscard]] std::expected<Optional<std::chrono::milliseconds>, ControlError> ReadTurnMilliseconds(JsonView root, StringView key) {
+            if (!FindParam(root, key)) {
+                return Optional<std::chrono::milliseconds>();
+            }
+            const auto value = RequireInt(root, key, 0, std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count());
+            if (!value) {
+                return std::unexpected(value.error());
+            }
+            return Optional<std::chrono::milliseconds>(std::chrono::milliseconds(*value));
+        }
+
         /// The text of a document member of a message: an empty one is the empty object
         [[nodiscard]] StringView DocumentText(const String& text) {
             return text.empty() ? kEmptyDocument : StringView(text.data(), text.size());
@@ -195,6 +216,11 @@ namespace BECore {
                 }
                 message.isPublic = isPublic->AsBool().value_or(false);
             }
+            const auto turnLimit = ReadTurnMilliseconds(root, "turnLimitMs");
+            if (!turnLimit) {
+                return std::unexpected(turnLimit.error());
+            }
+            message.turnLimit = *turnLimit;
             return ClientMessage(std::move(message));
         }
 
@@ -272,6 +298,14 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// `turnLimitMs` of `lobby` and of a `rooms` listing: absent unless the room has a limit
+        [[nodiscard]] Optional<uint64_t> RoomTurnLimit(std::chrono::milliseconds limit) {
+            if (limit > std::chrono::milliseconds::zero()) {
+                return static_cast<uint64_t>(limit.count());
+            }
+            return std::nullopt;
+        }
+
         [[nodiscard]] Optional<RoomPhase> ParsePhaseName(StringView name) {
             for (const RoomPhase phase : {RoomPhase::Lobby, RoomPhase::Playing, RoomPhase::Finished}) {
                 if (GetPhaseName(phase) == name) {
@@ -288,15 +322,6 @@ namespace BECore {
                 }
             }
             return std::nullopt;
-        }
-
-        /// An integer member in [min, max]
-        [[nodiscard]] std::expected<int64_t, ControlError> RequireInt(JsonView root, StringView key, int64_t min, int64_t max) {
-            const auto value = GetParamInt(root, key);
-            if (!value || *value < min || *value > max) {
-                return BadMessage(Format("'{}' must be an integer from {} to {}", key, min, max));
-            }
-            return *value;
         }
 
         [[nodiscard]] std::expected<bool, ControlError> RequireBool(JsonView root, StringView key) {
@@ -427,6 +452,11 @@ namespace BECore {
                 }
                 AppendPublicOptions(message.options, kept);
             }
+            const auto turnLimit = ReadTurnMilliseconds(root, "turnLimitMs");
+            if (!turnLimit) {
+                return std::unexpected(turnLimit.error());
+            }
+            message.turnLimit = turnLimit->value_or(std::chrono::milliseconds::zero());
             return ServerMessage(std::move(message));
         }
 
@@ -478,6 +508,11 @@ namespace BECore {
                 }
                 AppendPublicOptions(listing.options, kept);
             }
+            const auto turnLimit = ReadTurnMilliseconds(entry, "turnLimitMs");
+            if (!turnLimit) {
+                return std::unexpected(turnLimit.error());
+            }
+            listing.turnLimit = turnLimit->value_or(std::chrono::milliseconds::zero());
             return listing;
         }
 
@@ -537,13 +572,11 @@ namespace BECore {
             }
             message.view = CompactText(*view);
             message.actions = CompactText(*actions);
-            if (FindParam(root, "timeLeftMs")) {
-                const auto timeLeft = RequireInt(root, "timeLeftMs", 0, std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count());
-                if (!timeLeft) {
-                    return std::unexpected(timeLeft.error());
-                }
-                message.timeLeft = std::chrono::milliseconds(*timeLeft);
+            const auto timeLeft = ReadTurnMilliseconds(root, "timeLeftMs");
+            if (!timeLeft) {
+                return std::unexpected(timeLeft.error());
             }
+            message.timeLeft = *timeLeft;
             return ServerMessage(std::move(message));
         }
 
@@ -675,6 +708,9 @@ namespace BECore {
                            if (m.isPublic) {
                                wire._public = true;
                            }
+                           if (m.turnLimit) {
+                               wire.turnLimitMs = static_cast<uint64_t>(m.turnLimit->count());
+                           }
                            wire.WriteJson(writer);
                        },
                        [&](const ActionMessage& m) {
@@ -773,6 +809,7 @@ namespace BECore {
         wire.options = PublicOptions(lobby.options);
         wire.phase = TextView(GetPhaseName(lobby.phase));
         wire.room = TextView(lobby.room);
+        wire.turnLimitMs = RoomTurnLimit(lobby.turnLimit);
         wire.seats.reserve(lobby.seats.size());
         for (const LobbySeat& seat : lobby.seats) {
             RoomWireSeat& wireSeat = wire.seats.emplace_back();
@@ -808,6 +845,7 @@ namespace BECore {
             wireListing.seats = listing.seats;
             wireListing.started = listing.started;
             wireListing.taken = listing.taken;
+            wireListing.turnLimitMs = RoomTurnLimit(listing.turnLimit);
         }
         JsonWriter writer(out);
         wire.WriteJson(writer);

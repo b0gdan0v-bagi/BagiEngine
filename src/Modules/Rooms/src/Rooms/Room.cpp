@@ -453,6 +453,7 @@ namespace BECore {
             lobby.seats.push_back(std::move(entry));
         }
         lobby.options = _lobbyOptions;
+        lobby.turnLimit = _timings.turnLimit;
         return lobby;
     }
 
@@ -466,6 +467,7 @@ namespace BECore {
         listing.seats = _info.seatCount;
         listing.started = _phase != RoomPhase::Lobby;
         listing.options = _lobbyOptions;
+        listing.turnLimit = _timings.turnLimit;
         return listing;
     }
 

@@ -16,7 +16,11 @@ Scenarios, on a server with --test-games --computer-delay-ms 0 --reconnect-grace
   * `list`: a public and a private `cards` room, a third socket lists them: only the public one is there (host, taken, seats), the private code is on no wire
     of the browser, `no-such-game` is `unknown_game`; the browser joins from the list and the hand is played to the end under the judge;
   * `turn-limit` (--turn-limit-ms 300): two humans and two computers, the humans only poll; the hand is finished by one computer move per silent turn, both are
-    still `human` and connected in the lobby, every `view` with actions carries `timeLeftMs` within the limit and no other message does;
+    still `human` and connected in the lobby, every `view` with actions carries `timeLeftMs` within the limit and no other message does, and every `lobby`
+    carries the server's limit as `turnLimitMs`;
+  * `room-turn-limit` (--min-host-turn-limit-ms 300, no --turn-limit-ms): a host creates a public room asking for a limit of its own, a third socket's request
+    below the floor is `turn_limit_refused` and its `rooms` names the host's room alone, with that limit; the same silent hand then runs at the room's limit,
+    which both members' `lobby` carry;
   * SIGTERM with a client connected (--shutdown-grace-ms 3000): the client is closed with 1001 `server_stopping` and the process exits 0 well inside the grace
     (not on Windows, where a process is terminated without a signal handler).
 With the probe (the C++ client of RoomClient, a process of its own; its scenarios are skipped with a line when there is none):
@@ -70,6 +74,8 @@ POLL_SECONDS = 0.01
 STEP_LIMIT_SECONDS = 20.0
 RECONNECT_GRACE_MS = 300
 TURN_LIMIT_MS = 300
+MIN_HOST_TURN_LIMIT_MS = 300
+ROOM_TURN_LIMIT_MS = 400  # what a host asks for its own room, on a server without a limit
 GUEST_SEAT = 1
 GUEST_DROP_TABLE_SIZE = 4  # guest, two computers, host have played: the guest's second turn
 TOTAL_PLAYS = 12
@@ -379,24 +385,28 @@ def play_to_the_end(humans: list[Human]) -> None:
 
 
 def open_room(port: int, game: str, options: dict[str, Any] | None = None) -> tuple[Human, Human]:
-    host = Human(port)
-    host.send({"type": "create_room", "game": game, "name": "Host", "options": options or {}})
-    host.wait_for("joined")
-    host.wait_for("lobby")
-    guest = Human(port)
-    guest.send({"type": "join_room", "code": host.room, "name": "Guest"})
-    guest.wait_for("joined")
-    guest.wait_for("lobby")
-    return host, guest
+    host = create_room_as(port, game, "Host", options=options)
+    return host, join_room_as(port, host.room, "Guest")
 
 
-def create_room_as(port: int, game: str, name: str, public: bool = False) -> Human:
-    """A host in a room of its own; `public` lists it (the member is sent only when true: absent is the private default)."""
+def create_room_as(port: int, game: str, name: str, public: bool = False, options: dict[str, Any] | None = None, turn_limit_ms: int | None = None) -> Human:
+    """A host in a room of its own; `public` lists it. `public` and `turnLimitMs` are sent only when asked: absent is the private room with the server's limit."""
     host = Human(port)
-    host.send({"type": "create_room", "game": game, "name": name, "options": {}, **({"public": True} if public else {})})
+    asked: dict[str, Any] = {"public": True} if public else {}
+    if turn_limit_ms is not None:
+        asked["turnLimitMs"] = turn_limit_ms
+    host.send({"type": "create_room", "game": game, "name": name, "options": options or {}, **asked})
     host.wait_for("joined")
     host.wait_for("lobby")
     return host
+
+
+def join_room_as(port: int, code: str, name: str) -> Human:
+    guest = Human(port)
+    guest.send({"type": "join_room", "code": code, "name": name})
+    guest.wait_for("joined")
+    guest.wait_for("lobby")
+    return guest
 
 
 def exchange(human: Human, message: dict[str, Any]) -> dict[str, Any]:
@@ -476,8 +486,8 @@ def scenario_reconnect(port: int) -> None:
         human.close()
 
 
-def scenario_turn_limit(port: int) -> None:
-    host, guest = open_room(port, "cards")
+def play_silent_hand(host: Human, guest: Human, limit_ms: int) -> None:
+    """Starts the room of two humans who then only poll, in a room with a turn limit of `limit_ms`; checks the hand and closes both."""
     humans = [host, guest]
     started = time.monotonic()
     host.send({"type": "start"})
@@ -490,19 +500,40 @@ def scenario_turn_limit(port: int) -> None:
     elapsed = time.monotonic() - started
     turns_each = TOTAL_PLAYS // GAME_SEATS
     # The computers have no delay here, so the hand takes at least the humans' turns, each waited out
-    silent_seconds = len(humans) * turns_each * TURN_LIMIT_MS / 1000.0
+    silent_seconds = len(humans) * turns_each * limit_ms / 1000.0
     check(elapsed >= silent_seconds, f"the hand ended after {elapsed:.2f} s, the silent turns alone take {silent_seconds:.2f} s")
     check_no_error(humans)
     for human in humans:
-        timed = check_turn_times(human, TURN_LIMIT_MS)
+        timed = check_turn_times(human, limit_ms)
         check(timed == turns_each, f"seat {human.seat} was told its turn {timed} times, not {turns_each}")
-        lobby = [message for message in human.messages if message.get("type") == "lobby"][-1]
+        lobbies = [message for message in human.messages if message.get("type") == "lobby"]
+        check(all(message.get("turnLimitMs") == limit_ms for message in lobbies), f"a lobby of seat {human.seat} does not carry the limit of {limit_ms} ms: {lobbies}")
+        lobby = lobbies[-1]
         check(lobby.get("phase") == "finished", f"the last lobby of seat {human.seat} is not the one of the finished hand: {lobby}")
         for other in humans:
             seat = lobby["seats"][other.seat]
             check(seat.get("kind") == "human" and seat.get("connected") is True, f"a silent human lost the seat: {lobby}")
         check(not human.leaks, f"seat {human.seat} was sent hidden cards: {human.leaks}")
         human.close()
+
+
+def scenario_turn_limit(port: int) -> None:
+    host, guest = open_room(port, "cards")
+    play_silent_hand(host, guest, TURN_LIMIT_MS)
+
+
+def scenario_room_turn_limit(port: int) -> None:
+    host = create_room_as(port, "cards", "Host", public=True, turn_limit_ms=ROOM_TURN_LIMIT_MS)
+    browser = Human(port)
+    # Public, so a room that the refused request made after all would show in the list
+    refused = exchange(browser, {"type": "create_room", "game": "cards", "name": "Hasty", "public": True, "turnLimitMs": MIN_HOST_TURN_LIMIT_MS - 1})
+    check(refused.get("type") == "error" and refused.get("code") == "turn_limit_refused" and refused.get("ref") == "create_room", f"a limit below the floor got {refused}")
+    listed = exchange(browser, {"type": "list_rooms", "game": "cards"})
+    entries = [(entry.get("room"), entry.get("turnLimitMs")) for entry in listed.get("rooms", [])]
+    check(entries == [(host.room, ROOM_TURN_LIMIT_MS)], f"the list should name the room {host.room} alone, with its {ROOM_TURN_LIMIT_MS} ms: {listed}")
+    check(not browser.leaks, f"the browser was sent cards: {browser.leaks}")
+    browser.close()
+    play_silent_hand(host, join_room_as(port, host.room, "Guest"), ROOM_TURN_LIMIT_MS)
 
 
 def scenario_leaky(port: int) -> None:
@@ -717,6 +748,7 @@ SCENARIOS: list[tuple[str, list[str], Callable[[RoomServer, Path | None], None],
     ("hand", [], by_port(scenario_hand), False, {}),
     ("reconnect", [], by_port(scenario_reconnect), False, {}),
     ("turn-limit", ["--turn-limit-ms", str(TURN_LIMIT_MS)], by_port(scenario_turn_limit), False, {}),
+    ("room-turn-limit", ["--min-host-turn-limit-ms", str(MIN_HOST_TURN_LIMIT_MS)], by_port(scenario_room_turn_limit), False, {}),
     ("leaky", [], by_port(scenario_leaky), False, {}),
     ("list", [], by_port(scenario_list), False, {}),
     ("origin", ["--origin", GOOD_ORIGIN], by_port(scenario_origin), False, {}),

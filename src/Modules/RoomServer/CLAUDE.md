@@ -34,7 +34,8 @@ Run: `build/<preset>/bin/BagiRoomServer --test-games --port 0`.
 | `--lobby-timeout-ms N` | a lobby with no message but `ping` for this long is closed, 0..86 400 000, 0 is off (900 000) |
 | `--trusted-proxy-hops N` | proxies in front that append to `X-Forwarded-For`, 0..4, 0 reads the socket's address (0) |
 | `--computer-delay-ms N`, `--reconnect-grace-ms N` | the hub's times (800, 30000) |
-| `--turn-limit-ms N` | the turn limit of every room (`Rooms/CLAUDE.md`, "Turn limit"), 0..86 400 000, 0 is off (0) |
+| `--turn-limit-ms N` | the turn limit of a room whose host asks for none of its own (`Rooms/CLAUDE.md`, "Turn limit"), 0..86 400 000, 0 is off (0) |
+| `--min-host-turn-limit-ms N`, `--max-host-turn-limit-ms N` | the bounds of a limit a host asks (`.claude/rules/rooms-protocol.md`, "The host's turn limit"), 0..86 400 000 (10 000, 86 400 000); a maximum of 0 forbids the choice, one above 0 and below the minimum is a start-up error |
 | `--ping-interval-ms N` | liveness pings, 0 is off (20000) |
 | `--stats-interval-ms N` | the connections-and-rooms log line at most this often, 0 is off (30000) |
 | `--shutdown-grace-ms N` | on SIGTERM how long to wait for the clients to end after close 1001, 0..60000, 0 sends no close frame (1000; `RoomServerSettings` itself has 0 so tests do not wait) |
@@ -42,7 +43,7 @@ Run: `build/<preset>/bin/BagiRoomServer --test-games --port 0`.
 | `--profiler=none\|chrome\|tracy` | the profiler backend; `chrome` without `--trace` records for nothing (none; Tracy in a Tracy build) |
 | `--test-games`, `--help` | |
 
-**Environment** (a hosting platform sets no flags): `PORT` and `BAGI_ROOMS_BIND`, `_ORIGINS` (comma-separated, items trimmed, empty ones skipped), `_MAX_CONNECTIONS`, `_MAX_PER_ADDRESS`, `_MAX_ROOMS_PER_ADDRESS`, `_LOBBY_TIMEOUT_MS`, `_TRUSTED_PROXY_HOPS`, `_COMPUTER_DELAY_MS`, `_RECONNECT_GRACE_MS`, `_TURN_LIMIT_MS`, `_PING_INTERVAL_MS`, `_STATS_INTERVAL_MS`, `_SHUTDOWN_GRACE_MS` and `_TEST_GAMES` (`1|0|true|false`; the first live check of the demo server only), each with the range of its flag. The order is default, then variable, then flag (`--origin` on the command line replaces the list of the variable); an empty variable is unset. `ReadRoomServerEnvironment` takes the lookup as a function so a test needs no real environment.
+**Environment** (a hosting platform sets no flags): `PORT` and `BAGI_ROOMS_BIND`, `_ORIGINS` (comma-separated, items trimmed, empty ones skipped), `_MAX_CONNECTIONS`, `_MAX_PER_ADDRESS`, `_MAX_ROOMS_PER_ADDRESS`, `_LOBBY_TIMEOUT_MS`, `_TRUSTED_PROXY_HOPS`, `_COMPUTER_DELAY_MS`, `_RECONNECT_GRACE_MS`, `_TURN_LIMIT_MS`, `_MIN_HOST_TURN_LIMIT_MS`, `_MAX_HOST_TURN_LIMIT_MS`, `_PING_INTERVAL_MS`, `_STATS_INTERVAL_MS`, `_SHUTDOWN_GRACE_MS` and `_TEST_GAMES` (`1|0|true|false`; the first live check of the demo server only), each with the range of its flag. The order is default, then variable, then flag (`--origin` on the command line replaces the list of the variable); an empty variable is unset. `ReadRoomServerEnvironment` takes the lookup as a function so a test needs no real environment.
 
 Numbers are range-checked; an unknown flag or a bad number or variable is an error with a message (naming the flag or the variable) and exit code 1.
 

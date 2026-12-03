@@ -139,6 +139,39 @@ namespace BECore::Tests {
         EXPECT_EQ(_players[0]->Count(Kind::Error), 0u);
     }
 
+    TEST_F(RoomClientHubTest, AGuestReadsTheTurnLimitTheHostAskedForFromTheListAndTheLobby) {
+        constexpr seconds kAsked{20};
+        Player& host = AddPlayer();
+        ASSERT_TRUE(host.client->Host(kUrl, "cards", "P0", "{}", true, kAsked).has_value());
+        ASSERT_TRUE(StepUntil([&] { return host.client->IsInRoom(); }));
+
+        Player& guest = AddPlayer();
+        ASSERT_TRUE(guest.client->ListRooms(kUrl, "cards").has_value());
+        ASSERT_TRUE(StepUntil([&] { return guest.Count(Kind::RoomList) == 1u; }));
+        ASSERT_EQ(guest.client->GetRoomList().rooms.size(), 1u);
+        EXPECT_EQ(guest.client->GetRoomList().rooms[0].turnLimit, kAsked);
+
+        ASSERT_TRUE(guest.client->Join(kUrl, host.client->GetRoom(), "P1").has_value());
+        ASSERT_TRUE(StepUntil([&] { return guest.Count(Kind::LobbyChanged) == 1u; }));
+        EXPECT_EQ(guest.client->GetLobby().turnLimit, kAsked);
+        EXPECT_EQ(host.client->GetLobby().turnLimit, kAsked);
+    }
+
+    TEST_F(RoomClientHubTest, ARefusedTurnLimitIsAnErrorAndTheSameConnectionHostsAgain) {
+        Player& host = AddPlayer();
+        ASSERT_TRUE(host.client->Host(kUrl, "cards", "P0", "{}", false, seconds(1)).has_value());
+        ASSERT_TRUE(StepUntil([&] { return host.Count(Kind::Error) == 1u; }));
+        const RoomClientEvent* refused = host.Find(Kind::Error);
+        EXPECT_EQ(refused->code, RoomErrors::kTurnLimitRefused);
+        EXPECT_EQ(refused->ref, RoomMessageTypes::kCreateRoom);
+        EXPECT_EQ(host.client->GetState(), RoomClientState::Connected);
+
+        ASSERT_TRUE(host.client->Host(kUrl, "cards", "P0", "{}", false, RoomLimits::kMinHostTurnLimit).has_value());
+        ASSERT_TRUE(StepUntil([&] { return host.client->IsInRoom() && host.Count(Kind::LobbyChanged) == 1u; }));
+        EXPECT_EQ(host.client->GetLobby().turnLimit, RoomLimits::kMinHostTurnLimit);
+        EXPECT_EQ(host.links.links.size(), 1u);
+    }
+
     TEST_F(RoomClientHubTest, FourHumansPlayAHand) {
         ASSERT_NO_FATAL_FAILURE(MakeLobby("cards", 4));
         ASSERT_TRUE(_players[0]->client->Start().has_value());

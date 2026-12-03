@@ -12,7 +12,7 @@ The module: `src/Modules/Rooms/CLAUDE.md`.
 
 | Message | What the hub does |
 |---------|-------------------|
-| `create_room` | `already_in_room`, `unknown_game`, `too_many_rooms`, `internal_error` (no free room code in 16 draws); else a room with a new code, the sender is host on the lowest seat; `joined`, then `lobby`. The `options` are kept as text and taped at `start`, the view goes to the game, their public part to the lobby; `public` lists the room |
+| `create_room` | `already_in_room`, `unknown_game`, `turn_limit_refused` ("The host's turn limit"), `too_many_rooms`, `internal_error` (no free room code in 16 draws); else a room with a new code, the sender is host on the lowest seat; `joined`, then `lobby`. The `options` are kept as text and taped at `start`, the view goes to the game, their public part to the lobby; `public` lists the room; the room runs the turn limit the host asked for, else the server's |
 | `join_room` by code and name | `unknown_room` (a failed join), `room_full`, `game_started`, `bad_name`; else `joined`, then `lobby` to everybody |
 | `join_room` by token | `bad_token` (a failed join); else the member returns: a live connection of the same member is sent `left {replaced}` and closed with reason `replaced`, then `joined`, `lobby`, and `view` (only once the game has started) to the new one |
 | `choose_seat`, `start`, `action`, `leave` | `not_in_room` without a room; else the room's errors. A `stale_action` is followed by the current `view`. `leave` answers `left {left}`; the seat is freed (lobby) or played by a computer for good (game) |
@@ -25,5 +25,21 @@ The module: `src/Modules/Rooms/CLAUDE.md`.
 - **Limits** (`RoomHubSettings`): `rate_limited` is the answer to a message over the token bucket of the connection, and after `maxRateLimitedInRow` in a row the connection is closed (`rate_limited`); a code or token that cannot exist counts as a failed join like an unknown code or a wrong token and also takes a token from the failed-join buckets of its address and of the server (an empty bucket answers `rate_limited` before the room is looked up, so it tells nothing about codes; a member's own valid token passes it), `maxFailedJoinsInRow` in a row close the connection (`too_many_failed_joins`; a successful join, and a `create_room` that succeeds, resets the count; any other message does not); a connection over `maxConnections` is closed on arrival (`server_full`); the size limit is checked by the parser first. A close goes through `sink.close` and the connection is forgotten at once (the later `OnDisconnected` is ignored).
 - **When a computer takes over an absent seat:** nothing is sent at the end of the grace; clients know the player is gone (`connected: false`) and see the computer from the next `view`.
 - **Browsing is polled, not pushed.** A push needs subscription state and a send to every subscriber on every join, leave and start: an amplification that no rate limit bounds. A client asks again (not faster than the bucket refills); the join path re-checks everything, so a list a few seconds old is fine. A list counts as activity for the idle timeout (a `ping` does not). No server-wide list bucket: a list is O(rooms) over 64 rooms and 20 entries, and a shared bucket would let one flooder starve the honest.
+
+## The host's turn limit
+
+`create_room.turnLimitMs` is a member of the protocol and not one of the game's `options`: the hub refuses a bad value when the room is made, the operator's bounds hold for every game without a change of `ISeatedGame`, and `lobby` and `rooms` show what the room really runs. Absent takes the server's (`timings.turnLimit`), 0 asks for none, above 0 is the room's own. It is fixed for the life of the room, so a guest's choice to join cannot be changed under it.
+
+| `create_room.turnLimitMs` | Refused with `turn_limit_refused` when |
+|---------------------------|----------------------------------------|
+| absent | never |
+| present, any value | `maxHostTurnLimit` is 0: hosts may not choose |
+| above 0 | outside `minHostTurnLimit`..`maxHostTurnLimit` |
+| 0 | `maxHostTurnLimit` is below the longest limit **and** the server has a limit of its own |
+
+- **Refused, never cut:** a host that got another time than it asked for would not learn it before the table runs on it. A refusal makes no room, draws no code, is no failed join and leaves the connection as it was.
+- **Why 0 counts against a cap:** no limit is longer than any cap. Where the server has no limit, saying nothing gives the same room, so refusing 0 would protect nothing.
+- The floor exists because a tiny limit lets the host have computers play the others' seats. The bounds do not touch the server's own limit: the operator needs no guard from the operator.
+- **Compatibility** (`kRoomProtocolVersion` did not move): a client that sends nothing gets the server's limit and ignores `turnLimitMs` of `lobby` and `rooms`, which a room without a limit leaves out. An older server ignores `create_room.turnLimitMs`; the asking client sees that in the `lobby`, which then lacks the value it asked for.
 
 The protocol and the hub are fuzzed (`tests/Fuzz/CLAUDE.md`: `FuzzRoomProtocol`, `FuzzRoomHub`).

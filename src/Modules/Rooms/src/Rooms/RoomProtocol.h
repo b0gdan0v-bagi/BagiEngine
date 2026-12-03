@@ -35,7 +35,7 @@ namespace BECore {
 
     // ---- Client to server -------------------------------------------------------------------------------------------------------
 
-    /// `create_room {game, name, options?, public?}`: a new room; the sender takes the lowest seat and is the host
+    /// `create_room {game, name, options?, public?, turnLimitMs?}`: a new room; the sender takes the lowest seat and is the host
     struct CreateRoomMessage {
         String game;
         /// Already sanitised (SanitizePlayerName)
@@ -44,6 +44,9 @@ namespace BECore {
         String options;
         /// The host's wish that the room is listed for `list_rooms`; absent means false (the code is then known to its members only)
         bool isPublic = false;
+        /// The turn limit the host asks for this room (RoomTimings::turnLimit), for the room's whole life, written as `turnLimitMs` whenever set:
+        /// nothing takes the server's, 0 asks for none, above 0 is the room's own, at most RoomLimits::kMaxTurnLimit
+        Optional<std::chrono::milliseconds> turnLimit;
     };
 
     /// `join_room {code, name}` (a new member) or `join_room {code, token}` (a member returns). Exactly one of name and token is set.
@@ -97,9 +100,9 @@ namespace BECore {
      * eight (`bad_message`), then each field of that type. Members that the type does not read are ignored.
      *
      * Errors by field: a missing or wrong-typed field, a fractional or huge number, a negative `action.version`, an `options` that is
-     * not an object, a `public` that is not a boolean, a `game` that is empty or longer than kMaxGameNameBytes, a `join_room` with both or neither of `name` and
-     * `token`: `bad_message`. A name that SanitizePlayerName refuses: `bad_name`. A `code` that is not a room code: `unknown_room`
-     * (a code that could not exist is the same answer as one that does not). A `token` that is not well formed: `bad_token`.
+     * not an object, a `public` that is not a boolean, a `turnLimitMs` that is not an integer from 0 to RoomLimits::kMaxTurnLimit in milliseconds,
+     * a `game` that is empty or longer than kMaxGameNameBytes, a `join_room` with both or neither of `name` and `token`: `bad_message`. A name that SanitizePlayerName refuses: `bad_name`. A `code`
+     * that is not a room code: `unknown_room` (a code that could not exist is the same answer as one that does not). A `token` that is not well formed: `bad_token`.
      *
      * Differences from the DOM it read before: of two equal keys the first counts, a byte order mark is `bad_message`, and a key written with an
      * escape matches its name.
@@ -169,6 +172,9 @@ namespace BECore {
         /// The public options of the room (`SeatedGameInfo::publicOptions`): the compact text of an object of booleans and integers, keys in alphabetical
         /// order; empty when the game names none. Not written when empty; a reader keeps only boolean and integer members.
         String options;
+        /// The turn limit the room runs, the server's or the host's; 0 is none. Written as `turnLimitMs` only above 0, so a room without a limit
+        /// sends nothing that a reader which refuses unknown members would trip over
+        std::chrono::milliseconds turnLimit{0};
     };
 
     /// One room in a `rooms` message
@@ -184,6 +190,8 @@ namespace BECore {
         bool started = false;
         /// The public options of the room, as the `lobby` message carries them (the text of an object, empty for none); not written when empty
         String options;
+        /// The turn limit of the room, as the `lobby` message carries it; 0 is none and is not written
+        std::chrono::milliseconds turnLimit{0};
     };
 
     /// What a `rooms` message says: the answer to `list_rooms`, as plain data
@@ -204,7 +212,7 @@ namespace BECore {
     void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host);
     [[nodiscard]] String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host);
 
-    /// `lobby {room, game, phase, host, seats:[{seat, kind, name?, connected?}], options?}`; to every member when it changes
+    /// `lobby {room, game, phase, host, seats:[{seat, kind, name?, connected?}], options?, turnLimitMs?}`; to every member when it changes
     void AppendLobbyMessage(String& out, const LobbySnapshot& lobby);
     [[nodiscard]] String MakeLobbyMessage(const LobbySnapshot& lobby);
 
@@ -226,7 +234,7 @@ namespace BECore {
     [[nodiscard]] String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
                                          Optional<std::chrono::milliseconds> timeLeft = std::nullopt);
 
-    /// `rooms {game, rooms:[{room, host, taken, seats, started, options?}], more}`: the answer to `list_rooms`
+    /// `rooms {game, rooms:[{room, host, taken, seats, started, options?, turnLimitMs?}], more}`: the answer to `list_rooms`
     void AppendRoomListMessage(String& out, const RoomListMessage& list);
     [[nodiscard]] String MakeRoomListMessage(const RoomListMessage& list);
 
@@ -300,7 +308,8 @@ namespace BECore {
      * type. A missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, a token that is
      * not well formed, more than kMaxLobbySeats seats are `bad_message`. In `rooms`: more than kMaxListedRooms entries, a code that
      * NormalizeRoomCode does not keep as it is, `seats` outside 1..kMaxLobbySeats, `taken` outside 0..`seats`, `options` that is not an
-     * object of at most kMaxLobbyOptions booleans and integers are `bad_message` too. Members the type does not define are ignored. An unknown
+     * object of at most kMaxLobbyOptions booleans and integers are `bad_message` too, and so is a `timeLeftMs` of `view` or a `turnLimitMs` of
+     * `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in milliseconds. Members the type does not define are ignored. An unknown
      * `type` is UnknownServerMessage. A string is copied, never interned into a PoolString.
      */
     [[nodiscard]] std::expected<ServerMessage, ControlError> ParseServerMessage(StringView text, size_t maxBytes = RoomLimits::kMaxServerMessageBytes);

@@ -111,13 +111,14 @@ namespace BECore::Tests {
             RoomListMessage list = MakeRoomList(kLongListedRooms);
             String view = R"({"hand":[1,2,3],"table":"a text of more than twenty-three bytes"})";
             String actions = R"([{"pass":true},{"play":1}])";
-            ClientMessage create = CreateRoomMessage{String(kLongGame), String(kLongText), R"({"rounds":3})", true};
+            ClientMessage create = CreateRoomMessage{String(kLongGame), String(kLongText), R"({"rounds":3})", true, std::chrono::milliseconds(RoomLimits::kMaxTurnLimit)};
             ClientMessage join = JoinRoomMessage{String(kRoomCode), String(), String(kLongToken)};
             ClientMessage listRooms = ListRoomsMessage{String(kLongGame)};
 
             LongMessages() {
                 lobby.game = kLongGame;
                 lobby.options = R"({"fast":true,"rounds":3})";
+                lobby.turnLimit = RoomLimits::kMaxTurnLimit;
                 for (LobbySeat& seat : lobby.seats) {
                     if (seat.kind == SeatKind::Human) {
                         seat.name = kLongText;
@@ -126,6 +127,7 @@ namespace BECore::Tests {
                 for (RoomListing& listing : list.rooms) {
                     listing.host = kLongText;
                     listing.options = R"({"fast":true})";
+                    listing.turnLimit = RoomLimits::kMaxTurnLimit;
                 }
             }
 
@@ -156,6 +158,29 @@ namespace BECore::Tests {
         actions.Add(SeatedAction{});
         EXPECT_EQ(MakeViewMessage(kRoomCode, 1, 5, false, SeatedView{}, actions, std::chrono::milliseconds(0)),
                   R"({"actions":[{}],"finished":false,"room":"ABCDE","seat":1,"timeLeftMs":0,"type":"view","v":1,"version":5,"view":{}})");
+    }
+
+    TEST(RoomProtocolWriterTest, ATurnLimitStandsAmongTheSortedKeysAndNoLimitLeavesTheBytesWithoutIt) {
+        CreateRoomMessage create;
+        create.game = "cards";
+        create.name = "Ann";
+        create.turnLimit = std::chrono::milliseconds(0);
+        EXPECT_EQ(SerializeClientMessage(create), R"({"game":"cards","name":"Ann","options":{},"turnLimitMs":0,"type":"create_room","v":1})");
+        create.isPublic = true;
+        create.turnLimit = std::chrono::milliseconds(30000);
+        EXPECT_EQ(SerializeClientMessage(create), R"({"game":"cards","name":"Ann","options":{},"public":true,"turnLimitMs":30000,"type":"create_room","v":1})");
+
+        LobbySnapshot lobby = MakeLobby(1);
+        lobby.turnLimit = std::chrono::milliseconds(30000);
+        EXPECT_EQ(MakeLobbyMessage(lobby),
+                  R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0}],"turnLimitMs":30000,"type":"lobby","v":1})");
+        lobby.turnLimit = std::chrono::milliseconds(0);
+        EXPECT_EQ(MakeLobbyMessage(lobby), R"({"game":"cards","host":0,"phase":"playing","room":"ABCDE","seats":[{"connected":true,"kind":"human","name":"Player 0","seat":0}],"type":"lobby","v":1})");
+
+        RoomListMessage list = MakeRoomList(2);
+        list.rooms[0].turnLimit = std::chrono::milliseconds(30000);
+        EXPECT_EQ(MakeRoomListMessage(list), R"({"game":"cards","more":false,"rooms":[{"host":"Host 0","room":"ABCDE","seats":4,"started":false,"taken":0,"turnLimitMs":30000},)"
+                                             R"({"host":"Host 1","room":"ABCDE","seats":4,"started":true,"taken":1}],"type":"rooms","v":1})");
     }
 
     TEST(RoomProtocolWriterTest, ServerMessagesAreWrittenWithTheirKeysInAlphabeticalOrder) {

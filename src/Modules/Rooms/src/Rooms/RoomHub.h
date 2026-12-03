@@ -37,6 +37,9 @@ namespace BECore {
      * lobby revision and the game version with what that member was last sent, and sends `lobby` and `view` only when they moved, so
      * the room logic never names who gets what.
      *
+     * Each room has a turn limit of its own for its whole life: the settings' `timings.turnLimit`, or what its host asked for within the bounds
+     * of the settings (RoomHubSettings::maxHostTurnLimit).
+     *
      * The order of messages a client sees: `joined` first (to its owner only: it holds the secret token), then `lobby`, then `view`
      * (only once the game has started). An `error` answers the message that failed; a `stale_action` error is followed by the
      * current `view`. `left` is the last message before a connection is out of a room.
