@@ -45,6 +45,21 @@ namespace BECore {
         /// A reconnect token: 128 random bits as lower-case hexadecimal
         inline constexpr size_t kTokenLength = 32;
 
+        /// An account ticket (.claude/rules/rooms-accounts.md): the whole text in bytes, bounded before anything is computed over it
+        inline constexpr size_t kMaxTicketBytes = 512;
+
+        /// How far ahead of the server's clock a ticket may expire: it bounds what a leaked one is worth and how long its nonce is kept
+        inline constexpr std::chrono::seconds kMaxTicketLifetime{600};
+
+        /// The shortest secret that signs tickets
+        inline constexpr size_t kMinTicketSecretBytes = 32;
+
+        /// The account id and the nonce of a ticket: lower-case hexadecimal characters
+        inline constexpr size_t kAccountIdLength = 32;
+
+        /// The redeemed, unexpired tickets a verifier remembers
+        inline constexpr size_t kMaxUsedTickets = 16384;
+
         inline constexpr size_t kMaxRooms = 64;
         inline constexpr size_t kMaxConnections = 512;
 
