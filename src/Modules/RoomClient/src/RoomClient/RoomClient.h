@@ -82,7 +82,9 @@ namespace BECore {
               ConnectionLost,  // the connection of a room ended: willRetry says whether the client will bring it back (else Closed follows)
               Resumed,         // the new connection is in the room again (`joined` by token); the lobby and the view follow
               Closed,          // the connection ended for good: code is the reason (RoomClientCloseReasons), closeCode, message
-              RoomList         // `rooms`: GetRoomList() was replaced by the answer to ListRooms()
+              RoomList,        // `rooms`: GetRoomList() was replaced by the answer to ListRooms()
+              RecordChanged,   // `record`: GetRecord() was replaced, by the answer to RequestRecord() or after a match was stored
+              AccountDeleted   // `account_deleted`: the answer to DeleteAccount()
     )
 
     /// One thing the game may want to show or react to
@@ -167,6 +169,17 @@ namespace BECore {
         /// `ref: list_rooms`, the connection stays open), so a screen asks again no faster than that
         [[nodiscard]] std::expected<void, ControlError> ListRooms(StringView url, StringView game);
 
+        /// Asks for the record of an account in @p game (`.claude/rules/rooms-records.md`); the answer is the event `RecordChanged` and GetRecord().
+        /// With a @p ticket it is the record of the ticket's account; without one of the account of this player's seat, so outside a room an empty
+        /// ticket is `invalid_params`. Disconnected or Connected as ListRooms(), or InRoom over the room's connection when @p url is its address;
+        /// `wrong_state` otherwise. A refusal is the event `Error` with `ref: get_record`. @p ticket is bounded and secret as in Host()
+        [[nodiscard]] std::expected<void, ControlError> RequestRecord(StringView url, StringView game, StringView ticket = {});
+
+        /// Asks the server to remove what it keeps of the ticket's account, in every game; the answer is the event `AccountDeleted`, a refusal
+        /// `Error` with `ref: delete_account` (another try takes a new ticket). Same states as RequestRecord(), but a ticket is always needed, in a
+        /// room too (`invalid_params`): a deletion cannot be undone
+        [[nodiscard]] std::expected<void, ControlError> DeleteAccount(StringView url, StringView ticket);
+
         /// Asks for a seat. In a room only (`wrong_state`). The lobby message does not say which seat is the receiver's, so GetSeat() takes the
         /// asked seat at once and goes back to the old one if the server answers with an error; a `view` always corrects it
         [[nodiscard]] std::expected<void, ControlError> ChooseSeat(int seat);
@@ -226,7 +239,8 @@ namespace BECore {
             return _seat;
         }
 
-        /// Whether this player is in the room with an account, as the last `joined` said (the one of a return by token too); false without a room
+        /// Whether this player is in the room with an account, as the last `joined` said (the one of a return by token too); false without a room and
+        /// after `AccountDeleted`
         [[nodiscard]] bool HasAccount() const {
             return _account;
         }
@@ -234,6 +248,12 @@ namespace BECore {
         /// The last `rooms` answer; empty before the first one, replaced by each answer, cleared when the room or the connection is forgotten
         [[nodiscard]] const RoomListMessage& GetRoomList() const {
             return _roomList;
+        }
+
+        /// The last `record`, of the game it names, empty inside when the server keeps nothing. Empty (no game) before the first one, after
+        /// `AccountDeleted` and once the connection has ended
+        [[nodiscard]] const RecordMessage& GetRecord() const {
+            return _record;
         }
 
         /// Whether this player is the host: the seat the lobby names as the host's
@@ -288,12 +308,14 @@ namespace BECore {
         }
 
     private:
-        /// @p awaitsJoin: the request is a `create_room` / `join_room` (its answer is `joined` or `error`); a `list_rooms` is not
+        /// @p awaitsJoin: the request is a `create_room` / `join_room` (its answer is `joined` or `error`); a list or a record request is not
         [[nodiscard]] std::expected<void, ControlError> BeginRequest(StringView url, String firstMessage, bool awaitsJoin = true);
         /// Makes and opens a transport for @p url; @p firstMessage goes out when it opens
         [[nodiscard]] std::expected<void, ControlError> StartConnection(StringView url, String firstMessage, bool awaitsJoin = true);
         [[nodiscard]] std::expected<void, ControlError> RequireRoom() const;
         std::expected<void, ControlError> SendToServer(const ClientMessage& message);
+        /// @p seatSuffices: in a room the request means something without @p ticket, the one @p message carries
+        [[nodiscard]] std::expected<void, ControlError> SendRecordRequest(StringView url, const ClientMessage& message, StringView ticket, bool seatSuffices);
 
         void HandleTransportEvent(const RoomTransportEvent& event);
         void HandleText(StringView text);
@@ -303,6 +325,8 @@ namespace BECore {
         void OnError(ErrorMessage&& message);
         void OnLeft(LeftMessage&& message);
         void OnRoomList(RoomListMessage&& message);
+        void OnRecord(RecordMessage&& message);
+        void OnAccountDeleted();
         void OnTransportClosed(const RoomTransportEvent& event);
         /// The connection is over (the transport is gone or on its way out): reconnect, or end for good
         void OnConnectionEnded(uint16_t closeCode, StringView reason, StringView endCode = {});
@@ -313,7 +337,7 @@ namespace BECore {
         void CheckTimers();
         /// Tells a main loop that runs on demand when the next Poll() has something to do by time alone (`BECore/Time/CLAUDE.md`)
         void WakeAtNextTimer() const;
-        /// Forgets what belongs to the transport that is gone (the first message, the clocks of the connection)
+        /// Forgets what belongs to the transport that is gone (the first message, the clocks of the connection, the record it brought)
         void ResetConnection();
         /// Forgets the retry state: the first loss, the next attempt, the failures
         void ClearReconnect();
@@ -368,6 +392,7 @@ namespace BECore {
         bool _account = false;
         LobbySnapshot _lobby;
         RoomListMessage _roomList;
+        RecordMessage _record;
         bool _hasView = false;
         /// Reads the server's texts and checks the documents the caller passes in; nothing keeps a view of it
         JsonTape _tape;

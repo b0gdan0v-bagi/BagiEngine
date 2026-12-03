@@ -52,6 +52,11 @@ A successful result of an `Apply` or a `Read` sets the numbers in every room of 
 - The hub reads a member's number when it joins or creates with an account (a request of its own), and sets numbers from every successful result in every room of that game.
 - No account id and no ticket in any server message or log line.
 
+## The client (`RoomClient`)
+
+- `RequestRecord` and `DeleteAccount` go over a connection without a room (opened when there is none), or over the room's own when the address is its: a ticket meant for one server never goes to another. The text with a ticket is kept in no member past its send.
+- The record a client holds is the last `record` of its connection. On `account_deleted` it takes the ticket to have been its own player's and clears `HasAccount()`. What a seat really holds is `lobby.seats[].account`, also after a deletion that failed when the hub had already detached the account.
+
 ## The server
 
 `BAGI_ROOMS_DATABASE`, from the environment only (it holds a password): `sqlite:<path>`, `postgres://...` or `postgresql://...`; empty is no records. Set without `BAGI_ROOMS_TICKET_SECRET`, with an unknown scheme or for a backend the build lacks, the server exits 1 naming the variable, never the value. A database that cannot be reached does not stop the start: a storage failure must not stop rooms. The server makes a worker for each run (`Start()` to `Stop()`), submits and takes results on the hub thread, and stops it after that thread has ended, so every write the hub handed out gets the drain. The settings line says `records sqlite|postgres|off`. `--delete-account <32 hex>` is the operator's deletion: it opens the database of the variable, deletes, exits 0 (1 on failure) and serves nothing. There is no tombstone, so no id is kept after a deletion: a match running at that moment may write the record again.

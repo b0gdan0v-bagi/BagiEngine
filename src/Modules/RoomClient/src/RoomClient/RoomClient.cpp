@@ -90,6 +90,38 @@ namespace BECore {
         return BeginRequest(url, SerializeClientMessage(message), false);
     }
 
+    std::expected<void, ControlError> RoomClient::RequestRecord(StringView url, StringView game, StringView ticket) {
+        GetRecordMessage message;
+        message.game = String(game);
+        message.ticket = String(ticket);
+        return SendRecordRequest(url, message, ticket, true);
+    }
+
+    std::expected<void, ControlError> RoomClient::DeleteAccount(StringView url, StringView ticket) {
+        DeleteAccountMessage message;
+        message.ticket = String(ticket);
+        return SendRecordRequest(url, message, ticket, false);
+    }
+
+    std::expected<void, ControlError> RoomClient::SendRecordRequest(StringView url, const ClientMessage& message, StringView ticket, bool seatSuffices) {
+        if (auto fits = CheckTicketLength(ticket); !fits) {
+            return fits;
+        }
+        const bool outsideRoom = _state == RoomClientState::Disconnected || _state == RoomClientState::Connected;
+        if (ticket.empty() && (outsideRoom || !seatSuffices)) {
+            return Fail(ControlErrors::kInvalidParams, "'ticket' is needed: only a record asked for in a room goes without one");
+        }
+        // A text of its own and not _sendScratch: it may hold a ticket, which no member keeps once it is sent
+        String text = SerializeClientMessage(message);
+        if (_state == RoomClientState::InRoom && url == _url) {
+            if (!_transport->SendText(text)) {
+                return Fail(RoomClientErrors::kWrongState, "the connection is closing");
+            }
+            return {};
+        }
+        return BeginRequest(url, std::move(text), false);
+    }
+
     std::expected<void, ControlError> RoomClient::Join(StringView url, StringView code, StringView name, StringView ticket) {
         if (auto fits = CheckTicketLength(ticket); !fits) {
             return fits;
@@ -356,9 +388,8 @@ namespace BECore {
                        [&](RoomListMessage& message) { OnRoomList(std::move(message)); },
                        // A newer server may send messages this client does not know
                        [](const UnknownServerMessage&) {},
-                       // This client asks for no record: what a server pushes of one is dropped
-                       [](const RecordMessage&) {},
-                       [](const AccountDeletedMessage&) {},
+                       [&](RecordMessage& message) { OnRecord(std::move(message)); },
+                       [&](const AccountDeletedMessage&) { OnAccountDeleted(); },
                    },
                    *parsed);
     }
@@ -418,8 +449,9 @@ namespace BECore {
             GiveUp(gone ? RoomClientCloseReasons::kRoomGone : StringView(message.code), message.message, gone);
             return;
         }
-        if (message.ref != RoomMessageTypes::kListRooms) {
-            // A refused list is no answer to a join
+        const bool besideJoin = message.ref == RoomMessageTypes::kListRooms || message.ref == RoomMessageTypes::kGetRecord || message.ref == RoomMessageTypes::kDeleteAccount;
+        if (!besideJoin) {
+            // A refused list or record request is no answer to a join sent behind it
             _awaitingJoin = false;
         }
         if (message.ref == RoomMessageTypes::kChooseSeat) {
@@ -436,6 +468,17 @@ namespace BECore {
         }
         _roomList = std::move(message);
         Emit(RoomClientEventKind::RoomList);
+    }
+
+    void RoomClient::OnRecord(RecordMessage&& message) {
+        _record = std::move(message);
+        Emit(RoomClientEventKind::RecordChanged);
+    }
+
+    void RoomClient::OnAccountDeleted() {
+        _record = {};
+        _account = false;
+        Emit(RoomClientEventKind::AccountDeleted);
     }
 
     void RoomClient::OnLeft(LeftMessage&& message) {
@@ -463,6 +506,7 @@ namespace BECore {
         _transportOpened = false;
         _connectStart.reset();
         _pingOutstanding = false;
+        _record = {};
     }
 
     void RoomClient::ClearReconnect() {
