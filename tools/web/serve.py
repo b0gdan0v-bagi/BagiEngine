@@ -48,6 +48,10 @@ is stamped with the provider and the email (<id>/tester.json, listed as `tester`
 match has no stamp. Listing, reading and deleting matches then needs MATCH_COLLECT_TOKEN as `Authorization: Bearer`, never a session.
 SIGNIN_FAKE_EMAIL adds a provider `fake` that signs in as that address at once, for local tests only: refused unless --host is a loopback
 address and outside Railway.
+
+Tickets for online rooms (off unless BAGI_ROOMS_TICKET_SECRET and ACCOUNT_ID_SECRET are set, which needs sign-in): GET /ticket gives
+a signed-in visitor a short-lived ticket that a room server holding the same ticket secret turns into an account id
+(.claude/rules/rooms-accounts.md is the contract, tools/web/ACCESS.md the settings). No ticket, id or secret is ever logged.
 """
 
 import argparse
@@ -75,6 +79,7 @@ from email.utils import formatdate
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 DEFAULT_PORT = 8080
@@ -162,6 +167,24 @@ PROVIDER_ID_PATTERN = re.compile(r"[a-z][a-z0-9]{0,15}")
 # Sign-in requests (start, callback, guest) per client address and hour
 AUTH_RATE_LIMIT = 30
 AUTH_RATE_WINDOW_SECONDS = 3600
+# The longest `sub` OpenID Connect allows (Core 2)
+SUBJECT_MAX_CHARS = 255
+
+# Tickets for online rooms. The room server verifies them (Rooms/RoomTicket.h): the form of a ticket and of an account id is the
+# contract of .claude/rules/rooms-accounts.md, changed on both sides together
+TICKET_SECRET_VARIABLE = "BAGI_ROOMS_TICKET_SECRET"
+ACCOUNT_ID_SECRET_VARIABLE = "ACCOUNT_ID_SECRET"
+TICKET_PATH = "/ticket"
+TICKET_PREFIX = "bt1"
+# Long enough to open a connection and send the first message; the room server accepts no ticket that reaches much further
+TICKET_SECONDS = 120
+TICKET_NONCE_BYTES = 16
+# Part of the signed text of an account id: changing it, like the secret, makes every account a new one
+ACCOUNT_ID_DOMAIN = "bagi-account.v1"
+ACCOUNT_ID_BYTES = 16
+# Tickets per account and hour; a player needs one for each room hosted or joined
+TICKET_RATE_LIMIT = 120
+TICKET_RATE_WINDOW_SECONDS = 3600
 
 # Named here, not left to mimetypes: on Windows it reads the registry and has answered text/plain for .js
 CONTENT_TYPES = {
@@ -577,6 +600,29 @@ def unb64url(text: str) -> bytes | None:
         return None
 
 
+def account_id(secret: bytes, provider: str, subject: str) -> str:
+    """The opaque id of the account `subject` of `provider`, 32 lower-case hex digits: the same for every sign-in, and nobody without
+    `secret` can tell whose it is or make one from an email or a `sub`."""
+    text = f"{ACCOUNT_ID_DOMAIN}\n{provider}\n{subject}"
+    return hmac.new(secret, text.encode("utf-8"), hashlib.sha256).digest()[:ACCOUNT_ID_BYTES].hex()
+
+
+def make_room_ticket(secret: bytes, account: str, nonce: str, expiry: int) -> str:
+    """The ticket `bt1.<claims>.<signature>` that a room server with the same `secret` admits once, until `expiry` (unix seconds).
+    `account` and `nonce` are 32 lower-case hex digits; they are not checked here."""
+    claims = json.dumps({"a": account, "n": nonce, "x": expiry}, separators=(",", ":")).encode("utf-8")
+    signed = f"{TICKET_PREFIX}.{b64url(claims)}"
+    return f"{signed}.{b64url(hmac.new(secret, signed.encode('ascii'), hashlib.sha256).digest())}"
+
+
+class TicketSecrets(NamedTuple):
+    """What a server that issues tickets holds: `ticket` signs them and is shared with the room server, `account` makes the account ids
+    and stays here."""
+
+    ticket: bytes
+    account: bytes
+
+
 def decode_id_token(token: str) -> dict | None:
     """The claims of a JWT (its middle part), None when it is not one. The signature is not checked here: the token comes straight from
     the provider's token endpoint over TLS, which OpenID Connect Core 3.1.3.7 (6) accepts in place of the signature."""
@@ -601,10 +647,18 @@ def post_form(url: str, fields: dict) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+class Identity(NamedTuple):
+    """The account a provider verified: its lower-case email, and `subject`, the provider's own number of it (the `sub` of an ID token),
+    which stays when the email changes."""
+
+    email: str
+    subject: str
+
+
 class Provider:
-    """One way to sign in. `id` names it in the routes (/auth/<id>/start) and in the stamp of a match, `title` is the button. A provider
-    sends the visitor away (authorize_url) and turns what came back into a verified email (identity), or None. A provider that is not
-    OpenID Connect subclasses this one."""
+    """One way to sign in. `id` names it in the routes (/auth/<id>/start), in the stamp of a match and in the account id of a ticket,
+    `title` is the button. A provider sends the visitor away (authorize_url) and turns what came back into a verified Identity
+    (identity), or None. A provider that is not OpenID Connect subclasses this one."""
 
     id = ""
     title = ""
@@ -612,14 +666,14 @@ class Provider:
     def authorize_url(self, state: str, nonce: str, redirect_uri: str) -> str:
         raise NotImplementedError
 
-    def identity(self, query: dict, nonce: str, redirect_uri: str, now: float) -> str | None:
+    def identity(self, query: dict, nonce: str, redirect_uri: str, now: float) -> Identity | None:
         raise NotImplementedError
 
 
 class OidcProvider(Provider):
     """An OpenID Connect provider over the authorization-code flow with a client secret: the code is exchanged on the server, and the ID
-    token's issuer, audience, expiry, nonce and `email_verified` are checked. `exchange(fields) -> dict | None` posts to the token endpoint
-    (tests hand a fake)."""
+    token's issuer, audience, expiry, nonce, `sub` and `email_verified` are checked. `exchange(fields) -> dict | None` posts to the
+    token endpoint (tests hand a fake)."""
 
     def __init__(self, id: str, title: str, auth_url: str, token_url: str, issuers: tuple[str, ...], client_id: str, client_secret: str,
                  scope: str = "openid email", extra: dict | None = None, exchange=None):
@@ -639,7 +693,7 @@ class OidcProvider(Provider):
                  "nonce": nonce, **self.extra}
         return f"{self.auth_url}?{urlencode(query)}"
 
-    def identity(self, query: dict, nonce: str, redirect_uri: str, now: float) -> str | None:
+    def identity(self, query: dict, nonce: str, redirect_uri: str, now: float) -> Identity | None:
         code = query.get("code")
         if not code or "error" in query:
             return None
@@ -648,19 +702,21 @@ class OidcProvider(Provider):
         claims = decode_id_token(answer.get("id_token")) if answer else None
         return self.check_claims(claims, nonce, now) if claims else None
 
-    def check_claims(self, claims: dict, nonce: str, now: float) -> str | None:
+    def check_claims(self, claims: dict, nonce: str, now: float) -> Identity | None:
         audience = claims.get("aud")
         audiences = audience if isinstance(audience, list) else [audience]
         expiry = claims.get("exp")
         email = claims.get("email")
+        subject = claims.get("sub")
         if (claims.get("iss") not in self.issuers or self.client_id not in audiences
                 or (len(audiences) > 1 and claims.get("azp") != self.client_id)
                 or not isinstance(expiry, (int, float)) or expiry <= now
                 or not isinstance(claims.get("nonce"), str) or not hmac.compare_digest(claims["nonce"], nonce)
                 or claims.get("email_verified") is not True
-                or not isinstance(email, str) or not 3 <= len(email) <= EMAIL_MAX_CHARS or "@" not in email):
+                or not isinstance(email, str) or not 3 <= len(email) <= EMAIL_MAX_CHARS or "@" not in email
+                or not isinstance(subject, str) or not 0 < len(subject) <= SUBJECT_MAX_CHARS or not subject.isascii()):
             return None
-        return email.lower()
+        return Identity(email.lower(), subject)
 
 
 # The providers a deployment can turn on by setting their client: (id, title, variable prefix, how to make it). A new one is a row here
@@ -673,7 +729,8 @@ PROVIDERS = (
 
 
 class FakeProvider(Provider):
-    """Local tests only (SIGNIN_FAKE_EMAIL): the start goes straight back to the callback, which signs in as `email`."""
+    """Local tests only (SIGNIN_FAKE_EMAIL): the start goes straight back to the callback, which signs in as `email`, the account's
+    number too."""
 
     id = FAKE_PROVIDER
     title = "Fake (local)"
@@ -684,13 +741,14 @@ class FakeProvider(Provider):
     def authorize_url(self, state: str, nonce: str, redirect_uri: str) -> str:
         return f"{urlsplit(redirect_uri).path}?{urlencode({'state': state, 'code': 'fake'})}"
 
-    def identity(self, query: dict, nonce: str, redirect_uri: str, now: float) -> str | None:
-        return self.email if query.get("code") == "fake" else None
+    def identity(self, query: dict, nonce: str, redirect_uri: str, now: float) -> Identity | None:
+        return Identity(self.email, self.email) if query.get("code") == "fake" else None
 
 
 class SignIn:
     """The sessions of a server with sign-in: the providers, guests or not, and the cookies signed with the secret (HMAC-SHA256). A
-    session is {"p": provider id or "guest", "e": email (not for a guest), "x": expiry}; a new secret ends every session.
+    session is {"p": provider id or "guest", "e": email, "s": the provider's number of the account (neither for a guest), "x": expiry};
+    a new secret ends every session. A session made before `s` was kept is still good, but names no account for a ticket.
     `allow` (lower-case emails, None for any account) closes the door: guests are off whatever `guests` says, and session() checks the
     email on every request, so an email taken off the list loses access at its next request, not when its cookie expires."""
 
@@ -744,10 +802,12 @@ class SignIn:
         flags = "; Secure" if self.secure else ""
         return f"{name}={value}; Max-Age={max_age}; Path={path}; HttpOnly; SameSite=Lax{flags}"
 
-    def session_cookie(self, provider: str, email: str | None) -> str:
+    def session_cookie(self, provider: str, identity: Identity | None) -> str:
+        """The cookie of a new session of `provider`; `identity` is None for a guest."""
         value = {"p": provider, "x": int(self.clock()) + self.session_seconds}
-        if email is not None:
-            value["e"] = email
+        if identity is not None:
+            value["e"] = identity.email
+            value["s"] = identity.subject
         return self.cookie(SESSION_COOKIE, self.sign(value), self.session_seconds)
 
 
@@ -778,15 +838,21 @@ p.error{{color:#f2a3a3}}
 
 PRIVACY_TEXT = """<h1>Privacy / Конфиденциальность</h1>
 <p>This server hosts a game for testers. When you sign in with an account (Google or another provider listed on the sign-in page),
-it reads only your verified email address. It keeps it in a signed cookie in your browser for up to {days} days, and, if you agree in
-the game to send your finished matches, it stores those matches together with that email. A guest's matches carry no email. Nothing
-else about you is stored: no name, no picture, no address or browser data with the matches.</p>
+it reads only your verified email address and the provider's number of your account. It keeps both in a signed cookie in your browser
+for up to {days} days, and, if you agree in the game to send your finished matches, it stores those matches together with that email.
+A guest's matches carry no email. Nothing else about you is stored: no name, no picture, no address or browser data with the matches.</p>
+<p>A game with online play gets from this server a ticket that lives for a short time and holds an opaque identifier made from that
+account number, so that the game's room server knows you are the same player on every visit. The room server never gets your email
+address.</p>
 <p>Stored matches are deleted after 90 days at the latest. They are used only to improve the game's computer players and are not
 shared with anyone. To have your matches deleted earlier, write to {contact}.</p>
 <p>Этот сервер размещает игру для тестировщиков. Когда вы входите через аккаунт (Google или другого провайдера со страницы входа),
-он читает только ваш подтверждённый адрес почты. Адрес хранится в подписанной cookie в вашем браузере до {days} дней, и, если в игре вы
-согласились отправлять сыгранные матчи, матчи хранятся вместе с этим адресом. Матчи гостя адреса не содержат. Больше ничего о вас не
-хранится: ни имени, ни фото, ни IP-адреса или данных браузера вместе с матчами.</p>
+он читает только ваш подтверждённый адрес почты и номер вашей учётной записи у провайдера. Они хранятся в подписанной cookie в вашем
+браузере до {days} дней, и, если в игре вы согласились отправлять сыгранные матчи, матчи хранятся вместе с этим адресом. Матчи гостя
+адреса не содержат. Больше ничего о вас не хранится: ни имени, ни фото, ни IP-адреса или данных браузера вместе с матчами.</p>
+<p>Игра с сетевым режимом получает от этого сервера билет, который действует короткое время и содержит идентификатор, вычисленный из
+этого номера учётной записи (сам номер по нему не узнать), чтобы сервер игровых комнат узнавал в вас того же игрока при каждом
+визите. Адрес вашей почты сервер комнат не получает никогда.</p>
 <p>Сохранённые матчи удаляются не позже чем через 90 дней. Они нужны только чтобы улучшать компьютерных игроков и никому не передаются.
 Чтобы удалить ваши матчи раньше, напишите на {contact}.</p>
 """
@@ -837,15 +903,16 @@ def signin_page(sign_in: SignIn, session: dict | None, failed: bool) -> bytes:
                          f"Sign in with {title} / Войти через {title}</a>")
         if sign_in.guests:
             parts.append(f'<a class="button quiet" href="{AUTH_GUEST_PATH}">Play without signing in / Играть без входа</a>')
-        parts.append('<p class="note">Only your email address is read.<br>Читается только ваш адрес почты.<br>'
+        parts.append('<p class="note">Only your email address and account number are read.<br>'
+                     'Читаются только ваш адрес почты и номер учётной записи.<br>'
                      f'<a href="{PRIVACY_PATH}" style="color:#a9a69f">Privacy / Конфиденциальность</a> · '
                      f'<a href="{TERMS_PATH}" style="color:#a9a69f">Terms / Условия</a></p>')
     return SIGNIN_PAGE.format(body="\n".join(parts)).encode("utf-8")
 
 
 class StaticHandler(BaseHTTPRequestHandler):
-    """GET and HEAD of the files below `root`, and with a match store the /matches/ endpoint; `root`, `cross_origin_isolation`, `quiet`
-    and `match_store` are set by make_server()."""
+    """GET and HEAD of the files below `root`, with a match store the /matches/ endpoint and with ticket secrets /ticket; `root`,
+    `cross_origin_isolation`, `quiet` and the rest below are set by make_server()."""
 
     root: Path
     cross_origin_isolation = False
@@ -858,6 +925,9 @@ class StaticHandler(BaseHTTPRequestHandler):
     # With sign-in every path but /healthz needs a session (Basic is then off: make_server refuses both)
     sign_in: SignIn | None = None
     auth_limiter: RateLimiter | None = None
+    # With them (and sign-in) /ticket answers; None: the path is like any other
+    ticket_secrets: TicketSecrets | None = None
+    ticket_limiter: RateLimiter | None = None
     # b"token" that GET and DELETE of /matches/ accept as `Authorization: Bearer`; None: no token opens them
     collect_token: bytes | None = None
     # PRIVACY_CONTACT: who to write to, named on /privacy
@@ -1105,6 +1175,9 @@ class StaticHandler(BaseHTTPRequestHandler):
         if self.sign_in is not None and (url_path == SIGNIN_PATH or url_path.startswith(AUTH_PREFIX)):
             self.serve_sign_in(url_path, send_body)
             return
+        if self.ticket_secrets is not None and url_path == TICKET_PATH:
+            self.serve_ticket(send_body)
+            return
         segments = self.match_segments()
         if segments is not None:
             if not self.may_collect():
@@ -1164,22 +1237,47 @@ class StaticHandler(BaseHTTPRequestHandler):
                                cookies=(sign_in.cookie(STATE_COOKIE, token, STATE_SECONDS, state_path),))
             return
         expected = sign_in.unsign(parse_cookies(self.headers.get("Cookie")).get(STATE_COOKIE))
-        email = None
+        identity = None
         if (expected is not None and isinstance(expected.get("s"), str) and isinstance(expected.get("n"), str)
                 and hmac.compare_digest(query.get("state", "").encode("utf-8", "replace"), expected["s"].encode("utf-8"))):
-            email = provider.identity(query, expected["n"], redirect_uri, sign_in.clock())
+            identity = provider.identity(query, expected["n"], redirect_uri, sign_in.clock())
         clear_state = sign_in.cookie(STATE_COOKIE, "", 0, state_path)
-        if email is None:
+        if identity is None:
             self.send_redirect(f"{SIGNIN_PATH}?failed=1", send_body, cookies=(clear_state,))
             return
-        if not sign_in.allows(email):
+        if not sign_in.allows(identity.email):
             # The page names no email: it answers whoever holds a verified account of a provider
             self.send_bytes(SIGNIN_PAGE.format(body=REFUSAL_BODY).encode("utf-8"), "text/html; charset=utf-8", send_body,
                             status=HTTPStatus.FORBIDDEN,
                             headers=(("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"),
                                      ("Set-Cookie", clear_state)))
             return
-        self.send_redirect("/", send_body, cookies=(clear_state, sign_in.session_cookie(provider.id, email)))
+        self.send_redirect("/", send_body, cookies=(clear_state, sign_in.session_cookie(provider.id, identity)))
+
+    def serve_ticket(self, send_body: bool):
+        """GET /ticket: 200 {"ticket", "expires" (unix seconds)}, a new single-use ticket of the account of the session. 401 with no
+        session, or one that names no account (made before the cookie kept it: signing in again helps), 403 for a guest, 429 with
+        Retry-After for an account that asked too often. Never cached, and no CORS header: only a page of this origin can read it."""
+        session = self.current_session()
+        if session is None:
+            self.send_text(HTTPStatus.UNAUTHORIZED, "sign in required", send_body)
+            return
+        if session.get("p") == GUEST:
+            self.send_text(HTTPStatus.FORBIDDEN, "a guest has no account", send_body)
+            return
+        subject = session.get("s")
+        if not isinstance(subject, str) or not subject:
+            self.send_text(HTTPStatus.UNAUTHORIZED, "sign in again", send_body)
+            return
+        account = account_id(self.ticket_secrets.account, session["p"], subject)
+        # By account, not by address: more sessions of one account get no more tickets
+        wait = self.ticket_limiter.check(account)
+        if wait:
+            self.send_text(HTTPStatus.TOO_MANY_REQUESTS, "too many tickets", send_body, headers=(("Retry-After", str(wait)),))
+            return
+        expires = int(self.sign_in.clock()) + TICKET_SECONDS
+        ticket = make_room_ticket(self.ticket_secrets.ticket, account, secrets.token_hex(TICKET_NONCE_BYTES), expires)
+        self.send_bytes(json.dumps({"ticket": ticket, "expires": expires}).encode("ascii"), "application/json", send_body)
 
     def send_redirect(self, location: str, send_body: bool, cookies: tuple = (), close: bool = False):
         """303 to `location` with `Set-Cookie` for each of `cookies`; never cached."""
@@ -1258,16 +1356,18 @@ def make_server(root: Path, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, 
                 match_versions: tuple[int, int] | None = None,
                 match_store_max_bytes: int = MATCH_STORE_MAX_MB_DEFAULT << 20, match_forwarded_for: bool = False,
                 clock=time.time, sign_in: SignIn | None = None, collect_token: str | None = None,
-                privacy_contact: str | None = None) -> ThreadingHTTPServer:
+                privacy_contact: str | None = None, ticket_secrets: TicketSecrets | None = None) -> ThreadingHTTPServer:
     """A server for `root`; port 0 takes a free one (server.server_address[1]). `basic_auth` is (user, password) or None for an open
     server. `match_store` is the folder of the /matches/ endpoint (None: the endpoint is off), `match_versions` the (lowest, highest)
     `version` a match log may start with, `match_store_max_bytes` the cap of all pieces, `match_forwarded_for` whether the rate limit
     trusts X-Forwarded-For (the sign-in limit too), `clock` the time of the rate limits and of the sweep (seconds). The folder is
     created and swept at once; MatchStoreError when it cannot be written. `sign_in` turns on the sign-in (not with `basic_auth`:
-    ValueError), `collect_token` opens listing, reading and deleting matches as a bearer token. The caller runs serve_forever() and
-    shutdown(), then server_close()."""
+    ValueError), `collect_token` opens listing, reading and deleting matches as a bearer token, `ticket_secrets` turns on /ticket
+    (only with `sign_in`: ValueError). The caller runs serve_forever() and shutdown(), then server_close()."""
     if sign_in is not None and basic_auth:
         raise ValueError("sign-in and Basic auth exclude each other")
+    if ticket_secrets is not None and sign_in is None:
+        raise ValueError("tickets need sign-in")
     store = MatchStore(match_store, match_versions, match_store_max_bytes) if match_store is not None else None
     handler = type("Handler", (StaticHandler,), {
         "root": root.resolve(),
@@ -1279,6 +1379,8 @@ def make_server(root: Path, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, 
         "forwarded_for": match_forwarded_for,
         "sign_in": sign_in,
         "auth_limiter": RateLimiter(AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_SECONDS, clock) if sign_in is not None else None,
+        "ticket_secrets": ticket_secrets,
+        "ticket_limiter": RateLimiter(TICKET_RATE_LIMIT, TICKET_RATE_WINDOW_SECONDS, clock) if ticket_secrets is not None else None,
         "collect_token": collect_token.encode("utf-8") if collect_token else None,
         "privacy_contact": privacy_contact or None,
     })
@@ -1389,6 +1491,29 @@ def collect_token_from(environ, error) -> str | None:
     return token or None
 
 
+def ticket_secrets_from(environ, sign_in: dict | None, error) -> TicketSecrets | None:
+    """The secrets of /ticket, None when neither variable is set. `sign_in` is what sign_in_from() returned. `error(message)` is called
+    (and does not return) for one without the other, a short one, tickets without sign-in, and a secret used twice: whoever holds the
+    ticket secret (the room server does) must not be able to sign a session or to trace an account id. The values are taken byte for
+    byte, as the room server takes the ticket secret, and no message holds one."""
+    ticket = environ.get(TICKET_SECRET_VARIABLE, "")
+    account = environ.get(ACCOUNT_ID_SECRET_VARIABLE, "")
+    if not ticket and not account:
+        return None
+    if not ticket or not account:
+        error(f"{TICKET_SECRET_VARIABLE} and {ACCOUNT_ID_SECRET_VARIABLE} must be set together")
+    for name, value in ((TICKET_SECRET_VARIABLE, ticket), (ACCOUNT_ID_SECRET_VARIABLE, account)):
+        if len(value) < SECRET_MIN_CHARS:
+            error(f"{name} must hold at least {SECRET_MIN_CHARS} characters")
+    if sign_in is None:
+        error(f"{TICKET_SECRET_VARIABLE} and {ACCOUNT_ID_SECRET_VARIABLE} need the sign-in: a ticket names a signed-in account")
+    # surrogateescape gives back the bytes of the environment, also those that are not UTF-8
+    made = TicketSecrets(ticket.encode("utf-8", "surrogateescape"), account.encode("utf-8", "surrogateescape"))
+    if made.ticket == made.account or sign_in["secret"] in made:
+        error(f"{TICKET_SECRET_VARIABLE}, {ACCOUNT_ID_SECRET_VARIABLE} and {SESSION_SECRET_VARIABLE} must differ from each other")
+    return made
+
+
 def match_versions_from(text: str, error) -> tuple[int, int] | None:
     """(lowest, highest) from `N` or `N-M` (the value of MATCH_LOG_VERSIONS), None when empty. `error(message)` is called for anything else."""
     text = text.strip()
@@ -1476,6 +1601,7 @@ def parse_args(argv: list[str] | None = None, environ=None) -> argparse.Namespac
     args.match_versions = match_versions_from(environ.get(MATCH_LOG_VERSIONS_VARIABLE, ""), parser.error)
     args.sign_in = sign_in_from(environ, args.host, args.port, args.basic_auth, parser.error)
     args.collect_token = collect_token_from(environ, parser.error)
+    args.ticket_secrets = ticket_secrets_from(environ, args.sign_in, parser.error)
     args.privacy_contact = environ.get(PRIVACY_CONTACT_VARIABLE, "").strip() or None
     args.isolation_source = None
     if args.cross_origin_isolation is not None:
@@ -1502,7 +1628,7 @@ def main(argv: list[str] | None = None) -> int:
         server = make_server(args.root, args.host, args.port, isolation, args.quiet, args.basic_auth, args.match_store,
                              args.match_versions, args.match_store_max_bytes, args.match_forwarded_for,
                              sign_in=make_sign_in(args.sign_in) if args.sign_in else None, collect_token=args.collect_token,
-                             privacy_contact=args.privacy_contact)
+                             privacy_contact=args.privacy_contact, ticket_secrets=args.ticket_secrets)
     except MatchStoreError as error:
         print(f"serve.py: {error}", file=sys.stderr)
         return 1
@@ -1522,7 +1648,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.sign_in and not args.collect_token:
             store += f" (WARNING: no {MATCH_COLLECT_TOKEN_VARIABLE}, so nobody can list, read or delete match logs)"
     print(f"serve.py: {args.root} on http://{args.host}:{server.server_address[1]} "
-          f"(cross-origin isolation {'on' if isolation else 'off'}: {reason}; access: {access}; match store: {store})", flush=True)
+          f"(cross-origin isolation {'on' if isolation else 'off'}: {reason}; access: {access}; match store: {store}; "
+          f"tickets {'on' if args.ticket_secrets else 'off'})", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

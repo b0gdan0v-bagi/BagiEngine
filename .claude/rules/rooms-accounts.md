@@ -54,3 +54,5 @@ In code: `RoomHub::EnableAccounts` takes the verifier; the hub checks, adds the 
 |----------|-----|------|
 | `BAGI_ROOMS_TICKET_SECRET` | page and room server, the same value | 32 characters or more; environment only, never a flag, never printed. May be rotated: only outstanding tickets die |
 | `ACCOUNT_ID_SECRET` | page only | 32 or more. **Never change it:** every account would become a new one. Separate from the ticket secret so that one stays rotatable |
+
+Both services use the bytes of the variable as they are, nothing trimmed, or the same value would sign differently. The page takes both of its two or neither, only with sign-in, and refuses to start when they or its session secret are equal: the room server holds the ticket secret and must not be able to sign a session or trace an account id with it. Its route and answers: `tools/web/ACCESS.md`, "Tickets for online rooms".
