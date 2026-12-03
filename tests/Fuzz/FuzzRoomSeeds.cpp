@@ -3,6 +3,7 @@
 #include <Common/JsonDoc.h>
 #include <Fuzz/FuzzJsonText.h>
 #include <Fuzz/FuzzRoomInput.h>
+#include <Fuzz/FuzzRoomRecords.h>
 #include <Fuzz/FuzzSeeds.h>
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomErrors.h>
@@ -29,6 +30,7 @@ namespace BECore::Fuzz {
         constexpr uint16_t kOwnTurnPause = 800;
         constexpr uint16_t kListPause = 2100;  // a little over the refill of the list bucket
         constexpr int kPlayRounds = 6;
+        constexpr int kWholeHandRounds = 10;
         constexpr int kFailedJoins = 6;
         constexpr int kListFlood = RoomLimits::kListBurst + 2;
 
@@ -144,28 +146,34 @@ namespace BECore::Fuzz {
             Recorder() : _hub(_registry, RoomHubInput::MakeSettings(), RoomHubInput::MakeRandom(), MakeSink()) {
                 RoomHubInput::RegisterDemoGame(_registry);
                 _hub.EnableAccounts(RoomHubInput::MakeVerifier(_now));
+                _records.Enable(_hub);
             }
 
             void Connect(uint8_t number) {
                 RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Connect, number, 0);
                 _hub.OnConnected(RoomHubInput::ConnectionOf(number), _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
             void Disconnect(uint8_t number) {
                 RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Disconnect, number, 0);
                 _hub.OnDisconnected(RoomHubInput::ConnectionOf(number), _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
-            void Tick(uint16_t milliseconds) {
-                RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Tick, 0, milliseconds);
+            void Tick(uint16_t milliseconds, RoomHubInput::Delivery delivery = RoomHubInput::Delivery::Keep) {
+                RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Tick, static_cast<uint8_t>(delivery), milliseconds);
                 _now += std::chrono::milliseconds(milliseconds);
                 _hub.Tick(_now);
+                _records.OnTick(delivery, _hub, _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
             void Send(uint8_t number, const ClientMessage& message) {
                 const String text = SerializeClientMessage(message);
                 RoomHubInput::AppendMessage(_bytes, number, text);
                 _hub.OnMessage(RoomHubInput::ConnectionOf(number), text, _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
             void CreateSigned(uint8_t number, StringView name, StringView ticket) {
@@ -273,6 +281,7 @@ namespace BECore::Fuzz {
             }
 
             SeatedGameRegistry _registry;
+            FuzzRoomRecords _records{_registry};
             RoomHub _hub;
             RoomTime _now = RoomHubInput::kStartTime;
             FuzzBytes _bytes;
@@ -437,6 +446,51 @@ namespace BECore::Fuzz {
             recorder.Tick(kPlayPause);
             recorder.JoinByToken(4, code, token);
             recorder.Tick(kLongPause);
+            return recorder.TakeBytes();
+        }
+
+        /// Records: asked from a seat, from outside and by nobody, a whole hand stored and pushed, requests that wait, fail and outlive their
+        /// connection, and an account deleted in the middle of a hand
+        FuzzBytes RecordRecords() {
+            using RoomHubInput::Delivery;
+            uint32_t nonce = 10;
+            const auto ticket = [&nonce](StringView account) { return SeedTicket(account, ++nonce); };
+            const auto get = [](StringView ticket = {}) { return GetRecordMessage{String(kGame), String(ticket)}; };
+
+            Recorder recorder;
+            for (uint8_t number = 0; number < 4; ++number) {
+                recorder.Connect(number);
+            }
+            recorder.CreateSigned(0, "Ann", ticket(Tests::kTestAccount));
+            recorder.JoinSigned(1, recorder.RoomOf(0), "Bob", ticket(Tests::kOtherTestAccount));
+            recorder.Send(0, get());
+            recorder.Send(2, get(ticket(Tests::kTestAccount)));
+            recorder.Send(3, get());
+            recorder.Send(0, StartMessage{});
+            for (int round = 0; round < kWholeHandRounds; ++round) {
+                recorder.PlayFirstAction(0);
+                recorder.PlayFirstAction(1);
+                recorder.Tick(kPlayPause);
+            }
+            recorder.Tick(kListPause, Delivery::Hold);
+            recorder.Send(2, get(ticket(Tests::kTestAccount)));
+            recorder.Send(2, DeleteAccountMessage{ticket(Tests::kTestAccount)});
+            recorder.Send(3, DeleteAccountMessage{ticket(Tests::kTestAccount)});
+            recorder.Tick(kListPause, Delivery::FailOne);
+            recorder.Tick(kListPause, Delivery::RunOne);
+            recorder.Send(1, get());
+            recorder.Disconnect(1);
+            recorder.Connect(1);
+            recorder.Tick(kListPause, Delivery::Release);
+
+            recorder.Send(0, LeaveMessage{});
+            recorder.CreateSigned(2, "Cy", ticket(Tests::kOtherTestAccount));
+            recorder.Send(2, StartMessage{});
+            recorder.Tick(kPlayPause, Delivery::Hold);
+            recorder.Send(3, DeleteAccountMessage{ticket(Tests::kOtherTestAccount)});
+            recorder.Send(2, LeaveMessage{});
+            recorder.Tick(kPlayPause, Delivery::Release);
+            recorder.Send(3, get(ticket(Tests::kOtherTestAccount)));
             return recorder.TakeBytes();
         }
 
@@ -625,6 +679,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kRoomHubFolder, "list.bin", RecordList()});
         seeds.push_back({kRoomHubFolder, "turn-limit.bin", RecordTurnLimits()});
         seeds.push_back({kRoomHubFolder, "accounts.bin", RecordAccounts()});
+        seeds.push_back({kRoomHubFolder, "records.bin", RecordRecords()});
         AddControlSeeds(seeds);
     }
 

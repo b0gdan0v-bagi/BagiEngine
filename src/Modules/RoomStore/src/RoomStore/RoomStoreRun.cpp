@@ -36,11 +36,7 @@ namespace BECore {
 
     RoomStoreRun RunRoomRecordRequest(IRoomStore& store, const SeatedGameRegistry& registry, const RoomRecordRequest& request) {
         RoomStoreRun run;
-        run.result.id = request.id;
-        run.result.op = request.op;
-        run.result.connection = request.connection;
-        run.result.game = request.game;
-        run.result.account = request.account;
+        run.result = MakeFailedRecordResult(request);
         auto records = Perform(store, registry, request);
         if (!records) {
             run.error = std::move(records.error());

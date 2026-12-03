@@ -160,6 +160,9 @@ namespace BECore {
         /// The `list_rooms` bucket of one connection; a refill of zero never refills
         int listBurst = RoomLimits::kListBurst;
         std::chrono::milliseconds listRefill = RoomLimits::kListRefill;
+        /// The bucket of one connection for `get_record` and `delete_account`; a refill of zero never refills
+        int recordBurst = RoomLimits::kRecordBurst;
+        std::chrono::milliseconds recordRefill = RoomLimits::kRecordRefill;
         /// A lobby with no message but `ping` for this long is closed (`left {lobby_timeout}`); 0 is never
         std::chrono::milliseconds lobbyTimeout = RoomLimits::kLobbyTimeout;
         /// The times of every room of the hub; `turnLimit` is what a room gets when its host asks for none of its own

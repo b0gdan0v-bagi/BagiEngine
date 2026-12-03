@@ -59,9 +59,16 @@ namespace BECore {
         return _records && _registry.FindRecordRule(game);
     }
 
-    void RoomHub::SubmitRecordRequest(RoomRecordRequest request) {
-        request.id = ++_recordRequests;
+    uint64_t RoomHub::SubmitRecordRequest(RoomRecordRequest request) {
+        const uint64_t id = ++_recordRequests;
+        request.id = id;
         _records(std::move(request));
+        return id;
+    }
+
+    void RoomHub::SubmitForConnection(ConnectionId id, Connection& connection, RoomRecordRequest request) {
+        request.connection = id;
+        connection.recordRequest = SubmitRecordRequest(std::move(request));
     }
 
     void RoomHub::ReadNumber(const Room& room, const Optional<RoomTicketClaims>& claims) {
@@ -89,22 +96,41 @@ namespace BECore {
     }
 
     void RoomHub::OnRecordResult(const RoomRecordResult& result, RoomTime now) {
-        if (!result.ok || result.op == RoomRecordOp::Delete) {
-            return;
-        }
-        for (auto& [code, entry] : _rooms) {
-            Room& room = *entry->room;
-            if (room.GetGameInfo().name != result.game) {
-                continue;
+        if (result.ok && result.op != RoomRecordOp::Delete) {
+            for (auto& [code, entry] : _rooms) {
+                Room& room = *entry->room;
+                if (room.GetGameInfo().name != result.game) {
+                    continue;
+                }
+                for (const RoomAccountRecord& record : result.records) {
+                    room.SetAccountNumber(record.account, record.record.number);
+                }
+                Flush(*entry, now);
             }
-            for (const RoomAccountRecord& record : result.records) {
-                room.SetAccountNumber(record.account, record.record.number);
-            }
-            Flush(*entry, now);
         }
-        if (result.op == RoomRecordOp::Apply) {
+        // Both have to match: what a connection that is gone asked for goes to nobody, whoever has its number now
+        if (const auto found = _connections.find(result.connection); found != _connections.end() && found->second.recordRequest == result.id) {
+            found->second.recordRequest = 0;
+            AnswerRecordRequest(result.connection, result);
+        }
+        if (result.ok && result.op == RoomRecordOp::Apply) {
             PushRecords(result.game, Span<const RoomAccountRecord>(result.records.data(), result.records.size()));
         }
+    }
+
+    void RoomHub::AnswerRecordRequest(ConnectionId id, const RoomRecordResult& result) {
+        const bool deletion = result.op == RoomRecordOp::Delete;
+        if (!result.ok) {
+            SendError(id, RoomErrors::kStorageUnavailable, "The records cannot be reached now: try again later", deletion ? RoomMessageTypes::kDeleteAccount : RoomMessageTypes::kGetRecord);
+            return;
+        }
+        _sendScratch.clear();
+        if (deletion) {
+            AppendAccountDeletedMessage(_sendScratch);
+        } else {
+            AppendRecordMessage(_sendScratch, result.game, result.records.empty() ? SeatedRecord{} : result.records.front().record);
+        }
+        SendText(id, _sendScratch);
     }
 
     void RoomHub::PushRecords(StringView game, Span<const RoomAccountRecord> records) {
@@ -237,6 +263,7 @@ namespace BECore {
         Connection created;
         created.limiter = RateLimiter(_settings.rateBurst, _settings.ratePerSecond);
         created.listLimiter = RateLimiter(_settings.listBurst, RefillRate(_settings.listRefill));
+        created.recordLimiter = RateLimiter(_settings.recordBurst, RefillRate(_settings.recordRefill));
         created.lastActivity = now;
         if (!address.empty()) {
             created.address = String(address);
@@ -353,9 +380,9 @@ namespace BECore {
                 } else if constexpr (std::is_same_v<T, ListRoomsMessage>) {
                     HandleList(id, connection, typed, now);
                 } else if constexpr (std::is_same_v<T, GetRecordMessage>) {
-                    HandleGetRecord(id, typed);
+                    HandleGetRecord(id, connection, typed, now);
                 } else if constexpr (std::is_same_v<T, DeleteAccountMessage>) {
-                    HandleDeleteAccount(id);
+                    HandleDeleteAccount(id, connection, typed, now);
                 } else {
                     static_assert(std::is_same_v<T, PingMessage>, "a new client message needs its handler");
                     _sendScratch.clear();
@@ -491,17 +518,84 @@ namespace BECore {
         SendText(id, _sendScratch);
     }
 
-    void RoomHub::HandleGetRecord(ConnectionId id, const GetRecordMessage& message) {
+    bool RoomHub::AllowRecordRequest(ConnectionId id, Connection& connection, StringView ref, RoomTime now) {
+        if (connection.recordRequest != 0) {
+            SendError(id, RoomErrors::kRateLimited, "Wait for the answer to your last request", ref);
+            return false;
+        }
+        if (!connection.recordLimiter.TryTake(now)) {
+            SendError(id, RoomErrors::kRateLimited, "Too many record requests: wait a moment", ref);
+            return false;
+        }
+        return true;
+    }
+
+    std::expected<String, ControlError> RoomHub::RedeemRecordTicket(StringView ticket) {
+        auto claims = _accounts->Check(ticket);
+        if (!claims) {
+            return std::unexpected(std::move(claims.error()));
+        }
+        _accounts->Redeem(*claims);
+        return std::move(claims->account);
+    }
+
+    void RoomHub::HandleGetRecord(ConnectionId id, Connection& connection, const GetRecordMessage& message, RoomTime now) {
         const StringView ref = RoomMessageTypes::kGetRecord;
         if (!_registry.Find(message.game)) {
             SendError(id, RoomErrors::kUnknownGame, "No such game", ref);
             return;
         }
-        SendError(id, RoomErrors::kNoRecords, "This server keeps no records", ref);
+        if (!KeepsRecordsOf(message.game)) {
+            SendError(id, RoomErrors::kNoRecords, "This server keeps no records of this game", ref);
+            return;
+        }
+        if (!AllowRecordRequest(id, connection, ref, now)) {
+            return;
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Read;
+        request.game = message.game;
+        if (!message.ticket.empty()) {
+            auto account = RedeemRecordTicket(message.ticket);
+            if (!account) {
+                SendError(id, account.error(), ref);
+                return;
+            }
+            request.account = std::move(*account);
+        } else {
+            const RoomEntry* entry = FindRoom(connection.roomCode);
+            request.account = String(entry ? entry->room->GetAccountOf(connection.player) : StringView());
+            if (request.account.empty()) {
+                SendError(id, RoomErrors::kNoAccount, "You have no account here: show a ticket", ref);
+                return;
+            }
+        }
+        SubmitForConnection(id, connection, std::move(request));
     }
 
-    void RoomHub::HandleDeleteAccount(ConnectionId id) {
-        SendError(id, RoomErrors::kNoRecords, "This server keeps no records", RoomMessageTypes::kDeleteAccount);
+    void RoomHub::HandleDeleteAccount(ConnectionId id, Connection& connection, const DeleteAccountMessage& message, RoomTime now) {
+        const StringView ref = RoomMessageTypes::kDeleteAccount;
+        if (!_records) {
+            SendError(id, RoomErrors::kNoRecords, "This server keeps no records", ref);
+            return;
+        }
+        if (!AllowRecordRequest(id, connection, ref, now)) {
+            return;
+        }
+        auto account = RedeemRecordTicket(message.ticket);
+        if (!account) {
+            SendError(id, account.error(), ref);
+            return;
+        }
+        // Before the storage is asked: a match that ends from now on must not write the record again
+        for (auto& [code, entry] : _rooms) {
+            entry->room->DetachAccount(*account);
+            Flush(*entry, now);
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Delete;
+        request.account = std::move(*account);
+        SubmitForConnection(id, connection, std::move(request));
     }
 
     void RoomHub::HandleJoin(ConnectionId id, Connection& connection, const JoinRoomMessage& message, RoomTime now) {

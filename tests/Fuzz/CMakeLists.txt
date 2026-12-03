@@ -30,7 +30,7 @@ target_include_directories(BagiFuzzTargets PUBLIC ${TESTS_DIR} ${CMAKE_BINARY_DI
 
 target_link_libraries(BagiFuzzTargets PUBLIC BECoreModule GamesModule)
 if(ENGINE_WITH_REMOTE_CONTROL)
-    target_link_libraries(BagiFuzzTargets PUBLIC RemoteControlModule RoomsModule RoomServerModule)
+    target_link_libraries(BagiFuzzTargets PUBLIC RemoteControlModule RoomsModule RoomStoreModule RoomServerModule)
 endif()
 
 # The libFuzzer executables BagiFuzz<Name>, one per target of FuzzTargetList() (name and function as in FuzzTargets.cpp)

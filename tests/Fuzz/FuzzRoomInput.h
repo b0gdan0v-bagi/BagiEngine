@@ -30,6 +30,12 @@ namespace BECore::Fuzz {
         /// Connect (the transport opens the connection), Disconnect (the transport reports the connection dropped), Tick (`length` milliseconds pass and the hub is ticked)
         CORE_ENUM(Op, uint8_t, Message, Connect, Disconnect, Tick)
 
+        /// What the connection number of a Tick, modulo the count, says about the records of the hub; the place in the list is what the seeds on disk
+        /// hold. At the start every request is answered as soon as the operation that made it is over. Keep (no change), Hold (requests wait from
+        /// here on), Release (the waiting ones are answered, and from here on each at once), RunOne (the oldest waiting one is answered), FailOne (it
+        /// is answered as a storage that cannot be reached does)
+        CORE_ENUM(Delivery, uint8_t, Keep, Hold, Release, RunOne, FailOne)
+
         inline constexpr uint8_t kOpMask = 0x03;
         inline constexpr uint8_t kConnectionShift = 2;
         inline constexpr size_t kOperationHeaderBytes = 3;
@@ -99,10 +105,10 @@ namespace BECore::Fuzz {
             AppendOperation(bytes, Op::Message, connection, static_cast<uint16_t>(text.size()), text);
         }
 
-        /// The demo card game, the only game of the hub of the target (the leaky one is left out): the target and the recorder of the seeds
-        /// register it the same way, so a recorded session replays
+        /// The demo card game with its record rule, the only game of the hub of the target (the leaky one is left out): the target and the recorder
+        /// of the seeds register it the same way, so a recorded session replays
         inline bool RegisterDemoGame(SeatedGameRegistry& registry) {
-            return registry.Register(SeatedGameInfo{"demo", DemoCardGame::kSeatCount}, [] { return UniquePtr<ISeatedGame>(MakeUnique<DemoCardGame>()); });
+            return registry.Register(SeatedGameInfo{"demo", DemoCardGame::kSeatCount}, [] { return UniquePtr<ISeatedGame>(MakeUnique<DemoCardGame>()); }, &ApplyDemoCardRecords);
         }
 
     }  // namespace RoomHubInput

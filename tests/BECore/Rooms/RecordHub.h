@@ -2,10 +2,10 @@
 
 #include <BECore/Rooms/RoomTestTickets.h>
 #include <BECore/Rooms/TestClient.h>
+#include <BECore/Types/Fifo.h>
 #include <RoomServer/DemoCardGame.h>
 #include <RoomStore/MemoryRoomStore.h>
 #include <RoomStore/RoomStoreRun.h>
-#include <deque>
 
 namespace BECore::Tests {
 
@@ -115,13 +115,7 @@ namespace BECore::Tests {
             ASSERT_FALSE(pending.empty());
             const RoomRecordRequest request = std::move(pending.front());
             pending.pop_front();
-            RoomRecordResult result;
-            result.id = request.id;
-            result.op = request.op;
-            result.connection = request.connection;
-            result.game = request.game;
-            result.account = request.account;
-            harness.Hub().OnRecordResult(result, harness.Now());
+            harness.Hub().OnRecordResult(MakeFailedRecordResult(request), harness.Now());
         }
 
         /// The matches of every Apply the hub has submitted
@@ -165,7 +159,7 @@ namespace BECore::Tests {
         const SeatedGameRegistry* registry = nullptr;
         bool refuseStart = false;
         MemoryRoomStore store;
-        std::deque<RoomRecordRequest> pending;
+        Fifo<RoomRecordRequest> pending;
         /// Every request the hub has submitted, in order
         Vector<RoomRecordRequest> submitted;
         HubHarness harness;

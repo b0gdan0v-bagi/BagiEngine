@@ -31,7 +31,7 @@ Made by the page only: the first 16 bytes, as hex, of HMAC-SHA256(`ACCOUNT_ID_SE
 
 ## Verification
 
-In this order: the length; exactly three parts and the prefix `bt1`; the MAC, compared in constant time (no JSON of an unauthenticated text is parsed); the payload; `x <= now` is `ticket_expired`; `x > now + 600` is `bad_ticket`; a nonce already redeemed is `ticket_used`. Everything else wrong is `bad_ticket`. A nonce is **redeemed only when the create or join succeeded**, so a refusal such as `room_full` costs no ticket, and is kept until its `x`. At most 16384 unexpired redeemed nonces: a full set answers `rate_limited`, since a ticket that cannot be remembered cannot be admitted once.
+In this order: the length; exactly three parts and the prefix `bt1`; the MAC, compared in constant time (no JSON of an unauthenticated text is parsed); the payload; `x <= now` is `ticket_expired`; `x > now + 600` is `bad_ticket`; a nonce already redeemed is `ticket_used`. Everything else wrong is `bad_ticket`. A nonce is **redeemed only when the create or join succeeded** (or when a record request that shows it is taken: `.claude/rules/rooms-records.md`), so a refusal such as `room_full` costs no ticket, and is kept until its `x`. At most 16384 unexpired redeemed nonces: a full set answers `rate_limited`, since a ticket that cannot be remembered cannot be admitted once.
 
 The redeemed nonces live in memory: after a restart of the room server (or a wall clock set back past an expiry) a ticket can be shown again until it expires. One room server per secret, for the same reason.
 
@@ -44,6 +44,7 @@ The version stays `v` 1, every member is optional. `create_room` and a `join_roo
 - A server with no ticket secret ignores a ticket (the player is a guest), as an older server does.
 - A server with a secret refuses the whole create or join on a bad ticket: no room, no member, no failed join counted. Admitting a guest instead would let a person play without an account unawares; a client may retry without a ticket.
 - A `join_room` by name checks the ticket before it looks the code up, so a bad ticket is no oracle of which codes exist.
+- `get_record` and `delete_account` take a ticket the same way, and a server that keeps records reads and writes them by the account id (`.claude/rules/rooms-records.md`).
 - One account holds at most one seat of a room (`account_in_room`, no nonce redeemed): otherwise a rating is farmed against oneself. The same account may be in several rooms.
 
 In code: `RoomHub::EnableAccounts` takes the verifier; the hub checks, adds the member and spends the ticket in one handler. The room keeps the id on the member for as long as it is one (`Room::AddMember`; a return by token keeps it, a leave frees it) and the lobby says only that the seat has one.

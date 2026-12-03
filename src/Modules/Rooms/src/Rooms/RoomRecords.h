@@ -50,6 +50,17 @@ namespace BECore {
         Vector<RoomAccountRecord> records;
     };
 
+    /// The result that says @p request was not done, which whatever runs it starts from
+    [[nodiscard]] inline RoomRecordResult MakeFailedRecordResult(const RoomRecordRequest& request) {
+        RoomRecordResult result;
+        result.id = request.id;
+        result.op = request.op;
+        result.connection = request.connection;
+        result.game = request.game;
+        result.account = request.account;
+        return result;
+    }
+
     /// Takes a request away to be run. It must not call back into the hub; the result goes to RoomHub::OnRecordResult later, from the hub's caller.
     /// The results of the requests that succeed have to arrive in the order of the requests
     using RoomRecordSubmit = MoveOnlyFunction<void(RoomRecordRequest)>;

@@ -2,6 +2,7 @@
 #include <BECore/Rooms/WireJudge.h>
 #include <Common/JsonDoc.h>
 #include <Fuzz/FuzzRoomInput.h>
+#include <Fuzz/FuzzRoomRecords.h>
 #include <Fuzz/FuzzTargets.h>
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomCode.h>
@@ -67,6 +68,7 @@ namespace BECore::Fuzz {
             int viewSeat = -1;        ///< The seat of the last `view` (-1 before the first)
             int64_t turnLimitMs = 0;  ///< What the last `lobby` of the room named; 0 when none
             bool askedForSeat = false;
+            bool askedToDelete = false;  ///< Sent a `delete_account` since it opened
             Vector<String> ownTokens;
         };
 
@@ -102,6 +104,7 @@ namespace BECore::Fuzz {
                 const bool registered = RegisterDemoGame(_registry);
                 FUZZ_CHECK(registered);
                 _hub.EnableAccounts(MakeVerifier(_now));
+                _records.Enable(_hub);
             }
 
             void Apply(Op op, uint8_t number, uint16_t length, StringView text) {
@@ -111,6 +114,8 @@ namespace BECore::Fuzz {
                         ConnectionModel& connection = _connections[id];
                         connection.lastSent.assign(text.data(), text.size());
                         connection.askedForSeat = connection.askedForSeat || text.find("choose_seat") != StringView::npos;
+                        const auto parsed = ParseClientMessage(text, kMaxMessageBytes);
+                        connection.askedToDelete = connection.askedToDelete || (parsed && std::holds_alternative<DeleteAccountMessage>(*parsed));
                         _hub.OnMessage(id, text, _now);
                         break;
                     }
@@ -131,8 +136,10 @@ namespace BECore::Fuzz {
                     case Op::Tick:
                         _now += std::chrono::milliseconds(length);
                         _hub.Tick(_now);
+                        _records.OnTick(static_cast<Delivery>(number % EnumUtils<Delivery>::Count()), _hub, _now);
                         break;
                 }
+                _records.AnswerUnlessHeld(_hub, _now);
                 CheckState();
             }
 
@@ -148,6 +155,9 @@ namespace BECore::Fuzz {
                     _now += kFinalStep;
                     _hub.Tick(_now);
                 }
+                // The matches of the rooms that closed, and whatever was held, answered when everybody is gone
+                _records.OnTick(Delivery::Release, _hub, _now);
+                _records.AnswerUnlessHeld(_hub, _now);
                 FUZZ_CHECK(_hub.GetConnectionCount() == 0);
                 FUZZ_CHECK(_hub.GetRoomCount() == 0);
             }
@@ -168,6 +178,8 @@ namespace BECore::Fuzz {
             /// Called for every text the hub sends: the properties of a message to one connection
             void Judge(ConnectionId id, const String& text) {
                 ConnectionModel& connection = _connections[id];
+                // Nothing for a connection that is gone, the late answer of the storage included
+                FUZZ_CHECK(connection.open);
 
                 const Tests::JsonDoc parsed(text);
                 FUZZ_CHECK(parsed.IsParsed() && parsed.Root().IsObject());
@@ -183,6 +195,10 @@ namespace BECore::Fuzz {
                     OnView(connection, parsed.Root());
                 } else if (*type == RoomMessageTypes::kRooms) {
                     OnRooms(connection, parsed.Root());
+                } else if (*type == RoomMessageTypes::kRecord || *type == RoomMessageTypes::kAccountDeleted) {
+                    FUZZ_CHECK(ParseServerMessage(text).has_value());
+                    // The answer to a deletion goes to a connection that asked for one, not to a later one of its number
+                    FUZZ_CHECK(*type == RoomMessageTypes::kRecord || connection.askedToDelete);
                 } else if (*type == RoomMessageTypes::kLeft) {
                     connection.room.clear();
                     connection.joinedSeat = -1;
@@ -314,6 +330,7 @@ namespace BECore::Fuzz {
             HashMap<String, String> _tokenOwners;
             HashSet<String> _publicRooms;  ///< The codes that were answered to a create_room with "public":true
             RoomTime _now = kStartTime;
+            FuzzRoomRecords _records{_registry};
             RoomHub _hub;
         };
 

@@ -46,8 +46,9 @@ A successful result of an `Apply` or a `Read` sets the numbers in every room of 
 - `record {game, number?, data?}` (`data` an object, absent with `number` for no record) answers `get_record` and is pushed after a match is stored to every connected member whose account it holds. `account_deleted {}`.
 - `lobby.seats[].number?`: the public number of a seat with an account, an integer, only when known.
 - Error codes: `no_records` (the server keeps none, or the game has no rule), `no_account` (`get_record` without a ticket and without an account on a seat), `storage_unavailable`.
-- The order of checks for both requests: the connection's general bucket; `unknown_game` (`get_record`); `no_records`; a second bucket per connection (burst 5, one per 2 s) and one request outstanding per connection (`rate_limited`); the ticket (`bad_ticket`, `ticket_expired`, `ticket_used`), or `no_account`. A refused request redeems nothing and is no failed join.
-- `delete_account` detaches the account from every live room at once (members and rosters: the seat plays on as a guest, `account` and `number` leave the lobby), then asks the store; `account_deleted` only after the store did it.
+- The order of checks for both requests: the connection's general bucket; `unknown_game` (`get_record`); `no_records`; a second bucket per connection (burst 5, one per 2 s) and one request outstanding per connection (`rate_limited`); the ticket (`bad_ticket`, `ticket_expired`, `ticket_used`), or `no_account`. A refused request redeems nothing and is no failed join. A ticket is spent as soon as its request is taken, whatever the storage then says.
+- The answer is found by connection and request id: a connection that closed gets nothing, and neither does a later one of its number.
+- `delete_account` detaches the account from every live room at once (members and rosters: the seat plays on as a guest, `account` and `number` leave the lobby), then asks the store; `account_deleted` only after the store did it. One that fails leaves the account detached, and the client asks again with a new ticket.
 - The hub reads a member's number when it joins or creates with an account (a request of its own), and sets numbers from every successful result in every room of that game.
 - No account id and no ticket in any server message or log line.
 

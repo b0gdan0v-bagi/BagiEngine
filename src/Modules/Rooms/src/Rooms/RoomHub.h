@@ -64,7 +64,8 @@ namespace BECore {
         /// the numbers of their players through @p submit. After EnableAccounts and before the first connection
         void EnableRecords(RoomRecordSubmit submit);
 
-        /// The answer to a request the hub submitted: sets the numbers in the rooms, sends what changed and the `record` messages
+        /// The answer to a request the hub submitted: sets the numbers in the rooms, sends what changed, answers the connection that asked (when it
+        /// is still there) and pushes the `record` messages of an applied match
         void OnRecordResult(const RoomRecordResult& result, RoomTime now);
 
         /// A transport connection opened. Over the connection limit it is closed at once (`server_full`).
@@ -103,6 +104,10 @@ namespace BECore {
             RateLimiter limiter;
             /// The bucket of `list_rooms`: a list is cheap, but not free, and it is no join attempt
             RateLimiter listLimiter;
+            /// The bucket of `get_record` and `delete_account`: each one costs the storage
+            RateLimiter recordLimiter;
+            /// The id of the record request the connection waits for; 0 when none
+            uint64_t recordRequest = 0;
             /// The client's address, empty when unknown
             String address;
             RoomTime lastActivity{};
@@ -153,8 +158,16 @@ namespace BECore {
         void HandleLeave(ConnectionId id, Connection& connection, RoomTime now);
         /// `list_rooms`: the public rooms of the game that could take a member, oldest first, at most the cap; touches no room and no join budget
         void HandleList(ConnectionId id, Connection& connection, const ListRoomsMessage& message, RoomTime now);
-        void HandleGetRecord(ConnectionId id, const GetRecordMessage& message);
-        void HandleDeleteAccount(ConnectionId id);
+        void HandleGetRecord(ConnectionId id, Connection& connection, const GetRecordMessage& message, RoomTime now);
+        void HandleDeleteAccount(ConnectionId id, Connection& connection, const DeleteAccountMessage& message, RoomTime now);
+        /// Whether the connection may have one more record request now; sends the refusal when not
+        [[nodiscard]] bool AllowRecordRequest(ConnectionId id, Connection& connection, StringView ref, RoomTime now);
+        /// Spends @p ticket on a record request and gives its account, or the refusal of the verifier. A hub that keeps records only
+        [[nodiscard]] std::expected<String, ControlError> RedeemRecordTicket(StringView ticket);
+        /// Hands out @p request as the one @p connection waits for
+        void SubmitForConnection(ConnectionId id, Connection& connection, RoomRecordRequest request);
+        /// Sends @p connection the answer to the request it waits for
+        void AnswerRecordRequest(ConnectionId id, const RoomRecordResult& result);
 
         /// Sends `error`
         void SendError(ConnectionId id, const ControlError& error, StringView ref);
@@ -173,8 +186,8 @@ namespace BECore {
 
         /// Whether the hub keeps records of @p game
         [[nodiscard]] bool KeepsRecordsOf(StringView game) const;
-        /// Gives @p request its id and hands it out
-        void SubmitRecordRequest(RoomRecordRequest request);
+        /// Gives @p request its id, hands it out and returns the id
+        uint64_t SubmitRecordRequest(RoomRecordRequest request);
         /// Asks for the number of the account a new member of @p room was admitted with
         void ReadNumber(const Room& room, const Optional<RoomTicketClaims>& claims);
         /// Hands out the match of the room, when it has one that is not settled
