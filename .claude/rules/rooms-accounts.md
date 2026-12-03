@@ -48,6 +48,8 @@ The version stays `v` 1, every member is optional. `create_room` and a `join_roo
 
 In code: `RoomHub::EnableAccounts` takes the verifier; the hub checks, adds the member and spends the ticket in one handler. The room keeps the id on the member for as long as it is one (`Room::AddMember`; a return by token keeps it, a leave frees it) and the lobby says only that the seat has one.
 
+In the client: `RoomClient::Host` / `Join` take the ticket and `HasAccount()` answers (`RoomClient/CLAUDE.md`, "Accounts").
+
 ## Environment
 
 | Variable | Who | Rule |

@@ -41,6 +41,10 @@ Events (`DrainEvents`): `Connected`, `Joined`, `LobbyChanged`, `ViewChanged`, `E
 - **Turn deadline.** In a room with a turn limit, `GetTurnDeadline()` is when this seat's time ends, on the clock of `Poll(now)`, from the `timeLeftMs` of the last `view`. It is late by the network's delay, so it drives a countdown and nothing else: the server decides.
 - **Leave and Disconnect.** `Leave()` asks the server (`left` follows, the connection stays open, the session is forgotten at once); while Reconnecting there is no connection to ask on, so it is `Disconnect()` plus the forgotten session. `Disconnect()` closes in any state, stops any retry, queues `Closed` at once and lets the transport finish in the background (it is polled until its own `Closed`, then freed, because freeing one waits for its reader); a new `Host` does not wait for it. At most 8 such transports are kept: while they are all still ending, a reconnect waits for its next backoff. It keeps the session. A connection that ends and is not brought back keeps the session (the seat is held for the grace) but forgets the room, lobby and view.
 
+## Accounts
+
+`Host` and `Join` take a ticket, `HasAccount()` says what `joined` answered (the contract: `.claude/rules/rooms-accounts.md`). The client holds a ticket only in the first message until that is sent or the attempt ends: it is in no session and no log, and a return by token needs none.
+
 ## Heartbeat and reconnect
 
 Time is the `now` of `Poll(now)`; a command knows no time, so a clock that a command starts (the connect timeout, the first loss of a `Resume`) is armed by the next `Poll`. The numbers are `RoomClientSettings` (a test passes small ones).
@@ -76,7 +80,7 @@ Every other close retries, 1013 (server full) and a normal 1000 from the server 
 
 `tests/BECore/Rooms/FakeRoomTransport.h` is the scripted transport (a link the test pushes server texts into and reads what was sent from); `RoomClientTest.cpp` drives the client over it on a `ManualClock`, so the heartbeat, the backoff times and every stop rule are exact to the millisecond. `HubTransport.h` is an `IRoomTransport` that talks to a real `RoomHub` in memory (`HubWorld`: the demo games or a game's own (`Rooms/CLAUDE.md`, "Tests"), a manual clock, `Sever`, `SetRefusing`, a `blackhole` for a silent network) and `JudgedTransport.h` runs the wire judge on every text a client receives; `RoomClientPlayer.h` is the judged client that plays the first action it is offered, shared with `RoomClientSocketTest.cpp`.
 
-`RoomClientSocketTest.cpp` is the same over the native transport and a real `RoomWebSocketServer` on port 0: hands with two and with four humans, the negative control, a connection aborted mid-hand (the client reconnects by itself), a client kept away past the grace (the server's clock is manual: a computer plays the seat, the client takes it back with its token), `Resume` from a new object, a server that stops (the client retries and gives up at a small `reconnectGiveUp`), `wss://` (refused at once without a TLS backend, a TLS failure text and no hang with one), a port nobody listens on, a server that admits only a web page's `Origin`, and the heartbeat `ping` answered by `pong`. The clients run on the real clock with a short backoff, so a test waits for the real reconnect (the server's computers use the server's clock: with a manual one a `computerDelay` above 0 never elapses, so only the test that needs the grace uses it). The suite is run 20 times in a row when it changes (`--gtest_repeat=20`).
+`RoomClientSocketTest.cpp` is the same over the native transport and a real `RoomWebSocketServer` on port 0. The clients run on the real clock with a short backoff, so a test waits for the real reconnect (the server's computers use the server's clock: with a manual one a `computerDelay` above 0 never elapses, so only the test that needs the grace uses it). The suite is run 20 times in a row when it changes (`--gtest_repeat=20`).
 
 ## A component in ten lines
 
@@ -100,4 +104,4 @@ for (const RoomClientEvent& event : _events) {
 
 - **Linux desktop `wss://`** has no backend: `IsTlsSupported()` is false there and `Open` refuses `wss://` (a Linux client reaches a hosted server through a proxy that speaks `ws://`, or in the browser build). A backend over the system's OpenSSL or GnuTLS is a later entry (`RemoteControl/Tls/CLAUDE.md`, "Adding a backend").
 - **Not run:** Windows (`Socket::Connect` with `getaddrinfo`, the client threads, and the Schannel TLS backend, which has not even been compiled) and Linux are written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the protocol's first run there.
-- IPv6 (the `Socket` is IPv4), a proxy setting, spectators, chat and accounts are not in scope.
+- IPv6 (the `Socket` is IPv4), a proxy setting, spectators and chat are not in scope.

@@ -17,6 +17,14 @@ namespace BECore {
             return std::unexpected(MakeControlError(code, std::move(message)));
         }
 
+        /// A ticket that the server would refuse as a malformed message is not sent. The error quotes none of it
+        [[nodiscard]] std::expected<void, ControlError> CheckTicketLength(StringView ticket) {
+            if (ticket.size() > RoomLimits::kMaxTicketBytes) {
+                return Fail(ControlErrors::kInvalidParams, Format("'ticket' must be at most {} bytes", RoomLimits::kMaxTicketBytes));
+            }
+            return {};
+        }
+
         /// The message that takes a seat back: `join_room` with the token and no name
         [[nodiscard]] String MakeResumeMessage(const String& room, const String& token) {
             JoinRoomMessage message;
@@ -54,7 +62,11 @@ namespace BECore {
 
     RoomClient::~RoomClient() = default;
 
-    std::expected<void, ControlError> RoomClient::Host(StringView url, StringView game, StringView name, StringView optionsJson, bool isPublic, Optional<std::chrono::milliseconds> turnLimit) {
+    std::expected<void, ControlError> RoomClient::Host(StringView url, StringView game, StringView name, StringView optionsJson, bool isPublic, Optional<std::chrono::milliseconds> turnLimit,
+                                                       StringView ticket) {
+        if (auto fits = CheckTicketLength(ticket); !fits) {
+            return fits;
+        }
         if (turnLimit && (*turnLimit < std::chrono::milliseconds::zero() || *turnLimit > RoomLimits::kMaxTurnLimit)) {
             return Fail(ControlErrors::kInvalidParams, Format("'turnLimit' must be from 0 to {} ms", std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count()));
         }
@@ -68,6 +80,7 @@ namespace BECore {
         message.options = std::move(*options);
         message.isPublic = isPublic;
         message.turnLimit = turnLimit;
+        message.ticket = String(ticket);
         return BeginRequest(url, SerializeClientMessage(message));
     }
 
@@ -77,7 +90,10 @@ namespace BECore {
         return BeginRequest(url, SerializeClientMessage(message), false);
     }
 
-    std::expected<void, ControlError> RoomClient::Join(StringView url, StringView code, StringView name) {
+    std::expected<void, ControlError> RoomClient::Join(StringView url, StringView code, StringView name, StringView ticket) {
+        if (auto fits = CheckTicketLength(ticket); !fits) {
+            return fits;
+        }
         const auto normalized = NormalizeRoomCode(code);
         if (!normalized) {
             // A code that cannot exist: the server would count it as a failed guess, so it is not sent
@@ -86,6 +102,7 @@ namespace BECore {
         JoinRoomMessage message;
         message.code = *normalized;
         message.name = String(name);
+        message.ticket = String(ticket);
         return BeginRequest(url, SerializeClientMessage(message));
     }
 
@@ -352,6 +369,7 @@ namespace BECore {
         _player = message.player;
         _seat = message.seat;
         _host = message.host;
+        _account = message.account;
         _session.url = _url;
         _session.room = _room;
         _session.token = std::move(message.token);
@@ -590,6 +608,7 @@ namespace BECore {
         _seat = -1;
         _seatBeforeRequest = -1;
         _host = false;
+        _account = false;
         _lobby = {};
         _roomList = {};
         _hasView = false;

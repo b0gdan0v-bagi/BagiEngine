@@ -149,12 +149,17 @@ namespace BECore {
         /// `invalid_params`, before any connection. A server that does not let the host have it answers with the event `Error turn_limit_refused`
         /// (`ref: create_room`): no room, the state stays Connected. What the room runs is GetLobby().turnLimit, and GetRoomList().rooms[i].turnLimit
         /// before a join (0: none). A server that does not know the request ignores it, so the lobby then lacks the asked value
+        ///
+        /// @p ticket, when not empty, asks for a seat with an account (`.claude/rules/rooms-accounts.md`); one over RoomLimits::kMaxTicketBytes is
+        /// `invalid_params`, before any connection. It is single use, so every call takes a fresh one. A server that refuses it refuses the request
+        /// (the event `Error` with a `ref`; the same connection serves a retry without it); one that takes no tickets ignores it: HasAccount() tells.
+        /// It is a secret: the client keeps it only until the message has gone out or the attempt has ended
         [[nodiscard]] std::expected<void, ControlError> Host(StringView url, StringView game, StringView name, StringView optionsJson = "{}", bool isPublic = false,
-                                                             Optional<std::chrono::milliseconds> turnLimit = std::nullopt);
+                                                             Optional<std::chrono::milliseconds> turnLimit = std::nullopt, StringView ticket = {});
 
-        /// Opens a connection to @p url and enters the room @p code (any case) as a new member named @p name. Same states as Host().
-        /// A code that cannot be a room code is `unknown_room` at once, without a connection
-        [[nodiscard]] std::expected<void, ControlError> Join(StringView url, StringView code, StringView name);
+        /// Opens a connection to @p url and enters the room @p code (any case) as a new member named @p name. Same states as Host(), and @p ticket as
+        /// there. A code that cannot be a room code is `unknown_room` at once, without a connection
+        [[nodiscard]] std::expected<void, ControlError> Join(StringView url, StringView code, StringView name, StringView ticket = {});
 
         /// Asks @p url for the public rooms of @p game; the answer is the event `RoomList` and GetRoomList(). Same states as Host(). It is not a
         /// join: the state stays Connected (no room, no reconnect) and the same connection serves a Join() of a listed code or another
@@ -219,6 +224,11 @@ namespace BECore {
         /// The seat of this player (see ChooseSeat() for the lobby); -1 when not in a room
         [[nodiscard]] int GetSeat() const {
             return _seat;
+        }
+
+        /// Whether this player is in the room with an account, as the last `joined` said (the one of a return by token too); false without a room
+        [[nodiscard]] bool HasAccount() const {
+            return _account;
         }
 
         /// The last `rooms` answer; empty before the first one, replaced by each answer, cleared when the room or the connection is forgotten
@@ -355,6 +365,7 @@ namespace BECore {
         int _seat = -1;
         int _seatBeforeRequest = -1;
         bool _host = false;
+        bool _account = false;
         LobbySnapshot _lobby;
         RoomListMessage _roomList;
         bool _hasView = false;
