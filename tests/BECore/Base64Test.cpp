@@ -69,6 +69,42 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(Base64Test, UrlFormUsesItsOwnAlphabetAndNoPadding) {
+        const uint8_t high[] = {0xFB, 0xEF, 0xBE, 0xFF, 0xFF};
+
+        EXPECT_EQ(Base64UrlEncode(Span<const uint8_t>(high, 5)), String("----__8"));
+        EXPECT_EQ(Base64UrlEncode(Span<const uint8_t>(high, 4)), String("----_w"));
+        EXPECT_TRUE(Base64UrlEncode(Span<const uint8_t>()).empty());
+    }
+
+    TEST(Base64Test, UrlDecodingGivesBackEveryShortLength) {
+        const uint8_t data[] = {0xFF, 0x00, 0xA5, 0x3C};
+        Vector<uint8_t> decoded{1, 2, 3};
+        for (size_t length = 0; length <= std::size(data); ++length) {
+            const String encoded = Base64UrlEncode(Span<const uint8_t>(data, length));
+
+            ASSERT_TRUE(Base64UrlDecode(encoded, decoded)) << length;
+            ASSERT_TRUE(decoded == Vector<uint8_t>(data, data + length)) << length;
+        }
+    }
+
+    TEST(Base64Test, UrlDecodingRefusesWhatTheEncoderCannotWrite) {
+        const StringView bad[] = {
+            "Z",    "Zm9vY",                         // one character over
+            "Zg==", "Zm8=",  "Zm9v====",             // padding
+            "Zm+v", "Zm/v",                          // the other alphabet
+            "Zm9 ", "Zm9\n", "Zm9v.",    "Zm9\xFF",  // no characters of the alphabet
+            "Zh",   "Zm9",                           // bits past the last byte
+        };
+        for (const StringView text : bad) {
+            Vector<uint8_t> decoded{1, 2, 3};
+            EXPECT_FALSE(Base64UrlDecode(text, decoded)) << String(text).c_str();
+            EXPECT_TRUE(decoded.empty()) << String(text).c_str();
+        }
+        Vector<uint8_t> decoded;
+        EXPECT_FALSE(Base64UrlDecode(StringView("Zm\0v", 4), decoded));
+    }
+
     TEST(Base64Test, DecodingRefusesWhatTheEncoderCannotWrite) {
         const StringView bad[] = {
             "Z",    "Zg",    "Zg=",  "Zm9vY",             // no whole group
