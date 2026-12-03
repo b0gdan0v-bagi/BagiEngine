@@ -1,6 +1,7 @@
 #include "Timeline.h"
 
 #include <EASTL/sort.h>
+#include <Generated/Timeline.gen.hpp>
 #include <cmath>
 
 namespace BECore {

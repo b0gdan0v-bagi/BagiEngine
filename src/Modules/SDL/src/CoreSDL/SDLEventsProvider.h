@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Input/FingerPointers.h>
+#include <CoreSDL/SDLFrameWaiter.h>
 #include <Events/IEventsProvider.h>
 #include <SDL3/SDL.h>
 
@@ -22,6 +23,7 @@ namespace BECore {
         void ConvertFingerEvent(const SDL_TouchFingerEvent& finger, SDL_EventType type);
 
         FingerPointers _fingers;
+        SDLFrameWaiter _frameWaiter;  // the main loop waits on this queue while the provider is up
     };
 
 }  // namespace BECore

@@ -77,6 +77,14 @@ namespace BECore::Tests {
         EXPECT_EQ(load.config._clearColor.g, 2) << "the channels that are fine are read";
     }
 
+    TEST(ApplicationConfigTest, ReadsFramePacingFromAChildElement) {
+        const auto load = Load(R"(<root><framePacing mode="OnDemand" decorativeFps="15"/></root>)");
+        EXPECT_TRUE(load.errors.empty());
+        EXPECT_EQ(load.config._framePacing._mode, FramePacingMode::OnDemand);
+        EXPECT_DOUBLE_EQ(load.config._framePacing._decorativeFps, 15.0);
+        EXPECT_DOUBLE_EQ(load.config._framePacing._decorativeIdleSeconds, FramePacingParams::kDefaultIdleSeconds) << "an attribute that is missing";
+    }
+
     TEST(ApplicationConfigTest, BadFileWatchKeepsAutoAndIsReported) {
         const auto load = Load(R"(<root fileWatch="sometimes"/>)");
         EXPECT_TRUE(HasOnlyErrorAt(load, "fileWatch"));

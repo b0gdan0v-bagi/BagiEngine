@@ -31,7 +31,7 @@ namespace BECore {
     struct FrameStats {
         uint64_t frame = 0;                         // 1, 2, ... in the order the collector saw them
         bool paused = false;                        // a held frame: the game did not advance (a stepped frame is a game frame)
-        double frameMs = 0.0;                       // from the end of the frame before to the end of this one (the first frame: its cpuMs)
+        double frameMs = 0.0;                       // to the end of this frame, from the end of the one before or of a later LoopWaited (the first: its cpuMs)
         double cpuMs = 0.0;                         // from BeginFrame to EndFrame
         Array<double, kFrameStageCount> stageMs{};  // by FrameStage; SceneUpdate is inside Update, SceneDraw inside Render, Wait outside all of them, Submit inside any
         /// The GPU time of the newest frame the backend saw finish, so some frames older than the rest of these statistics (the GPU runs
@@ -89,6 +89,8 @@ namespace BECore {
         void SetCounter(PoolString name, double value);
         /// Sets FrameStats::gpuMs of the open frame (the last value wins); ignored when no frame is open
         void SetGpuTime(double ms);
+        /// A wait of the main loop ended, between two frames: the frameMs of the next one is measured from now, so the wait is no part of it
+        void LoopWaited();
         /// Closes the frame with what the renderer counted and the allocation totals now; no effect without BeginFrame
         void EndFrame(const RenderCounters& draws, const AllocTotals& allocs);
 

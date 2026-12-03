@@ -22,7 +22,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); witho
 | `WebSocketConnection` | one client: socket, capped send queue (a `Fifo`; a frame is its own bytes or a `WebSocketSharedFrame`), handshake, id, addresses |
 | `WebSocketListener` | accept and refusal threads, connections and their limits, reader loop (ping, pong, close, binary and protocol errors handled here); a `WebSocketHandler` (`onOpen`, `onMessage`, `onClosed`) gets the rest; `onMessage` gets a `WebSocketMessageView` valid for the call only (a handler that keeps the text copies it); `BroadcastText` encodes once and queues the shared frame on every open connection under the listener's lock |
 | `WebSocketServer` | the control API's server (limits are its `k*` constants) |
-| `WebSocketClient` | `Open(url, settings)`, `SendText()`, `Close()`, `Abort()`, `PollEvent()`; limits in `WebSocketClientSettings`; without a TLS backend `wss://` is refused with an error starting `tls_unsupported` |
+| `WebSocketClient` | `Open(url, settings)`, `SendText()`, `Close()`, `Abort()`, `PollEvent()`; limits in `WebSocketClientSettings`; without a TLS backend `wss://` is refused with an error starting `tls_unsupported`; every event it queues is followed by `WakeMainLoop()`, so a main loop that sleeps polls it (`BECore/Time/CLAUDE.md`, "Wakes") |
 | `Tls/` | `ITlsStream`, `ClientStream`, the backends: `Tls/CLAUDE.md` |
 
 Handshake, frame parser and `Sha1` have no sockets: protocol rules are tested there.

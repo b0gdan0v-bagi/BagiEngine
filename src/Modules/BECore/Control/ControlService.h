@@ -75,7 +75,7 @@ namespace BECore {
         void RenameClient(ControlClient& client, StringView name);
 
         /**
-         * @brief Queues a request. Thread-safe.
+         * @brief Queues a request and wakes the main loop. Thread-safe.
          *
          * @p requestText is copied and tokenized here, on the posting thread (`JsonTape`); a request that is not valid is answered with an error
          * when its turn comes, so the order of the answers stays the order of the requests. @p reply gets the response
@@ -250,6 +250,14 @@ namespace BECore {
             return _pause;
         }
 
+        /// Whether a deferred call waits for frames (`step`, `screenshot`, `run_until`, `replay`): a loop that sleeps between frames runs them all while it does
+        [[nodiscard]] bool HasPendingCall() const {
+            return _pending != nullptr;
+        }
+
+        /// Whether a request or a client notice waits for a Drain(): posted since the last one, or held behind a barrier. Main thread
+        [[nodiscard]] bool HasQueuedRequests() const;
+
         /// Seconds the frame that IsStepDue() asks for lasts (what the pending call gave to DeferFrames)
         [[nodiscard]] double GetStepSeconds() const {
             return _pendingSeconds;
@@ -326,7 +334,7 @@ namespace BECore {
         Mutex _buffersMutex{BE_LOCK_SITE("Control request buffers")};
         Vector<UniquePtr<RequestBuffers>> _freeBuffers;  // guarded by _buffersMutex
 
-        Mutex _mutex{BE_LOCK_SITE("Control queue")};
+        mutable Mutex _mutex{BE_LOCK_SITE("Control queue")};
         ConditionVariable _posted;            // notified by Post() and by a client notice; WaitForRequests() waits on it
         Fifo<UniquePtr<Request>> _queue;      // posted, not yet seen by the main thread; guarded by _mutex
         Vector<ClientNotice> _queuedNotices;  // not yet seen by the main thread; guarded by _mutex

@@ -1,7 +1,9 @@
 #include <BECore/Profiler/Backends/ChromeTraceBackend.h>
+#include <BECore/Profiler/Backends/FanOutBackend.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Profiler/Ring/FrameRingBackend.h>
 #include <BECore/Profiler/Ring/RingPause.h>
+#include <BECore/Profiler/Ring/SpikeCapture.h>
 #include <BECore/Profiler/ScopedTrace.h>
 #include <Common/ProfilerTestSupport.h>
 #include <Common/TempPath.h>
@@ -155,6 +157,47 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(FrameRingTest, TheFrameAfterAWaitOfTheLoopBeginsAtItsEndAndIsNoSpike) {
+        FrameRingBackend ring(ManualOptions());
+        g_manualTick = 16;
+        ring.FrameMark();
+        g_manualTick = 1000;
+        ring.LoopWaited();
+        g_manualTick = 5000;
+        ring.LoopWaited();  // the last wait before the frame counts
+        RecordZone(ring, kInnerSite, 5001, 5004);
+        g_manualTick = 5016;
+        ring.FrameMark();
+        g_manualTick = 5032;
+        ring.FrameMark();
+
+        const RingSnapshot snapshot = ring.Snapshot();
+        ASSERT_EQ(snapshot.frames.size(), 3u);
+        EXPECT_EQ(snapshot.frames[0].endTicks, 16u);
+        EXPECT_EQ(snapshot.frames[1].beginTicks, 5000u);
+        EXPECT_EQ(snapshot.frames[1].endTicks, 5016u);
+        EXPECT_EQ(snapshot.frames[2].beginTicks, 5016u);
+        SpikeCapture capture;
+        capture.Update(snapshot);
+        EXPECT_TRUE(capture.GetSpikes().empty());
+    }
+
+    TEST(FrameRingTest, AFanOutTellsBothSidesOfAWaitOfTheLoop) {
+        FrameRingBackend primary(ManualOptions());
+        FrameRingBackend secondary(ManualOptions());
+        FanOutBackend fanOut(primary, secondary);
+        g_manualTick = 5000;
+        fanOut.LoopWaited();
+        g_manualTick = 5016;
+        fanOut.FrameMark();
+
+        for (const FrameRingBackend* ring : {&primary, &secondary}) {
+            const RingSnapshot snapshot = ring->Snapshot();
+            ASSERT_EQ(snapshot.frames.size(), 1u);
+            EXPECT_EQ(snapshot.frames[0].beginTicks, 5000u);
+        }
+    }
+
     TEST(FrameRingTest, AReopenedRingShowsNoFrameOrZoneFromBeforeTheGap) {
         FrameRingBackend ring(ManualOptions());
         ring.Start();
@@ -199,9 +242,9 @@ namespace BECore::Tests {
             ring.FrameMark();
         }
         const RingSnapshot snapshot = ring.Snapshot();
-        // The oldest mark still held has lost its predecessor, so the frame it ends is not a whole one and is left out
-        ASSERT_EQ(snapshot.frames.size(), FrameRingBackend::kMaxFrames - 1);
-        EXPECT_EQ(snapshot.frames.front().index, uint64_t{kExtra} + 1);
+        ASSERT_EQ(snapshot.frames.size(), FrameRingBackend::kMaxFrames);
+        EXPECT_EQ(snapshot.frames.front().index, uint64_t{kExtra});
+        EXPECT_EQ(snapshot.frames.front().beginTicks, uint64_t{kExtra} * 10);
         EXPECT_EQ(snapshot.frames.back().index, uint64_t{kMarks} - 1);
         for (size_t k = 1; k < snapshot.frames.size(); ++k) {
             EXPECT_EQ(snapshot.frames[k].index, snapshot.frames[k - 1].index + 1);

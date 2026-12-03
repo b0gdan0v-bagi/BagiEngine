@@ -154,6 +154,10 @@ namespace BECore {
         return ended;
     }
 
+    bool UICanvasLayout::IsTransitioning(double now) const {
+        return std::any_of(_transitions.begin(), _transitions.end(), [now](const auto& transition) { return transition->run.IsTransitioning(now); });
+    }
+
     Pair<float, float> UICanvasLayout::OutputToCanvas(float outputX, float outputY) const {
         return {_resolved.transform.ToViewX(outputX), _resolved.transform.ToViewY(outputY)};
     }

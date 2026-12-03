@@ -7,6 +7,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIDocument.h>
 #include <BECore/UI/UITextComponent.h>
@@ -221,6 +222,9 @@ namespace BECore {
         // A mouse hides the tooltip for a press of any button on this canvas; a finger only counts the press that began on the element it is on
         const bool pressed = _pointerTouch ? (_pressed && _pressed == _pointerOver) : _input.HoldsAnyButton();
         _tooltip.Update(hasTooltip ? target : nullptr, _pointerTouch, pressed, CoreManager::GetTime().GetTotalTime());
+        if (const Optional<double> change = _tooltip.GetNextChangeTime()) {
+            CoreManager::GetFrameDemand().WakeAtGameTime(*change);  // the plate comes and goes with no event
+        }
     }
 
     void UICanvasComponent::DrawTooltip(IRenderer& renderer) {
@@ -368,6 +372,10 @@ namespace BECore {
         UpdateLayout(renderer->GetOutputWidth(), renderer->GetOutputHeight());
         if (!_layout.HasLayout()) {
             return;
+        }
+        if (_transition.IsTransitioning(now) || _layout.IsTransitioning(now)) {
+            // The next frame in which game time moves, until the runs are seen to their end: the frame after one lays a leaving element or screen out of the picture
+            CoreManager::GetFrameDemand().WakeAtGameTime(now);
         }
 
         // The scene's own transform is in effect here; the canvas sets its own and gives the scene's back

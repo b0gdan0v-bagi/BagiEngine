@@ -79,6 +79,12 @@ namespace BECore {
         }
     }
 
+    void FrameStatsCollector::LoopWaited() {
+        if (_lastFrameEnd != 0) {
+            _lastFrameEnd = Now();
+        }
+    }
+
     void FrameStatsCollector::EndFrame(const RenderCounters& draws, const AllocTotals& allocs) {
         if (!_open) {
             return;

@@ -1,8 +1,6 @@
 #include "UIImageComponent.h"
 
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Time/Time.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIThemes.h>
 #include <Generated/UIImageComponent.gen.hpp>
@@ -29,7 +27,7 @@ namespace BECore {
             return;
         }
         const Color targetTint = GetStateTint(owner.GetVisualState());
-        const Color& stateTint = _tintBlend.Follow(targetTint, CoreManager::GetTime().GetTotalTime(), owner.GetStateDuration(), UIStateLook::kTransitionEase);
+        const Color& stateTint = owner.FollowState(_tintBlend, targetTint);
         if (stateTint.a == 0) {
             return;
         }

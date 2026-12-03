@@ -23,6 +23,11 @@ namespace BECore {
         _secondary.FrameMark();
     }
 
+    void FanOutBackend::LoopWaited() {
+        _primary.LoopWaited();
+        _secondary.LoopWaited();
+    }
+
     void FanOutBackend::Counter(const char* name, double value) {
         _primary.Counter(name, value);
         _secondary.Counter(name, value);

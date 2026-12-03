@@ -14,6 +14,7 @@
 #include <BECore/UI/UIDocument.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/FrameLoopHarness.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -80,6 +81,12 @@ namespace BECore::Tests {
             <tutorial id="poke"><steps><step id="gem" confirm="true" input="Target" dim="true"><target node="Gem"/></step></steps></tutorial>
             <tutorial id="free"><steps><step id="gem" confirm="true" dim="true"><target node="Gem"/></step></steps></tutorial>
             <tutorial id="lost"><steps><step id="nowhere" confirm="true" input="Target" dim="true"><target node="Nowhere"/></step></steps></tutorial>
+            <tutorial id="chain"><steps>
+                <step id="a"><done expr="view.canPung"/></step>
+                <step id="b"><done expr="view.canPung"/></step>
+                <step id="c"><done expr="view.canPung"/></step>
+                <step id="d"><done expr="view.canPung"/></step>
+            </steps></tutorial>
             <tutorial id="deal"><steps>
                 <step id="first" confirm="true"/>
                 <step id="second" confirm="true"><situation name="deal"/></step>
@@ -711,6 +718,21 @@ namespace BECore::Tests {
         const ControlReply allowed = CallControlText(service, 2, "ui_click", R"({"name":"Burst","canvas":"Panel"})");
         EXPECT_EQ(StringOf(allowed.Result(), "takenBy"), "element") << String(allowed.Text()).c_str();
         EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST_F(TutorialOverlayTest, ALoopOnDemandRunsAChainOfStepsToItsEnd) {
+        FrameLoopHarness loop(kScene);
+        ASSERT_TRUE(loop.Settle());
+        ASSERT_TRUE(runner->Start("chain").has_value());
+        WakeMainLoop();
+        ASSERT_TRUE(loop.Settle()) << "a step that waits asks for no frames";
+        ASSERT_EQ(runner->GetPhase(), TutorialPhase::Active);
+
+        // More changes of phase than the settle frames of one wake
+        game.view.canPung = true;
+        WakeMainLoop();
+        ASSERT_TRUE(loop.Settle());
+        EXPECT_EQ(runner->GetPhase(), TutorialPhase::Idle);
     }
 
     TEST_F(TutorialOverlayTest, ABlockedDispatchAllocatesNothing) {

@@ -10,6 +10,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/Memory/ScratchArena.h>
+#include <BECore/Time/FrameWake.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -166,21 +167,30 @@ namespace BECore {
     }
 
     IntrusivePtr<ControlClient> ControlService::OpenConnectionClient() {
-        LockGuard lock(_mutex);
-        auto client = New<ControlClient>(PassKey<ControlService>{}, ++_lastClientId, false, StringView());
-        if (!_stopped) {
+        IntrusivePtr<ControlClient> client;
+        {
+            LockGuard lock(_mutex);
+            client = New<ControlClient>(PassKey<ControlService>{}, ++_lastClientId, false, StringView());
+            if (_stopped) {
+                return client;
+            }
             _queuedNotices.push_back(ClientNotice{client, true});
             _posted.notify_one();
         }
+        WakeMainLoop();
         return client;
     }
 
     void ControlService::CloseConnectionClient(IntrusivePtr<ControlClient> client) {
-        LockGuard lock(_mutex);
-        if (client && !_stopped) {
+        {
+            LockGuard lock(_mutex);
+            if (!client || _stopped) {
+                return;
+            }
             _queuedNotices.push_back(ClientNotice{std::move(client), false});
             _posted.notify_one();
         }
+        WakeMainLoop();
     }
 
     IntrusivePtr<ControlClient> ControlService::OpenLocalClient(StringView name) {
@@ -207,13 +217,18 @@ namespace BECore {
         request->client = std::move(client);
         ParseRequest(requestText, *request);
 
+        bool queued = false;
         {
             LockGuard lock(_mutex);
             if (!_stopped) {
                 _queue.push_back(std::move(request));
                 _posted.notify_one();
-                return;
+                queued = true;
             }
+        }
+        if (queued) {
+            WakeMainLoop();
+            return;
         }
 
         // The posting thread, not the main one: the reply buffer of the service is not its to use
@@ -571,6 +586,14 @@ namespace BECore {
         }
         call->_deferFrames = 0;
         _pending = std::move(call);
+    }
+
+    bool ControlService::HasQueuedRequests() const {
+        if (!_inbox.empty()) {
+            return true;
+        }
+        LockGuard lock(_mutex);
+        return !_queue.empty() || !_queuedNotices.empty();
     }
 
     void ControlService::WaitForRequests(std::chrono::milliseconds timeout) {

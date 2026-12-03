@@ -2,6 +2,7 @@
 
 #if PLATFORM_WEB
 
+#include <BECore/Time/FrameWake.h>
 #include <cctype>
 
 namespace BECore {
@@ -255,6 +256,7 @@ namespace BECore {
         slot.text.assign(text.data(), text.size());
         slot.closeCode = closeCode;
         slot.reason.assign(reason.data(), reason.size());
+        WakeMainLoop();  // most events come from a callback of the page, which no frame follows by itself
     }
 
     void EmscriptenRoomTransport::DeleteSocket() {

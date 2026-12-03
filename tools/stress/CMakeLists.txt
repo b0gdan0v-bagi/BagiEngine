@@ -41,6 +41,15 @@ if(ENGINE_BUILD_TESTS)
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
             LABELS smoke
         )
+        # frames on demand over a real program (BECore/Time/CLAUDE.md, "The loop"); it takes the smoke lock for the control port
+        add_test(NAME BagiStressFramesSmoke
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/frames_smoke.py --exe $<TARGET_FILE:BagiStress>)
+        set_tests_properties(BagiStressFramesSmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 120
+            RESOURCE_LOCK bagi_control_smoke
+            LABELS smoke
+        )
     endif()
     # the cook of the app's content, read back against the XML: every config of the engine, including the widgets
     # that only this executable can make

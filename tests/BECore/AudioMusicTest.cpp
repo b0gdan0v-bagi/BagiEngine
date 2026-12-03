@@ -187,6 +187,26 @@ namespace BECore::Tests {
         EXPECT_GT(backend->totalFrames[voice], fed);
     }
 
+    TEST_F(AudioMusicTest, ATrackAsksToBeFedUntilItIsGoneAndForFramesOnlyWhileItFades) {
+        EXPECT_FALSE(manager.IsStreamingMusic());
+        ASSERT_TRUE(manager.PlayMusic(Tone()));
+        EXPECT_TRUE(manager.IsStreamingMusic());
+        EXPECT_FALSE(manager.IsFadingMusic());
+
+        manager.StopMusic(0.5f);
+        manager.Update(0.25f);
+        EXPECT_TRUE(manager.IsStreamingMusic());
+        EXPECT_TRUE(manager.IsFadingMusic());
+        manager.SetSuspended(true);
+        EXPECT_FALSE(manager.IsStreamingMusic()) << "nothing drains a suspended output";
+        EXPECT_FALSE(manager.IsFadingMusic());
+        manager.SetSuspended(false);
+
+        manager.Update(0.25f);
+        EXPECT_FALSE(manager.IsStreamingMusic());
+        EXPECT_FALSE(manager.IsFadingMusic());
+    }
+
     TEST_F(AudioMusicTest, TheLevelsReachTheMusic) {
         ASSERT_TRUE(manager.PlayMusic(Tone(), 0.5f));
         const uint32_t voice = backend->streamStarts.front();

@@ -1,6 +1,8 @@
 #include "SDLWebPost.h"
 
 #ifdef __EMSCRIPTEN__
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Time/FrameDemand.h>
 #include <emscripten/em_asm.h>
 #include <emscripten/threading.h>
 #endif
@@ -122,6 +124,8 @@ namespace BECore {
         CheckOwner();
         const int answer = PollPage(id);
         if (answer == kPagePending) {
+            // The page's script answers no one: the caller has to ask again, in the next frame
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
             return {WebPostStatus::Pending, 0};
         }
         if (answer <= 0) {

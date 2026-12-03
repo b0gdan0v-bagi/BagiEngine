@@ -14,6 +14,7 @@ On the web (Emscripten) there is no Vulkan: the window config and the renderer c
 | `SDLMainWindow` | `IMainWindow` implementation; window only, the renderer is separate. `SetHeadless(true)` before `Initialize()` makes it a headless window, which answers size, density and safe area from its simulation (see "Headless and screenshots"). A real window's size, density, display scale and safe area are read live and fall back to the config's size or the neutral values of `IMainWindow` when SDL cannot tell (0 size after `Destroy()`; on the web the safe area is the insets of the page); see "Input and window metrics" |
 | `SDLRendererBackend` | `IRenderer` implementation on the SDL renderer; owns the ImGui SDL backends. `GetOutputWidth/Height()` is `SDL_GetCurrentRenderOutputSize`; the draws apply the view transform and blend with `GetBlendMode()` (`ToSDLBlendMode()`); `DrawTransformedTexture()` is `SDL_RenderTextureRotated`; `DrawTexture` modulates the texture by the tint on every draw; the clip stack goes to `SDL_SetRenderClipRect` (grown to whole pixels); `CreateTexture()` is a static `RGBA32` texture; `DrawGeometry()` is `SDL_RenderGeometryRaw` over scratch arrays kept between calls (view transform and translation applied on the CPU); SDL only queues it, the software renderer rasterizes at the present (`.claude/rules/ui-shapes.md`); `GetGeometryDetail()` is `Reduced` on the software renderer; `RequestCapture()` reads the pixels back at the present; batching: "Batching"; `CreateRenderTarget()`: "Render targets" |
 | `SDLEventsProvider` / `SDLEvents.h` | SDL event polling and conversion to engine events; see "Input and window metrics" |
+| `SDLFrameWaiter` | the main loop's `IFrameWaiter` (`BECore/Time/CLAUDE.md`, "The loop"), attached by `SDLEventsProvider`. It flushes the poll sentinel an SDL wait leaves, at which the next `SDL_PollEvent` loop would stop before the input |
 | `SDLScreenshot` | `EncodePng()` (scale down, PNG in memory) and `RegisterScreenshotControl()`: the `screenshot` method of the control API |
 | `SDLRenderTarget` | `IRenderTarget` over a `SDL_TEXTUREACCESS_TARGET` texture (the ImGui texture id is the `SDL_Texture*`); the renderer lists the live ones and releases their texture in `Destroy()`, so a target may outlive it |
 | `SDLTexture` / `SDLTextureLoader` | `ITexture` implementation and its `IResourceLoader` |
@@ -30,13 +31,9 @@ On the web (Emscripten) there is no Vulkan: the window config and the renderer c
 
 **Window title.** `Application` calls `IMainWindow::SetTitle()` with `ComposeWindowTitle` (`BECore/MainWindow/WindowTitle.h`, pure) after `GameManager::Initialize()` and when the game's name or the run mode changes: editor `<Game> — BagiEngine Editor`; game mode the `title` of a game's own `SDLWindowConfig.xml`, else the game's name, else `BagiEngine`.
 
-## SDL3 vs SDL2 Differences
-
-- Event types use the `SDL_EVENT_` prefix; rectangles are `SDL_FRect` (float); `SDL_Init()` returns `bool`, not `int`.
-
 ## Best Practices
 
-- Forward declare SDL types in headers; keep no raw SDL pointer long; check return values.
+- Forward declare SDL types in headers.
 - Do not poll SDL events outside `SDLEventsProvider`; engine-facing code uses `IRenderer` / `ITexture`, never raw SDL handles.
 
 ## Headless and screenshots

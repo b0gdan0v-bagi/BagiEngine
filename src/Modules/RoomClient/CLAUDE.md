@@ -62,6 +62,8 @@ Time is the `now` of `Poll(now)`; a command knows no time, so a clock that a com
 
 Every other close retries, 1013 (server full) and a normal 1000 from the server included. `reconnect = false` in the settings turns the retry off: a lost connection is `ConnectionLost {willRetry = false}` then `Closed`.
 
+**A main loop that runs on demand** (`BECore/Time/CLAUDE.md`) needs only the poll in every frame: `Poll` names the next moment a timer above acts (`WakeAt`), a command that leaves work for the next `Poll` asks for a frame, and both transports wake the loop for what arrives. A program without `CoreManager` is not told.
+
 ## The session
 
 `RoomSession {url, room, token}` is plain data, valid from `joined` and kept through losses and `Disconnect()`; the game saves it where its platform keeps things (the token is a secret of the player) and forgets it on `Closed` with `room_gone`, `replaced` or `gave_up` (the client has already cleared its own copy). `Resume(session)` makes the state `Reconnecting` at once, so the retry and stop rules above apply to a restart as they do to a drop, and a server that is not up yet is waited for. A session that cannot be one (no address, a code that is not a room code, a token that is not 32 hex characters) is `invalid_session` and makes no connection; a server that no longer has the room gives `Closed {room_gone}`. A second device that resumes the same session replaces the first (`replaced` above).
@@ -92,10 +94,10 @@ for (const RoomClientEvent& event : _events) {
 // a click: _client.ChooseSeat(n) / Start() / SendAction(<the i-th action of GetActionsText()>); at start-up with a saved session: _client.Resume(session)
 ```
 
-`probe/main.cpp` is the same in a loop. A frame in which nothing came allocates nothing (above); redraw only on an event.
+`probe/main.cpp` is the same in a loop.
 
 ## Limits and what is left
 
 - **Linux desktop `wss://`** has no backend: `IsTlsSupported()` is false there and `Open` refuses `wss://` (a Linux client reaches a hosted server through a proxy that speaks `ws://`, or in the browser build). A backend over the system's OpenSSL or GnuTLS is a later entry (`RemoteControl/Tls/CLAUDE.md`, "Adding a backend").
 - **Not run:** Windows (`Socket::Connect` with `getaddrinfo`, the client threads, and the Schannel TLS backend, which has not even been compiled) and Linux are written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the protocol's first run there.
-- IPv6 (the `Socket` is IPv4), a proxy setting, spectators, chat and accounts are not in scope. The Mahjong adapter and screens are entries of the `mahjong` area; hosting is slice 4 (`Rooms/CLAUDE.md`).
+- IPv6 (the `Socket` is IPv4), a proxy setting, spectators, chat and accounts are not in scope.

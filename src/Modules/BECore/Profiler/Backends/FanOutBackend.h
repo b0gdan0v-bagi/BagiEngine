@@ -23,6 +23,7 @@ namespace BECore {
         void EndZone(uint64_t token, const ProfileSite& site, const ZoneAllocs& allocs) override;
         void RecordZone(const ProfileSite& site, uint64_t beginTicks, uint64_t endTicks) override;
         void FrameMark() override;
+        void LoopWaited() override;
         void Counter(const char* name, double value) override;
         void SetThreadName(const char* name) override;
         [[nodiscard]] bool WantsLockEvents() const override;

@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Tutorial/TutorialData.h>
 #include <BECore/Tutorial/TutorialHub.h>
 #include <BECore/Tutorial/TutorialRunner.h>
@@ -127,12 +128,20 @@ namespace BECore {
         if (_request.has_value()) {
             const Request request = *_request;
             _request.reset();
+            CoreManager::GetFrameDemand().Request();
             // Last: the runner calls the game, which may switch scenes or destroy this component
             Apply(runner, request.action, request.tutorial);
             return;
         }
-        if (runner != nullptr) {
-            runner->Update();
+        if (runner == nullptr) {
+            return;
+        }
+        const uint64_t version = runner->GetVersion();
+        runner->Update();
+        // The game may have put another runner in its place, or none. An update makes one change of phase, so the next one may have more to do
+        const TutorialRunner* after = CoreManager::GetTutorials().GetRunner();
+        if (after != runner || after->GetVersion() != version) {
+            CoreManager::GetFrameDemand().Request();
         }
     }
 

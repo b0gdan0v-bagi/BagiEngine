@@ -33,6 +33,7 @@ The sound of a game: `CoreManager::GetAudio()` (`AudioManager`) plays `AudioClip
 
 - **Two tracks.** A new track starts on the free music voice and fades in over `fadeSeconds` while the old one fades out from its level and stops at silence; a third track stops the oldest at once. The same path as the track that plays changes only its volume and loop (a scene that asks for its music again does not restart it), unless that track plays out its end without a loop: then it starts again. A fade time that is not a finite positive number is none.
 - **Fades move by the frame time**, so a paused game and the manual clock hold them while the stream is still fed. Gain = fade x volume x the curve of the music bus x the curve of the master (the fade and the track volume are linear); every level change reaches the tracks.
+- **A main loop that waits** needs no frame for music, only an `Update(0)` every `kMusicFeedIntervalSeconds` while `IsStreamingMusic()`; a fade needs frames while `IsFadingMusic()`.
 - `StopMusic(fadeSeconds)` fades every track out; `StopAll()` and `Shutdown()` stop it at once. `GetMusicState()` is the last track asked for: `clip`, `playing`, `loop`, `volume`, `fading`.
 - Not checked: a real device by ear, the web build (the browser's main loop feeds the stream like any frame).
 

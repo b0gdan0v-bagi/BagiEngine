@@ -7,6 +7,7 @@
 #include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/LockSite.h>
 #include <BECore/Threading/Mutex.h>
+#include <TaskSystem/MainThreadWake.h>
 #include <TaskSystem/TaskMemory.h>
 #include <TaskSystem/TaskPriority.h>
 #include <coroutine>
@@ -37,7 +38,7 @@ namespace BECore {
             }
 
             /**
-             * Marks the task as finished, wakes all waiters and drops the keep-alive reference.
+             * Marks the task as finished, wakes all waiters and the main loop, and drops the keep-alive reference.
              * Notifies under the mutex, so a waiter cannot return (and destroy the event) before the lock is released.
              * Nothing may touch the event after this returns: the keep-alive reference may have been the last one.
              */
@@ -49,6 +50,8 @@ namespace BECore {
                     keepAlive = std::move(_keepAlive);
                     _condition.notify_all();
                 }
+                // After the flag: the frame this asks for reads the task as done, and whoever polls its handle needs no input to see it
+                WakeMainLoopFromOtherThread();
             }
 
             /**

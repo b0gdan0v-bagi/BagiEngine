@@ -1,9 +1,11 @@
 #pragma once
 
+#include <BECore/Animation/AnimationFrameClass.h>
 #include <BECore/Animation/Easing.h>
 #include <BECore/Animation/Lerp.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FixedFunction.h>
@@ -20,9 +22,13 @@ namespace BECore {
 
     /// How a tween runs. The value it moves is not here: it is the arguments of `TweenManager::Start`
     struct TweenSettings {
-        float duration = 0.25f;            ///< seconds from the end of the delay to the target; zero or less (or not finite) completes on the first `Advance` after the delay
-        float delay = 0.0f;                ///< seconds before the first setter call (not finite counts as zero); the setter is not called during it
-        EaseType ease = EaseType::Linear;  ///< the curve of the progress, see `Ease`
+        BE_EVENT(TweenSettings)  // reflected without a vptr: callers build it with designated initialisers
+
+        BE_REFLECT_FIELD float duration = 0.25f;            ///< seconds from the end of the delay to the target; zero or less (or not finite) completes on the first `Advance` after the delay
+        BE_REFLECT_FIELD float delay = 0.0f;                ///< seconds before the first setter call (not finite counts as zero); the setter is not called during it
+        BE_REFLECT_FIELD EaseType ease = EaseType::Linear;  ///< the curve of the progress, see `Ease`
+        /// The frame class of a `TweenManager::Start` or `Loop` (a clip of a `Timeline` has none of its own); unset: `FiniteEffect`, and `DecorativeLoop` of a loop
+        BE_REFLECT_FIELD Optional<AnimationFrameClass> frameClass{};
     };
 
     /// The inline buffer of a tween setter, which holds `from`, `to` and the user's callable: one cache line with its two pointers, enough for a
@@ -54,15 +60,6 @@ namespace BECore {
 
     /// Waiting (the delay has not passed), Running, then Completed or Cancelled (never both)
     CORE_ENUM(TweenState, uint8_t, Waiting, Running, Completed, Cancelled)
-
-    /**
-     * @brief How much the frame loop has to be awake for a tween (the contract of the render-on-demand entry; the names and the meaning of
-     * `ParticleFrameClass`).
-     *
-     * Interactive needs a frame all the time, FiniteEffect needs frames until the tween ends, DecorativeLoop is an endless loop that only
-     * decorates (it may run at a lower rate or not at all while the rest of the picture sleeps). `TweenManager::GetActiveCount(class)` counts them.
-     */
-    CORE_ENUM(AnimationFrameClass, uint8_t, Interactive, FiniteEffect, DecorativeLoop)
 
     /// How a tween that was awaited ended (`TweenAwaiter`)
     CORE_ENUM(TweenResult, uint8_t, Completed, Cancelled)
@@ -100,7 +97,8 @@ namespace BECore {
         /// Of a `TweenManager::Loop`, the progress of the current turn. Always 0 for the handle of an endless timeline (`TweenManager::Play`): it has no end to measure against
         [[nodiscard]] float GetProgress() const;
 
-        /// The frame class of the tween: `FiniteEffect` for `Start` and `Delay`, `DecorativeLoop` for `Loop`, the class of the timeline for `Play`
+        /// The frame class of the tween: `FiniteEffect` for `Start` and `Delay`, `DecorativeLoop` for `Loop` (both unless `TweenSettings::frameClass` names
+        /// another), the class of the timeline for `Play`
         [[nodiscard]] AnimationFrameClass GetFrameClass() const {
             return _frameClass;
         }

@@ -1,5 +1,6 @@
 #include "WebSocketClient.h"
 
+#include <BECore/Time/FrameWake.h>
 #include <RemoteControl/WebSocketHandshake.h>
 #include <RemoteControl/WebSocketHttpHead.h>
 
@@ -179,9 +180,12 @@ namespace BECore {
     }
 
     void WebSocketClient::PushEvent(WebSocketClientEvent event) {
-        LockGuard lock(_mutex);
-        _inboxBytes += EventBytes(event);
-        _inbox.push_back(std::move(event));
+        {
+            LockGuard lock(_mutex);
+            _inboxBytes += EventBytes(event);
+            _inbox.push_back(std::move(event));
+        }
+        WakeMainLoop();
     }
 
     void WebSocketClient::ReaderMain() {
@@ -220,6 +224,7 @@ namespace BECore {
             _inbox.push_back(closed);
             _state = WebSocketClientState::Ended;
         }
+        WakeMainLoop();
         LOG_INFO("{}: the connection to {}:{} ended: {} {}", _settings.logName, _url.host, _url.port, closed.closeCode, closed.reason);
     }
 
@@ -387,14 +392,17 @@ namespace BECore {
         event.kind = WebSocketClientEventKind::Text;
         event.text.assign(message.GetText().data(), message.GetText().size());
 
-        UniqueLock lock(_mutex);
-        // A full inbox stops the reader, so the server's queue fills and TCP slows it; an empty one takes any message, whatever the limits say
-        _inboxSpace.wait(lock, [&] { return _aborted || _inbox.empty() || (_inbox.size() < _settings.maxInboxEvents && _inboxBytes + EventBytes(event) <= _settings.maxInboxBytes); });
-        if (_aborted) {
-            return false;
+        {
+            UniqueLock lock(_mutex);
+            // A full inbox stops the reader, so the server's queue fills and TCP slows it; an empty one takes any message, whatever the limits say
+            _inboxSpace.wait(lock, [&] { return _aborted || _inbox.empty() || (_inbox.size() < _settings.maxInboxEvents && _inboxBytes + EventBytes(event) <= _settings.maxInboxBytes); });
+            if (_aborted) {
+                return false;
+            }
+            _inboxBytes += EventBytes(event);
+            _inbox.push_back(std::move(event));
         }
-        _inboxBytes += EventBytes(event);
-        _inbox.push_back(std::move(event));
+        WakeMainLoop();
         return true;
     }
 

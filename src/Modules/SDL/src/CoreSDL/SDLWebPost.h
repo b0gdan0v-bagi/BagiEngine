@@ -49,6 +49,7 @@ namespace BECore {
     /**
      * @brief The state of a post: Pending until the answer arrives, then Done with the HTTP status or Failed (network failure) once;
      * after that the id is forgotten. An unknown id, 0 and every id of a build that cannot post are Failed. No allocation.
+     * Nothing announces the answer, so Pending asks a loop that runs on demand for the next frame (`BECore/Time/CLAUDE.md`).
      */
     [[nodiscard]] WebPostResult WebPostPoll(WebPostId id);
 

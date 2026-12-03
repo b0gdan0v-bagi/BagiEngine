@@ -1,7 +1,5 @@
 #include "UITextComponent.h"
 
-#include <BECore/GameManager/CoreManager.h>
-#include <BECore/Time/Time.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIThemes.h>
 #include <Generated/UITextComponent.gen.hpp>
@@ -58,7 +56,7 @@ namespace BECore {
 
     void UITextComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
         const Color targetColor = GetStateColor(owner.GetVisualState());
-        const Color& stateColor = _colorBlend.Follow(targetColor, CoreManager::GetTime().GetTotalTime(), owner.GetStateDuration(), UIStateLook::kTransitionEase);
+        const Color& stateColor = owner.FollowState(_colorBlend, targetColor);
         _painter.Draw(renderer, MakeParams(owner.active.fontSize, ShownText(owner, text)), owner.GetComponentArea(), stateColor, textColor);
     }
 

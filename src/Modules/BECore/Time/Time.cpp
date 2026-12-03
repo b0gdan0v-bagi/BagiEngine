@@ -1,5 +1,6 @@
 #include "Time.h"
 
+#include <BECore/Time/GamePause.h>
 #include <cmath>
 
 namespace BECore {
@@ -11,7 +12,8 @@ namespace BECore {
     void Time::TickAt(Clock::time_point now) {
         const double elapsed = _lastTick ? std::chrono::duration<double>(now - *_lastTick).count() : 0.0;
         _lastTick = now;
-        AdvanceBy(elapsed * _timeScale);
+        const double seconds = elapsed * _timeScale;
+        AdvanceBy(_afterWait ? std::min(seconds, kDefaultStepSeconds) : seconds);
     }
 
     void Time::Advance(double seconds) {
@@ -29,6 +31,21 @@ namespace BECore {
         _lastTick = now;
         _deltaTime = 0.0f;
         _fixedStepCount = 0;
+        _afterWait = false;
+    }
+
+    double Time::SkipWait(Clock::time_point now, double awaitedGameSeconds) {
+        if (!_lastTick) {
+            return 0.0;
+        }
+        const double slept = std::max(std::chrono::duration<double>(now - *_lastTick).count() * _timeScale, 0.0);
+        const double credited = awaitedGameSeconds > 0.0 ? std::min(slept, awaitedGameSeconds) : 0.0;
+        _lastTick = now;
+        _totalTime += credited;
+        _deltaTime = 0.0f;
+        _fixedStepCount = 0;
+        _afterWait = true;
+        return credited;
     }
 
     void Time::Rebase(Clock::time_point now) {
@@ -47,6 +64,7 @@ namespace BECore {
         _accumulator += frameTime;
         _fixedStepCount = static_cast<uint32_t>(_accumulator / _fixedDeltaTime);
         _accumulator -= static_cast<double>(_fixedStepCount) * _fixedDeltaTime;
+        _afterWait = false;
     }
 
     void Time::Reset() {
@@ -57,6 +75,7 @@ namespace BECore {
         _frameCount = 0;
         _fixedStepCount = 0;
         _timeScale = kNormalTimeScale;
+        _afterWait = false;
     }
 
     void Time::SetTimeScale(double scale) {

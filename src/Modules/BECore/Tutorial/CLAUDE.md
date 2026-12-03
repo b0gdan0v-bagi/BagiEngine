@@ -95,7 +95,7 @@ A game has its file cooked by registering it beside its host, `CookableConfig<Tu
 ```
 
 - **The node:** a top layer, so it lies over what it dims; the overlay before the canvas, so the plate lies over the dim (a warning otherwise). Write `visible="false"`: the overlay writes the canvas's `visible` only when it differs, so an idle one, in the editor too, changes nothing a scene save holds.
-- **It calls `Update`** at each update of its scene, so the game does not. The runner is asked of the hub at each use, never kept.
+- **It calls `Update`** at each update of its scene, so the game does not, and asks the loop for another frame after a change of the runner (`Time/CLAUDE.md`). A condition that comes true with no frame is the game's to announce. The runner is asked of the hub at each use, never kept.
 - **What shows:** while a step is active, the dim, the frame and the arrow, which the component draws itself in output pixels (`TutorialOverlayLayout` is their geometry), and the canvas, its plate in the region `tutorial.plate`. Waiting, idle, disabled or with no runner it shows nothing.
 - **The file** `assets/ui/tutorial.ui.xml` is the screen; a game's file of the same name restyles it, with a plate in that region and the names `TutorialText`, `TutorialNext` (shown on a `confirm` step only) and `TutorialSkip`. Keep it a `source`: the overlay edits these elements, and inline ones would be saved with the scene. `TutorialText` gets `GetText` with its braces doubled, so the label shows it as it is.
 - **Strings:** the engine ships no table; a game adds the keys `tutorial.next` and `tutorial.skip`.
