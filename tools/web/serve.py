@@ -840,19 +840,30 @@ PRIVACY_TEXT = """<h1>Privacy / Конфиденциальность</h1>
 <p>This server hosts a game for testers. When you sign in with an account (Google or another provider listed on the sign-in page),
 it reads only your verified email address and the provider's number of your account. It keeps both in a signed cookie in your browser
 for up to {days} days, and, if you agree in the game to send your finished matches, it stores those matches together with that email.
-A guest's matches carry no email. Nothing else about you is stored: no name, no picture, no address or browser data with the matches.</p>
+A guest's matches carry no email. This server stores nothing else about you: no name, no picture, no address or browser data with the
+matches.</p>
 <p>A game with online play gets from this server a ticket that lives for a short time and holds an opaque identifier made from that
 account number, so that the game's room server knows you are the same player on every visit. The room server never gets your email
 address.</p>
+<p>Such a game may keep a record about you on its room server, under that identifier and with no name or email: for example a rating
+and counts of the matches you played. It may show one number of the record, such as the rating, to the other players in your room. The
+record is kept until it is deleted: from inside the game, where the game offers that, or on your request to {contact}. A deleted record
+stays in backups of that database until they expire. So that a match is counted once, the room server also keeps random match numbers,
+which hold no identifier.</p>
 <p>Stored matches are deleted after 90 days at the latest. They are used only to improve the game's computer players and are not
 shared with anyone. To have your matches deleted earlier, write to {contact}.</p>
 <p>Этот сервер размещает игру для тестировщиков. Когда вы входите через аккаунт (Google или другого провайдера со страницы входа),
 он читает только ваш подтверждённый адрес почты и номер вашей учётной записи у провайдера. Они хранятся в подписанной cookie в вашем
 браузере до {days} дней, и, если в игре вы согласились отправлять сыгранные матчи, матчи хранятся вместе с этим адресом. Матчи гостя
-адреса не содержат. Больше ничего о вас не хранится: ни имени, ни фото, ни IP-адреса или данных браузера вместе с матчами.</p>
+адреса не содержат. Больше этот сервер ничего о вас не хранит: ни имени, ни фото, ни IP-адреса или данных браузера вместе с матчами.</p>
 <p>Игра с сетевым режимом получает от этого сервера билет, который действует короткое время и содержит идентификатор, вычисленный из
 этого номера учётной записи (сам номер по нему не узнать), чтобы сервер игровых комнат узнавал в вас того же игрока при каждом
 визите. Адрес вашей почты сервер комнат не получает никогда.</p>
+<p>Такая игра может хранить на своём сервере комнат запись о вас под этим идентификатором, без имени и почты: например, рейтинг и
+счётчики сыгранных матчей. Одно число из записи, например рейтинг, она может показывать другим игрокам в вашей комнате. Запись хранится,
+пока её не удалят: из самой игры, если игра это позволяет, или по вашей просьбе, для этого напишите на {contact}. Удалённая запись
+остаётся в резервных копиях этой базы, пока они не устареют. Чтобы засчитать каждый матч один раз, сервер комнат хранит ещё случайные
+номера матчей, в них нет никакого идентификатора.</p>
 <p>Сохранённые матчи удаляются не позже чем через 90 дней. Они нужны только чтобы улучшать компьютерных игроков и никому не передаются.
 Чтобы удалить ваши матчи раньше, напишите на {contact}.</p>
 """

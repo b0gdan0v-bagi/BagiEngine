@@ -38,9 +38,31 @@ A room server signs nobody in; the page tells it who a player is with a short-li
 - **`GET /ticket`** answers 200 `{"ticket": ..., "expires": <unix seconds>}` (`no-store`): a new single-use ticket, good for 120 seconds, so the game asks right before it hosts or joins. 401 without a session; 403 for a guest; 401 `sign in again` for a session made before the cookie kept the `sub` (it stays signed in, and gets tickets after the next sign-in); 429 with `Retry-After` above 120 tickets an hour for one account. There is no CORS header: only a page of this origin can read the answer. No ticket, account id, `sub` or email is logged.
 - Whoever the door lets in with an account gets tickets, so with `SIGNIN_ALLOW` only the listed ones do.
 
+## What a room server keeps
+
+A room server with a database (`tools/rooms/README.md`, "Records of players") keeps, for a game that has a record rule:
+
+| Table | Holds |
+|-------|-------|
+| `bagi_room_records` | one row per game and account id: the record (`data`, the game's JSON, such as a rating and counts; `number`, which the others in a room see) and the time of its last change. No name, no email, no address |
+| `bagi_room_matches` | the random id of every match already counted, its game and the time. No account id |
+| `bagi_room_schema` | the version of the tables |
+
+An account id is also in the server's memory while its room lives or a write about it waits. No log line of the server holds an account id, a ticket or a record.
+
+**Deletion from the game** is the player's own: `delete_account` with a fresh ticket removes the account's records of every game of that database (a game has to offer it).
+
+**Deletion on a request by mail.** Neither service keeps a table from emails to account ids, so the person has to bring theirs: they sign in to the page, open `https://<page domain>/ticket` and send the answer. The `a` in the payload of its `ticket` is the account id; the ticket has expired long before the mail is read, so it lets nobody in. What came by mail is typed at the prompt, never into a command line, and only an id of the right form comes out:
+
+```bash
+python3 -c 'import base64, json, re; a = json.loads(base64.urlsafe_b64decode(input("ticket: ").strip().split(".")[1] + "=="))["a"]; print(a if re.fullmatch("[0-9a-f]{32}", a) else "not an account id")'
+```
+
+Then either run the server's executable with the database's variable set, `BAGI_ROOMS_DATABASE=<url> <room server> --delete-account <32 hex>` (in a running container: `/app/room-server --delete-account <32 hex>`), or delete the rows in SQL, `DELETE FROM bagi_room_records WHERE account = '<32 hex>';`. Both leave no mark of the deletion, so **a match that is running at that moment may write a record again**: repeat it after the match. A person who cannot get a ticket any more (taken off `SIGNIN_ALLOW`, the account at the provider gone) cannot be matched to a row.
+
 ## The privacy page
 
-`GET /privacy` is open behind every door (no session, no password): the OAuth consent screen of a provider must link a privacy policy before the app can be published, and the provider checks the link. It says, in both languages, what the server keeps (the email and the provider's account number in the session cookie, the email with the matches a visitor agreed to send, nothing about a guest, 90 days at most, used only for the computer players, shared with nobody), that online play gets an opaque id made from that number through a ticket and that the room server never gets the email, and whom to write to: `PRIVACY_CONTACT` (an email address), else "the operator of this service". `/signin` links it, and `GET /terms` (open the same way: a free game in testing, no warranty, play fairly) links back. The text is in `serve.py` (`PRIVACY_TEXT`): change it there when the server starts keeping anything else.
+`GET /privacy` is open behind every door (no session, no password): the OAuth consent screen of a provider must link a privacy policy before the app can be published, and the provider checks the link. It says, in both languages, what the server keeps (the email and the provider's account number in the session cookie, the email with the matches a visitor agreed to send, nothing about a guest, 90 days at most, used only for the computer players, shared with nobody), that online play gets an opaque id made from that number through a ticket and that the room server never gets the email, that a room server may keep a record under that id ("What a room server keeps": no name or email, one public number, until deleted, backups until they expire, match ids without an id of anybody), and whom to write to: `PRIVACY_CONTACT` (an email address), else "the operator of this service". `/signin` links it, and `GET /terms` (open the same way: a free game in testing, no warranty, play fairly) links back. The text is in `serve.py` (`PRIVACY_TEXT`): change it there when the page or a room server starts keeping anything else, or keeps it otherwise.
 
 ## Matches with sign-in
 
@@ -58,6 +80,6 @@ A room server signs nobody in; the page tells it who a player is with a short-li
 3. **Credentials → Create credentials → OAuth client ID**, type Web application, **Authorized redirect URI** `https://<service domain>/auth/google/callback` exactly (no JavaScript origin is needed). Copy the client id and the secret.
 4. `railway variables --service <name> --set GOOGLE_CLIENT_ID=... --set GOOGLE_CLIENT_SECRET=... --set PUBLIC_URL=https://<service domain> --set SESSION_SECRET=<python -c "import secrets; print(secrets.token_urlsafe(48))"> --set MATCH_COLLECT_TOKEN=<another one> --set PRIVACY_CONTACT=<your email>`; remove `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD` (`railway variables --service <name> --remove ...` or the dashboard); redeploy.
 5. Check: the start line says `access: sign-in with google or as a guest (https://...)`; a private window lands on `/signin`; sign in, play, then `curl -H "Authorization: Bearer $MATCH_COLLECT_TOKEN" https://<domain>/matches/` lists the match with your email.
-6. Online play with accounts: make two different values with `python -c "import secrets; print(secrets.token_urlsafe(48))"`; `railway variables --service <page> --set BAGI_ROOMS_TICKET_SECRET=<first> --set ACCOUNT_ID_SECRET=<second>`, `railway variables --service <room server> --set BAGI_ROOMS_TICKET_SECRET=<first>`, redeploy both and keep a copy of the second ("Tickets for online rooms"). Check: the start line of the page says `tickets on`, and `/ticket` answers a signed-in browser with a ticket.
+6. Online play with accounts: make two different values with `python -c "import secrets; print(secrets.token_urlsafe(48))"`; `railway variables --service <page> --set BAGI_ROOMS_TICKET_SECRET=<first> --set ACCOUNT_ID_SECRET=<second>`, `railway variables --service <room server> --set BAGI_ROOMS_TICKET_SECRET=<first>`, redeploy both and keep a copy of the second ("Tickets for online rooms"). Check: the start line of the page says `tickets on`, and `/ticket` answers a signed-in browser with a ticket. A game that keeps records also needs a database on its room server (`tools/rooms/README.md`, "Records of players"); read `/privacy` before that deploy.
 
 Another provider later: its client in its own console with the redirect `https://<domain>/auth/<id>/callback`, its two variables, redeploy.

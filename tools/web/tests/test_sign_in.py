@@ -463,6 +463,13 @@ class PrivacyTest(SignInTestCase):
         self.assertNotIn("<script", text)
         self.assertIn("default-src 'none'", page.headers["content-security-policy"])
 
+    def test_the_record_of_a_room_server_is_told_in_both_languages_with_a_way_to_have_it_deleted(self):
+        paragraphs = self.request("/privacy").body.decode().split("<p>")
+        for words in (("record", "room server"), ("запись", "сервере комнат")):
+            told = [text for text in paragraphs if all(word in text for word in words)]
+            self.assertEqual(len(told), 1, words)
+            self.assertIn("owner&lt;x&gt;@example.com", told[0])
+
     def test_the_sign_in_page_links_it(self):
         self.assertIn('href="/privacy"', self.request("/signin").body.decode())
         self.assertIn('href="/terms"', self.request("/signin").body.decode())
