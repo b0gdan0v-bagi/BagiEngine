@@ -6,6 +6,7 @@ or Edge through Playwright for Python and checks that the game starts and answer
     python tools/web/tests/web_smoke.py --dist dist --click 320,240
     python tools/web/tests/web_smoke.py --dist dist --touch --device-scale-factor 2
     python tools/web/tests/web_smoke.py --dist dist --expect-console "Initialized with \\d+ worker threads" --browser-channel msedge
+    python tools/web/tests/web_smoke.py --dist dist --on-demand
     python tools/web/tests/web_smoke.py --selftest
 
 The checks, in this order:
@@ -50,6 +51,16 @@ The checks, in this order:
      `otherData.build` "stats". It runs in a browser of its own, like (8). The --selftest page imitates the overlay and the download
      (faults stats-no-overlay, stats-no-download, stats-bad-trace), so the script is testable without a build.
 
+ 10. (only with --on-demand, for a page whose config says `<framePacing mode="OnDemand"/>`) the page rests when nothing asks for a
+     frame and wakes when something does, in a browser of its own. An init script counts the draw calls of the canvas and can hide and
+     show the tab (`document.hidden`, `visibilityState` and the `visibilitychange` event, which is what Emscripten reads). A page rests
+     when it makes no draw call for ON_DEMAND_REST_SECONDS; it has --timeout to go quiet after each of: (a) the first frame (decorative
+     loops stop only after the idle time of the game); (b) the click or tap of --click, which has to make draws; (c) a smaller
+     viewport and the viewport back, each of which has to make draws and leave a canvas that is not one flat color; (d) the tab hidden,
+     then shown again, which has to make draws, and the shot after it equals the one before it was hidden (an animation that had
+     stalled half way would move on the frames the return woke). The draw calls of each step are printed. The --selftest page then
+     draws only when something asks (faults ondemand-busy, ondemand-deaf-resize, ondemand-deaf-visibility, ondemand-stalls).
+
 The page is opened with `?fullscreen=0` (the switch of the shell, web/shell.html): without it the first tap of --touch would ask for
 fullscreen and resize the canvas under checks 3 and 5. So the smoke does not exercise the first-tap request, the toggle button or the
 orientation lock (a real phone does).
@@ -60,7 +71,8 @@ makes for a real run (switch, then manifest.json `threads`, then on): a threaded
 
 --selftest serves a page generated in a temp folder (a canvas that redraws the same still pattern on every animation frame and a
 moving one after a click, with a manifest.json of `threads: false`) instead of a build, so the logic of this script runs without a
-wasm build. --selftest-fault breaks that page on purpose (flat, console-error, page-error, deaf, moving, upload, and with --stats the three stats-* ones): the run has to exit 1,
+wasm build. --selftest-fault breaks that page on purpose (flat, console-error, page-error, deaf, moving, upload, with --stats the three stats-* ones and with
+--on-demand the four ondemand-* ones): the run has to exit 1,
 which shows each of the checks can fail and check 3 can fail in both ways (deaf: the click changes nothing; moving: the canvas
 changes by itself, "cannot judge"; upload: the server has no match store, so check 7 fails). Add --timeout 5 for flat, which waits for
 a frame that never comes.
@@ -151,7 +163,44 @@ STATS_MIN_FRAMES = 10
 STATS_EXPORT_ATTEMPTS = 6
 STATS_DOWNLOAD_TIMEOUT_SECONDS = 5.0
 SELFTEST_STATS_FAULTS = ("stats-no-overlay", "stats-no-download", "stats-bad-trace")
-SELFTEST_FAULTS = ("none", "flat", "console-error", "page-error", "deaf", "moving", "upload", *SELFTEST_STATS_FAULTS)
+SELFTEST_ON_DEMAND_FAULTS = ("ondemand-busy", "ondemand-deaf-resize", "ondemand-deaf-visibility", "ondemand-stalls")
+SELFTEST_FAULTS = ("none", "flat", "console-error", "page-error", "deaf", "moving", "upload", *SELFTEST_STATS_FAULTS,
+                   *SELFTEST_ON_DEMAND_FAULTS)
+SELFTEST_ANIMATION_FRAMES = 20  # the frames the click's animation of the on-demand selftest page takes to end
+# Check 10: how long a page makes no draw call to count as at rest (what draws less often than this passes for rest), and the part
+# of the viewport the resize step keeps
+ON_DEMAND_REST_SECONDS = 3.0
+ON_DEMAND_SHRINK = 0.75
+# The init script of check 10: counts the calls that put something on a canvas (2d only for the --selftest page) and stands in for a
+# tab that is hidden and shown, which a headless browser has none of. Emscripten reads both properties when the event comes
+ON_DEMAND_INIT_SCRIPT = """(() => {
+    window.bagiDrawCalls = 0;
+    const count = (type, names) => {
+        const prototype = window[type] && window[type].prototype;
+        for (const name of prototype ? names : []) {
+            const original = prototype[name];
+            if (typeof original === "function") {
+                prototype[name] = function (...args) {
+                    window.bagiDrawCalls += 1;
+                    return original.apply(this, args);
+                };
+            }
+        }
+    };
+    const webgl = ["clear", "drawArrays", "drawElements"];
+    count("WebGLRenderingContext", webgl);
+    count("WebGL2RenderingContext", [...webgl, "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]);
+    count("CanvasRenderingContext2D", ["fillRect"]);
+    let hidden = false;
+    Object.defineProperty(document, "hidden", {configurable: true, get: () => hidden});
+    Object.defineProperty(document, "visibilityState", {configurable: true, get: () => (hidden ? "hidden" : "visible")});
+    window.bagiSetHidden = (value) => {
+        hidden = value;
+        document.dispatchEvent(new Event("visibilitychange"));
+    };
+})();"""
+ON_DEMAND_COUNT_SCRIPT = "() => window.bagiDrawCalls"
+ON_DEMAND_HIDE_SCRIPT = "(hidden) => window.bagiSetHidden(hidden)"
 SELFTEST_THREADED = False  # the generated dist/ is single-thread: its manifest.json says so, and serve.py then sends no isolation headers
 SELFTEST_ICON = f"{package.ICONS_FOLDER}/selftest.png"  # the one icon of the generated site: of its page and of its web app manifest
 # Check 7: the version a smoke piece names (the smoke's store accepts exactly it), the wait for the answer, the poll step in the page
@@ -297,6 +346,8 @@ class BrowserRun:
     saves_problems: list[str] | None = None  # check 8, made by check_saves (None: not made)
     stats_problems: list[str] | None = None  # check 9, made by check_stats (None: not made)
     stats_summary: str = ""  # what check 9 saw in the trace, for the report
+    on_demand_problems: list[str] | None = None  # check 10, made by check_on_demand (None: not made)
+    on_demand_summary: str = ""  # the draw calls of the steps of check 10, for the report
 
 
 @dataclass
@@ -340,6 +391,33 @@ class StatsRun:
 
 
 @dataclass
+class OnDemandStep:
+    """What the page did from one wake of check 10 until it rested, or until the wait for that ended."""
+
+    draws: int = 0
+    rested: bool = False
+    flat: bool = False  # the shot after the rest is one flat color (taken for the two resizes)
+
+
+@dataclass
+class OnDemandRun:
+    """Check 10: the steps in their order; None is a step the run did not reach."""
+
+    idle: OnDemandStep | None = None  # from the load: every draw call until the first rest
+    click: OnDemandStep | None = None
+    shrunk: OnDemandStep | None = None
+    grown: OnDemandStep | None = None
+    hidden: OnDemandStep | None = None
+    shown: OnDemandStep | None = None
+    before_hide_png: bytes | None = None
+    after_show_png: bytes | None = None
+    touch: bool = False
+    error: str | None = None  # the page could not be driven
+    console: list[ConsoleEntry] = field(default_factory=list)
+    page_errors: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Options:
     dist: Path | None
     selftest: bool
@@ -358,6 +436,7 @@ class Options:
     upload_check: bool = True
     saves_check: bool = True
     stats: bool = False
+    on_demand: bool = False
 
 
 # ----- command line -----
@@ -410,6 +489,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="leave out check 8 (the save folder survives a reload): for a dist built without web/saves.js; the --selftest page has no module")
     parser.add_argument("--stats", action="store_true",
                         help="also run check 9 (the overlay and the trace download of a web-release-stats build; the --selftest page imitates them)")
+    parser.add_argument("--on-demand", action="store_true",
+                        help=f"also run check 10: a page that draws on demand rests ({ON_DEMAND_REST_SECONDS:g} s without a draw call) and wakes on the "
+                             "click, on a resize and on a tab that comes back (the --selftest page then draws on demand too)")
     return parser
 
 
@@ -423,6 +505,8 @@ def parse_options(argv: list[str] | None = None) -> Options:
         parser.error("--selftest-fault belongs to --selftest")
     if args.selftest_fault in SELFTEST_STATS_FAULTS and not args.stats:
         parser.error(f"--selftest-fault {args.selftest_fault} belongs to --stats")
+    if args.selftest_fault in SELFTEST_ON_DEMAND_FAULTS and not args.on_demand:
+        parser.error(f"--selftest-fault {args.selftest_fault} belongs to --on-demand")
     if args.timeout <= 0 or args.settle < 0:
         parser.error("--timeout must be positive and --settle not negative")
     if args.device_scale_factor <= 0:
@@ -437,7 +521,8 @@ def parse_options(argv: list[str] | None = None) -> Options:
                 parser.error(f"{option} '{pattern}' is not a regular expression: {error}")
     return Options(args.dist, args.selftest, args.click, args.viewport, args.timeout, args.settle, args.allow_console,
                    args.chromium_arg, args.selftest_fault, args.browser_channel, args.executable_path, args.device_scale_factor,
-                   args.touch, args.expect_console, not args.no_upload_check, not args.no_saves_check and not args.selftest, args.stats)
+                   args.touch, args.expect_console, not args.no_upload_check, not args.no_saves_check and not args.selftest, args.stats,
+                   args.on_demand)
 
 
 # ----- judging: no browser needed -----
@@ -542,6 +627,8 @@ def evaluate(run: BrowserRun, allow_console: list[str] | None = None, expect_con
         problems.extend(run.saves_problems)
     if run.stats_problems:
         problems.extend(run.stats_problems)
+    if run.on_demand_problems:
+        problems.extend(run.on_demand_problems)
     return problems
 
 
@@ -668,6 +755,45 @@ def check_stats(run: StatsRun, allow_console: list[str] | None = None) -> list[s
     else:
         problems.extend(check_stats_trace(run.trace_text or ""))
     return problems
+
+
+def on_demand_steps(run: OnDemandRun) -> list[tuple[str, OnDemandStep | None, bool]]:
+    """The steps of check 10 in their order: (when, what the page did, whether it had to draw)."""
+    press_word = "tap" if run.touch else "click"
+    return [("after the first frame", run.idle, False), (f"after the {press_word}", run.click, True),
+            ("after the viewport shrank", run.shrunk, True), ("after the viewport grew back", run.grown, True),
+            ("after the tab was hidden", run.hidden, False), ("after the tab came back", run.shown, True)]
+
+
+def check_on_demand(run: OnDemandRun, allow_console: list[str] | None = None) -> list[str]:
+    """Check 10 on what the browser run showed: the reasons, empty when the page rested after every step, drew when it was woken and
+    came back from a hidden tab with the picture it had. Only the first step that failed is reported: the later ones start from it."""
+    problems = console_error_problems("(10)", run.console, run.page_errors, allow_console or [])
+    if run.error:
+        return [*problems, f"(10) {run.error}"]
+    for when, step, has_to_draw in on_demand_steps(run):
+        if step is None:
+            return [*problems, f"(10) the step {when} was not made"]
+        if has_to_draw and step.draws == 0:
+            return [*problems, f"(10) no draw call {when}: the page did not wake"]
+        if not step.rested:
+            return [*problems, f"(10) the page never rests {when}: it still drew when the wait ended ({step.draws} draw calls)"]
+        if step.flat:
+            return [*problems, f"(10) the canvas is one flat color {when}: nothing was drawn again"]
+    try:
+        before = decode(run.before_hide_png, "(10) before the tab was hidden")
+        after = decode(run.after_show_png, "(10) after the tab came back")
+    except SmokeFailure as error:
+        return [*problems, str(error)]
+    if images_differ(before, after):
+        problems.append("(10) the picture after the tab came back differs from the one before it was hidden: something stood half way "
+                        "and moved on the frames the return woke, or changes with time and asks for no frame")
+    return problems
+
+
+def summarize_on_demand(run: OnDemandRun) -> str:
+    """The draw calls of the steps that were made, for the report line."""
+    return ", ".join(f"{step.draws} {when}" for when, step, _ in on_demand_steps(run) if step is not None)
 
 
 def check_web_manifest(fetch: Callable[[str], tuple[int, str, bytes]]) -> list[str]:
@@ -847,16 +973,22 @@ window.addEventListener("keydown", function (event) {
 """
 
 
-def selftest_page(fault: str = "none") -> str:
+def selftest_page(fault: str = "none", on_demand: bool = False) -> str:
     """A page for the checks: a canvas that redraws the same still stripes on every animation frame (so the picture before a click
-    does not depend on the frame) and other stripes (another palette, a different direction, moving) after a click. `fault` breaks
-    it on purpose: a flat canvas, an error in the console, an uncaught error, a canvas that does not hear the click, a canvas that
-    moves by itself before any click. The page carries the real bagiWebPost script; the fault `upload` is in the server, not here."""
+    does not depend on the frame) and other stripes (another palette, a different direction, moving) after a click. With `on_demand`
+    it draws only when something asks (the pointer, a key, a resize, which also empties the canvas, a tab hidden or shown) and the
+    movement after the click ends by itself. `fault` breaks it on purpose: a flat canvas, an error in the console, an uncaught error,
+    a canvas that does not hear the click, a canvas that moves by itself before any click; of an on-demand page: one that never stops
+    drawing, one that does not hear a resize or a returning tab, one whose animation stands half way and moves on only when the page
+    is woken. The page carries the real bagiWebPost script; the fault `upload` is in the server, not here."""
     flat = "true" if fault == "flat" else "false"
     post_script = web_post_script()
     stats_script = SELFTEST_STATS_SCRIPT.replace("__FAULT__", fault if fault in SELFTEST_STATS_FAULTS else "")
     deaf = "true" if fault == "deaf" else "false"
     moving = "true" if fault == "moving" else "false"
+    demand = "true" if on_demand else "false"
+    busy, deaf_resize, deaf_visibility, stalls = ("true" if fault == name else "false" for name in SELFTEST_ON_DEMAND_FAULTS)
+    animation = SELFTEST_ANIMATION_FRAMES // 2 if fault == "ondemand-stalls" else SELFTEST_ANIMATION_FRAMES
     console_error = 'console.error("selftest: this error is on purpose");' if fault == "console-error" else ""
     page_error = 'setTimeout(function () { throw new Error("selftest: this error is on purpose"); }, 100);' if fault == "page-error" else ""
     return f"""<!doctype html>
@@ -877,10 +1009,23 @@ var context = canvas.getContext("2d");
 var flat = {flat};
 var deaf = {deaf};
 var moving = {moving};
+var onDemand = {demand};
+var busy = {busy};
+var deafResize = {deaf_resize};
+var deafVisibility = {deaf_visibility};
+var stalls = {stalls};
+var asked = false;
 var frame = 0;
 var clicked = false;
 var statsOverlay = false;
+function ask() {{
+    if (!asked) {{
+        asked = true;
+        requestAnimationFrame(draw);
+    }}
+}}
 function draw() {{
+    asked = false;
     var width = canvas.width;
     var height = canvas.height;
     if (flat) {{
@@ -906,16 +1051,44 @@ function draw() {{
         context.fillStyle = "#ffffff";
         context.fillRect(8, 8, 160, 60);
     }}
-    frame += 1;
-    requestAnimationFrame(draw);
+    if (!onDemand) {{
+        frame += 1;
+        ask();
+    }} else if (clicked && frame < {animation}) {{
+        frame += 1;
+        ask();
+    }} else if (busy) {{
+        ask();
+    }}
+}}
+function woken() {{
+    if (stalls && clicked) {{
+        frame += 1;
+    }}
+    ask();
+}}
+if (onDemand) {{
+    window.addEventListener("mousemove", ask);
+    window.addEventListener("keydown", ask);
+    window.addEventListener("resize", function () {{
+        canvas.width = canvas.width; // empties the canvas, as a resize of the engine's does
+        if (!deafResize) {{
+            woken();
+        }}
+    }});
+    document.addEventListener("visibilitychange", function () {{
+        if (!deafVisibility) {{
+            woken();
+        }}
+    }});
 }}
 if (!deaf) {{
-    canvas.addEventListener("mousedown", function () {{ clicked = true; }});
+    canvas.addEventListener("mousedown", function () {{ clicked = true; ask(); }});
 }}
 console.log("selftest page started");
 {console_error}
 {page_error}
-requestAnimationFrame(draw);
+ask();
 </script>
 <script id="{STATS_SCRIPT_ID}">{stats_script}</script>
 </body>
@@ -923,11 +1096,11 @@ requestAnimationFrame(draw);
 """
 
 
-def write_selftest_site(folder: Path, fault: str = "none") -> Path:
+def write_selftest_site(folder: Path, fault: str = "none", on_demand: bool = False) -> Path:
     """index.html, a manifest.json that says `threads: false` (serve.py then decides on no isolation headers, as for a real build) and
     a web app manifest with the one icon the page links too, for check 6."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / PAGE_NAME).write_text(selftest_page(fault), encoding="utf-8")
+    (folder / PAGE_NAME).write_text(selftest_page(fault, on_demand), encoding="utf-8")
     (folder / package.ICONS_FOLDER).mkdir(exist_ok=True)
     (folder / SELFTEST_ICON).write_bytes(package.flat_color_png(192, package.DEFAULT_COLOR))
     web_manifest = {"name": "selftest", "display": "fullscreen", "icons": [{"src": SELFTEST_ICON, "sizes": "192x192", "type": ICON_TYPE}]}
@@ -1110,11 +1283,13 @@ def run_browser(playwright_api, url: str, options: Options, upload_store: Path |
     return run
 
 
-def open_game_page(browser, url: str, options: Options, console: list[ConsoleEntry], page_errors: list[str], init_script: str | None = None):
+def open_game_page(browser, url: str, options: Options, console: list[ConsoleEntry], page_errors: list[str], init_script: str | None = None,
+                   touch: bool = False):
     """A page in a context of its own (a fresh profile, so no IndexedDB of an earlier run), console and errors collected into the
-    lists. Returns (page, canvas)."""
+    lists; `touch` gives it a touch screen. Returns (page, canvas)."""
     width, height = options.viewport
-    context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=options.device_scale_factor)
+    context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=options.device_scale_factor,
+                                  has_touch=touch)
     if init_script:
         context.add_init_script(init_script)
     page = context.new_page()
@@ -1257,6 +1432,90 @@ def run_stats_checks(playwright_api, url: str, options: Options) -> tuple[list[s
     return check_stats(run, options.allow_console), summarize_stats_trace(run.trace_text or "")
 
 
+def read_draws(page) -> int:
+    return int(page.evaluate(ON_DEMAND_COUNT_SCRIPT))
+
+
+def wait_for_rest(page, timeout: float, now: Callable[[], float] = time.monotonic) -> tuple[int, bool]:
+    """Waits until the page has made no draw call for ON_DEMAND_REST_SECONDS; it has `timeout` seconds to go quiet. Returns the
+    counter of draw calls at the end and whether the page rests."""
+    sleep = page_sleep(page)
+    deadline = now() + timeout + ON_DEMAND_REST_SECONDS
+    count, since = read_draws(page), now()
+    while True:
+        sleep(POLL_INTERVAL_SECONDS)
+        latest = read_draws(page)
+        if latest != count:
+            count, since = latest, now()
+        elif now() - since >= ON_DEMAND_REST_SECONDS:
+            return count, True
+        if now() >= deadline:
+            return count, False
+
+
+def wake_and_rest(page, timeout: float, wake: Callable[[], object]) -> OnDemandStep:
+    """Does `wake` to a page at rest and waits for the next rest."""
+    before = read_draws(page)
+    wake()
+    count, rested = wait_for_rest(page, timeout)
+    return OnDemandStep(count - before, rested)
+
+
+def resize_and_rest(page, canvas, timeout: float, width: int, height: int) -> OnDemandStep:
+    """wake_and_rest for a new viewport, and whether the canvas shows anything at the rest after it."""
+    step = wake_and_rest(page, timeout, lambda: page.set_viewport_size({"width": width, "height": height}))
+    step.flat = not png_is_drawn(canvas.screenshot())
+    return step
+
+
+def run_on_demand_check(browser, url: str, options: Options) -> OnDemandRun:
+    """Check 10: the steps of the module comment, as far as the page can be followed: after a step it does not rest from, none."""
+    run = OnDemandRun(touch=options.touch)
+    page, canvas = open_game_page(browser, url, options, run.console, run.page_errors, ON_DEMAND_INIT_SCRIPT, options.touch)
+    if not game_draws(page, canvas, options.timeout):
+        run.error = "the game did not draw a frame (the module may not have run), so its rest was not tried"
+        return run
+    run.idle = OnDemandStep(*wait_for_rest(page, options.timeout))
+    if not run.idle.rested:
+        return run
+    box = canvas.bounding_box()
+    if box is None:
+        run.error = "the canvas has no box to click in"
+        return run
+    x, y = options.click if options.click else (box["width"] / 2, box["height"] / 2)
+    if x >= box["width"] or y >= box["height"]:
+        run.error = f"the click point {x:g},{y:g} is outside the canvas ({box['width']:g}x{box['height']:g})"
+        return run
+    run.click = wake_and_rest(page, options.timeout, lambda: press(page, box["x"] + x, box["y"] + y, options.touch))
+    if not run.click.rested:
+        return run
+    width, height = options.viewport
+    run.shrunk = resize_and_rest(page, canvas, options.timeout, round(width * ON_DEMAND_SHRINK), round(height * ON_DEMAND_SHRINK))
+    if not run.shrunk.rested:
+        return run
+    run.grown = resize_and_rest(page, canvas, options.timeout, width, height)
+    if not run.grown.rested:
+        return run
+    run.before_hide_png = canvas.screenshot()
+    run.hidden = wake_and_rest(page, options.timeout, lambda: page.evaluate(ON_DEMAND_HIDE_SCRIPT, True))
+    if not run.hidden.rested:
+        return run
+    run.shown = wake_and_rest(page, options.timeout, lambda: page.evaluate(ON_DEMAND_HIDE_SCRIPT, False))
+    run.after_show_png = canvas.screenshot()
+    return run
+
+
+def run_on_demand_checks(playwright_api, url: str, options: Options) -> tuple[list[str], str]:
+    """Check 10 in a browser of its own: the reasons and the report text of the draw calls."""
+    with playwright_api.sync_playwright() as playwright:
+        browser = launch_browser(playwright, options)
+        try:
+            run = run_on_demand_check(browser, url, options)
+        finally:
+            browser.close()
+    return check_on_demand(run, options.allow_console), summarize_on_demand(run)
+
+
 def shot_ends_idle_wait(idle: PngImage, png: bytes) -> bool:
     """True for a shot that ends the wait with no click: a different picture, or one that cannot be read (the caller tells them apart)."""
     try:
@@ -1293,7 +1552,7 @@ def describe_page(run: BrowserRun) -> list[str]:
 
 def run_smoke(options: Options, playwright_api) -> int:
     with tempfile.TemporaryDirectory(prefix="web_smoke_") as temp, tempfile.TemporaryDirectory(prefix="web_smoke_store_") as store_temp:
-        root = write_selftest_site(Path(temp), options.selftest_fault) if options.selftest else options.dist
+        root = write_selftest_site(Path(temp), options.selftest_fault, options.on_demand) if options.selftest else options.dist
         if not (root / PAGE_NAME).is_file():
             print(f"FAIL: {root / PAGE_NAME} not found: package a web build first (tools/web/package.py)")
             return EXIT_FAILED
@@ -1310,6 +1569,8 @@ def run_smoke(options: Options, playwright_api) -> int:
                     run.saves_problems = run_saves_checks(playwright_api, url, options)
                 if options.stats:
                     run.stats_problems, run.stats_summary = run_stats_checks(playwright_api, url, options)
+                if options.on_demand:
+                    run.on_demand_problems, run.on_demand_summary = run_on_demand_checks(playwright_api, url, options)
             except BrowserMissing as error:
                 named = options.browser_channel or options.executable_path
                 print(f"SKIP: the browser is not installed ({'the one you named' if named else 'playwright install chromium'}): {error}")
@@ -1319,6 +1580,8 @@ def run_smoke(options: Options, playwright_api) -> int:
                 return EXIT_FAILED
     for line in describe_page(run):
         print(line)
+    if run.on_demand_summary:
+        print(f"(10) draw calls: {run.on_demand_summary}")
     problems = evaluate(run, options.allow_console, options.expect_console)
     if problems:
         for problem in problems:
@@ -1347,6 +1610,9 @@ def run_smoke(options: Options, playwright_api) -> int:
         print("skip: (8) the save folder (--no-saves-check, or the --selftest page, which has no module)")
     if options.stats:
         print(f"ok: (9) {STATS_OVERLAY_KEY} drew the overlay and {STATS_EXPORT_KEY} downloaded {STATS_DOWNLOAD_NAME} ({run.stats_summary})")
+    if options.on_demand:
+        print(f"ok: (10) the page rests with no draw call, wakes on the {'tap' if run.touch else 'click'}, on a resize and on a tab that comes back, "
+              "and nothing stood half way")
     print("PASS")
     return EXIT_PASSED
 
