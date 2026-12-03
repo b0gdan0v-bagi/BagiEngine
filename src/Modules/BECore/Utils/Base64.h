@@ -16,4 +16,11 @@ namespace BECore {
      */
     [[nodiscard]] bool Base64Decode(StringView text, Vector<uint8_t>& data);
 
+    /// Base64url (RFC 4648, section 5: `-` and `_` for `+` and `/`) without padding
+    [[nodiscard]] String Base64UrlEncode(Span<const uint8_t> data);
+
+    /// Decodes what Base64UrlEncode() writes, as strict as Base64Decode(): false, with @p data empty, for a length that leaves one character over, a
+    /// character outside the alphabet (`=`, `+` and `/` too) or bits past the last byte that are not zero
+    [[nodiscard]] bool Base64UrlDecode(StringView text, Vector<uint8_t>& data);
+
 }  // namespace BECore

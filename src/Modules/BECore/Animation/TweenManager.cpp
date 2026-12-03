@@ -1,5 +1,6 @@
 #include "TweenManager.h"
 
+#include <Generated/Tween.gen.hpp>
 #include <cmath>
 
 namespace BECore {
@@ -44,8 +45,30 @@ namespace BECore {
         return id;
     }
 
+    void TweenManager::SyncFrameToken(AnimationFrameClass frameClass) {
+        if (_demand == nullptr) {
+            return;
+        }
+        FrameToken& token = _frameTokens[+frameClass];
+        const bool wanted = !_timeStopped && _liveCounts[+frameClass] > 0;
+        if (wanted != token.IsHeld()) {
+            token = wanted ? _demand->Hold(frameClass) : FrameToken();
+        }
+    }
+
+    void TweenManager::SetTimeStopped(bool stopped) {
+        if (_timeStopped == stopped) {
+            return;
+        }
+        _timeStopped = stopped;
+        for (const AnimationFrameClass frameClass : EnumUtils<AnimationFrameClass>::Values()) {
+            SyncFrameToken(frameClass);
+        }
+    }
+
     IntrusivePtr<TweenHandle> TweenManager::StartErased(const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> onComplete, MoveOnlyFunction<void()> onCancel, TweenRunMode mode,
-                                                        AnimationFrameClass frameClass) {
+                                                        AnimationFrameClass unsetClass) {
+        const AnimationFrameClass frameClass = settings.frameClass.value_or(unsetClass);
         auto tween = New<TweenHandle>();
         const uint32_t id = AcquireId();
         tween->_manager = this;
@@ -69,6 +92,8 @@ namespace BECore {
             _indexOfId[id] = static_cast<uint32_t>(_slots.size());
             _slots.push_back(std::move(slot));
         }
+        ++_liveCounts[+frameClass];
+        SyncFrameToken(frameClass);
         return tween;
     }
 
@@ -138,6 +163,8 @@ namespace BECore {
         handle._progress = slot.progress;
         handle._manager = nullptr;
         slot.state = terminal;
+        --_liveCounts[+slot.frameClass];
+        SyncFrameToken(slot.frameClass);
         if ((_indexOfId[id] & kPendingBit) == 0) {
             ++_tombstones;
         }
@@ -248,12 +275,13 @@ namespace BECore {
             return;  // also NaN; a call from inside a callback would walk the list twice
         }
         _walking = true;
+        const bool decorationHeld = _demand != nullptr && _demand->IsDecorativeHeld();
         // `_slots` is not resized during the walk (a start goes to `_pending`, a finish leaves a tombstone), so the count is fixed and the slot
         // reference that `Step` keeps across a setter and a callback stays valid
         const size_t count = _slots.size();
         for (size_t i = 0; i < count; ++i) {
             Slot& slot = _slots[i];
-            if (IsLive(slot.state)) {
+            if (IsLive(slot.state) && !(decorationHeld && slot.frameClass == AnimationFrameClass::DecorativeLoop)) {
                 Step(slot, dt);
             }
         }
@@ -360,13 +388,15 @@ namespace BECore {
     }
 
     size_t TweenManager::GetActiveCount() const {
-        const auto live = [](const Slot& slot) { return IsLive(slot.state); };
-        return static_cast<size_t>(eastl::count_if(_slots.begin(), _slots.end(), live) + eastl::count_if(_pending.begin(), _pending.end(), live));
+        size_t total = 0;
+        for (const size_t count : _liveCounts) {
+            total += count;
+        }
+        return total;
     }
 
     size_t TweenManager::GetActiveCount(AnimationFrameClass frameClass) const {
-        const auto live = [frameClass](const Slot& slot) { return IsLive(slot.state) && slot.frameClass == frameClass; };
-        return static_cast<size_t>(eastl::count_if(_slots.begin(), _slots.end(), live) + eastl::count_if(_pending.begin(), _pending.end(), live));
+        return _liveCounts[+frameClass];
     }
 
 }  // namespace BECore

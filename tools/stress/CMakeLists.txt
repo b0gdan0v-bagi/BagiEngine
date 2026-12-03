@@ -1,5 +1,5 @@
 # BagiStress
-# The engine's own 2D stress app: an IGame with no rules and three scenes (sprites, entities, ui; with ENGINE_UI_RMLUI a fourth, rmlui) chosen by argument (CLAUDE.md).
+# The engine's own stress app: an IGame with no rules and the scenes sprites, entities, ui, cube (with ENGINE_UI_RMLUI also rmlui) chosen by argument (CLAUDE.md).
 # The engine's own runnable program, in tools/. Not a game of its own repository, so there is no standalone block.
 
 be_add_module(Stress LINK
@@ -39,6 +39,15 @@ if(ENGINE_BUILD_TESTS)
             TIMEOUT 120
             RESOURCE_LOCK bagi_control_smoke
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
+            LABELS smoke
+        )
+        # frames on demand over a real program (BECore/Time/CLAUDE.md, "The loop"); it takes the smoke lock for the control port
+        add_test(NAME BagiStressFramesSmoke
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/frames_smoke.py --exe $<TARGET_FILE:BagiStress>)
+        set_tests_properties(BagiStressFramesSmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 120
+            RESOURCE_LOCK bagi_control_smoke
             LABELS smoke
         )
     endif()

@@ -188,6 +188,14 @@ namespace BECore {
         }
     }
 
+    void AssetPanelWidget::NotifyFocus() {
+        if (_focusArrival.Update()) {
+            for (const ModelEntry& entry : _models) {
+                entry.model->OnFocusGained();
+            }
+        }
+    }
+
     void AssetPanelWidget::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
         if (event.name.ToStringView() == StringView(_asset)) {
             _reloadPending = true;
@@ -265,6 +273,7 @@ namespace BECore {
         }
         NotifyOpenChanged();
         if (!_open) {
+            _focusArrival.Reset();
             DrawFadingOut();
             return;
         }
@@ -294,7 +303,10 @@ namespace BECore {
             // A dialog is not faded: its host draws nothing, and the alpha would reach its modals
             const ScopedAlpha alpha(dialogs ? 1.0f : _fade.Alpha());
             // No close button on a host that is always open
-            if (ImGui::Begin(_windowTitle.c_str(), dialogs ? nullptr : &_open, flags)) {
+            const bool shown = ImGui::Begin(_windowTitle.c_str(), dialogs ? nullptr : &_open, flags);
+            // Asked of a collapsed window too, which can have the focus
+            NotifyFocus();
+            if (shown) {
                 DrawBanner();
                 if (_interpreter.IsPrepared()) {
                     _interpreter.SetChordText(PanelChordTextRegistry::GetInstance().Get());

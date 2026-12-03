@@ -60,6 +60,8 @@ def format_field_attributes(attrs: FieldAttrs) -> str:
             parts.append(f'.{member} = true')
     if attrs.asset:
         parts.append(f'.asset = ::BECore::AssetKind::{attrs.asset}')
+    if attrs.drawer:
+        parts.append(f'.drawer = ::BECore::StringView{{"{attrs.drawer}"}}')
     return '::BECore::FieldAttributes{ ' + ', '.join(parts) + ' }'
 
 
@@ -335,6 +337,10 @@ class CodeGenerator:
                         'is_override': m.is_override,
                     }
                     for m in cls.methods
+                ],
+                'event_fields': [
+                    {'name': e.name, 'event_name': e.name[1:] if e.name.startswith('_') else e.name}
+                    for e in cls.event_fields
                 ],
                 'is_factory_base': cls.is_factory_base,
                 'is_event': cls.is_event,

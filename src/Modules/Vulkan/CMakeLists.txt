@@ -5,8 +5,8 @@
 # Links against the vendored Vulkan loader from external/Vulkan-Loader/.
 # See external/Vulkan-Loader/README.md for instructions on populating the binaries.
 #
-# Shaders (shaders/*.glsl) are compiled to SPIR-V by glslc (from VULKAN_SDK) and
-# then embedded as constexpr uint32_t[] headers via cmake/SpvToHeader.cmake.
+# Shaders are compiled to SPIR-V (shaders/*.glsl by glslc; the .slang files of the renderer above the backends by slangc; both from
+# VULKAN_SDK or PATH) and then embedded as constexpr uint32_t[] headers via cmake/SpvToHeader.cmake.
 # Generated headers land in ${CMAKE_CURRENT_BINARY_DIR}/shaders/.
 
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
@@ -79,7 +79,7 @@ else()
 endif()
 
 # =============================================================================
-# Shader compilation: GLSL -> SPIR-V -> embedded C++ header
+# Shader compilation: GLSL / Slang -> SPIR-V -> embedded C++ header
 # =============================================================================
 
 # Locate glslc: prefer VULKAN_SDK bin directory, then fall back to system PATH.
@@ -99,26 +99,33 @@ if(NOT _GLSLC)
 endif()
 message(STATUS "VulkanModule: using glslc at '${_GLSLC}'")
 
+# slangc, found like glslc
+if(WIN32 AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Bin/slangc.exe")
+    set(_SLANGC "${VULKAN_SDK}/Bin/slangc.exe")
+elseif(UNIX AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/bin/slangc")
+    set(_SLANGC "${VULKAN_SDK}/bin/slangc")
+else()
+    find_program(_SLANGC slangc)
+endif()
+
+if(NOT _SLANGC)
+    message(FATAL_ERROR
+        "slangc not found. Set VULKAN_SDK to your Vulkan SDK installation "
+        "(a current SDK carries slangc) or ensure slangc is on the system PATH.")
+endif()
+message(STATUS "VulkanModule: using slangc at '${_SLANGC}'")
+
 set(_SHADER_SRC_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(_SHADER_BIN_DIR  "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(_SPV_TO_HEADER   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SpvToHeader.cmake")
+set(_SLANG_SRC_DIR   "${PROJECT_ROOT}/src/Modules/BECore/Renderer/Render3D/Shaders")
 
 file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 
-# Helper macro: GLSL -> SPV -> C++ header
-# Arguments: STAGE (vert|frag), BASE_NAME (e.g. rect), VAR_NAME (e.g. kRectVertSpv)
-macro(compile_shader STAGE BASE_NAME VAR_NAME)
-    set(_GLSL_FILE   "${_SHADER_SRC_DIR}/${BASE_NAME}.${STAGE}.glsl")
+# <BASE_NAME>_<STAGE>.spv -> <BASE_NAME>_<STAGE>_spv.h
+function(embed_spv STAGE BASE_NAME VAR_NAME)
     set(_SPV_FILE    "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
     set(_HEADER_FILE "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}_spv.h")
-
-    add_custom_command(
-        OUTPUT "${_SPV_FILE}"
-        COMMAND "${_GLSLC}" -fshader-stage=${STAGE} "${_GLSL_FILE}" -o "${_SPV_FILE}"
-        DEPENDS "${_GLSL_FILE}"
-        COMMENT "Compiling ${BASE_NAME}.${STAGE}.glsl -> ${BASE_NAME}_${STAGE}.spv"
-        VERBATIM
-    )
 
     add_custom_command(
         OUTPUT "${_HEADER_FILE}"
@@ -131,7 +138,42 @@ macro(compile_shader STAGE BASE_NAME VAR_NAME)
         COMMENT "Generating ${BASE_NAME}_${STAGE}_spv.h"
         VERBATIM
     )
+endfunction()
+
+# Helper macro: GLSL -> SPV -> C++ header
+# Arguments: STAGE (vert|frag), BASE_NAME (e.g. rect), VAR_NAME (e.g. kRectVertSpv)
+macro(compile_shader STAGE BASE_NAME VAR_NAME)
+    set(_GLSL_FILE   "${_SHADER_SRC_DIR}/${BASE_NAME}.${STAGE}.glsl")
+    set(_SPV_FILE    "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
+
+    add_custom_command(
+        OUTPUT "${_SPV_FILE}"
+        COMMAND "${_GLSLC}" -fshader-stage=${STAGE} "${_GLSL_FILE}" -o "${_SPV_FILE}"
+        DEPENDS "${_GLSL_FILE}"
+        COMMENT "Compiling ${BASE_NAME}.${STAGE}.glsl -> ${BASE_NAME}_${STAGE}.spv"
+        VERBATIM
+    )
+
+    embed_spv(${STAGE} ${BASE_NAME} ${VAR_NAME})
 endmacro()
+
+# One entry point of <_SLANG_SRC_DIR>/<SLANG_NAME>.slang -> SPV -> C++ header, named as compile_shader names them. The entry point says its
+# stage itself ([shader("...")]) and is called "main" in the SPIR-V.
+function(compile_slang_shader STAGE SLANG_NAME ENTRY BASE_NAME VAR_NAME)
+    set(_SLANG_FILE "${_SLANG_SRC_DIR}/${SLANG_NAME}.slang")
+    set(_SPV_FILE   "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
+
+    add_custom_command(
+        OUTPUT "${_SPV_FILE}"
+        COMMAND "${_SLANGC}" "${_SLANG_FILE}" -target spirv -profile spirv_1_3 -matrix-layout-column-major
+            -entry ${ENTRY} -o "${_SPV_FILE}"
+        DEPENDS "${_SLANG_FILE}"
+        COMMENT "Compiling ${SLANG_NAME}.slang (${ENTRY}) -> ${BASE_NAME}_${STAGE}.spv"
+        VERBATIM
+    )
+
+    embed_spv(${STAGE} ${BASE_NAME} ${VAR_NAME})
+endfunction()
 
 compile_shader(vert rect kRectVertSpv)
 compile_shader(frag rect kRectFragSpv)
@@ -140,6 +182,8 @@ compile_shader(frag texture kTextureFragSpv)
 compile_shader(vert geometry kGeometryVertSpv)
 compile_shader(frag geometry kGeometryFragSpv)
 compile_shader(vert imgui kImGuiVertSpv)
+compile_slang_shader(vert Lit3D vsMain lit3d kLit3DVertSpv)
+compile_slang_shader(frag Lit3D fsMain lit3d kLit3DFragSpv)
 
 add_custom_target(VulkanShaders
     DEPENDS
@@ -150,6 +194,8 @@ add_custom_target(VulkanShaders
         "${_SHADER_BIN_DIR}/geometry_vert_spv.h"
         "${_SHADER_BIN_DIR}/geometry_frag_spv.h"
         "${_SHADER_BIN_DIR}/imgui_vert_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_vert_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_frag_spv.h"
 )
 set_target_properties(VulkanShaders PROPERTIES FOLDER "Modules")
 add_dependencies(VulkanModule VulkanShaders)

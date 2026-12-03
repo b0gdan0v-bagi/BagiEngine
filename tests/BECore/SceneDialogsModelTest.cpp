@@ -1,3 +1,6 @@
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -6,10 +9,10 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/SceneEditor/SceneDialogsModel.h>
-#include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -33,11 +36,9 @@ namespace BECore::Tests {
         public:
             DialogEvents() {
                 Subscribe<SceneNodeAddedEvent, &DialogEvents::OnNodeAdded>(this);
-                Subscribe<SceneEditedEvent, &DialogEvents::OnSceneEdited>(this);
             }
 
             int nodesAdded = 0;
-            int scenesEdited = 0;
             SceneNode* lastParent = nullptr;
             const Scene* lastScene = nullptr;
 
@@ -46,9 +47,6 @@ namespace BECore::Tests {
                 ++nodesAdded;
                 lastParent = event.parent;
                 lastScene = event.scene;
-            }
-            void OnSceneEdited(const SceneEditedEvent&) {
-                ++scenesEdited;
             }
         };
 
@@ -62,6 +60,7 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
+            History().Clear();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kTwoScenes));
             _manager = New<SceneManager>();
@@ -79,6 +78,11 @@ namespace BECore::Tests {
             _model.Reset();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
+            History().Clear();
+        }
+
+        static SceneEditHistory& History() {
+            return CoreManager::GetSceneEditHistory();
         }
 
         SceneDialogsView& View() {
@@ -169,6 +173,45 @@ namespace BECore::Tests {
         EXPECT_EQ(_events.nodesAdded, 0);
     }
 
+    TEST_F(SceneDialogsModelTest, ANodeMadeAtTheAddressOfATargetAClientRemovedGetsNoChild) {
+        // A nested node: the scene's list of loaded nodes keeps a top-level one alive after its removal
+        const SceneNode* const removed = &Node("Leaf");
+        RequestAddNode(&Node("Leaf"));
+
+        ASSERT_TRUE(History().RemoveNode(*_scene, Node("Leaf")));
+        SceneEvents::SceneStructureEditedEvent::Emit(_scene);
+        const IntrusivePtr<SceneNode> made = History().AddNode(*_scene, "Leaf"_intern, &Node("Branch"));
+        ASSERT_EQ(made.Get(), removed) << "the pool no longer reuses the address, so this case shows nothing";
+        EXPECT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
+
+        EXPECT_FALSE(View().addNodeOpen);
+        EXPECT_EQ(_events.nodesAdded, 0);
+    }
+
+    TEST_F(SceneDialogsModelTest, AnUndoThatTakesOutTheAddedNodeClosesTheDialogOpenOnIt) {
+        RequestAddNode(&Node("Branch"));
+        View().nodeName.assign(kNewName.data(), kNewName.size());
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsAddNode));
+        ASSERT_EQ(History().GetSteps().GetStepCount(), 1u);
+        RequestAddComponent(&Node(kNewName));
+        ASSERT_TRUE(View().addComponentOpen);
+
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        _model->Update();
+
+        EXPECT_EQ(FindNodeBelow(_scene->GetRootNode(), kNewName), nullptr);
+        EXPECT_FALSE(View().addComponentOpen);
+    }
+
+    TEST_F(SceneDialogsModelTest, ARestoreOfTheScenesClosesTheDialogAtOnce) {
+        RequestAddComponent(&Node("Branch"));
+        ASSERT_TRUE(View().addComponentOpen);
+
+        ScenesWillRestoreEvent::Emit();
+
+        EXPECT_FALSE(View().addComponentOpen);
+    }
+
     TEST_F(SceneDialogsModelTest, ASwitchOfTheActiveSceneClosesTheDialogOnTheNextUpdate) {
         RequestAddComponent(&Node("Branch"));
         ASSERT_TRUE(View().addComponentOpen);
@@ -187,7 +230,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().addComponentOpen);
     }
 
-    TEST_F(SceneDialogsModelTest, ATypeAddsAComponentToTheNodeAndTellsTheSceneIsEdited) {
+    TEST_F(SceneDialogsModelTest, ATypeAddsAComponentToTheNodeAsAStepThatUndoTakesBack) {
         SceneNode& leaf = Node("Leaf");
         RequestAddComponent(&leaf);
         ASSERT_TRUE(View().addComponentOpen);
@@ -196,7 +239,9 @@ namespace BECore::Tests {
 
         EXPECT_NE(leaf.GetComponent(kTransform), nullptr);
         EXPECT_FALSE(View().addComponentOpen);
-        EXPECT_EQ(_events.scenesEdited, 1);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(leaf.GetComponent(kTransform), nullptr);
     }
 
     TEST_F(SceneDialogsModelTest, AnUnknownTypeNameAddsNothingAndKeepsTheDialogOpen) {
@@ -207,7 +252,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(leaf.GetComponents().empty());
         EXPECT_TRUE(View().addComponentOpen);
-        EXPECT_EQ(_events.scenesEdited, 0);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
     }
 
     TEST_F(SceneDialogsModelTest, ALockedNodeIsNotOfferedAComponent) {

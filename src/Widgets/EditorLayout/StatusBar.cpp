@@ -26,7 +26,7 @@ namespace BECore {
         constexpr float kProgressWidthInEm = 8.0f;
 
         constexpr const char* kFrameTooltip = "Frame rate and frame time (mean of the last frames); the colour is the 60 fps budget";
-        constexpr const char* kAllocTooltip = "Heap allocations of the last frame";
+        constexpr const char* kAllocTooltip = "Heap allocations of the last frame, without the graphics driver's";
         constexpr const char* kProgressTooltip = "An operation of the editor in progress";
         constexpr const char* kOtherOperationsTooltip = "More operations in progress";
         constexpr const char* kControlTooltip = "Control API: the port and the connected clients";
@@ -183,7 +183,7 @@ namespace BECore {
             FormatControlStatus(_controlStatus.listening, _controlStatus.port, _controlStatus.clients, _controlText);
         }
 
-        const IGame* game = GameManager::GetInstance().GetActive();
+        const IGame* game = GameManager::GetInstance().GetSelected();
         CopyIfChanged(game ? game->GetName() : PoolString(), _seenGame, _game);
         const Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
         CopyIfChanged(scene ? scene->GetName() : PoolString(), _seenScene, _scene);

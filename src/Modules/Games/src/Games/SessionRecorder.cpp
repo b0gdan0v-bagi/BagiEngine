@@ -30,6 +30,7 @@ namespace BECore {
 
         _file = std::move(*file);
         _recording = true;
+        _frameToken = CoreManager::GetFrameDemand().Hold(AnimationFrameClass::Interactive);
         _started = false;
         _warnedDropped = false;
         _entryCount = 0;
@@ -121,6 +122,7 @@ namespace BECore {
     }
 
     void SessionRecorder::Close() {
+        _frameToken.Release();
         // Nothing more can be done about a failed close: the entries were flushed one by one
         static_cast<void>(_file.Close());
     }

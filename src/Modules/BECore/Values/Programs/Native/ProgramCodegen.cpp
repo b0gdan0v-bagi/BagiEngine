@@ -71,7 +71,8 @@ namespace BECore {
             return true;
         }
 
-        /// A total order over the fields `SameCode` compares, so two programs of one hash are always in the same order
+        /// A total order over the fields `SameCode` compares, so two programs of one hash are always in the same order. A text constant is ordered by its text: its address is another one in every
+        /// process
         [[nodiscard]] bool CodeLess(const Program& left, const Program& right) {
             bool less = false;
             if (Differs(static_cast<uint32_t>(left.ResultType()), static_cast<uint32_t>(right.ResultType()), less) || Differs(left.ResultRegister(), right.ResultRegister(), less) ||
@@ -86,10 +87,22 @@ namespace BECore {
                     return less;
                 }
             }
-            if (Differs(left.Constants().size(), right.Constants().size(), less)) {
+            if (Differs(left.Constants().size(), right.Constants().size(), less) || Differs(left.TextConstants().size(), right.TextConstants().size(), less)) {
                 return less;
             }
+            for (size_t i = 0; i < left.TextConstants().size(); ++i) {
+                if (Differs(left.TextConstants()[i], right.TextConstants()[i], less)) {
+                    return less;
+                }
+            }
             for (size_t i = 0; i < left.Constants().size(); ++i) {
+                // Both programs mark the same constants, so the right one has a text where the left one has
+                if (const Optional<PoolString> text = left.TextConstant(i)) {
+                    if (Differs(text->ToStringView(), right.TextConstant(i)->ToStringView(), less)) {
+                        return less;
+                    }
+                    continue;
+                }
                 const int order = std::memcmp(left.Constants()[i].bytes.data(), right.Constants()[i].bytes.data(), kProgramRegisterBytes);
                 if (order != 0) {
                     return order < 0;
@@ -115,9 +128,18 @@ namespace BECore {
             out += "};\n";
         }
 
+        /// The array of a program's constants and, when some are texts, the array of their indices. A text is interned while the program starts, so its array cannot be `constexpr`
         void AppendConstants(String& out, const Program& program, StringView name) {
-            AppendFormat(out, "constexpr RegisterImage kConstants_{}[] = {{\n", name);
-            for (const RegisterImage& image : program.Constants()) {
+            const Span<const uint32_t> texts = program.TextConstants();
+            AppendFormat(out, "{} RegisterImage kConstants_{}[] = {{\n", texts.empty() ? "constexpr" : "const", name);
+            for (size_t index = 0; index < program.Constants().size(); ++index) {
+                if (const Optional<PoolString> text = program.TextConstant(index)) {
+                    // The length keeps a text with a NUL in it whole
+                    const StringView view = text->ToStringView();
+                    AppendFormat(out, "    NativeTextConstant(StringView(\"{}\", {})),\n", EscapeLiteral(view), view.size());
+                    continue;
+                }
+                const RegisterImage& image = program.Constants()[index];
                 out += "    {{{";
                 for (size_t i = 0; i < image.bytes.size(); ++i) {
                     if (i > 0) {
@@ -128,6 +150,13 @@ namespace BECore {
                 out += "}}},\n";
             }
             out += "};\n";
+            if (!texts.empty()) {
+                AppendFormat(out, "constexpr uint32_t kTexts_{}[] = {{", name);
+                for (size_t i = 0; i < texts.size(); ++i) {
+                    AppendFormat(out, "{}{}", i > 0 ? ", " : "", texts[i]);
+                }
+                out += "};\n";
+            }
         }
 
         String JumpLabel(size_t index) {
@@ -183,7 +212,14 @@ namespace BECore {
             AppendFormat(out, "    {{0x{:016x}ULL, ProgramType::{}, {}, {}, {}U, kCode_{}, {}, \"{}\", &Program_{}", hash, program.ResultType(), static_cast<uint32_t>(program.ResultRegister()),
                          static_cast<uint32_t>(program.RegisterCount()), static_cast<uint32_t>(program.Reads()), name, hasConstants ? Format("kConstants_{}", name) : String("{}"),
                          EscapeLiteral(program.Source().ToStringView()), name);
-            out += CallsDomainOperation(program) ? ", kDomainFingerprint},\n" : "},\n";
+            const bool domain = CallsDomainOperation(program);
+            if (!program.TextConstants().empty()) {
+                // The text marks are the member behind the fingerprint, so it is written even when it is none
+                AppendFormat(out, ", {}, kTexts_{}", domain ? "kDomainFingerprint" : "0", name);
+            } else if (domain) {
+                out += ", kDomainFingerprint";
+            }
+            out += "},\n";
         }
 
     }  // namespace

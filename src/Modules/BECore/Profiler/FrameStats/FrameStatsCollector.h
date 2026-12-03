@@ -31,21 +31,26 @@ namespace BECore {
     struct FrameStats {
         uint64_t frame = 0;                         // 1, 2, ... in the order the collector saw them
         bool paused = false;                        // a held frame: the game did not advance (a stepped frame is a game frame)
-        double frameMs = 0.0;                       // from the end of the frame before to the end of this one (the first frame: its cpuMs)
+        double frameMs = 0.0;                       // to the end of this frame, from the end of the one before or of a later LoopWaited (the first: its cpuMs)
         double cpuMs = 0.0;                         // from BeginFrame to EndFrame
         Array<double, kFrameStageCount> stageMs{};  // by FrameStage; SceneUpdate is inside Update, SceneDraw inside Render, Wait outside all of them, Submit inside any
         /// The GPU time of the newest frame the backend saw finish, so some frames older than the rest of these statistics (the GPU runs
         /// behind the CPU); 0: no value
         double gpuMs = 0.0;
         RenderCounters draws;
-        uint64_t allocCount = 0;  // the allocations of the frame (ENGINE_PROFILER_ALLOC; 0 without it)
+        uint64_t allocCount = 0;  // the allocations of the frame without the driver's below (ENGINE_PROFILER_ALLOC; 0 without it)
         uint64_t allocBytes = 0;
+        uint64_t driverAllocCount = 0;  // what the graphics driver and the system allocated inside its calls (MemTag::Driver)
+        uint64_t driverAllocBytes = 0;
         uint64_t liveBytes = 0;                         // at the end of the frame
         Array<uint64_t, kMemTagCount> tagAllocCount{};  // the allocations of the frame per MemTag (Alloc/CLAUDE.md, "Tags"); zeros without ENGINE_PROFILER_ALLOC
         Array<uint64_t, kMemTagCount> tagLiveBytes{};   // per MemTag at the end of the frame
         uint64_t arenaUsedBytes = 0;                    // the arenas, summed, at the end of the frame (Memory/CLAUDE.md, "Counters")
         uint64_t arenaPeakBytes = 0;
         uint64_t arenaOverflows = 0;  // the overflows so far, not per frame
+        /// Bytes used of the main thread's frame arena at the end of the frame, before the arena is given back. Other threads reset theirs only
+        /// at their next use, so their numbers say nothing about one frame
+        uint64_t frameArenaUsedBytes = 0;
         uint64_t poolLiveBlocks = 0;  // the block pools, summed, at the end of the frame; a concurrent pool's count lags (Memory/CLAUDE.md, "Pools")
         uint64_t poolPageBytes = 0;
         FixedVector<FrameCounter, kMaxFrameCounters> counters;
@@ -84,6 +89,8 @@ namespace BECore {
         void SetCounter(PoolString name, double value);
         /// Sets FrameStats::gpuMs of the open frame (the last value wins); ignored when no frame is open
         void SetGpuTime(double ms);
+        /// A wait of the main loop ended, between two frames: the frameMs of the next one is measured from now, so the wait is no part of it
+        void LoopWaited();
         /// Closes the frame with what the renderer counted and the allocation totals now; no effect without BeginFrame
         void EndFrame(const RenderCounters& draws, const AllocTotals& allocs);
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Tuple, Optional, Set
 
 from .models import (
-    ClassData, FieldAttrs, FieldData, MethodData, MethodParam,
+    ClassData, EventFieldData, FieldAttrs, FieldData, MethodData, MethodParam,
     EnumData, ParseWarning, is_bool_type, is_string_type
 )
 
@@ -33,18 +33,19 @@ _RE_BLANKS_AROUND_HYPHEN = re.compile(r'\s*-\s*')
 PURPOSE_VALUES = ("sim", "visual", "editor")
 _RE_FIELD_MARKER = re.compile(r'\bBE_REFLECT_FIELD\b')
 _RE_METHOD_MARKER = re.compile(r'\bBE_FUNCTION\b')
+_RE_EVENT_FIELD_MARKER = re.compile(r'\bBE_EVENT_FIELD\b')
 _RE_ATTRIBUTE = re.compile(r'\[\[.*?\]\]\s*', re.DOTALL)
 # A further declarator after a comma: `int a = 1, b = 2;` -> `b = 2`
 _RE_NEXT_DECLARATOR = re.compile(r'\s*[*&]*\s*[A-Za-z_]\w*\s*(?:=|\{|\[|$)')
 # Every reflection marker; BE_CLASS / BE_EVENT only count when called.
-_RE_ANY_MARKER = re.compile(r'\b(?:BE_(?:CLASS|EVENT)(?=\s*\()|BE_REFLECT_FIELD\b|BE_FIELD_ATTRS\b|BE_FUNCTION\b)')
+_RE_ANY_MARKER = re.compile(r'\b(?:BE_(?:CLASS|EVENT)(?=\s*\()|BE_REFLECT_FIELD\b|BE_FIELD_ATTRS\b|BE_FUNCTION\b|BE_EVENT_FIELD\b)')
 # BE_FIELD_ATTRS right after BE_REFLECT_FIELD (the masked text, so no comment sits between)
 _RE_FIELD_ATTRS = re.compile(r'\s*BE_FIELD_ATTRS\b\s*')
 _RE_ATTR_NAME = re.compile(r'[A-Za-z_]\w*')
 _RE_ATTR_NUMBER = re.compile(r'[+-]?\s*(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fF]?')
 _RE_ATTR_STRING = re.compile(r'"[ \n]*"')
 _ATTR_FLAGS = ('readonly', 'hidden', 'required', 'no_factory')
-_ATTR_NAMES = ('range', 'step', 'tooltip', 'asset') + _ATTR_FLAGS
+_ATTR_NAMES = ('range', 'step', 'tooltip', 'asset', 'drawer') + _ATTR_FLAGS
 # The values of BECore::AssetKind a field can take: the kinds a string names by a file path that is dropped on it.
 _ATTR_ASSET_KINDS = ('Texture', 'Font', 'Sound', 'UiDocument')
 _RE_IDENT = re.compile(r'[A-Za-z_]\w*$')
@@ -280,6 +281,9 @@ def _split_type_and_name(decl: str) -> Optional[Tuple[str, str]]:
         return None
     return type_name, name
 
+
+# The ParseWarning kind of the markers that stand before a member declaration.
+_KIND_OF_MARKER = {'BE_REFLECT_FIELD': 'field', 'BE_FUNCTION': 'method', 'BE_EVENT_FIELD': 'event'}
 
 # Words before a '(' that open a parenthesised part of a declaration and not its parameter list.
 _NON_PARAMETER_PARENS = frozenset({'decltype', 'noexcept', 'alignas', 'sizeof', 'requires'})
@@ -553,6 +557,12 @@ def _parse_field_attrs(masked: str, raw: str, type_name: str, is_enum: bool) -> 
                 problems.append("'asset' ignored: it needs a string field")
             else:
                 attrs.asset = word
+        elif name == 'drawer':
+            word = masked[args[0][0]:args[0][1]].strip() if count == 1 else ''
+            if not _RE_IDENT.fullmatch(word):
+                problems.append("'drawer' takes one name: drawer(sprite)")
+            else:
+                attrs.drawer = word
         elif kind is not None:
             problems.append(f"'{name}' ignored: it has no meaning on {kind} field")
         elif name == 'range':
@@ -700,6 +710,7 @@ class RegexParser:
             self._warn_nested_markers(body, brace_pos + 1, class_name)
             self._parse_fields(body, cls, brace_pos + 1)
             self._parse_methods(body, cls, brace_pos + 1)
+            self._parse_event_fields(body, cls, brace_pos + 1)
             classes.append(cls)
 
     def _read_icon(self, value: str, pos: int, class_name: str) -> str:
@@ -765,7 +776,7 @@ class RegexParser:
         return '::'.join(seg for group in ns_stack for seg in group)
 
     def _warn_nested_markers(self, body: str, base: int, class_name: str):
-        """Warn about field and method markers that sit in a class nested in the reflected one.
+        """Warn about field, method and event member markers that sit in a class nested in the reflected one.
 
         The field and method regexes run over the whole body, so such a marker would be
         attributed to the outer class.
@@ -774,8 +785,8 @@ class RegexParser:
             start = nested.start(3)
             end = _find_matching_brace(body, start)
             for marker in _RE_ANY_MARKER.finditer(body, start, end):
-                if marker.group(0) in ('BE_REFLECT_FIELD', 'BE_FUNCTION'):
-                    kind = 'field' if marker.group(0) == 'BE_REFLECT_FIELD' else 'method'
+                if marker.group(0) in _KIND_OF_MARKER:
+                    kind = _KIND_OF_MARKER[marker.group(0)]
                     self._warn(
                         base + marker.start(), kind,
                         f"{marker.group(0)} sits in the nested class '{nested.group(1)}' and is "
@@ -917,6 +928,52 @@ class RegexParser:
                 line=line_no,
             ))
 
+    def _parse_event_fields(self, body: str, cls: ClassData, base: int = 0):
+        """Read the `BE_EVENT_FIELD <type> <name>;` members.
+
+        The type is not checked here (`ObjectEvent<...>` may sit behind an alias): the C++ side asserts it.
+        """
+        pos = 0
+        for m in _RE_EVENT_FIELD_MARKER.finditer(body):
+            if m.start() < pos:
+                continue  # inside the declaration of the previous marker
+            found = _declaration_end(body, m.end(), len(body), allow_body=False)
+            if not found:
+                continue  # no ';': the marker stays unhandled and is reported as such
+            decl_end, pos = found
+            full = body[m.end():decl_end]
+            raw = full.strip()
+            decl_pos = base + m.end() + len(full) - len(full.lstrip())
+            marker_pos = base + m.start()
+            self._handled.add(marker_pos)
+            if self._swallowed(raw, decl_pos, marker_pos, 'event', 'BE_EVENT_FIELD'):
+                continue
+            shown = ' '.join(raw.split())
+            if cls.is_event:
+                self._warn(
+                    marker_pos, 'event',
+                    f"BE_EVENT_FIELD '{shown}' ignored: '{cls.name}' is a BE_EVENT, which has no "
+                    f"members of this kind (use BE_CLASS)")
+                continue
+            problem = _field_problem(raw)
+            if problem:
+                self._warn(
+                    marker_pos, 'event',
+                    f"BE_EVENT_FIELD '{shown}' skipped: {problem} (declare one event member per marker)")
+                continue
+            parsed = _split_type_and_name(raw)
+            if not parsed:
+                self._warn(
+                    marker_pos, 'event',
+                    f"BE_EVENT_FIELD '{shown}' skipped: no type and name could be split off")
+                continue
+            type_name, member_name = parsed
+            cls.event_fields.append(EventFieldData(
+                name=member_name,
+                type_name=type_name,
+                line=self._line_at(marker_pos),
+            ))
+
     def _warn_unhandled_markers(self, text: str):
         """Warn about every marker that no class, field or method claimed."""
         directives = _directive_ranges(text)
@@ -960,7 +1017,7 @@ class RegexParser:
                     "BE_FIELD_ATTRS ignored: it must directly follow a BE_REFLECT_FIELD "
                     "(`BE_REFLECT_FIELD BE_FIELD_ATTRS(...) float _x;`)")
                 continue
-            kind = 'field' if name == 'BE_REFLECT_FIELD' else 'method'
+            kind = _KIND_OF_MARKER[name]
             if any(start <= pos < end for start, end in self._reflected_ranges):
                 self._warn(pos, kind, f"{name} ignored: no ';' ends its declaration")
             else:

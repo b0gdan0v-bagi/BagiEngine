@@ -28,6 +28,8 @@ namespace BECore {
         _view.paused = state == EditorPlayState::Paused;
         _view.canPause = play->CanPause();
         _view.canStep = play->CanStep();
+        _view.canSetSpeed = play->CanSetSpeed();
+        _view.speed = play->GetTimeScale();
     }
 
     bool MainToolbarModel::RunCommand(StringView /*id*/, StringView /*argument*/) {

@@ -12,6 +12,7 @@
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/TextureEditor/SpriteAtlasPanel.h>
 #include <Widgets/TextureEditor/SpriteAtlasPreviewPanel.h>
+#include <Widgets/TextureEditor/SpriteLibraryDocument.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanel.h>
 #include <Widgets/TextureEditor/SpriteLibrarySlots.h>
 #include <Widgets/TextureEditor/SpriteSheetSlicePanel.h>
@@ -19,6 +20,7 @@
 
 namespace BECore {
 
+    class ConfigManager;
     class TextureLibrary;
     struct SpriteEntry;
 
@@ -80,6 +82,10 @@ namespace BECore {
      * library holds). The view is made again only when a key moved (the selection, the entry's name, path, rect and packed flag, the unsaved flag), so a
      * steady `Update` allocates nothing.
      *
+     * The library is also the document `library:sprites` of the `doc_*` methods (`SpriteLibraryDocument`), which edits it for a client and keeps the
+     * client's steps. The library is unsaved while the panel changed it since the last save or the client's history is away from its saved point; a change by
+     * the panel drops the client's steps, a save from either side marks the saved point.
+     *
      * `texture.save` is taken by a subscription of the model's own, not by `RunCommand`: an asset routes commands only while its panel is open, and the
      * library is saved by the command while the panel is closed too. Commands (`EditorCommandIds`, run only while the panel is open):
      * `spriteLibrary.rename` (the name field's `commitCommand`), `spriteLibrary.rescan`, `spriteLibrary.add`, `spriteLibrary.delete`,
@@ -89,9 +95,10 @@ namespace BECore {
      * `SpriteAtlasPanel::Sync` takes); a change of the library by them forgets the failed textures and marks it unsaved. The "Atlas preview" picture is
      * the slot `spriteAtlasPreview`, and the model keeps its mode.
      *
-     * `Initialize` registers the slots `spriteList` (the list drawer `SpriteLibraryPanel`), `spritePreview` (the texture, the slice overlay while the
+     * `Initialize` registers the slots `spriteList` (the list drawer `SpriteLibraryPanel`), `spriteTexture` (the shared picker of a texture file),
+     * `spritePreview` (the texture, the slice overlay while the
      * section is open, the rect and the drag-to-select) and `spriteAtlasPreview` (the picture of `SpriteAtlasPreviewPanel`) through `SpriteLibrarySlots`.
-     * **A slot notes, the model applies:** a clicked row, a drop, a finished drag and a clicked rect of the atlas preview are kept and applied by
+     * **A slot notes, the model applies:** a clicked row, a drop, a picked texture, a finished drag and a clicked rect of the atlas preview are kept and applied by
      * `EndUpdate`, after the walk, because applying them inside it would change the lists the interpreter is reading. A drop on a row replaces that
      * sprite at once; a drop on the free area opens the dialog. The accept goes through `ArtGenVariantDropEvent` (the Generate panel owns the accept),
      * and its answer is the view's drop message.
@@ -104,7 +111,7 @@ namespace BECore {
 
         SpriteLibraryPanelModel() = default;
 
-        /// Subscribes to `texture.save` and registers the `editor_state` source; called once by the widget that hosts the model
+        /// Subscribes to `texture.save` and registers the `editor_state` and `doc_*` sources; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
@@ -114,6 +121,10 @@ namespace BECore {
         /// Works on @p library and saves it through @p save instead of CoreManager's library and its `Save` (a test over a library of its own; @p library
         /// must outlive the model). Null goes back to CoreManager's
         void UseLibrary(TextureLibrary* library, LibrarySave save);
+
+        /// Names the file of the library's document row by @p manager instead of CoreManager's (a test over a config folder of its own); it must outlive the
+        /// model. Saving stays that of `UseLibrary`. Null goes back
+        void UseConfigManager(const ConfigManager* manager);
 
         /// Packs into and checks @p files instead of the game's folders (a test); it must outlive the model. Null goes back to the FileSystem's
         void UseAtlasFiles(const SpriteAtlasFiles* files);
@@ -157,6 +168,8 @@ namespace BECore {
         void NoteListClick(int index);
         void NoteDrop(const SpriteLibraryDrop& drop);
         void NoteDraggedRect(const Rect& rect);
+        /// A texture picked for the selected entry (empty: none); a packed entry takes none
+        void NoteTexture(PoolString texturePath);
         void NoteSheet(PoolString texturePath, int width, int height);
         /// A sprite whose rect was clicked on the atlas preview: it is selected by `EndUpdate`
         void NotePreviewClick(PoolString sprite);
@@ -164,14 +177,28 @@ namespace BECore {
         /// The library with its unsaved flag, for `editor_state` (`.claude/rules/control-editor-api.md`); a closed panel reports too
         void AppendDocuments(Vector<EditorDocumentState>& out);
 
-        /// The one path of the Save button and `texture.save`: nothing to save while there are no unsaved changes
-        void SaveLibrary();
+        /// The one path of the Save button, `texture.save` and `doc_save`: nothing to save while there are no unsaved changes
+        /// @return false when the file was not written; the library stays unsaved
+        bool SaveLibrary();
+
+        [[nodiscard]] bool IsDirty() const;
+
+        [[nodiscard]] ContentDocumentSource& GetDocumentSource() {
+            return _documentSource;
+        }
+
+        /// The document a client edits, with the undo and redo of its steps
+        [[nodiscard]] SpriteLibraryDocument& GetDocument() {
+            return _documentSource.GetDocument();
+        }
 
         [[nodiscard]] const SpriteLibraryPanelView& GetView() const {
             return _view;
         }
 
     private:
+        friend class SpriteLibraryDocument;
+
         /// What the view was last made from: a move of any of it makes the view again
         struct ViewKey {
             int index = -1;
@@ -184,6 +211,8 @@ namespace BECore {
         };
 
         [[nodiscard]] TextureLibrary& Library() const;
+        /// The row of `editor_state` and of the document
+        [[nodiscard]] EditorDocumentState DocumentRow() const;
         void OnCommand(const EditorCommandEvent& event);
         void MarkDirty();
         [[nodiscard]] PoolString TextureMount() const;
@@ -196,6 +225,7 @@ namespace BECore {
         void AddEntry();
         void DeleteEntry();
         void ApplyDraggedRect(const Rect& rect);
+        void ApplyTexture(PoolString texturePath);
         void ApplyDrop(const SpriteLibraryDrop& drop);
         /// Asks the Generate panel to accept the variant as @p sprite and shows its answer
         void AcceptDrop(const ArtGenDragPayload& payload, StringView sprite);
@@ -213,8 +243,9 @@ namespace BECore {
         ViewKey _key;
         TextureLibrary* _library = nullptr;  // null: CoreManager's
         LibrarySave _save;
+        const ConfigManager* _configManager = nullptr;  // null: CoreManager's
         int _selectedIndex = -1;
-        bool _dirty = false;
+        bool _panelDirty = false;      // the panel changed the library since the last save
         PoolString _textureMount;      // empty: `assets`
         uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename
@@ -222,6 +253,7 @@ namespace BECore {
 
         int _notedClick = -1;
         Optional<Rect> _notedRect;
+        Optional<PoolString> _notedTexture;
         Optional<SpriteLibraryDrop> _notedDrop;
         PoolString _notedPreviewClick;
         PoolString _sheetPath;
@@ -241,9 +273,12 @@ namespace BECore {
         SpriteAtlasPanel _atlasPanel;
         SpriteAtlasPreviewPanel _atlasPreviewPanel;
 
+        SpriteLibraryDocumentSource _documentSource{*this};
+
         // The registrations come last: they end first, while the members their callbacks read are alive
         SpriteLibrarySlots _slots{*this};
         EditorDocumentsHandle _documents;
+        ContentDocumentsHandle _contentDocuments;
     };
 
 }  // namespace BECore

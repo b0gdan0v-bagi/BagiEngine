@@ -17,6 +17,7 @@ namespace BECore {
      * a program that changed after the file was generated runs in the interpreter, never in stale code. `codeHash` is `Program::CodeHash()` of the program: it
      * only finds the candidate. `source` is the text of the formula, for the warning of a miss. `domainFingerprint` is `ProgramDomain::Fingerprint()` of the process
      * that generated the file when the program calls an operation of a game (`CallDomain`: its id is the order of registration, `Domain/CLAUDE.md`), 0 otherwise.
+     * `textConstants` is `Program::TextConstants()`; the constants it names are made by `NativeTextConstant`, so they hold the addresses of this process.
      */
     struct NativeProgramEntry {
         uint64_t codeHash = 0;
@@ -29,11 +30,19 @@ namespace BECore {
         StringView source;
         NativeProgramFn fn = nullptr;
         uint64_t domainFingerprint = 0;
+        Span<const uint32_t> textConstants{};
 
         [[nodiscard]] ProgramCodeView CodeView() const {
-            return ProgramCodeView{resultType, resultRegister, registerCount, reads, code, constants};
+            return ProgramCodeView{resultType, resultRegister, registerCount, reads, code, constants, textConstants};
         }
     };
+
+    /**
+     * @brief The register image of a text constant of a generated file: the `PoolString` of @p text, interned now
+     *
+     * A generated file calls it while the process starts, which is safe because the pool is made on its first use.
+     */
+    [[nodiscard]] RegisterImage NativeTextConstant(StringView text);
 
     /// What `NativePrograms::Counts` reports
     struct NativeProgramCounts {

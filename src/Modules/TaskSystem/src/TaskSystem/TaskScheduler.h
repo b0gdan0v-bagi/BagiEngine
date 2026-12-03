@@ -120,6 +120,15 @@ namespace BECore {
 
         [[nodiscard]] size_t GetDelayedTaskCount() const;
 
+        /// Whether something waits for the next drain with no deadline: a main-thread job or a parked background slice
+        [[nodiscard]] bool HasQueuedWork() const;
+
+        /// When the nearest wall-clock delayed task is due (it may be in the past: not yet released); empty without one
+        [[nodiscard]] Optional<TimePoint> GetNextDelayedTime() const;
+
+        /// The game time the nearest game-time delayed task still needs, zero when it is due; empty without one
+        [[nodiscard]] Optional<Duration> GetNextGameDelay() const;
+
         /**
          * Schedules the continuation of a coroutine that yielded (YieldAwaiter, YieldIfNeededAwaiter).
          * With an inline pool, called from a background job: the continuation joins the cooperative queue and

@@ -1,3 +1,4 @@
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Reflection/TypedRef.h>
@@ -5,6 +6,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ProfilerTestSupport.h>
+#include <Common/RegistryEntries.h>
 #include <Common/TempPath.h>
 #include <CoreSDL/SDLEvents.h>
 #include <Events/SubscriptionHolder.h>
@@ -18,6 +20,11 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ProfileSite kWorkSite{"Work", "Test", "ProfilerPanelModelTest.cpp", 1, 0};
+        constexpr ProfileSite kFewBigSite{"FewBig", "Test", "ProfilerPanelModelTest.cpp", 2, 0};
+        constexpr ProfileSite kManySmallSite{"ManySmall", "Test", "ProfilerPanelModelTest.cpp", 3, 0};
+        constexpr size_t kBigBytes = 4096;
+        constexpr size_t kSmallBytes = 8;
+        constexpr int kSmallCount = 4;
         constexpr double kNanosecondsPerTestTick = 1.0e6;  // a test tick is one millisecond
         constexpr uint64_t kSteadyFrameTicks = 16;
         constexpr uint64_t kSpikeFrameTicks = 80;  // over the default threshold of 50 ms
@@ -69,6 +76,38 @@ namespace BECore::Tests {
         }
 
         constexpr SDL_Keymod kCtrlShift = SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT;
+
+        /// @p count allocations of @p bytes in a zone of @p site, as the routed libraries report them: every build counts those, and the
+        /// tracker never reads the block
+        void AllocateInZone(const ProfileSite& site, size_t bytes, int count) {
+            static char block;
+            const AllocZoneTree::Position outside = AllocTracker::EnterZone(site);
+            for (int i = 0; i < count; ++i) {
+                AllocTracker::OnRoutedAlloc(AllocSource::Stb, &block, bytes, bytes);
+                AllocTracker::OnRoutedFree(AllocSource::Stb, &block, bytes);
+            }
+            AllocTracker::LeaveZone(outside);
+        }
+
+        /// Where the row of @p site is in @p rows, none: not there
+        Optional<size_t> RowOf(const Vector<AllocTreeRow>& rows, const ProfileSite& site) {
+            for (size_t i = 0; i < rows.size(); ++i) {
+                if (rows[i].site == &site) {
+                    return i;
+                }
+            }
+            return std::nullopt;
+        }
+
+        template <typename TEntry>
+        bool HasName(const Vector<TEntry>& entries, StringView name) {
+            for (const TEntry& entry : entries) {
+                if (name == entry.name) {
+                    return true;
+                }
+            }
+            return false;
+        }
 
     }  // namespace
 
@@ -136,6 +175,7 @@ namespace BECore::Tests {
         View().barMode = -1;
         View().zoneWindow = 3;
         View().spikeMode = 2;
+        View().allocSort = 2;
         Frame();
 
         EXPECT_FLOAT_EQ(View().customBudgetMs, ProfilerPanelLimits::kMaxCustomBudgetMs);
@@ -146,6 +186,83 @@ namespace BECore::Tests {
         EXPECT_EQ(View().barMode, 0);
         EXPECT_EQ(View().zoneWindow, 0);
         EXPECT_EQ(View().spikeMode, 0);
+        EXPECT_EQ(View().allocSort, 0);
+    }
+
+    TEST_F(ProfilerPanelModelTest, ArenasAndPoolsAppearAfterAnUpdateAndAreKeptWhilePaused) {
+        const RegisteredArena first("ProfilerPanelFirstArena");
+        const RegisteredPool firstPool("ProfilerPanelFirstPool");
+        EXPECT_TRUE(_model->GetArenas().empty());
+        Frame();
+        EXPECT_TRUE(HasName(_model->GetArenas(), "ProfilerPanelFirstArena"));
+        EXPECT_TRUE(HasName(_model->GetPools(), "ProfilerPanelFirstPool"));
+
+        View().paused = true;
+        const RegisteredArena second("ProfilerPanelSecondArena");
+        const RegisteredPool secondPool("ProfilerPanelSecondPool");
+        Frame();
+        EXPECT_FALSE(HasName(_model->GetArenas(), "ProfilerPanelSecondArena"));
+        EXPECT_FALSE(HasName(_model->GetPools(), "ProfilerPanelSecondPool"));
+
+        View().paused = false;
+        Frame();
+        EXPECT_TRUE(HasName(_model->GetArenas(), "ProfilerPanelSecondArena"));
+        EXPECT_TRUE(HasName(_model->GetPools(), "ProfilerPanelSecondPool"));
+    }
+
+    TEST_F(ProfilerPanelModelTest, TheTreeIsReadOnlyWhereAllocationsAreCounted) {
+        AllocTracker::ResetZoneStats();
+        AllocateInZone(kFewBigSite, kBigBytes, 1);
+        View().allocTracked = false;
+        Frame();
+        EXPECT_TRUE(_model->GetAllocTree().empty());
+        EXPECT_TRUE(View().allocFramesText.empty());
+
+        View().allocTracked = true;
+        Frame();
+        EXPECT_TRUE(RowOf(_model->GetAllocTree(), kFewBigSite).has_value());
+    }
+
+    TEST_F(ProfilerPanelModelTest, TheTreeFollowsTheSortAlsoWhilePaused) {
+        View().allocTracked = true;
+        AllocTracker::ResetZoneStats();
+        AllocateInZone(kFewBigSite, kBigBytes, 1);
+        AllocateInZone(kManySmallSite, kSmallBytes, kSmallCount);
+        Frame();
+        View().paused = true;
+        const auto bigIsFirst = [this] {
+            const Optional<size_t> big = RowOf(_model->GetAllocTree(), kFewBigSite);
+            const Optional<size_t> small = RowOf(_model->GetAllocTree(), kManySmallSite);
+            EXPECT_TRUE(big && small);
+            return big && small && *big < *small;
+        };
+        EXPECT_TRUE(bigIsFirst());
+
+        View().allocSort = static_cast<int32_t>(+AllocTreeSort::Count);
+        Frame();
+        EXPECT_FALSE(bigIsFirst());
+    }
+
+    TEST_F(ProfilerPanelModelTest, TheFrameCountAndTheTreeAreHeldWhilePausedAndAResetReadsThemAgain) {
+        View().allocTracked = true;
+        AllocTracker::ResetZoneStats();
+        AllocateInZone(kFewBigSite, kBigBytes, 1);
+        Frame();
+        EXPECT_EQ(View().allocFramesText, "0 frames since reset");
+        FrameArena::Advance();
+        FrameArena::Advance();
+        Frame();
+        EXPECT_EQ(View().allocFramesText, "2 frames since reset");
+
+        View().paused = true;
+        FrameArena::Advance();
+        Frame();
+        EXPECT_EQ(View().allocFramesText, "2 frames since reset");
+        EXPECT_TRUE(RowOf(_model->GetAllocTree(), kFewBigSite).has_value());
+
+        EXPECT_TRUE(Run(EditorCommandIds::kProfilerResetZoneAllocs, ""));
+        EXPECT_EQ(View().allocFramesText, "0 frames since reset");
+        EXPECT_FALSE(RowOf(_model->GetAllocTree(), kFewBigSite).has_value());
     }
 
     TEST_F(ProfilerPanelModelTest, TheZoneFilterIsCutOnACodePointBoundary) {
@@ -402,12 +519,17 @@ namespace BECore::Tests {
 
     TEST_F(ProfilerPanelModelTest, ASteadyUpdateAllocatesNothing) {
         _model->SetPausesAllocCounting(false);  // the pause would hide what the frame allocates
+        View().allocTracked = true;
+        AllocTracker::ResetZoneStats();
+        AllocateInZone(kFewBigSite, kBigBytes, 1);
+        AllocateInZone(kManySmallSite, kSmallBytes, kSmallCount);
         for (int i = 0; i < kSteadyFrames; ++i) {
             AddFrame(kSteadyFrameTicks);
             Frame();
         }
         ExpectNoAllocations([&] {
             for (int i = 0; i < kSteadyFrames; ++i) {
+                FrameArena::Advance();  // the frame count moves, so its text is written again
                 Frame();
             }
         });

@@ -52,8 +52,9 @@ namespace BECore {
      * then ConfigManager::SaveConfig, so a content overlay is honoured.
      *
      * Every note of the writer is logged as a warning. No node file and no `.ui.xml` is written. After a failed write the cached document holds the scene and the file does not.
+     * Refused while PlaySession::IsSaveBlocked(), before anything is touched.
      *
-     * @return The notes of the writer; or why nothing was saved: there is no SceneConfig, it is a cooked file, or the write failed
+     * @return The notes of the writer; or why nothing was saved: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, or the write failed
      */
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene);
 

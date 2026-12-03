@@ -2,6 +2,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/BlockPool.h>
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Memory/LinearArena.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
@@ -189,6 +190,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(collector.GetLast()->counters.empty());
     }
 
+    TEST(FrameStatsCollectorTest, AWaitOfTheLoopIsNoPartOfTheNextFrameTime) {
+        FrameStatsCollector collector;
+        collector.SetClock(FakeNow);
+        g_fakeNow = 0;
+        collector.BeginFrame();
+        AdvanceMs(6);
+        collector.EndFrame({}, AllocTotals{});
+
+        AdvanceMs(1000);
+        collector.LoopWaited();
+        AdvanceMs(2);
+        collector.BeginFrame();
+        AdvanceMs(3);
+        collector.EndFrame({}, AllocTotals{});
+        EXPECT_DOUBLE_EQ(collector.GetLast()->frameMs, 5.0);
+
+        AdvanceMs(10);
+        collector.BeginFrame();
+        AdvanceMs(3);
+        collector.EndFrame({}, AllocTotals{});
+        EXPECT_DOUBLE_EQ(collector.GetLast()->frameMs, 13.0) << "without a wait the time between the frames counts";
+    }
+
     TEST(FrameStatsCollectorTest, TheWaitStageAccumulatesOverTheScopesOfAFrame) {
         FrameStatsCollector collector;
         collector.SetClock(FakeNow);
@@ -278,6 +302,35 @@ namespace BECore::Tests {
         ::operator delete(block);
     }
 
+    TEST(FrameStatsCollectorTest, TheAllocationsOfTheDriverAreCountedApartFromTheFrames) {
+        constexpr size_t kOwnBytes = 4096;
+        constexpr size_t kDriverBytes = 1 << 20;  // far above what another thread of the process may add to the frame
+        FrameStatsCollector collector;
+        collector.SetClock(FakeNow);
+        collector.BeginFrame();
+        void* own = ::operator new(kOwnBytes);
+        void* driver = nullptr;
+        {
+            BE_MEM_TAG(Driver);
+            driver = ::operator new(kDriverBytes);
+        }
+        collector.EndFrame({}, AllocTracker::GetTotals());
+        const FrameStats& frame = *collector.GetLast();
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(frame.driverAllocCount, 1u);
+            EXPECT_EQ(frame.driverAllocBytes, kDriverBytes);
+            EXPECT_EQ(frame.tagAllocCount[+MemTag::Driver], 1u);
+            EXPECT_GE(frame.allocCount, 1u);
+            EXPECT_GE(frame.allocBytes, kOwnBytes);
+            EXPECT_LT(frame.allocBytes, kDriverBytes);
+        } else {
+            EXPECT_EQ(frame.driverAllocCount, 0u);
+            EXPECT_EQ(frame.allocCount, 0u);
+        }
+        ::operator delete(driver);
+        ::operator delete(own);
+    }
+
     TEST(FrameStatsCollectorTest, AFrameSeesTheTotalsOfTheArenasAliveAtItsEnd) {
         constexpr size_t kFromHeap = 100;
         constexpr size_t kFromBuffer = 200;
@@ -313,6 +366,24 @@ namespace BECore::Tests {
         EXPECT_EQ(collector.GetLast()->arenaUsedBytes, outside.arenaUsedBytes);
         EXPECT_EQ(collector.GetLast()->arenaPeakBytes, outside.arenaPeakBytes);
         EXPECT_EQ(collector.GetLast()->arenaOverflows, outside.arenaOverflows);
+    }
+
+    TEST(FrameStatsCollectorTest, AFrameKeepsWhatItTookFromTheFrameArena) {
+        constexpr size_t kBytes = 256;
+        FrameStatsCollector collector;
+        collector.SetClock(FakeNow);
+        FrameArena::Advance();
+        collector.BeginFrame();
+        ASSERT_NE(FrameArena::Get().Allocate(kBytes, 1), nullptr);
+        collector.EndFrame({}, AllocTotals{});
+        FrameArena::Advance();
+        collector.BeginFrame();
+        collector.EndFrame({}, AllocTotals{});
+
+        const Vector<FrameStats> history = collector.GetHistory(2);
+        ASSERT_EQ(history.size(), 2u);
+        EXPECT_EQ(history[0].frameArenaUsedBytes, kBytes);
+        EXPECT_EQ(history[1].frameArenaUsedBytes, 0u);
     }
 
     TEST(FrameStatsCollectorTest, AFrameSeesTheLiveBlocksOfThePoolsAliveAtItsEnd) {

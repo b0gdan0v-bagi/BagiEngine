@@ -1,3 +1,4 @@
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/Alloc/AllocRouting.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
@@ -21,7 +22,80 @@ namespace BECore::Tests {
             sink.store(ptr, std::memory_order_relaxed);
         }
 
+        constexpr ProfileSite kTreeOuter{"TreeOuter", "f", "tree.cpp", 1, 0};
+        constexpr ProfileSite kTreeInner{"TreeInner", "g", "tree.cpp", 2, 0};
+
+        /// What a routed allocation of @p bytes reports, which every build counts; the tracker never reads the block
+        void ReportAllocation(size_t bytes) {
+            static char block;
+            AllocTracker::OnRoutedAlloc(AllocSource::Stb, &block, bytes, bytes);
+            AllocTracker::OnRoutedFree(AllocSource::Stb, &block, bytes);
+        }
+
+        /// The tree row of @p site, or an empty one
+        AllocTreeRow TreeRowOf(const ProfileSite& site) {
+            Vector<AllocTreeRow> rows;
+            AllocTracker::CollectZoneTree(rows, AllocTreeSort::Bytes);
+            for (const AllocTreeRow& row : rows) {
+                if (row.site == &site) {
+                    return row;
+                }
+            }
+            return {};
+        }
+
     }  // namespace
+
+    TEST(AllocTrackerTest, AnAllocationIsChargedToTheInnermostNodeOfTheZoneTree) {
+        AllocTracker::ResetZoneStats();
+        const AllocZoneTree::Position start = AllocTracker::EnterZone(kTreeOuter);
+        ReportAllocation(10);
+        const AllocZoneTree::Position outer = AllocTracker::EnterZone(kTreeInner);
+        ReportAllocation(20);
+        AllocTracker::LeaveZone(outer);
+        ReportAllocation(5);
+        AllocTracker::LeaveZone(start);
+        ReportAllocation(1000);
+
+        const AllocTreeRow outerRow = TreeRowOf(kTreeOuter);
+        const AllocTreeRow innerRow = TreeRowOf(kTreeInner);
+        EXPECT_EQ(outerRow.calls, 1u);
+        EXPECT_EQ(outerRow.selfCount, 2u);
+        EXPECT_EQ(outerRow.selfBytes, 15u);
+        EXPECT_EQ(outerRow.bytes, 35u);
+        EXPECT_EQ(innerRow.depth, outerRow.depth + 1);
+        EXPECT_EQ(innerRow.selfBytes, 20u);
+    }
+
+    TEST(AllocTrackerTest, APausedAllocationIsNotInTheZoneTree) {
+        AllocTracker::ResetZoneStats();
+        const AllocZoneTree::Position start = AllocTracker::EnterZone(kTreeOuter);
+        // Not ScopedAllocCountersPause, which does nothing without the option while the routed calls above still count
+        AllocTracker::PauseCounting();
+        ReportAllocation(10);
+        AllocTracker::ResumeCounting();
+        ReportAllocation(3);
+        AllocTracker::LeaveZone(start);
+
+        EXPECT_EQ(TreeRowOf(kTreeOuter).count, 1u);
+        EXPECT_EQ(TreeRowOf(kTreeOuter).bytes, 3u);
+    }
+
+    TEST(AllocTrackerTest, ResettingTheZoneStatisticsEmptiesTheTreeAndRestartsTheFrameCount) {
+        const AllocZoneTree::Position start = AllocTracker::EnterZone(kTreeOuter);
+        ReportAllocation(10);
+        AllocTracker::LeaveZone(start);
+        FrameArena::Advance();
+
+        AllocTracker::ResetZoneStats();
+        EXPECT_EQ(TreeRowOf(kTreeOuter).site, nullptr);
+        EXPECT_EQ(AllocTracker::GetFramesSinceReset(), 0u);
+        FrameArena::Advance();
+        FrameArena::Advance();
+        EXPECT_EQ(AllocTracker::GetFramesSinceReset(), 2u);
+        AllocTracker::ResetZoneStats();
+        EXPECT_EQ(AllocTracker::GetFramesSinceReset(), 0u);
+    }
 
 #if BE_PROFILER_ALLOC
 
@@ -310,6 +384,16 @@ namespace BECore::Tests {
             AllocRouting::Free(AllocSource::Pugixml, AllocRouting::Malloc(AllocSource::Pugixml, kBlock));
         }
         EXPECT_EQ(AllocTracker::GetTotals().noAllocViolations, before + 1);
+    }
+
+    TEST(AllocTrackerTest, AnAllocationOfTheDriverIsNoViolationOfANoAllocScope) {
+        const uint64_t before = AllocTracker::GetTotals().noAllocViolations;
+        {
+            BE_PROFILE_NO_ALLOC("DriverAllocates");
+            BE_MEM_TAG(Driver);
+            ::operator delete(::operator new(kBlock));
+        }
+        EXPECT_EQ(AllocTracker::GetTotals().noAllocViolations, before);
     }
 
     TEST(AllocTrackerTest, ABlockFreedOutsideItsScopeIsSubtractedFromItsTag) {
@@ -785,11 +869,15 @@ namespace BECore::Tests {
 #else
 
     TEST(AllocTrackerTest, WithoutTheOptionNothingIsCounted) {
+        // Differences: the cases that report routed calls by hand count in every build
+        const AllocTotals before = AllocTracker::GetTotals();
         void* ptr = ::operator new(1000);
+        Use(ptr);
         ::operator delete(ptr);
+        AllocRouting::Free(AllocSource::Stb, AllocRouting::Malloc(AllocSource::Stb, 1000));
         const AllocTotals totals = AllocTracker::GetTotals();
-        EXPECT_EQ(totals.count, 0u);
-        EXPECT_EQ(totals.liveBytes, 0u);
+        EXPECT_EQ(totals.count, before.count);
+        EXPECT_EQ(totals.frees, before.frees);
         EXPECT_TRUE(AllocTracker::GetZoneStats().empty());
         EXPECT_TRUE(AllocTracker::GetNameStats().empty());
         EXPECT_TRUE(AllocTracker::GetSizeStats().empty());

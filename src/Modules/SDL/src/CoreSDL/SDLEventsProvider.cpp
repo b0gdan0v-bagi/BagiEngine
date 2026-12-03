@@ -2,15 +2,17 @@
 
 #include <Application/Application.h>
 #include <BECore/Clipboard/Clipboard.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/FrameDemand.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLEvents.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <chrono>
 #include <imgui.h>
 
 namespace BECore {
@@ -28,10 +30,10 @@ namespace BECore {
             return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureKeyboard;
         }
 
-        // A paused game gets no input of the window: dropped here, never queued, so a click made in the pause does not fire on resume.
-        // The raw SDLEventWrapper is not affected (ImGui and the editor chords read it), nor is injected input (the control API).
+        // A game that is paused, or not running because its scenes are edited, gets no input of the window: dropped here, never queued, so a click made then
+        // does not fire later. The raw SDLEventWrapper is not affected (ImGui and the editor chords read it), nor is injected input (the control API).
         bool DropsGameInput() {
-            return CoreManager::GetPause().IsPaused();
+            return CoreManager::GetPlaySession().DropsGameInput();
         }
 
         bool MouseReachesGame() {
@@ -100,6 +102,11 @@ namespace BECore {
                     break;
             }
             return true;
+        }
+
+        /// A key is the person's input whoever takes it: the idle time of the decorative loops starts again (pointers say it in UIInput)
+        void NoteKeyInput() {
+            CoreManager::GetFrameDemand().NoteInput(std::chrono::steady_clock::now());
         }
 
         bool IsBackKey(const SDL_KeyboardEvent& key) {
@@ -177,6 +184,7 @@ namespace BECore {
         if (!SDL_AddEventWatch(&OnAppEvent, nullptr)) {
             LOG_WARNING("SDL events: no watch for the app events ({}), background and low memory go unnoticed", SDL_GetError());
         }
+        _frameWaiter.Attach();
         _isInitialized = true;
         return true;
     }
@@ -184,6 +192,7 @@ namespace BECore {
     void SDLEventsProvider::Destroy() {
         if (_isInitialized) {
             SDL_RemoveEventWatch(&OnAppEvent, nullptr);
+            _frameWaiter.Detach();
         }
         _isInitialized = false;
         _fingers = FingerPointers();
@@ -246,6 +255,7 @@ namespace BECore {
 
             // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out
             case SDL_EVENT_KEY_DOWN:
+                NoteKeyInput();
                 if (IsBackKey(sdlEvent.key)) {
                     if (!sdlEvent.key.repeat) {
                         CoreManager::GetLifecycle().HandleBack();
@@ -261,6 +271,7 @@ namespace BECore {
                 break;
 
             case SDL_EVENT_KEY_UP:
+                NoteKeyInput();
                 if (!IsBackKey(sdlEvent.key) && KeyboardReachesGame()) {
                     SDLEvents::KeyUpEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod);
                 }

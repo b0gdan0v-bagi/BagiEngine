@@ -226,7 +226,8 @@ class FlowTest(SignInTestCase):
 
     def test_every_bad_claim_fails(self):
         for override in ({"aud": "another-client"}, {"iss": "https://evil.example"}, {"exp": NOW - 1}, {"email_verified": False},
-                         {"email_verified": "true"}, {"nonce": "other"}, {"email": None}, {"aud": [CLIENT_ID, "x"], "azp": "x"}):
+                         {"email_verified": "true"}, {"nonce": "other"}, {"email": None}, {"aud": [CLIENT_ID, "x"], "azp": "x"},
+                         {"sub": None}, {"sub": ""}, {"sub": 123}, {"sub": "9" * 256}, {"sub": "\u00fc"}):
             with self.subTest(override=override):
                 self.google.overrides = override
                 self.google.nonce = None
@@ -375,7 +376,7 @@ class FakeProviderTest(SignInTestCase):
                                 headers={"Cookie": f"{serve.STATE_COOKIE}={cookie_of(start, serve.STATE_COOKIE)}"})
         self.assertEqual(callback.status, 303)
         session = self.sign_in.unsign(cookie_of(callback, serve.SESSION_COOKIE))
-        self.assertEqual((session["p"], session["e"]), ("fake", "local@test"))
+        self.assertEqual((session["p"], session["e"], session["s"]), ("fake", "local@test", "local@test"))
 
 
 class SettingsTest(unittest.TestCase):
@@ -462,6 +463,13 @@ class PrivacyTest(SignInTestCase):
         self.assertNotIn("<script", text)
         self.assertIn("default-src 'none'", page.headers["content-security-policy"])
 
+    def test_the_record_of_a_room_server_is_told_in_both_languages_with_a_way_to_have_it_deleted(self):
+        paragraphs = self.request("/privacy").body.decode().split("<p>")
+        for words in (("record", "room server"), ("запись", "сервере комнат")):
+            told = [text for text in paragraphs if all(word in text for word in words)]
+            self.assertEqual(len(told), 1, words)
+            self.assertIn("owner&lt;x&gt;@example.com", told[0])
+
     def test_the_sign_in_page_links_it(self):
         self.assertIn('href="/privacy"', self.request("/signin").body.decode())
         self.assertIn('href="/terms"', self.request("/signin").body.decode())
@@ -488,8 +496,9 @@ class ClaimsTest(unittest.TestCase):
 
     def test_the_email_is_lower_case(self):
         provider = serve.OidcProvider("google", "Google", "a", "b", ("iss",), "id", "secret", exchange=lambda fields: None)
-        claims = {"iss": "iss", "aud": "id", "exp": NOW + 1, "nonce": "n", "email": "MiXed@Example.com", "email_verified": True}
-        self.assertEqual(provider.check_claims(claims, "n", NOW), "mixed@example.com")
+        claims = {"iss": "iss", "aud": "id", "exp": NOW + 1, "nonce": "n", "email": "MiXed@Example.com", "email_verified": True,
+                  "sub": "AbC"}
+        self.assertEqual(provider.check_claims(claims, "n", NOW), serve.Identity("mixed@example.com", "AbC"))
 
     def test_a_failed_exchange_is_no_identity(self):
         provider = serve.OidcProvider("google", "Google", "a", "b", ("iss",), "id", "secret", exchange=lambda fields: None)

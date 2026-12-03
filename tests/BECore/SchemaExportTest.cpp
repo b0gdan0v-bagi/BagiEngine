@@ -52,6 +52,12 @@ namespace BECore::Tests {
                 &Add<SchemaNested>,
                 &Add<SchemaValueFields>,
                 &Add<SchemaMethods>,
+                &Add<SchemaOpenEvent>,
+                &Add<SchemaClosedEvent>,
+                &Add<SchemaTaggedEvent>,
+                &Add<SchemaDataEvent>,
+                &Add<SchemaGadget>,
+                &Add<SchemaGizmo, SchemaGadget>,
             };
             const size_t count = sizeof(steps) / sizeof(steps[0]);
             for (size_t i = 0; i < count; ++i) {
@@ -403,6 +409,22 @@ namespace BECore::Tests {
         EXPECT_TRUE(ItemAt(derived, 2).TextEquals("SchemaSquare"));
     }
 
+    TEST_F(SchemaExportTest, EventsAreListedByNameWithWhatAClientMayDo) {
+        const JsonView events = Member(schema, "events");
+        ASSERT_TRUE(events.IsArray());
+        // Sorted by name; the data-only event has no channel and is not there
+        ASSERT_EQ(events.Size(), 3U);
+        const char* const names[] = {"SchemaClosedEvent", "SchemaOpenEvent", "SchemaTaggedEvent"};
+        const bool emit[] = {false, true, true};
+        const bool interns[] = {false, false, true};
+        for (size_t i = 0; i < 3; ++i) {
+            const JsonView entry = ItemAt(events, i);
+            EXPECT_EQ(StringOf(entry, "name"), names[i]);
+            EXPECT_EQ(BoolOf(entry, "emit"), emit[i]) << names[i];
+            EXPECT_EQ(BoolOf(entry, "interns"), interns[i]) << names[i];
+        }
+    }
+
     TEST_F(SchemaExportTest, RootsAreListedWithTheTypeOfTheirObject) {
         SchemaLeaf leaf;
         roots.Register("zeta", ControlRoot{[&leaf, this] { return TypedRef{&leaf, &Info("SchemaLeaf")}; }});
@@ -544,10 +566,10 @@ namespace BECore::Tests {
 
         EXPECT_EQ(
             WrittenText(MakeSchemaAnswer(registry, roots)),
-            R"json({"factories":[{"base":"SchemaShape","derived":["SchemaCircle"]}],"roots":[{"name":"alpha"},{"name":"zeta","type":"SchemaLeaf"}],"types":[{"abstract":false,"creatable":false,"fields":[{"attributes":{"range":[0.0,1.0],"step":0.05,"tooltip":"Share of the screen"},"name":"opacity","type":{"kind":"float"}},{"attributes":{"hidden":true,"readonly":true,"required":true},"name":"flags","type":{"kind":"bool"}},{"attributes":{},"name":"plain","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaAttributed","purpose":"common"},{"abstract":false,"creatable":true,"factoryBase":"SchemaShape","fields":[{"attributes":{},"name":"radius","type":{"kind":"float"}}],"icon":"circle","methods":[],"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"},{"abstract":false,"creatable":false,"fields":[{"attributes":{},"name":"id","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaLeaf","purpose":"common"},{"abstract":true,"creatable":false,"fields":[],"icon":"","methods":[],"name":"SchemaShape","purpose":"common"}],"version":1})json");
+            R"json({"events":[],"factories":[{"base":"SchemaShape","derived":["SchemaCircle"]}],"roots":[{"name":"alpha"},{"name":"zeta","type":"SchemaLeaf"}],"types":[{"abstract":false,"creatable":false,"fields":[{"attributes":{"range":[0.0,1.0],"step":0.05,"tooltip":"Share of the screen"},"name":"opacity","type":{"kind":"float"}},{"attributes":{"hidden":true,"readonly":true,"required":true},"name":"flags","type":{"kind":"bool"}},{"attributes":{},"name":"plain","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaAttributed","purpose":"common"},{"abstract":false,"creatable":true,"factoryBase":"SchemaShape","fields":[{"attributes":{},"name":"radius","type":{"kind":"float"}}],"icon":"circle","methods":[],"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"},{"abstract":false,"creatable":false,"fields":[{"attributes":{},"name":"id","type":{"kind":"int32"}}],"icon":"","methods":[],"name":"SchemaLeaf","purpose":"common"},{"abstract":true,"creatable":false,"fields":[],"icon":"","methods":[],"name":"SchemaShape","purpose":"common"}],"version":1})json");
         EXPECT_EQ(
             WrittenText(DescribeTypeSchema(Require(registry.Find("SchemaCircle")), registry)),
-            R"json({"abstract":false,"allFields":[{"attributes":{},"name":"radius","owner":"SchemaCircle","type":{"kind":"float"}}],"bases":["SchemaShape"],"creatable":true,"derived":[],"factoryBase":"SchemaShape","fields":[{"attributes":{},"name":"radius","type":{"kind":"float"}}],"icon":"circle","methods":[],"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"})json");
+            R"json({"abstract":false,"allEvents":[],"allFields":[{"attributes":{},"name":"radius","owner":"SchemaCircle","type":{"kind":"float"}}],"bases":["SchemaShape"],"creatable":true,"derived":[],"factoryBase":"SchemaShape","fields":[{"attributes":{},"name":"radius","type":{"kind":"float"}}],"icon":"circle","methods":[],"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"})json");
         EXPECT_EQ(
             WrittenText(MakeListTypesAnswer(registry, {})),
             R"json({"types":[{"abstract":false,"creatable":false,"fields":3,"icon":"","methods":0,"name":"SchemaAttributed","purpose":"common"},{"abstract":false,"creatable":true,"fields":1,"icon":"circle","methods":0,"name":"SchemaCircle","parent":"SchemaShape","purpose":"common"},{"abstract":false,"creatable":false,"fields":1,"icon":"","methods":0,"name":"SchemaLeaf","purpose":"common"},{"abstract":true,"creatable":false,"fields":0,"icon":"","methods":0,"name":"SchemaShape","purpose":"common"}]})json");
@@ -569,9 +591,64 @@ namespace BECore::Tests {
         const TypeRegistry empty;
         const JsonDoc schema = DocOf(MakeSchemaAnswer(empty, ControlRoots()));
         ExpectEmptyArray(Member(schema, "types"));
+        ExpectEmptyArray(Member(schema, "events"));
         ExpectEmptyArray(Member(schema, "factories"));
         ExpectEmptyArray(Member(schema, "roots"));
         ExpectEmptyArray(Member(DocOf(MakeListTypesAnswer(empty, {})), "types"));
+    }
+
+    TEST_F(SchemaExportTest, DescribeTypeListsTheEventMembersOfTheChainWithWhatAClientMayDo) {
+        const JsonDoc gadget = DocOf(DescribeTypeSchema(Info("SchemaGadget"), registry));
+        const JsonView own = Member(gadget, "allEvents");
+        ASSERT_TRUE(own.IsArray());
+        ASSERT_EQ(own.Size(), 2U);
+        EXPECT_EQ(StringOf(ItemAt(own, 0), "name"), "opened");
+        EXPECT_EQ(BoolOf(ItemAt(own, 0), "emit"), true);
+        EXPECT_EQ(BoolOf(ItemAt(own, 0), "interns"), false);
+        EXPECT_EQ(StringOf(ItemAt(own, 0), "owner"), "SchemaGadget");
+        EXPECT_EQ(StringOf(ItemAt(own, 0), "payload"), "SchemaOpenEvent");
+        EXPECT_EQ(StringOf(ItemAt(own, 1), "name"), "closed");
+        EXPECT_EQ(BoolOf(ItemAt(own, 1), "emit"), false) << "the payload did not opt in";
+
+        // The parent's members first; the child's `opened` hides the parent's and is listed once
+        const JsonDoc gizmo = DocOf(DescribeTypeSchema(Info("SchemaGizmo"), registry));
+        const JsonView chain = Member(gizmo, "allEvents");
+        ASSERT_EQ(chain.Size(), 4U);
+        const char* const names[] = {"closed", "tagged", "opened", "data"};
+        const char* const owners[] = {"SchemaGadget", "SchemaGizmo", "SchemaGizmo", "SchemaGizmo"};
+        for (size_t i = 0; i < 4; ++i) {
+            EXPECT_EQ(StringOf(ItemAt(chain, i), "name"), names[i]);
+            EXPECT_EQ(StringOf(ItemAt(chain, i), "owner"), owners[i]);
+        }
+        EXPECT_EQ(BoolOf(ItemAt(chain, 2), "emit"), false) << "the nearest declaration decides, and its payload did not opt in";
+        EXPECT_EQ(StringOf(ItemAt(chain, 2), "payload"), "SchemaClosedEvent");
+        EXPECT_EQ(BoolOf(ItemAt(chain, 1), "emit"), true);
+        EXPECT_EQ(BoolOf(ItemAt(chain, 1), "interns"), true) << "its payload holds a PoolString";
+    }
+
+    TEST_F(SchemaExportTest, ATypeWithNoEventMemberWritesAnEmptyList) {
+        ExpectEmptyArray(Member(DocOf(DescribeTypeSchema(Info("SchemaLeaf"), registry)), "allEvents"));
+        EXPECT_FALSE(HasKeyNamed(MemberOf(schema, "types"), "allEvents")) << "`schema` entries do not list them";
+    }
+
+    TEST_F(SchemaExportPayloadTest, AnEventWhosePayloadIsNotRegisteredHasNoPayloadAndDoesNotIntern) {
+        TypeRegistry registry;
+        Add<SchemaGizmo, SchemaGadget>(registry);
+        Add<SchemaGadget>(registry);
+        EXPECT_EQ(
+            WrittenText(DescribeTypeSchema(Require(registry.Find("SchemaGizmo")), registry)),
+            R"json({"abstract":false,"allEvents":[{"emit":false,"interns":false,"name":"closed","owner":"SchemaGadget"},{"emit":true,"interns":false,"name":"tagged","owner":"SchemaGizmo"},{"emit":false,"interns":false,"name":"opened","owner":"SchemaGizmo"},{"emit":false,"interns":false,"name":"data","owner":"SchemaGizmo"}],"allFields":[],"bases":["SchemaGadget"],"creatable":false,"derived":[],"fields":[],"icon":"","methods":[],"name":"SchemaGizmo","parent":"SchemaGadget","purpose":"common"})json");
+    }
+
+    // The real registry holds the types of the tests too: an event member of a test type is there with `emit`
+    TEST_F(SchemaExportEngineTest, TheRealRegistryDescribesAnEventMemberOfAType) {
+        const TypeRegistry& registry = TypeRegistry::GetInstance();
+        const TypeInfo* const gadget = registry.Find("SchemaGadget");
+        ASSERT_NE(gadget, nullptr);
+        const JsonDoc described = DocOf(DescribeTypeSchema(*gadget, registry));
+        const JsonView events = Member(described, "allEvents");
+        ASSERT_EQ(events.Size(), 2U);
+        EXPECT_EQ(BoolOf(ItemAt(events, 0), "emit"), true);
     }
 
     TEST_F(SchemaExportEngineTest, TheRealRegistryHasTheWidgetFactoryAndNoHash) {

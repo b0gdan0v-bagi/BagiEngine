@@ -29,6 +29,9 @@ namespace BECore {
         /// Find a loaded scene by name, or nullptr if missing.
         Scene* GetSceneByName(PoolString name) const;
 
+        /// Every loaded scene, the inactive ones too, in the order they were loaded
+        [[nodiscard]] Span<const IntrusivePtr<Scene>> GetScenes() const;
+
         /// Scene::ClearEditorFlags() of every loaded scene, the inactive ones too. The scene editor calls it when it goes away
         void ClearEditorFlags();
 

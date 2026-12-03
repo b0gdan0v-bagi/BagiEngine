@@ -35,6 +35,8 @@ def echo_handler(method: str, params: dict | None):
         return {"game": "Fake", "version": 4, "outcome": params}
     if method == "step":
         return {"frame": 8, "params": params}
+    if method in ("play", "stop"):
+        return {"playState": "Play" if method == "play" else "Edit"}
     if method == "screenshot":
         return {"width": 2, "height": 1, "png_base64": base64.b64encode(b"\x89PNG-fake").decode("ascii"), "params": params}
     if method == "ui_tree":
@@ -61,6 +63,8 @@ def echo_handler(method: str, params: dict | None):
         raise FakeError("not_recording", "the Chrome trace is not recording")
     if method == "zone_allocs":
         return {"enabled": False, "zones": [], "totals": {"count": 0}, "params": params}
+    if method == "memory_stats":
+        return {"allocTracking": False, "arenas": [], "pools": [], "tree": [], "params": params}
     if method == "pool_strings":
         return {"checks": {"duplicateTexts": 0, "hashCollisions": 0}, "params": params}
     if method == "editor_state":
@@ -326,10 +330,10 @@ def test_set_window_without_a_game_is_refused(session):
 
 EXPECTED_TOOLS = {
     "launch_game", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "click_at", "game_log", "quit",
-    "frame_stats", "profiler_dump", "zone_allocs", "record_start", "record_stop", "image_diff",
+    "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
-    "scene_tree", "scene_get", "scene_set",
+    "scene_tree", "scene_get", "scene_set", "play", "stop",
 }
 
 
@@ -362,6 +366,11 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
 
             stepped = await client.call_tool("step", {"frames": 2})
             assert not stepped.is_error
+
+            played = await client.call_tool("play", {})
+            assert not played.is_error and '"playState": "Play"' in played.content[0].text
+            stopped = await client.call_tool("stop", {})
+            assert not stopped.is_error and '"playState": "Edit"' in stopped.content[0].text
 
             tree = await client.call_tool("ui_tree", {})
             assert not tree.is_error and "canvases" in tree.content[0].text
@@ -404,6 +413,9 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             assert dumped.is_error and "not_recording" in dumped.content[0].text
             zones = await client.call_tool("zone_allocs", {"top": 5, "reset": True})
             assert not zones.is_error and "totals" in zones.content[0].text
+            memory = await client.call_tool("memory_stats", {})
+            assert not memory.is_error and "arenas" in memory.content[0].text
+            assert not (await client.call_tool("memory_stats", {"sort": "count", "frames": 5, "reset": True})).is_error
             pool = await client.call_tool("pool_strings", {})
             assert not pool.is_error and "hashCollisions" in pool.content[0].text
             searched = await client.call_tool("pool_strings", {"frames": 5, "limit": 0, "query": "ui", "source": "adopted", "record": False, "reset": True})
@@ -435,6 +447,7 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
     assert requests_of(server, "frame_stats")[-1] == {"frames": 3}
     assert requests_of(server, "profiler_dump")[-1] == {"path": "trace.json"}
     assert requests_of(server, "zone_allocs")[-1] == {"top": 5, "reset": True}
+    assert requests_of(server, "memory_stats") == [{"sort": "bytes", "frames": 60, "reset": False}, {"sort": "count", "frames": 5, "reset": True}]
     assert requests_of(server, "pool_strings") == [
         {"frames": 60, "limit": 20, "reset": False},
         {"frames": 5, "limit": 0, "query": "ui", "source": "adopted", "record": False, "reset": True},
@@ -462,6 +475,23 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
     # By type as well as value: True == 1 in Python, and a text must not reach the game as a number
     assert [(type(params["value"]), params["value"]) for params in written[:5]] == [(float, 2.5), (int, 3), (bool, True), (str, "5"), (str, "true")]
     assert written[5] == {"node": "Nothing", "component": "C", "index": 1, "path": "p", "value": 1}
+
+
+def test_the_mcp_scene_tools_send_a_node_id_as_a_number_and_digits_in_a_text_as_a_path(server):
+    mcp = pytest.importorskip("mcp")
+
+    async def run() -> None:
+        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
+        async with mcp.Client(parameters) as client:
+            assert not (await client.call_tool("connect", {"port": server.port})).is_error
+            for node in (7, "7"):
+                assert not (await client.call_tool("scene_tree", {"node": node})).is_error
+                assert not (await client.call_tool("scene_get", {"node": node, "component": "C"})).is_error
+                assert not (await client.call_tool("scene_set", {"node": node, "component": "C", "path": "p", "value": 1})).is_error
+
+    asyncio.run(run())
+    for method in ("scene_tree", "scene_get", "scene_set"):
+        assert [(type(params["node"]), params["node"]) for params in requests_of(server, method)] == [(int, 7), (str, "7")], method
 
 
 def test_the_mcp_run_until_refuses_none_or_two_conditions_without_a_call(server):

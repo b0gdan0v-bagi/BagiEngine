@@ -4,6 +4,7 @@
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Threading/Thread.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <TaskSystem/MoveRing.h>
 #include <TaskSystem/TaskQueue.h>
 #include <atomic>
@@ -58,6 +59,13 @@ namespace BECore {
         /** Like Submit, into the queue of one worker (the index wraps around the worker count); the others may still steal it. */
         void SubmitToThread(size_t threadIndex, TaskQueue::TaskFunc task);
 
+        /**
+         * Runs @p work on the calling thread and, at the same time, on up to @p maxHelpers workers that are free before the caller is done. Returns when the caller's
+         * own run and every run a worker began are over; a worker that comes later finds nothing. So @p work is a loop that claims pieces until none is left.
+         * Queues no job and allocates nothing, however late the workers are. Inline or stopped pool: the calling thread only.
+         */
+        void RunShared(size_t maxHelpers, FunctionRef<void()> work);
+
         /** Idempotent. Joins the workers, each of which first runs what is left in its own queue. */
         void Shutdown();
 
@@ -91,9 +99,18 @@ namespace BECore {
         void SampleProfilerCounters();
 
     private:
+        /// One RunShared call: on the caller's stack, on the list while workers may join it
+        struct SharedWork {
+            FunctionRef<void()> work;
+            size_t places;                   // workers that may still join; under _sharedMutex
+            std::atomic<size_t> running{0};  // workers inside `work`; grows under _sharedMutex only
+            SharedWork* next = nullptr;      // under _sharedMutex
+        };
+
         void RunInline(TaskQueue::TaskFunc task);
         void WorkerLoop(size_t threadIndex);
-        void AnnounceWork();
+        void AnnounceWork(size_t workersWanted = 1);
+        SharedWork* TryJoinSharedWork();
         void WaitForWork(uint64_t seenWork);
         void SetWorkerBusy(size_t threadIndex, bool busy);
         bool TryStealTask(size_t thiefIndex, TaskQueue::TaskFunc& task);
@@ -103,10 +120,15 @@ namespace BECore {
         std::atomic<bool> _stopped{false};
         std::atomic<size_t> _nextQueue{0};
 
-        // Moves after every push, under _idleMutex: a worker that read it before scanning the queues cannot sleep through a job it did not see
+        // Moves after every push and every new shared work, under _idleMutex: a worker that read it before looking for work cannot sleep through what it did not see
         std::atomic<uint64_t> _workEpoch{0};
         Mutex _idleMutex{BE_LOCK_SITE("Pool idle")};
         ConditionVariable _workAvailable;
+
+        // The RunShared calls that run now, the newest first. The count lets a worker pass an empty list without the lock
+        Mutex _sharedMutex{BE_LOCK_SITE("Pool shared work")};
+        SharedWork* _sharedWork = nullptr;
+        std::atomic<size_t> _sharedWorkCount{0};
 
         // One flag per worker (written by that worker, read by GetBusyWorkerCount) and the jobs taken from another worker's queue since the last sample
         UniquePtr<std::atomic<bool>[]> _workerBusy;

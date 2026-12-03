@@ -1,0 +1,1 @@
+{"id":42,"method":"subscribe_event","params":{"event":"NoSuchEvent"}}

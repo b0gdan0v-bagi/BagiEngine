@@ -36,14 +36,17 @@ namespace BECore {
         BE_REFLECT_FIELD uint64_t warnings = 0;
     };
 
-    /// `status`: the clock, the log totals, whether the clock is manual, whether the game is paused, the window and the run mode that runs (`runMode`: `Editor` or `Game`)
+    /// `status`: the clock and its time scale, the log totals, whether the clock is manual, whether the game is paused, the window, the run mode that runs (`runMode`:
+    /// `Editor` or `Game`) and whether the game runs or its scenes are edited (`playState`: `Play` or `Edit`)
     struct ControlStatusAnswer : ControlClock {
         BE_CLASS(ControlStatusAnswer)
 
         BE_REFLECT_FIELD ControlLogTotals log;
         BE_REFLECT_FIELD bool manualClock = false;
         BE_REFLECT_FIELD bool paused = false;
+        BE_REFLECT_FIELD PoolString playState;
         BE_REFLECT_FIELD PoolString runMode;
+        BE_REFLECT_FIELD double timeScale = 1.0;
         BE_REFLECT_FIELD ControlWindowStatus window;
     };
 
@@ -121,6 +124,29 @@ namespace BECore {
         BE_REFLECT_FIELD TextView method;
         BE_REFLECT_FIELD Optional<JsonPayload> result;
         BE_REFLECT_FIELD TextView root;
+    };
+
+    /// `subscribe_event` and `unsubscribe_event`: `event` is the registry's name of the event type, or of the event member of an object (never the client's text, except for an
+    /// `unsubscribe_event` of an object, which resolves nothing) and `subscribers` how many clients hold the subscription now, counting the engine's own call as one.
+    /// `subscribed` is whether the asking client holds it after the call. `root` and `path` are there for the event of an object only: the root as sent and the object's
+    /// path normalized (empty for the root's own object)
+    struct EventSubscriptionAnswer {
+        BE_CLASS(EventSubscriptionAnswer)
+
+        BE_REFLECT_FIELD TextView event;
+        BE_REFLECT_FIELD Optional<TextView> path;
+        BE_REFLECT_FIELD Optional<TextView> root;
+        BE_REFLECT_FIELD bool subscribed = false;
+        BE_REFLECT_FIELD uint32_t subscribers = 0;
+    };
+
+    /// `emit_event`: `event` is the registry's name of the event type that was delivered, or of the member of the object; `root` and `path` as in `EventSubscriptionAnswer`
+    struct EventEmitAnswer {
+        BE_CLASS(EventEmitAnswer)
+
+        BE_REFLECT_FIELD TextView event;
+        BE_REFLECT_FIELD Optional<TextView> path;
+        BE_REFLECT_FIELD Optional<TextView> root;
     };
 
 }  // namespace BECore

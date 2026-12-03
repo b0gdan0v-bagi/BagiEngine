@@ -18,8 +18,9 @@ namespace BECore {
     // message struct, a fixture of a test): a wire struct is a local of the `Append*Message` that fills it and never outlives that document.
     // The texts are `TextView`s of what the writer's caller passes in (its arguments, the `LobbySnapshot`, `RoomListMessage` or `ClientMessage`) or of static names
     // (`RoomMessageTypes::k*`, `GetPhaseName`, `GetSeatKindName`), all alive for the whole call, and the two lists are `ArenaVector`s on the scratch scope the
-    // `Append*Message` opens above the struct (`Reflection/CLAUDE.md`, "Answers on the scratch arena"). A view is never read back, so no wire struct is parsed into. `options` of `lobby` and of a
-    // listing are present only when the room has public options (a non-empty object): the one who fills the struct decides, the writer only skips an absent `Optional`.
+    // `Append*Message` opens above the struct (`Reflection/CLAUDE.md`, "Answers on the scratch arena"). A view is never read back, so no wire struct is parsed into. `options` and `turnLimitMs` of
+    // `lobby` and of a listing are present only when the room has public options (a non-empty object) or a turn limit: the one who fills the struct decides, the writer only skips an absent
+    // `Optional`.
 
     /// `type` and `v`, which every message has; the generator merges these keys with those of the derived struct, so they land between its own keys in the sorted order
     struct RoomWireEnvelope {
@@ -32,7 +33,8 @@ namespace BECore {
         explicit RoomWireEnvelope(StringView messageType) : type(messageType) {}
     };
 
-    /// `view`: `view` and `actions` are the game's own documents for the seat; `actions` is written as it is, an array or not
+    /// `view`: `view` and `actions` are the game's own documents for the seat; `actions` is written as it is, an array or not. `timeLeftMs` only
+    /// while the receiving seat has a turn time
     struct RoomWireView : RoomWireEnvelope {
         BE_CLASS(RoomWireView)
 
@@ -40,6 +42,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool finished = false;
         BE_REFLECT_FIELD TextView room;
         BE_REFLECT_FIELD int seat = 0;
+        BE_REFLECT_FIELD Optional<uint64_t> timeLeftMs;
         BE_REFLECT_FIELD uint64_t version = 0;
         BE_REFLECT_FIELD JsonPayload view;
 
@@ -56,7 +59,8 @@ namespace BECore {
         RoomWireAction() : RoomWireEnvelope(RoomMessageTypes::kAction) {}
     };
 
-    /// `create_room`: `_public` is the wire key `public` (a C++ keyword; a leading underscore is not part of a key), written only when true
+    /// `create_room`: `_public` is the wire key `public` (a C++ keyword; a leading underscore is not part of a key), written only when true; `ticket`
+    /// only when the sender has one
     struct RoomWireCreateRoom : RoomWireEnvelope {
         BE_CLASS(RoomWireCreateRoom)
 
@@ -64,14 +68,17 @@ namespace BECore {
         BE_REFLECT_FIELD TextView name;
         BE_REFLECT_FIELD JsonPayload options;
         BE_REFLECT_FIELD Optional<bool> _public;
+        BE_REFLECT_FIELD Optional<TextView> ticket;
+        BE_REFLECT_FIELD Optional<uint64_t> turnLimitMs;
 
         RoomWireCreateRoom() : RoomWireEnvelope(RoomMessageTypes::kCreateRoom) {}
     };
 
-    /// `joined`
+    /// `joined`: `account` only when the member has one
     struct RoomWireJoined : RoomWireEnvelope {
         BE_CLASS(RoomWireJoined)
 
+        BE_REFLECT_FIELD Optional<bool> account;
         BE_REFLECT_FIELD bool host = false;
         BE_REFLECT_FIELD PlayerId player = 0;
         BE_REFLECT_FIELD TextView room;
@@ -108,13 +115,15 @@ namespace BECore {
         RoomWirePong() : RoomWireEnvelope(RoomMessageTypes::kPong) {}
     };
 
-    /// One seat of `lobby`: `connected` and `name` only for a human; `kind` is the lower case wire name, not the enum
+    /// One seat of `lobby`: `connected` and `name` only for a human, `account` and `number` only for a human who has one; `kind` is the lower case wire name, not the enum
     struct RoomWireSeat {
         BE_CLASS(RoomWireSeat)
 
+        BE_REFLECT_FIELD Optional<bool> account;
         BE_REFLECT_FIELD Optional<bool> connected;
         BE_REFLECT_FIELD TextView kind;
         BE_REFLECT_FIELD Optional<TextView> name;
+        BE_REFLECT_FIELD Optional<int64_t> number;
         BE_REFLECT_FIELD int seat = 0;
     };
 
@@ -128,6 +137,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView phase;
         BE_REFLECT_FIELD TextView room;
         BE_REFLECT_FIELD ArenaVector<RoomWireSeat> seats;
+        BE_REFLECT_FIELD Optional<uint64_t> turnLimitMs;
 
         RoomWireLobby() : RoomWireEnvelope(RoomMessageTypes::kLobby) {}
     };
@@ -142,6 +152,7 @@ namespace BECore {
         BE_REFLECT_FIELD int seats = 0;
         BE_REFLECT_FIELD bool started = false;
         BE_REFLECT_FIELD int taken = 0;
+        BE_REFLECT_FIELD Optional<uint64_t> turnLimitMs;
     };
 
     /// `rooms`
@@ -155,12 +166,50 @@ namespace BECore {
         RoomWireRooms() : RoomWireEnvelope(RoomMessageTypes::kRooms) {}
     };
 
-    /// `join_room`: `token` when a member returns, `name` otherwise, never both
+    /// `record`: `data` is the record's own document, written as it is; it and `number` are absent for what the record lacks
+    struct RoomWireRecord : RoomWireEnvelope {
+        BE_CLASS(RoomWireRecord)
+
+        BE_REFLECT_FIELD Optional<JsonPayload> data;
+        BE_REFLECT_FIELD TextView game;
+        BE_REFLECT_FIELD Optional<int64_t> number;
+
+        RoomWireRecord() : RoomWireEnvelope(RoomMessageTypes::kRecord) {}
+    };
+
+    /// `account_deleted`
+    struct RoomWireAccountDeleted : RoomWireEnvelope {
+        BE_CLASS(RoomWireAccountDeleted)
+
+        RoomWireAccountDeleted() : RoomWireEnvelope(RoomMessageTypes::kAccountDeleted) {}
+    };
+
+    /// `get_record`: `ticket` only when the sender shows one
+    struct RoomWireGetRecord : RoomWireEnvelope {
+        BE_CLASS(RoomWireGetRecord)
+
+        BE_REFLECT_FIELD TextView game;
+        BE_REFLECT_FIELD Optional<TextView> ticket;
+
+        RoomWireGetRecord() : RoomWireEnvelope(RoomMessageTypes::kGetRecord) {}
+    };
+
+    /// `delete_account`
+    struct RoomWireDeleteAccount : RoomWireEnvelope {
+        BE_CLASS(RoomWireDeleteAccount)
+
+        BE_REFLECT_FIELD TextView ticket;
+
+        RoomWireDeleteAccount() : RoomWireEnvelope(RoomMessageTypes::kDeleteAccount) {}
+    };
+
+    /// `join_room`: `token` when a member returns, `name` (and `ticket` when it has one) otherwise
     struct RoomWireJoinRoom : RoomWireEnvelope {
         BE_CLASS(RoomWireJoinRoom)
 
         BE_REFLECT_FIELD TextView code;
         BE_REFLECT_FIELD Optional<TextView> name;
+        BE_REFLECT_FIELD Optional<TextView> ticket;
         BE_REFLECT_FIELD Optional<TextView> token;
 
         RoomWireJoinRoom() : RoomWireEnvelope(RoomMessageTypes::kJoinRoom) {}

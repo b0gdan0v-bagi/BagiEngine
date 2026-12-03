@@ -4,7 +4,7 @@
 
 /**
  * @file ReflectionMarkers.h
- * @brief The markers meta_generator reads from the source text: BE_CLASS, BE_EVENT, BE_REFLECT_FIELD, BE_FIELD_ATTRS, BE_FUNCTION.
+ * @brief The markers meta_generator reads from the source text: BE_CLASS, BE_EVENT, BE_REFLECT_FIELD, BE_FIELD_ATTRS, BE_FUNCTION, BE_EVENT_FIELD.
  *
  * The generated `Generated/<Stem>.gen.hpp` is included by the class's own .cpp only: it holds non-template definitions,
  * so other callers of Serialize / Deserialize / WriteJson link against them without including it. `WriteJson` writes the object
@@ -153,10 +153,27 @@ public:
  *   };
  */
 #define BE_FUNCTION [[clang::annotate("reflect_function")]]
+
+/**
+ * @brief Marks an event member of a `BE_CLASS` (an `ObjectEvent<Payload>`, `Reflection/ObjectEvent.h`), written on the same line as the declaration.
+ *
+ * The generator lists it in `ReflectionTraits<T>::eventFields` under the member's name without its leading underscore, so a client
+ * subscribes to and emits it by `(object, name)`. The member is no serialized field. `Payload` is a reflected type (`BE_EVENT` or
+ * `BE_CLASS`); one declarator per marker. The generator does not check the member's type: a C++ `static_assert` does.
+ *
+ * @example
+ *   class Button {
+ *       BE_CLASS(Button)
+ *   public:
+ *       BE_EVENT_FIELD ObjectEvent<ButtonClicked> _clicked;  // reached by name as "clicked"
+ *   };
+ */
+#define BE_EVENT_FIELD [[clang::annotate("reflect_event_field")]]
 #else
 // MSVC has no [[clang::annotate]]: the markers expand to nothing; meta_generator reads their names from the source text either way
 #define BE_REFLECT_FIELD /* BE_REFLECT_FIELD */
 #define BE_FUNCTION      /* BE_FUNCTION */
+#define BE_EVENT_FIELD   /* BE_EVENT_FIELD */
 #endif
 
 /**
@@ -167,9 +184,9 @@ public:
  * `BE_REFLECT_FIELD` so that the marker keeps its one form everywhere.
  *
  * Attributes (comma separated, each at most once): `range(min, max)`, `step(s)`, `tooltip("text")`, `readonly`, `hidden`, `required`,
- * `asset(Texture | Font | Sound | UiDocument)`. `range` and `step` need a numeric field, `asset` a string one. An attribute the generator cannot use is a reflection warning.
- * `no_factory` is the generator's own flag, not a `FieldAttributes` member: the `IntrusivePtr<Base>` of the field is not a factory field, so the
- * generated file inlines no `FactoryTraits<Base>` for it (the scene tree: `Scene::_nodes`, `SceneNode::_children`).
+ * `asset(Texture | Font | Sound | UiDocument)`, `drawer(<name>)`. `range` and `step` need a numeric field, `asset` a string one; `drawer` takes one identifier on a field of any type, the name of the
+ * editor the field asks for. An attribute the generator cannot use is a reflection warning. `no_factory` is the generator's own flag, not a `FieldAttributes` member: the `IntrusivePtr<Base>` of the
+ * field is not a factory field, so the generated file inlines no `FactoryTraits<Base>` for it (the scene tree: `Scene::_nodes`, `SceneNode::_children`).
  *
  * @example
  *   BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1), step(0.05), tooltip("Share of the screen")) float _opacity = 1.0f;

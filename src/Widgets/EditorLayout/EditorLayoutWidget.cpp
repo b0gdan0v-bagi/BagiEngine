@@ -7,13 +7,16 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Time/GamePause.h>
+#include <BECore/Time/Time.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/EditorPlayCommands.h>
 #include <Widgets/EditorLayout/GitBranch.h>
+#include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
@@ -81,6 +84,7 @@ namespace BECore {
         if (pause.IsPaused() && !CoreManager::GetControlService().IsManualClock()) {
             pause.SetPaused(false);
         }
+        CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
     }
 
     bool EditorLayoutWidget::Initialize(IDeserializer& /*deserializer*/) {
@@ -133,34 +137,9 @@ namespace BECore {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
-        } else if (event.commandId == kGamePlay) {
-            _playModel.PressPlay();
-            WritePauseToEngine();
-        } else if (event.commandId == kGamePause) {
-            TogglePause();
-        } else if (event.commandId == kGameStep) {
-            StepOnce();
+        } else {
+            RunEditorPlayCommand(event.commandId, event.argument);
         }
-    }
-
-    void EditorLayoutWidget::TogglePause() {
-        _playModel.PressPause();
-        WritePauseToEngine();
-    }
-
-    void EditorLayoutWidget::StepOnce() {
-        if (_playModel.PressStep()) {
-            CoreManager::GetPause().RequestSteps(1, kDefaultStepSeconds);
-        }
-    }
-
-    void EditorLayoutWidget::WritePauseToEngine() {
-        const bool paused = _playModel.GetState() == EditorPlayState::Paused;
-        // A manual clock is a pause that only `step` advances: the model catches up with it on the next frame
-        if (!paused && CoreManager::GetControlService().IsManualClock()) {
-            return;
-        }
-        CoreManager::GetPause().SetPaused(paused);
     }
 
     void EditorLayoutWidget::OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event) {
@@ -192,8 +171,8 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::Update() {
-        // The control API and the manual clock can pause too
-        _playModel.SetPaused(CoreManager::GetPause().IsPaused());
+        // The control API and the manual clock change the game too
+        _playModel = ReadEditorPlayModel();
         // Before the panels that draw them, which come after this widget
         TouchHighlights::GetInstance().Update(ImGui::GetIO().DeltaTime);
 
@@ -215,7 +194,7 @@ namespace BECore {
         DrawMenuBar();
         MainToolbar::Draw();
         CloseItemGap();
-        DispatchHotkeys();
+        DispatchEditorHotkeys(_settings->GetHotkeys());
         GameEditorTools* const gameTools = ActiveGameTools();
         _gameCommands.Sync(gameTools);
         _gameRunner.SetTools(gameTools);
@@ -302,25 +281,6 @@ namespace BECore {
         const EditorPreferences& preferences = _settings->GetPreferences();
         EditorPreferencesChangedEvent::Emit(preferences.viewportGrid, preferences.viewportGridStep, preferences.viewportPreview, preferences.viewportInputMode, preferences.externalEditor,
                                             preferences.consoleHistory);
-    }
-
-    void EditorLayoutWidget::DispatchHotkeys() {
-        // A menu, the palette or a modal popup is open: the keys belong to it
-        if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
-            return;
-        }
-        const HotkeyMap& hotkeys = _settings->GetHotkeys();
-        for (const EditorCommand& command : GetEditorCommands()) {
-            // The fixed command (mode.toggle) is read by Application from the raw SDL event, before ImGui
-            if (!command.rebindable) {
-                continue;
-            }
-            const Optional<KeyChord> chord = hotkeys.GetChord(command.id);
-            const ImGuiInputFlags flags = command.repeats ? ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_Repeat : ImGuiInputFlags_RouteGlobal;
-            if (chord && ImGui::Shortcut(chord->ToImGui(), flags)) {
-                EditorCommandEvent::Emit(command.id);
-            }
-        }
     }
 
     void EditorLayoutWidget::LoadLayout(StringView name) {

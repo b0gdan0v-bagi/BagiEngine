@@ -492,7 +492,8 @@ class ServedHeadersFollowTheManifestTest(unittest.TestCase):
 
     def make_service(self, threads: bool | None) -> Path:
         """What the Dockerfile copies: serve.py and the dist/ that package.py makes (`threads` None: a dist/ without a manifest)."""
-        temp = tempfile.TemporaryDirectory()
+        # Windows: the python of a venv is a launcher, and the process it started holds the folder a moment after the kill
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temp.cleanup)
         service = Path(temp.name)
         shutil.copyfile(Path(serve.__file__), service / "serve.py")

@@ -7,6 +7,7 @@
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <Games/GameControl.h>
 #include <Games/GamesConfig.h>
 #include <Games/ReplayControl.h>
@@ -17,6 +18,7 @@ namespace BECore {
     void GameManager::Initialize() {
         BE_PROFILE_SCOPE("GameManager::Initialize");
         RegisterGameControl(CoreManager::GetControlService());
+        CoreManager::GetPlaySession().SetHost(this);
 
         const auto& metas = AbstractFactory<IGame>::GetInstance().GetRegisteredTypes();
         _games.reserve(metas.size());
@@ -51,29 +53,25 @@ namespace BECore {
         }
 
         SwitchTo(defaultName);
+        // A Play asked for at start-up begins here, so the recording finds a running game
+        CoreManager::GetPlaySession().ApplyRequests(CoreManager::GetWidgetManager().GetMode());
         StartRecordingFromCommandLine();
     }
 
     void GameManager::Shutdown() {
+        CoreManager::GetPlaySession().SetHost(nullptr);
         if (SessionRecorder::IsInstanceCreated()) {
             SessionRecorder::GetInstance().Stop();
         }
-#if BE_WITH_EDITOR
-        _editorTools.Clear();  // before Stop(): no command may run in a game that is stopping
-#endif
-        if (_active) {
-            {
-                BE_MEM_TAG(Game);
-                _active->Stop();
-            }
-            _active.Reset();
-        }
+        StopActive();
+        _active.Reset();
+        _selected.Reset();
         _games.clear();
     }
 
     void GameManager::SwitchTo(PoolString name) {
         BE_PROFILE_SCOPE("GameManager::SwitchTo");
-        if (_active && _active->GetName() == name) {
+        if (_selected && _selected->GetName() == name) {
             return;
         }
 
@@ -83,21 +81,43 @@ namespace BECore {
             return;
         }
 
-#if BE_WITH_EDITOR
-        _editorTools.Clear();  // before Stop(): no command may run in a game that is stopping
-#endif
-
-        if (_active) {
-            BE_MEM_TAG(Game);
-            _active->Stop();
+        StopActive();
+        _selected = std::move(next);
+        if (CoreManager::GetPlaySession().IsEditing()) {
+            _active.Reset();
+            ShowSelectedScene();
+            LOG_INFO("GameManager: selected '{}'", _selected->GetName().ToStringView());
+        } else {
+            ActivateSelected();
         }
+    }
 
-        const PoolString sceneName = next->GetSceneName();
+    void GameManager::StartPlay() {
+        if (_selected) {
+            ActivateSelected();
+        }
+    }
+
+    void GameManager::StopPlay() {
+        if (_active && SessionRecorder::GetInstance().IsRecording()) {
+            // A file is of one run of a game
+            LOG_INFO("The recording ended: the game '{}' stops", _active->GetName().ToStringView());
+            SessionRecorder::GetInstance().Stop();
+        }
+        StopActive();
+        _active.Reset();
+    }
+
+    void GameManager::ShowSelectedScene() const {
+        const PoolString sceneName = _selected->GetSceneName();
         if (!sceneName.Empty()) {
             CoreManager::GetSceneManager().SetActiveScene(sceneName);
         }
+    }
 
-        _active = std::move(next);
+    void GameManager::ActivateSelected() {
+        ShowSelectedScene();
+        _active = _selected;
         {
             BE_MEM_TAG(Game);
             _active->Start();
@@ -111,6 +131,16 @@ namespace BECore {
 #endif
 
         LOG_INFO("GameManager: switched to '{}'", _active->GetName().ToStringView());
+    }
+
+    void GameManager::StopActive() {
+#if BE_WITH_EDITOR
+        _editorTools.Clear();  // before Stop(): no command may run in a game that is stopping
+#endif
+        if (_active) {
+            BE_MEM_TAG(Game);
+            _active->Stop();
+        }
     }
 
     void GameManager::ResetActive() {

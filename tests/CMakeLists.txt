@@ -8,9 +8,33 @@ file(GLOB_RECURSE TESTS_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/BECore/*.h"
 )
 
-# Tests of the editor panels exist only when the editor is built (BE_WITH_EDITOR, cmake/BagiEngine.cmake)
+# A build without the editor (BE_WITH_EDITOR, cmake/BagiEngine.cmake) has no code behind the editor's headers, so a test that includes one, directly or
+# through a header of the tests, stays out. Read from the includes at configure time: a new editor test needs no line here.
 if(NOT BE_EDITOR_ENABLED)
-    list(FILTER TESTS_SOURCES EXCLUDE REGEX "/BECore/(ConfigEditorSaveTest|ConfigEditorPanelModelTest|ConfigEditorAssetTest|SceneEditorSaveTest|KeyChordTest|HotkeyMapTest|CommandFilterTest|EditorSettingsTest|EditorLayoutHostTest|EditorHostTest|EditorBrowserInputTest|PreferencesPanelModelTest|PreferencesPanelAssetTest|EditorDialogsModelTest|SceneDialogsModelTest|DialogsAssetTest|ViewportInputTest|LayoutStoreTest|IconTableTest|EditorPlayModelTest|StatusBarModelTest|GitBranchTest|EditorBarsTest|MainToolbarModelTest|MainToolbarAssetTest|MainMenuModelTest|MainMenuAssetTest|EditorCommandArgumentTest|HardwareTextTest|HardwareMonitorTest|HardwareReadersTest|HardwareMacMappingTest|HierarchyModelTest|RemoteSceneTest|RemoteFieldsTest|RemoteSessionTest|RemotePictureTest|RemoteSceneEditorTest|RemoteViewportTest|AttachPanelModelTest|ViewportGizmosTest|ViewportUIGizmosTest|ViewportUIDebugTest|ViewportToolbarModelTest|ViewportToolbarAssetTest|GizmoGeometryTest|GizmoDragTest|ViewportCameraTest|SceneSelectionTest|FieldPresentationTest|ConsoleLogViewTest|EditorLauncherTest|ConsoleCommandLineTest|ConsolePanelModelTest|ConsolePanelAssetTest|ProfilerPanelModelTest|ProfilerPanelAssetTest|PoolStringsPanelModelTest|PoolStringsPanelAssetTest|FileChangesModelTest|GamePanelModelTest|SceneEditorPanelModelTest|SceneEditorAssetTest|ArtGenPanelModelTest|ArtGenPanelAssetTest|ArtGenSessionTest|ArtGenAcceptTest|ArtGenLaunchTest|ArtGenPresetFormTest|ArtGenInputValueTest|ArtGenReferenceTest|ArtGenSoundTest|ArtGenImageTest|ArtGenSetTest|ArtGenSetStoreTest|ArtGenSetSessionTest|ArtGenAtlasAcceptTest|ArtGenSetPanelTest|ArtGenVerdictTest|SpriteSheetGridTest|SpriteImageTest|SpriteSheetIslandsTest|SpriteAtlasPackerTest|SpriteAtlasTest|SpriteLibraryViewTest|SpriteAtlasPreviewTest|SpriteLibraryPanelModelTest|SpriteLibraryAssetTest|PanelModelTest|PanelBarsTest|FileChangesPanelModelTest|GamePanelAssetModelTest|GamePanelAssetTest|PanelInterpreterTest|PanelAssetHotReloadTest|PanelAssetShippedTest|EditorDocumentsProviderTest|ReflectedConfigDocumentTest|AssetCatalogTest|TextureAssetListTest|AssetBrowserPanelModelTest|AssetBrowserAssetTest|AssetDropInspectorTest|SceneAssetDropTest|AssetReferencesTest|AssetFileOpsTest|ExportLaunchTest|ExportLogTest|ExportPanelModelTest|ExportAssetTest|ExportScenesTest|ActivityPanelModelTest|ActivityAssetTest|UIMotionTest|ToastListTest|ToastOverlayTest|EditorProgressTest|TouchHighlightsTest|InspectorMarksTest|InspectorDefaultsTest|SelectionHistoryTest|BreadcrumbsTest|GameEditorToolsTest|ComponentCategoriesTest|ComponentDefaultsTest|ComponentCardTest|FieldHelpTest|FieldHelpTooltipTest|FieldHelpPanelModelTest|FieldHelpAssetTest|WorkspacesTest|WorkspaceLayoutsTest|EditorPanelRegistryTest|GameCommandFormTest|GameEditorCommandsTest|GameEditorPanelsTest)\\.")
+    file(GLOB_RECURSE SEARCHED_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Common/*.h")
+    list(APPEND SEARCHED_SOURCES ${TESTS_SOURCES})
+    # Games/GameEditorTools.h is empty without the editor
+    set(EDITOR_INCLUDES "Widgets/(${BE_EDITOR_WIDGET_FOLDERS})/|Games/GameEditorTools\\.h")
+    while(EDITOR_INCLUDES)
+        set(EDITOR_TEST_HEADERS)
+        foreach(SOURCE IN LISTS SEARCHED_SOURCES)
+            file(STRINGS "${SOURCE}" EDITOR_INCLUDE REGEX "^#include [<\"](${EDITOR_INCLUDES})" LIMIT_COUNT 1)
+            if(EDITOR_INCLUDE)
+                list(REMOVE_ITEM SEARCHED_SOURCES "${SOURCE}")
+                list(REMOVE_ITEM TESTS_SOURCES "${SOURCE}")
+                if(SOURCE MATCHES "\\.h$")
+                    cmake_path(GET SOURCE FILENAME HEADER_NAME)
+                    string(REPLACE "." "\\." HEADER_NAME "${HEADER_NAME}")
+                    list(APPEND EDITOR_TEST_HEADERS "${HEADER_NAME}")
+                endif()
+            endif()
+        endforeach()
+        # The next round: who includes the headers this one found
+        list(JOIN EDITOR_TEST_HEADERS "|" EDITOR_INCLUDES)
+        if(EDITOR_INCLUDES)
+            set(EDITOR_INCLUDES "([^>\"]*/)?(${EDITOR_INCLUDES})[>\"]")
+        endif()
+    endwhile()
 endif()
 
 # Tests of the RmlUi host exist only when the host is built
@@ -48,7 +72,11 @@ add_subdirectory(Fuzz)
 # gives BagiEngineTests (tests/NativePrograms/CMakeLists.txt)
 add_subdirectory(NativePrograms)
 
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet)
+be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet)
+# The tests of the SQLite store look into a database file with SQLite itself
+if(BE_ROOMSTORE_SQLITE_TARGET)
+    target_link_libraries(BagiEngineTests PRIVATE ${BE_ROOMSTORE_SQLITE_TARGET})
+endif()
 be_add_native_programs(BagiEngineTests GENERATOR BagiNativeProgramsTool)
 
 # The tests that compare the bits of a program with plain C++ compile without floating-point contraction, as the interpreter does

@@ -11,12 +11,13 @@ from pathlib import Path
 import pytest
 
 from export_support import TARGET, FakeGame, write
+from fake_executable import write_executable
 
 import export
 
 SCRIPT = Path(export.__file__)
 LIMIT_SECONDS = 20.0
-posix_only = pytest.mark.skipif(os.name == "nt", reason="the fake programs are scripts with a shebang")
+posix_signal = pytest.mark.skipif(os.name == "nt", reason="on Windows Popen can only kill, there is no such signal to catch")
 
 
 def wait_for(condition, what: str):
@@ -68,7 +69,6 @@ def test_a_dry_run_names_the_commands_of_the_host_and_writes_nothing(tmp_path, c
     assert len(commands) == 2
     assert f"cmake --preset {preset} -B {build_dir} -DENGINE_BUILD_TESTS=OFF" in commands[0]
     assert f"cmake --build {build_dir} --target {TARGET}" in commands[1]
-    assert all(("vs_env.py" in command) == (system == "Windows") for command in commands)
     assert output[-1] == f"== export ok: {project.resolve() / 'dist' / f'{TARGET}-{config}'}"
     assert list(project.iterdir()) == []
 
@@ -232,15 +232,13 @@ def script_with_fake_cmake(tmp_path: Path, cmake_source: str, *more: str, **pope
     """The real script over a fake game, with a `cmake` on PATH that runs `cmake_source`."""
     game = FakeGame(tmp_path)
     tools = tmp_path / "tools"
-    cmake = write(tools / "cmake", f"#!{sys.executable}\n{cmake_source}")
-    cmake.chmod(0o755)
+    write_executable(tools / "cmake", cmake_source)
     env = dict(os.environ, PATH=os.pathsep.join([str(tools), os.environ["PATH"]]))
     command = [sys.executable, str(SCRIPT), *build_arguments(game, "--preset", "preset", *more)]
     return subprocess.Popen(command, env=env, stdout=subprocess.PIPE, text=True, **popen), game
 
 
-@posix_only
-@pytest.mark.parametrize("how", ["line", "end of input", "terminate", "interrupt"])
+@pytest.mark.parametrize("how", ["line", "end of input", pytest.param("terminate", marks=posix_signal), pytest.param("interrupt", marks=posix_signal)])
 def test_the_script_gives_up_when_told_to(tmp_path, how):
     pids = tmp_path / "pids"
     flag = ["--cancel-on-stdin-close"] if how in ("line", "end of input") else []
@@ -267,7 +265,6 @@ def test_the_script_gives_up_when_told_to(tmp_path, how):
         script.wait()
 
 
-@posix_only
 def test_a_run_by_hand_with_no_input_is_not_cancelled(tmp_path):
     script, game = script_with_fake_cmake(tmp_path, "print('fake cmake', flush=True)", stdin=subprocess.DEVNULL)
 
@@ -301,20 +298,17 @@ def test_run_starts_only_a_file_of_the_package(tmp_path, capsys, marker):
     assert "names no executable" in lines_of(capsys)[-1]
 
 
-@posix_only
 def test_run_starts_the_game_in_its_folder_and_does_not_wait_for_it(tmp_path):
     package = tmp_path / "package"
     report = tmp_path / "report"
-    game = write(package / TARGET, f"""#!{sys.executable}
-import os, sys, time
+    game = write_executable(package / TARGET, f"""import os, sys, time
 with open({str(report)!r} + ".tmp", "w") as stream:
     stream.write("\\n".join([str(os.getpid()), os.getcwd(), *sys.argv[1:]]))
 os.replace({str(report)!r} + ".tmp", {str(report)!r})
 print("the game talks")
 time.sleep(60)
 """)
-    game.chmod(0o755)
-    write(package / "bagi-package.txt", TARGET + "\n")
+    write(package / "bagi-package.txt", game.name + "\n")
 
     # Returns while the game still runs, and the game's output is not the script's
     result = subprocess.run([sys.executable, str(SCRIPT), "run", "--dir", str(package)], capture_output=True, text=True, timeout=LIMIT_SECONDS)
@@ -328,4 +322,4 @@ time.sleep(60)
         assert arguments == ["--game"]
         assert alive(int(pid))
     finally:
-        os.kill(int(pid), signal.SIGKILL)
+        os.kill(int(pid), signal.SIGTERM if os.name == "nt" else signal.SIGKILL)  # any signal kills at once on Windows

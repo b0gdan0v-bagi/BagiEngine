@@ -88,7 +88,7 @@ namespace BECore::Stress::Tests {
         const auto listed = StateText(control);
         ASSERT_TRUE(listed.has_value());
         const BECore::Tests::JsonDoc listedState(*listed);
-        EXPECT_TRUE(JsonEquals(BECore::Tests::MemberOf(listedState.Root(), "scenes"), BECore::Tests::JsonDoc(R"(["sprites","entities","ui","rmlui"])").Root()));
+        EXPECT_TRUE(JsonEquals(BECore::Tests::MemberOf(listedState.Root(), "scenes"), BECore::Tests::JsonDoc(R"(["sprites","entities","ui","cube","rmlui"])").Root()));
 
         ASSERT_TRUE(PerformActionText(control, R"({"scene":"rmlui","type":"set_scene"})").has_value());
         EXPECT_EQ(state.GetScene(), StressScene::RmlUi);

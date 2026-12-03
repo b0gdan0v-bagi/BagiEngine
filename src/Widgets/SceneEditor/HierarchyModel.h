@@ -1,13 +1,20 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Widgets/SceneEditor/HierarchySource.h>
 
+namespace BECore {
+    class SceneEditHistory;
+}  // namespace BECore
+
 namespace BECore::HierarchyModel {
 
     /// A name the user types for a node is at most this many characters (the panel's rename buffer is one more, for the terminator)
-    inline constexpr size_t kMaxNodeNameLength = 255;
+    inline constexpr size_t kMaxNodeNameLength = SceneNode::kMaxNameBytes;
 
     /// Where a dragged row lands on the row under the pointer: Before = the sibling right above the target, Into = the last child of the target, After = the sibling right below it
     CORE_ENUM(DropPlace, uint8_t, Before, Into, After)
@@ -18,30 +25,34 @@ namespace BECore::HierarchyModel {
         size_t index = 0;
     };
 
-    /// The one change of the tree a frame of the panel asks for. The panel walks the tree, notes the request and applies it after the walk (ApplyOperation), because Delete and Move change the child
-    /// lists being walked. Delete removes @c node with its subtree, Duplicate makes a copy right after it, Move puts @c node at @c index under @c parent (the arguments of Scene::MoveNode)
-    CORE_ENUM(OperationKind, uint8_t, None, Delete, Duplicate, Move)
+    /// The one change of the scene a frame of the panel asks for. The panel walks the tree, notes the request and applies it after the walk (ApplyOperation), because Delete and Move change the child
+    /// lists being walked. Delete removes @c node with its subtree, Duplicate makes a copy right after it, Move puts @c node at @c index under @c parent (the arguments of Scene::MoveNode),
+    /// Rename gives @c node the @c name, AddComponent gives it @c component
+    CORE_ENUM(OperationKind, uint8_t, None, Delete, Duplicate, Move, Rename, AddComponent)
 
     struct Operation {
         OperationKind kind = OperationKind::None;
         SceneNode* node = nullptr;
-        SceneNode* parent = nullptr;  ///< Move: the new parent
-        size_t index = 0;             ///< Move: the place among its children
+        SceneNode* parent = nullptr;         ///< Move: the new parent
+        size_t index = 0;                    ///< Move: the place among its children
+        PoolString name;                     ///< Rename: the new name
+        IntrusivePtr<IComponent> component;  ///< AddComponent: a component that no node holds
     };
 
     struct OperationResult {
-        bool changed = false;          ///< the tree is different, so the scene is dirty
+        bool changed = false;          ///< the scene is different
         SceneNode* created = nullptr;  ///< Duplicate: the copy
         SceneNode* reveal = nullptr;   ///< the node whose children the panel opens so the result is seen
     };
 
     /**
-     * @brief Applies @p operation to @p scene; a request that cannot be done (the root, a node of another scene, a refused move) changes nothing
+     * @brief Applies @p operation to @p scene; a request that cannot be done (anything but AddComponent of the root, a node of another scene, a refused move) changes nothing
      *
-     * A locked node (EditorFlags::Locked) is not deleted or moved, and nothing is moved into a locked parent; Duplicate of a locked node is done.
+     * With a @p history the change is one step of it; without one nothing takes it back and nothing marks the scene unsaved.
+     * A locked node (EditorFlags::Locked) takes no change and nothing is moved into a locked parent; Duplicate of a locked node is done.
      * After a Delete the node is gone: the caller must note beforehand whether the selection lies in its subtree (IsSelfOrAncestorOf).
      */
-    OperationResult ApplyOperation(Scene& scene, const Operation& operation);
+    OperationResult ApplyOperation(Scene& scene, const Operation& operation, SceneEditHistory* history = nullptr);
 
     /// True when @p node is @p ancestor or lies below it. Null on either side gives false
     bool IsSelfOrAncestorOf(const SceneNode* ancestor, const SceneNode* node);

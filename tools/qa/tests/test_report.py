@@ -202,7 +202,7 @@ def test_report_and_drafts_commands(qa_game_exe, out_dir, tmp_path, monkeypatch,
     assert bagi_qa.main(["report", str(out_dir)]) == 0
     assert capsys.readouterr().out == finished.report.read_text(encoding="utf-8")
     assert bagi_qa.main(["drafts", str(out_dir)]) == 0
-    assert "bugs/bug-generic-log-warning" in capsys.readouterr().out
+    assert str(Path("bugs", "bug-generic-log-warning")) in capsys.readouterr().out
     assert bagi_qa.main(["report", str(tmp_path / "nothing")]) == 2
     assert "report.json" in capsys.readouterr().out
 

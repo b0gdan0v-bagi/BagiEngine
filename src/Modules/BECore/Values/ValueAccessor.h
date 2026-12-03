@@ -91,6 +91,7 @@ namespace BECore::Ser {
             }
             CompileOptions options;
             options.tables = ValueLinkScope::Tables();
+            options.formulas = ValueLinkScope::Formulas();
             const auto compiled = CompileValue<T>(text, *declaration, options);
             if (!compiled.has_value()) {
                 String message = DescribeProgramError(compiled.error());
@@ -154,7 +155,7 @@ namespace BECore::Ser {
 
     /**
      * @brief A `Value<T>` is `damage="12"`, `<damage value="12"/>` (a literal), `<damage from="caster.attack"/>` (a read of the context) or
-     *        `<damage expr="caster.attack * 2"/>` (a formula, compiled against the declaration of the scope as `from` is linked)
+     *        `<damage expr="caster.attack * 2"/>` (a formula, compiled against the declaration of the scope as `from` is linked, with the scope's tables and named formulas)
      *
      * An object or opaque `T` keeps its own form as the literal (`<pos x=".." y=".." z=".."/>`) and `<pos from="caster.position"/>` reads.
      * A literal of one attribute saves as that attribute, so a file written before the field became a `Value` saves as it was. A formula that

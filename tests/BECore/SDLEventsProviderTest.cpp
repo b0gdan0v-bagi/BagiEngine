@@ -1,5 +1,6 @@
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Clipboard/FakeClipboard.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/FingerPointers.h>
 #include <BECore/Input/PointerId.h>
@@ -9,8 +10,12 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Threading/Thread.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/FrameWake.h>
 #include <BECore/Time/GamePause.h>
 #include <Common/Printers.h>
+#include <Common/Wait.h>
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLEventsProvider.h>
 #include <Events/ApplicationEvents.h>
@@ -349,6 +354,7 @@ namespace BECore::Tests {
             _provider.Destroy();
             CoreManager::GetLifecycle().Reset();
             CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetPlaySession().Reset();
             CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
             if (ImGui::GetCurrentContext() != nullptr) {
                 ImGui::DestroyContext();
@@ -697,6 +703,31 @@ namespace BECore::Tests {
         EXPECT_EQ(raw.types, expected);
         // A viewport resize re-lays the scene while paused
         ASSERT_EQ(recorder.windowEvents.size(), 1u);
+    }
+
+    TEST_F(SDLEventsProviderTest, EditingDropsTheGameInputAndKeepsTheRawEvents) {
+        auto fake = New<FakeClipboard>("ABC");
+        const ScopedClipboardBackend clipboard{IntrusivePtr<IClipboardBackend>(fake)};
+        CoreManager::GetPlaySession().BeginEditing();
+        RawRecorder raw;
+        InputRecorder recorder;
+        MouseRecorder clicks;
+        PasteRecorder pastes;
+
+        ASSERT_NO_FATAL_FAILURE(PushMouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 1.0f, 2.0f));
+        ASSERT_NO_FATAL_FAILURE(PushKeyWithMod(SDLK_V, kPasteModifier));
+        ASSERT_NO_FATAL_FAILURE(PushText("a"));
+        fake->QueuePasted("lost");
+        _provider.ProcessEvents();
+        CoreManager::GetClipboard().Update();
+
+        const Vector<uint32_t> expected = {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_KEY_DOWN, SDL_EVENT_TEXT_INPUT};
+        EXPECT_EQ(raw.types, expected);
+        EXPECT_TRUE(clicks.clicks.empty());
+        EXPECT_TRUE(recorder.keyDowns.empty());
+        EXPECT_TRUE(recorder.texts.empty());
+        EXPECT_TRUE(pastes.pastes.empty());
+        EXPECT_EQ(fake->ReadCount(), 0);
     }
 
     TEST_F(SDLEventsProviderTest, InputPassesAgainAfterTheResumeAndNothingWasKept) {
@@ -1149,6 +1180,47 @@ namespace BECore::Tests {
         EXPECT_FALSE(lifecycle.IsInBackground());
         _provider.ProcessEvents();  // the queued copies change nothing
         EXPECT_FALSE(lifecycle.IsInBackground());
+    }
+
+    TEST_F(SDLEventsProviderTest, TheMainLoopWaitsOnTheQueueAndAnotherThreadEndsTheWait) {
+        IFrameWaiter* const waiter = FrameWake::GetWaiter();
+        ASSERT_NE(waiter, nullptr);
+        EXPECT_FALSE(waiter->Wait(std::chrono::milliseconds(2))) << "nothing came";
+
+        Thread thread("FrameWaiterTest", [waiter] { waiter->Interrupt(); });
+        thread.join();
+        EXPECT_TRUE(waiter->Wait(kWaitLimit)) << "an interrupt before the wait ends it too";
+        _provider.ProcessEvents();
+        EXPECT_FALSE(waiter->HasPending());
+
+        _provider.Destroy();
+        EXPECT_EQ(FrameWake::GetWaiter(), nullptr);
+    }
+
+    TEST_F(SDLEventsProviderTest, TheInputThatFollowsAWaitIsTakenByTheNextPoll) {
+        InputRecorder recorder;
+        EXPECT_FALSE(FrameWake::GetWaiter()->Wait(std::chrono::milliseconds(2)));
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_A));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(recorder.keyDowns.size(), 1u) << "no poll sentinel of the wait stands in front of it";
+    }
+
+    TEST_F(SDLEventsProviderTest, AKeyEndsTheIdleTimeOfTheDecorativeLoops) {
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        demand.Reset();
+        demand.Configure({.mode = FramePacingMode::OnDemand, .idleSeconds = 60.0});
+        const auto now = std::chrono::steady_clock::now();
+        static_cast<void>(demand.Plan(now - std::chrono::hours(1), {}));
+        static_cast<void>(demand.Plan(now, {}));
+        ASSERT_TRUE(demand.IsDecorativeHeld());
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_A));
+        _provider.ProcessEvents();
+
+        EXPECT_FALSE(demand.IsDecorativeHeld());
+        demand.Reset();
     }
 
 }  // namespace BECore::Tests

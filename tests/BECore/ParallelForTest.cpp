@@ -113,6 +113,43 @@ namespace BECore::Tests {
             Vector<Range> _ranges;
         };
 
+        /// Holds every worker of a pool in a job until Release(). Declared after the pool and stops it at its end: a failed check leaves no worker held and no job on a dead flag
+        class HeldWorkers {
+        public:
+            explicit HeldWorkers(ThreadPool& pool) : _pool(pool) {
+                const size_t workers = pool.GetThreadCount();
+                for (size_t i = 0; i < workers; ++i) {
+                    pool.Submit([this] {
+                        _holding.fetch_add(1);
+                        while (!_release.load(std::memory_order_acquire)) {
+                            std::this_thread::yield();
+                        }
+                    });
+                }
+                _allHeld = WaitUntil([&] { return _holding.load() == workers; });
+            }
+            ~HeldWorkers() {
+                Release();
+                _pool.Shutdown();
+            }
+            HeldWorkers(const HeldWorkers&) = delete;
+            HeldWorkers& operator=(const HeldWorkers&) = delete;
+
+            void Release() {
+                _release.store(true, std::memory_order_release);
+            }
+
+            [[nodiscard]] bool AllHeld() const {
+                return _allHeld;
+            }
+
+        private:
+            ThreadPool& _pool;
+            std::atomic<bool> _release{false};
+            std::atomic<size_t> _holding{0};
+            bool _allHeld = false;
+        };
+
     }  // namespace
 
     TEST(ParallelForTest, EveryIndexIsVisitedExactlyOnce) {
@@ -255,27 +292,16 @@ namespace BECore::Tests {
         EXPECT_TRUE(hits.EveryIndexOnce());
     }
 
-    TEST(ParallelForTest, BusyWorkersDoNotHoldACallUpAndLateHelpersTouchNothing) {
+    TEST(ParallelForTest, BusyWorkersDoNotHoldACallUpAndLateWorkersTouchNothing) {
         constexpr size_t kWorkers = 2;
         constexpr int kCalls = 50;
 
-        // The pool is the last local and `release` is always set before the checks: no failure leaves a worker spinning on a dead flag
-        std::atomic<bool> release{false};
-        std::atomic<size_t> holding{0};
         std::atomic<size_t> bodyCalls{0};
         ThreadPool pool(kWorkers);
-        for (size_t i = 0; i < kWorkers; ++i) {
-            pool.Submit([&] {
-                holding.fetch_add(1);
-                while (!release.load(std::memory_order_acquire)) {
-                    std::this_thread::yield();
-                }
-            });
-        }
-        const bool held = WaitUntil([&] { return holding.load() == kWorkers; });
+        HeldWorkers held(pool);
 
-        // Every worker is held: the helper jobs queue behind the long ones and the caller runs every chunk. The counter outlives the calls, the bodies do not
-        bool everyCallRanOnTheCaller = held;
+        // Every worker is held: the caller runs every chunk. The counter outlives the calls, the bodies do not
+        bool everyCallRanOnTheCaller = held.AllHeld();
         for (int call = 0; call < kCalls && everyCallRanOnTheCaller; ++call) {
             HitCounters hits(kPrimeCount);
             ChunkLog log;
@@ -287,13 +313,30 @@ namespace BECore::Tests {
             everyCallRanOnTheCaller = hits.EveryIndexOnce() && log.RanOnlyOn(std::this_thread::get_id());
         }
         const size_t callsWhileHeld = bodyCalls.load();
+        const size_t leftInThePool = pool.GetPendingTaskCount();
 
-        // The queued helpers start now, find every chunk claimed and never call a body that is gone
-        release.store(true, std::memory_order_release);
+        // The workers look for work now and never call a body that is gone
+        held.Release();
         pool.Shutdown();
-        EXPECT_TRUE(held);
+        EXPECT_TRUE(held.AllHeld());
         EXPECT_TRUE(everyCallRanOnTheCaller);
         EXPECT_EQ(bodyCalls.load(), callsWhileHeld);
+        EXPECT_EQ(leftInThePool, 0u) << "a finished call left jobs behind: they pile up while the workers are late";
+    }
+
+    // Workers that come late are what a loaded machine looks like; held for good they are the worst case of it. No warm-up: nothing here may depend on a size reached before
+    TEST(ParallelForTest, CallsWhileEveryWorkerIsLateAllocateNothing) {
+        ThreadPool pool(4);
+        HeldWorkers held(pool);
+        ASSERT_TRUE(held.AllHeld());
+
+        std::atomic<size_t> visited{0};
+        ExpectNoAllocations([&] {
+            for (size_t i = 0; i < kSteadyCalls; ++i) {
+                ParallelFor(pool, kPrimeCount, kMinChunk, [&](size_t begin, size_t end) { visited.fetch_add(end - begin, std::memory_order_relaxed); });
+            }
+        });
+        EXPECT_EQ(visited.load(), kSteadyCalls * kPrimeCount);
     }
 
     TEST(ParallelForTest, SteadyCallsAllocateNothing) {

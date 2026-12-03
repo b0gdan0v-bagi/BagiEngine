@@ -35,13 +35,15 @@ namespace BECore {
     /// The type as the `schema` lists it: name, parent, flags, own fields and methods
     [[nodiscard]] TypeSchemaEntry MakeTypeSchemaEntry(const TypeInfo& info, const TypeRegistry& registry);
 
-    /// `describe_type`: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name) and `allFields` (the chain's, each with its `owner`)
+    /// `describe_type`: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name), `allFields` and `allEvents` (the chain's, each with its `owner`;
+    /// the events are the members a client reaches by `root` and `path`, in the order of `TypeRegistry::AllEvents`, `[]` for a type with none). `schema` entries do not list them
     [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry);
 
     /// `list_types`: one row per type, `fields` and `methods` the number of own fields and methods
     [[nodiscard]] ListTypesAnswer MakeListTypesAnswer(const TypeRegistry& registry, const ListTypesFilter& filter);
 
-    /// `schema`: `version`, `types`, `factories` and `roots`; a root with no object has no `type`
+    /// `schema`: `version`, `types`, `events` (the dispatchable ones: `emit` is whether a client may emit it, `interns` whether it needs a root that allows interning), `factories` and `roots`; a root
+    /// with no object has no `type`
     [[nodiscard]] SchemaAnswer MakeSchemaAnswer(const TypeRegistry& registry, const ControlRoots& roots);
 
     /// Version of the schema document; change it when a reader of the old shape would be wrong

@@ -14,6 +14,7 @@
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -1137,6 +1138,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(TryLocate(Chain(TableCellChain("rows", 0, "act"), {ICON_LC_CHECK " row 0##act"})).has_value());
         EXPECT_FALSE(TryLocate(Chain(TableCellChain("rows", 50, "act"), {ICON_LC_CHECK " row 50##act"})).has_value());
         EXPECT_FALSE(TryLocate(Chain(TableCellChain("rows", kManyRows - 1, "act"), {ICON_LC_CHECK " row 99##act"})).has_value());
+    }
+
+    TEST_F(PanelInterpreterTest, ANewTableHasMeasuredColumnsInItsFirstFrame) {
+        const PanelLoadResult loaded = LoadPanelAsset(Format(kScrolling, 50));
+        ASSERT_TRUE(loaded.asset);
+        interpreter.Prepare(loaded.asset);
+        Frame();
+
+        const ImGuiTable* table = ImGui::TableFindByID(Chain(HostId(), {"rows", "table"}));
+        ASSERT_NE(table, nullptr);
+        EXPECT_TRUE(std::isfinite(table->ColumnsAutoFitWidth));
+        EXPECT_TRUE(std::isfinite(ImGui::FindWindowByName(kHostName)->DC.CursorMaxPos.x));
+        for (int i = 0; i < table->ColumnsCount; ++i) {
+            EXPECT_GT(table->Columns[i].StretchWeight, 0.0f) << i;
+        }
     }
 
     TEST_F(PanelInterpreterTest, AScrollRowsTableThatFitsLeavesNoRoomEmptyBelowItsRows) {
@@ -2544,14 +2560,15 @@ namespace BECore::Tests {
         probe.gain = 0.25f;
         probe.title = "WWW";
         Load(kProgress);
+        constexpr float kEdgeTolerance = 1.01f;  // the one pixel of the rounded edges and the last bit of the platform's floats
         // The font size is known once a frame has run
         const float barWidth = 10.0f * ImGui::GetFontSize() - ImGui::GetStyle().FrameBorderSize * 2.0f;
-        EXPECT_NEAR(filledWidth(), barWidth * 0.25f, 1.0f);
+        EXPECT_NEAR(filledWidth(), barWidth * 0.25f, kEdgeTolerance);
         EXPECT_EQ(textVertices(), probe.title.size() * kVerticesPerGlyph) << "the bound overlay";
 
         probe.gain = 2.0f;
         Settle();
-        EXPECT_NEAR(filledWidth(), barWidth, 1.0f);
+        EXPECT_NEAR(filledWidth(), barWidth, kEdgeTolerance);
 
         const PanelLoadResult unreadable = LoadPanelAsset(R"(<PanelAsset id="P"><elements><element type="PanelProgress" id="p" bind="probe.nothing" textBind="probe.title"/></elements></PanelAsset>)");
         interpreter.Prepare(unreadable.asset);

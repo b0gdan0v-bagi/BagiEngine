@@ -1,6 +1,7 @@
 // What the program pool holds of a program (Values/Programs/Program.h): the code and constants of an interned program are in the pool's arena, a hand-assembled one owns its vectors.
 
 #include <BECore/Memory/ArenaStats.h>
+#include <BECore/PoolStringTestSupport.h>
 #include <BECore/Values/Programs/Interpreter.h>
 #include <BECore/Values/Programs/Program.h>
 #include <BECore/Values/Programs/ProgramBuilder.h>
@@ -58,6 +59,26 @@ namespace BECore::Tests {
             return Require(builder.Finish(kProgramTypeOf<int32_t>, dst));
         }
 
+        /// The text constant is behind a number, so its mark is not at the start of the constants
+        Program TextProgram(PoolString text) {
+            ProgramBuilder builder;
+            const uint8_t number = Require(builder.AcquireRegister());
+            builder.EmitLoadConst(number, int32_t{1});
+            const uint8_t dst = Require(builder.AcquireRegister());
+            builder.EmitLoadConst(dst, text);
+            return Require(builder.Finish(kProgramTypeOf<PoolString>, dst));
+        }
+
+        PoolString NextText() {
+            const String text = Format("program pool text {}", NextBase());
+            return PoolString::Intern(StringView(text.data(), text.size()));
+        }
+
+        /// The marks of a program as a value, to compare
+        Vector<uint32_t> TextMarks(const Program& program) {
+            return Vector<uint32_t>(program.TextConstants().begin(), program.TextConstants().end());
+        }
+
         ProgramId InternOrFail(Program program) {
             const Optional<ProgramId> id = ProgramPool::Intern(std::move(program));
             EXPECT_TRUE(id.has_value());
@@ -92,7 +113,7 @@ namespace BECore::Tests {
         EXPECT_EQ(pooled.CodeHash(), program.CodeHash());
         EXPECT_NE(pooled.Code().data(), program.Code().data());
         EXPECT_NE(pooled.Constants().data(), program.Constants().data());
-        EXPECT_EQ(Run<int32_t>(pooled, Context{}), Run<int32_t>(program, Context{}));
+        EXPECT_EQ(BECore::Run<int32_t>(pooled, Context{}), BECore::Run<int32_t>(program, Context{}));
     }
 
     TEST(ProgramPoolTest, ACopyOfAnOwningProgramOwnsItsOwnBytes) {
@@ -116,7 +137,7 @@ namespace BECore::Tests {
         const Program expected = source;
         const Program moved = std::move(source);
         EXPECT_TRUE(moved.SameCode(expected));
-        EXPECT_EQ(Run<int32_t>(moved, Context{}), value);
+        EXPECT_EQ(BECore::Run<int32_t>(moved, Context{}), value);
         EXPECT_TRUE(source.Code().empty());       // NOLINT: the moved-from state is the contract under test
         EXPECT_TRUE(source.Constants().empty());  // NOLINT
 
@@ -165,9 +186,96 @@ namespace BECore::Tests {
             ASSERT_GT(table.Constants().size(), 1U);
             const Program& pooled = ProgramPool::Get(InternOrFail(table));
             EXPECT_TRUE(pooled.SameCode(table));
-            EXPECT_EQ(Run<int32_t>(pooled, Context{}), base + index);
+            EXPECT_EQ(BECore::Run<int32_t>(pooled, Context{}), base + index);
             EXPECT_EQ(reinterpret_cast<uintptr_t>(pooled.Constants().data()) % alignof(RegisterImage), 0U);
         }
+    }
+
+    TEST(ProgramPoolTest, ATextProgramKeepsItsMarksThroughCopyMoveAndIntern) {
+        const PoolString text = NextText();
+        const Program program = TextProgram(text);
+        const Vector<uint32_t> marks{1};
+        ASSERT_EQ(TextMarks(program), marks);
+
+        const Program copy = program;
+        EXPECT_EQ(TextMarks(copy), marks);
+        EXPECT_NE(copy.TextConstants().data(), program.TextConstants().data());
+
+        Program source = program;
+        const Program moved = std::move(source);
+        EXPECT_EQ(TextMarks(moved), marks);
+        EXPECT_TRUE(source.TextConstants().empty());  // NOLINT: the moved-from state is the contract under test
+
+        const Program& pooled = ProgramPool::Get(InternOrFail(program));
+        EXPECT_EQ(TextMarks(pooled), marks);
+        EXPECT_NE(pooled.TextConstants().data(), program.TextConstants().data());
+        EXPECT_TRUE(pooled.SameCode(program));
+        EXPECT_EQ(BECore::Run<PoolString>(pooled, Context{}), text);
+
+        const Program pooledCopy = pooled;
+        EXPECT_EQ(pooledCopy.TextConstants().data(), pooled.TextConstants().data());
+        Program assigned = TextProgram(NextText());
+        assigned = pooled;
+        EXPECT_EQ(assigned.TextConstants().data(), pooled.TextConstants().data());
+        // Back from a view to an owner
+        assigned = program;
+        EXPECT_EQ(TextMarks(assigned), marks);
+        EXPECT_NE(assigned.TextConstants().data(), pooled.TextConstants().data());
+    }
+
+    TEST(ProgramPoolTest, ProgramsThatDifferOnlyInTheTextAreTwoPrograms) {
+        const Program first = TextProgram(NextText());
+        const Program second = TextProgram(NextText());
+        EXPECT_FALSE(first.SameCode(second));
+        EXPECT_NE(first.CodeHash(), second.CodeHash());
+        EXPECT_NE(InternOrFail(first), InternOrFail(second));
+    }
+
+    TEST(ProgramPoolTest, TheSameBytesAsATextAndAsRawDataAreNotTheSameCode) {
+        const PoolString text = NextText();
+        const auto program = [&](bool asText) {
+            ProgramBuilder builder;
+            const uint8_t dst = Require(builder.AcquireRegister());
+            RegisterImage image{};
+            std::memcpy(image.bytes.data(), &text, sizeof(text));
+            const uint32_t constant = asText ? builder.AddConstant(image, ProgramType::String) : builder.AddConstant(image);
+            builder.Emit(Opcode::LoadConst, dst, 0, 0, 0, constant);
+            return Require(builder.Finish(ProgramType::String, dst));
+        };
+        EXPECT_FALSE(program(true).SameCode(program(false)));
+        EXPECT_TRUE(program(true).SameCode(program(true)));
+    }
+
+    TEST(ProgramPoolTest, TheHashOfATextConstantIsOfTheTextNotOfItsAddress) {
+        const PoolString here = NextText();
+        // The same text in a pool of its own sits at another address, as it does in another process
+        IsolatedPool pool;
+        const PoolString there = pool.storage.Intern(here.ToStringView());
+        const Program first = TextProgram(here);
+        const Program second = TextProgram(there);
+        ASSERT_FALSE(first.SameCode(second));
+        EXPECT_EQ(first.CodeHash(), second.CodeHash());
+    }
+
+    TEST(ProgramPoolTest, AConstantAskedForAsATextIsMarkedOnceWhoeverAddedItFirst) {
+        const PoolString text = NextText();
+        RegisterImage image{};
+        std::memcpy(image.bytes.data(), &text, sizeof(text));
+        ProgramBuilder builder;
+        const uint32_t raw = builder.AddConstant(image);
+        EXPECT_EQ(builder.AddConstant(text), raw);
+        EXPECT_EQ(builder.AddConstant(image, ProgramType::String), raw);
+
+        // A run appends: a raw one marks nothing, a typed one every entry
+        const Array<RegisterImage, 2> run{image, image};
+        const Span<const RegisterImage> images(run.data(), run.size());
+        static_cast<void>(builder.AddConstantRun(images, ProgramType::Int32));
+        static_cast<void>(builder.AddConstantRun(images));
+        const uint32_t texts = builder.AddConstantRun(images, ProgramType::String);
+        const uint8_t dst = Require(builder.AcquireRegister());
+        builder.Emit(Opcode::LoadConst, dst, 0, 0, 0, raw);
+        const Program program = Require(builder.Finish(ProgramType::String, dst));
+        EXPECT_EQ(TextMarks(program), (Vector<uint32_t>{raw, texts, texts + 1}));
     }
 
     TEST(ProgramPoolTest, TwoThreadsInterningGetBackWhatTheyInterned) {
@@ -197,7 +305,7 @@ namespace BECore::Tests {
                 const Program& pooled = ProgramPool::Get(*ids[t][i]);
                 EXPECT_FALSE(pooled.Owns());
                 EXPECT_TRUE(pooled.SameCode(made[t][i]));
-                EXPECT_EQ(Run<int32_t>(pooled, Context{}), base + static_cast<int32_t>(t * kProgramsPerThread + i));
+                EXPECT_EQ(BECore::Run<int32_t>(pooled, Context{}), base + static_cast<int32_t>(t * kProgramsPerThread + i));
             }
         }
     }

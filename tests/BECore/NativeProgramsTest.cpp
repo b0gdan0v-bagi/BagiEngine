@@ -122,7 +122,7 @@ namespace BECore::Tests {
         };
 
         int32_t Reference(const ValueWorld& world, const Value<int32_t>& value) {
-            return Run<int32_t>(ProgramPool::Get(value.Id()), world.context);
+            return BECore::Run<int32_t>(ProgramPool::Get(value.Id()), world.context);
         }
 
     }  // namespace
@@ -158,8 +158,8 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(id.has_value());
         EXPECT_EQ(ProgramPool::Native(*id), &MarkerFunction);
-        EXPECT_EQ(Run<int32_t>(*id, world.context), kMarker);
-        EXPECT_EQ(Run<int32_t>(ProgramPool::Get(*id), world.context), kConstant);
+        EXPECT_EQ(BECore::Run<int32_t>(*id, world.context), kMarker);
+        EXPECT_EQ(BECore::Run<int32_t>(ProgramPool::Get(*id), world.context), kConstant);
     }
 
     TEST(NativeProgramsTest, AnEntryWhoseCodeDiffersInOneInstructionNeverBinds) {

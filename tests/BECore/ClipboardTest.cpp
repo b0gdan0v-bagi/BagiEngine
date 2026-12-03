@@ -142,6 +142,7 @@ namespace BECore::Tests {
         Board().RequestText([&](const ClipboardText&) { order.push_back(2); });
         Board().Update();
         EXPECT_TRUE(order.empty());
+        EXPECT_TRUE(Board().HasPending()) << "a read nobody answered yet is work for a loop that waits";
         Board().Update();
 
         EXPECT_EQ(order, (Vector<int>{1, 2}));

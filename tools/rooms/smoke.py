@@ -15,6 +15,15 @@ Scenarios, on a server with --test-games --computer-delay-ms 0 --reconnect-grace
     output that is block-buffered fails this;
   * `list`: a public and a private `cards` room, a third socket lists them: only the public one is there (host, taken, seats), the private code is on no wire
     of the browser, `no-such-game` is `unknown_game`; the browser joins from the list and the hand is played to the end under the judge;
+  * `turn-limit` (--turn-limit-ms 300): two humans and two computers, the humans only poll; the hand is finished by one computer move per silent turn, both are
+    still `human` and connected in the lobby, every `view` with actions carries `timeLeftMs` within the limit and no other message does, and every `lobby`
+    carries the server's limit as `turnLimitMs`;
+  * `room-turn-limit` (--min-host-turn-limit-ms 300, no --turn-limit-ms): a host creates a public room asking for a limit of its own, a third socket's request
+    below the floor is `turn_limit_refused` and its `rooms` names the host's room alone, with that limit; the same silent hand then runs at the room's limit,
+    which both members' `lobby` carry;
+  * `accounts` (BAGI_ROOMS_TICKET_SECRET in the environment): two humans show tickets made as tools/web/serve.py makes them: `joined` and both `lobby` seats
+    carry `account`; a ticket shown again is `ticket_used`, a second ticket of the host's account is `account_in_room`; the log of the ended server holds no
+    secret, ticket or account id;
   * SIGTERM with a client connected (--shutdown-grace-ms 3000): the client is closed with 1001 `server_stopping` and the process exits 0 well inside the grace
     (not on Windows, where a process is terminated without a signal handler).
 With the probe (the C++ client of RoomClient, a process of its own; its scenarios are skipped with a line when there is none):
@@ -23,7 +32,13 @@ With the probe (the C++ client of RoomClient, a process of its own; its scenario
   * the server is killed after the probe's first view: the probe fails by itself, fast and non-zero, without waiting for its 30 s;
   * `probe-load`: three clients of one probe process (`--clients 3 --messages 20`) play against a server without the address limits
     and print `PROBE LOAD OK`.
-Outside that list, `trace`: the server (and the probe) started with `--trace=FILE`. A build without the profiler must refuse the flag before it
+Outside that list, `records` (BAGI_ROOMS_DATABASE=sqlite:<a temporary file>, the ticket secret; skipped in a build without SQLite): two humans with
+tickets play a hand: each is sent its `record` and both `lobby` seats carry `number`; the server is ended and another started over the file:
+`get_record` with a fresh ticket answers the record, a room of the other account shows its number, `delete_account` is `account_deleted` and the record
+is then empty; `--delete-account` of the other account exits 0 and a third server answers an empty record; a server whose database cannot be opened
+starts and answers `storage_unavailable`; a database without the secret or of an unknown scheme, `--delete-account` without a database and on one that
+cannot be opened exit 1; no output of any of these processes holds the secret, a ticket, an account id or the database's address.
+And `trace`: the server (and the probe) started with `--trace=FILE`. A build without the profiler must refuse the flag before it
 listens (exit 1 for the server, 2 for the probe, the profiler's message); a build with it writes, after SIGTERM, a trace that parses, names the
 `Main` and `Room hub` threads (`Client poll` on `Main` for the probe), holds the zone `Room message` and has every zone closed.
 The process is ended with SIGTERM and has to exit 0 in time (on Windows it is terminated, and its exit code is not checked).
@@ -36,6 +51,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -46,11 +62,14 @@ from typing import Any, Callable
 
 TOOLS_CONTROL = Path(__file__).resolve().parents[1] / "control"
 TOOLS_PERF = Path(__file__).resolve().parents[1] / "perf"
+TOOLS_WEB = Path(__file__).resolve().parents[1] / "web"
 sys.path.insert(0, str(TOOLS_CONTROL))
 sys.path.insert(0, str(TOOLS_PERF))
+sys.path.append(str(TOOLS_WEB))  # last: it holds a build_and_deploy.py of its own
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, HandshakeError  # noqa: E402
 from game_process import log_tail, preset_executable  # noqa: E402
+from serve import TICKET_SECRET_VARIABLE, TICKET_SECONDS, make_room_ticket  # noqa: E402
 from trace_summary import load_trace, summarize  # noqa: E402
 
 EXIT_PASSED = 0
@@ -67,7 +86,18 @@ IO_TIMEOUT_SECONDS = 10.0
 POLL_SECONDS = 0.01
 STEP_LIMIT_SECONDS = 20.0
 RECONNECT_GRACE_MS = 300
+TURN_LIMIT_MS = 300
+MIN_HOST_TURN_LIMIT_MS = 300
+ROOM_TURN_LIMIT_MS = 400  # what a host asks for its own room, on a server without a limit
 GUEST_SEAT = 1
+SMOKE_TICKET_SECRET = "smoke-test-ticket-secret-of-no-deployment"
+ID_BYTES = 16  # an account id and a nonce are this many random bytes, as hex
+ACCOUNTS_ON = "accounts on"
+DATABASE_VARIABLE = "BAGI_ROOMS_DATABASE"
+RECORDS_SQLITE = "records sqlite"
+NO_SQLITE_REFUSAL = "this build has no SQLite backend"
+UNUSABLE_URL = "mysql://smoke:smoke-database-password@nowhere.invalid/records"
+UNUSABLE_URL_PASSWORD = "smoke-database-password"
 GUEST_DROP_TABLE_SIZE = 4  # guest, two computers, host have played: the guest's second turn
 TOTAL_PLAYS = 12
 GAME_SEATS = 4  # the seats of the demo game `cards`
@@ -144,6 +174,13 @@ class ServerExitedEarly(SmokeFailure):
         self.output = output
 
 
+def server_environment(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment of a server process: the server's own variables of the machine (PORT, BAGI_ROOMS_*) would change a scenario, so only what
+    the scenario sets reaches it."""
+    inherited = {key: value for key, value in os.environ.items() if key != "PORT" and not key.startswith("BAGI_ROOMS_")}
+    return {**inherited, **(extra or {})}
+
+
 class RoomServer:
     """One BagiRoomServer process on a port it picked itself (--port 0), its output in a temporary file."""
 
@@ -151,9 +188,7 @@ class RoomServer:
         # A server given PORT in its environment gets no --port: the variable is what is tried
         port_flags = [] if environment and "PORT" in environment else ["--port", "0"]
         self.command = [str(exe), "--test-games", *port_flags, "--computer-delay-ms", "0", "--reconnect-grace-ms", str(RECONNECT_GRACE_MS), "--bind", "loopback", *extra_args]
-        # The server's own variables of the machine (PORT, BAGI_ROOMS_*) would change a scenario: only what the scenario sets reaches it
-        inherited = {key: value for key, value in os.environ.items() if key != "PORT" and not key.startswith("BAGI_ROOMS_")}
-        self.environment = {**inherited, **(environment or {})}
+        self.environment = server_environment(environment)
         self.exe = exe
         self.port = 0
         self._log_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -376,24 +411,28 @@ def play_to_the_end(humans: list[Human]) -> None:
 
 
 def open_room(port: int, game: str, options: dict[str, Any] | None = None) -> tuple[Human, Human]:
-    host = Human(port)
-    host.send({"type": "create_room", "game": game, "name": "Host", "options": options or {}})
-    host.wait_for("joined")
-    host.wait_for("lobby")
-    guest = Human(port)
-    guest.send({"type": "join_room", "code": host.room, "name": "Guest"})
-    guest.wait_for("joined")
-    guest.wait_for("lobby")
-    return host, guest
+    host = create_room_as(port, game, "Host", options=options)
+    return host, join_room_as(port, host.room, "Guest")
 
 
-def create_room_as(port: int, game: str, name: str, public: bool = False) -> Human:
-    """A host in a room of its own; `public` lists it (the member is sent only when true: absent is the private default)."""
+def create_room_as(port: int, game: str, name: str, public: bool = False, options: dict[str, Any] | None = None, turn_limit_ms: int | None = None) -> Human:
+    """A host in a room of its own; `public` lists it. `public` and `turnLimitMs` are sent only when asked: absent is the private room with the server's limit."""
     host = Human(port)
-    host.send({"type": "create_room", "game": game, "name": name, "options": {}, **({"public": True} if public else {})})
+    asked: dict[str, Any] = {"public": True} if public else {}
+    if turn_limit_ms is not None:
+        asked["turnLimitMs"] = turn_limit_ms
+    host.send({"type": "create_room", "game": game, "name": name, "options": options or {}, **asked})
     host.wait_for("joined")
     host.wait_for("lobby")
     return host
+
+
+def join_room_as(port: int, code: str, name: str) -> Human:
+    guest = Human(port)
+    guest.send({"type": "join_room", "code": code, "name": name})
+    guest.wait_for("joined")
+    guest.wait_for("lobby")
+    return guest
 
 
 def exchange(human: Human, message: dict[str, Any]) -> dict[str, Any]:
@@ -410,6 +449,19 @@ def check_no_error(humans: list[Human]) -> None:
         errors = [message for message in human.messages if message.get("type") == "error"]
         if errors:
             raise SmokeFailure(f"the server answered an error: {errors[0]}")
+
+
+def check_turn_times(human: Human, limit_ms: int) -> int:
+    """`timeLeftMs` is on every `view` with actions, within the limit, and on no other message; returns how many views had actions."""
+    timed = 0
+    for message in human.messages:
+        if message.get("type") == "view" and message["actions"]:
+            left = message.get("timeLeftMs")
+            check(isinstance(left, int) and 0 <= left <= limit_ms, f"seat {human.seat} has to act and was told {left!r} of {limit_ms} ms: {message}")
+            timed += 1
+        else:
+            check("timeLeftMs" not in message, f"seat {human.seat} was sent a turn time with nothing to do: {message}")
+    return timed
 
 
 def shows_away_human(message: dict[str, Any]) -> bool:
@@ -460,6 +512,56 @@ def scenario_reconnect(port: int) -> None:
         human.close()
 
 
+def play_silent_hand(host: Human, guest: Human, limit_ms: int) -> None:
+    """Starts the room of two humans who then only poll, in a room with a turn limit of `limit_ms`; checks the hand and closes both."""
+    humans = [host, guest]
+    started = time.monotonic()
+    host.send({"type": "start"})
+
+    def step() -> None:
+        for human in humans:
+            human.poll()
+
+    run_until(lambda: all(human.sees_the_end() for human in humans), step, "the hand of two silent humans did not end")
+    elapsed = time.monotonic() - started
+    turns_each = TOTAL_PLAYS // GAME_SEATS
+    # The computers have no delay here, so the hand takes at least the humans' turns, each waited out
+    silent_seconds = len(humans) * turns_each * limit_ms / 1000.0
+    check(elapsed >= silent_seconds, f"the hand ended after {elapsed:.2f} s, the silent turns alone take {silent_seconds:.2f} s")
+    check_no_error(humans)
+    for human in humans:
+        timed = check_turn_times(human, limit_ms)
+        check(timed == turns_each, f"seat {human.seat} was told its turn {timed} times, not {turns_each}")
+        lobbies = [message for message in human.messages if message.get("type") == "lobby"]
+        check(all(message.get("turnLimitMs") == limit_ms for message in lobbies), f"a lobby of seat {human.seat} does not carry the limit of {limit_ms} ms: {lobbies}")
+        lobby = lobbies[-1]
+        check(lobby.get("phase") == "finished", f"the last lobby of seat {human.seat} is not the one of the finished hand: {lobby}")
+        for other in humans:
+            seat = lobby["seats"][other.seat]
+            check(seat.get("kind") == "human" and seat.get("connected") is True, f"a silent human lost the seat: {lobby}")
+        check(not human.leaks, f"seat {human.seat} was sent hidden cards: {human.leaks}")
+        human.close()
+
+
+def scenario_turn_limit(port: int) -> None:
+    host, guest = open_room(port, "cards")
+    play_silent_hand(host, guest, TURN_LIMIT_MS)
+
+
+def scenario_room_turn_limit(port: int) -> None:
+    host = create_room_as(port, "cards", "Host", public=True, turn_limit_ms=ROOM_TURN_LIMIT_MS)
+    browser = Human(port)
+    # Public, so a room that the refused request made after all would show in the list
+    refused = exchange(browser, {"type": "create_room", "game": "cards", "name": "Hasty", "public": True, "turnLimitMs": MIN_HOST_TURN_LIMIT_MS - 1})
+    check(refused.get("type") == "error" and refused.get("code") == "turn_limit_refused" and refused.get("ref") == "create_room", f"a limit below the floor got {refused}")
+    listed = exchange(browser, {"type": "list_rooms", "game": "cards"})
+    entries = [(entry.get("room"), entry.get("turnLimitMs")) for entry in listed.get("rooms", [])]
+    check(entries == [(host.room, ROOM_TURN_LIMIT_MS)], f"the list should name the room {host.room} alone, with its {ROOM_TURN_LIMIT_MS} ms: {listed}")
+    check(not browser.leaks, f"the browser was sent cards: {browser.leaks}")
+    browser.close()
+    play_silent_hand(host, join_room_as(port, host.room, "Guest"), ROOM_TURN_LIMIT_MS)
+
+
 def scenario_leaky(port: int) -> None:
     host, guest = open_room(port, "cards-leaky")
     host.send({"type": "start"})
@@ -499,6 +601,186 @@ def scenario_list(port: int) -> None:
     check(private.room not in json.dumps(browser.messages) + json.dumps(public.messages), "the code of a private room reached another room")
     for human in (public, browser, private):
         human.close()
+
+
+def make_ticket(account: str) -> str:
+    """A ticket of `account`, made by the page's own function, with a nonce of its own."""
+    return make_room_ticket(SMOKE_TICKET_SECRET.encode("ascii"), account, secrets.token_hex(ID_BYTES), int(time.time()) + TICKET_SECONDS)
+
+
+def check_ticket_refused(port: int, code: str, ticket: str, error: str) -> None:
+    refused = Human(port)
+    answer = exchange(refused, {"type": "join_room", "code": code, "name": "Again", "ticket": ticket})
+    refused.close()
+    check(answer.get("type") == "error" and answer.get("code") == error and answer.get("ref") == "join_room", f"expected {error}, got {answer}")
+
+
+def end_and_read_log(server: RoomServer) -> str:
+    """Ends the server with SIGTERM, which has to exit 0, and gives its whole log: all of it is there only once the process has ended."""
+    server.terminate()
+    code = server.wait_for_exit(SHUTDOWN_SECONDS)
+    check(code == 0 or sys.platform == "win32", f"the server exited with {code} after SIGTERM, not 0\n--- server log (tail) ---\n{log_tail(server.log_path)}")
+    return server.output()
+
+
+def scenario_accounts(server: RoomServer) -> None:
+    accounts = [secrets.token_hex(ID_BYTES), secrets.token_hex(ID_BYTES)]
+    tickets = [make_ticket(account) for account in accounts]
+    host = Human(server.port)
+    host.send({"type": "create_room", "game": "cards", "name": "Host", "options": {}, "ticket": tickets[0]})
+    joined = host.wait_for("joined")
+    host.wait_for("lobby")
+    guest = Human(server.port)
+    guest.send({"type": "join_room", "code": host.room, "name": "Guest", "ticket": tickets[1]})
+    guest_joined = guest.wait_for("joined")
+    check(joined.get("account") is True and guest_joined.get("account") is True, f"`joined` should say `account`: {joined}, {guest_joined}")
+    for human in (host, guest):
+        lobby = human.wait_for("lobby")
+        flags = [seat.get("account") for seat in lobby["seats"] if seat.get("kind") == "human"]
+        check(flags == [True, True], f"both human seats should carry `account`: {lobby}")
+
+    check_ticket_refused(server.port, host.room, tickets[0], "ticket_used")
+    second = make_ticket(accounts[0])
+    check_ticket_refused(server.port, host.room, second, "account_in_room")
+    check_no_error([host, guest])
+    received = json.dumps(host.messages + guest.messages)
+    check(not any(secret in received for secret in [*accounts, *tickets]), "a client was sent an account id or a ticket")
+    host.close()
+    guest.close()
+
+    log = end_and_read_log(server)
+    check(sys.platform == "win32" or ACCOUNTS_ON in log, f"the settings line does not say '{ACCOUNTS_ON}'\n--- server log ---\n{log}")
+    hidden = {"the secret": [SMOKE_TICKET_SECRET], "a ticket": [*tickets, second], "an account id": accounts}
+    shown = [what for what, texts in hidden.items() if any(text in log for text in texts)]
+    check(not shown, f"the server log holds {shown}")
+
+
+def run_server_once(exe: Path, arguments: list[str], environment: dict[str, str]) -> tuple[int, str]:
+    """A server process that is expected to end by itself: its exit code and everything it printed."""
+    done = subprocess.run([str(exe), *arguments], cwd=exe.parent, env=server_environment(environment), capture_output=True, text=True,
+                          errors="replace", timeout=STARTUP_SECONDS)
+    return done.returncode, done.stdout + done.stderr
+
+
+def human_numbers(human: Human) -> list[int | None]:
+    """The `number` beside each human seat of the last `lobby` of `human`."""
+    lobbies = [message for message in human.messages if message.get("type") == "lobby"]
+    return [seat.get("number") for seat in lobbies[-1]["seats"] if seat.get("kind") == "human"] if lobbies else []
+
+
+class RecordsRun:
+    """What the `records` scenario hands out and collects: its tickets, and every output of its processes for the check that none of it shows."""
+
+    def __init__(self):
+        self.accounts = [secrets.token_hex(ID_BYTES), secrets.token_hex(ID_BYTES)]
+        self.tickets: list[str] = []
+        self.outputs: list[str] = []
+
+    def ticket(self, account: int) -> str:
+        self.tickets.append(make_ticket(self.accounts[account]))
+        return self.tickets[-1]
+
+    def read_record(self, reader: Human, account: int) -> dict[str, Any]:
+        answer = exchange(reader, {"type": "get_record", "game": "cards", "ticket": self.ticket(account)})
+        check(answer.get("type") == "record" and answer.get("game") == "cards", f"expected a record, got {answer}")
+        return answer
+
+    def play_two_users(self, port: int) -> list[Human]:
+        """A `cards` room of the two accounts, played to the end; its host and its guest, still connected."""
+        host = Human(port)
+        host.send({"type": "create_room", "game": "cards", "name": "Host", "options": {}, "ticket": self.ticket(0)})
+        host.wait_for("joined")
+        guest = Human(port)
+        guest.send({"type": "join_room", "code": host.room, "name": "Guest", "ticket": self.ticket(1)})
+        guest.wait_for("joined")
+        host.send({"type": "start"})
+        play_to_the_end([host, guest])
+        return [host, guest]
+
+    def play_a_hand(self, port: int) -> None:
+        """A hand whose match is stored while its players are there: each is sent its record, and the lobby carries both numbers."""
+        host, guest = self.play_two_users(port)
+        for human in (host, guest):
+            record = human.wait_for("record")
+            check(record.get("number") == 1 and record.get("data", {}).get("matches") == 1, f"the record after one hand is {record}")
+            check(human_numbers(human) == [1, 1], f"the lobby should carry both numbers: {human_numbers(human)}")
+        check_no_error([host, guest])
+        host.close()
+        guest.close()
+
+    def read_and_delete(self, server: RoomServer) -> None:
+        reader = Human(server.port)
+        record = self.read_record(reader, 0)
+        check(record.get("number") == 1 and record.get("data", {}).get("matches") == 1, f"the record after a restart is {record}")
+        host = Human(server.port)
+        host.send({"type": "create_room", "game": "cards", "name": "Host", "options": {}, "ticket": self.ticket(1)})
+        # The number is read from the storage after the member is in, so a later lobby brings it
+        run_until(lambda: human_numbers(host) == [1], host.poll, "no lobby with the number of a returning account")
+        host.send({"type": "leave"})
+        host.wait_for("left")
+        deleted = exchange(reader, {"type": "delete_account", "ticket": self.ticket(0)})
+        check(deleted.get("type") == "account_deleted", f"expected account_deleted, got {deleted}")
+        empty = self.read_record(reader, 0)
+        check("number" not in empty and "data" not in empty, f"a deleted account still has {empty}")
+        host.close()
+        reader.close()
+
+
+def scenario_records(exe: Path) -> bool:
+    """False when the build has no SQLite, so there is nothing to run."""
+    run = RecordsRun()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        url = f"sqlite:{Path(folder) / 'records.db'}"
+        unopenable = f"sqlite:{Path(folder) / 'no-such-folder' / 'records.db'}"
+        environment = {TICKET_SECRET_VARIABLE: SMOKE_TICKET_SECRET, DATABASE_VARIABLE: url}
+        try:
+            with RoomServer(exe, [], environment) as server:
+                run.play_a_hand(server.port)
+                run.outputs.append(end_and_read_log(server))
+        except ServerExitedEarly as refused:
+            if NO_SQLITE_REFUSAL in refused.output:
+                return False
+            raise
+        check(sys.platform == "win32" or RECORDS_SQLITE in run.outputs[0], f"the settings line does not say '{RECORDS_SQLITE}'\n--- server log ---\n{run.outputs[0]}")
+
+        with RoomServer(exe, [], environment) as server:
+            run.read_and_delete(server)
+            run.outputs.append(end_and_read_log(server))
+
+        code, output = run_server_once(exe, ["--delete-account", run.accounts[1]], {DATABASE_VARIABLE: url})
+        check(code == 0, f"--delete-account exited with {code}\n{output}")
+        run.outputs.append(output)
+        with RoomServer(exe, [], environment) as server:
+            reader = Human(server.port)
+            empty = run.read_record(reader, 1)
+            check("number" not in empty and "data" not in empty, f"--delete-account left {empty}")
+            reader.close()
+            run.outputs.append(end_and_read_log(server))
+
+        with RoomServer(exe, [], {**environment, DATABASE_VARIABLE: unopenable}) as server:
+            reader = Human(server.port)
+            answer = exchange(reader, {"type": "get_record", "game": "cards", "ticket": run.ticket(0)})
+            check(answer.get("code") == "storage_unavailable", f"a database that cannot be opened answers {answer}")
+            reader.close()
+            run.outputs.append(end_and_read_log(server))
+
+        start = ["--test-games", "--port", "0", "--bind", "loopback"]
+        refusals = [
+            ("a database without the ticket secret", start, {DATABASE_VARIABLE: url}, DATABASE_VARIABLE),
+            ("an unknown scheme", start, {**environment, DATABASE_VARIABLE: UNUSABLE_URL}, DATABASE_VARIABLE),
+            ("a deletion without a database", ["--delete-account", run.accounts[0]], {}, DATABASE_VARIABLE),
+            ("a deletion on a database that cannot be opened", ["--delete-account", run.accounts[0]], {DATABASE_VARIABLE: unopenable}, "storage_unavailable"),
+        ]
+        for what, arguments, variables, named in refusals:
+            code, output = run_server_once(exe, arguments, variables)
+            check(code == SERVER_EXIT_REFUSED and named in output, f"{what}: expected exit {SERVER_EXIT_REFUSED} naming {named}, got {code}\n{output}")
+            run.outputs.append(output)
+
+        hidden = {"the secret": [SMOKE_TICKET_SECRET], "a ticket": run.tickets, "an account id": run.accounts,
+                  "the database": [url, unopenable, folder, UNUSABLE_URL_PASSWORD]}
+        shown = [what for what, texts in hidden.items() if any(text in output for text in texts for output in run.outputs)]
+        check(not shown, f"the output of a server holds {shown}")
+    return True
 
 
 def scenario_origin(port: int) -> None:
@@ -671,8 +953,11 @@ def by_port(scenario: Callable[[int], None]) -> Callable[[RoomServer, Path | Non
 SCENARIOS: list[tuple[str, list[str], Callable[[RoomServer, Path | None], None], bool, dict[str, str]]] = [
     ("hand", [], by_port(scenario_hand), False, {}),
     ("reconnect", [], by_port(scenario_reconnect), False, {}),
+    ("turn-limit", ["--turn-limit-ms", str(TURN_LIMIT_MS)], by_port(scenario_turn_limit), False, {}),
+    ("room-turn-limit", ["--min-host-turn-limit-ms", str(MIN_HOST_TURN_LIMIT_MS)], by_port(scenario_room_turn_limit), False, {}),
     ("leaky", [], by_port(scenario_leaky), False, {}),
     ("list", [], by_port(scenario_list), False, {}),
+    ("accounts", [], lambda server, _probe: scenario_accounts(server), False, {TICKET_SECRET_VARIABLE: SMOKE_TICKET_SECRET}),
     ("origin", ["--origin", GOOD_ORIGIN], by_port(scenario_origin), False, {}),
     ("environment-port", [], by_port(scenario_environment_port), False, {"PORT": "0"}),
     ("health", [], by_port(scenario_health), False, {}),
@@ -723,6 +1008,14 @@ def main() -> int:
         except (SmokeFailure, OSError, ConnectionClosed, HandshakeError, ValueError) as error:
             print(f"FAILED ({name}): {error}")
             return EXIT_FAILED
+
+    print("records: running", flush=True)
+    try:
+        if not scenario_records(exe.resolve()):
+            print("records: skipped (the build has no SQLite)", flush=True)
+    except (SmokeFailure, OSError, ConnectionClosed, HandshakeError, ValueError, subprocess.TimeoutExpired) as error:
+        print(f"FAILED (records): {error}")
+        return EXIT_FAILED
 
     print("trace: running", flush=True)
     try:

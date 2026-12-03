@@ -30,6 +30,8 @@ namespace BECore::Tests {
 
         PoolString GetName() const override;
         PoolString GetSceneName() const override;
+        void Start() override;
+        void Stop() override;
         void Reset() override;
         IControllableGame* AsControllable() override;
 #if BE_WITH_EDITOR
@@ -41,6 +43,7 @@ namespace BECore::Tests {
         std::expected<void, ControlError> PerformAction(JsonView action, JsonWriter& outcome) override;
         std::expected<void, ControlError> Reset(JsonView options) override;
         std::expected<void, ControlError> SetState(JsonView state) override;
+        bool IsReplayable() const override;
         uint64_t GetStateVersion() const override;
 
         /// Adds @p amount to the counter and moves the version: the reflected method the editor's Game panel calls in its test
@@ -52,6 +55,10 @@ namespace BECore::Tests {
         int counter = 0;
         uint64_t version = 0;
         int plainResetCalls = 0;  // IGame::Reset() calls
+        int startCalls = 0;
+        int stopCalls = 0;
+        PoolString sceneName;  // what GetSceneName() answers; empty for a test without a scene manager
+        bool replayable = false;
 
         /// With `failWrites` the writing forms write half a value and fail (GameControlWriterTest.cpp); with `rawState` not empty `WriteState` writes
         /// that text as the state (one JSON value), for a state with numbers and escapes the counter cannot make
@@ -75,9 +82,12 @@ namespace BECore::Tests {
 
         PoolString GetName() const override;
         PoolString GetSceneName() const override;
+        void Start() override;
         void Reset() override;
 
         int resetCalls = 0;
+        int startCalls = 0;
+        PoolString sceneName;  // as FakeControllableGame::sceneName
     };
 
 }  // namespace BECore::Tests

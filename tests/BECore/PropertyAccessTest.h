@@ -157,6 +157,54 @@ namespace BECore::PropertyAccessData {
         BE_REFLECT_FIELD Color tint;
     };
 
+    /// The base of a factory, as the element class of a list a client names the new object of
+    class PaShape : public RefCounted {
+        BE_CLASS(PaShape, FACTORY_BASE, ELEMENT = pashape)
+
+    public:
+        BE_REFLECT_FIELD int32_t size = 1;
+
+        /// Runtime: set by the call a load makes after it has read an element
+        bool initialized = false;
+
+        void Initialize() {
+            initialized = true;
+        }
+    };
+
+    class PaCircle : public PaShape {
+        BE_CLASS(PaCircle)
+
+    public:
+        BE_REFLECT_FIELD int32_t radius = 2;
+    };
+
+    struct PaShelf {
+        BE_CLASS(PaShelf)
+
+        BE_REFLECT_FIELD int32_t id = 7;
+        BE_REFLECT_FIELD Vector<int32_t> list;
+    };
+
+    /// Every shape of a list an element is inserted into and removed from, and what is no list
+    struct PaLists {
+        BE_CLASS(PaLists)
+
+        BE_REFLECT_FIELD Vector<int32_t> numbers;
+        BE_REFLECT_FIELD Vector<PaShelf> shelves;
+        BE_REFLECT_FIELD SmallVector<int32_t, 2> small;
+        BE_REFLECT_FIELD FixedVector<int32_t, 2> fixedList;
+        BE_REFLECT_FIELD Array<int32_t, 2> array{};
+        BE_REFLECT_FIELD Optional<Vector<int32_t>> maybeList;
+        BE_REFLECT_FIELD Vector<IntrusivePtr<PaShape>> shapes;
+        BE_REFLECT_FIELD Vector<IntrusivePtr<PaNode>> nodes;
+        BE_REFLECT_FIELD FixedVector<IntrusivePtr<PaNode>, 1> oneNode;
+        BE_REFLECT_FIELD HashMap<String, int32_t> table;
+        BE_REFLECT_FIELD PaCore core;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) Vector<int32_t> _locked;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) Vector<int32_t> _secret;
+    };
+
     /// A reflected type with no property visitor
     struct PaEvent {
         BE_EVENT(PaEvent)

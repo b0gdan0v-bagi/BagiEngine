@@ -6,12 +6,13 @@
 
 The game is started twice, once on the real clock and once with --manual-clock (game time moves only on `step`). The default
 scenario is game-neutral: it uses no game rules (the methods `ping`, `list_games`, `status`, `step`, `frame_stats`, `zone_allocs`,
-the answer to garbage and to an unknown method, a screenshot, the UI tree, the scene by path, the log marks, `batch`, `run_until` and `set_window`), so it fits any game that implements the control API.
+`memory_stats`, the answer to garbage and to an unknown method, a screenshot, the UI tree, the scene by path, the log marks, `batch`,
+`run_until` and `set_window`), so it fits any game that implements the control API.
 A game with rules brings its own script that imports the helpers of this file and calls run_smoke() with its scenarios
 (BagiEngine-Chess has one: tests/control_smoke.py; `be_add_game_control_tests(<exe> SCRIPT <file>)` runs it). The game runs
---headless (no window, drawn in memory), which also lets the test look at screenshots; --window runs it in a real window instead
-(it needs a display, and a screenshot is not possible on the Vulkan backend, so those checks are left out; `set_window` is then only `not_headless`,
-and the scenario that starts the game with `--window=` / `--density=` is skipped, as the game refuses them without `--headless`).
+--headless (no window, drawn in memory); --window runs it in a real window instead (it needs a display; a screenshot may then be smaller than
+asked, `set_window` is only `not_headless`, and the scenario that starts the game with `--window=` / `--density=` is skipped, as the game refuses
+them without `--headless`).
 Exit code: 0 passed, 1 failed, 77 skipped (the executable does not exist; ctest reads 77 as "skipped").
 """
 
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 from typing import Callable
 
@@ -52,6 +54,7 @@ NOTCH_TOP = 40.0  # window units of the safe-area inset the window step sets at 
 SCREENSHOT_LIMIT = 4096  # the longest side `screenshot` can be asked for: no shrinking of a picture of the window step
 BAD_USER_SCALE = 100.0
 TRANSFORM = "TransformComponent"
+UNUSED_NODE_ID = 2**63 - 1  # the largest id the wire takes, far past what a game makes
 WINDOW_FLAGS_SCENARIO = ["--manual-clock", f"--window={WINDOW_SIZE}x{WINDOW_SIZE}", f"--density={HIGH_DENSITY:g}"]
 HEADLESS_ONLY_FLAGS = ("--window=", "--density=")  # the game stops at start-up when it gets one without --headless
 
@@ -138,6 +141,8 @@ def play_basics(client: BagiControlClient) -> None:
     check(any(game["name"] == games["active"] for game in games["games"]), f"the active game is not in the list: {games}")
 
     expect_error("unknown_method", lambda: client.call("no_such_method"), "an unknown method")
+    if client.call("status")["runMode"] == "Game":
+        expect_error("not_editor", lambda: client.call("doc_list"), "doc_list in the Game mode")
 
     # What is not a request is answered, and the connection stays usable
     client.send_text("this is not json")
@@ -166,14 +171,21 @@ def take_screenshot(client: BagiControlClient, params: dict | None = None) -> Pn
     return image
 
 
-def check_screenshot_basics(client: BagiControlClient) -> None:
-    """What a screenshot has to be on either clock: a picture of the game that is not flat, and not larger than asked."""
+def check_screenshot_size(image: PngImage, limit: int, exact: bool) -> None:
+    longer = max(image.width, image.height)
+    check(longer == limit if exact else longer <= limit, f"the screenshot of at most {limit} pixels is {image.width}x{image.height}")
+
+
+def check_screenshot_basics(client: BagiControlClient, exact: bool = True) -> None:
+    """What a screenshot has to be on either clock: a picture of the game that is not flat, and not larger than asked.
+
+    A picture is never scaled up. `exact` says the output is larger than the sizes asked for here, as a headless one is, so the longer side is the one asked for.
+    """
     image = take_screenshot(client)
-    check(max(image.width, image.height) == DEFAULT_SCREENSHOT_SIZE, f"the default screenshot is {image.width}x{image.height}, its longer side should be {DEFAULT_SCREENSHOT_SIZE}")
+    check_screenshot_size(image, DEFAULT_SCREENSHOT_SIZE, exact)
     check(len(image.colors()) >= MIN_SCREENSHOT_COLORS, f"the screenshot has {len(image.colors())} colours, it is flat")
 
-    small = take_screenshot(client, {"maxSize": SMALL_SCREENSHOT_SIZE})
-    check(max(small.width, small.height) == SMALL_SCREENSHOT_SIZE, f"maxSize {SMALL_SCREENSHOT_SIZE} gave {small.width}x{small.height}")
+    check_screenshot_size(take_screenshot(client, {"maxSize": SMALL_SCREENSHOT_SIZE}), SMALL_SCREENSHOT_SIZE, exact)
     expect_error("invalid_params", lambda: client.call("screenshot", {"maxSize": 5}), "a screenshot of 5 pixels")
 
 
@@ -206,11 +218,12 @@ def find_ui_element(tree: dict, name: str) -> dict | None:
 
 
 def check_ui_tree(client: BagiControlClient) -> None:
-    """The in-game UI over the control API: the canvases of the active scene (a game may have none) are laid out and the validator finds nothing."""
+    """The in-game UI over the control API: the visible canvases of the active scene (a game may have none) are laid out and the validator finds nothing."""
     client.call("step", {"frames": 2})
     tree = client.call("ui_tree")
     check(isinstance(tree.get("scene"), str) and isinstance(tree.get("canvases"), list), f"ui_tree has no scene and canvases: {tree}")
-    check(all(canvas["laidOut"] and not canvas["issues"] for canvas in tree["canvases"]), f"a canvas has layout issues: {tree}")
+    # A canvas that was never shown (a dialog, the screen of a tutorial) has no layout yet
+    check(all((canvas["laidOut"] or not canvas["visible"]) and not canvas["issues"] for canvas in tree["canvases"]), f"a canvas has layout issues: {tree}")
     expect_error("not_found", lambda: client.call("ui_click", {"name": "NoSuchElement"}), "a click on an element that does not exist")
     expect_error("invalid_params", lambda: client.call("ui_click", {}), "a click without a name")
     # Outside the window: no target or canvas covers it, so nothing takes the press and the game gets it
@@ -220,16 +233,40 @@ def check_ui_tree(client: BagiControlClient) -> None:
 
 
 def check_scene_methods(client: BagiControlClient) -> None:
-    """The scene by path: the tree, a transform read and written back as it is (when a node has one) and a path that leads nowhere."""
+    """The scene by name: the tree with an id per node, a transform read and written back as it is and read again by the node's id (when a node has one), a path
+    and an id that lead nowhere, and the edits of its shape."""
     tree = client.call("scene_tree")
     check(isinstance(tree.get("scene"), str) and isinstance(tree.get("nodes"), list), f"scene_tree has no scene and nodes: {tree}")
+    ids = [node.get("id") for node in tree["nodes"]]
+    check(all(type(node_id) is int and node_id >= 1 for node_id in ids), f"a node of scene_tree has no id of 1 or more: {ids}")
+    check(len(set(ids)) == len(ids), f"scene_tree gave one id to two nodes: {ids}")
     placed = next((node for node in tree["nodes"] if TRANSFORM in node["components"]), None)
     if placed is not None:
         field = {"node": placed["path"], "component": TRANSFORM, "path": "x"}
         value = client.call("scene_get", field)["value"]
         written = client.call("scene_set", {**field, "value": value})
         check(written["value"] == value, f"scene_set of {value} to '{placed['path']}' left {written['value']}")
+        by_id = client.call("scene_get", {**field, "node": placed["id"]})
+        check((by_id["value"], by_id["id"], by_id["node"]) == (value, placed["id"], placed["path"]), f"scene_get by the id of '{placed['path']}' answered {by_id}")
     expect_error("node_not_found", lambda: client.call("scene_get", {"node": "NoSuchNode/Below", "component": TRANSFORM}), "scene_get of a node that does not exist")
+    expect_error("node_not_found", lambda: client.call("scene_get", {"node": UNUSED_NODE_ID, "component": TRANSFORM}), "scene_get of an id no node has")
+    check_scene_shape(client, tree)
+
+
+def check_scene_shape(client: BagiControlClient, tree: dict) -> None:
+    """A node (under a name the program knows, when the tree lists one) with a component, both taken away again, which leaves `tree` as it was; in the Game mode
+    a name no program holds is refused."""
+    name = next((node["name"] for node in tree["nodes"] if node["name"].strip()), None)
+    if name is not None:
+        added = client.call("scene_add_node", {"name": name})
+        node = {"node": added["id"]}
+        client.call("scene_add_component", {**node, "type": TRANSFORM})
+        client.call("scene_remove_component", {**node, "component": TRANSFORM})
+        client.call("scene_remove_node", node)
+        after = client.call("scene_tree")
+        check(after == tree, f"a node added and removed left the tree changed: {tree} became {after}")
+    if client.call("status")["runMode"] == "Game":
+        expect_error("interning", lambda: client.call("scene_add_node", {"name": f"smoke-{uuid.uuid4().hex}"}), "a node of a name no program holds")
 
 
 def safe_area_of(top: float) -> dict:
@@ -371,8 +408,7 @@ def run_real_clock_scenario(client: BagiControlClient, headless: bool) -> None:
     after = client.call("step", {"frames": 3})["frame"]
     check(after >= before + 3, f"step 3 moved the frame from {before} to {after}")
 
-    if headless:
-        check_screenshot_basics(client)
+    check_screenshot_basics(client, exact=headless)
 
     check_log_and_batch(client)
     check_run_until(client, manual_clock=False)
@@ -388,6 +424,9 @@ def check_frame_stats(client: BagiControlClient) -> None:
     check(all(frame["cpuMs"] >= 0 and "Update" in frame["stagesMs"] for frame in frames), f"frame_stats has no stage times: {frames[-1]}")
     expect_error("invalid_params", lambda: client.call("frame_stats", {"frames": 0}), "frame_stats of no frames")
     check("totals" in client.call("zone_allocs"), "zone_allocs has no totals")
+    memory = client.call("memory_stats")
+    check(len(memory["arenas"]) > 0 and "pools" in memory and "tree" in memory, f"memory_stats has no arenas, pools or tree: {sorted(memory)}")
+    expect_error("invalid_params", lambda: client.call("memory_stats", {"sort": "name"}), "memory_stats sorted by an unknown key")
 
 
 def run_manual_clock_scenario(client: BagiControlClient, headless: bool) -> None:
@@ -428,11 +467,8 @@ def run_manual_clock_scenario(client: BagiControlClient, headless: bool) -> None
 
     check_frame_stats(client)
 
-    if headless:
-        check_screenshot_basics(client)
-        check_screenshot_takes_one_frame(client)
-    else:
-        expect_error("capture_failed", lambda: client.call("screenshot"), "a screenshot on a backend that cannot capture")
+    check_screenshot_basics(client, exact=headless)
+    check_screenshot_takes_one_frame(client)
 
     check_ui_tree(client)
     check_scene_methods(client)
@@ -506,7 +542,7 @@ def run_smoke(description: str, scenarios: list[tuple[str, list[str], Callable[[
     parser.add_argument("--game", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--port", type=int, default=0, help="control port (default: a free one for every run)")
-    parser.add_argument("--window", action="store_true", help="run the game in a real window instead of --headless (needs a display; no screenshot checks)")
+    parser.add_argument("--window", action="store_true", help="run the game in a real window instead of --headless (needs a display)")
     parser.add_argument("--startup-timeout", type=float, default=30.0, help="seconds to wait for the control API")
     parser.add_argument("--shutdown-timeout", type=float, default=15.0, help="seconds to wait for the game to exit after quit")
     args = parser.parse_args()

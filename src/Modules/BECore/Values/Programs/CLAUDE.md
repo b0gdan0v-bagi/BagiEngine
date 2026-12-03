@@ -22,7 +22,7 @@ A formula of a content file (`expr="caster.attack * 2"`) becomes a `Program`: ty
 | `ExprChecker.h/.cpp`, `ExprFunctions.h` | the tree to a typed tree (`TypedExpr`, `ExprType`); the table of functions and the names of the types |
 | `Peephole.h/.cpp` | `Fuse`: the pass that writes the fused instructions (`BE_PROGRAM_FUSED_ROWS`) |
 | `ProgramCompiler.h/.cpp` | `CompileExpression`, `CompileValue<T>`, `FormatProgramError` |
-| `CompileOptions.h` | `CompileOptions`: the table provider and `fuse` |
+| `CompileOptions.h` | `CompileOptions`: tables, formulas and `fuse` |
 
 ## The frame and the pool
 
@@ -41,6 +41,7 @@ Registers are `alignas(32)` objects of 32 bytes (`kProgramRegisterBytes`; `Vec4`
 Every row has a test against a plain C++ reference (`ProgramInterpreterTest`). Operations never have undefined behaviour:
 
 - Integer `+ - *` and `-` wrap (two's complement); `abs` of the minimum is the minimum.
+- `add_sat`, `mul_sat` and `shl_sat` (`int` and `int64`) clamp the exact result to the range instead; the operators keep wrapping. `shl_sat(value, count)` is `value * 2^count`: a count of zero or less gives `value` (never a right shift), one of the width or more saturates every value but 0. All operands have one type, the count too.
 - Integer `/` and `%` by zero give 0; `INT_MIN / -1` is `INT_MIN` and `INT_MIN % -1` is 0. A literal zero divisor is a load error (the checker's, not the interpreter's). `%` is for integers only.
 - Floats follow IEEE (`1 / 0` is infinity, `sqrt(-1)` is NaN, a comparison with NaN is false except `!=`).
 - Comparisons, `&&`, `||`, `!` give `bool`; ordering is for numbers only, logic for `bool` only.
@@ -78,9 +79,9 @@ A type a game registered is a program type too; its functions, equality and refu
 
 ## Compiling
 
-`CompileExpression(text, declaration, expected)` is parse, check, fold, lower; the answer is a `CompiledExpression` of one of three kinds, and `CompileValue<T>` makes the `Value<T>` of it (`Const`, `Slot` or `Program`). **Folding** runs a node whose operands are all constants through the interpreter on a one-instruction program, so the folded value is what the program would compute; there is no algebra, and a divisor that folds to zero is a run-time 0, not an error. **Lowering** is a recursive post-order walk (a fold's loop: `Lists/CLAUDE.md`): an operation writes into the register of its first operand and its other operands go into the registers above it, one after the other, which are given back after the instruction. The 32-register limit is the lowering's error (column of the node that did not fit). The source text of the program is the text as written; the pool does not intern by it, and the slot offsets are part of the code, so one text under two declarations is two programs.
+`CompileExpression(text, declaration, expected)` is parse, check, fold, lower; the answer is a `CompiledExpression` of one of three kinds, and `CompileValue<T>` makes the `Value<T>` of it (`Const`, `Slot` or `Program`). **Folding** runs a node whose operands are all constants through the interpreter on a one-instruction program, so the folded value is what the program would compute; there is no algebra, and a divisor that folds to zero is a run-time 0, not an error. **Lowering** is a recursive post-order walk (a fold's loop: `Lists/CLAUDE.md`): an operation writes into the register of its first operand and its other operands go into the registers above it, one after the other, which are given back after the instruction. The 32-register limit is the lowering's error (column of the node that did not fit). Slot offsets are part of the code, so one text under two declarations is two programs. A text may read the formulas of `CompileOptions::formulas` by name; a shared one is computed ahead of the root (`../Formulas/CLAUDE.md`).
 
-**The front end runs on the scratch arena** (`Memory/CLAUDE.md`, "Scratch arena and scopes"): the tokens, the syntax tree (`ExprAst`, its `text` an `ArenaString` because the parser joins a dotted path), the typed tree, the lowering tables and `ProgramBuilder`'s code are arena containers. `LexExpression`, `ParseExpression`, `CheckExpression` return them and **open no scope of their own** (it would rewind what they return): the caller holds the `ScratchScope`, `CompileExpression` for a compile, and code that calls them alone (`CalcNodes.cpp`, `BuildFormulaText`, tests) holds its own. Nothing of the arena escapes: `Finish` and `CompiledExpression::path` copy to engine containers, and the error paths stay on the heap. A builder made outside a scope keeps its memory until its thread ends.
+**The front end runs on the scratch arena** (`Memory/CLAUDE.md`, "Scratch arena and scopes"): the tokens, the syntax tree (`ExprAst`, its `text` an `ArenaString` because the parser joins a dotted path), the typed tree, the lowering tables and `ProgramBuilder`'s code are arena containers. `LexExpression`, `ParseExpression`, `CheckExpression` return them and **open no scope of their own** (it would rewind what they return): the caller holds the `ScratchScope`, `CompileExpression` for a compile, and code that calls them alone (`CalcNodes.cpp`, `BuildFormulaText`, tests) holds its own. Nothing of the arena escapes: `Finish` and `CompiledExpression::path` copy to engine containers, and the error paths stay on the heap.
 
 `FormatProgramError(text, error)` is `<message> (column N)`, the text around the column (a window for a long one, a byte that is not printable ASCII as `?`) and a caret line; an error without a column is the message alone.
 
@@ -90,9 +91,8 @@ A type a game registered is a program type too; its functions, equality and refu
 
 ## Loading and its errors
 
-`Ser::DataAccessor<Value<T>>` (`ValueAccessor.h`) compiles `expr` under the innermost `ValueLinkScope` when the field is read; the compile runs once per load, never per `Evaluate`. A formula needs a declared context even when it is all constants. A compile error is reported through `IDeserializer::ReportError` under the field's `expr` key as `column N: <message>` and ends with the document name. It is not the caret block of `FormatProgramError`: the reader cuts a report at 256 bytes, so the column goes first. A failed load leaves the field as it was and adds nothing to the pool. Every limit and type error is such a load error; hostile text is an error, never a crash.
+`Ser::DataAccessor<Value<T>>` (`ValueAccessor.h`) compiles `expr` once per load, never per `Evaluate`; what it needs and how it reports an error (not the caret block of `FormatProgramError`) is `Values/CLAUDE.md`, "Loading". A failed load adds nothing to the pool. Every limit and type error is such a load error; hostile text is an error, never a crash.
 
 ## Not yet
 
 - `Rect` has no program type (no operators).
-- The interpreter's fixed cost is in `Run`'s entry (`Values/CLAUDE.md`, "Benchmark"); generated code (`Native/CLAUDE.md`) is the way out.

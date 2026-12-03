@@ -41,4 +41,17 @@ namespace BECore {
      */
     void PatchSceneElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf);
 
+    /**
+     * @brief Applies to @p target, a `<node>` element of a file, what differs between @p base and @p current, to any depth
+     *
+     * The three-way patch of an inline node whose tree did not change shape: the two normal forms hold the same nodes and component types in the same
+     * order. @p base need not be what @p target loads as, so what another writer changed in @p target since stays unless @p current changes the same
+     * field: nothing of @p target is removed or moved. Fields are patched as PatchSceneElement patches them. A component of @p current that @p target
+     * lacks is added, as is a child node that none of the children of @p target pairs with (by the pairing of PatchSceneElement, against @p base).
+     *
+     * @param target The `<node>` element of the file
+     * @param normalFormOf The normal form of a node element of @p target
+     */
+    void PatchNodeElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf);
+
 }  // namespace BECore

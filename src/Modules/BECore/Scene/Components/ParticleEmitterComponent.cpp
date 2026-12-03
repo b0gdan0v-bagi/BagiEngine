@@ -6,6 +6,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Time/FrameDemand.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/InputEvents.h>
 #include <Events/SceneEvents.h>
@@ -24,6 +25,17 @@ namespace BECore {
         constexpr size_t kDefaultParallelMinParticles = 1024;
         // The smallest range a thread takes: large enough that claiming a range costs little, small enough to balance a draw that has just reached the threshold
         constexpr size_t kMinChunkParticles = 128;
+
+        [[nodiscard]] AnimationFrameClass FrameClassOf(ParticleFrameClass frameClass) {
+            switch (frameClass) {
+                case ParticleFrameClass::Interactive:
+                    return AnimationFrameClass::Interactive;
+                case ParticleFrameClass::DecorativeLoop:
+                    return AnimationFrameClass::DecorativeLoop;
+                default:
+                    return AnimationFrameClass::FiniteEffect;
+            }
+        }
 
     }  // namespace
 
@@ -51,6 +63,7 @@ namespace BECore {
 
     void ParticleEmitterComponent::Play() {
         _simulation.Play();
+        CoreManager::GetFrameDemand().Request();
     }
 
     void ParticleEmitterComponent::Stop() {
@@ -64,6 +77,13 @@ namespace BECore {
     void ParticleEmitterComponent::Burst(float x, float y, int32_t count, Color tint) {
         ReservePools();
         _simulation.Burst(_effect, Vec2(x, y), count < 0 ? _effect.burstCount : count, tint);
+        CoreManager::GetFrameDemand().Request();  // the update of this frame may be over
+    }
+
+    void ParticleEmitterComponent::OnEnabledChanged() {
+        if (IsEnabled()) {
+            CoreManager::GetFrameDemand().Request();  // no update has run to ask while it slept
+        }
     }
 
     void ParticleEmitterComponent::SetParallelMinParticles(size_t minParticles) {
@@ -129,7 +149,16 @@ namespace BECore {
             ResolveSprite();
         }
         ReservePools();
-        _simulation.Update(_effect, NodeRect(), e.deltaTime);
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        const AnimationFrameClass frameClass = FrameClassOf(_effect.frameClass);
+        // A held decorative effect keeps its picture, also in a frame that runs for another reason
+        if (frameClass != AnimationFrameClass::DecorativeLoop || !demand.IsDecorativeHeld()) {
+            _simulation.Update(_effect, NodeRect(), e.deltaTime);
+        }
+        // A need of one frame and no token: an emitter of a scene that stops being active is not updated and must not keep the loop awake
+        if (NeedsFrames()) {
+            demand.Need(frameClass);
+        }
     }
 
     void ParticleEmitterComponent::OnAction(const InputEvents::ActionEvent& e) {

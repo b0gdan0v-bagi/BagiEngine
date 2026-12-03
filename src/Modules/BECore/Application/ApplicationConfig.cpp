@@ -14,6 +14,7 @@ namespace BECore {
         deserializer.FinishLoad();
         load.errors = deserializer.GetErrors();
         load.warnings = deserializer.GetWarnings();
+        CheckFramePacingSettings(load.config._framePacing, load.errors);
         return load;
     }
 

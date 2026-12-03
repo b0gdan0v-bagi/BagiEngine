@@ -23,6 +23,14 @@ namespace BECore {
     /// The same from any deserializer positioned at the root scope of a node (a cooked node file): the one place that builds a SceneNode from a reader
     IntrusivePtr<SceneNode> DeserializeNode(IDeserializer& deserializer, StringView what);
 
+    /**
+     * @brief Reads one `<component type="..">` element into a new component, as the loader reads one of a node: Deserialize, then Initialize
+     *
+     * Nothing attaches it (SceneNode::InsertComponent). Empty, with one LOG_ERROR that names @p what, for an element without a type the factory can
+     * create; a field that cannot be read is logged too and the component is returned with what could be read.
+     */
+    IntrusivePtr<IComponent> DeserializeComponent(pugi::xml_node componentEl, StringView what);
+
     /// What AppendNodeElement leaves out beyond what it always does; the default writes every node and every component field that is saved (IComponent::IsFieldSaved)
     struct NodeWriteOptions {
         /// Leaves out every generated descendant (SceneNode::IsGenerated()) with its subtree: the code that made it makes it again at the next load. The node given is always written

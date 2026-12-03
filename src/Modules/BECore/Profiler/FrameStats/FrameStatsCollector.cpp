@@ -1,5 +1,6 @@
 #include "FrameStatsCollector.h"
 
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/ProfilerClock.h>
 
 namespace BECore {
@@ -78,6 +79,12 @@ namespace BECore {
         }
     }
 
+    void FrameStatsCollector::LoopWaited() {
+        if (_lastFrameEnd != 0) {
+            _lastFrameEnd = Now();
+        }
+    }
+
     void FrameStatsCollector::EndFrame(const RenderCounters& draws, const AllocTotals& allocs) {
         if (!_open) {
             return;
@@ -89,10 +96,14 @@ namespace BECore {
         _current.frameMs = _lastFrameEnd != 0 ? ToMs(end - _lastFrameEnd) : _current.cpuMs;
         _lastFrameEnd = end;
         _current.draws = draws;
-        _current.allocCount = allocs.count - _allocsAtBegin.count;
-        _current.allocBytes = allocs.bytes - _allocsAtBegin.bytes;
-        _current.liveBytes = allocs.liveBytes;
         const Array<AllocTagTotals, kMemTagCount> tags = AllocTracker::GetTagTotals();
+        _current.driverAllocCount = tags[+MemTag::Driver].count - _tagsAtBegin[+MemTag::Driver].count;
+        _current.driverAllocBytes = tags[+MemTag::Driver].bytes - _tagsAtBegin[+MemTag::Driver].bytes;
+        // The tags are read after the totals, so a driver's thread may have added to them in between
+        const auto withoutDriver = [](uint64_t all, uint64_t driver) { return all > driver ? all - driver : 0; };
+        _current.allocCount = withoutDriver(allocs.count - _allocsAtBegin.count, _current.driverAllocCount);
+        _current.allocBytes = withoutDriver(allocs.bytes - _allocsAtBegin.bytes, _current.driverAllocBytes);
+        _current.liveBytes = allocs.liveBytes;
         for (size_t i = 0; i < kMemTagCount; ++i) {
             _current.tagAllocCount[i] = tags[i].count - _tagsAtBegin[i].count;
             _current.tagLiveBytes[i] = tags[i].liveBytes;
@@ -101,6 +112,7 @@ namespace BECore {
         _current.arenaUsedBytes = arenas.used;
         _current.arenaPeakBytes = arenas.peak;
         _current.arenaOverflows = arenas.overflows;
+        _current.frameArenaUsedBytes = FrameArena::Get().GetBytesUsed();
         const PoolTotals pools = GetPoolTotals();
         _current.poolLiveBlocks = pools.liveBlocks;
         _current.poolPageBytes = pools.pageBytes;
@@ -119,6 +131,7 @@ namespace BECore {
         BE_PROFILE_COUNTER("Geometry upload bytes", draws.geometryUploadBytes);
         BE_PROFILE_COUNTER("Texture upload bytes", draws.textureUploadBytes);
         BE_PROFILE_COUNTER("Allocations", _current.allocCount);
+        BE_PROFILE_COUNTER("Driver allocations", _current.driverAllocCount);
         BE_PROFILE_COUNTER("Live bytes", _current.liveBytes);
         if (_current.gpuMs > 0.0) {
             BE_PROFILE_COUNTER("GPU ms", _current.gpuMs);

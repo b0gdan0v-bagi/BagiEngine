@@ -2,6 +2,16 @@
 
 The layout widget and the editor's commands, hotkeys, settings and bars: `.claude/rules/widgets-module.md`, "Editor commands, hotkeys and settings" and "Bars". The processor and GPU readings of the status bar: `Hardware/CLAUDE.md`.
 
+## Undo targets
+
+`edit.undo` and `edit.redo` step one document, the target of `EditorUndoRegistry` (`EditorUndo.h`), so one chord never steps two histories. Whoever answers them asks the registry first.
+
+- **Who claims** is the panel that was in focus last. The focus arriving (`FocusArrival`) at the Scene Editor or the Viewport gives the target to the scene, as does a content file dropped onto the viewport; arriving at the Config Editor gives it to its model (`IPanelModel::OnFocusGained`).
+- **Who keeps.** Every other window, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
+- **The fallback** is the scene's target, built into the registry: another one gives the target back when its panel closes (`Release`) and when it dies (`~IUndoTarget`).
+- **What shows the target:** the `Edit` menu (`MainMenuModel`) and the History panel (`HistoryPanelModel` over `config/panels/HistoryPanel.xml`). A view of its steps is made again only when `Revision()`, the history's `Version()`, `TakesSteps()` or the document's name moved.
+- **A new document with a history** implements `IUndoTarget`, claims when its panel gets the focus, releases when the panel closes, and runs the two commands only while `IsTarget`.
+
 ## The editor in a browser
 
 A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `EditorHost.h` holds what differs: `GetEditorHost()` is `Browser` under Emscripten, and a desktop test sets it (`ScopedEditorHost`) **before** it makes panels, which ask once.

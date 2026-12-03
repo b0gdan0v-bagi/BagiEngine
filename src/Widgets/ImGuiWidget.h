@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/ImGuiFonts.h>
 
@@ -53,6 +54,7 @@ namespace BECore {
         ImGuiFontBuffers _fontBuffers;
         ImGuiFonts _fonts;
         float _appliedWindowScale = 0.0f;
+        FrameToken _frameToken;  // ImGui reads its input, lays out and animates in every frame: frames on demand run at the full rate while this widget lives
     };
 
 }  // namespace BECore

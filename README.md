@@ -25,7 +25,7 @@ A C++23 game engine on a scene graph of `SceneNode` + components. It runs on SDL
 
 ## Build it
 
-You need CMake 3.31 or newer, Ninja, Clang, Git, Python 3 with Jinja2 (the reflection code is generated at configure) and `glslc` from the Vulkan SDK, on the `PATH` or in `VULKAN_SDK`. On Windows also Visual Studio with the C++ tools.
+You need CMake 3.31 or newer, Ninja, Clang, Git, Python 3 with Jinja2 (the reflection code is generated at configure) and `glslc` and `slangc` from a current Vulkan SDK, on the `PATH` or in `VULKAN_SDK`. On Windows also the MSVC libraries and the Windows SDK: the Visual Studio Build Tools with the C++ workload, no IDE (`winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`).
 
 ```bash
 git clone --recurse-submodules https://github.com/b0gdan0v-bagi/BagiEngine.git
@@ -45,11 +45,11 @@ build/macos-debug/bin/BagiDemo              # the demo scene
 build/macos-debug/bin/BagiDemo --editor     # the editor on it
 ```
 
-Windows, from the repository root:
+Windows, from the repository root, in any shell or with the CMake Tools of VS Code (`CI/BagiEngine.code-workspace`):
 
 ```bat
-python CI/scripts/vs_env.py cmake --preset windows-clang-debug
-python CI/scripts/vs_env.py cmake --build --preset windows-clang-debug
+cmake --preset windows-clang-debug
+cmake --build --preset windows-clang-debug
 build\windows-clang-debug\bin\BagiDemo.exe
 ```
 

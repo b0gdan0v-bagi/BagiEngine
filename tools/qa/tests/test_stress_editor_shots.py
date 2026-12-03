@@ -64,7 +64,7 @@ def test_an_unknown_scene_names_the_known_ones(command):
 def test_order_scenes_follows_the_table_whatever_the_order_asked(command):
     asked = [command.SCENE_VIEWPORT, command.SCENE_INSPECTOR, command.SCENE_FRAME]
     assert command.order_scenes(asked) == [command.SCENE_FRAME, command.SCENE_INSPECTOR, command.SCENE_VIEWPORT]
-    assert command.order_scenes(list(command.SCENES))[-1] == command.SCENE_VIEWPORT  # its reset changes what the others show, so it is last
+    assert command.order_scenes(list(command.SCENES))[-1] == command.SCENE_VIEWPORT  # its play and reset change what the others show, so it is last
 
 
 def test_panel_box_is_the_inclusive_box_of_the_rounded_rect(command):

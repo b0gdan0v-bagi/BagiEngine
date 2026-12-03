@@ -1,6 +1,7 @@
 #include "VulkanGpuTimer.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 #include <CoreVulkan/VulkanDevice.h>
 
 namespace BECore {
@@ -53,6 +54,7 @@ namespace BECore {
         if (_pool == VK_NULL_HANDLE) {
             return;
         }
+        BE_MEM_TAG(Driver);
         vkCmdResetQueryPool(cmd, _pool, FirstQuery(slot), kQueriesPerSlot);
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, _pool, FirstQuery(slot) + kBeginQuery);
     }
@@ -61,6 +63,7 @@ namespace BECore {
         if (_pool == VK_NULL_HANDLE) {
             return;
         }
+        BE_MEM_TAG(Driver);
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, _pool, FirstQuery(slot) + kEndQuery);
     }
 

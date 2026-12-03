@@ -3,6 +3,7 @@
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Types/Types.h>
 
 namespace BECore {
 
@@ -55,6 +56,10 @@ namespace BECore {
             [[nodiscard]] bool IsShown(const UIElement* target) const {
                 return _shown && target == _target;
             }
+
+            /// The time at which what is shown changes next if nothing happens to the pointer: the end of the hover delay, of the long press or of the linger; none while only the pointer can
+            /// change it. As of the last `Update`
+            [[nodiscard]] Optional<double> GetNextChangeTime() const;
 
             /// The press that is held, or that the last release ended, lasted `kLongPress` on the target. Cleared by the next press
             [[nodiscard]] bool IsLongPress() const {

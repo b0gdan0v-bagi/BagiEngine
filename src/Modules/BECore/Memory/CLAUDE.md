@@ -67,7 +67,7 @@ For small objects made and freed one at a time (a refcounted state, a node): a f
 
 ## Counters
 
-`ArenaStats` is the only source. `AllocTracker::GetArenaStats()` forwards its snapshot (a thin forwarder, so tools that already read the allocation counters find the arenas there). `FrameStats` takes `arenaUsedBytes`, `arenaPeakBytes` and `arenaOverflows` at `EndFrame`, summed over the arenas alive at that moment, the `Scratch` and `Frame` ones of every thread that used them (`GetArenaTotals`, no allocation); the overflows are the running total, not per frame. The control method `frame_stats` answers them per frame and adds a top-level `arenas` array (`name, capacity, used, peak, overflows, chunks`). The method `memory_stats` and the editor panel are the entry `editor-memory-panel`.
+`ArenaStats` is the only source. `AllocTracker::GetArenaStats()` forwards its snapshot. `FrameStats` takes `arenaUsedBytes`, `arenaPeakBytes` and `arenaOverflows` at `EndFrame`, summed over the arenas alive at that moment, the `Scratch` and `Frame` ones of every thread that used them (`GetArenaTotals`, no allocation); the overflows are the running total, not per frame. The control method `frame_stats` answers them per frame and adds a top-level `arenas` array (`name, capacity, used, peak, overflows, chunks`). `memory_stats` answers `arenas`, `pools` and the main thread's frame arena at the end of each frame (`FrameStats::frameArenaUsedBytes`; `Profiler/CLAUDE.md`).
 
 ## Memory tags (`MemTag.h`)
 

@@ -24,6 +24,9 @@ namespace BECore {
     /// The node at @p path below @p root; null when no node is there; why, when @p path is no path or is over a limit
     [[nodiscard]] std::expected<SceneNode*, StringView> FindSceneNodeByPath(SceneNode& root, StringView path);
 
+    /// The same, reading the names of the segments into @p segmentBuffer: a caller that asks every frame keeps one and no longer allocates once it holds the longest name
+    [[nodiscard]] std::expected<SceneNode*, StringView> FindSceneNodeByPath(SceneNode& root, StringView path, String& segmentBuffer);
+
     /// Appends to @p path the segment of @p node, with no separator: its name escaped, and `[n]` when n earlier children of its parent have the name
     void AppendSceneNodeSegment(String& path, const SceneNode& node);
 

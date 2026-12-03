@@ -109,18 +109,6 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        /// ImGui gives the index no label for a closed combo: the sprite inspector's texture combo is the item drawn just before its rescan button
-        const ImGuiItemRecord* TextureCombo() {
-            const ImGuiItemRecord* previous = nullptr;
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find("##tex_refresh") != StringView::npos) {
-                    return previous;
-                }
-                previous = item.visible ? &item : previous;
-            }
-            return nullptr;
-        }
-
         /// Drags a file from the source onto @p target and releases it there; returns whether the target showed the highlight before the release
         bool Drop(AssetKind kind, StringView path, const ImGuiItemRecord* target) {
             if (target == nullptr) {
@@ -229,7 +217,7 @@ namespace BECore::Tests {
         _component = sprite.Get();
         Settle();
 
-        EXPECT_TRUE(Drop(AssetKind::Texture, "assets/drop_probe.png", TextureCombo()));
+        EXPECT_TRUE(Drop(AssetKind::Texture, "assets/drop_probe.png", Find("Texture##sprite_texture")));
         EXPECT_EQ(sprite->_texturePath.ToStringView(), "assets/drop_probe.png");
         EXPECT_FALSE(sprite->GetTexture()) << "the component still draws the texture of the old path";
         EXPECT_TRUE(_changed);
@@ -241,7 +229,7 @@ namespace BECore::Tests {
         _component = sprite.Get();
         Settle();
 
-        EXPECT_FALSE(Drop(AssetKind::Texture, "assets/drop_probe.png", TextureCombo()));
+        EXPECT_FALSE(Drop(AssetKind::Texture, "assets/drop_probe.png", Find("Texture##sprite_texture")));
         EXPECT_TRUE(sprite->_texturePath.Empty());
         EXPECT_FALSE(_changed);
     }

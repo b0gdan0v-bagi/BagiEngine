@@ -20,6 +20,7 @@ check_equal("suffix" "${BE_WEB_OUTPUT_SUFFIX}" ".html")
 check_equal("engine root" "${BE_WEB_ENGINE_ROOT}" "/bagi/engine")
 check_equal("game root" "${BE_WEB_GAME_ROOT}" "/bagi/game")
 check_equal("web root" "${BE_WEB_WEB_ROOT}" "/bagi/web")
+check_equal("game web root" "${BE_WEB_GAME_WEB_ROOT}" "/bagi/game-web")
 
 # --- be_web_preload_args: config/ and assets/ of each layer that has one, lowest priority first
 file(MAKE_DIRECTORY "${CHECK_DIR}/engine/config" "${CHECK_DIR}/engine/assets"
@@ -97,6 +98,52 @@ check_equal("missing cooked layers" "${missing}" "${CHECK_DIR}/cooked-none/layer
 check_equal("no entry for a missing layer" "${preload}"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets;--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets")
 
+# The game's web/ is the layer above the engine's: only its config/ enters the page (assets/, app.json and icons do not)
+file(MAKE_DIRECTORY "${CHECK_DIR}/gameweb/config" "${CHECK_DIR}/gameweb/assets" "${CHECK_DIR}/gameweb/icons")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
+    GAME_WEB_ROOT "${CHECK_DIR}/gameweb")
+set(expected
+    "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
+    "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
+    "--preload-file ${CHECK_DIR}/game/config@/bagi/game/config"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config"
+    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/game-web/config")
+check_equal("preload, the four layers" "${preload}" "${expected}")
+
+# With a cook both web layers stay XML, and the game's web config/ is not a layer the cook numbers: a game without config/ leaves
+# the numbering at the engine's layer0
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
+    GAME_WEB_ROOT "${CHECK_DIR}/gameweb" COOKED_DIR "${CHECK_DIR}/cooked" MISSING missing)
+set(expected
+    "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config"
+    "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
+    "--preload-file ${CHECK_DIR}/cooked/layer1/config@/bagi/game/config"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config"
+    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/game-web/config")
+check_equal("preload, cooked, with the game's web layer" "${preload}" "${expected}")
+check_equal("nothing missing with the game's web layer" "${missing}" "")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/noconfig"
+    GAME_WEB_ROOT "${CHECK_DIR}/gameweb" COOKED_DIR "${CHECK_DIR}/cooked" MISSING missing)
+set(expected
+    "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config"
+    "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
+    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/game-web/config")
+check_equal("preload, cooked, the game's web layer takes no number" "${preload}" "${expected}")
+check_equal("no cooked layer asked for the game's web layer" "${missing}" "")
+
+# A game's web/ without config/, or no web/ at all, adds nothing
+file(MAKE_DIRECTORY "${CHECK_DIR}/gameweb-bare/icons")
+foreach(root gameweb-bare gameweb-none)
+    be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_WEB_ROOT "${CHECK_DIR}/${root}")
+    set(expected
+        "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
+        "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets")
+    check_equal("preload, ${root}" "${preload}" "${expected}")
+endforeach()
+
 # --- be_web_content_inputs: the files of a folder plus a stamp with the sorted list of them, rewritten only when the list changes
 set(content "${CHECK_DIR}/content")
 set(stamp "${CHECK_DIR}/stamps/content.txt")
@@ -124,6 +171,12 @@ be_web_content_inputs(OUT inputs FOLDER "${content}" STAMP "${stamp}")
 file(READ "${stamp}" stamp_removed)
 check_equal("stamp, files deleted" "${stamp_removed}" "${content}/sub/a%40x%40.txt\n")
 check_equal("content inputs after the deletion" "${inputs}" "${content}/sub/a@x@.txt;${stamp}")
+
+# A folder that is not there is the stamp alone, so that its appearing can be told from the stamp
+be_web_content_inputs(OUT inputs FOLDER "${CHECK_DIR}/content-none/config" STAMP "${CHECK_DIR}/stamps/none.txt")
+check_equal("content inputs of a missing folder" "${inputs}" "${CHECK_DIR}/stamps/none.txt")
+file(READ "${CHECK_DIR}/stamps/none.txt" stamp_none)
+check_equal("stamp of a missing folder" "${stamp_none}" "\n")
 
 # --- be_web_link_options: the same list for every configuration, the assertions behind a generator expression
 be_web_link_options(OUT options)

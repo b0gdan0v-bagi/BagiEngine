@@ -200,6 +200,13 @@ namespace BECore {
         /// (`SetInheritedState`) answers with the owner's, so a button's picture and caption move with its box
         [[nodiscard]] float GetStateDuration() const;
 
+        /**
+         * What a part of this element draws for @p target, its state look now: @p target itself when `GetStateDuration()` is 0, else what @p blend shows at the game time. While the blend is on its
+         * way the main loop is asked for the next frame (`Time/CLAUDE.md`, "A UI that moves by time"). Call it once per draw and blend
+         */
+        template <typename T>
+        [[nodiscard]] const T& FollowState(UIBlend<T>& blend, const T& target) const;
+
         /// The element does not react: `groupDisabled` or the `disabled` of its `UIInputClicker` (a control that has a `disabled` of its own adds it). A disabled element still takes the click and
         /// does nothing with it
         [[nodiscard]] virtual bool IsDisabled() const;
@@ -264,8 +271,8 @@ namespace BECore {
         /// that always shows its state calls it itself
         void DrawStateBox(IRenderer& renderer);
 
-        /// The look to draw for @p target (this element's state look now): @p target itself when `GetStateDuration()` is 0, else what the blend of this element shows at the game time. Call it
-        /// once per draw; a control that draws its own state box (`UIDropdown`) passes its look through it
+        /// `FollowState` of the box: the look to draw for @p target (this element's state look now). Call it once per draw; a control that draws its own state box (`UIDropdown`) passes its look
+        /// through it
         [[nodiscard]] const UIStateLook::Look& ShownLook(const UIStateLook::Look& target);
 
         /**

@@ -8,6 +8,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/Backends/ChromeTraceBackend.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Profiler/MemorySnapshot.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Profiler/ProfilerAnswers.h>
 #include <EASTL/sort.h>
@@ -20,6 +21,9 @@ namespace BECore {
         constexpr StringView kDefaultTracePath = "trace.json";
         constexpr int64_t kDefaultTopZones = 20;
         constexpr int64_t kMaxTopZones = 1000;
+        constexpr int64_t kDefaultMemoryFrames = 60;
+        constexpr StringView kSortByBytes = "bytes";
+        constexpr StringView kSortByCount = "count";
 
         /// Writes an object of @p count members whose names @p nameOf gives in no particular order, in byte order of the names
         /// (the bytes a client has always seen). Up to kInlineMembers names sort on the stack
@@ -47,12 +51,18 @@ namespace BECore {
             writer.Member("arenaOverflows", stats.arenaOverflows);
             writer.Member("arenaPeakBytes", stats.arenaPeakBytes);
             writer.Member("arenaUsedBytes", stats.arenaUsedBytes);
+            writer.Key("batchBreaks");
+            WriteMembersByName(
+                writer, kBatchBreakCount, [](size_t i) { return EnumUtils<BatchBreak>::ToString(static_cast<BatchBreak>(i)); }, [&](size_t i) { writer.Value(stats.draws.batchBreaks[i]); });
             writer.Key("counters");
             WriteMembersByName(writer, stats.counters.size(), [&](size_t i) { return stats.counters[i].name.ToStringView(); }, [&](size_t i) { writer.Value(stats.counters[i].value); });
             writer.Member("cpuMs", stats.cpuMs);
             writer.Member("drawCalls", stats.draws.drawCalls);
+            writer.Member("driverAllocBytes", stats.driverAllocBytes);
+            writer.Member("driverAllocCount", stats.driverAllocCount);
             writer.Member("frame", stats.frame);
             writer.Member("frameMs", stats.frameMs);
+            writer.Member("geometryUploadBytes", stats.draws.geometryUploadBytes);
             writer.Member("gpuMs", stats.gpuMs);
             writer.Member("liveBytes", stats.liveBytes);
             writer.Member("paused", stats.paused);
@@ -66,6 +76,7 @@ namespace BECore {
             writer.Key("tagLiveBytes");
             WriteMembersByName(writer, kMemTagCount, [](size_t i) { return EnumUtils<MemTag>::ToString(static_cast<MemTag>(i)); }, [&](size_t i) { writer.Value(stats.tagLiveBytes[i]); });
             writer.Member("textureSwitches", stats.draws.textureSwitches);
+            writer.Member("textureUploadBytes", stats.draws.textureUploadBytes);
             writer.Member("triangles", stats.draws.triangles);
             writer.EndObject();
         }
@@ -80,6 +91,34 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be an integer from 1 to {}", key, max)));
             }
             return *value;
+        }
+
+        /// The `reset` member of a method that clears the zone statistics, false when absent
+        std::expected<bool, ControlError> ReadReset(JsonView params) {
+            if (!FindParam(params, "reset")) {
+                return false;
+            }
+            const auto value = GetParamBool(params, "reset");
+            if (!value) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'reset' has to be a boolean"));
+            }
+            return *value;
+        }
+
+        /// The `sort` member of `memory_stats`, by bytes when absent
+        std::expected<AllocTreeSort, ControlError> ReadTreeSort(JsonView params) {
+            if (!FindParam(params, "sort")) {
+                return AllocTreeSort::Bytes;
+            }
+            if (const auto given = GetParamString(params, "sort")) {
+                if (*given == kSortByBytes) {
+                    return AllocTreeSort::Bytes;
+                }
+                if (*given == kSortByCount) {
+                    return AllocTreeSort::Count;
+                }
+            }
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'sort' has to be \"{}\" or \"{}\"", kSortByBytes, kSortByCount)));
         }
 
         void WriteArenas(JsonWriter& writer, const Vector<ArenaStatsEntry>& arenas) {
@@ -203,14 +242,10 @@ namespace BECore {
                 call.Fail(top.error());
                 return;
             }
-            bool reset = false;
-            if (FindParam(call.Params(), "reset")) {
-                const auto value = GetParamBool(call.Params(), "reset");
-                if (!value) {
-                    call.Fail(ControlErrors::kInvalidParams, "'reset' has to be a boolean");
-                    return;
-                }
-                reset = *value;
+            const auto reset = ReadReset(call.Params());
+            if (!reset) {
+                call.Fail(reset.error());
+                return;
             }
 
             const Vector<ZoneAllocStats> zones = AllocTracker::GetZoneStats();
@@ -234,7 +269,31 @@ namespace BECore {
                 answer.zones.push_back(ProfilerAllocZone::Read(zones[i]));
             }
             call.ReplyObject(answer);
-            if (reset) {
+            if (*reset) {
+                AllocTracker::ResetZoneStats();
+            }
+        }
+
+        void HandleMemoryStats(ControlCall& call) {
+            const auto sort = ReadTreeSort(call.Params());
+            if (!sort) {
+                call.Fail(sort.error());
+                return;
+            }
+            const auto frames = ReadCount(call.Params(), "frames", kDefaultMemoryFrames, static_cast<int64_t>(FrameStatsCollector::kFrameHistory));
+            if (!frames) {
+                call.Fail(frames.error());
+                return;
+            }
+            const auto reset = ReadReset(call.Params());
+            if (!reset) {
+                call.Fail(reset.error());
+                return;
+            }
+            MemorySnapshot snapshot;
+            ReadMemorySnapshot(CoreManager::GetFrameStats(), static_cast<size_t>(*frames), *sort, snapshot);
+            call.ReplyObject(MemoryStatsAnswer::Read(snapshot));
+            if (*reset) {
                 AllocTracker::ResetZoneStats();
             }
         }
@@ -243,6 +302,7 @@ namespace BECore {
 
     void RegisterProfilerControl(ControlService& service) {
         service.RegisterHandler("frame_stats", HandleFrameStats);
+        service.RegisterHandler("memory_stats", HandleMemoryStats);
         service.RegisterHandler("profiler_dump", HandleProfilerDump);
         service.RegisterHandler("zone_allocs", HandleZoneAllocs);
 
@@ -250,11 +310,18 @@ namespace BECore {
                                                "block pool; tags: the totals of every memory tag, each frame's tagAllocCount and tagLiveBytes by tag name",
                                                {{"frames", "integer", false, Format("How many frames, 1 to {} (default 1)", FrameStatsCollector::kFrameHistory)}},
                                                /*quiet=*/true});
+        service.DescribeMethod("memory_stats",
+                               {"Where the memory is: arenas, block pools, the main thread's frame arena over the last frames (frameArenaUsed, bytes, oldest first), the heap totals and "
+                                "the allocations as a call tree of profiler zones (tree: preorder rows with depth; allocs and bytes include the rows below, selfAllocs and selfBytes do not)",
+                                {{"sort", "string", false, Format("The order of sibling rows of the tree, \"{}\" (default) or \"{}\", the most first", kSortByBytes, kSortByCount)},
+                                 {"frames", "integer", false, Format("How many frames of frameArenaUsed, 1 to {} (default {})", FrameStatsCollector::kFrameHistory, kDefaultMemoryFrames)},
+                                 {"reset", "boolean", false, "Clear the zone statistics after answering: the tree, the counts of zone_allocs and framesSinceReset"}},
+                                /*quiet=*/true});
         service.DescribeMethod("profiler_dump", {"Writes the Chrome trace of the run (the game has to record one)",
                                                  {{"path", "string", false, Format("A relative file name without '..' (default {})", kDefaultTracePath)}}});
         service.DescribeMethod("zone_allocs", {"Allocations per profiler zone, per zone and allocation name (names), per zone and size bucket (sizes) and the totals",
                                                {{"top", "integer", false, Format("How many zones, names and size histograms, 1 to {} (default {})", kMaxTopZones, kDefaultTopZones)},
-                                                {"reset", "boolean", false, "Clear the per-zone, per-name and per-size counts after answering"}},
+                                                {"reset", "boolean", false, "Clear the per-zone, per-name, per-size and call tree counts after answering"}},
                                                /*quiet=*/true});
     }
 

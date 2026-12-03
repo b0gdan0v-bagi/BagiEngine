@@ -114,7 +114,7 @@ namespace BECore::Tests {
     TEST(RoomPlayTest, NothingToDoBeforeTheStart) {
         TestRoom test = MakeTestRoom(1);
         const PlayerId player = test.members[0].player;
-        EXPECT_EQ(CodeOf(test.room.PerformAction(player, 0, CardActionDoc("c0_0"))), RoomErrors::kNotStarted);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(player, kNow, 0, CardActionDoc("c0_0"))), RoomErrors::kNotStarted);
         EXPECT_EQ(CodeOf(test.room.GetSeatView(player)), RoomErrors::kNotStarted);
         EXPECT_EQ(CodeOf(test.room.GetSeatActions(player)), RoomErrors::kNotStarted);
         EXPECT_EQ(CodeOf(test.room.GetSeatView(77)), RoomErrors::kNotInRoom);
@@ -169,21 +169,21 @@ namespace BECore::Tests {
         EXPECT_EQ((*test.room.GetSeatActions(b))->Count(), 0u);
 
         // Off turn, a card of another seat, a malformed action, a stale version: nothing changes
-        EXPECT_EQ(CodeOf(test.room.PerformAction(b, version, CardActionDoc("c1_0"))), RoomErrors::kNotYourTurn);
-        EXPECT_EQ(CodeOf(test.room.PerformAction(a, version, CardActionDoc("c1_0"))), RoomErrors::kIllegalAction);
-        EXPECT_EQ(CodeOf(test.room.PerformAction(a, version, JsonDoc("{}"))), ControlErrors::kInvalidParams);
-        EXPECT_EQ(CodeOf(test.room.PerformAction(a, version + 1, CardActionDoc("c0_0"))), RoomErrors::kStaleAction);
-        EXPECT_EQ(CodeOf(test.room.PerformAction(a, 0, CardActionDoc("c0_0"))), RoomErrors::kStaleAction);
-        EXPECT_EQ(CodeOf(test.room.PerformAction(88, version, CardActionDoc("c0_0"))), RoomErrors::kNotInRoom);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(b, kNow, version, CardActionDoc("c1_0"))), RoomErrors::kNotYourTurn);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(a, kNow, version, CardActionDoc("c1_0"))), RoomErrors::kIllegalAction);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(a, kNow, version, JsonDoc("{}"))), ControlErrors::kInvalidParams);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(a, kNow, version + 1, CardActionDoc("c0_0"))), RoomErrors::kStaleAction);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(a, kNow, 0, CardActionDoc("c0_0"))), RoomErrors::kStaleAction);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(88, kNow, version, CardActionDoc("c0_0"))), RoomErrors::kNotInRoom);
         EXPECT_EQ(test.room.GetGameVersion(), version);
         EXPECT_EQ(test.Game().GetPlayCount(), 0);
 
-        const auto outcome = test.room.PerformAction(a, version, CardActionDoc("c0_1"));
+        const auto outcome = test.room.PerformAction(a, kNow, version, CardActionDoc("c0_1"));
         ASSERT_TRUE(outcome.has_value());
         EXPECT_GT(test.room.GetGameVersion(), version);
         EXPECT_EQ(test.Game().GetPlayCount(), 1);
         // The old version is stale now
-        EXPECT_EQ(CodeOf(test.room.PerformAction(b, version, CardActionDoc("c1_0"))), RoomErrors::kStaleAction);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(b, kNow, version, CardActionDoc("c1_0"))), RoomErrors::kStaleAction);
         ExpectViewsDoNotLeak(test);
     }
 
@@ -200,7 +200,7 @@ namespace BECore::Tests {
         const auto inside = After(std::chrono::seconds(29));
         EXPECT_FALSE(test.room.IsSeatComputerControlled(0, inside));
         EXPECT_FALSE(test.room.StepComputers(inside));
-        EXPECT_EQ(CodeOf(test.room.PerformAction(a, test.room.GetGameVersion(), CardActionDoc("c0_0"))), RoomErrors::kNotYourTurn);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(a, kNow, test.room.GetGameVersion(), CardActionDoc("c0_0"))), RoomErrors::kNotYourTurn);
         EXPECT_EQ(test.Game().GetPlayCount(), 0);
 
         // After the grace a computer plays the lowest card of the seat
@@ -233,7 +233,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(test.room.IsSeatComputerControlled(0, late));
         EXPECT_FALSE(test.room.StepComputers(late));
         EXPECT_TRUE(test.room.GetLobbySnapshot().seats[0].connected);
-        EXPECT_EQ(CodeOf(test.room.PerformAction(a, test.room.GetGameVersion(), CardActionDoc("c0_0"))), "<ok>");
+        EXPECT_EQ(CodeOf(test.room.PerformAction(a, kNow, test.room.GetGameVersion(), CardActionDoc("c0_0"))), "<ok>");
         EXPECT_EQ(test.Game().GetPlayCount(), 1);
         // A return that changes nothing does not move the revision
         const uint64_t after = test.room.GetLobbyRevision();
@@ -284,7 +284,7 @@ namespace BECore::Tests {
                 ASSERT_TRUE(actions.has_value());
                 if ((*actions)->Count() != 0) {
                     const JsonDoc listed(ActionsText(**actions));
-                    const auto result = test.room.PerformAction(player, test.room.GetGameVersion(), ItemAt(listed.Root(), 0));
+                    const auto result = test.room.PerformAction(player, now, test.room.GetGameVersion(), ItemAt(listed.Root(), 0));
                     EXPECT_TRUE(result.has_value());
                     ExpectViewsDoNotLeak(test);
                 }
@@ -297,7 +297,7 @@ namespace BECore::Tests {
         EXPECT_EQ(test.room.GetLobbySnapshot().phase, RoomPhase::Finished);
         EXPECT_EQ((*test.room.GetSeatActions(a))->Count(), 0u);
         EXPECT_FALSE(test.room.StepComputers(now + std::chrono::seconds(5)));
-        EXPECT_EQ(CodeOf(test.room.PerformAction(a, test.room.GetGameVersion(), CardActionDoc("c0_0"))), RoomErrors::kNotYourTurn);
+        EXPECT_EQ(CodeOf(test.room.PerformAction(a, kNow, test.room.GetGameVersion(), CardActionDoc("c0_0"))), RoomErrors::kNotYourTurn);
     }
 
     TEST(RoomPlayTest, ComputersWaitForTheDelay) {
@@ -420,7 +420,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(room.Start(joined->player, kNow, options).has_value());
         EXPECT_EQ((*game)->startOptions, String(options.Text().data(), options.Text().size()));
         const String move = CardActionText("c0_0");
-        EXPECT_TRUE(room.PerformAction(joined->player, room.GetGameVersion(), JsonDoc(move)).has_value());
+        EXPECT_TRUE(room.PerformAction(joined->player, kNow, room.GetGameVersion(), JsonDoc(move)).has_value());
         EXPECT_EQ((*game)->lastAction, move);
     }
 

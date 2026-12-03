@@ -20,7 +20,8 @@ namespace BECore {
         _names.clear();
         _nameText.clear();
         _pending.clear();
-        if (writer.GetDepth() >= JsonWriter::kMaxDepth) {
+        _isCut = writer.GetDepth() >= JsonWriter::kMaxDepth;
+        if (_isCut) {
             return;
         }
         writer.BeginObject();
@@ -230,7 +231,11 @@ namespace BECore {
     }
 
     bool JsonStreamSerializer::BeginObject(StringView name) {
-        if (_scopes.empty() || _scopes.back().kind == JsonStreamScopeKind::Array || !CanOpenContainer()) {
+        if (_scopes.empty() || _scopes.back().kind == JsonStreamScopeKind::Array) {
+            return false;
+        }
+        if (!CanOpenContainer()) {
+            _isCut = true;
             return false;
         }
         if (Prepare(name, false) == JsonStreamPlace::Skip) {
@@ -249,7 +254,11 @@ namespace BECore {
     }
 
     bool JsonStreamSerializer::BeginArray(StringView name, StringView /*elementName*/, size_t& /*count*/) {
-        if (_scopes.empty() || _scopes.back().kind == JsonStreamScopeKind::Array || !CanOpenContainer()) {
+        if (_scopes.empty() || _scopes.back().kind == JsonStreamScopeKind::Array) {
+            return false;
+        }
+        if (!CanOpenContainer()) {
+            _isCut = true;
             return false;
         }
         if (Prepare(name, false) == JsonStreamPlace::Skip) {
@@ -269,7 +278,11 @@ namespace BECore {
 
     bool JsonStreamSerializer::BeginArrayElement() {
         // The element's object is opened later, one level under the array: it has to fit
-        if (_scopes.empty() || _scopes.back().kind != JsonStreamScopeKind::Array || _writer->GetDepth() >= JsonWriter::kMaxDepth) {
+        if (_scopes.empty() || _scopes.back().kind != JsonStreamScopeKind::Array) {
+            return false;
+        }
+        if (_writer->GetDepth() >= JsonWriter::kMaxDepth) {
+            _isCut = true;
             return false;
         }
         Scope element{JsonStreamScopeKind::Element, _names.size(), _nameText.size()};

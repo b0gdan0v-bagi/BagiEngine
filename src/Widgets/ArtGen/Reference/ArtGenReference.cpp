@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <cstdio>
 
 namespace BECore {
 
@@ -10,6 +11,8 @@ namespace BECore {
         constexpr StringView kModeKey = "mode";
         constexpr StringView kImageKey = "image";
         constexpr StringView kWeightKey = "weight";
+        constexpr StringView kMoreImagesKey = "moreImages";
+        constexpr StringView kBadMoreImages = "'reference.moreImages' must be a list of non-empty strings";
         constexpr StringView kImageKind = "image";
 
         String Slashed(StringView path) {
@@ -80,6 +83,14 @@ namespace BECore {
         writer.BeginObject();
         writer.Member(kImageKey, StringView(reference.image.data(), reference.image.size()));
         writer.Member(kModeKey, StringView(reference.mode.data(), reference.mode.size()));
+        if (!reference.moreImages.empty()) {
+            writer.Key(kMoreImagesKey);
+            writer.BeginArray();
+            for (const String& image : reference.moreImages) {
+                writer.Value(StringView(image.data(), image.size()));
+            }
+            writer.EndArray();
+        }
         if (reference.weight) {
             writer.Member(kWeightKey, *reference.weight);
         }
@@ -107,7 +118,47 @@ namespace BECore {
                 return std::unexpected(String("'reference.weight' must be a number"));
             }
         }
+        if (const Optional<JsonView> more = FindParam(value, kMoreImagesKey); more && !more->IsNull()) {
+            if (!more->IsArray()) {
+                return std::unexpected(String(kBadMoreImages));
+            }
+            for (const JsonView item : more->Items()) {
+                String path;
+                if (!item.ReadText(path) || path.empty()) {
+                    return std::unexpected(String(kBadMoreImages));
+                }
+                reference.moreImages.push_back(std::move(path));
+            }
+        }
         return reference;
+    }
+
+    ArtGenReference ArtGenReferenceWithMode(ArtGenReference reference, StringView mode) {
+        reference.mode = String(mode);
+        reference.weight.reset();
+        if (mode != kArtGenReferenceStyleMode) {
+            reference.moreImages.clear();
+        }
+        return reference;
+    }
+
+    Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight) {
+        if (!makesImages || !slot) {
+            return {};
+        }
+        ArtGenReference sent = *slot;
+        if (!takesWeight) {
+            sent.weight.reset();
+        }
+        return sent;
+    }
+
+    void FormatArtGenReferenceMore(const ArtGenReference& reference, char* out, size_t size) {
+        if (reference.moreImages.empty()) {
+            std::snprintf(out, size, "%s", "");
+        } else {
+            std::snprintf(out, size, " +%zu more", reference.moreImages.size());
+        }
     }
 
     ArtGenReference ArtGenReferenceOfFile(StringView gameRoot, StringView realPath, StringView mode) {

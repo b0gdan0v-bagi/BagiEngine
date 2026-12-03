@@ -6,7 +6,7 @@
   <elements>
     <element type="PanelRow" id="saveRow">
       <elements>
-        <element type="PanelButton" id="save" icon="save" text="Save" command="scene.save" enableWhen="scene.dirty" tooltip="Write the active scene back to its config file"/>
+        <element type="PanelButton" id="save" icon="save" text="Save" command="scene.save" enableWhen="scene.canSave" tooltip="Write the active scene back to its config file; not while the game plays (Stop first)"/>
         <element type="PanelText" id="unsaved" text="(unsaved changes)" style="Warning" visible="scene.dirty"/>
       </elements>
     </element>

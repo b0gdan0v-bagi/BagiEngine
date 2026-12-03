@@ -5,20 +5,15 @@
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenInputValue.h>
+#include <Widgets/ArtGen/Provider/ArtGenPrice.h>
+#include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <cstdint>
 #include <expected>
 
 namespace BECore {
 
-    /// One named input of a workflow as the service described it: the graph's own value and, for a combo, what the generator offers
-    struct ArtGenWorkflowInput {
-        String name;
-        ArtGenInputValue defaultValue;
-        Vector<ArtGenInputValue> choices;  // empty: a free value
-    };
-
-    /// A workflow the game can use (tools/artgen/artgen_preset.py `Workflow.describe`); a broken one carries its error
+    /// A workflow the game can use (tools/artgen/artgen_comfyui.py `Workflow.describe`); a broken one carries its error
     struct ArtGenWorkflow {
         String name;
         String source;  // "game" or "engine"
@@ -43,25 +38,30 @@ namespace BECore {
         String kind;  // "image" or "audio": its workflow's
         String error;
         String data;
+        String provider = String(kArtGenDefaultProvider);  // what makes its files
+        Optional<double> price;                            // USD one file of it may cost at most; none: free, or the service has not said
+        ArtGenPriceFacts priceFacts;                       // what its content adds to the price of a request
     };
 
     /// The named inputs the service fills itself, never a param of a preset (tools/artgen/CLAUDE.md, "Presets")
     [[nodiscard]] bool IsArtGenServiceInput(StringView input);
 
-    /// A preset as the text of its file: the keys in the order of the docs (preset, title, workflow, prompt, negative, size, params, accept,
-    /// then `reference`, then any other in byte order), each value compact with its keys in byte order, two-space indented, a newline at the end.
+    /// A preset as the text of its file: the keys in the order of the docs (preset, title, provider, workflow, prompt, negative, size, params,
+    /// accept, atlas, then `reference`, then any other in byte order), each value compact with its keys in byte order, two-space indented, a newline at the end.
     /// By hand: a file with the keys of the docs in their order, which no writer of the keys in byte order gives
     [[nodiscard]] String FormatArtGenPresetFile(JsonView preset);
 
-    /// Checks the shape the C++ side owns before a save: an object with `preset` 1, `workflow` and `prompt` text, `size` [w, h] of positive
-    /// integers, `params` an object, `accept` image settings in range, `reference` the shape of `ReadArtGenReference`. Everything else (does the workflow have the input) is the service's to say
+    /// Checks the shape the C++ side owns before a save: an object with `preset` 1, `prompt` text, `provider` non-empty text when present,
+    /// `workflow` text for the default provider (named or not; another takes none), `size` [w, h] of positive integers, `params` an object,
+    /// `accept` image settings in range, `reference` the shape of `ReadArtGenReference`. Everything else (does the provider or the workflow
+    /// have the input) is the service's to say
     [[nodiscard]] std::expected<void, String> CheckArtGenPresetShape(JsonView preset);
     /// CheckArtGenPresetShape() of a document's text; text that is not JSON is "a preset is a JSON object" too, as any other value that is not an object
     [[nodiscard]] std::expected<void, String> CheckArtGenPresetText(StringView text);
 
     /**
-     * @brief The preset form of the Generate panel without ImGui: the fields of one preset, its params as overrides of the workflow's
-     * defaults, and the file it came from, so the panel knows what is unsaved and can revert.
+     * @brief The preset form of the Generate panel without ImGui: the fields of one preset, its params as overrides of the defaults of its
+     * workflow or provider, and the file it came from, so the panel knows what is unsaved and can revert.
      *
      * The text fields are fixed buffers the panel edits in place; after an edit the panel calls Touch(). Keys of the file the form does not
      * show are kept and written back, so loading and saving an unchanged file changes nothing (also `accept` and `reference`, which the form
@@ -85,7 +85,7 @@ namespace BECore {
 
         /// Takes @p preset as the saved state: its name, source and content
         void Load(const ArtGenPreset& preset);
-        /// An empty preset on @p workflow, not saved anywhere yet
+        /// An empty preset of the default provider on @p workflow, not saved anywhere yet
         void New(StringView workflow);
         /// The same content under the name `<name>_copy`, not saved anywhere yet
         void Duplicate();
@@ -109,9 +109,19 @@ namespace BECore {
         [[nodiscard]] const String& GetBaseSource() const {
             return _baseSource;
         }
+        /// Nothing was loaded or made: not the same as a preset without a workflow, which a provider without workflows has
         [[nodiscard]] bool IsEmpty() const {
-            return _workflow.empty();
+            return !_holdsPreset;
         }
+
+        /// What makes the preset's files; the default provider for a preset that names none
+        [[nodiscard]] const String& GetProvider() const {
+            return _provider;
+        }
+        /// Another provider, described by the service. One with workflows takes the first of @p workflows a person picks (no broken one, no
+        /// reference variant); one without drops the workflow. What the target cannot take is dropped, as the service would refuse it: the
+        /// params it has no input for, a size it does not list, a negative, a reference weight, and the further pictures past what it holds
+        void SetProvider(const ArtGenProvider& described, const Vector<ArtGenWorkflow>& workflows);
 
         [[nodiscard]] const String& GetWorkflow() const {
             return _workflow;
@@ -151,6 +161,11 @@ namespace BECore {
             return _extra.Contains("reference");
         }
 
+        /// What the content adds to the price of a request, its own reference as the form holds it now
+        [[nodiscard]] ArtGenPriceFacts GetPriceFacts() const {
+            return {_regenerateExtra, _reference ? ArtGenPicturesOf(*_reference) : 0};
+        }
+
         /// Call after an edit of a field: the dirty check is made again only then
         void Touch() {
             ++_revision;
@@ -176,8 +191,14 @@ namespace BECore {
         bool ReadAccept(JsonView value);
         /// The same for `reference`
         bool ReadReference(JsonView value);
+        /// Drops the params that have none of @p inputs
+        void KeepParams(const Vector<ArtGenWorkflowInput>& inputs);
 
+        bool _holdsPreset = false;
+        String _provider = String(kArtGenDefaultProvider);
+        bool _providerInFile = false;  // the file names its provider, so it stays written when it is the default one
         String _workflow;
+        int32_t _regenerateExtra = 0;  // of the loaded content, which the form keeps and does not edit
         Vector<Param> _params;
         JsonMemberMap _extra;  // keys of the file the form does not show, a malformed `accept` or `reference` among them
         ArtGenImageSettings _accept;

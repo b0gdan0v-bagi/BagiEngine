@@ -20,11 +20,12 @@ int main(int argc, char* argv[]) {
     }
 
     SeatedGameRegistry registry;
-    if (!args->testGames) {
+    // A deletion needs no game
+    if (!args->testGames && args->deleteAccount.empty()) {
         std::fprintf(stderr, "BagiRoomServer: this executable has no product game; start it with --test-games (a game brings its own server main)\n");
         return 1;
     }
-    registry.Register(SeatedGameInfo{"cards", DemoCardGame::kSeatCount}, [] { return MakeUnique<DemoCardGame>(); });
+    registry.Register(SeatedGameInfo{"cards", DemoCardGame::kSeatCount}, [] { return MakeUnique<DemoCardGame>(); }, &ApplyDemoCardRecords);
     registry.Register(SeatedGameInfo{"cards-leaky", DemoCardGame::kSeatCount}, [] { return MakeUnique<LeakyDemoCardGame>(); });
 
     return RunRoomServer(registry, *args);

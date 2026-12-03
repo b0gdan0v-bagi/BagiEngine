@@ -1,8 +1,6 @@
 """export_schema against a fake game that serves `schema` (fake_schema_game.py) and against the fake control server alone."""
 
 import json
-import sys
-from pathlib import Path
 
 import pytest
 from schema_support import FIXTURES, TESTS_DIR
@@ -10,16 +8,14 @@ from schema_support import FIXTURES, TESTS_DIR
 import export_schema
 from bagi_control_client import BagiControlClient
 from fake_control_server import FakeControlServer
+from fake_executable import run_script, write_executable
 
 FAKE_GAME = TESTS_DIR / "fake_schema_game.py"
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the fake game is a script with a shebang here")
 
 
 @pytest.fixture
 def fake_game_exe(tmp_path, monkeypatch):
-    exe = tmp_path / "FakeGame"
-    exe.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_GAME)!r}, run_name='__main__')\n")
-    exe.chmod(0o755)
+    exe = write_executable(tmp_path / "FakeGame", run_script(FAKE_GAME))
     monkeypatch.setenv("FAKE_SCHEMA_FILE", str(FIXTURES / "schema.json"))
     return exe
 

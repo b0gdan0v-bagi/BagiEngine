@@ -118,6 +118,10 @@ namespace BECore::Tests {
 
             static constexpr uint8_t kEditedGreen = 77;
 
+            [[nodiscard]] bool IsEditing() const {
+                return _editing;
+            }
+
         private:
             bool _editing;
         };
@@ -362,6 +366,37 @@ namespace BECore::Tests {
         EXPECT_TRUE(PropVisit::Visit(editing, color, "color"));
         EXPECT_FALSE(color.HasToken()) << "an edit makes it a literal colour: the token would overwrite it at the next switch";
         EXPECT_EQ(color.g, GreenEditor::kEditedGreen);
+    }
+
+    // This file includes PropertyVisitorDispatch.h before any UI header on purpose: an element has to find the rule of its colour in that order too
+    TEST_F(UIThemeResolveTest, AnInspectorEditOfAColourInAContainerDropsItsToken) {
+        const UIColor token = UIColor::FromToken("panel"_intern);
+        Vector<UIColor> list{token, token};
+        Optional<UIColor> optional = token;
+        Map<String, UIColor> map;
+        map["key"] = token;
+        Variant<std::monostate, UIColor> variant = token;
+
+        const auto visit = [&](GreenEditor& editor) {
+            EXPECT_EQ(PropVisit::Visit(editor, list, "list"), editor.IsEditing()) << "Vector";
+            EXPECT_EQ(PropVisit::Visit(editor, optional, "optional"), editor.IsEditing()) << "Optional";
+            EXPECT_EQ(PropVisit::Visit(editor, map, "map"), editor.IsEditing()) << "Map";
+            EXPECT_EQ(PropVisit::Visit(editor, variant, "variant"), editor.IsEditing()) << "Variant";
+        };
+        const auto elements = [&] { return Array<const UIColor*, 5>{&list[0], &list[1], &*optional, &map["key"], &std::get<UIColor>(variant)}; };
+
+        GreenEditor looking(false);
+        visit(looking);
+        for (const UIColor* color : elements()) {
+            EXPECT_TRUE(*color == token);
+        }
+
+        GreenEditor editing(true);
+        visit(editing);
+        for (const UIColor* color : elements()) {
+            EXPECT_FALSE(color->HasToken());
+            EXPECT_EQ(color->g, GreenEditor::kEditedGreen);
+        }
     }
 
     TEST_F(UIThemeResolveTest, TheInspectorOfAnElementDropsTheTokensItEdits) {

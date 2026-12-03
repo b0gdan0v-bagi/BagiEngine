@@ -360,12 +360,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(f.device->errors.empty());
     }
 
-    TEST(Renderer3DRenderTest, AnEmptySceneStillClearsThroughAPass) {
+    TEST(Renderer3DRenderTest, ASceneWithNothingToDrawAsksNothingOfTheRenderer) {
         Renderer3DFixture f;
-        f.scene.instances.clear();
-        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
-        EXPECT_EQ(f.device->CountCommands(GpuCommandKind::BeginPass), 1u);
-        EXPECT_TRUE(f.device->draws.empty());
+        f.renderer.texturesCreated = 0;
+        Scene3D empty;
+        Scene3D withoutMeshes;
+        withoutMeshes.instances.push_back(MeshInstance{nullptr, Material{}, Mat4::Identity()});
+        RecordingRenderer bare;  // a 2D game on a renderer without a device is not told anything
+        for (const Scene3D* scene : {&empty, &withoutMeshes}) {
+            EXPECT_TRUE(f.renderer3D.Render(f.renderer, *scene, PassDesc{}).has_value());
+            EXPECT_TRUE(f.renderer3D.Render(bare, *scene, PassDesc{}).has_value());
+        }
+        EXPECT_TRUE(f.device->commands.empty());
+        EXPECT_EQ(f.device->pipelinesCreated, 0u);
+        EXPECT_EQ(f.device->depthTexturesCreated, 0u);
+        EXPECT_EQ(f.renderer.texturesCreated, 0u);
     }
 
     TEST(Renderer3DRenderTest, ThePipelineAndTheDepthTextureAreMadeOnce) {

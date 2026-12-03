@@ -69,7 +69,7 @@ namespace BECore {
     };
 
     /**
-     * @brief A drag of the viewport's gizmo over the selected nodes: the hook for an undo stack and for the "unsaved changes" mark
+     * @brief A drag of the viewport's gizmo over the selected nodes: the hook for whoever records it (SceneEditorWidget makes it a step of the scene edit history)
      *
      * One drag is a @c Begin (the press, @c after equals @c before), a @c Change per frame in which the pointer moved, and then either a @c Commit (the release, only when
      * something moved: the whole drag is one undo step, @c before of the press against @c after of the release) or a @c Cancel (Esc, a scene change, a node that died, the mode flipping to Play:
@@ -89,7 +89,7 @@ namespace BECore {
     CORE_ENUM(UIRectDragPhase, uint8_t, Begin, Change, Commit, Cancel)
 
     /**
-     * @brief A drag of a canvas element's rect or anchors in the viewport: the hook for an undo stack and for the "unsaved changes" mark
+     * @brief A drag of a canvas element's rect or anchors in the viewport: the hook for whoever records it, as for NodeTransformEditEvent
      *
      * The phases as for NodeTransformEditEvent, with the authored `style.rect` of the element held by value: @c Begin (the press; both specs are the start), a @c Change per frame in
      * which the spec differs from the last one (@c before the previous frame's, @c after this frame's), then a @c Commit (the release, only when the spec differs from the start: @c before

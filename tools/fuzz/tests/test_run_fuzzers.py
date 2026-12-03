@@ -8,8 +8,10 @@ import pytest
 
 FUZZ_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FUZZ_DIR))
+sys.path.insert(0, str(FUZZ_DIR.parent / "control" / "tests"))
 
 import run_fuzzers  # noqa: E402
+from fake_executable import write_executable  # noqa: E402
 
 TARGETS_CPP = """
     static const FuzzTarget targets[] = {
@@ -71,10 +73,10 @@ def test_the_real_target_list_has_a_row_for_every_corpus_folder_in_the_repositor
 
 
 def test_the_command_line_has_the_limits_and_the_two_corpus_folders():
-    command = run_fuzzers.build_command(Path("bin/BagiFuzzX"), 30, Path("work/X"), Path("corpus/x"), Path("art/X-"))
+    command = run_fuzzers.build_command(Path("BagiFuzzX"), 30, Path("work"), Path("corpus"), Path("X-"))
     assert command == [
-        "bin/BagiFuzzX", "-max_total_time=30", "-max_len=65536", "-artifact_prefix=art/X-", "-rss_limit_mb=2048", "-timeout=10",
-        "work/X", "corpus/x",
+        "BagiFuzzX", "-max_total_time=30", "-max_len=65536", "-artifact_prefix=X-", "-rss_limit_mb=2048", "-timeout=10",
+        "work", "corpus",
     ]
 
 
@@ -187,11 +189,13 @@ def test_an_executable_missing_from_the_target_list_is_reported(layout, capsys):
     assert "not in FuzzTargetList()" in capsys.readouterr().out
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the fake executable is a shell script")
-def test_a_whole_run_over_a_shell_script_that_writes_an_artifact(layout):
+def test_a_whole_run_over_a_program_that_writes_an_artifact(layout):
     _, build = layout
-    script = make_executable(build, "BinaryDeserializer")
-    script.write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in -artifact_prefix=*) : > "${a#-artifact_prefix=}crash-x";; esac; done\nexit 77\n', encoding="utf-8")
-    script.chmod(0o755)
+    write_executable(build / "bin" / f"{run_fuzzers.EXECUTABLE_PREFIX}BinaryDeserializer", """import sys
+for argument in sys.argv[1:]:
+    if argument.startswith("-artifact_prefix="):
+        open(argument.split("=", 1)[1] + "crash-x", "w").close()
+sys.exit(77)
+""")
     assert run(layout, subprocess.run) == run_fuzzers.EXIT_FINDING
     assert (build / "fuzz-artifacts" / "BinaryDeserializer-crash-x").exists()

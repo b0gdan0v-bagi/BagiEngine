@@ -18,6 +18,9 @@ namespace BECore::Tests {
         constexpr uint32_t kShortTableEntries = 5;
         constexpr uint32_t kLongTableEntries = 300;
         constexpr int32_t kLongTableStep = 3;
+        /// Every character a generated string literal has to escape, and a NUL that would cut a text taken without its length
+        constexpr char kAwkwardBytes[] = "quote \" backslash \\ newline \n byte \xC3\xA9 nul \0 end";
+        constexpr StringView kAwkwardText{kAwkwardBytes, sizeof(kAwkwardBytes) - 1};
 
         /// An object to take the offsets of fields from: `offsetof` warns on a reflected class; the address of the field in an object is the same number
         const ProgramRowOperands& Probe() {
@@ -288,14 +291,11 @@ namespace BECore::Tests {
             Steps steps;
             const Vector<T> edges = Edges<T>();
             const size_t picks[kLoadConstSamples] = {0, 1, edges.size() - 1};
-            // A `PoolString` constant holds the address of its entry, which is another one in the next process: such a program is never bound, so none is in the set
             for (const size_t pick : picks) {
-                if constexpr (!std::is_same_v<T, PoolString>) {
-                    RowAssembler assembler{Format("LoadConst{}{}", name, pick)};
-                    const uint8_t reg = assembler.Acquire();
-                    assembler.Builder().EmitLoadConst(reg, edges[pick]);
-                    steps.Add(assembler.Finish(kProgramTypeOf<T>, reg, programs));
-                }
+                RowAssembler assembler{Format("LoadConst{}{}", name, pick)};
+                const uint8_t reg = assembler.Acquire();
+                assembler.Builder().EmitLoadConst(reg, edges[pick]);
+                steps.Add(assembler.Finish(kProgramTypeOf<T>, reg, programs));
             }
             RowAssembler copy{Format("Copy{}", name)};
             const uint8_t from = copy.Load<T>(kOperandsLevelA);
@@ -352,6 +352,29 @@ namespace BECore::Tests {
             const uint8_t dst = assembler.Acquire();
             assembler.Builder().EmitLoadTable(dst, index, first, static_cast<uint32_t>(entries.size()));
             return assembler.Finish(ProgramType::Vec3, dst, programs);
+        }
+
+        /// A table of texts, added as texts
+        std::expected<void, String> AssembleTextTable(Vector<ProgramId>& programs) {
+            RowAssembler assembler{"LoadTableString"};
+            Vector<RegisterImage> entries;
+            for (const PoolString value : Edges<PoolString>()) {
+                RegisterImage image{};
+                Kernel::Store(image, value);
+                entries.push_back(image);
+            }
+            const uint32_t first = assembler.Builder().AddConstantRun(Span<const RegisterImage>(entries.data(), entries.size()), ProgramType::String);
+            const uint8_t index = assembler.Load<int32_t>(kOperandsLevelA);
+            const uint8_t dst = assembler.Acquire();
+            assembler.Builder().EmitLoadTable(dst, index, first, static_cast<uint32_t>(entries.size()));
+            return assembler.Finish(ProgramType::String, dst, programs);
+        }
+
+        std::expected<void, String> AssembleAwkwardText(Vector<ProgramId>& programs) {
+            RowAssembler assembler{"LoadConstAwkwardString"};
+            const uint8_t reg = assembler.Acquire();
+            assembler.Builder().EmitLoadConst(reg, PoolString::Intern(kAwkwardText));
+            return assembler.Finish(ProgramType::String, reg, programs);
         }
 
         /// `MulAddSlot` over a field of A: `field * k + b`; the constants are ordinary ones and then the last edge of the type and the one before it
@@ -427,6 +450,8 @@ namespace BECore::Tests {
         steps.Add(AssembleTables(kShortTableEntries, programs));
         steps.Add(AssembleTables(kLongTableEntries, programs));
         steps.Add(AssembleVectorTable(programs));
+        steps.Add(AssembleTextTable(programs));
+        steps.Add(AssembleAwkwardText(programs));
         return steps.Result();
     }
 

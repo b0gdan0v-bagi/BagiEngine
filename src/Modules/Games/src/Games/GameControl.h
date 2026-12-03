@@ -33,6 +33,9 @@ namespace BECore {
      */
     void RegisterGameControl(ControlService& service);
 
+    /// The error of a call that needs a running game; while the scenes are edited its text says how to get one
+    [[nodiscard]] ControlError MakeNoActiveGameError();
+
     /**
      * @brief The three calls that change a game, with the report to SessionRecorder that makes them part of a recording.
      *

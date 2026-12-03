@@ -59,6 +59,8 @@ namespace BECore {
 
         /// The end of a frame, to the installed backend
         static void FrameMark();
+        /// A wait of the main loop ended, to the installed backend (IProfilerBackend::LoopWaited)
+        static void LoopWaited();
         /// A named value (@p name a literal), to the installed backend
         static void Counter(const char* name, double value);
         /// Names the calling thread for every backend, the ones installed later included (a copy of @p name is kept)

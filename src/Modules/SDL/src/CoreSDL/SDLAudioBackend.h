@@ -5,6 +5,7 @@
 #include <Events/SubscriptionHolder.h>
 #include <cstdint>
 
+struct SDL_AudioSpec;
 struct SDL_AudioStream;
 
 namespace BECore {
@@ -39,6 +40,12 @@ namespace BECore {
         void EndStream(uint32_t voice) override;
         [[nodiscard]] uint64_t GetQueuedFrames(uint32_t voice) const override;
         void SetSuspended(bool suspended) override;
+
+        /// The input format of a voice that plays @p format: floats in the **other** byte order, which PutSamples() writes. SDL 3.2.0 applies the gain of
+        /// a stream only where it converts the samples: a resampled stream of native floats takes most of its data straight from the queue, at full volume.
+        [[nodiscard]] static SDL_AudioSpec InputSpecOf(const AudioFormat& format);
+        /// Puts native floats into a stream whose input is InputSpecOf(). Allocates nothing of its own.
+        static bool PutSamples(SDL_AudioStream* stream, Span<const float> samples);
 
     private:
         void OnCleanUp();

@@ -2,6 +2,7 @@
 #include <BECore/Rooms/WireJudge.h>
 #include <Common/JsonDoc.h>
 #include <Fuzz/FuzzRoomInput.h>
+#include <Fuzz/FuzzRoomRecords.h>
 #include <Fuzz/FuzzTargets.h>
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomCode.h>
@@ -14,10 +15,19 @@ namespace BECore::Fuzz {
 
         using namespace RoomHubInput;
 
-        constexpr RoomTime kStart{std::chrono::seconds(1000)};
         /// After the stream: everyone is gone and this much time passes in each of a few ticks, which is more than every timeout of the hub together
         constexpr std::chrono::hours kFinalStep{2};
         constexpr int kFinalTicks = 3;
+
+        /// The `turnLimitMs` of a `lobby` or of a listing: 0 when it names none; a named one is a limit
+        int64_t ReadTurnLimit(JsonView message) {
+            if (!FindParam(message, "turnLimitMs")) {
+                return 0;
+            }
+            const auto limit = GetParamInt(message, "turnLimitMs");
+            FUZZ_CHECK(limit && *limit > 0 && *limit <= std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count());
+            return *limit;
+        }
 
         bool IsHexDigit(char letter) {
             return (letter >= '0' && letter <= '9') || (letter >= 'a' && letter <= 'f');
@@ -55,10 +65,28 @@ namespace BECore::Fuzz {
             String lastSent;
             String room;  ///< From `joined`, until `left`; empty when none
             int joinedSeat = -1;
-            int viewSeat = -1;  ///< The seat of the last `view` (-1 before the first)
+            int viewSeat = -1;        ///< The seat of the last `view` (-1 before the first)
+            int64_t turnLimitMs = 0;  ///< What the last `lobby` of the room named; 0 when none
             bool askedForSeat = false;
+            bool askedToDelete = false;  ///< Sent a `delete_account` since it opened
             Vector<String> ownTokens;
         };
+
+        /// Whether the last text of a connection, as the hub read it, asked for a new member with a ticket; none when it asked for no new member
+        Optional<bool> ShowsATicket(StringView lastSent) {
+            const auto parsed = ParseClientMessage(lastSent, kMaxMessageBytes);
+            if (!parsed) {
+                return std::nullopt;
+            }
+            if (const auto* create = std::get_if<CreateRoomMessage>(&*parsed)) {
+                return !create->ticket.empty();
+            }
+            const auto* join = std::get_if<JoinRoomMessage>(&*parsed);
+            if (join == nullptr || join->IsReconnect()) {
+                return std::nullopt;
+            }
+            return !join->ticket.empty();
+        }
 
         /// What the last text of a connection, as the hub read it, said about listing the room: none when it was no create_room
         Optional<bool> AsksToListTheRoom(StringView lastSent) {
@@ -75,6 +103,8 @@ namespace BECore::Fuzz {
             HubRun() : _hub(_registry, MakeSettings(), MakeRandom(), MakeSink()) {
                 const bool registered = RegisterDemoGame(_registry);
                 FUZZ_CHECK(registered);
+                _hub.EnableAccounts(MakeVerifier(_now));
+                _records.Enable(_hub);
             }
 
             void Apply(Op op, uint8_t number, uint16_t length, StringView text) {
@@ -84,6 +114,8 @@ namespace BECore::Fuzz {
                         ConnectionModel& connection = _connections[id];
                         connection.lastSent.assign(text.data(), text.size());
                         connection.askedForSeat = connection.askedForSeat || text.find("choose_seat") != StringView::npos;
+                        const auto parsed = ParseClientMessage(text, kMaxMessageBytes);
+                        connection.askedToDelete = connection.askedToDelete || (parsed && std::holds_alternative<DeleteAccountMessage>(*parsed));
                         _hub.OnMessage(id, text, _now);
                         break;
                     }
@@ -104,8 +136,10 @@ namespace BECore::Fuzz {
                     case Op::Tick:
                         _now += std::chrono::milliseconds(length);
                         _hub.Tick(_now);
+                        _records.OnTick(static_cast<Delivery>(number % EnumUtils<Delivery>::Count()), _hub, _now);
                         break;
                 }
+                _records.AnswerUnlessHeld(_hub, _now);
                 CheckState();
             }
 
@@ -121,6 +155,9 @@ namespace BECore::Fuzz {
                     _now += kFinalStep;
                     _hub.Tick(_now);
                 }
+                // The matches of the rooms that closed, and whatever was held, answered when everybody is gone
+                _records.OnTick(Delivery::Release, _hub, _now);
+                _records.AnswerUnlessHeld(_hub, _now);
                 FUZZ_CHECK(_hub.GetConnectionCount() == 0);
                 FUZZ_CHECK(_hub.GetRoomCount() == 0);
             }
@@ -141,6 +178,8 @@ namespace BECore::Fuzz {
             /// Called for every text the hub sends: the properties of a message to one connection
             void Judge(ConnectionId id, const String& text) {
                 ConnectionModel& connection = _connections[id];
+                // Nothing for a connection that is gone, the late answer of the storage included
+                FUZZ_CHECK(connection.open);
 
                 const Tests::JsonDoc parsed(text);
                 FUZZ_CHECK(parsed.IsParsed() && parsed.Root().IsObject());
@@ -150,20 +189,32 @@ namespace BECore::Fuzz {
 
                 if (*type == RoomMessageTypes::kJoined) {
                     OnJoined(connection, parsed.Root());
+                } else if (*type == RoomMessageTypes::kLobby) {
+                    connection.turnLimitMs = ReadTurnLimit(parsed.Root());
                 } else if (*type == RoomMessageTypes::kView) {
                     OnView(connection, parsed.Root());
                 } else if (*type == RoomMessageTypes::kRooms) {
                     OnRooms(connection, parsed.Root());
+                } else if (*type == RoomMessageTypes::kRecord || *type == RoomMessageTypes::kAccountDeleted) {
+                    FUZZ_CHECK(ParseServerMessage(text).has_value());
+                    // The answer to a deletion goes to a connection that asked for one, not to a later one of its number
+                    FUZZ_CHECK(*type == RoomMessageTypes::kRecord || connection.askedToDelete);
                 } else if (*type == RoomMessageTypes::kLeft) {
                     connection.room.clear();
                     connection.joinedSeat = -1;
                     connection.viewSeat = -1;
+                    connection.turnLimitMs = 0;
                 }
 
                 // A secret goes to its owner only: a token in a text is one the connection holds or one it sent itself (an error may repeat what the sender wrote)
                 for (const String& word : FindTokenLikeWords(text)) {
                     const bool own = std::find(connection.ownTokens.begin(), connection.ownTokens.end(), word) != connection.ownTokens.end();
                     FUZZ_CHECK(own || connection.lastSent.find(word) != String::npos);
+                }
+
+                // No message names an account, which the hub reads out of the tickets (an error may repeat what the sender wrote)
+                for (const StringView account : {Tests::kTestAccount, Tests::kOtherTestAccount}) {
+                    FUZZ_CHECK(StringView(text).find(account) == StringView::npos || StringView(connection.lastSent).find(account) != StringView::npos);
                 }
 
                 // A card the connection may not know: the judge of the socket scenarios, on the text alone
@@ -193,6 +244,10 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(known->second == member);
                     FUZZ_CHECK(connection.lastSent.find(*token) != String::npos);
                 }
+                // A new member has an account exactly when it showed a ticket: a ticket that is refused admits nobody, as a guest either
+                if (const auto showed = ShowsATicket(connection.lastSent)) {
+                    FUZZ_CHECK(GetParamBool(message, "account").value_or(false) == *showed);
+                }
                 // The answer to a create_room is the only way a code becomes listable, and only when it asked for it (a code can come round again for a private room)
                 if (const auto listed = AsksToListTheRoom(connection.lastSent)) {
                     if (*listed) {
@@ -204,6 +259,7 @@ namespace BECore::Fuzz {
                 connection.room = *room;
                 connection.joinedSeat = static_cast<int>(*seat);
                 connection.viewSeat = -1;
+                connection.turnLimitMs = 0;
                 connection.askedForSeat = false;
                 connection.ownTokens.push_back(*token);
             }
@@ -228,6 +284,7 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(*taken >= 0 && *taken < *seats);
                     FUZZ_CHECK(GetParamString(entry, "host").has_value());
                     FUZZ_CHECK(GetParamBool(entry, "started") == Optional<bool>(false));
+                    ReadTurnLimit(entry);
                 }
             }
 
@@ -242,6 +299,15 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(viewSeat == connection.joinedSeat);
                 }
                 connection.viewSeat = viewSeat;
+                // A time is told exactly to a seat that has something to do in a room with a limit, and is never more than a turn of that room has
+                const Optional<JsonView> actions = FindParam(message, "actions");
+                FUZZ_CHECK(actions && actions->IsArray());
+                const Optional<JsonView> timeLeft = FindParam(message, "timeLeftMs");
+                FUZZ_CHECK(timeLeft.has_value() == (connection.turnLimitMs > 0 && actions->Size() > 0));
+                if (timeLeft) {
+                    const auto left = GetParamInt(message, "timeLeftMs");
+                    FUZZ_CHECK(left && *left >= 0 && *left <= connection.turnLimitMs);
+                }
             }
 
             /// After every operation: what the hub counts agrees with what the transport was told
@@ -263,7 +329,8 @@ namespace BECore::Fuzz {
             Map<ConnectionId, ConnectionModel> _connections;
             HashMap<String, String> _tokenOwners;
             HashSet<String> _publicRooms;  ///< The codes that were answered to a create_room with "public":true
-            RoomTime _now = kStart;
+            RoomTime _now = kStartTime;
+            FuzzRoomRecords _records{_registry};
             RoomHub _hub;
         };
 

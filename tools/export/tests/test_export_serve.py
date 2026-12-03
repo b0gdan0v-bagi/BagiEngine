@@ -132,7 +132,6 @@ def test_only_a_web_package_is_served(tmp_path, capsys, make, reason):
     assert len(output) == 1 and output[0].startswith("== export failed: ") and reason in output[0]
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Windows lets the server's SO_REUSEADDR take a port that is listened on")
 def test_a_port_that_is_taken_is_named(tmp_path, capsys):
     with socket.socket() as other:
         other.bind(("127.0.0.1", 0))

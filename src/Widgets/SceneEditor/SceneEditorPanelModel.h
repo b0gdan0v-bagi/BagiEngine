@@ -22,6 +22,8 @@ namespace BECore {
 
         /// The active scene has unsaved changes
         BE_REFLECT_FIELD bool dirty = false;
+        /// Save would write: there are unsaved changes and no running game blocks it
+        BE_REFLECT_FIELD bool canSave = false;
         BE_REFLECT_FIELD bool hasSelection = false;
         /// More than one node is selected; the inspector shows the primary (the last) one
         BE_REFLECT_FIELD bool multiSelection = false;

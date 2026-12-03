@@ -13,7 +13,10 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/PlayControl.h>
 #include <BECore/Device/Device.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchControl.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -34,7 +37,14 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneControlPut.h>
+#include <BECore/Scene/SceneControlSnapshot.h>
+#include <BECore/Scene/SceneControlStructure.h>
+#include <BECore/Scene/SceneDocumentSource.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeControl.h>
@@ -42,14 +52,21 @@
 #include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Tests/TestManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/FrameWake.h>
 #include <BECore/Time/GamePause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Tutorial/TutorialControl.h>
+#include <BECore/Tutorial/TutorialHub.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIEnvironment.h>
+#include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -64,16 +81,25 @@ namespace BECore {
         /// Longest wait of an idle cycle: how late the window events and the requests of a client are looked at
         constexpr std::chrono::milliseconds kIdleWait{8};
 
+#if !PLATFORM_WEB
+        /// @p wait, or the @p seconds in which a service wants the loop back, if that is sooner
+        [[nodiscard]] std::chrono::steady_clock::duration AtMost(std::chrono::steady_clock::duration wait, double seconds) {
+            return std::min(wait, std::chrono::ceil<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds)));
+        }
+#endif
+
     }  // namespace
 
     CoreManager::CoreManager()
-        : _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()),
+        : _frameDemand(MakeUnique<FrameDemand>()),  //
+          _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
+          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()), _configManager(MakeUnique<ConfigManager>()),
+          _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()),
           _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
-          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _textureLibrary(MakeUnique<TextureLibrary>()),
+          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _textureLibrary(MakeUnique<TextureLibrary>()),
           _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),
-          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>()), _frameStats(MakeUnique<FrameStatsCollector>()),
+          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()),
           _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
@@ -115,9 +141,11 @@ namespace BECore {
     }
 
     void CoreManager::OnTestEnvironmentDeinit(PassKey<Tests::EngineEnvironment>) {
-        _lifecycle->Reset();  // its Back handlers may point into a test's objects
+        _lifecycle->Reset();    // its Back handlers may point into a test's objects
+        _playSession->Reset();  // a state a test left behind, its host among it
         _audioManager->Shutdown();
         _tweenManager->Clear();  // no callbacks: what they point at may be gone
+        _frameDemand->Reset();
         _controlService->Shutdown();
         _configManager->StopWatching();
         _fileWatcher->Stop();
@@ -168,8 +196,15 @@ namespace BECore {
             SceneManager* scenes = FindSceneManager();
             return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
         };
-        RegisterSceneControl(*_controlService, activeScene);
+        // A client's new names are content only in the editor; a game keeps the pool closed to it
+        const auto authoring = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
+        RegisterSceneControl(*_controlService, activeScene, authoring);
         RegisterSceneNodeControl(*_controlService, activeScene);
+        RegisterSceneSnapshotControl(*_controlService, activeScene);
+        RegisterScenePutControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
+        RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
+        RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
+        RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory);
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
         RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });
@@ -179,8 +214,20 @@ namespace BECore {
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);
         RegisterClipboardControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
+        RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
+        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, [] { return GetWidgetManager().GetMode() == RunMode::Editor; });
+        _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
+        _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
+        _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);
+        _nodeFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_nodeFileDocuments));
+        // No panel holds these documents, so their unsaved edits reach editor_state from here
+        _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
+        _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
+        _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>) {
@@ -207,9 +254,12 @@ namespace BECore {
                 BE_PROFILE_SCOPE("Input");
                 _eventsProviderManager->ProcessEvents();
                 _clipboard->Update();  // the answers of the reads and the pastes of the page, after the input that asked for them
-                _fileWatcher->Update();
+                if (_fileWatcher->Update()) {
+                    _frameDemand->Request();  // what a callback changed may take another frame to show
+                }
             }
-            _controlService->Drain();  // commands of the control API see this frame's input and run before the tasks and the logic
+            _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
+            _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)
@@ -239,6 +289,12 @@ namespace BECore {
     }
 
     void CoreManager::UpdateGame(FrameKind kind) {
+        if (_playSession->IsEditing()) {
+            // No game runs, but what the editor loads finishes through tasks, in a pause too
+            BE_PROFILE_SCOPE("Tasks");
+            TaskManager::GetInstance().Update(PassKey<CoreManager>{});
+            return;
+        }
         if (kind == FrameKind::Held) {
             return;  // a paused game: a task that finished on a worker reaches the game with the next game frame
         }
@@ -273,6 +329,87 @@ namespace BECore {
             _controlService->WaitForRequests(kIdleWait);
         }
 #endif
+    }
+
+    FramePlan CoreManager::PlanFrame(std::chrono::steady_clock::time_point now) {
+        if (_frameDemand->GetParams().mode == FramePacingMode::Always) {
+            return {};
+        }
+        // No frame of a paused or edited game advances a tween (UpdateGame), so none may be asked for it
+        _tweenManager->SetTimeStopped(_playSession->IsEditing() || _pause->IsPaused());
+        if (_controlService->IsManualClock()) {
+            _frameDemand->NoteInput(now);  // a step must not depend on how long its client waited: wall time holds no decoration here
+        }
+        return _frameDemand->Plan(now, GatherFrameSources());
+    }
+
+    FrameSources CoreManager::GatherFrameSources() const {
+        const bool editing = _playSession->IsEditing();
+        const bool paused = _pause->IsPaused();
+        // UpdateGame runs the tasks while the scenes are edited and in no held frame. What no frame would run must not ask for one, or a paused game never sleeps
+        const bool tasksRun = editing || !paused;
+        const TaskManager& tasks = TaskManager::GetInstance();
+        IFrameWaiter* const waiter = FrameWake::GetWaiter();
+
+        FrameSources sources;
+        sources.eventsPending = waiter != nullptr && waiter->HasPending();
+        sources.workPending = _pause->IsStepDue() || _controlService->HasQueuedRequests() || _clipboard->HasPending() || (tasksRun && tasks.HasQueuedWork());
+        // A fade moves by the frame time, of which a paused game has none
+        sources.fullRate = _controlService->HasPendingCall() || (!paused && _audioManager->IsFadingMusic());
+        sources.gamePaused = editing || paused;
+        if (tasksRun) {
+            sources.wallDeadline = tasks.GetNextWallDeadline();
+        }
+        sources.gameSecondsLeft = tasks.GetGameSecondsToNextDelay();
+        sources.gameTime = _time->GetTotalTime();
+        sources.timeScale = _time->GetTimeScale();
+        return sources;
+    }
+
+    void CoreManager::RunSleepCycle(const FramePlan& plan, FunctionRef<std::chrono::steady_clock::time_point()> clock) {
+#if !PLATFORM_WEB
+        // Never in a page: its events and answers arrive on this very thread, which a wait would hold.
+        // The services below need the loop back without needing a frame
+        std::chrono::steady_clock::duration wait = plan.wait;
+        if (_audioManager->IsStreamingMusic()) {
+            wait = AtMost(wait, kMusicFeedIntervalSeconds);
+        }
+        if (const double tick = _fileWatcher->GetTickInterval(); tick > 0.0) {
+            wait = AtMost(wait, tick);
+        }
+        if (const Optional<double> settled = _fileWatcher->GetSecondsToNextDelivery()) {
+            wait = AtMost(wait, *settled);
+        }
+        FrameWake::Wait(wait);
+#endif
+        // What was waited, here or in the animation frames a page skipped, is no part of the next frame's time
+        _frameStats->LoopWaited();
+        BE_PROFILE_LOOP_WAITED();
+        if (plan.kind == FramePlanKind::Sleep) {
+            const double awaited = _time->SkipWait(clock(), plan.awaitedGameSeconds);
+            TaskManager::GetInstance().AdvanceGameTime(PassKey<CoreManager>{}, awaited);
+        }
+        if (_fileWatcher->Update()) {
+            _frameDemand->Request();
+        }
+        _audioManager->Update(0.0f);
+    }
+
+    CoreManager::ShownState CoreManager::GetShownState() const {
+        const SceneManager* scenes = _sceneManager.Get();
+        return {.strings = _uiStrings->GetVersion(), .themes = _uiThemes->GetVersion(), .vars = _uiVars->GetVersion(), .scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr};
+    }
+
+    void CoreManager::BeginDemandedFrame(std::chrono::steady_clock::time_point now) {
+        _frameDemand->BeginFrame(now);
+        _shownAtFrameStart = GetShownState();
+    }
+
+    void CoreManager::EndDemandedFrame() {
+        if (GetShownState() != _shownAtFrameStart) {
+            _frameDemand->Request();
+        }
+        _frameDemand->EndFrame();
     }
 
     void CoreManager::OnApplicationDeinit(PassKey<Application>) {

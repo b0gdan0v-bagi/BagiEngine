@@ -82,7 +82,7 @@ def test_the_file_includes_the_helpers(generated):
 
 
 def test_the_cache_version_regenerates_unchanged_sources():
-    assert MetadataCache.CACHE_VERSION == "2.17"
+    assert MetadataCache.CACHE_VERSION == "2.20"
 
 
 def test_a_class_writes_its_members_in_the_order_of_their_serialized_names_each_guarded_by_the_merge(generated):
@@ -116,6 +116,10 @@ def test_a_field_named_v_does_not_meet_the_parameter_of_the_property_visitor(gen
     body = body_of(generated, "Versioned::AcceptPropertyVisitor(")
     assert "IPropertyVisitor& propertyVisitor)" in body
     assert 'Visit(propertyVisitor, v, "v")' in body
+
+
+def test_a_change_the_property_visitor_makes_in_a_parent_is_a_change_of_the_child(generated):
+    assert "bool changed = Plain::AcceptPropertyVisitor(propertyVisitor);" in body_of(generated, "Child::AcceptPropertyVisitor(")
 
 
 def test_a_class_without_fields_writes_an_empty_object(generated):

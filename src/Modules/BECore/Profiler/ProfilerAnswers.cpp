@@ -93,4 +93,42 @@ namespace BECore {
         return row;
     }
 
+    ProfilerAllocTreeRow ProfilerAllocTreeRow::Read(const AllocTreeRow& row) {
+        ProfilerAllocTreeRow answer;
+        answer.allocs = row.count;
+        answer.bytes = row.bytes;
+        answer.calls = row.calls;
+        answer.depth = row.depth;
+        if (row.site != nullptr) {
+            answer.file = TextOf(row.site->file);
+            answer.line = row.site->line;
+        }
+        answer.name = TextOf(row.ZoneLabel());
+        answer.selfAllocs = row.selfCount;
+        answer.selfBytes = row.selfBytes;
+        return answer;
+    }
+
+    MemoryStatsAnswer MemoryStatsAnswer::Read(const MemorySnapshot& snapshot) {
+        MemoryStatsAnswer answer;
+        answer.allocTracking = snapshot.allocTracking;
+        answer.arenas.reserve(snapshot.arenas.size());
+        for (const ArenaStatsEntry& entry : snapshot.arenas) {
+            answer.arenas.push_back(ProfilerArenaRow::Read(entry));
+        }
+        answer.frameArenaUsed.assign(snapshot.frameArenaUsed.begin(), snapshot.frameArenaUsed.end());
+        answer.framesSinceReset = snapshot.framesSinceReset;
+        answer.pools.reserve(snapshot.pools.size());
+        for (const PoolStatsEntry& entry : snapshot.pools) {
+            answer.pools.push_back(ProfilerPoolRow::Read(entry));
+        }
+        answer.totals = ProfilerAllocTotals::Read(snapshot.totals);
+        answer.tree.reserve(snapshot.tree.size());
+        for (const AllocTreeRow& row : snapshot.tree) {
+            answer.tree.push_back(ProfilerAllocTreeRow::Read(row));
+        }
+        answer.treeDropped = snapshot.treeDropped;
+        return answer;
+    }
+
 }  // namespace BECore

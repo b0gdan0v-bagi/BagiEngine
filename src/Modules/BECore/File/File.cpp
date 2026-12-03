@@ -1,5 +1,6 @@
 #include "File.h"
 
+#include <BECore/File/FileStream.h>
 #include <BECore/File/Path.h>
 #include <BECore/Memory/LinearArena.h>
 #include <SDL3/SDL_error.h>
@@ -48,6 +49,7 @@ namespace BECore {
             SmallVector<char, kInlinePathBytes + 1> _chars;
         };
 
+#ifndef _WIN32
         const char* ModeText(FileMode mode) {
             switch (mode) {
                 case FileMode::Read:
@@ -60,6 +62,7 @@ namespace BECore {
             }
             return "rb";
         }
+#endif
 
         /// SDL's error of the call that just failed, which is thread-local and overwritten by the next SDL call
         String Failure(const char* action, StringView path) {
@@ -202,6 +205,115 @@ namespace BECore {
 
         String WindowsFailure(const char* action, StringView path) {
             return Format("Cannot {} '{}': Windows error {}", action, path, GetLastError());
+        }
+
+        /// Sets SDL's error from GetLastError, so a failure of the stream below reads like one of SDL's own
+        void SetWindowsStreamError(const char* action) {
+            const DWORD code = GetLastError();
+            constexpr DWORD kMaxTextLength = 256;
+            wchar_t text[kMaxTextLength];
+            const DWORD length = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS | FORMAT_MESSAGE_MAX_WIDTH_MASK, nullptr, code, 0, text, kMaxTextLength, nullptr);
+            SDL_SetError("%s: %s(Windows error %lu)", action, WideToUtf8(text, length).c_str(), code);
+        }
+
+        /// The most one ReadFile or WriteFile is asked for: their count has 32 bits
+        constexpr size_t kMaxTransferBytes = size_t{1} << 30;
+
+        Sint64 SDLCALL StreamSize(void* handle) {
+            LARGE_INTEGER size;
+            if (!GetFileSizeEx(handle, &size)) {
+                SetWindowsStreamError("Cannot get the size");
+                return -1;
+            }
+            return size.QuadPart;
+        }
+
+        Sint64 SDLCALL StreamSeek(void* handle, Sint64 offset, SDL_IOWhence whence) {
+            DWORD method = FILE_BEGIN;
+            if (whence == SDL_IO_SEEK_CUR) {
+                method = FILE_CURRENT;
+            } else if (whence == SDL_IO_SEEK_END) {
+                method = FILE_END;
+            }
+            LARGE_INTEGER distance;
+            distance.QuadPart = offset;
+            LARGE_INTEGER position;
+            if (!SetFilePointerEx(handle, distance, &position, method)) {
+                SetWindowsStreamError("Cannot seek");
+                return -1;
+            }
+            return position.QuadPart;
+        }
+
+        size_t SDLCALL StreamRead(void* handle, void* data, size_t size, SDL_IOStatus* status) {
+            size_t total = 0;
+            while (total < size) {
+                DWORD count = 0;
+                const DWORD wanted = static_cast<DWORD>(eastl::min(size - total, kMaxTransferBytes));
+                if (!ReadFile(handle, static_cast<char*>(data) + total, wanted, &count, nullptr)) {
+                    if (const DWORD code = GetLastError(); code != ERROR_HANDLE_EOF && code != ERROR_BROKEN_PIPE) {
+                        SetWindowsStreamError("Cannot read");
+                        *status = SDL_IO_STATUS_ERROR;
+                    }
+                    break;
+                }
+                if (count == 0) {
+                    break;
+                }
+                total += count;
+            }
+            return total;
+        }
+
+        size_t SDLCALL StreamWrite(void* handle, const void* data, size_t size, SDL_IOStatus* status) {
+            size_t total = 0;
+            while (total < size) {
+                DWORD count = 0;
+                const DWORD wanted = static_cast<DWORD>(eastl::min(size - total, kMaxTransferBytes));
+                if (!WriteFile(handle, static_cast<const char*>(data) + total, wanted, &count, nullptr) || count == 0) {
+                    SetWindowsStreamError("Cannot write");
+                    *status = SDL_IO_STATUS_ERROR;
+                    break;
+                }
+                total += count;
+            }
+            return total;
+        }
+
+        bool SDLCALL StreamFlush(void* handle, SDL_IOStatus* status) {
+            if (!FlushFileBuffers(handle)) {
+                SetWindowsStreamError("Cannot flush");
+                *status = SDL_IO_STATUS_ERROR;
+                return false;
+            }
+            return true;
+        }
+
+        bool SDLCALL StreamClose(void* handle) {
+            if (!CloseHandle(handle)) {
+                SetWindowsStreamError("Cannot close");
+                return false;
+            }
+            return true;
+        }
+
+        HANDLE OpenHandle(StringView path, FileMode mode) {
+            // As on the other platforms: an open file can be read and written by others. Windows asks every side for it
+            constexpr DWORD kShare = FILE_SHARE_READ | FILE_SHARE_WRITE;
+            // The right to append without the right to write makes Windows put every write at the end of the file
+            constexpr DWORD kAppendAccess = FILE_GENERIC_WRITE & ~static_cast<DWORD>(FILE_WRITE_DATA);
+            const auto open = [&](DWORD access, DWORD disposition) { return CreateFileW(WidePath(path).Get(), access, kShare, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
+            switch (mode) {
+                case FileMode::Write:
+                    return open(GENERIC_WRITE, CREATE_ALWAYS);
+                case FileMode::CreateNew:
+                    return open(GENERIC_WRITE, CREATE_NEW);
+                case FileMode::Append:
+                    return open(kAppendAccess, OPEN_ALWAYS);
+                case FileMode::Read:
+                    break;
+            }
+            return open(GENERIC_READ, OPEN_EXISTING);
         }
 #else
         /// The failure of a POSIX call that SDL does not wrap, worded like SDL's own
@@ -371,12 +483,42 @@ namespace BECore {
         return *this;
     }
 
+    SDL_IOStream* OpenFileStream(StringView path, FileMode mode) {
+#ifdef _WIN32
+        const HANDLE handle = OpenHandle(path, mode);
+        if (handle == INVALID_HANDLE_VALUE) {
+            SetWindowsStreamError("Cannot open the file");
+            return nullptr;
+        }
+        SDL_IOStreamInterface calls;
+        SDL_INIT_INTERFACE(&calls);
+        if (GetFileType(handle) == FILE_TYPE_DISK) {
+            calls.size = &StreamSize;
+            calls.seek = &StreamSeek;
+        }
+        calls.read = &StreamRead;
+        calls.write = &StreamWrite;
+        calls.flush = &StreamFlush;
+        calls.close = &StreamClose;
+        SDL_IOStream* stream = SDL_OpenIO(&calls, handle);
+        if (stream == nullptr) {
+            CloseHandle(handle);
+            return nullptr;
+        }
+        // SDL_CreateProcess takes the handle of a redirected output from here
+        SDL_SetPointerProperty(SDL_GetIOProperties(stream), SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, handle);
+        return stream;
+#else
+        const CPath cPath{path};
+        return SDL_IOFromFile(cPath.Get(), ModeText(mode));
+#endif
+    }
+
     std::expected<File, String> File::Open(StringView path, FileMode mode) {
         if (mode == FileMode::CreateNew && GetFileInfo(path).has_value()) {
             return std::unexpected(Format("Cannot create '{}': the file exists", path));
         }
-        const CPath cPath{path};
-        SDL_IOStream* stream = SDL_IOFromFile(cPath.Get(), ModeText(mode));
+        SDL_IOStream* stream = OpenFileStream(path, mode);
         if (stream == nullptr) {
             return std::unexpected(Failure("open", path));
         }

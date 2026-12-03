@@ -87,13 +87,23 @@ namespace BECore::Tests {
 
         const ControlReply reply = Call(R"({"node":"Back","layer":5})");
 
-        EXPECT_EQ(reply.Text(), R"({"id":1,"ok":true,"result":{"layer":5,"node":"Back"}})");
+        EXPECT_EQ(reply.Text(), Format(R"({{"id":1,"ok":true,"result":{{"id":{},"layer":5,"node":"Back"}}}})", back.GetRuntimeId()));
         EXPECT_EQ(back.GetLayer(), 5);
         EXPECT_EQ(_scene->GetDrawRank(front), backRank);
         EXPECT_GT(_scene->GetDrawRank(back), backRank);
         ASSERT_EQ(_edits.size(), 1u);
         EXPECT_EQ(_edits[0].first, _scene);
         EXPECT_EQ(_edits[0].second, &back);
+    }
+
+    TEST_F(SceneNodeControlTest, ANodeNamedByItsIdIsWrittenAndAnsweredWithItsPath) {
+        SceneNode& front = Node("Front");
+
+        const ControlReply reply = Call(Format(R"({{"node":{},"layer":5}})", front.GetRuntimeId()));
+
+        EXPECT_EQ(reply.Text(), Format(R"({{"id":1,"ok":true,"result":{{"id":{},"layer":5,"node":"Front"}}}})", front.GetRuntimeId()));
+        EXPECT_EQ(front.GetLayer(), 5);
+        EXPECT_EQ(Node("Back").GetLayer(), 0);
     }
 
     TEST_F(SceneNodeControlTest, AWriteOfAClientIsATouchOfTheNode) {
@@ -119,14 +129,17 @@ namespace BECore::Tests {
         for (const StringView params :
              {StringView(R"({"node":"Back"})"), StringView(R"({"node":"Back","layer":1.5})"), StringView(R"({"node":"Back","layer":"1"})"), StringView(R"({"node":"Back","layer":true})"),
               StringView(R"({"node":"Back","layer":2147483648})"), StringView(R"({"node":"Back","layer":-2147483649})"), StringView(R"({"node":"Back","layer":18446744073709551615})"),
-              StringView(R"({"layer":1})"), StringView(R"({"node":1,"layer":1})"), StringView(R"({"node":"Back\\","layer":1})")}) {
+              StringView(R"({"layer":1})"), StringView(R"({"node":0,"layer":1})"), StringView(R"({"node":-1,"layer":1})"), StringView(R"({"node":1.5,"layer":1})"),
+              StringView(R"({"node":true,"layer":1})"), StringView(R"({"node":"Back\\","layer":1})")}) {
             EXPECT_EQ(Call(params).ErrorCode(), "invalid_params") << String(params).c_str();
         }
         EXPECT_EQ(Call(R"({"node":"Nowhere","layer":1})").ErrorCode(), "node_not_found");
+        EXPECT_EQ(Call(Format(R"({{"node":{},"layer":1}})", _scene->GetRootNode().GetRuntimeId())).ErrorCode(), "node_not_found");
         _active = nullptr;
         EXPECT_EQ(Call(R"({"node":"Back","layer":1})").ErrorCode(), "no_scene");
 
         EXPECT_EQ(Node("Back").GetLayer(), 0);
+        EXPECT_EQ(_scene->GetRootNode().GetLayer(), 0);
         EXPECT_TRUE(_edits.empty());
     }
 

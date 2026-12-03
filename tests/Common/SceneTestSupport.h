@@ -6,6 +6,7 @@
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Types/Types.h>
 #include <pugixml.hpp>
 
@@ -65,6 +66,18 @@ namespace BECore::Tests {
             texts.push_back(Format("{}:{}", component->GetTypeMeta().typeName, XmlText(serializer.GetRootNode())));
         }
         return texts;
+    }
+
+    /// Every authored node below @p root with all its fields: what a save writes, and the fields it leaves out
+    [[nodiscard]] inline String AuthoredNodesText(const SceneNode& root) {
+        pugi::xml_document document;
+        pugi::xml_node nodes = document.append_child("nodes");
+        for (const auto& child : root.GetChildren()) {
+            if (!child->IsGenerated()) {
+                AppendNodeElement(nodes, *child, NodeWriteOptions{.skipGenerated = true, .keepUnsavedFields = true});
+            }
+        }
+        return XmlText(nodes);
     }
 
     /// The attributes of the scene `Main` that give it the view of a 800 x 600 window

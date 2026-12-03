@@ -66,12 +66,17 @@ namespace BECore {
          * @brief What @p seat may send now, a list that is written as a JSON array; each element, once written as JSON, is accepted as is
          * by PerformSeatAction() (the client sends back what it read).
          *
-         * Empty when the seat cannot act (not its turn, the game is finished or not started). invalid_seat for a seat out of range.
+         * Empty when the seat cannot act (not its turn, the game is finished or not started). A list that is not empty means the seat has
+         * to act: a room with a turn limit starts the seat's time on it. Any room may have one (the server's, or the one its host asked
+         * for), so every seated game has to be ready for it. invalid_seat for a seat out of range.
          */
         [[nodiscard]] virtual std::expected<UniquePtr<SeatedActions>, ControlError> GetSeatActions(int seat) const = 0;
 
         /**
          * @brief Applies @p action for @p seat after checking it is the seat's to make.
+         *
+         * An applied action has to be progress: a room with a turn limit gives the actor its full time again after every one, so a seat
+         * that is offered optional or endlessly repeatable actions can keep its turn for ever.
          *
          * @param action An object from a client, a view valid for the call only. Malformed (no `type`, wrong types): invalid_params.
          * @return What the action did (public information only, it may be sent to every seat), or an error:
@@ -83,6 +88,9 @@ namespace BECore {
         /**
          * @brief Writes the action a computer would send for @p seat now: exactly one complete object, the same text a client would send.
          *
+         * Asked for the seats a computer plays, and once for a person's seat whose turn time ran out: that seat stays the person's, so the
+         * game must not treat it as a computer's from then on. A seat that has actions and gets no move here is never moved on.
+         *
          * @return false when the seat cannot act now or is out of range; whatever was written is then dropped. What is written has to be
          *         accepted by PerformSeatAction() for the same seat.
          */
@@ -90,6 +98,18 @@ namespace BECore {
 
         /// True once the game is over; then no seat has an action
         [[nodiscard]] virtual bool IsFinished() const = 0;
+
+        /**
+         * @brief Writes what the game's record rule (Games/SeatedRecords.h) needs of the match as it stands, finished or not (IsFinished() tells):
+         * exactly one object.
+         *
+         * Read by a server that keeps records. The text goes to the rule only, never to a client, so it may hold what no view does.
+         *
+         * @return false (the default) when the game has nothing to tell; whatever was written is then dropped.
+         */
+        [[nodiscard]] virtual bool WriteMatchResult(JsonWriter& /*result*/) const {
+            return false;
+        }
 
         /// Grows with every committed action and with Start(); never goes back. The server compares it to detect a stale action
         [[nodiscard]] virtual uint64_t GetStateVersion() const = 0;

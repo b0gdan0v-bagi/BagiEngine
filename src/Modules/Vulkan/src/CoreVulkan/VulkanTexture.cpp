@@ -1,30 +1,30 @@
 #include "VulkanTexture.h"
 
+#include <CoreVulkan/VulkanTexturePipeline.h>
 #include <Generated/VulkanTexture.gen.hpp>
 
 namespace BECore {
 
     VulkanTexture::~VulkanTexture() {
-        if (_device == VK_NULL_HANDLE) {
-            return;
+        if (_pipeline != nullptr) {
+            _pipeline->Forget(*this);
+            DestroyGpuObjects();
         }
+    }
 
+    void VulkanTexture::DestroyGpuObjects() {
+        // Vulkan takes a null handle in the calls that destroy
         if (_descriptorSet != VK_NULL_HANDLE && _descriptorPool != VK_NULL_HANDLE) {
             vkFreeDescriptorSets(_device, _descriptorPool, 1, &_descriptorSet);
-            _descriptorSet = VK_NULL_HANDLE;
         }
-        if (_imageView != VK_NULL_HANDLE) {
-            vkDestroyImageView(_device, _imageView, nullptr);
-            _imageView = VK_NULL_HANDLE;
-        }
-        if (_image != VK_NULL_HANDLE) {
-            vkDestroyImage(_device, _image, nullptr);
-            _image = VK_NULL_HANDLE;
-        }
-        if (_memory != VK_NULL_HANDLE) {
-            vkFreeMemory(_device, _memory, nullptr);
-            _memory = VK_NULL_HANDLE;
-        }
+        vkDestroyImageView(_device, _imageView, nullptr);
+        vkDestroyImage(_device, _image, nullptr);
+        vkFreeMemory(_device, _memory, nullptr);
+        _descriptorSet = VK_NULL_HANDLE;
+        _imageView = VK_NULL_HANDLE;
+        _image = VK_NULL_HANDLE;
+        _memory = VK_NULL_HANDLE;
+        _pipeline = nullptr;
     }
 
     ResourceState VulkanTexture::GetState() const {
@@ -51,8 +51,10 @@ namespace BECore {
         return _height;
     }
 
-    void VulkanTexture::SetLoaded(PoolString path, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView, VkDescriptorSet descriptorSet,
-                                  float width, float height) {
+    void VulkanTexture::SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory,
+                                  VkImageView imageView, VkDescriptorSet descriptorSet, float width, float height) {
+        pipeline.Adopt(*this);
+        _pipeline = &pipeline;
         _path = path;
         _device = device;
         _descriptorPool = descriptorPool;

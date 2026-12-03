@@ -187,7 +187,6 @@ namespace BECore::Tests {
                                },
                                kSuitBytes),
                            programs));
-            // The text to find is a field of the case: a `PoolString` constant is an address that is another one in the next process, and such a program is never bound
             steps.Add(Fold("ListCountNameOfCase", tiles, int32_t{0},
                            CountBody(ProgramOperation::Eq, ProgramType::String, OffsetOf(tile, tile.name),
                                      [](ListAssembler& assembler) {

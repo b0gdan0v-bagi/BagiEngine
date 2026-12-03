@@ -19,6 +19,8 @@ namespace BECore {
         constexpr KeyChord kF8{ImGuiKey_F8, 0};
         constexpr KeyChord kAltLeft{ImGuiKey_LeftArrow, kChordModAlt};
         constexpr KeyChord kAltRight{ImGuiKey_RightArrow, kChordModAlt};
+        constexpr KeyChord kCtrlZ{ImGuiKey_Z, kChordModCtrl};
+        constexpr KeyChord kCtrlShiftZ{ImGuiKey_Z, kChordModCtrl | kChordModShift};
 
         const Vector<EditorCommand>& CommandTable() {
             using namespace EditorCommandIds;
@@ -32,6 +34,8 @@ namespace BECore {
                 {kWorkspaceUI, "Workspace: UI", std::nullopt, true},
                 {kWorkspaceAnimation, "Workspace: Animation", std::nullopt, true},
                 {kWorkspaceProfiling, "Workspace: Profiling", std::nullopt, true},
+                {kEditUndo, "Undo", kCtrlZ, false, true, true},
+                {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
                 {kSceneSave, "Save Scene", kCtrlS, true},
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
@@ -41,6 +45,7 @@ namespace BECore {
                 {kGamePlay, "Play / Stop Game", std::nullopt, true},
                 {kGamePause, "Pause / Resume Game", kF6, true},
                 {kGameStep, "Step One Frame", kF7, true, true},
+                {kGameTimeScale, "Game Speed", std::nullopt, false},
                 {kViewportInputMode, "Toggle Viewport Input: Edit / Play", kF8, true},
                 {kViewportToolTranslate, "Viewport Tool: Move", std::nullopt, true},
                 {kViewportToolRotate, "Viewport Tool: Rotate", std::nullopt, true},
@@ -93,6 +98,8 @@ namespace BECore {
                 {kViewActivity, "Activity", std::nullopt, true},
                 {kActivityClear, "Activity: Clear", std::nullopt, false},
                 {kActivitySelectNode, "Activity: Select Node", std::nullopt, false},
+                {kViewHistory, "History", std::nullopt, true},
+                {kHistoryJump, "History: Jump To Step", std::nullopt, false},
                 {kViewFieldHelp, "Field Help", std::nullopt, true},
                 {kFieldHelpSelect, "Field Help: Select Field", std::nullopt, false},
                 {kFieldHelpSave, "Field Help: Save", std::nullopt, false},

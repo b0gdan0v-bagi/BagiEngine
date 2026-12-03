@@ -14,6 +14,7 @@ namespace BECore {
             // The wire name of a config document is the word of its mount point
             static constexpr auto config = MountPoints::config;
             static constexpr auto library = "library"_intern;
+            static constexpr auto uiDocument = "uiDocument"_intern;
         };
 
     }  // namespace
@@ -29,6 +30,8 @@ namespace BECore {
                 return KindNames::config;
             case EditorDocumentKind::Library:
                 return KindNames::library;
+            case EditorDocumentKind::UIDocument:
+                return KindNames::uiDocument;
         }
         return KindNames::scene;
     }

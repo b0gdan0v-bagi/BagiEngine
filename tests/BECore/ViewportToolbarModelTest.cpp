@@ -1,3 +1,5 @@
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -326,6 +328,24 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->RunCommand(EditorCommandIds::kViewportFrameSelected.View(), {}));
     }
 
+    TEST_F(ViewportToolbarModelTest, WhileTheScenesAreEditedTheViewShowsEditAndTheChoiceIsKept) {
+        ToolbarEventRecorder recorder;
+        EditorPreferencesChangedEvent::Emit(PreferencesWith({}, ViewportInputMode::Play));
+        CoreManager::GetPlaySession().BeginEditing();
+
+        EXPECT_EQ(Updated().inputMode, ViewportInputMode::Edit);
+        EXPECT_TRUE(Updated().inputModeForced);
+        EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportInputMode.View(), {}));
+        EXPECT_EQ(Updated().inputMode, ViewportInputMode::Edit);
+        EXPECT_EQ(_model->GetInputMode(), ViewportInputMode::Play);
+
+        CoreManager::GetPlaySession().Reset();
+        EXPECT_EQ(Updated().inputMode, ViewportInputMode::Play);
+        EXPECT_FALSE(Updated().inputModeForced);
+        EXPECT_EQ(_model->GetInputMode(), ViewportInputMode::Play) << "what the view showed is not taken for a choice";
+        EXPECT_EQ(recorder.inputModes, 0);
+    }
+
     TEST_F(ViewportToolbarModelTest, TheToolAndSpaceCommandsSetTheGizmoChoicesTheViewShows) {
         EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportToolScale.View(), {}));
         EXPECT_EQ(_model->GetGizmoSettings().tool, Gizmo::Tool::Scale);
@@ -504,6 +524,19 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->GetView().hasCanvases);
         EXPECT_TRUE(_model->IsCanvasEnabled(CanvasNode(0)));
 
+        PublishCanvasesOf(Plain());
+        EXPECT_TRUE(_model->GetView().canvases[0].enabled);
+    }
+
+    TEST_F(ViewportToolbarModelTest, ARestoreOfTheScenesForgetsTheSwitchesBecauseTheNodesAreMadeAnew) {
+        PublishCanvasesOf(Plain());
+        Controls().canvases[0].enabled = false;
+        _model->Update();
+        ASSERT_FALSE(_model->IsCanvasEnabled(CanvasNode(0)));
+
+        ScenesWillRestoreEvent::Emit();
+
+        EXPECT_TRUE(_model->IsCanvasEnabled(CanvasNode(0)));
         PublishCanvasesOf(Plain());
         EXPECT_TRUE(_model->GetView().canvases[0].enabled);
     }

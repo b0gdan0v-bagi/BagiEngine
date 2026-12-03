@@ -7,6 +7,7 @@
  *   BE_PROFILE_SCOPE("Name")       a zone from here to the end of the scope; the name is a string literal
  *   BE_PROFILE_FUNCTION()          a zone named after the function
  *   BE_PROFILE_FRAME()             the end of a frame
+ *   BE_PROFILE_LOOP_WAITED()       a wait of the main loop ended: the open frame begins here
  *   BE_PROFILE_COUNTER("Name", v)  a named value at this moment
  *   BE_PROFILE_THREAD("Name")      names the calling thread (the text is copied)
  *   BE_PROFILE_THREAD_ORDER("Name", n)  the same, and the thread's place in the list of threads (lower is higher; Chrome trace)
@@ -31,6 +32,7 @@
 #define BE_PROFILE_SCOPE(name) BE_PROFILE_SCOPE_WITH_ID(name, __COUNTER__)
 #define BE_PROFILE_FUNCTION() BE_PROFILE_SCOPE_WITH_ID(__FUNCTION__, __COUNTER__)
 #define BE_PROFILE_FRAME() ::BECore::Profiler::FrameMark()
+#define BE_PROFILE_LOOP_WAITED() ::BECore::Profiler::LoopWaited()
 #define BE_PROFILE_COUNTER(name, value) ::BECore::Profiler::Counter(name, static_cast<double>(value))
 #define BE_PROFILE_THREAD(name) ::BECore::Profiler::SetThreadName(name)
 #define BE_PROFILE_THREAD_ORDER(name, sortIndex) ::BECore::Profiler::SetThreadName(name, static_cast<uint32_t>(sortIndex))
@@ -40,6 +42,7 @@
 #define BE_PROFILE_SCOPE(name) static_cast<void>(0)
 #define BE_PROFILE_FUNCTION() static_cast<void>(0)
 #define BE_PROFILE_FRAME() static_cast<void>(0)
+#define BE_PROFILE_LOOP_WAITED() static_cast<void>(0)
 #define BE_PROFILE_COUNTER(name, value) static_cast<void>(0)
 #define BE_PROFILE_THREAD(name) static_cast<void>(0)
 #define BE_PROFILE_THREAD_ORDER(name, sortIndex) static_cast<void>(0)

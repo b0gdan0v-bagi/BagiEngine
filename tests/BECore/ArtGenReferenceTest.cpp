@@ -59,6 +59,34 @@ namespace BECore::Tests {
         EXPECT_EQ(ReferenceText(*read), R"({"image":"a \"b\"\\c.png","mode":"init"})");
     }
 
+    TEST(ArtGenReferenceTest, TheFurtherPicturesAreReadAndWrittenInTheirOrder) {
+        constexpr StringView kText = R"({"image":"a.png","mode":"style","moreImages":["c.png","b.png"],"weight":0.5})";
+        const auto read = ReadArtGenReference(JsonDoc(kText));
+        ASSERT_TRUE(read.has_value()) << read.error().c_str();
+        ASSERT_EQ(read->moreImages.size(), 2u);
+        EXPECT_EQ(read->moreImages[0], "c.png");
+        EXPECT_EQ(read->moreImages[1], "b.png");
+        EXPECT_EQ(ReferenceText(*read), String(kText));
+    }
+
+    TEST(ArtGenReferenceTest, AnEmptyOrNullListOfFurtherPicturesIsLeftOutOfTheJson) {
+        for (const StringView text : {StringView(R"({"image":"a.png","mode":"style","moreImages":[]})"), StringView(R"({"image":"a.png","mode":"style","moreImages":null})")}) {
+            const auto read = ReadArtGenReference(JsonDoc(text));
+            ASSERT_TRUE(read.has_value()) << read.error().c_str();
+            EXPECT_TRUE(read->moreImages.empty());
+            EXPECT_EQ(ReferenceText(*read), R"({"image":"a.png","mode":"style"})");
+        }
+    }
+
+    TEST(ArtGenReferenceTest, AnotherModeDropsTheWeightAndTheFurtherPicturesAStyleDoesNotShare) {
+        const ArtGenReference style{"style", "a.png", 0.5, {"b.png"}};
+        const ArtGenReference init = ArtGenReferenceWithMode(style, "init");
+        EXPECT_EQ(init, (ArtGenReference{"init", "a.png", {}, {}}));
+        const ArtGenReference back = ArtGenReferenceWithMode(style, kArtGenReferenceStyleMode);
+        EXPECT_EQ(back.moreImages, style.moreImages);
+        EXPECT_FALSE(back.weight.has_value());
+    }
+
     TEST(ArtGenReferenceTest, ShapeErrorsNameTheKey) {
         EXPECT_NE(ErrorOf("[]").find("'reference' must be an object"), String::npos);
         EXPECT_NE(ErrorOf("{}").find("reference.mode"), String::npos);
@@ -72,6 +100,11 @@ namespace BECore::Tests {
 
         EXPECT_NE(ErrorOf(R"({"image":"a.png","mode":"init","weight":"x"})").find("reference.weight"), String::npos);
         EXPECT_NE(ErrorOf(R"({"image":"a.png","mode":"init","weight":1e999})").find("reference.weight"), String::npos) << "a number that is not finite";
+
+        for (const char* list : {R"("b.png")", "{}", R"([""])", R"(["b.png",3])", "[null]"}) {
+            const String text = Format(R"({{"image":"a.png","mode":"style","moreImages":{}}})", list);
+            EXPECT_NE(ErrorOf(StringView(text)).find("reference.moreImages"), String::npos) << list;
+        }
     }
 
     TEST(ArtGenReferenceTest, TheServiceNotTheShapeCheckJudgesTheModeAndTheRange) {

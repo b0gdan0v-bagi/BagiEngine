@@ -11,11 +11,9 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kNotEditor = "not_editor";
-
         void HandleEditorState(ControlCall& call, EditorDocuments& documents) {
             if (CoreManager::GetWidgetManager().GetMode() != RunMode::Editor) {
-                call.Fail(kNotEditor, "the editor panels exist only in the Editor run mode");
+                call.Fail(EditorControlErrors::kNotEditor, "the editor panels exist only in the Editor run mode");
                 return;
             }
             const Vector<EditorDocumentState> states = documents.Collect();

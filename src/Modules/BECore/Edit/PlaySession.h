@@ -1,0 +1,101 @@
+#pragma once
+
+#include <BECore/Application/RunMode.h>
+#include <BECore/Edit/SceneStateSnapshot.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstdint>
+
+namespace BECore {
+
+    /// Edit: the scenes are edited and the game does not run. Play: it runs
+    CORE_ENUM(PlayState, uint8_t, Edit, Play)
+
+    /// What starts and stops the game for a PlaySession: GameManager, which BECore cannot know
+    class IPlayHost {
+    public:
+        IPlayHost() = default;
+        IPlayHost(const IPlayHost&) = delete;
+        IPlayHost& operator=(const IPlayHost&) = delete;
+        virtual ~IPlayHost() = default;
+
+        /// The scenes are captured and the session says Play: the game starts
+        virtual void StartPlay() = 0;
+
+        /// The session says Edit and the scenes still hold what the Play did to them: the game stops, and they are restored after
+        virtual void StopPlay() = 0;
+    };
+
+    /**
+     * @brief Whether the game runs or its scenes are edited, and the way from one to the other. `CoreManager::GetPlaySession()`. Main thread only
+     *
+     * A session starts in Play with nothing to go back to: a game that never meets an editor runs as it is. BeginEditing() makes it an editor's. Play() and
+     * Stop() remove and make objects of the scenes, so they are called between the parts of a frame, never while a scene updates or draws and never from a
+     * widget's own call, which asks with RequestPlay() / RequestStop(). The contract: `CLAUDE.md` of this folder, "Play session".
+     */
+    class PlaySession {
+    public:
+        /// Null takes the host away. The host outlives its stay here
+        void SetHost(IPlayHost* host) {
+            _host = host;
+        }
+
+        [[nodiscard]] PlayState GetState() const {
+            return _state;
+        }
+
+        [[nodiscard]] bool IsEditing() const {
+            return _state == PlayState::Edit;
+        }
+
+        /// To Edit from the Play a session starts in, at start-up. A Play that Play() began ends with Stop() instead
+        void BeginEditing();
+
+        /**
+         * @brief From Edit: captures the loaded scenes, opens a trial of the scene history, says Play and starts the host. Nothing while playing
+         *
+         * @param fromEditor An editor asked for it, so the scene cannot be saved until Stop()
+         */
+        void Play(bool fromEditor);
+
+        /// Ends a Play that Play() began: stops the game and brings the scenes back as they were. Nothing for any other state
+        void Stop();
+
+        /// Play() at the next ApplyRequests(); the latest request wins
+        void RequestPlay() {
+            _requested = PlayState::Play;
+        }
+
+        /// Stop() at the next ApplyRequests(); the latest request wins
+        void RequestStop() {
+            _requested = PlayState::Edit;
+        }
+
+        /**
+         * @brief Does what was requested, then follows the run mode: Game plays what is edited, and a Play that the editor shows cannot be saved
+         *
+         * Once a frame, at a point where scenes may be replaced.
+         */
+        void ApplyRequests(RunMode mode);
+
+        /// From a Play that an editor started or showed until its Stop() is done: the scenes hold what a game did, which no file may get
+        [[nodiscard]] bool IsSaveBlocked() const {
+            return _snapshot.has_value() && _shownByEditor;
+        }
+
+        /// Whether the input of the window stays away from the game: while editing and while paused
+        [[nodiscard]] bool DropsGameInput() const;
+
+        /// Back to a new session, with no host: nothing is stopped or restored. For the test environment
+        void Reset();
+
+    private:
+        IPlayHost* _host = nullptr;
+        Optional<SceneStateSnapshot> _snapshot;  // holds a value from a Play() until its Stop() is done
+        Optional<PlayState> _requested;
+        PlayState _state = PlayState::Play;
+        bool _shownByEditor = false;
+        bool _stopping = false;  // inside Stop(), whose events and host must not start or end another Play
+    };
+
+}  // namespace BECore

@@ -8,6 +8,7 @@
 #include <BECore/Values/Programs/ProgramCompiler.h>
 #include <BECore/Values/Value.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TestText.h>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -194,7 +195,7 @@ namespace BECore::Tests {
         EXPECT_EQ(program.Code().size(), 3U) << program.Disassemble().c_str();
         EXPECT_EQ(program.Code().back().op, Opcode::SubInt32);
         world.caster.attack = 8;
-        EXPECT_EQ(Run<int32_t>(program, world.context), 0);
+        EXPECT_EQ(BECore::Run<int32_t>(program, world.context), 0);
 
         const auto identity = CompileExpression("caster.attack * 1 + 0", world.declaration, DescribeType<int32_t>());
         ASSERT_TRUE(identity.has_value());
@@ -234,6 +235,35 @@ namespace BECore::Tests {
         const auto value = CompileValue<int32_t>("caster.attack * 3 + cast.level * 3 + 3", world.declaration);
         ASSERT_TRUE(value.has_value());
         EXPECT_EQ(ProgramPool::Get(value->Id()).Constants().size(), 1U);
+    }
+
+    TEST(ProgramCompilerTest, EveryTextOfAFormulaIsMarkedOnItsProgram) {
+        struct Row {
+            StringView formula;
+            Vector<PoolString> texts;
+        };
+        const Row rows[] = {
+            {"caster.title == 'x'", {"x"_intern}},
+            {"at(cast.level, 'low', 'high') == caster.title", {"low"_intern, "high"_intern}},
+            // Folded: the constant comes from the folding, not from a literal
+            {"caster.title == select(true, 'low', 'high')", {"low"_intern}},
+            {"caster.attack > 3", {}},
+        };
+        const ValueWorld world;
+        for (const bool fuse : {true, false}) {
+            CompileOptions options;
+            options.fuse = fuse;
+            for (const Row& row : rows) {
+                const auto compiled = CompileExpression(row.formula, world.declaration, DescribeType<bool>(), options);
+                ASSERT_TRUE(compiled.has_value()) << String(row.formula).c_str() << ": " << compiled.error().message.c_str();
+                const Program& program = ProgramPool::Get(compiled->program);
+                Vector<PoolString> marked;
+                for (const uint32_t index : program.TextConstants()) {
+                    marked.push_back(Require(program.TextConstant(index)));
+                }
+                EXPECT_EQ(marked, row.texts) << String(row.formula).c_str() << "\n" << program.Disassemble().c_str();
+            }
+        }
     }
 
     TEST(ProgramCompilerTest, TheSameCodeIsOneIdAndAnotherDeclarationIsAnotherProgram) {

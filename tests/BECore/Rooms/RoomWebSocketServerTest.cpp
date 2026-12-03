@@ -2,16 +2,20 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/Backends/ChromeTraceBackend.h>
 #include <BECore/Profiler/Profiler.h>
+#include <BECore/RoomStore/ScriptedRoomStore.h>
 #include <BECore/Rooms/FakeSeatedGame.h>
 #include <BECore/Rooms/ManualClock.h>
 #include <BECore/Rooms/RoomTableDriver.h>
+#include <BECore/Rooms/RoomTestTickets.h>
 #include <BECore/Rooms/RoomTestTimings.h>
 #include <BECore/Rooms/TestRandom.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/LogRecorder.h>
 #include <Common/TraceDoc.h>
 #include <Common/Wait.h>
+#include <RoomServer/DemoCardGame.h>
 #include <RoomServer/RoomWebSocketServer.h>
+#include <RoomStore/MemoryRoomStore.h>
 #include <Rooms/RoomErrors.h>
 #include <gtest/gtest.h>
 #include <thread>
@@ -143,6 +147,148 @@ namespace BECore::Tests {
         EXPECT_EQ(client->roomCode.size(), RoomLimits::kRoomCodeLength);
         EXPECT_NE(joined->text.find(client->token), String::npos);
         EXPECT_EQ(lobby->text.find(client->token), String::npos) << "the token is for its owner only";
+    }
+
+    TEST_F(RoomWebSocketServerTest, ATicketIsAcceptedUntilTheWallClockOfTheSettingsPassesIt) {
+        constexpr int64_t kNow = 1'800'000'000;
+        constexpr int64_t kLifetime = 60;
+        const auto unixNow = MakeShared<std::atomic<int64_t>>(kNow);
+        RoomServerSettings settings = MakeSettings();
+        settings.ticketSecret = String(kTestTicketSecret);
+        settings.unixSeconds = [unixNow] { return unixNow->load(); };
+        const uint16_t port = StartServer(std::move(settings));
+
+        auto host = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(host.has_value());
+        CreateRoomMessage create{String("fake"), String("Host"), String()};
+        create.ticket = MakeTestTicket(kTestAccount, kNow + kLifetime);
+        host->Send(create);
+        const auto joined = host->WaitFor(RoomMessageTypes::kJoined);
+        ASSERT_TRUE(joined.has_value());
+        EXPECT_TRUE(joined->GetBool("account"));
+
+        auto late = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(late.has_value());
+        JoinRoomMessage join;
+        join.code = host->roomCode;
+        join.name = "Late";
+        join.ticket = MakeTestTicket(kOtherTestAccount, kNow + kLifetime);
+        unixNow->store(kNow + kLifetime);
+        late->Send(join);
+        const auto refused = late->Next();
+        ASSERT_TRUE(refused.has_value());
+        EXPECT_EQ(refused->GetString("code"), String(RoomErrors::kTicketExpired)) << refused->text.c_str();
+    }
+
+    namespace {
+
+        constexpr int64_t kUnixNow = 1'800'000'000;
+        constexpr int64_t kTicketSeconds = 60;
+
+        String TicketOf(StringView account) {
+            return MakeTestTicket(account, kUnixNow + kTicketSeconds);
+        }
+
+        /// The settings of a server that keeps records in @p store
+        RoomServerSettings MakeRecordSettings(UniquePtr<IRoomStore> store) {
+            RoomServerSettings settings = MakeSettings();
+            settings.ticketSecret = String(kTestTicketSecret);
+            settings.unixSeconds = [] { return kUnixNow; };
+            settings.store = std::move(store);
+            return settings;
+        }
+
+        bool RegisterCards(SeatedGameRegistry& registry) {
+            return registry.Register(SeatedGameInfo{"cards", DemoCardGame::kSeatCount}, [] { return MakeUnique<DemoCardGame>(); }, &ApplyDemoCardRecords);
+        }
+
+        /// Two humans with accounts at a table of `cards`, not started: the host first
+        void OpenAccountTable(uint16_t port, Clients& out) {
+            for (const StringView account : {kTestAccount, kOtherTestAccount}) {
+                auto client = RoomSocketClient::Connect(port);
+                ASSERT_TRUE(client.has_value());
+                if (out.empty()) {
+                    CreateRoomMessage create{String("cards"), String("Ann"), String()};
+                    create.ticket = TicketOf(account);
+                    client->Send(create);
+                } else {
+                    JoinRoomMessage join;
+                    join.code = out.front()->roomCode;
+                    join.name = "Bob";
+                    join.ticket = TicketOf(account);
+                    client->Send(join);
+                }
+                ASSERT_TRUE(client->WaitFor(RoomMessageTypes::kJoined).has_value());
+                out.push_back(MakeUnique<RoomSocketClient>(std::move(*client)));
+            }
+        }
+
+        /// Waits until the client has received @p count messages of @p type
+        bool WaitForCount(RoomSocketClient& client, StringView type, size_t count) {
+            return WaitUntil([&] {
+                Drain(client);
+                return CountOf(client, type) >= count;
+            });
+        }
+
+        /// The `data` of the client's last `record`, as text; empty without one
+        String LastRecordData(const RoomSocketClient& client) {
+            const ReceivedMessage* record = LastOf(client, RoomMessageTypes::kRecord);
+            const Optional<JsonView> data = record ? record->Find("data") : std::nullopt;
+            return data ? String(data->Raw()) : String();
+        }
+
+    }  // namespace
+
+    TEST_F(RoomWebSocketServerTest, AHandIsStoredPushedToItsPlayersAndReadAgainFromARestartedServer) {
+        ASSERT_TRUE(RegisterCards(registry));
+        const uint16_t port = StartServer(MakeRecordSettings(MakeUnique<MemoryRoomStore>()));
+        {
+            Clients players;
+            ASSERT_NO_FATAL_FAILURE(OpenAccountTable(port, players));
+            players.front()->Start();
+            ASSERT_TRUE(PlayToTheEnd(players));
+            for (const auto& player : players) {
+                ASSERT_TRUE(WaitForCount(*player, RoomMessageTypes::kRecord, 1));
+                const ReceivedMessage* record = LastOf(*player, RoomMessageTypes::kRecord);
+                EXPECT_EQ(record->GetInt("number"), 1);
+                EXPECT_EQ(LastRecordData(*player), R"({"finished":1,"left":0,"matches":1})");
+                for (const ReceivedMessage& message : player->Received()) {
+                    EXPECT_EQ(StringView(message.text).find(kTestAccount), StringView::npos) << message.text.c_str();
+                    EXPECT_EQ(StringView(message.text).find(kOtherTestAccount), StringView::npos) << message.text.c_str();
+                }
+            }
+        }
+
+        server->Stop();
+        const auto again = server->Start();
+        ASSERT_TRUE(again.has_value());
+        auto reader = RoomSocketClient::Connect(*again);
+        ASSERT_TRUE(reader.has_value());
+        reader->Send(GetRecordMessage{String("cards"), TicketOf(kOtherTestAccount)});
+        ASSERT_TRUE(reader->WaitFor(RoomMessageTypes::kRecord).has_value());
+        EXPECT_EQ(LastRecordData(*reader), R"({"finished":1,"left":0,"matches":1})");
+    }
+
+    TEST_F(RoomWebSocketServerTest, AStoreThatFailsStallsNoRoomAndARecordRequestIsToldSo) {
+        ASSERT_TRUE(RegisterCards(registry));
+        auto store = MakeUnique<ScriptedRoomStore>();
+        store->SetDown(true);
+        RoomServerSettings settings = MakeRecordSettings(std::move(store));
+        // The match waits for a try that never comes, and Stop() gives it up at once
+        settings.storeWorker.retryDelay = std::chrono::hours(1);
+        settings.storeWorker.drainTime = 10ms;
+        const uint16_t port = StartServer(std::move(settings));
+
+        Clients players;
+        ASSERT_NO_FATAL_FAILURE(OpenAccountTable(port, players));
+        players.front()->Start();
+        ASSERT_TRUE(PlayToTheEnd(players));
+        players.front()->Send(GetRecordMessage{String("cards"), String()});
+        const auto error = players.front()->WaitFor(RoomMessageTypes::kError);
+        ASSERT_TRUE(error.has_value());
+        EXPECT_EQ(error->GetString("code"), String(RoomErrors::kStorageUnavailable)) << error->text.c_str();
+        EXPECT_EQ(CountOf(*players.front(), RoomMessageTypes::kRecord), 0u);
     }
 
     TEST_F(RoomWebSocketServerTest, SecondClientJoinsByCodeAndBothSeeTheLobby) {

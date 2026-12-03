@@ -163,7 +163,7 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-measure=wall"}, "--stress-measure");
         ExpectErrorNaming({"--stress-language=de"}, "--stress-language");
         const auto result = Parse({"--stress-scene=3d"});
-        EXPECT_TRUE(result.error().find("sprites, entities, ui") != String::npos) << result.error().c_str();
+        EXPECT_TRUE(result.error().find("sprites, entities, ui, cube") != String::npos) << result.error().c_str();
     }
 
     TEST(StressSettingsTest, AnEmptyValueIsAnError) {

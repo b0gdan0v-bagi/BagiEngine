@@ -16,9 +16,14 @@ namespace BECore {
      * With `args.profiler` set it starts the profiler first (a flag the build cannot honour: message on stderr, exit 1, nothing listens) and writes the trace after the server
      * and its threads have ended; a trace that cannot be written makes a clean run exit 1.
      *
+     * With `args.database` set the server keeps records there (MakeRoomServerStore(); one it cannot use: message on stderr, exit 1, nothing listens),
+     * and a database that cannot be reached does not stop the start. With `args.deleteAccount` set it deletes that account's records instead and
+     * serves nothing.
+     *
      * Call it once per process, from the main thread, which also drains the log (the logger wants one consumer).
      *
-     * @return 0 after a clean end; 1 when the server could not listen or the profiler could not start or write its trace (the message is on stderr)
+     * @return 0 after a clean end or deletion; 1 when the server could not listen, the database cannot be used, the deletion failed or the profiler could
+     * not start or write its trace (the message is on stderr)
      */
     int RunRoomServer(const SeatedGameRegistry& registry, const RoomServerArgs& args);
 

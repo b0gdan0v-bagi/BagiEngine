@@ -4,7 +4,7 @@
 
 SDL3: window, input events and the SDL renderer backend. `Vulkan` is the alternative backend; both implement `BECore/Renderer` (`.claude/rules/rendering-module.md`).
 
-On the web (Emscripten) there is no Vulkan: the window config and the renderer come from the overlay `web/config/` (`ApplicationConfig.xml` with `SDLRendererBackend`, `SDLWindowConfig.xml` without `SDL_WINDOW_VULKAN`), the last content root of `src/main.cpp` (`BAGI_WEB_ROOT`), so it wins over the game's files of the same name. A renderer name that no backend registers (`VulkanRendererBackend` in a build without `ENGINE_WITH_VULKAN`) is a logged error of `SDL3ApplicationFabric::Create`. Details: "Web build".
+On the web (Emscripten) there is no Vulkan: the window config and the renderer come from the overlay `web/config/` (`ApplicationConfig.xml` with `SDLRendererBackend`, `SDLWindowConfig.xml` without `SDL_WINDOW_VULKAN`), a root of `src/main.cpp` (`BAGI_WEB_ROOT`) over the game's `config/` and under its `web/config/`. A renderer name that no backend registers (`VulkanRendererBackend` in a build without `ENGINE_WITH_VULKAN`) is a logged error of `SDL3ApplicationFabric::Create`. Details: "Web build".
 
 ## Key Components
 
@@ -14,6 +14,7 @@ On the web (Emscripten) there is no Vulkan: the window config and the renderer c
 | `SDLMainWindow` | `IMainWindow` implementation; window only, the renderer is separate. `SetHeadless(true)` before `Initialize()` makes it a headless window, which answers size, density and safe area from its simulation (see "Headless and screenshots"). A real window's size, density, display scale and safe area are read live and fall back to the config's size or the neutral values of `IMainWindow` when SDL cannot tell (0 size after `Destroy()`; on the web the safe area is the insets of the page); see "Input and window metrics" |
 | `SDLRendererBackend` | `IRenderer` implementation on the SDL renderer; owns the ImGui SDL backends. `GetOutputWidth/Height()` is `SDL_GetCurrentRenderOutputSize`; the draws apply the view transform and blend with `GetBlendMode()` (`ToSDLBlendMode()`); `DrawTransformedTexture()` is `SDL_RenderTextureRotated`; `DrawTexture` modulates the texture by the tint on every draw; the clip stack goes to `SDL_SetRenderClipRect` (grown to whole pixels); `CreateTexture()` is a static `RGBA32` texture; `DrawGeometry()` is `SDL_RenderGeometryRaw` over scratch arrays kept between calls (view transform and translation applied on the CPU); SDL only queues it, the software renderer rasterizes at the present (`.claude/rules/ui-shapes.md`); `GetGeometryDetail()` is `Reduced` on the software renderer; `RequestCapture()` reads the pixels back at the present; batching: "Batching"; `CreateRenderTarget()`: "Render targets" |
 | `SDLEventsProvider` / `SDLEvents.h` | SDL event polling and conversion to engine events; see "Input and window metrics" |
+| `SDLFrameWaiter` | the main loop's `IFrameWaiter` (`BECore/Time/CLAUDE.md`, "The loop"), attached by `SDLEventsProvider`. It flushes the poll sentinel an SDL wait leaves, at which the next `SDL_PollEvent` loop would stop before the input |
 | `SDLScreenshot` | `EncodePng()` (scale down, PNG in memory) and `RegisterScreenshotControl()`: the `screenshot` method of the control API |
 | `SDLRenderTarget` | `IRenderTarget` over a `SDL_TEXTUREACCESS_TARGET` texture (the ImGui texture id is the `SDL_Texture*`); the renderer lists the live ones and releases their texture in `Destroy()`, so a target may outlive it |
 | `SDLTexture` / `SDLTextureLoader` | `ITexture` implementation and its `IResourceLoader` |
@@ -30,13 +31,9 @@ On the web (Emscripten) there is no Vulkan: the window config and the renderer c
 
 **Window title.** `Application` calls `IMainWindow::SetTitle()` with `ComposeWindowTitle` (`BECore/MainWindow/WindowTitle.h`, pure) after `GameManager::Initialize()` and when the game's name or the run mode changes: editor `<Game> — BagiEngine Editor`; game mode the `title` of a game's own `SDLWindowConfig.xml`, else the game's name, else `BagiEngine`.
 
-## SDL3 vs SDL2 Differences
-
-- Event types use the `SDL_EVENT_` prefix; rectangles are `SDL_FRect` (float); `SDL_Init()` returns `bool`, not `int`.
-
 ## Best Practices
 
-- Forward declare SDL types in headers; keep no raw SDL pointer long; check return values.
+- Forward declare SDL types in headers.
 - Do not poll SDL events outside `SDLEventsProvider`; engine-facing code uses `IRenderer` / `ITexture`, never raw SDL handles.
 
 ## Headless and screenshots
@@ -44,13 +41,13 @@ On the web (Emscripten) there is no Vulkan: the window config and the renderer c
 `--headless` (`ApplicationOptions::headless`, set by `Application` from `ControlSettings`; `Control/CLAUDE.md`) runs a game with no window at all:
 
 - `SDLMainWindow` sets the hint `SDL_HINT_VIDEO_DRIVER` to `dummy` before `SDL_Init` (reset on `Destroy()`) and takes `SDL_WINDOW_VULKAN` out of the flags. The window has the configured size, or the one of `--window` / `--density` / `set_window` (`.claude/rules/control-window-api.md`).
-- `SDL3ApplicationFabric` ignores the `renderer` attribute and creates `SDLRendererBackend`, which asks SDL for the `software` renderer when its window is headless (the Vulkan backend needs a real surface). The texture loader follows the renderer (`SDLTextureLoader::CanLoad`).
+- `SDL3ApplicationFabric` ignores the `renderer` attribute and creates `SDLRendererBackend`, which asks SDL for the `software` renderer when its window is headless (Vulkan runs windowless in GPU tests only). The texture loader follows the renderer (`SDLTextureLoader::CanLoad`).
 - The `dummy` driver with the software renderer works on macOS and Windows 11, and the Editor run mode too (`--headless --editor`: ImGui and the viewport target run on it); a hidden `cocoa` window with it does not (`software not available`), and `offscreen` needs OpenGL.
 - A headless game has no vsync: on the real clock it draws as fast as it can, so use `--manual-clock`.
 
 **`--hidden-window`** is the other run with no window on the screen, with a real GPU: a borderless, unfocusable utility window that `SDLMainWindow` creates hidden, moves to a position no display covers and shows. Left hidden it is paced at the display's refresh rate (macOS, Metal and MoltenVK) whatever the present mode, so an "uncapped" benchmark would measure vsync. It drops `SDL_WINDOW_MAXIMIZED` and `SDL_WINDOW_HIGH_PIXEL_DENSITY` so the output is the config's size in pixels on every display (`SDLUtils::ApplyStartOptions`, pure), and the fabric calls `IRenderer::SetUncapped(true)`: SDL's renderer turns vsync off. `--backend=` picks the renderer: `sdl-gpu` is `SDLRendererBackend` without `SDL_WINDOW_VULKAN` (it refuses a software renderer rather than benchmark it), `vulkan` adds the flag and creates `VulkanRendererBackend`, `software` is the headless one. A backend that was asked for and cannot start logs `Backend '<name>' is not available on this machine: <reason>` and the start-up fails (`tools/perf/stress_frames.py` greps that text to skip).
 
-`IRenderer::RequestCapture(callback)` is how pixels leave a renderer: `SDLRendererBackend` serves the request in `PresentFrame()` just before `SDL_RenderPresent` (`SDL_RenderReadPixels`, as RGBA8; the back buffer is undefined after it) and hands a `PixelBuffer` to the callback. A newer request replaces an unserved one, whose callback gets an error. The headless run and the windowed SDL renderer support it; `VulkanRendererBackend` does not (the default of `IRenderer` answers with an error).
+`IRenderer::RequestCapture(callback)` is how pixels leave a renderer: `SDLRendererBackend` serves the request in `PresentFrame()` just before `SDL_RenderPresent` (`SDL_RenderReadPixels`, as RGBA8; the back buffer is undefined after it) and hands a `PixelBuffer` to the callback. A newer request replaces an unserved one, whose callback gets an error. Both backends support it (`Vulkan/CLAUDE.md`, "Capture"); the default of `IRenderer` answers with an error.
 
 The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3ApplicationFabric::Create`) asks for the capture and answers one frame of zero seconds later: on the manual clock a frame of its own, on the real clock the frame being run. It answers a reflected `ScreenshotAnswer` `{height, png_base64, width}` (the base64 string is moved in); `maxSize` (16 to 4096, default 1024) cuts the longer side, the proportions are kept and a picture is never enlarged.
 
@@ -87,7 +84,7 @@ Mouse positions are in output pixels, not scene units (`Scene::ScreenToSceneX/Y`
 
 **`UIInput`** (`BECore/Input/UIInput.h`) is the one door for mouse input: the provider and `ViewportWidget` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel` and only an event nobody consumed is emitted for game code. The order, the shapes, the capture and the reentrancy rules: `BECore/Input/CLAUDE.md`.
 
-**While the game is paused** (`CoreManager::GetPause().IsPaused()`, the manual clock included) the provider drops the game-bound branches: mouse (so `UIInput` sees nothing), key and text; dropped, not queued, so a click made in the pause does not fire on resume. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) works in a pause. `ViewportWidget::ForwardMouse` does the same and forgets a press that began before the pause.
+**While the game is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the game-bound branches: mouse (so `UIInput` sees nothing), key and text; dropped, not queued, so such a click never fires later. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` does the same and forgets a press begun before.
 
 `ViewportWidget` (Editor mode) feeds the same door with viewport-local positions: down only while hovered, up and motion also after the pointer leaves (when the press began there), wheel while hovered.
 

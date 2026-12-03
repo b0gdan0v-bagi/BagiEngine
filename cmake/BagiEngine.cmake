@@ -9,7 +9,7 @@
 # It is include()d, not add_subdirectory()'d, on purpose: the compile definitions, exception flags
 # and output directories set here must apply to the game's targets as well.
 #
-# Public API (defined below): be_add_module, be_add_game_reflection, be_add_game_executable, be_add_headless_executable,
+# Public API (defined below): be_add_module, be_add_game_reflection, be_add_game_executable, be_add_headless_executable, be_deploy_vulkan_loader,
 # be_add_game_tests, be_add_game_control_tests, be_add_game_scenario_tests, be_link_engine, be_force_include_pch.
 # =============================================================================
 include_guard(GLOBAL)
@@ -124,6 +124,9 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/dr_libs)
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.
 target_include_directories(imgui PRIVATE ${BAGI_ENGINE_DIR}/external/SDL/include)
+# Without a platform backend (the tests) a copied text stays in the context, as on macOS: the system clipboard of Windows
+# is shared by the tests that run side by side and by the person at the PC. A window takes its functions from SDL
+target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
 
 # Group external libraries in IDE
 set_target_properties(SDL3-shared PROPERTIES FOLDER "External")
@@ -379,6 +382,10 @@ else()
     message(STATUS "Editor: DISABLED (BE_WITH_EDITOR=${BE_WITH_EDITOR_VALUE})")
 endif()
 
+# The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
+# and tests/CMakeLists.txt the tests that include their headers
+set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|PoolStrings|Profiler|RemoteEditor|SceneEditor|TextureEditor|Viewport")
+
 # =============================================================================
 # Python Virtual Environment Detection
 # =============================================================================
@@ -419,7 +426,8 @@ endif()
 # BagiTestPch (BECore/pch.h and gtest) for a gtest target.
 function(be_force_include_pch TARGET_NAME)
     if(MSVC)
-        target_compile_options(${TARGET_NAME} PRIVATE /FI"BECore/pch.h")
+        # One argument without quotes: in the form /FI"..." CMake keeps the quotes and cl looks for a file of that name
+        target_compile_options(${TARGET_NAME} PRIVATE /FIBECore/pch.h)
     else()
         target_compile_options(${TARGET_NAME} PRIVATE -include "BECore/pch.h")
     endif()
@@ -490,6 +498,10 @@ endfunction()
 # Runtime DLLs/dylibs next to an executable, platform linker settings.
 # be_deploy_runtime_libs(<target>)
 function(be_deploy_runtime_libs TARGET_NAME)
+    if(WIN32)
+        # Paths over 260 characters, where the machine allows them too (LongPathsEnabled in the registry)
+        target_sources(${TARGET_NAME} PRIVATE ${BAGI_ENGINE_DIR}/cmake/windows/LongPaths.manifest)
+    endif()
     # A static SDL has no DLL to copy
     if(WIN32 AND NOT ENGINE_STATIC_SDL)
         foreach(_sdl_target SDL3-shared SDL3_image-shared)
@@ -719,9 +731,10 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Rooms)
 # transport (it links RemoteControlModule by itself when the sockets are built)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RoomClient)
 
-# The Rooms hub on the network. It needs the sockets of RemoteControl, which the web build does not have, so it exists only with them
-# (Rooms stays unconditional: the browser's RoomClient speaks its protocol)
+# The Rooms hub on the network, and the store of the records a server keeps. The hub needs the sockets of RemoteControl, which the web build does
+# not have, so both exist only with them (Rooms stays unconditional: the browser's RoomClient speaks its protocol)
 if(ENGINE_WITH_REMOTE_CONTROL)
+    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RoomStore)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RoomServer)
 endif()
 
@@ -763,6 +776,34 @@ endif()
 
 # Vendored Vulkan loader (macOS dylib, Windows dll)
 set(VULKAN_LOADER_ROOT "${BAGI_ENGINE_DIR}/external/Vulkan-Loader")
+
+# be_deploy_vulkan_loader(<target> [<out variable>])
+# Copies the Vulkan loader (vulkan-1.dll / libvulkan.1.dylib) next to an executable that links VulkanModule: on Windows the one of
+# VULKAN_SDK/Bin first, else the vendored one; Linux uses the system's. The out variable gets the path of the copied file, or nothing.
+function(be_deploy_vulkan_loader TARGET_NAME)
+    set(_LOADER "")
+    if(ENGINE_WITH_VULKAN)
+        if(WIN32)
+            if(VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Bin/vulkan-1.dll")
+                set(_LOADER "${VULKAN_SDK}/Bin/vulkan-1.dll")
+            elseif(EXISTS "${VULKAN_LOADER_ROOT}/Windows/Bin/vulkan-1.dll")
+                set(_LOADER "${VULKAN_LOADER_ROOT}/Windows/Bin/vulkan-1.dll")
+            endif()
+        elseif(APPLE AND EXISTS "${VULKAN_LOADER_ROOT}/macOS/lib/libvulkan.1.dylib")
+            set(_LOADER "${VULKAN_LOADER_ROOT}/macOS/lib/libvulkan.1.dylib")
+        endif()
+    endif()
+    if(_LOADER)
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${_LOADER}"
+            $<TARGET_FILE_DIR:${TARGET_NAME}>
+        )
+    endif()
+    if(ARGC GREATER 1)
+        set(${ARGV1} "${_LOADER}" PARENT_SCOPE)
+    endif()
+endfunction()
 
 # be_link_content_roots(<target> ENGINE <dir> [GAME <dir>])
 # The absolute content roots of a desktop executable, in the one source that may name this checkout: a generated file of a tiny
@@ -880,33 +921,8 @@ function(be_add_game_executable NAME)
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)
     endif()
 
-    # Vulkan Loader (vulkan-1.dll / libvulkan.1.dylib) next to the executable: VULKAN_SDK/Bin first, else the vendored folder
-    set(_EXPORT_VULKAN_LOADER "")
-    if(WIN32 AND ENGINE_WITH_VULKAN)
-        set(_VULKAN_DLL "")
-        if(VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Bin/vulkan-1.dll")
-            set(_VULKAN_DLL "${VULKAN_SDK}/Bin/vulkan-1.dll")
-        elseif(EXISTS "${VULKAN_LOADER_ROOT}/Windows/Bin/vulkan-1.dll")
-            set(_VULKAN_DLL "${VULKAN_LOADER_ROOT}/Windows/Bin/vulkan-1.dll")
-        endif()
-        if(_VULKAN_DLL)
-            set(_EXPORT_VULKAN_LOADER "${_VULKAN_DLL}")
-            add_custom_command(TARGET ${NAME} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_VULKAN_DLL}"
-                $<TARGET_FILE_DIR:${NAME}>
-            )
-        endif()
-    elseif(APPLE)
-        set(_VULKAN_RUNTIME "${VULKAN_LOADER_ROOT}/macOS/lib/libvulkan.1.dylib")
-        if(ENGINE_WITH_VULKAN AND EXISTS "${_VULKAN_RUNTIME}")
-            set(_EXPORT_VULKAN_LOADER "${_VULKAN_RUNTIME}")
-            add_custom_command(TARGET ${NAME} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_VULKAN_RUNTIME}"
-                $<TARGET_FILE_DIR:${NAME}>
-            )
-        endif()
+    be_deploy_vulkan_loader(${NAME} _EXPORT_VULKAN_LOADER)
+    if(APPLE)
         set_target_properties(${NAME} PROPERTIES
             BUILD_RPATH "@executable_path"
             INSTALL_RPATH "@executable_path"
@@ -939,14 +955,16 @@ if(ENGINE_BUILD_TESTS)
     # leaves out extended, the label of an entry that only the full run (<preset>-all) needs; a game marks its own entry so in
     # set_tests_properties.
 
-    # be_add_game_tests(<Name> SOURCES <files>... [LINK <targets>...])
-    # gtest executable on top of BagiEngineTestSupport, registered with ctest as ENGINE_TEST_SHARDS entries
+    # be_add_game_tests(<Name> SOURCES <files>... [LINK <targets>...] [WHOLE_ARCHIVE <targets>...] [SHARDS <n>] [PROPERTIES <name> <value>...])
+    # gtest executable on top of BagiEngineTestSupport, registered with ctest as SHARDS (default ENGINE_TEST_SHARDS) entries
     # <Name>.Shard<k>: gtest's own sharding (GTEST_TOTAL_SHARDS / GTEST_SHARD_INDEX in the entry's environment) deals the
     # cases out by index, so the cases of one slow suite land in different shards and a shard is a few seconds. Starting the engine
     # environment costs more CPU than most cases, so cases share a process and a case leaves no state for the next one
     # (.claude/rules/tests-module.md, "Rules"). A failing shard prints its gtest output: the failed cases are listed at its end,
     # a crash or a timeout ends on the [ RUN ] line of the case that was running. ENGINE_TESTS_PER_CASE=ON registers one entry per
-    # case instead (gtest_discover_tests, listed when ctest starts). Tests run in the top build folder (inside the repository, so
+    # case instead (gtest_discover_tests, listed when ctest starts). PROPERTIES are ctest properties of every entry in both forms; each
+    # value is one list item, and ENVIRONMENT is taken by the shards (use ENVIRONMENT_MODIFICATION).
+    # Tests run in the top build folder (inside the repository, so
     # FileSystem finds config/ by walking up from it), the folder the compiler runs in: with a ccache base_dir
     # (cmake/BagiCompilerCache.cmake) __FILE__ is relative to it, and the tests that read the source tree through
     # __FILE__ find it from there and from nowhere else. WORKING_DIRECTORY also decides where (per case)
@@ -961,7 +979,12 @@ if(ENGINE_BUILD_TESTS)
     # (not beside the tests with the same lock) in set_tests_properties; none of the engine's gtest cases
     # needs either.
     function(be_add_game_tests NAME)
-        cmake_parse_arguments(ARG "" "" "SOURCES;LINK;WHOLE_ARCHIVE" ${ARGN})
+        cmake_parse_arguments(ARG "" "SHARDS" "SOURCES;LINK;WHOLE_ARCHIVE;PROPERTIES" ${ARGN})
+        if(NOT DEFINED ARG_SHARDS)
+            set(ARG_SHARDS ${ENGINE_TEST_SHARDS})
+        elseif(NOT ARG_SHARDS MATCHES "^[1-9][0-9]*$")
+            message(FATAL_ERROR "be_add_game_tests(${NAME}): SHARDS must be a positive integer, not '${ARG_SHARDS}'")
+        endif()
 
         add_executable(${NAME} ${ARG_SOURCES})
         source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "Tests" FILES ${ARG_SOURCES})
@@ -998,19 +1021,20 @@ if(ENGINE_BUILD_TESTS)
         be_deploy_runtime_libs(${NAME})
 
         if(ENGINE_TESTS_PER_CASE)
-            gtest_discover_tests(${NAME} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" PROPERTIES LABELS unit)
+            gtest_discover_tests(${NAME} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" PROPERTIES LABELS unit ${ARG_PROPERTIES})
             return()
         endif()
         # A hung case stops its whole shard, not one entry: the limit ends it with the output that names the case. It is far
         # above a shard's run under the sanitizers on a loaded machine.
         set(shardTimeoutSeconds 600)
-        math(EXPR lastShard "${ENGINE_TEST_SHARDS} - 1")
+        math(EXPR lastShard "${ARG_SHARDS} - 1")
         foreach(shard RANGE ${lastShard})
             add_test(NAME ${NAME}.Shard${shard} COMMAND ${NAME} WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
             set_tests_properties(${NAME}.Shard${shard} PROPERTIES
-                ENVIRONMENT "GTEST_TOTAL_SHARDS=${ENGINE_TEST_SHARDS};GTEST_SHARD_INDEX=${shard}"
+                ENVIRONMENT "GTEST_TOTAL_SHARDS=${ARG_SHARDS};GTEST_SHARD_INDEX=${shard}"
                 TIMEOUT ${shardTimeoutSeconds}
                 LABELS unit
+                ${ARG_PROPERTIES}
             )
         endforeach()
     endfunction()

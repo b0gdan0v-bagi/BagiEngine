@@ -1,0 +1,75 @@
+# Edit: undo and redo
+
+The history of an editor's changes. No ImGui, no window: a test records and applies without either. In every build.
+
+## CommandHistory
+
+`CommandHistory.h`: a stack of `EditStep` (a label for a list, a merge target, commands). It knows no scene and no config, so one class serves every edited document.
+
+- **A step is data.** A command names what it changes and never keeps a pointer to it. The history applies nothing by itself: `Undo`, `Redo` and `JumpTo` take a function that applies one command to one `EditSide`, so the owner of the history hands over the object acted on at that moment and casts the command to its own base class. That function must not call the history back.
+- **Push records, it does not apply**: the change is already made. A step that changes nothing is ignored and leaves the redo tail alone; any other push below the top drops the tail.
+- **Merging** makes one step of a gesture: a step with the same non-empty target as the open top step joins it (`IEditCommand::Absorb`, so the step goes from the earliest `Before` to the latest `After`). The top step is open until `Seal`, an undo, a redo or a jump, and the step at the saved point takes nothing. A joined step that ends where it began is removed, and the step under it stays sealed.
+- **The saved point** is a position, so undo and redo come back to it. It is unreachable once its state cannot be reached: its step was in a dropped tail, fell off the cap (`kMaxSteps`, the oldest step goes), or a step failed.
+- **A failed command** (what it names is gone) drops its whole step after the step's other commands have run, with one warning, and the call answers `StepDropped`. A jump goes on and ends at the state it was asked for. The document then matches no saved point until the next save.
+- `Version()` moves with whatever a list of the steps shows, so a view is rebuilt only then; `Seal` and calls that change nothing leave it.
+
+## Gestures
+
+An editor makes one step of what one active item of its UI does (a drag, the typing into a field): its edits push one merge target, and `EditGesture` (`EditGesture.h`: it takes the id of the active item) says when to seal. It is asked once a frame, ahead of what the frame may edit; an item taken up since the last time keeps the step open, because it is what made it.
+
+## The state of an object
+
+A field edit is a state diff, so one mechanism serves whatever writes an object (an inspector, a gizmo, code of a game): capture before something may write it, diff after, and make a command of the answer. `ReflectedEditState` does it for any reflected object, `LoadReflectedField` writes one side of a field back.
+
+- **What is captured:** every field with both `save` and `load`, hidden and readonly ones too, as the XML its `save` writes. `load` replaces a field whole, so an emptied list or `Optional` comes back, and a field that holds object pointers comes back as new objects. State outside reflected fields is not seen. A field whose load reads a scope (a `Value<T>` and its context) needs the caller to open it.
+- **Cost:** the state is kept and captured again; only a field whose hash moved is serialized (`Reflection/HashSerializer.h`), so an unchanged object costs no allocation. The first capture serializes every field.
+
+## The state of a component
+
+`ComponentEditState::Capture` before something may write a component, `Diff` after, and a `ComponentEditCommand` of the answer.
+
+- **A canvas** is captured per element under `GetRoot()` (loaded from its `source` and added by code too) and per UI component, in place of its `elements` field. An edit is applied in place, so a held element pointer stays good. An element or a UI component added, removed or moved is no field change (`ComponentEdit::elementTreeChanged`): only one made through the scene history's list edits is undoable.
+- **A command is data:** the component by `ComponentAddress`, an element by its child-index path and name. Its owner finds the component and calls `Apply`; the order of values and hooks is in the header.
+
+## What was removed
+
+An undo makes a removed node or component again from data (`SceneSnapshot.h`), through the loader: deserialize, then wire, the lifecycle a scene load has. A node kept alive detached would keep its subscriptions and sounds running.
+
+- **A node comes back under its parent, at its index, with its runtime ids**, editor flags, generated flags and source references, so a later step that names it resolves.
+- **Lost:** state outside reflected fields, a pointer somebody held into the removed objects, and generated descendants, which their components make anew (under new ids). A canvas comes back as a file would load it: without the elements code added, and with those of its `source` file as that file has them.
+
+## The scene history
+
+`SceneEditHistory` (`CoreManager::GetSceneEditHistory()`) does the edits of a scene and records them, so one undo takes back whatever went through it, whoever made it.
+
+- **One scene at a time**, named by the runtime id of its root. A call for another one drops the steps; unsaved changes stay as the mark of a change outside.
+- **A step names, it never points:** a node by runtime id, a component by node, index and type, a canvas element by path and name.
+- **An edit of fields** is `BeginEdit` on a `SceneEditCapture` of the caller's, the writes (by anything), then `CommitEdit`; several components make one step. Each user keeps its own capture: edits that overlap in time (a drag over frames, a panel that captures every frame) must not share one.
+- **Other edits:** the history makes them (`AddNode`, `RemoveNode`, ...). For a node that other code added or moved it records what was done.
+- **A group** (`BeginGroup` / `EndGroup`) makes one step of every edit between the two; one that recorded nothing leaves no step. A step addresses what it changed as it was at that edit, so fields are committed ahead of an edit of the same group that moves their component or element.
+- **A control client's steps:** each call of the node, component and list methods, `scene_put` (a group) and each `doc_set` of the scene (`SceneDocumentSource`), with no merge target. `scene_set` and `scene_set_node` are no steps.
+- **A list element** (`InsertListElement`, `RemoveListElement`, a property path of a component) is one step. In the element tree of a canvas (`elements`, an element's `children` and `components`) the step holds the element as saved data, taken at each removal, and brings back a new object. The element is a default one or made of data (`InsertLoadedListElement`). Any other list is a change of the field that holds it.
+- **Unsaved** (`IsDirty`): away from the saved point, or `MarkChangedOutside` since the last `MarkSaved`: a write that is no step, such as a canvas element added during an edit.
+- **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.
+- **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
+
+Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.
+
+## Play session
+
+A Play runs the game on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) holds the state and does the way both ways; the game is behind `IPlayHost`, since BECore knows no game.
+
+- **States.** A session starts in `Play` with nothing to go back to, so a game that never meets an editor just runs. `BeginEditing()` puts it in `Edit`. `Play()` goes from `Edit`; `Stop()` ends only a Play that `Play()` began.
+- **When.** `Play` and `Stop` replace scene objects, so they are called between the parts of a frame. A widget only asks (`RequestPlay` / `RequestStop`), and `ApplyRequests(runMode)` does it at the safe point of the frame: `CoreManager::OnGameCycle`, after the control requests and before the update (and `GameManager::Initialize` for a Play asked for at start-up). In the Game run mode `ApplyRequests` plays whatever is edited.
+- **Play:** captures the scenes, opens a trial of the history, says `Play`, sends `ScenesCapturedEvent` (a panel notes what it is to show again after the Stop), then `StartPlay()`.
+- **Stop, in this order:** `ScenesWillRestoreEvent` (every holder of a pointer into a scene drops it), `Edit`, `StopPlay()`; the tweens are cleared without callbacks, every sound and the music stop, `UIVars` are cleared, the time scale goes back to normal and the pause is released unless the manual clock holds it; the scenes are restored, the trial is dropped (a restore that was not complete marks the history changed outside), `ScenesRestoredEvent`. A handler or the host cannot start or end a Play from inside it. Anything else a game changed (the language, the theme, its own services) stays.
+- **The save** is blocked (`IsSaveBlocked()`) while a Play that `Play()` began is one an editor started or `ApplyRequests(Editor)` saw, until its Stop is done. `SaveSceneToConfig` refuses then, which covers every caller of it.
+- **Input** of the window stays away from the game while `DropsGameInput()`: editing or paused.
+
+**The snapshot** (`SceneStateSnapshot`) holds every loaded scene as data: a `NodeSnapshot` of each authored top-level node, and the active scene's name. `Restore` removes all top-level nodes of those scenes, the generated ones too, makes the captured ones again in their order and activates that scene. A node that cannot come back is one `LOG_ERROR`, the rest is restored and the call answers false.
+
+- **Comes back:** the authored nodes with their reflected fields, runtime ids, editor flags and source references, so a step recorded before the capture still resolves.
+- **Every object is new:** whoever keeps a pointer into the scenes drops it before a restore, and state outside reflected fields is gone.
+- **Not restored:** a generated node that no component makes when it is attached (one that does makes it under a new id); canvas elements that code added; **elements of a canvas's `source` file, which come back as the file has them**, so an edit of one made before the capture is lost too; the root node of a scene (its components and flags) and the fields of the scene itself.
+
+**The trial** of the scene history (`OpenTrial` / `DropTrial`) keeps edits made during a Play apart. It starts empty; the steps, the binding, the saved point and the unsaved mark are set aside and come back whole. Meanwhile `IsDirty()` answers what it did when the trial opened, and `Version()` never repeats. A save in a trial wrote a state that is about to be thrown away, so the history comes back changed outside.

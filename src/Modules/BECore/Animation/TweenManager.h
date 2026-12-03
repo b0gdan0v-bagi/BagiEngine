@@ -5,6 +5,7 @@
 #include <BECore/Animation/Tween.h>
 #include <BECore/Animation/TweenAwaiter.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -31,6 +32,11 @@ namespace BECore {
     class TweenManager {
     public:
         TweenManager() = default;
+
+        /// A manager whose tweens ask the main loop for frames: it holds a token of @p demand for each frame class it has a live (waiting or running)
+        /// tween of, and a decorative tween stands still while the demand holds decoration. @p demand must outlive the manager
+        explicit TweenManager(FrameDemand& demand) : _demand(&demand) {}
+
         ~TweenManager();
 
         TweenManager(const TweenManager&) = delete;
@@ -93,11 +99,13 @@ namespace BECore {
         /// Drops every tween without any callback (shutdown). The handles read Cancelled. From a callback, a tween started later in the same walk stays alive
         void Clear();
 
-        /// Tweens that are not finished yet (waiting or running); walks the list
+        /// For the owner of the clock: whether no frame advances the tweens (a paused or edited game). They ask for none meanwhile
+        void SetTimeStopped(bool stopped);
+
+        /// Tweens that are not finished yet (waiting or running)
         [[nodiscard]] size_t GetActiveCount() const;
 
-        /// Tweens of the frame class @p frameClass that are not finished yet: what the frame loop asks to know whether an endless decorative
-        /// loop is the only thing that runs. The counts of the three classes add up to `GetActiveCount()`
+        /// Tweens of the frame class @p frameClass that are not finished yet. The counts of the three classes add up to `GetActiveCount()`
         [[nodiscard]] size_t GetActiveCount(AnimationFrameClass frameClass) const;
 
     private:
@@ -136,7 +144,7 @@ namespace BECore {
         [[nodiscard]] const Slot& SlotOf(uint32_t id) const;
         [[nodiscard]] uint32_t AcquireId();
         IntrusivePtr<TweenHandle> StartErased(const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> onComplete, MoveOnlyFunction<void()> onCancel,
-                                              TweenRunMode mode = TweenRunMode::Once, AnimationFrameClass frameClass = AnimationFrameClass::FiniteEffect);
+                                              TweenRunMode mode = TweenRunMode::Once, AnimationFrameClass unsetClass = AnimationFrameClass::FiniteEffect);
         IntrusivePtr<TweenHandle> LoopErased(const TweenSettings& settings, TweenApply apply, MoveOnlyFunction<void()> onCancel);
         void CancelTween(uint32_t id);
         void Step(Slot& slot, float dt);
@@ -149,6 +157,10 @@ namespace BECore {
         void EndWalk();
         void Compact();
         void MergePending();
+        /// Takes or gives back the token of @p frameClass after its count or the stop of time moved
+        void SyncFrameToken(AnimationFrameClass frameClass);
+
+        static constexpr size_t kFrameClassCount = EnumUtils<AnimationFrameClass>::Count();
 
         // `Advance` walks `_slots` in start order and a setter or callback runs with a reference into it. So `_slots` is never resized while
         // `_walking` (a finish leaves a tombstone, a start goes to `_pending`, merged by `EndWalk`), and nothing keeps a slot reference
@@ -165,6 +177,10 @@ namespace BECore {
         IntrusivePtr<TweenHandle> _steppingOwner;  // a tween finished by its own setter: the handle lives until the setter returns
         uint32_t _clearCount = 0;                  // counts `Clear()` calls: a tween's waiters are dropped, not resumed, when one ran since it finished
         bool _walking = false;                     // Advance or CancelAll runs: the lists must not move
+        FrameDemand* _demand = nullptr;
+        Array<size_t, kFrameClassCount> _liveCounts{};  // live tweens of each frame class, moved by a start and by `Retire`, the one way a tween ends
+        Array<FrameToken, kFrameClassCount> _frameTokens;
+        bool _timeStopped = false;
 
         static constexpr uint32_t kNoId = UINT32_MAX;
         static constexpr uint32_t kPendingBit = 1u << 31;

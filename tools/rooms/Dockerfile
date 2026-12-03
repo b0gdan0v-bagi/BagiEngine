@@ -9,9 +9,10 @@ ARG PRESET=linux-server-release
 ARG SERVER_TARGET=BagiRoomServer
 
 # cmake and ninja-build: the presets of CMakePresets.json (CMake 3.31 or newer); clang: the compiler the presets name;
-# python3 and python3-jinja2: the reflection code generator runs at configure time (CI/meta_generator, templates in Jinja2)
+# python3 and python3-jinja2: the reflection code generator runs at configure time (CI/meta_generator, templates in Jinja2);
+# libpq-dev and libsqlite3-dev: the database backends of the server's store (RoomStore)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends cmake ninja-build clang python3 python3-jinja2 \
+    && apt-get install -y --no-install-recommends cmake ninja-build clang python3 python3-jinja2 libpq-dev libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # The context is the engine root (or a game root); Dockerfile.dockerignore keeps the build folders and the web SDK out of it
@@ -20,8 +21,8 @@ WORKDIR /src
 RUN cmake --preset "$PRESET" \
     && cmake --build --preset "$PRESET" --target "$SERVER_TARGET"
 
-# One folder for the runtime stage: the executable and any shared library next to it. The ldd check fails the build when the
-# runtime stage would miss a library (only libstdc++ and libc are installed there)
+# One folder for the runtime stage: the executable and any shared library next to it. The ldd check fails the build when a library is not
+# found at all; whatever it lists from the system, the runtime stage has to install
 RUN mkdir /out \
     && cp "build/$PRESET/bin/$SERVER_TARGET" /out/room-server \
     && (cp build/"$PRESET"/bin/*.so* /out/ 2>/dev/null || true) \
@@ -32,9 +33,9 @@ RUN mkdir /out \
 FROM debian:trixie-slim
 
 # Dockerfile.prebuilt (tools/rooms/build_and_deploy.py) is this stage without the build: change both together
-# libstdc++6: the only library the static-SDL server needs besides libc
+# What the static-SDL server needs besides libc: libstdc++6, and libpq5 and libsqlite3-0 for its database
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libstdc++6 \
+    && apt-get install -y --no-install-recommends libstdc++6 libpq5 libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

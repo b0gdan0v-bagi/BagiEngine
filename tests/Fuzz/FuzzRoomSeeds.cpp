@@ -1,11 +1,14 @@
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Rooms/RoomTestTickets.h>
 #include <Common/JsonDoc.h>
 #include <Fuzz/FuzzJsonText.h>
 #include <Fuzz/FuzzRoomInput.h>
+#include <Fuzz/FuzzRoomRecords.h>
 #include <Fuzz/FuzzSeeds.h>
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomErrors.h>
 #include <Rooms/RoomProtocol.h>
+#include <Rooms/RoomTicket.h>
 
 namespace BECore::Fuzz {
 
@@ -17,11 +20,17 @@ namespace BECore::Fuzz {
 
         constexpr StringView kGame = "demo";
         constexpr StringView kUnknownCode = "ZZZZZ";
+        /// How long a ticket of a recorded session lives from its start, in seconds
+        constexpr int64_t kSeedLifetime = 120;
         constexpr size_t kBigOptionsBytes = RoomHubInput::kMaxMessageBytes + 100;
         constexpr uint16_t kPlayPause = 900;
         constexpr uint16_t kLongPause = 40000;
+        constexpr std::chrono::milliseconds kRoomTurnLimit{30000};
+        constexpr std::chrono::milliseconds kOwnTurnLimit{1500};
+        constexpr uint16_t kOwnTurnPause = 800;
         constexpr uint16_t kListPause = 2100;  // a little over the refill of the list bucket
         constexpr int kPlayRounds = 6;
+        constexpr int kWholeHandRounds = 10;
         constexpr int kFailedJoins = 6;
         constexpr int kListFlood = RoomLimits::kListBurst + 2;
 
@@ -30,6 +39,11 @@ namespace BECore::Fuzz {
             bytes.push_back(header);
             bytes.insert(bytes.end(), text.begin(), text.end());
             return bytes;
+        }
+
+        /// A ticket as the page signs one; the nonce and the expiry are given, so that the seeds are the same bytes every time
+        String SeedTicket(StringView account = Tests::kTestAccount, uint32_t nonce = 0, int64_t expires = RoomHubInput::kStartUnixSeconds + kSeedLifetime) {
+            return MakeRoomTicket(Tests::kTestTicketSecret, RoomTicketClaims{String(account), Format("{:032x}", nonce), expires});
         }
 
         // =============================================================================
@@ -54,11 +68,20 @@ namespace BECore::Fuzz {
             client("client-create-room-name-too-long.bin", CreateRoomMessage{String(kGame), String(RoomLimits::kMaxNameBytes + 1, 'n'), String()});
             client("client-create-room-small-limit.bin", CreateRoomMessage{String(kGame), "Ann", String(options)}, 1);
             client("client-create-room-public.bin", CreateRoomMessage{String(kGame), "Ann", String(options), true});
+            client("client-create-room-turn-limit.bin", CreateRoomMessage{String(kGame), "Ann", String(options), true, kRoomTurnLimit});
+            const String ticket = SeedTicket();
+            CreateRoomMessage signedCreate{String(kGame), "Ann", String(options)};
+            signedCreate.ticket = ticket;
+            client("client-create-room-ticket.bin", signedCreate);
+            signedCreate.ticket = String(RoomLimits::kMaxTicketBytes + 1, 't');
+            client("client-create-room-ticket-too-long.bin", signedCreate);
             client("client-list-rooms.bin", ListRoomsMessage{String(kGame)});
             JoinRoomMessage joinByName;
             joinByName.code = "ABCDE";
             joinByName.name = "Cy";
             client("client-join-by-name.bin", joinByName);
+            joinByName.ticket = ticket;
+            client("client-join-by-name-ticket.bin", joinByName);
             JoinRoomMessage joinByToken;
             joinByToken.code = "ABCDE";
             joinByToken.token = String(RoomLimits::kTokenLength, 'a');
@@ -70,8 +93,13 @@ namespace BECore::Fuzz {
             client("client-action.bin", ActionMessage{12, String(card)});
             client("client-leave.bin", LeaveMessage{});
             client("client-ping.bin", PingMessage{});
+            client("client-get-record.bin", GetRecordMessage{String(kGame), String()});
+            client("client-get-record-ticket.bin", GetRecordMessage{String(kGame), ticket});
+            client("client-delete-account.bin", DeleteAccountMessage{ticket});
+            client("client-delete-account-no-ticket.bin", DeleteAccountMessage{});
 
             server("server-joined.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false));
+            server("server-joined-account.bin", MakeJoinedMessage("ABCDE", 3, String(RoomLimits::kTokenLength, 'b'), 2, false, true));
             LobbySnapshot lobby;
             lobby.room = "ABCDE";
             lobby.game = kGame;
@@ -80,10 +108,20 @@ namespace BECore::Fuzz {
             lobby.seats = {LobbySeat{0, SeatKind::Human, "Ann", true}, LobbySeat{1, SeatKind::Human, "Bob", false}, LobbySeat{2, SeatKind::Computer, {}, false},
                            LobbySeat{3, SeatKind::Empty, {}, false}};
             server("server-lobby.bin", MakeLobbyMessage(lobby));
+            lobby.turnLimit = kRoomTurnLimit;
+            server("server-lobby-turn-limit.bin", MakeLobbyMessage(lobby));
+            lobby.seats[0].account = true;
+            server("server-lobby-account.bin", MakeLobbyMessage(lobby));
+            lobby.seats[0].number = 1500;
+            server("server-lobby-number.bin", MakeLobbyMessage(lobby));
+            server("server-record.bin", MakeRecordMessage(kGame, SeatedRecord{R"({"matches":3})", 3}));
+            server("server-record-empty.bin", MakeRecordMessage(kGame, SeatedRecord{}));
+            server("server-account-deleted.bin", MakeAccountDeletedMessage());
             constexpr StringView view = R"({"hand":["c1_0","c1_1"],"turn":1})";
             const String actions = Format("[{}]", card);
             server("server-view.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions));
             server("server-view-small-limit.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions), 1);
+            server("server-view-time-left.bin", MakeViewMessage("ABCDE", 1, 7, false, String(view), actions, std::chrono::milliseconds(15000)));
             server("server-error.bin", MakeErrorMessage(RoomErrors::kNotYourTurn, "it is not your turn", RoomMessageTypes::kAction));
             server("server-left.bin", MakeLeftMessage("closed"));
             server("server-pong.bin", MakePongMessage());
@@ -91,6 +129,8 @@ namespace BECore::Fuzz {
             list.game = kGame;
             list.rooms = {RoomListing{"ABCDE", "Ann", 1, DemoCardGame::kSeatCount, false, R"({"firstSeat":2})"}, RoomListing{"FGHJK", "Bob", 3, DemoCardGame::kSeatCount, false, String()}};
             server("server-rooms.bin", MakeRoomListMessage(list));
+            list.rooms[0].turnLimit = kRoomTurnLimit;
+            server("server-rooms-turn-limit.bin", MakeRoomListMessage(list));
             list.rooms.clear();
             list.more = true;
             server("server-rooms-empty.bin", MakeRoomListMessage(list));
@@ -105,32 +145,53 @@ namespace BECore::Fuzz {
         public:
             Recorder() : _hub(_registry, RoomHubInput::MakeSettings(), RoomHubInput::MakeRandom(), MakeSink()) {
                 RoomHubInput::RegisterDemoGame(_registry);
+                _hub.EnableAccounts(RoomHubInput::MakeVerifier(_now));
+                _records.Enable(_hub);
             }
 
             void Connect(uint8_t number) {
                 RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Connect, number, 0);
                 _hub.OnConnected(RoomHubInput::ConnectionOf(number), _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
             void Disconnect(uint8_t number) {
                 RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Disconnect, number, 0);
                 _hub.OnDisconnected(RoomHubInput::ConnectionOf(number), _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
-            void Tick(uint16_t milliseconds) {
-                RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Tick, 0, milliseconds);
+            void Tick(uint16_t milliseconds, RoomHubInput::Delivery delivery = RoomHubInput::Delivery::Keep) {
+                RoomHubInput::AppendOperation(_bytes, RoomHubInput::Op::Tick, static_cast<uint8_t>(delivery), milliseconds);
                 _now += std::chrono::milliseconds(milliseconds);
                 _hub.Tick(_now);
+                _records.OnTick(delivery, _hub, _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
             void Send(uint8_t number, const ClientMessage& message) {
                 const String text = SerializeClientMessage(message);
                 RoomHubInput::AppendMessage(_bytes, number, text);
                 _hub.OnMessage(RoomHubInput::ConnectionOf(number), text, _now);
+                _records.AnswerUnlessHeld(_hub, _now);
             }
 
-            void Create(uint8_t number, StringView name, StringView game = kGame, bool isPublic = false) {
-                Send(number, CreateRoomMessage{String(game), String(name), String(), isPublic});
+            void CreateSigned(uint8_t number, StringView name, StringView ticket) {
+                CreateRoomMessage create{String(kGame), String(name)};
+                create.ticket = String(ticket);
+                Send(number, create);
+            }
+
+            void JoinSigned(uint8_t number, StringView code, StringView name, StringView ticket) {
+                JoinRoomMessage join;
+                join.code = String(code);
+                join.name = String(name);
+                join.ticket = String(ticket);
+                Send(number, join);
+            }
+
+            void Create(uint8_t number, StringView name, StringView game = kGame, bool isPublic = false, Optional<std::chrono::milliseconds> turnLimit = std::nullopt) {
+                Send(number, CreateRoomMessage{String(game), String(name), String(), isPublic, turnLimit});
             }
 
             void List(uint8_t number, StringView game = kGame) {
@@ -220,8 +281,9 @@ namespace BECore::Fuzz {
             }
 
             SeatedGameRegistry _registry;
+            FuzzRoomRecords _records{_registry};
             RoomHub _hub;
-            RoomTime _now{std::chrono::seconds(1000)};
+            RoomTime _now = RoomHubInput::kStartTime;
             FuzzBytes _bytes;
             Map<uint8_t, Known> _known;
         };
@@ -334,6 +396,104 @@ namespace BECore::Fuzz {
             return recorder.TakeBytes();
         }
 
+        /// A room with a turn limit of its host's own, one whose host asked for none and a limit under the floor that is refused; the rooms are listed,
+        /// started and left to their silent players
+        FuzzBytes RecordTurnLimits() {
+            Recorder recorder;
+            for (uint8_t number = 0; number < 4; ++number) {
+                recorder.Connect(number);
+            }
+            recorder.Create(0, "Quick", kGame, true, kOwnTurnLimit);
+            recorder.JoinByName(1, recorder.RoomOf(0), "Guest");
+            recorder.Create(2, "Endless", kGame, true, std::chrono::milliseconds(0));
+            recorder.Create(3, "Hasty", kGame, true, RoomHubInput::kMinHostTurnLimit - std::chrono::milliseconds(1));
+            recorder.List(3);
+            recorder.Send(0, StartMessage{});
+            recorder.Send(2, StartMessage{});
+            for (int round = 0; round < kPlayRounds; ++round) {
+                recorder.Tick(kOwnTurnPause);
+            }
+            recorder.PlayFirstAction(1);
+            recorder.PlayFirstAction(2);
+            recorder.Tick(kLongPause);
+            return recorder.TakeBytes();
+        }
+
+        /// Members with accounts and the ways a ticket is refused: shown twice, a second seat of one account, expired, forged against a room that is not
+        /// there. A leave frees the account, a return by token shows nothing, and the account of one room takes a seat in another
+        FuzzBytes RecordAccounts() {
+            Recorder recorder;
+            for (uint8_t number = 0; number < 5; ++number) {
+                recorder.Connect(number);
+            }
+            const String first = SeedTicket(Tests::kTestAccount, 1);
+            recorder.CreateSigned(0, "Ann", first);
+            const String code = recorder.RoomOf(0);
+            recorder.JoinSigned(1, code, "Bob", SeedTicket(Tests::kOtherTestAccount, 2));
+            recorder.JoinSigned(2, code, "Replay", first);
+            const String spare = SeedTicket(Tests::kTestAccount, 3);
+            recorder.JoinSigned(2, code, "Twin", spare);
+            recorder.JoinSigned(2, code, "Late", SeedTicket(Tests::kOtherTestAccount, 4, RoomHubInput::kStartUnixSeconds));
+            String forged = SeedTicket(Tests::kOtherTestAccount, 5);
+            forged.back() = forged.back() == 'A' ? 'B' : 'A';
+            recorder.JoinSigned(2, kUnknownCode, "Forger", forged);
+            recorder.Send(1, LeaveMessage{});
+            recorder.JoinSigned(2, code, "Bob again", SeedTicket(Tests::kOtherTestAccount, 6));
+            recorder.CreateSigned(3, "Ann elsewhere", spare);
+            recorder.Send(0, StartMessage{});
+            const String token = recorder.TokenOf(2);
+            recorder.Disconnect(2);
+            recorder.Tick(kPlayPause);
+            recorder.JoinByToken(4, code, token);
+            recorder.Tick(kLongPause);
+            return recorder.TakeBytes();
+        }
+
+        /// Records: asked from a seat, from outside and by nobody, a whole hand stored and pushed, requests that wait, fail and outlive their
+        /// connection, and an account deleted in the middle of a hand
+        FuzzBytes RecordRecords() {
+            using RoomHubInput::Delivery;
+            uint32_t nonce = 10;
+            const auto ticket = [&nonce](StringView account) { return SeedTicket(account, ++nonce); };
+            const auto get = [](StringView ticket = {}) { return GetRecordMessage{String(kGame), String(ticket)}; };
+
+            Recorder recorder;
+            for (uint8_t number = 0; number < 4; ++number) {
+                recorder.Connect(number);
+            }
+            recorder.CreateSigned(0, "Ann", ticket(Tests::kTestAccount));
+            recorder.JoinSigned(1, recorder.RoomOf(0), "Bob", ticket(Tests::kOtherTestAccount));
+            recorder.Send(0, get());
+            recorder.Send(2, get(ticket(Tests::kTestAccount)));
+            recorder.Send(3, get());
+            recorder.Send(0, StartMessage{});
+            for (int round = 0; round < kWholeHandRounds; ++round) {
+                recorder.PlayFirstAction(0);
+                recorder.PlayFirstAction(1);
+                recorder.Tick(kPlayPause);
+            }
+            recorder.Tick(kListPause, Delivery::Hold);
+            recorder.Send(2, get(ticket(Tests::kTestAccount)));
+            recorder.Send(2, DeleteAccountMessage{ticket(Tests::kTestAccount)});
+            recorder.Send(3, DeleteAccountMessage{ticket(Tests::kTestAccount)});
+            recorder.Tick(kListPause, Delivery::FailOne);
+            recorder.Tick(kListPause, Delivery::RunOne);
+            recorder.Send(1, get());
+            recorder.Disconnect(1);
+            recorder.Connect(1);
+            recorder.Tick(kListPause, Delivery::Release);
+
+            recorder.Send(0, LeaveMessage{});
+            recorder.CreateSigned(2, "Cy", ticket(Tests::kOtherTestAccount));
+            recorder.Send(2, StartMessage{});
+            recorder.Tick(kPlayPause, Delivery::Hold);
+            recorder.Send(3, DeleteAccountMessage{ticket(Tests::kOtherTestAccount)});
+            recorder.Send(2, LeaveMessage{});
+            recorder.Tick(kPlayPause, Delivery::Release);
+            recorder.Send(3, get(ticket(Tests::kOtherTestAccount)));
+            return recorder.TakeBytes();
+        }
+
         /// More connections than the hub takes and more rooms than it holds
         FuzzBytes RecordFullHub() {
             Recorder recorder;
@@ -412,12 +572,64 @@ namespace BECore::Fuzz {
             add("scene-set-name.bin", Request("56", "scene_set", R"({"node":"Board/Cell[1]","component":"ChangeToRandomColorDebugComponent","path":"actionFilter","value":""})"));
             add("scene-set-interning.bin", Request("55", "scene_set", R"({"node":"Board/Cell[1]","component":"ChangeToRandomColorDebugComponent","path":"actionFilter","value":"fuzz_seed_action"})"));
             add("scene-set-node.bin", Request("57", "scene_set_node", R"({"node":"Board/Cell","layer":-2147483648})"));
+            add("scene-tree-by-id.bin", Request("47", "scene_tree", R"({"node":1,"limit":2})"));
+            add("scene-get-by-id.bin", Request("48", "scene_get", R"({"node":2,"component":"ChangeToRandomColorDebugComponent"})"));
+            add("scene-set-node-bad-id.bin", Request("49", "scene_set_node", R"({"node":18446744073709551615,"layer":1})"));
             add("scene-pick.bin", Request("58", "scene_pick", R"({"x":0.5,"y":1})"));
             add("scene-pick-outside.bin", Request("59", "scene_pick", R"({"x":-1e999,"y":18446744073709551615})"));
             add("scene-save.bin", Request("60", "scene_save"));
+            add("scene-add-node.bin", Request("62", "scene_add_node", R"({"name":"Board","parent":null,"index":0})"));
+            add("scene-add-node-interning.bin", Request("63", "scene_add_node", R"({"name":"fuzz_seed_node","parent":"Board"})"));
+            add("scene-remove-node-by-id.bin", Request("64", "scene_remove_node", R"({"node":2})"));
+            add("scene-move-node.bin", Request("65", "scene_move_node", R"({"node":"Board/Cell[1]","parent":null,"index":9223372036854775807})"));
+            add("scene-rename-node.bin", Request("66", "scene_rename_node", R"({"node":"Sparks","name":"Board"})"));
+            add("scene-add-component.bin", Request("67", "scene_add_component", R"({"node":"Sparks","type":"TransformComponent"})"));
+            add("scene-remove-component.bin", Request("68", "scene_remove_component", R"({"node":"Board","component":"QuadRendererComponent","index":0})"));
+            add("scene-list-insert.bin", Request("69", "scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements[0].children","at":0,"type":"UIElement"})"));
+            add("scene-list-insert-component.bin", Request("70", "scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements[0].components","type":"UITextComponent"})"));
+            add("scene-list-insert-value.bin", Request("71", "scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"variants","at":4294967295})"));
+            add("scene-list-remove.bin", Request("72", "scene_list_remove", R"({"node":"Hud","component":"UICanvasComponent","path":"elements","at":0})"));
+            add("scene-snapshot.bin", Request("91", "scene_snapshot", R"({"node":null})"));
+            add("scene-snapshot-node.bin", Request("92", "scene_snapshot", R"({"node":"Board","depth":0})"));
+            add("scene-snapshot-bad-depth.bin", Request("93", "scene_snapshot", R"({"node":"Hud","depth":-1})"));
+            add("scene-put-node.bin",
+                Request(
+                    "94", "scene_put",
+                    R"({"node":"Board","snapshot":{"name":"Hud","layer":3,"components":[{"type":"TransformComponent","x":5.5},{"type":"QuadRendererComponent","enabled":false,"color":{"r":9}}]}})"));
+            add("scene-put-canvas.bin",
+                Request("95", "scene_put",
+                        R"({"node":"Hud","snapshot":{"components":[{"type":"UICanvasComponent","opacity":0.5,"elements":[{"type":"UIElement","name":"Panel","color":"@primary","width":"10"}]}]}})"));
+            add("scene-put-refused.bin", Request("96", "scene_put", R"({"node":null,"snapshot":{"children":[{"id":999,"components":[{"type":"NoSuchComponent"}]}]}})"));
+            add("scene-put-tree.bin",
+                Request(
+                    "97", "scene_put",
+                    R"({"node":"Board","snapshot":{"components":[{"type":"QuadRendererComponent"},{"type":"ClipRectComponent"}],"children":[{"name":"Hud","components":[{"type":"TransformComponent","x":1}],"children":[{"name":"Cell","layer":2}]}]}})"));
+            add("scene-put-elements.bin",
+                Request(
+                    "98", "scene_put",
+                    R"({"node":"Hud","snapshot":{"components":[{"type":"UICanvasComponent","elements":[{"type":"UIElement","name":"Board","components":[{"type":"UITextComponent","text":"x"}],"children":[{"type":"UIElement","name":"Cell"}]},{"type":"UIElement","name":"Panel"}]}]}})"));
+            add("doc-list.bin", Request("73", "doc_list", R"({"kind":"config"})"));
+            add("doc-open.bin", Request("74", "doc_open", R"({"path":"config/Closed.xml"})"));
+            add("doc-open-scene.bin", Request("75", "doc_open", R"({"path":"config/SceneConfig.xml"})"));
+            add("doc-get.bin", Request("76", "doc_get", R"({"document":"config:Probe","path":"leaves[0].label"})"));
+            add("doc-set.bin", Request("77", "doc_set", R"({"document":"config:Probe","path":"i32","value":7})"));
+            add("doc-set-interning.bin", Request("78", "doc_set", R"({"document":"config:Probe","path":"name","value":"fuzz_seed_document"})"));
+            add("doc-snapshot.bin", Request("79", "doc_snapshot", R"({"document":"config:Probe"})"));
+            add("doc-save.bin", Request("80", "doc_save", R"({"document":"config:Probe"})"));
+            add("doc-get-component.bin", Request("81", "doc_get", R"({"document":"config:Probe","node":"Board/Cell[1]","component":"TransformComponent","index":0,"path":"x"})"));
+            add("doc-set-node.bin", Request("82", "doc_set", R"({"document":"config:Probe","node":18446744073709551615,"path":"layer","value":1})"));
+            add("doc-snapshot-component.bin", Request("83", "doc_snapshot", R"({"document":"config:Probe","node":"Board","component":"TransformComponent","index":4294967295})"));
+            add("doc-open-library.bin", Request("84", "doc_open", R"({"path":"config/TextureLibrary.xml"})"));
+            add("doc-scene-get.bin", Request("85", "doc_get", R"({"document":"scene:Fuzz","node":"Board","component":"QuadRendererComponent","path":"color.r"})"));
+            add("doc-scene-set.bin", Request("86", "doc_set", R"({"document":"scene:Fuzz","node":"Hud","component":"UICanvasComponent","path":"elements[0].name","value":""})"));
+            add("doc-scene-set-layer.bin", Request("87", "doc_set", R"({"document":"scene:Fuzz","node":2,"path":"layer","value":-2147483648})"));
+            add("doc-scene-snapshot.bin", Request("88", "doc_snapshot", R"({"document":"scene:Fuzz"})"));
+            add("doc-scene-snapshot-part.bin", Request("89", "doc_snapshot", R"({"document":"scene:Fuzz","node":"Hud","component":"UICanvasComponent","path":"elements[0]"})"));
+            add("doc-scene-save.bin", Request("90", "doc_save", R"({"document":"scene:Fuzz"})"));
             add("frame-stats.bin", Request("17", "frame_stats", R"({"frames":10})"));
             add("profiler-dump.bin", Request("18", "profiler_dump", R"({"path":"trace.json"})"));
             add("zone-allocs.bin", Request("19", "zone_allocs", R"({"top":5,"reset":false})"));
+            add("memory-stats.bin", Request("61", "memory_stats", R"({"sort":"count","frames":5,"reset":false})"));
             add("list-types.bin", Request("22", "list_types", R"({"base":"IWidget","recursive":false,"creatable":true})"));
             add("list-types-bad-flag.bin", Request("23", "list_types", R"({"base":5,"recursive":"yes"})"));
             add("describe-type.bin", Request("24", "describe_type", R"({"name":"ProbeState"})"));
@@ -435,6 +647,22 @@ namespace BECore::Fuzz {
             add("call-method-nested.bin", Request("38", "call_method", Format(R"({{"root":"probe","method":"Leaves","arguments":{{"node":{}}}}})", NodeChain(kNestedWithinLimit))));
             add("call-method-unknown-root.bin", Request("36", "call_method", R"({"root":"nowhere","method":"Touch"})"));
             add("call-method-game-root.bin", Request("37", "call_method", R"({"root":"game","method":"Anything"})"));
+            add("subscribe-event.bin", Request("40", "subscribe_event", R"({"event":"SceneUpdateEvent"})"));
+            add("unsubscribe-event.bin", Request("41", "unsubscribe_event", R"({"event":"SceneUpdateEvent"})"));
+            add("subscribe-event-unknown.bin", Request("42", "subscribe_event", R"({"event":"NoSuchEvent"})"));
+            add("emit-event.bin", Request("43", "emit_event", R"({"event":"SceneUpdateEvent","fields":{}})"));
+            add("emit-event-unknown.bin", Request("44", "emit_event", R"({"event":"NoSuchEvent","fields":{"x":1}})"));
+            add("emit-event-bad-root.bin", Request("45", "emit_event", R"({"event":"SceneUpdateEvent","root":"nowhere"})"));
+            add("emit-event-deep.bin", Request("46", "emit_event", Format(R"({{"event":"SceneUpdateEvent","fields":{}}})", NodeChain(kBeyondRequestDepth))));
+            add("subscribe-event-object.bin", Request("47", "subscribe_event", R"({"root":"state","path":"tree.clicked"})"));
+            add("subscribe-event-object-own.bin", Request("48", "subscribe_event", R"({"root":"probe","path":"clicked"})"));
+            add("subscribe-event-object-list.bin", Request("49", "subscribe_event", R"({"root":"state","path":"leaves[0].clicked"})"));
+            add("subscribe-event-object-unknown-root.bin", Request("50", "subscribe_event", R"({"root":"nowhere","path":"tree.clicked"})"));
+            add("subscribe-event-object-long-path.bin", Request("51", "subscribe_event", Format(R"({{"root":"state","path":"{}"}})", String(600, 'a'))));
+            add("subscribe-event-object-and-event.bin", Request("52", "subscribe_event", R"({"root":"state","event":"SceneUpdateEvent","path":"tree.clicked"})"));
+            add("unsubscribe-event-object.bin", Request("53", "unsubscribe_event", R"({"root":"state","path":"tree.clicked"})"));
+            add("emit-event-object.bin", Request("54", "emit_event", R"({"root":"state","path":"tree.clicked","fields":{"x":1}})"));
+            add("emit-event-object-deep.bin", Request("55", "emit_event", Format(R"({{"root":"state","path":"tree.clicked","fields":{}}})", NodeChain(kBeyondRequestDepth))));
             add("unknown-method.bin", Request("20", "no_such_method", R"({"x":{}})"));
             add("params-not-an-object.bin", Request("21", "ping", "[1,2]"));
             add("id-is-a-float.bin", Request("1.5", "ping"));
@@ -449,6 +677,9 @@ namespace BECore::Fuzz {
         seeds.push_back({kRoomHubFolder, "refusals.bin", RecordRefusals()});
         seeds.push_back({kRoomHubFolder, "full-hub.bin", RecordFullHub()});
         seeds.push_back({kRoomHubFolder, "list.bin", RecordList()});
+        seeds.push_back({kRoomHubFolder, "turn-limit.bin", RecordTurnLimits()});
+        seeds.push_back({kRoomHubFolder, "accounts.bin", RecordAccounts()});
+        seeds.push_back({kRoomHubFolder, "records.bin", RecordRecords()});
         AddControlSeeds(seeds);
     }
 

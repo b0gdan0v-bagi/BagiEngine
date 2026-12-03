@@ -150,7 +150,6 @@ def stand_in(charter, tmp_path, monkeypatch):
     invariants.write_text('EDITOR_CONTENT_FILES = ["config/SceneConfig.xml"]\n')
     monkeypatch.setattr(charter, "INVARIANTS", invariants)
     monkeypatch.setattr(charter, "ENGINE_ROOT", root)
-    monkeypatch.setattr(charter, "RESET_ENTITIES", {"count": 1})
     monkeypatch.setattr(charter, "compare", lambda before, saved, invariants: [])
     for move in MOVES:
         monkeypatch.setattr(charter.editor, move, lambda *args, **kwargs: None)

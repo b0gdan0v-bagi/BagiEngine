@@ -39,6 +39,12 @@ namespace BECore {
         /// Called from FileWatcher::Update with the steady clock in seconds. A backend with its own thread leaves it; polling works here
         virtual void Tick(double /*nowSeconds*/) {}
 
+        /// How often Tick must run for the backend to see a change, in seconds: a main loop that waits sets its timer by it. 0: no timer is
+        /// needed, the backend watches by itself and its Post wakes the loop
+        [[nodiscard]] virtual double GetTickInterval() const {
+            return 0.0;
+        }
+
         /// Stops every thread and watch of the backend. No Post happens after it returns
         virtual void Shutdown() = 0;
     };

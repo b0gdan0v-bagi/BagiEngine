@@ -27,7 +27,7 @@ A program or a model plays a game through `IControllableGame` (`Games/IControlla
 | Method | Params | Result |
 |--------|--------|--------|
 | `list_games` | none | `{"active": name, "games": [{"name", "scene", "controllable"}]}`; `active` is left out when no game is active |
-| `switch_game` | `{"name"}` | `{"active"}` |
+| `switch_game` | `{"name"}` | `{"active"}` (while editing: the selected game, not started) |
 | `reset` | the game's options (e.g. a seed) | `{"game", "version"}`; a game that is not controllable gets a plain `IGame::Reset()` and no version |
 | `get_state` | none | `{"game", "version", "state"}` |
 | `list_actions` | none | `{"game", "version", "actions": [..]}` |
@@ -37,7 +37,7 @@ A program or a model plays a game through `IControllableGame` (`Games/IControlla
 
 `IControllableGame`: `WriteState()` and `WriteActions()` (a JSON array; every element is accepted by `PerformAction` as is; what `get_state`, `list_actions` and the push call), `PerformAction(JsonView action, JsonWriter& outcome)`, `Reset(JsonView options)`, `SetState(JsonView state)` (default: `unsupported`), `WriteReplayStart(JsonWriter&)` (default `{}`), `GetStateVersion()`. Every writing method writes **exactly one value** (`outcome.Null()` for "nothing to say") and returns success, or returns an error and what it wrote is dropped; a `PerformAction` that succeeds without one complete value is an `internal_error`, nothing is recorded or sent. Errors are `std::expected<.., ControlError>`: `GameControlErrors` (codes in `IControllableGame.h`), a bad parameter is `ControlErrors::kInvalidParams`. `Games/GameText.h` gives the text forms (`StateText`, `ActionsText`, `PerformActionText`, `ResetText`, ...) to code with no writer or view at hand: the Game panel and tests; they never record.
 
-The engine writes the clock, window, status and every plain answer through reflected structs, and a game writes its state, actions and outcome into the writer it is given. A game that wants the same for its own control methods writes a `BE_CLASS` answer and `call.ReplyObject(answer)`, reading `call.Params()`; `ISeatedGame` answers with reflected structs too (Seats). A game's tool that reads `schema` follows `isConst` (the old `const`) and a type with no `parent` has no `parent` member.
+The engine writes the clock, window, status and every plain answer through reflected structs, and a game writes its state, actions and outcome into the writer it is given. A game that wants the same for its own control methods writes a `BE_CLASS` answer and `call.ReplyObject(answer)`, reading `call.Params()`; `ISeatedGame` answers with reflected structs too (Seats).
 
 Writing the adapter of a game:
 
@@ -50,25 +50,17 @@ Writing the adapter of a game:
 
 ## Record and replay
 
-A recording is JSON lines of the accepted `reset`, `perform_action` and `set_state` calls; a game opts in with `IsReplayable()` and `WriteReplayStart()`, and is replayable only when all its randomness comes from the seed and its delayed tasks follow game time. `record_start` and `record_stop` are the reflected structs of `ReplayAnswers.h`; `replay` is a reflected `ReplayAnswer` (counts, clock and the `mismatch`, a `ReplayMismatchAnswer` of views of the mismatch's own texts: the entry, the outcome of the file and what the game wrote are JSON text; `ReplayMismatchText` writes it for tests, `ReplayWireTest` pins its bytes). The file format, the methods, the mismatch kinds and the adoption steps: `.claude/rules/games-replay.md`.
+A recording is JSON lines of the accepted `reset`, `perform_action` and `set_state` calls; a game opts in with `IsReplayable()` and `WriteReplayStart()`, and is replayable only when all its randomness comes from the seed and its delayed tasks follow game time. The answers are the reflected structs of `ReplayAnswers.h`. The file format, the methods, the mismatch kinds and the adoption steps: `.claude/rules/games-replay.md`.
 
 ## Moving a game to the view interface
 
-A game written against the old DOM interface (`Json`) changes in five places and nowhere else:
+A game written against the old DOM interface (`Json`) changes only this: `GetState()` and `GetActions()` go (`WriteState` / `WriteActions` are pure virtual); `PerformAction(JsonView action, JsonWriter& outcome)`, `Reset(JsonView options)` and `SetState(JsonView state)` read with `<BECore/Control/ControlParams.h>` instead of `GetJson*`, and an action writes one value (`outcome.Null()` when there is nothing to say); `GetReplayStart()` is `WriteReplayStart(JsonWriter&)`; `ControlledReset` / `ControlledSetState` take a `JsonView` and `ControlledAction(game, view, String& outcomeText)` writes the outcome into a text; a game's own control methods read `call.Params()`.
 
-- delete `GetState()` and `GetActions()`; keep `WriteState` / `WriteActions` (they are pure virtual now);
-- `PerformAction(JsonView action, JsonWriter& outcome)`: read with `GetParamString` / `GetParamInt` / `FindParam` of `<BECore/Control/ControlParams.h>` instead of `GetJson*`, write one value (`outcome.Null()` when there is nothing to say);
-- `Reset(JsonView options)` and `SetState(JsonView state)` read the same way;
-- `GetReplayStart()` becomes `WriteReplayStart(JsonWriter&)`;
-- calls of `ControlledReset` / `ControlledSetState` take a `JsonView`, and `ControlledAction(game, view, String& outcomeText)` writes the outcome into a text; a game's own control methods read `call.Params()`.
-
-A seated game (`ISeatedGame`) moves the same way: `Start(seed, JsonView options)` and `PerformSeatAction(seat, JsonView action)` read with `ControlParams.h`, and `ChooseComputerAction(seat, JsonWriter&)` writes one object and returns true (false when the seat cannot act); its tests drive the calls with a text (`tests/Common/JsonDoc.h`, `StartText` / `PerformText` / `ChooseComputerText` of `tests/BECore/Rooms/FakeSeatedGame.h`). A game with a `RoomClient` passes its options and actions as JSON text and reads `GetViewText()` / `GetActionsText()`.
-
-A game's tests use `<Games/GameText.h>` for the text forms and `EXPECT_REPLAY_FINAL_STATE(game, path, expectedStateJson)` takes the final state as JSON text. A recording lists the keys of `params` in the order the caller sent them (the reader does not care, older files read unchanged).
+A seated game (`ISeatedGame`) moves the same way (`ChooseComputerAction(seat, JsonWriter&)` writes one object and returns true); its tests drive the calls with a text (`tests/Common/JsonDoc.h`, `StartText` / `PerformText` / `ChooseComputerText` of `tests/BECore/Rooms/FakeSeatedGame.h`). A game with a `RoomClient` passes its options and actions as JSON text and reads `GetViewText()` / `GetActionsText()`; its tests use `<Games/GameText.h>` and `EXPECT_REPLAY_FINAL_STATE(game, path, expectedStateJson)`.
 
 ## Seats (`ISeatedGame`)
 
-For a turn-based game with several people and hidden information (cards, tile racks) that a server runs for clients in rooms (the entry `network-rooms`; the room logic itself is the module `Rooms`). `Games/ISeatedGame.h` is the contract, `Games/SeatedGameRegistry.h` how a server creates a game by name. Not a `BE_CLASS` and no scene: the server owns the game object, every client is a seat. A game in its own repository writes an adapter over its rules (like the control adapter of `IControllableGame`).
+For a turn-based game with several people and hidden information (cards, tile racks) that a server runs for clients in rooms. `Games/ISeatedGame.h` is the contract, `Games/SeatedGameRegistry.h` how a server creates a game by name. Not a `BE_CLASS` and no scene: the server owns the game object, every client is a seat. A game in its own repository writes an adapter over its rules (like the control adapter of `IControllableGame`).
 
 How it differs from `IControllableGame`:
 
@@ -76,17 +68,18 @@ How it differs from `IControllableGame`:
 |---------------------|---------------|
 | one controller sees and does everything, in the process of the game | every call names a **seat**; the game checks the seat (`invalid_seat`) and whose turn it is (`not_your_turn`) |
 | `WriteState()` is the whole state | `GetSeatView(seat)` is what that seat may see, a `UniquePtr<SeatedView>`; **free of hidden information** of the other seats, field by field (the server writes it to the client as it is, so a count of the cards of the others is fine, the cards are not) |
-| `WriteActions()` | `GetSeatActions(seat)`: what the seat may send now, a `UniquePtr<SeatedActions>`, empty when it cannot act |
+| `WriteActions()` | `GetSeatActions(seat)`: what the seat may send now, a `UniquePtr<SeatedActions>`, empty when it cannot act; not empty starts a room's turn limit |
 | `PerformAction()`, `Reset()` (a view and a writer) | `PerformSeatAction(seat, JsonView action)` (answers a `UniquePtr<SeatedOutcome>`), `Start(seed, JsonView options)`: the seed makes the deal reproducible; a view is valid for the call, copy what is kept |
-| nothing for a computer | `ChooseComputerAction(seat, JsonWriter& action)`: writes the action a computer plays for an empty or abandoned seat (exactly one object, true; false: the seat cannot act, nothing counts). The room tapes that text and hands the view to `PerformSeatAction` like a person's, and that one way in is why a computer cannot do what a seat may not; a game that returns true with no complete object is logged and its seat skipped |
+| nothing for a computer | `ChooseComputerAction(seat, JsonWriter& action)`: writes the action a computer plays for an empty or abandoned seat, or once for a person out of time, whose seat stays theirs (exactly one object, true; false: the seat cannot act, nothing counts). The room tapes that text and hands the view to `PerformSeatAction` like a person's, and that one way in is why a computer cannot do what a seat may not; a game that returns true with no complete object is logged and its seat skipped |
 
 Rules of the adapter:
 
 - The seat number, `options` and `action` come from a client: untrusted. Read them with `GetParamString` / `GetParamInt` / `FindParam` of `BECore/Control/ControlParams.h` (an absent key, a wrong type or an integer past `int64_t` reads as nothing), range-check numbers as `int64_t` before narrowing, answer `invalid_params` for a malformed value, `illegal_action` (`GameControlErrors`) for a well-formed move the rules refuse, `not_your_turn` and `invalid_seat` (`SeatedGameErrors`) as above. An error changes nothing.
 - **The answers are the game's own `BE_CLASS` structs** derived from the bases of `Games/SeatedAnswers.h` (`SeatedView`, `SeatedAction`, `SeatedOutcome`; reflected there, no field), returned as `UniquePtr<Base>` with `MakeUnique`. The room holds the base pointer and writes it through the virtual generated `WriteJson` inside `JsonPayload::Streamed` (no tree, no game type in `Rooms`); a derived struct writes its keys merged with the base's, sorted. Fields are plain `Vector` / `String`, never the arena types: the answer crosses calls, from the game to the hub. A game's structs show up in `describe_type` under `derived` of the base; its reflection target scans the folder of its structs. The wire `actions` is an array and a reflected struct writes an object, so a game returns a `SeatedActionList<TAction>` (a `Vector<TAction>`, `TAction` derived from `SeatedAction`), which writes `[]` for no action.
-- The elements of `actions` are what a client sends back: once written as JSON, each is accepted as is by `PerformSeatAction`, and its keys are the ones that function reads with the checked helpers. The seat rule holds per field of the view: write the test per field (the demo game's `SeatedGameTest` compares own hand, counts and table with the truth at every point of a played game), not only a text search for hidden ids.
-- `GetStateVersion()` grows with every committed action and with `Start()` and never goes back; the server compares `action.version` with it to refuse a stale action.
+- The elements of `actions` are what a client sends back: once written as JSON, each is accepted as is by `PerformSeatAction`, and its keys are the ones that function reads with the checked helpers. The seat rule holds per field of the view: write the test per field, not only a text search for hidden ids.
+- `GetStateVersion()` grows with every committed action and with `Start()` and never goes back; the server compares `action.version` with it to refuse a stale action. An applied action restarts its seat's turn limit, so it has to be progress.
 - The outcome of `PerformSeatAction` may be sent to every seat: public information only. The `message` of an error goes back to the one client that sent the action, but keep it free of hidden information too (it may quote what the client itself sent, as the fake game's "seat 0 does not hold 'c3_1'" does, never what the other seats hold).
+- **Records** (`Games/SeatedRecords.h`, `.claude/rules/rooms-records.md`). A game that keeps something about its players between matches writes `ISeatedGame::WriteMatchResult` (for the rule only) and registers a `SeatedRecordRule` with its factory; a game without a rule keeps nothing. The rule turns the facts of a match and the old records into the new ones; it runs on the storage's thread, so it is pure.
 - The module that runs rooms of seated games is `Rooms` (`src/Modules/Rooms/CLAUDE.md`: protocol, room logic, hub).
 - `SeatedGameRegistry` is a plain class that the caller owns and fills (no singleton, no static initializer); names are looked up in a `HashMap` of `String` and never interned into `PoolString`, because they come from a client. `SeatedGameInfo::publicOptions` names the keys of `create_room`'s options every member may see in the lobby before the start (booleans and integers only; the rest stays the game's). `listsStartedRooms` (default false) makes `list_rooms` also list the game's started public rooms that still have a free seat (nobody can join them: `game_started`); a finished room is never listed.
 - Tests: `tests/BECore/Rooms/` (`FakeSeatedGame` is a four-seat card game with hidden hands (the `DemoCardGame` of `RoomServer`), `LeakyFakeSeatedGame` its negative control, `ExpectNoLeak` the check that a text does not name a hidden card; `SeatedGameTest.cpp`); the scenario tests over the whole hub are `RoomsScenarioTest.cpp`.
@@ -95,9 +88,11 @@ Rules of the adapter:
 
 `Singleton<GameManager>`, driven by `Application`: `Initialize()` runs in `Application::Initialize()`, `Shutdown()` on exit.
 
-- `Initialize()` creates one instance of every registered `IGame`, reads an optional `GamesConfig.xml` (`<defaultGame name="Chess"/>`) through the reflected `GamesConfig` (`Games/GamesConfig.h`; errors of the file are logged as `Config 'GamesConfig': ...`) and activates the default, or the first registered game when none is configured. A game executable has exactly one registered game, so no `GamesConfig.xml` is needed.
-- `SwitchTo(name)`: `Stop()` on the old game → `SceneManager::SetActiveScene(GetSceneName())` → `Start()` on the new one. Unknown or already-active names are a no-op.
-- `ResetActive()` calls `IGame::Reset()`; `GetActive()` / `GetAll()` for lookups.
+- **Selected and active.** `GetSelected()` is the game the program is on, `GetActive()` the one that runs. They differ only while the scenes are edited (the manager is the `IPlayHost` of the `PlaySession`, `BECore/Edit/CLAUDE.md`, "Play session"): the selected game's scene is the active one, but its `Start()` has not run, it has no editor tools and no game is active. So a component writes a field the scene file holds only while its game is active, or a save keeps it.
+- `Initialize()` creates one instance of every registered `IGame`, reads an optional `GamesConfig.xml` (`<defaultGame name="Chess"/>`) through the reflected `GamesConfig` (`Games/GamesConfig.h`; errors of the file are logged as `Config 'GamesConfig': ...`) and selects the default, or the first registered game when none is configured; then a Play asked for at start-up begins. A game executable has exactly one registered game, so no `GamesConfig.xml` is needed.
+- `SwitchTo(name)`: `Stop()` on the old game → `SceneManager::SetActiveScene(GetSceneName())` → `Start()` on the new one; while editing only the selection and the scene change. Unknown or already-selected names are a no-op.
+- The end of a Play stops the game and ends its recording.
+- `ResetActive()` calls `IGame::Reset()`; `GetAll()` lists the games.
 
 ## Adding a game
 
@@ -118,7 +113,6 @@ A game is a repository of its own with the engine as the git submodule `engine/`
 3. Put a `Scene` with the name returned by `GetSceneName()` into `config/SceneConfig.xml`. It replaces the engine's `SceneConfig.xml`, so it must contain every scene the game uses.
 4. Copy the engine's `config/ApplicationConfig.xml` into the game's `config/` and set `mode="Game"`: the executable then starts without the editor (see "Run mode" in `BECore/CLAUDE.md`). Without the file the game starts in Editor mode. The game's file replaces the engine's, so it keeps `type`, `renderer` and `path`.
 5. Re-run `cmake --preset ...`.
-6. Keep the rules in a plain-C++ `Game/` folder, scene glue in `Components/`, tests in `tests/` (the layout of BagiEngine-Chess).
 
 The engine must stay free of game names: no engine code, CMake or config refers to a concrete game.
 

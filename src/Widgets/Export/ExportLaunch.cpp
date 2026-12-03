@@ -1,6 +1,6 @@
 #include "ExportLaunch.h"
 
-#include <BECore/File/File.h>
+#include <BECore/File/FileStream.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_process.h>
@@ -87,9 +87,8 @@ namespace BECore {
                 if (arguments.empty()) {
                     return std::unexpected(String("nothing to start"));
                 }
-                const String logPath(log.data(), log.size());
                 // A file and not a pipe: nobody reads while the panel is closed, and a full pipe would stop the build
-                SDL_IOStream* output = SDL_IOFromFile(logPath.c_str(), "wb");
+                SDL_IOStream* output = OpenFileStream(log, FileMode::Write);
                 if (output == nullptr) {
                     return std::unexpected(Format("cannot write the log '{}': {}", log, SDL_GetError()));
                 }

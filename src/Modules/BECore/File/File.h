@@ -21,7 +21,7 @@ namespace BECore {
               Read,       ///< the file must exist
               Write,      ///< creates the file or truncates it
               Append,     ///< creates the file or appends to it
-              CreateNew)  ///< fails when the file exists; not race-free (SDL has no exclusive create): two processes can both pass the check
+              CreateNew)  ///< fails when the file exists; race-free only on Windows (SDL has no exclusive create): elsewhere two processes can both pass the check
 
     CORE_ENUM(FileKind, uint8_t, File, Directory, Other)
 

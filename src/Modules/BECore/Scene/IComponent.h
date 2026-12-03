@@ -34,7 +34,8 @@ namespace BECore {
         virtual void OnAttached() {}
 
         /**
-         * @brief Called after a field of this component was written by name from outside (`scene_set`); @p field is the serialized name of the top-level field.
+         * @brief Called after a field of this component was written by name from outside (`scene_set`, a list edit of the scene history, an undo); @p field is the
+         * serialized name of the top-level field.
          *
          * A component that keeps something made from a field makes it again here. A field that is read when it is used needs nothing.
          */

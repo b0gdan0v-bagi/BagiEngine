@@ -43,6 +43,44 @@ namespace BECore::Tests {
             R"({"inputs":{"height":{"default":768},"reference_image":{"default":""},"width":{"default":1024}},"name":"sdxl_basic_ref","source":"engine"},)"
             R"({"error":"no inputs","name":"broken","source":"game"}]})";
 
+        /// Two providers: the default one with workflows, and a cloud one with its own form (two sizes, one input, no negative, no reference weight,
+        /// no `structure` mode, three pictures at most) and a starter of it
+        constexpr StringView kProvidersPoll =
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"negative":"blurry","params":{"steps":30},"preset":1,"prompt":"carved {subject}","size":[640,640],"title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","title":"Cloud"},"provider":"gemini","source":"engine","title":"cloud"}],)"
+            R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"ready","workflows":true,"capabilities":{"kinds":["image","audio"],"referenceModes":["init","style","structure"],)"
+            R"("referenceWeight":true,"maxReferences":1,"negative":true,"localSetup":true}},)"
+            R"({"name":"gemini","title":"Gemini","state":"ready","workflows":false,"capabilities":{"kinds":["image"],"referenceModes":["init","style"],"referenceWeight":false,)"
+            R"("maxReferences":3,"negative":false,"localSetup":false,"sizes":[[1024,1024],[2048,2048]]},)"
+            R"("inputs":{"height":{"default":1024},"thinking":{"choices":["minimal","high"],"default":"minimal"},"width":{"default":1024}}}],"state":"ready",)"
+            R"("workflows":[{"inputs":{"height":{"default":768},"steps":{"default":25},"width":{"default":1024}},"name":"sdxl_basic","source":"engine"}]})";
+
+        /// ComfyUI that is not installed beside a paid cloud provider that is ready: a free starter, a paid one with its row's price and extra
+        /// files, and one of a provider the list lacks
+        constexpr StringView kPaidPoll =
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","regenerate":{"extra":2},"title":"Cloud"},"price":{"perImage":0.04},"provider":"gemini","source":"engine","title":"cloud"},)"
+            R"({"name":"alien","preset":{"preset":1,"prompt":"{subject}","provider":"elsewhere"},"provider":"elsewhere","source":"game","title":"alien"}],)"
+            R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"not_installed","reason":"no ComfyUI","workflows":true,"capabilities":{"kinds":["image","audio"],"localSetup":true}},)"
+            R"({"name":"gemini","title":"Gemini","state":"ready","reason":"","workflows":false,"capabilities":{"kinds":["image"],"referenceModes":["init"],"maxReferences":1},)"
+            R"("price":{"perImage":0.05},"spend":{"today":0.25,"perRun":0.5,"perDay":2.0}}],"reason":"no ComfyUI","state":"not_installed",)"
+            R"("workflows":[{"inputs":{},"name":"sdxl_basic","source":"engine"}]})";
+
+        /// `kPaidPoll` with @p from replaced by @p to
+        String PaidPollWith(StringView from, StringView to) {
+            String poll(kPaidPoll);
+            const size_t at = poll.find(from.data(), 0, from.size());
+            EXPECT_NE(at, String::npos) << String(from).c_str();
+            if (at != String::npos) {
+                poll.replace(at, from.size(), to.data(), to.size());
+            }
+            return poll;
+        }
+
+        String GeminiWithoutKey() {
+            return PaidPollWith(R"("state":"ready","reason":"")", R"("state":"no_key","reason":"set GEMINI_API_KEY")");
+        }
+
         /// A report of the service about the setup or run @p id with the members @p members
         String Report(uint32_t id, StringView members) {
             return Format(R"({{"id":{},{}}})", id, members);
@@ -680,6 +718,33 @@ namespace BECore::Tests {
         EXPECT_FALSE(PresetRef().canRemove);
     }
 
+    TEST_F(ArtGenPanelModelTest, TheFurtherPicturesOfAReferenceAreCountedAndAnotherModeDropsThem) {
+        Catalog();
+        ArtGenReference style = ArtGenReferenceOfSprite("knight", kArtGenReferenceStyleMode);
+        style.moreImages = {"assets/artgen/rook.png", "assets/artgen/king.png"};
+        session.SetReferenceSlot(style);
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        EXPECT_EQ(Ref().name, "knight.png +2 more");
+        EXPECT_TRUE(PresetRef().hasMore);
+        EXPECT_NE(PresetRef().moreText.find('2'), String::npos);
+
+        // A weight edit is of the same style, so the pictures stay
+        model.GetMutableView().presetRef.weight = 0.9f;
+        model.GetMutableView().ref.weight = 0.9f;
+        model.Update();
+        EXPECT_EQ(session.GetReferenceSlot()->moreImages, style.moreImages);
+        EXPECT_EQ(model.GetForm().GetReference()->moreImages, style.moreImages);
+
+        model.GetMutableView().presetRef.modeIndex = 0;
+        model.GetMutableView().ref.modeIndex = 0;
+        model.Update();
+        EXPECT_TRUE(session.GetReferenceSlot()->moreImages.empty());
+        EXPECT_TRUE(model.GetForm().GetReference()->moreImages.empty());
+        EXPECT_EQ(Ref().name, "knight.png");
+        EXPECT_FALSE(PresetRef().hasMore);
+        EXPECT_TRUE(PresetRef().moreText.empty());
+    }
+
     TEST_F(ArtGenPanelModelTest, AnUnreadableReferenceCanOnlyBeRemoved) {
         Catalog();
         Edit().index = 3;
@@ -689,6 +754,276 @@ namespace BECore::Tests {
         EXPECT_TRUE(PresetRef().canRemove);
         Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kRemoveReference);
         EXPECT_FALSE(PresetRef().unreadable);
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheSettingsFollowTheProviderAndAnotherOneDropsWhatItCannotTake) {
+        Call("artgen_poll", kProvidersPoll);
+        EXPECT_TRUE(Preset().choosesProvider);
+        EXPECT_EQ(Preset().providerIndex, 0);
+        EXPECT_EQ(Preset().providerPreview, "ComfyUI");
+        EXPECT_TRUE(Preset().usesWorkflows);
+        EXPECT_TRUE(Preset().takesNegative);
+        EXPECT_TRUE(Preset().hasSettings);
+        EXPECT_TRUE(Preset().hasSize);
+        EXPECT_FALSE(Preset().hasSizeList) << "any size: the two numbers";
+
+        Edit().providerIndex = 1;
+        EXPECT_EQ(Preset().providerPreview, "Gemini");
+        EXPECT_FALSE(Preset().usesWorkflows);
+        EXPECT_FALSE(Preset().unknownWorkflow);
+        EXPECT_FALSE(Preset().takesNegative);
+        EXPECT_TRUE(Preset().hasSettings);
+        ASSERT_TRUE(Preset().hasSizeList);
+        EXPECT_EQ(Preset().sizes, (Vector<String>{"1024 x 1024", "2048 x 2048"}));
+        EXPECT_EQ(Preset().sizeIndex, 0) << "the unlisted size went with the switch: the provider's default shows";
+        EXPECT_FALSE(Preset().sizeOverridden);
+        EXPECT_TRUE(Preset().dirty);
+        EXPECT_TRUE(model.GetForm().GetWorkflow().empty());
+        EXPECT_EQ(model.GetForm().negative[0], '\0');
+        EXPECT_TRUE(model.GetForm().GetParams().empty()) << "the provider has no input 'steps'";
+
+        Edit().sizeIndex = 1;
+        EXPECT_EQ(Preset().sizePreview, "2048 x 2048");
+        EXPECT_TRUE(Preset().sizeOverridden);
+        EXPECT_EQ(model.GetForm().width, 2048);
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kResetSize);
+        EXPECT_EQ(Preset().sizeIndex, 0);
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kRevert);
+        EXPECT_EQ(Preset().providerIndex, 0);
+        EXPECT_EQ(Preset().negative, "blurry");
+        EXPECT_FALSE(Preset().dirty);
+    }
+
+    TEST_F(ArtGenPanelModelTest, AProviderTheServiceDoesNotDescribeHidesNothingItCannotJudge) {
+        Catalog();
+        EXPECT_FALSE(Preset().choosesProvider) << "a service that lists no providers";
+        EXPECT_TRUE(Preset().usesWorkflows);
+        EXPECT_TRUE(Preset().takesNegative);
+        EXPECT_TRUE(PresetRef().hasWeight);
+        EXPECT_TRUE(Ref().hasWeight);
+        for (const ArtGenComboRow& row : Ref().modes) {
+            EXPECT_TRUE(row.enabled);
+        }
+    }
+
+    TEST_F(ArtGenPanelModelTest, AProviderWithoutWeightsGetsTheSlotWithoutItsWeightAndTheModesItLacksAreOff) {
+        Call("artgen_poll", kProvidersPoll);
+        ArtGenReference slot = ArtGenReferenceOfSprite("knight", "style");
+        slot.weight = 0.5;
+        slot.moreImages = {"a.png", "b.png", "c.png"};
+        session.SetReferenceSlot(slot);
+        EXPECT_TRUE(Ref().hasWeight);
+        EXPECT_TRUE(Ref().modes[ModeRow("structure")].enabled);
+
+        Edit().index = 1;
+        EXPECT_EQ(Preset().name, "cloud");
+        EXPECT_FALSE(Preset().dirty);
+        EXPECT_FALSE(Ref().hasWeight) << "the section follows the form's provider";
+        EXPECT_FALSE(PresetRef().hasWeight);
+        EXPECT_TRUE(Ref().modes[ModeRow("style")].enabled);
+        EXPECT_FALSE(Ref().modes[ModeRow("structure")].enabled);
+        EXPECT_FALSE(PresetRef().modes[ModeRow("structure")].enabled);
+
+        model.GetMutableView().run.subject = "queen";
+        model.Update();
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        const ArtGenReference sent = Require(session.GetRun().reference);
+        EXPECT_FALSE(sent.weight.has_value());
+        EXPECT_EQ(sent.moreImages, slot.moreImages) << "how many pictures go is the service's to check";
+        EXPECT_EQ(session.GetReferenceSlot(), Optional<ArtGenReference>(slot)) << "the slot keeps its weight";
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        const ArtGenReference taken = Require(model.GetForm().GetReference());
+        EXPECT_FALSE(taken.weight.has_value());
+        EXPECT_EQ(taken.moreImages, (Vector<String>{"a.png", "b.png"})) << "the preset holds what the provider takes";
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kRemoveReference);
+        session.SetReferenceSlot(ArtGenReferenceOfSprite("knight", "structure"));
+        EXPECT_FALSE(PresetRef().canTake) << "the provider has no such mode";
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
+        EXPECT_FALSE(model.GetForm().GetReference().has_value());
+    }
+
+    TEST_F(ArtGenPanelModelTest, ADraftOfACloudProviderGoesWithoutAWorkflowAndWithoutAWeight) {
+        Call("artgen_poll", kProvidersPoll);
+        ArtGenReference slot = ArtGenReferenceOfSprite("knight", "init");
+        slot.weight = 0.5;
+        session.SetReferenceSlot(slot);
+        Preset();
+        Edit().providerIndex = 1;
+        Preset();
+        model.GetMutableView().run.subject = "queen";
+        model.Update();
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+
+        const ControlReply poll = Call("artgen_poll", kProvidersPoll);
+        const JsonView request = Require(poll.Result().Find("request"));
+        const JsonView preset = Require(request.Find("preset"));
+        EXPECT_EQ(StringOf(preset, "provider"), "gemini");
+        EXPECT_FALSE(preset.Find("workflow").has_value());
+        EXPECT_FALSE(preset.Find("negative").has_value());
+        EXPECT_FALSE(Require(request.Find("reference")).Find("weight").has_value());
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheServiceLineIsOfTheFormsProviderAndOnlyALocalOneIsSetUp) {
+        Listen();
+        Call("artgen_poll", kPaidPoll);
+        EXPECT_EQ(Service().statusText, "Generator not_installed");
+        EXPECT_EQ(Service().reason, "no ComfyUI");
+        EXPECT_TRUE(Service().localSetup);
+        EXPECT_TRUE(SetupView().notInstalled);
+        EXPECT_FALSE(SetupView().blocked);
+
+        Edit().index = 1;
+        EXPECT_EQ(Service().line, ArtGenServiceLine::Ready) << "the line follows the preset picked";
+        EXPECT_EQ(Service().statusText, "Gemini ready");
+        EXPECT_FALSE(Service().hasReason);
+        EXPECT_FALSE(Service().localSetup);
+        EXPECT_FALSE(SetupView().notInstalled) << "nothing to install for a cloud provider";
+        EXPECT_FALSE(SetupView().notRunning);
+
+        Call("artgen_poll", GeminiWithoutKey());
+        EXPECT_EQ(Service().line, ArtGenServiceLine::NotReady);
+        EXPECT_EQ(Service().statusText, "Gemini: no API key");
+        EXPECT_EQ(Service().reason, "set GEMINI_API_KEY");
+
+        Edit().index = 2;
+        EXPECT_EQ(Service().statusText, "The service does not describe the provider 'elsewhere'");
+        EXPECT_FALSE(Service().hasReason);
+        EXPECT_FALSE(Service().localSetup);
+        EXPECT_FALSE(RunView().gated) << "the service fails such a run with its reason";
+    }
+
+    TEST_F(ArtGenPanelModelTest, ASetupInWorkKeepsItsProgressUnderACloudPreset) {
+        Listen();
+        Call("artgen_poll", kPaidPoll);
+        model.Update();
+        Run(EditorCommandIds::kArtGenSetup, ArtGenPanelArgs::kPlan);
+        Edit().index = 1;
+        EXPECT_FALSE(Service().localSetup);
+        EXPECT_TRUE(SetupView().busy);
+        EXPECT_EQ(SetupView().doing, "Looking at this machine...");
+    }
+
+    TEST_F(ArtGenPanelModelTest, GenerateIsOffOnlyWhileAPollingServiceSaysTheProviderIsNotReady) {
+        Call("artgen_poll", kPaidPoll);
+        model.GetMutableView().run.subject = "queen";
+        EXPECT_TRUE(RunView().gated) << "ComfyUI is not installed";
+        EXPECT_FALSE(RunView().canGenerate);
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Idle);
+
+        Edit().index = 1;
+        EXPECT_FALSE(RunView().gated);
+        EXPECT_TRUE(RunView().canGenerate);
+        Call("artgen_poll", GeminiWithoutKey());
+        EXPECT_TRUE(RunView().gated);
+
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_FALSE(RunView().gated) << "with no service the request waits";
+        EXPECT_TRUE(RunView().canGenerate);
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Queued);
+    }
+
+    TEST_F(ArtGenPanelModelTest, ThePriceOfAPaidPresetIsShownBeforeGenerate) {
+        Call("artgen_poll", kPaidPoll);
+        const auto price = [this]() -> const ArtGenPriceView& {
+            model.Update();
+            return model.GetView().price;
+        };
+        EXPECT_FALSE(price().shown) << "a free preset shows nothing";
+        EXPECT_FALSE(price().hasSpend);
+
+        Edit().index = 1;
+        model.GetMutableView().run.count = 4;
+        ASSERT_TRUE(price().shown);
+        EXPECT_EQ(price().text, "Up to $0.1600: 4 file(s) at up to $0.0400 each, and up to 2 extra: $0.2400 in all");
+        EXPECT_EQ(price().spend, "Spent today $0.2500 of $2.0000; one run may spend $0.5000");
+        EXPECT_FALSE(price().spendUnknown);
+        EXPECT_FALSE(price().overLimit);
+
+        model.GetMutableView().run.count = 16;
+        EXPECT_TRUE(price().overLimit);
+        EXPECT_NE(price().overText.find("limit of a run"), String::npos);
+        model.GetMutableView().run.subject = "queen";
+        EXPECT_TRUE(RunView().canGenerate) << "the service is what refuses";
+
+        model.GetMutableView().run.count = 1;
+        session.SetReferenceSlot(ArtGenReferenceOfSprite("knight"));
+        EXPECT_NE(price().text.find("may be higher"), String::npos) << "the row's price counts no picture";
+        session.ClearReferenceSlot();
+
+        Edit().title = "Edited";
+        EXPECT_EQ(price().text.find("Up to $0.0500: 1 file(s) at up to $0.0500 each, and up to 2 extra"), 0u) << price().text.c_str();
+        EXPECT_NE(price().text.find("default settings"), String::npos);
+
+        Call("artgen_poll", PaidPollWith(R"({"today":0.25,"perRun":0.5,"perDay":2.0})", R"({"error":"the spend ledger is damaged"})"));
+        EXPECT_TRUE(price().spendUnknown);
+        EXPECT_EQ(price().spend, "Spend unknown: the spend ledger is damaged");
+
+        Edit().index = 0;
+        EXPECT_FALSE(price().shown);
+        EXPECT_FALSE(price().hasSpend);
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheRunSaysWhatAPaidRunMayCostAndWhatItCost) {
+        Call("artgen_poll", kPaidPoll);
+        const uint32_t id = Require(session.Request("cloud", "queen", 2, Optional<int64_t>(1)));
+        Call("artgen_poll", kPaidPoll);
+        EXPECT_FALSE(RunView().hasEstimate);
+
+        Call("artgen_spend_report", Report(id, R"("count":2,"event":"estimate","maxExtra":2,"perImage":0.04,"total":0.16)"));
+        ASSERT_TRUE(RunView().hasEstimate);
+        EXPECT_EQ(RunView().estimateText, "This run costs up to $0.1600: 2 file(s) at up to $0.0400 each, and up to 2 extra");
+        Call("artgen_spend_report", Report(id, R"("event":"budget","reason":"the day's limit is reached")"));
+        EXPECT_TRUE(RunView().hasBudgetNote);
+        EXPECT_EQ(RunView().budgetText, "Stopped for the budget: the day's limit is reached");
+        EXPECT_FALSE(RunView().hasSpent);
+        Call("artgen_spend_report", Report(id, R"("amount":0.0812,"event":"spent")"));
+        EXPECT_EQ(RunView().spentText, "Spent: $0.0812");
+
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+        Require(session.Request("wood", "king", 1, Optional<int64_t>(1)));
+        EXPECT_FALSE(RunView().hasEstimate) << "another run has money of its own";
+        EXPECT_FALSE(RunView().hasBudgetNote);
+        EXPECT_FALSE(RunView().hasSpent);
+    }
+
+    TEST_F(ArtGenPanelModelTest, ASetThatWaitsIsSaidToWaitAndWhatItHoldsBack) {
+        Call("artgen_poll", kPaidPoll);
+        model.Update();
+        ArtGenSetRequest request;
+        request.preset = "wood";
+        request.subjects = {ArtGenSubject{"queen", "queen"}};
+        Require(session.EnqueueSet(std::move(request)));
+        Call("artgen_poll", kPaidPoll);
+        EXPECT_TRUE(RunView().setRunning);
+        EXPECT_TRUE(RunView().setWaiting) << "ComfyUI is not installed, so nothing is in work";
+        EXPECT_TRUE(SetupView().notInstalled);
+        EXPECT_TRUE(SetupView().blocked);
+
+        Call("artgen_poll", PaidPollWith(R"("state":"not_installed","reason":"no ComfyUI")", R"("state":"ready","reason":"")"));
+        EXPECT_TRUE(RunView().setRunning);
+        EXPECT_FALSE(RunView().setWaiting);
+    }
+
+    TEST_F(ArtGenPanelModelTest, ASteadyUpdateWithAPaidPresetAllocatesNothing) {
+        Listen();
+        Call("artgen_poll", kPaidPoll);
+        model.Update();
+        Edit().index = 1;
+        model.GetMutableView().run.count = 16;
+        session.SetReferenceSlot(ArtGenReferenceOfSprite("knight"));
+        model.Update();
+        model.Update();
+        ASSERT_TRUE(model.GetView().price.overLimit);
+        ExpectNoAllocations([&] {
+            for (int frame = 0; frame < kSteadyFrames; ++frame) {
+                model.Update();
+            }
+        });
     }
 
     TEST_F(ArtGenPanelModelTest, ASteadyUpdateWithAPresetAllocatesNothing) {

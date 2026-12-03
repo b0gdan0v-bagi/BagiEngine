@@ -1,6 +1,7 @@
 #include "ComponentDefaults.h"
 
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Reflection/HashSerializer.h>
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/TypeRegistry.h>
@@ -16,181 +17,6 @@ namespace BECore {
         /// The longest default text, in bytes: it is one line of a tooltip
         constexpr size_t kMaxDefaultTextBytes = 96;
         constexpr size_t kInlineResets = 16;
-
-        CORE_ENUM(HashedCall, uint8_t, Element, Attribute, Object, Array, ArrayElement, End)
-
-        /// A writer that keeps only a hash of the calls made on it (their order, names and values), so two fields saved alike hash alike with nothing allocated
-        class HashSerializer final : public ISerializer {
-        public:
-            [[nodiscard]] uint64_t Hash() const {
-                return _hash;
-            }
-
-            void Write(StringView name, bool value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, int8_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, uint8_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, int16_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, uint16_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, int32_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, uint32_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, int64_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, uint64_t value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, float value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, double value) override {
-                AddValue(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, StringView value) override {
-                AddText(HashedCall::Element, name, value);
-            }
-            void Write(StringView name, const PoolString& value) override {
-                AddText(HashedCall::Element, name, value.ToStringView());
-            }
-
-            void WriteAttribute(StringView name, bool value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, int8_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, uint8_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, int16_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, uint16_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, int32_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, uint32_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, int64_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, uint64_t value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, float value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, double value) override {
-                AddValue(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, StringView value) override {
-                AddText(HashedCall::Attribute, name, value);
-            }
-            void WriteAttribute(StringView name, const PoolString& value) override {
-                AddText(HashedCall::Attribute, name, value.ToStringView());
-            }
-
-            bool BeginObject(StringView name) override {
-                AddCall(HashedCall::Object, name);
-                return true;
-            }
-            void EndObject() override {
-                AddCall(HashedCall::End, {});
-            }
-            /// @p count may be an upper bound, so the elements that are written are what counts
-            bool BeginArray(StringView name, StringView /*elementName*/, size_t& /*count*/) override {
-                AddCall(HashedCall::Array, name);
-                return true;
-            }
-            void EndArray() override {
-                AddCall(HashedCall::End, {});
-            }
-            bool BeginArrayElement() override {
-                AddCall(HashedCall::ArrayElement, {});
-                return true;
-            }
-            void EndArrayElement() override {
-                AddCall(HashedCall::End, {});
-            }
-
-        private:
-            void AddBytes(const void* data, size_t size) {
-                const auto* bytes = static_cast<const uint8_t*>(data);
-                for (size_t i = 0; i < size; ++i) {
-                    _hash ^= bytes[i];
-                    _hash *= StringUtils::hashPrime;
-                }
-            }
-
-            /// The length goes first, so that a name and the text after it cannot trade characters
-            void AddString(StringView text) {
-                const size_t size = text.size();
-                AddBytes(&size, sizeof(size));
-                AddBytes(text.data(), size);
-            }
-
-            void AddCall(HashedCall call, StringView name) {
-                AddBytes(&call, sizeof(call));
-                AddString(name);
-            }
-
-            template <typename T>
-            void AddValue(HashedCall call, StringView name, T value) {
-                AddCall(call, name);
-                AddBytes(&value, sizeof(value));
-            }
-
-            void AddText(HashedCall call, StringView name, StringView value) {
-                AddCall(call, name);
-                AddString(value);
-            }
-
-            uint64_t _hash = StringUtils::hashOffset;
-        };
-
-        /// Whether a value of this type is, or holds at any depth, a pointer to an object; @p walked ends the walk of a type that holds itself
-        bool HoldsObjectPointer(const TypeDesc& desc, Vector<uint64_t>& walked) {
-            if (desc.kind == TypeKind::Pointer) {
-                return true;
-            }
-            if ((desc.element != nullptr && HoldsObjectPointer(*desc.element, walked)) || (desc.key != nullptr && HoldsObjectPointer(*desc.key, walked))) {
-                return true;
-            }
-            for (const TypeDesc* alternative : desc.alternatives) {
-                if (HoldsObjectPointer(*alternative, walked)) {
-                    return true;
-                }
-            }
-            if (desc.kind != TypeKind::Object || eastl::find(walked.begin(), walked.end(), desc.ObjectHash()) != walked.end()) {
-                return false;
-            }
-            walked.push_back(desc.ObjectHash());
-            const TypeRegistry& registry = TypeRegistry::GetInstance();
-            if (const TypeInfo* info = registry.Find(desc.ObjectHash())) {
-                for (const FieldRef& field : registry.AllFields(*info)) {
-                    if (HoldsObjectPointer(*field.field->type, walked)) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
 
         String JoinAttributes(pugi::xml_node element) {
             String text;
@@ -315,8 +141,7 @@ namespace BECore {
                 const TypeRegistry& registry = TypeRegistry::GetInstance();
                 for (const FieldRef& ref : registry.AllFields(*defaults.type)) {
                     const FieldDesc& desc = *ref.field;
-                    Vector<uint64_t> walked;
-                    if (desc.attributes.hidden || desc.save == nullptr || HoldsObjectPointer(*desc.type, walked)) {
+                    if (desc.attributes.hidden || desc.save == nullptr || HoldsObjectPointer(*desc.type)) {
                         continue;
                     }
                     Field field{&desc, ref.offset - desc.offset};

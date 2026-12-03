@@ -1,9 +1,12 @@
 #include "ExprChecker.h"
 
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Values/Formulas/NamedFormulas.h>
 #include <BECore/Values/Programs/Components.h>
 #include <BECore/Values/Programs/ExprFunctions.h>
+#include <BECore/Values/Programs/ExprParser.h>
 #include <BECore/Values/Programs/Kernels.h>
 #include <cmath>
 
@@ -17,6 +20,8 @@ namespace BECore {
         constexpr uint64_t kInt64MagnitudeLimit = uint64_t{1} << 63;
         /// A message lists this many enumerators of an enum and says how many it left out
         constexpr size_t kMaxEnumeratorsListed = 8;
+        /// What a formula of the greatest height takes, so only a walk through named formulas can go beyond it
+        constexpr uint32_t kMaxCheckDepth = ExprLimits::kMaxTreeHeight + 1;
 
         std::unexpected<ProgramError> Refuse(uint32_t column, String message) {
             return std::unexpected(ProgramError{std::move(message), column});
@@ -336,12 +341,56 @@ namespace BECore {
             ExprNodeId source = 0;
         };
 
+        /// What a compile knows of one named formula
+        struct FormulaUse {
+            /// The node of its value, once it has been typed
+            Optional<TypedNodeId> node;
+            uint32_t references = 0;
+            bool readInLoop = false;
+        };
+
+        /// What the checker of a formula and the checkers of the named formulas it reads share
+        struct CheckState {
+            explicit CheckState(const CompileOptions& options) : formulas(options.formulas != nullptr ? options.formulas->Entries().size() : 0) {}
+
+            TypedExpr out;
+            /// By the place of the formula in the set
+            ArenaVector<FormulaUse> formulas;
+            /// The places of the formulas being typed, outermost first
+            ArenaVector<size_t> chain;
+            /// The parts of the text that was given and of every named formula typed so far
+            size_t astNodes = 0;
+            uint32_t depth = 0;
+            uint32_t loopCount = 0;
+            /// The error on its way up is about the whole chain of names, so no formula on the way adds itself to the message
+            bool chainError = false;
+        };
+
+        /// One level of the walk of a compile, for as long as it lives
+        class Descent {
+        public:
+            explicit Descent(uint32_t& depth) : _depth(depth) {
+                ++_depth;
+            }
+            ~Descent() {
+                --_depth;
+            }
+
+            Descent(const Descent&) = delete;
+            Descent& operator=(const Descent&) = delete;
+            Descent(Descent&&) = delete;
+            Descent& operator=(Descent&&) = delete;
+
+        private:
+            uint32_t& _depth;
+        };
+
         class Checker {
         public:
-            Checker(const ExprAst& ast, const ContextDecl& declaration, const CompileOptions& options) : _ast(ast), _declaration(declaration), _options(options) {
+            Checker(const ExprAst& ast, CheckState& state, const ContextDecl& declaration, const CompileOptions& options)
+                : _ast(ast), _declaration(declaration), _options(options), _state(state), _out(state.out) {
                 // The children of a node come before it, so one pass in order sees the children's answers
                 _hasName.resize(ast.nodes.size(), false);
-                _out.nodes.reserve(ast.nodes.size());
                 // A loop variable is read from the list, so a bare name that is one gives its operand a type as a path does (`c * 2` over a list of `int`). The variable comes after the
                 // body in the node order, so the names are collected first; a bare name of the same text that is no variable counts too, which only makes it checked earlier
                 ArenaVector<StringView> variables;
@@ -355,8 +404,9 @@ namespace BECore {
                     const ExprNode& node = ast.nodes[i];
                     switch (node.kind) {
                         case ExprNodeKind::Name:
-                            // A bare name is a level, a function or an enumerator: only a path reads the context and gives its operand a type to the others
-                            _hasName[i] = node.text.find('.') != String::npos || std::find(variables.begin(), variables.end(), StringView(node.text)) != variables.end();
+                            // Any other bare name is a level, a function or an enumerator: only a path, a variable and a named formula give their operand a type to the others
+                            _hasName[i] =
+                                node.text.find('.') != String::npos || std::find(variables.begin(), variables.end(), StringView(node.text)) != variables.end() || FindFormula(node.text).has_value();
                             break;
                         case ExprNodeKind::Call:
                             // The type of a `ByLevel` is the one beside it, however its index is read, so it waits for the operands that have a type of their own
@@ -387,6 +437,8 @@ namespace BECore {
                     return std::unexpected(wanted.error());
                 }
                 const ExprType want = *wanted;
+                _state.astNodes = _ast.nodes.size();
+                _out.nodes.reserve(_ast.nodes.size());
                 const TypedResult root = Check(_ast.root, want);
                 if (!root.has_value()) {
                     return std::unexpected(root.error());
@@ -397,10 +449,29 @@ namespace BECore {
                 }
                 _out.root = *root;
                 _out.type = want;
+                ListSharedNodes();
                 return std::move(_out);
             }
 
+            /// Types the text with no type asked for and gives only the verdict
+            std::expected<void, ProgramError> CheckWithoutType() {
+                _state.astNodes = _ast.nodes.size();
+                if (const TypedResult root = Check(_ast.root, std::nullopt); !root.has_value()) {
+                    return std::unexpected(root.error());
+                }
+                return {};
+            }
+
         private:
+            std::unexpected<ProgramError> RefuseChain(uint32_t column, String message) {
+                _state.chainError = true;
+                return Refuse(column, std::move(message));
+            }
+
+            std::unexpected<ProgramError> TooDeep(uint32_t column) {
+                return RefuseChain(column, Format("the formula and the named formulas it reads go more than {} levels deep: shorten the chain of names", kMaxCheckDepth));
+            }
+
             TypedNodeId Emit(TypedNode node) {
                 _out.nodes.push_back(std::move(node));
                 return static_cast<TypedNodeId>(_out.nodes.size() - 1);
@@ -425,6 +496,10 @@ namespace BECore {
             /// The hint is what a literal without a type of its own becomes: the type of the operand beside it, or the type the whole formula has
             TypedResult Check(ExprNodeId id, Optional<ExprType> hint) {
                 const ExprNode& node = _ast[id];
+                const Descent level(_state.depth);
+                if (_state.depth > kMaxCheckDepth) {
+                    return TooDeep(node.column);
+                }
                 switch (node.kind) {
                     case ExprNodeKind::Number:
                         return CheckLiteral(id, hint);
@@ -606,8 +681,12 @@ namespace BECore {
                 const ExprNode& node = _ast[id];
                 const StringView text = node.text;
                 const size_t dot = text.find('.');
+                const StringView members = dot == StringView::npos ? StringView() : text.substr(dot + 1);
                 if (const LoopScope* scope = FindScope(text.substr(0, dot))) {
-                    return ResolveVariable(node, *scope, dot == StringView::npos ? StringView() : text.substr(dot + 1));
+                    return ResolveVariable(node, *scope, members);
+                }
+                if (const Optional<size_t> formula = FindFormula(text.substr(0, dot))) {
+                    return ResolveFormula(*formula, members, node.column);
                 }
                 if (dot == StringView::npos) {
                     return Wrap(CheckBareName(node, hint));
@@ -714,6 +793,110 @@ namespace BECore {
                 return Emit(std::move(typed));
             }
 
+            // Named formulas
+
+            /// The place of the formula of @p name in the set
+            [[nodiscard]] Optional<size_t> FindFormula(StringView name) const {
+                const NamedFormula* found = _options.formulas != nullptr ? _options.formulas->Find(name) : nullptr;
+                if (found == nullptr) {
+                    return std::nullopt;
+                }
+                return static_cast<size_t>(found - _options.formulas->Entries().data());
+            }
+
+            [[nodiscard]] Vector<String> FormulaNames() const {
+                Vector<String> names;
+                if (_options.formulas != nullptr) {
+                    for (const NamedFormula& formula : _options.formulas->Entries()) {
+                        names.push_back(formula.name);
+                    }
+                }
+                return names;
+            }
+
+            /// The value of the formula at @p index of the set, or what @p members, the segments after its name, read of its components
+            ReferenceResult ResolveFormula(size_t index, StringView members, uint32_t column) {
+                const TypedResult value = ReadFormula(index, column);
+                if (!value.has_value()) {
+                    return std::unexpected(value.error());
+                }
+                TypedNodeId current = *value;
+                while (!members.empty()) {
+                    const size_t dot = members.find('.');
+                    const ExprType type = TypeOf(current);
+                    const auto component = ComponentIndex(type, members.substr(0, dot), column);
+                    if (!component.has_value()) {
+                        return std::unexpected(component.error());
+                    }
+                    current = EmitExtract(current, type, *component, column);
+                    members = dot == StringView::npos ? StringView() : members.substr(dot + 1);
+                }
+                return Reference{current};
+            }
+
+            /// The node of the formula at @p index of the set: typed at its first reference, the same node at every other. @p column is the reference's, in this checker's text
+            TypedResult ReadFormula(size_t index, uint32_t column) {
+                const NamedFormula& formula = _options.formulas->Entries()[index];
+                FormulaUse& use = _state.formulas[index];
+                ++use.references;
+                use.readInLoop = use.readInLoop || !_scopes.empty();
+                if (use.node.has_value()) {
+                    return *use.node;
+                }
+                if (const auto first = std::find(_state.chain.begin(), _state.chain.end(), index); first != _state.chain.end()) {
+                    String cycle;
+                    for (auto link = first; link != _state.chain.end(); ++link) {
+                        cycle += _options.formulas->Entries()[*link].name;
+                        cycle += " -> ";
+                    }
+                    return RefuseChain(column, Format("the named formulas make a cycle: {}{}", cycle, formula.name));
+                }
+                if (const String problem = ReservedNameProblem(formula.name); !problem.empty()) {
+                    return Refuse(column, Format("named formula '{}' needs another name: {}", formula.name, problem));
+                }
+                const size_t firstNode = _out.nodes.size();
+                _state.chain.push_back(index);
+                const TypedResult value = CheckFormulaText(formula.expr);
+                _state.chain.pop_back();
+                if (!value.has_value()) {
+                    ProgramError error = value.error();
+                    if (!_state.chainError) {
+                        error.message = Format("named formula '{}', column {}: {}", formula.name, error.column, error.message);
+                    }
+                    error.column = column;
+                    return std::unexpected(std::move(error));
+                }
+                // The columns of the nodes are bytes of the formula's text; what a later pass refuses is shown at the reference, in the text that was given
+                for (size_t i = firstNode; i < _out.nodes.size(); ++i) {
+                    _out.nodes[i].column = column;
+                }
+                use.node = *value;
+                return *value;
+            }
+
+            /// Types the text of a named formula with a checker of its own over its own tree, writing into the same typed formula: no loop variable of this checker is in its sight
+            TypedResult CheckFormulaText(StringView text) {
+                const auto ast = ParseExpression(text);
+                if (!ast.has_value()) {
+                    return std::unexpected(ast.error());
+                }
+                _state.astNodes += ast->nodes.size();
+                if (_state.astNodes > ExprLimits::kMaxNodes) {
+                    return RefuseChain(0, Format("the formula and the named formulas it reads have more than {} parts", ExprLimits::kMaxNodes));
+                }
+                Checker nested(*ast, _state, _declaration, _options);
+                return nested.Check(ast->root, std::nullopt);
+            }
+
+            void ListSharedNodes() {
+                for (const FormulaUse& use : _state.formulas) {
+                    if (use.node.has_value() && (use.references > 1 || use.readInLoop)) {
+                        _out.sharedNodes.push_back(*use.node);
+                    }
+                }
+                std::sort(_out.sharedNodes.begin(), _out.sharedNodes.end());
+            }
+
             // Components
 
             /// The index of the component @p name of @p type, or the error that says what the type has
@@ -779,9 +962,14 @@ namespace BECore {
                     case ExprNodeKind::Name:
                         return ResolveName(id, std::nullopt);
                     case ExprNodeKind::Member:
-                        return ResolveMember(id);
-                    case ExprNodeKind::Index:
-                        return CheckIndex(id);
+                    case ExprNodeKind::Index: {
+                        // These two recurse here without passing through `Check`, which counts the levels of every other node
+                        const Descent level(_state.depth);
+                        if (_state.depth > kMaxCheckDepth) {
+                            return TooDeep(_ast[id].column);
+                        }
+                        return _ast[id].kind == ExprNodeKind::Member ? ResolveMember(id) : CheckIndex(id);
+                    }
                     default:
                         return Wrap(Check(id, std::nullopt));
                 }
@@ -1000,12 +1188,15 @@ namespace BECore {
                     levels += levels.empty() ? "" : ", ";
                     levels += level.name;
                 }
+                const Vector<String> formulaNames = FormulaNames();
+                known.insert(known.end(), formulaNames.begin(), formulaNames.end());
+                const String formulas = formulaNames.empty() ? String() : Format("; the named formulas are: {}", JoinNames(formulaNames));
                 const Vector<String> functionNames = FunctionNames();
                 known.insert(known.end(), functionNames.begin(), functionNames.end());
                 const String functions = JoinNames(functionNames);
                 const String hintText = IDeserializer::MakeDidYouMeanHint(name, {&known});
-                return Refuse(node.column, Format("unknown name '{}'{}; the declared levels are: {}; the functions are: {}; an enumerator is a name too, but it needs an enum beside it", name,
-                                                  hintText, levels.empty() ? String("none") : levels, functions));
+                return Refuse(node.column, Format("unknown name '{}'{}; the declared levels are: {}{}; the functions are: {}; an enumerator is a name too, but it needs an enum beside it", name,
+                                                  hintText, levels.empty() ? String("none") : levels, formulas, functions));
             }
 
             /// A name beside an enum is an enumerator of it (case-sensitive; a level of the same name was taken first)
@@ -1027,6 +1218,8 @@ namespace BECore {
                 for (const ContextLevel& level : _declaration.Levels()) {
                     known.push_back(level.name);
                 }
+                const Vector<String> formulaNames = FormulaNames();
+                known.insert(known.end(), formulaNames.begin(), formulaNames.end());
                 const String hintText = IDeserializer::MakeDidYouMeanHint(node.text, {&known});
                 return Refuse(node.column, Format("unknown name '{}'{}; it is no level and no enumerator of {}", node.text, hintText, DescribeExprType(type)));
             }
@@ -1258,6 +1451,9 @@ namespace BECore {
                     if (ProgramDomain::FindType(node.text).has_value()) {
                         return Refuse(node.column, Format("'{}' is a type, not a function; a value of it is a field, read by a path (level.field)", node.text));
                     }
+                    if (FindFormula(node.text).has_value()) {
+                        return Refuse(node.column, Format("'{}' is a named formula, not a function: read it by its name alone", node.text));
+                    }
                     return Refuse(node.column, Format("unknown function '{}'; the functions are: {}", node.text, JoinNames(FunctionNames())));
                 }
                 if (node.argumentCount != function->arity) {
@@ -1389,8 +1585,8 @@ namespace BECore {
                 return EmitOperation(Opcode::ListSize, ProgramType::Int32, node.column, {list->id});
             }
 
-            /// Why @p name cannot be the element of a loop, empty when it can: one name is one thing, so a loop variable never hides a level, a function, a type or an outer variable
-            String VariableNameProblem(StringView name) const {
+            /// What of the language @p name is already, empty when nothing: a level, a function or a type
+            String ReservedNameProblem(StringView name) const {
                 if (_declaration.IndexOf(name).has_value()) {
                     return Format("'{}' is a level of the context", name);
                 }
@@ -1404,6 +1600,18 @@ namespace BECore {
                 }
                 if (ProgramDomain::FindType(name).has_value()) {
                     return Format("'{}' is the name of a type", name);
+                }
+                return {};
+            }
+
+            /// Why @p name cannot be the element of a loop, empty when it can: one name is one thing, so a loop variable never hides a level, a function, a type, a named formula or an
+            /// outer variable
+            String VariableNameProblem(StringView name) const {
+                if (String problem = ReservedNameProblem(name); !problem.empty()) {
+                    return problem;
+                }
+                if (FindFormula(name).has_value()) {
+                    return Format("'{}' is a named formula", name);
                 }
                 if (const LoopScope* outer = FindScope(name)) {
                     return Format("'{}' is already the element of the enclosing loop over '{}'", name, Describe(outer->source));
@@ -1433,7 +1641,7 @@ namespace BECore {
                 if (const String problem = VariableNameProblem(nameNode.text); !problem.empty()) {
                     return Refuse(nameColumn, Format("{} names the element in its second argument, but {}: use a name of its own, for example v", subject, problem));
                 }
-                const uint32_t loop = _loopCount++;
+                const uint32_t loop = _state.loopCount++;
                 _scopes.push_back(LoopScope{nameNode.text, loop, list->list, list->element, listSource});
                 const bool isNumberFold = function.fold == FoldKind::Sum || function.fold == FoldKind::Min || function.fold == FoldKind::Max;
                 const Optional<ExprType> bodyHint = isNumberFold ? (hint.has_value() && IsNumberType(hint->program) ? hint : std::nullopt) : Optional<ExprType>(ProgramType::Bool);
@@ -1732,10 +1940,10 @@ namespace BECore {
             const ExprAst& _ast;
             const ContextDecl& _declaration;
             const CompileOptions& _options;
+            CheckState& _state;
+            TypedExpr& _out;
             ArenaVector<bool> _hasName;
             ArenaVector<LoopScope> _scopes;
-            uint32_t _loopCount = 0;
-            TypedExpr _out;
         };
 
     }  // namespace
@@ -1749,8 +1957,29 @@ namespace BECore {
     }
 
     std::expected<TypedExpr, ProgramError> CheckExpression(const ExprAst& ast, const ContextDecl& declaration, const TypeDesc& expected, const CompileOptions& options) {
-        Checker checker(ast, declaration, options);
+        CheckState state(options);
+        Checker checker(ast, state, declaration, options);
         return checker.Run(expected);
+    }
+
+    std::expected<void, ProgramError> CheckNamedFormulas(const NamedFormulas& formulas, const ContextDecl& declaration, const CompileOptions& options) {
+        CompileOptions withFormulas = options;
+        withFormulas.formulas = &formulas;
+        for (const NamedFormula& formula : formulas.Entries()) {
+            const ScratchScope scratch;
+            // The tree of the formula that is the bare name: it stands in no text, so its column is 0
+            ExprAst reader;
+            ExprNode name;
+            name.kind = ExprNodeKind::Name;
+            name.text.assign(formula.name.data(), formula.name.size());
+            reader.nodes.push_back(std::move(name));
+            CheckState state(withFormulas);
+            Checker checker(reader, state, declaration, withFormulas);
+            if (const auto checked = checker.CheckWithoutType(); !checked.has_value()) {
+                return checked;
+            }
+        }
+        return {};
     }
 
 }  // namespace BECore

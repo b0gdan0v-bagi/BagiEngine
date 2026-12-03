@@ -106,13 +106,13 @@ namespace BECore::Tests {
             const ProgramId id = Compile<T>(first.declaration, text);
             for (int variant = 0; variant < kVariants; ++variant) {
                 const HandWorld world(variant);
-                EXPECT_EQ(Run<T>(ProgramPool::Get(id), world.context), reference(world.hand)) << String(text).c_str() << " variant " << variant;
+                EXPECT_EQ(BECore::Run<T>(ProgramPool::Get(id), world.context), reference(world.hand)) << String(text).c_str() << " variant " << variant;
             }
         }
 
         template <typename T>
         T RunOver(const HandWorld& world, StringView text) {
-            return Run<T>(ProgramPool::Get(Compile<T>(world.declaration, text)), world.context);
+            return BECore::Run<T>(ProgramPool::Get(Compile<T>(world.declaration, text)), world.context);
         }
 
         /// The error of a text that must not compile
@@ -411,7 +411,7 @@ namespace BECore::Tests {
         int64_t total = 0;
         ExpectNoAllocations([&] {
             for (int i = 0; i < 100; ++i) {
-                total += Run<int32_t>(ProgramPool::Get(nested), world.context) + Run<int32_t>(ProgramPool::Get(reads), world.context);
+                total += BECore::Run<int32_t>(ProgramPool::Get(nested), world.context) + BECore::Run<int32_t>(ProgramPool::Get(reads), world.context);
             }
         });
         EXPECT_NE(total, 0);

@@ -1,38 +1,25 @@
 #include <BECore/Profiler/Backends/ChromeTraceJson.h>
-#include <cerrno>
 
 namespace BECore {
 
     std::expected<TraceFileWriter, String> TraceFileWriter::Open(StringView path) {
-        String fileName(path.data(), path.size());
-        std::FILE* file = std::fopen(fileName.c_str(), "wb");
-        if (file == nullptr) {
-            return std::unexpected(Format("cannot write '{}': {}", fileName, std::strerror(errno)));
+        auto file = File::Open(path, FileMode::Write);
+        if (!file) {
+            return std::unexpected(Format("cannot write '{}': {}", path, file.error()));
         }
-        return TraceFileWriter(file, std::move(fileName));
+        return TraceFileWriter(std::move(*file), String(path.data(), path.size()));
     }
 
-    TraceFileWriter::TraceFileWriter(std::FILE* file, String fileName) : _file(file), _fileName(std::move(fileName)) {}
-
-    TraceFileWriter::TraceFileWriter(TraceFileWriter&& other) noexcept : _file(other._file), _fileName(std::move(other._fileName)), _failed(other._failed) {
-        other._file = nullptr;
-    }
-
-    TraceFileWriter::~TraceFileWriter() {
-        if (_file != nullptr) {
-            std::fclose(_file);
-        }
-    }
+    TraceFileWriter::TraceFileWriter(File file, String fileName) : _file(std::move(file)), _fileName(std::move(fileName)) {}
 
     void TraceFileWriter::Write(const String& text) {
-        if (_file != nullptr && !_failed && std::fwrite(text.data(), 1, text.size(), _file) != text.size()) {
+        if (_file.IsOpen() && !_failed && !_file.Write(text)) {
             _failed = true;
         }
     }
 
     std::expected<void, String> TraceFileWriter::Close() {
-        const bool closed = _file != nullptr && std::fclose(_file) == 0;
-        _file = nullptr;
+        const bool closed = _file.IsOpen() && _file.Close().has_value();
         if (_failed || !closed) {
             return std::unexpected(Format("cannot write '{}': the disk refused part of it", _fileName));
         }

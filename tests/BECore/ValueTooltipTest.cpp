@@ -57,7 +57,7 @@ namespace BECore::Tests {
             return FormatTooltip(text, Span<const TooltipBinding>(bindings), words);
         }
 
-        const TooltipWords kPlainWords;
+        const TooltipWords kPlainWords{};
 
     }  // namespace
 
@@ -130,6 +130,12 @@ namespace BECore::Tests {
         EXPECT_EQ(Tooltip("{damage}", world.Explain("ability.level * 2 + 10", false), kPlainWords), "12 (2 per ability.level + 10)");
         EXPECT_EQ(Tooltip("{damage}", world.Explain("10 + ability.level * 3"), kPlainWords), "13 (10 + 3 per ability.level)");
         EXPECT_EQ(Tooltip("{damage}", world.Explain("caster.attack * ability.level"), kPlainWords), "12 (caster.attack * ability.level)") << "two fields are a product";
+    }
+
+    TEST(ValueTooltipTest, APartNamesAFunctionAsTheFormulaCallsIt) {
+        const Abilities world;
+        EXPECT_EQ(Tooltip("{damage}", world.Explain("add_sat(caster.attack, ability.level)"), kPlainWords), "13 (add_sat(caster.attack, ability.level))");
+        EXPECT_EQ(Tooltip("{damage}", world.Explain("shl_sat(caster.attack, ability.level)"), kPlainWords), "24 (shl_sat(caster.attack, ability.level))");
     }
 
     TEST(ValueTooltipTest, ALongFormulaShowsItsValueOnly) {

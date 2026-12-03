@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Application/FramePacingSettings.h>
 #include <BECore/Application/RunMode.h>
 #include <BECore/Control/ControlSettings.h>
 #include <BECore/FileSystem/FileWatchSetting.h>
@@ -32,7 +33,8 @@ namespace BECore {
      * API (ControlSettings.h, the command line is applied over them); `taskFrameBudgetMs` is the time per frame, in milliseconds, that a
      * single-thread build gives to the background tasks (TaskManager::SetFrameBudget; a negative or missing value keeps the default of
      * TaskManager); `fileWatch` is whether the FileWatcher runs (FileWatchSetting.h); `clearColor` (a child element `<clearColor r g b a/>`, not an
-     * attribute) is the colour the application opens every frame with (IRenderer::BeginFrame). Every field has the default of a missing attribute.
+     * attribute) is the colour the application opens every frame with (IRenderer::BeginFrame); `framePacing` (a child element too,
+     * FramePacingSettings.h) says whether frames run on demand. Every field has the default of a missing attribute.
      */
     struct ApplicationConfig {
         BE_CLASS(ApplicationConfig)
@@ -48,6 +50,7 @@ namespace BECore {
         BE_REFLECT_FIELD double _taskFrameBudgetMs = kNoTaskFrameBudget;
         BE_REFLECT_FIELD FileWatchSetting _fileWatch = FileWatchSetting::Auto;
         BE_REFLECT_FIELD Color _clearColor{20, 20, 100, 255};
+        BE_REFLECT_FIELD FramePacingSettings _framePacing;
     };
 
     /// An ApplicationConfig and what went wrong while reading it. A field with an error keeps its default. `warnings` are the

@@ -4,9 +4,9 @@
 
 FROM debian:trixie-slim
 
-# libstdc++6: the only library the static-SDL server needs besides libc
+# What the static-SDL server needs besides libc: libstdc++6, and libpq5 and libsqlite3-0 for its database
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libstdc++6 \
+    && apt-get install -y --no-install-recommends libstdc++6 libpq5 libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

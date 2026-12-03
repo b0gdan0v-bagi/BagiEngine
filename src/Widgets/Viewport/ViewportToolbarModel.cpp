@@ -1,5 +1,7 @@
 #include "ViewportToolbarModel.h"
 
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -135,6 +137,7 @@ namespace BECore {
 
     void ViewportToolbarModel::Initialize() {
         Subscribe<EditorPreferencesChangedEvent, &ViewportToolbarModel::OnPreferencesChanged>(this);
+        Subscribe<ScenesWillRestoreEvent, &ViewportToolbarModel::OnScenesWillRestore>(this);
         _registration = ViewportToolbarRegistry::GetInstance().Register(*this);
     }
 
@@ -161,7 +164,9 @@ namespace BECore {
 
     bool ViewportToolbarModel::RunCommand(StringView id, StringView /*argument*/) {
         if (id == EditorCommandIds::kViewportInputMode.View()) {
-            _inputMode = _inputMode == ViewportInputMode::Play ? ViewportInputMode::Edit : ViewportInputMode::Play;
+            if (!CoreManager::GetPlaySession().IsEditing()) {
+                _inputMode = _inputMode == ViewportInputMode::Play ? ViewportInputMode::Edit : ViewportInputMode::Play;
+            }
         } else if (id == EditorCommandIds::kViewportToolTranslate.View()) {
             _gizmo.tool = Gizmo::Tool::Translate;
         } else if (id == EditorCommandIds::kViewportToolRotate.View()) {
@@ -267,6 +272,13 @@ namespace BECore {
         }
     }
 
+    void ViewportToolbarModel::OnScenesWillRestore() {
+        // A node made after the restore may get the address of a canvas that is switched off
+        _disabledNodes.clear();
+        _canvasList.clear();
+        _canvasScene = nullptr;
+    }
+
     void ViewportToolbarModel::OnPreferencesChanged(const EditorPreferencesChangedEvent& event) {
         // The stored choice is also what the editor was last told, so applying it tells nothing back
         _storedPreview = event.GetPreview();
@@ -301,7 +313,9 @@ namespace BECore {
         _overlays.anchors = _view.overlayAnchors;
         _overlays.designRect = _view.overlayDesignRect;
         _overlays.findings = _view.overlayFindings;
-        _inputMode = _view.inputMode;
+        if (_view.inputMode != _writtenInputMode) {
+            _inputMode = _view.inputMode;
+        }
         _gizmo.snap.position = _view.snapPosition;
         _gizmo.snap.angle = _view.snapAngle;
         _gizmo.snap.scale = _view.snapScale;
@@ -392,7 +406,9 @@ namespace BECore {
         _view.overlayAnchors = _overlays.anchors;
         _view.overlayDesignRect = _overlays.designRect;
         _view.overlayFindings = _overlays.findings;
-        _view.inputMode = _inputMode;
+        _view.inputModeForced = CoreManager::GetPlaySession().IsEditing();
+        _writtenInputMode = EffectiveInputMode(_inputMode, _view.inputModeForced);
+        _view.inputMode = _writtenInputMode;
         _view.tool = _gizmo.tool;
         _view.space = _gizmo.space;
         _view.snapPosition = _gizmo.snap.position;

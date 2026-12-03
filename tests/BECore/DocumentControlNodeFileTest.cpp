@@ -1,0 +1,245 @@
+// The node files as documents of the `doc_*` methods, beside the configs of the Config Editor, over a content root and an overlay of the test's own.
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/FreshText.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kSceneConfig = R"(<SceneManager contentVersion="{}">
+  <scenes>
+    <scene type="Scene" name="Main">
+      <nodes>
+        <node ref="nodes/Box" />
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>
+)";
+
+        constexpr const char* kNode = R"(<node name="Box" contentVersion="{}">
+  <components>
+    <!-- where it is -->
+    <component type="TransformComponent" x="10" y="20" />
+  </components>
+  <children>
+    <node name="Lid" />
+  </children>
+</node>
+)";
+
+        constexpr StringView kOpen = R"({"path":"config/nodes/Box.xml"})";
+        constexpr StringView kDocument = R"({"document":"nodeFile:nodes/Box"})";
+        constexpr StringView kGetX = R"({"document":"nodeFile:nodes/Box","component":"TransformComponent","path":"x"})";
+        constexpr StringView kSetX = R"({"document":"nodeFile:nodes/Box","component":"TransformComponent","path":"x","value":77})";
+
+    }  // namespace
+
+    /// A node file source with a ControlService and document registries of the test's own, wired as CoreManager wires it. Beside the source of the
+    /// Config Editor, which is there only with the editor: ConfigDocumentControlTest
+    class DocumentControlNodeFileTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            _base = TestTempDirectory("BagiEngineDocumentControlNodeFileTest");
+            MakeEmptyDirectory(_base);
+            _original = Format(kNode, kContentVersion);
+            WriteFile(NodeFile(), _original);
+            WriteFile(_base / "root" / "config" / "SceneConfig.xml", Format(kSceneConfig, kContentVersion));
+            MakeDirectory(_base / "root" / "assets");
+        }
+
+        void TearDown() override {
+            _rowsHandle.Reset();
+            _nodesHandle.Reset();
+            _scenes.Reset();
+            RemoveDirectory(_base);
+        }
+
+        Path NodeFile() const {
+            return _base / "root" / "config" / "nodes" / "Box.xml";
+        }
+
+        /// With the content overlay when @p overlay. Use through ASSERT_NO_FATAL_FAILURE
+        void Start(bool overlay = false) {
+            _fileSystem.AddContentRoot(_base / "root");
+            if (overlay) {
+                ASSERT_TRUE(_fileSystem.SetContentOverlay(_base / "overlay"));
+            }
+            _fileSystem.Initialize();
+            _manager.Initialize();
+            _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, [this] { return &_manager; }, [this] { return _active; });
+            _nodesHandle = _documents.Add(*_nodes);
+            _rowsHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _nodes->AppendUnsaved(out); });
+            RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+        }
+
+        ControlReply Call(StringView method, StringView params = {}) {
+            return CallControlText(_service, 1, method, params);
+        }
+
+        /// The raw `value` of the answer, or the code of the refusal
+        String Value(StringView method, StringView params) {
+            const ControlReply reply = Call(method, params);
+            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
+        }
+
+        /// `<id> <open> <dirty>` of every node file row of `doc_list`
+        Vector<String> ListedNodes() {
+            const ControlReply reply = Call("doc_list", R"({"kind":"nodeFile"})");
+            Vector<String> rows;
+            for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
+                rows.push_back(Format("{} {} {}", StringOf(item, "id"), BoolOf(item, "open").value_or(false), BoolOf(item, "dirty").value_or(false)));
+            }
+            return rows;
+        }
+
+        /// The ids of the rows of `editor_state` that are unsaved
+        Vector<String> DirtyRows() const {
+            Vector<String> ids;
+            for (const EditorDocumentState& row : _panels.Collect()) {
+                if (row.dirty) {
+                    ids.push_back(row.id);
+                }
+            }
+            return ids;
+        }
+
+        Path _base;
+        String _original;
+        FileSystem _fileSystem;
+        ConfigManager _manager{_fileSystem};
+        IntrusivePtr<SceneManager> _scenes;
+        Scene* _active = nullptr;  // what the provider of the source gives
+        ContentDocuments _documents;
+        UniquePtr<NodeFileDocumentSource> _nodes;
+        ContentDocumentsHandle _nodesHandle;
+        EditorDocuments _panels;
+        EditorDocumentsHandle _rowsHandle;
+        ControlService _service;
+    };
+
+    TEST_F(DocumentControlNodeFileTest, TheListHoldsTheNodeFilesOfTheConfigsAndTheOpenDocuments) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box false false"}));
+
+        // Made after the start: the config manager does not know it
+        WriteFile(_base / "root" / "config" / "nodes" / "Late.xml", _original);
+        const ControlReply opened = Call("doc_open", R"({"path":"config/nodes/Late.xml"})");
+
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(opened.Result(), "id"), "nodeFile:nodes/Late");
+        EXPECT_EQ(StringOf(opened.Result(), "name"), "nodes/Late");
+        EXPECT_EQ(StringOf(opened.Result(), "path"), "config/nodes/Late.xml");
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box false false", "nodeFile:nodes/Late true false"}));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, AClientReadsWritesAndSavesANodeFileWithOneEditorStateRow) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        // The row the Scene Editor adds for rects that wait for the same file
+        EditorDocumentsHandle pending = _panels.Add([this](Vector<EditorDocumentState>& out) { out.push_back(MakeNodeFileDocument(_fileSystem, "nodes/Box"_intern)); });
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        EXPECT_EQ(Value("doc_get", kGetX), "10.0");
+
+        const ControlReply set = Call("doc_set", kSetX);
+
+        ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(set.Result(), "dirty"), Optional<bool>(true));
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
+        EXPECT_EQ(_panels.Collect().size(), 1u);
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box true true"}));
+        EXPECT_EQ(Value("doc_set", R"({"document":"nodeFile:nodes/Box","node":"Lid","path":"layer","value":3})"), "3");
+        const ControlReply lid = Call("doc_snapshot", R"({"document":"nodeFile:nodes/Box","node":"Lid"})");
+        EXPECT_EQ(NumberOf(MemberOf(lid.Result(), "value"), "layer"), 3.0);
+        const ControlReply whole = Call("doc_snapshot", kDocument);
+        EXPECT_EQ(StringOf(MemberOf(whole.Result(), "value"), "name"), "Box");
+        // Opening it again keeps the edits
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        EXPECT_EQ(Value("doc_get", kGetX), "77.0");
+
+        const ControlReply saved = Call("doc_save", kDocument);
+
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        const Path copy = _base / "overlay" / "config" / "nodes" / "Box.xml";
+        EXPECT_EQ(Path(StringOf(saved.Result(), "file")), copy);
+        EXPECT_EQ(MemberOf(saved.Result(), "notes").Size(), 0u) << saved.Text().data();
+        EXPECT_EQ(ReadFile(NodeFile()), _original);
+        EXPECT_EQ(ChangedLines(_original, ReadFile(copy)), (Vector<String>{R"(    <component type="TransformComponent" x="77" y="20" />)", R"(    <node name="Lid" layer="3" />)"}));
+        // The rects that wait for the file are not the document's to write
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
+        pending.Reset();
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box true false"}));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ASaveSaysThatTheInstancesOfTheActiveSceneKeepTheOldValues) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _scenes = LoadSceneManager(_manager.GetConfig(ConfigNames::scene), MakeFileSystemNodeLoader(_fileSystem));
+        _scenes->Initialize();
+        _active = _scenes->GetSceneByName("Main"_intern);
+        ASSERT_NE(_active, nullptr);
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
+
+        const ControlReply saved = Call("doc_save", kDocument);
+
+        ASSERT_EQ(MemberOf(saved.Result(), "notes").Size(), 1u) << saved.Text().data();
+        EXPECT_NE(RawOf(saved.Result(), "notes").find("1 instance"), String::npos) << saved.Text().data();
+        SceneNode& instance = Require(FindNodeBelow(_active->GetRootNode(), "Box"));
+        EXPECT_EQ(Require(instance.GetComponent<TransformComponent>())._x, 10.0f);
+        // With nothing to write there is nothing to say
+        EXPECT_EQ(MemberOf(Call("doc_save", kDocument).Result(), "notes").Size(), 0u);
+    }
+
+    TEST_F(DocumentControlNodeFileTest, WhatDoesNotOpenOrIsNotThereSaysWhy) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        WriteFile(_base / "root" / "config" / "nodes" / "Broken.xml", "<node name=\"Broken\">");
+        WriteFile(_base / "root" / "config" / "nodes" / "Old.xml", "<node name=\"Old\" />");
+        const String stranger = FreshText("nodes/NoSuchNode");
+
+        EXPECT_EQ(Call("doc_open", Format(R"({{"path":"config/{}.xml"}})", stranger)).ErrorCode(), "unknown_document");
+        EXPECT_FALSE(PoolString::Find(StringView(stranger)).has_value());
+        // Another spelling than the disk's, which a file system that ignores case would find
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/nodes/BOX.xml"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/nodes/Broken.xml"})").ErrorCode(), "not_editable");
+        const ControlReply old = Call("doc_open", R"({"path":"config/nodes/Old.xml"})");
+        EXPECT_EQ(old.ErrorCode(), "not_editable");
+        EXPECT_NE(old.ErrorMessage().find("content version"), String::npos) << old.ErrorMessage().c_str();
+        // A refused open keeps no document
+        EXPECT_EQ(Call("doc_get", R"({"document":"nodeFile:nodes/Old","path":"layer"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","node":5,"path":"layer"})"), "invalid_params");
+        EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","node":"Nobody","path":"layer"})"), "node_not_found");
+        EXPECT_EQ(Value("doc_set", R"({"document":"nodeFile:nodes/Box","path":"name","value":"Chest"})"), "read_only");
+        WriteFile(NodeFile(), "<node");
+        EXPECT_EQ(Value("doc_get", kGetX), "not_editable");
+    }
+
+}  // namespace BECore::Tests

@@ -11,7 +11,9 @@ namespace BECore::Tests {
         BE_CLASS(AssetBrowserTestModel)
     public:
         AssetBrowserTestModel() {
-            SetFileSystem(*fileSystem);
+            if (fileSystem != nullptr) {  // the test of the type registry makes one of every type
+                SetFileSystem(*fileSystem);
+            }
             instance = this;
         }
 

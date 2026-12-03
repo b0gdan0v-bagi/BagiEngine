@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <Games/ReplayFile.h>
@@ -24,6 +25,8 @@ namespace BECore {
      *
      * The file starts at a `reset`: what comes before the first one acts on a state the file does not hold and is dropped.
      * A write that fails stops the recording with one log error and leaves the game running.
+     *
+     * A recording says how many frames and how much game time lie between two entries, so while one runs every frame runs, also with frames on demand.
      */
     class SessionRecorder : public Singleton<SessionRecorder> {
         friend class Singleton<SessionRecorder>;
@@ -62,8 +65,9 @@ namespace BECore {
         void Close();
 
         File _file;
-        String _line;         // the entry being written; keeps its capacity
-        JsonTape _startTape;  // the start params of a reset, which arrive as text
+        FrameToken _frameToken;  // held while a recording runs
+        String _line;            // the entry being written; keeps its capacity
+        JsonTape _startTape;     // the start params of a reset, which arrive as text
         bool _recording = false;
         bool _started = false;  ///< A reset has been written: the file has a state to act on
         bool _warnedDropped = false;

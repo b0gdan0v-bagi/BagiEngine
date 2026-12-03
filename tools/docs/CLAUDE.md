@@ -35,7 +35,7 @@ No capture mechanism of its own: it starts a built game through `GameSession` (`
 |-----|---------|
 | `name` | lower case, digits, dashes: the file name and the key the page check looks for |
 | `exe` | the target name in `build/<preset>/bin` |
-| `preset` | optional; `--preset` wins, then this, then `macos-debug` on macOS, else an error |
+| `preset` | optional; `--preset` wins, then this, then `macos-debug` on macOS and `windows-clang-debug` on Windows, else an error |
 | `window`, `density` | optional start size (`WxH`, window units) and density of the headless window |
 | `contentOverlay` | optional folder of the repository (relative, no `..`): copied to a temporary folder outside it, which is the game's content overlay (a game writes there, and `GameSession` refuses an overlay inside a git work tree); removed after the picture, the source never changes; a missing folder is an error naming the row |
 | `editor` | start with `--editor`; a build without the editor is an error, not a Game picture |

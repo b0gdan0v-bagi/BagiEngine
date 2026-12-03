@@ -1,0 +1,365 @@
+#include "VulkanGpuDevice.h"
+
+#include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
+#include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
+#include <CoreVulkan/VulkanRendererBackend.h>
+#include <CoreVulkan/VulkanScissor.h>
+#include <cmath>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr uint32_t kIndicesPerTriangle = 3;
+        constexpr uint32_t kFrameSet = 0;
+        constexpr uint32_t kFirstTextureSet = 1;
+
+        constexpr VkShaderStageFlags kDrawConstantStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    }  // namespace
+
+    bool VulkanGpuDevice::Initialize(VulkanRendererBackend& backend, const VulkanGpuResources::Setup& setup) {
+        if (!_resources.Initialize(setup)) {
+            return false;
+        }
+        _frameConstants.Initialize(*setup.device, _resources.GetFrameSetLayout(), setup.framesInFlight);
+        _frameSlot = setup.frameSlot;
+        _backend = &backend;
+        return true;
+    }
+
+    void VulkanGpuDevice::Destroy() {
+        _pass = VulkanGpuPassState::Closed;
+        _bound = {};
+        _frameConstants.Destroy();
+        _resources.Destroy();
+        _backend = nullptr;
+    }
+
+    void VulkanGpuDevice::BeginFrame(uint32_t slot) {
+        _pass = VulkanGpuPassState::Closed;
+        _bound = {};
+        _frameSlot = slot;
+        _resources.BeginFrame(slot);
+        _frameConstants.BeginFrame(slot);
+    }
+
+    void VulkanGpuDevice::AbandonFrame() {
+        _pass = VulkanGpuPassState::Closed;
+        _bound = {};
+    }
+
+    void VulkanGpuDevice::ClosePassAtPresent() {
+        if (_pass == VulkanGpuPassState::Recording) {
+            Report(VulkanGpuFault::PassOrder, "Present() found a pass still open (BeginPass() without EndPass()), it is ended");
+            EndPass();
+        }
+        _pass = VulkanGpuPassState::Closed;
+    }
+
+    void VulkanGpuDevice::Report(VulkanGpuFault fault, StringView reason) {
+        const uint32_t bit = 1u << +fault;
+        if ((_reportedFaults & bit) == 0) {
+            _reportedFaults |= bit;
+            LOG_ERROR("VulkanGpuDevice: {}; the call is dropped (said once for this kind of fault)", reason);
+        }
+    }
+
+    bool VulkanGpuDevice::RequirePass(StringView call) {
+        if (_backend != nullptr && _pass == VulkanGpuPassState::Closed) {
+            Report(VulkanGpuFault::PassOrder, Format("{} outside a pass", call));
+        }
+        return _pass == VulkanGpuPassState::Recording;
+    }
+
+    void VulkanGpuDevice::BeginPass(const PassDesc& desc) {
+        BE_PROFILE_SCOPE("VulkanGpuDevice::BeginPass");
+        if (_backend == nullptr) {
+            return;
+        }
+        if (_pass != VulkanGpuPassState::Closed) {
+            if (_pass == VulkanGpuPassState::Recording) {
+                Report(VulkanGpuFault::PassOrder, "BeginPass inside a pass");
+            }
+            return;
+        }
+        _backend->Flush();  // the 2D quads gathered before the pass are drawn before it
+        if (!_backend->IsFrameOpen({})) {
+            _pass = VulkanGpuPassState::Skipped;
+            return;
+        }
+        if (const GpuValidation valid = ValidatePassDesc(desc); !valid) {
+            Report(VulkanGpuFault::Pass, valid.error());
+            return;
+        }
+        const std::expected<VulkanGpuTarget, StringView> target = _backend->FindGpuTarget({}, desc);
+        if (!target) {
+            Report(VulkanGpuFault::Pass, target.error());
+            return;
+        }
+
+        VulkanGpuPassKey key;
+        key.colorFormat = _resources.GetColorFormat();
+        key.colorLoadOp = target->colorLoadOp;
+        key.initialLayout = target->initialLayout;
+        key.finalLayout = target->finalLayout;
+
+        VulkanGpuDepthTexture* depth = nullptr;
+        if (desc.depth) {
+            depth = dynamic_cast<VulkanGpuDepthTexture*>(desc.depth->texture);
+            if (depth == nullptr || depth->GetImageView() == VK_NULL_HANDLE) {
+                Report(VulkanGpuFault::Pass, "the depth texture of the pass is not one of this device");
+                return;
+            }
+            if (depth->GetWidth() != target->extent.width || depth->GetHeight() != target->extent.height) {
+                Report(VulkanGpuFault::Pass,
+                       Format("the depth texture is {} x {}, the target of the pass {} x {}", depth->GetWidth(), depth->GetHeight(), target->extent.width, target->extent.height));
+                return;
+            }
+            // A texture nothing has written has no content to load, nor the layout a load starts from
+            const bool loadsNothing = desc.depth->loadOp == PassLoadOp::Load && !depth->IsWritten(_backend->GetWriteEpoch({}));
+            key.depthLoadOp = loadsNothing ? PassLoadOp::Clear : desc.depth->loadOp;
+        }
+
+        const VkRenderPass renderPass = _resources.GetRenderPasses().Get(key);
+        if (renderPass == VK_NULL_HANDLE) {
+            return;
+        }
+        const VkFramebuffer framebuffer = _resources.GetFramebuffers().Get(renderPass, target->colorView, depth != nullptr ? depth->GetImageView() : VK_NULL_HANDLE, target->extent);
+        if (framebuffer == VK_NULL_HANDLE) {
+            return;
+        }
+
+        Array<VkClearValue, 2> clearValues{};
+        clearValues[0].color = target->clearColor;
+        if (depth != nullptr) {
+            clearValues[1].depthStencil = {desc.depth->clearValue, 0};
+        }
+
+        _backend->BeginGpuTarget({}, *target);
+
+        VkRenderPassBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        beginInfo.renderPass = renderPass;
+        beginInfo.framebuffer = framebuffer;
+        beginInfo.renderArea = {{0, 0}, target->extent};
+        beginInfo.clearValueCount = depth != nullptr ? 2 : 1;
+        beginInfo.pClearValues = clearValues.data();
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdBeginRenderPass(target->commandBuffer, &beginInfo, VK_SUBPASS_CONTENTS_INLINE);
+        }
+
+        if (depth != nullptr) {
+            depth->MarkWritten(_backend->GetWriteEpoch({}));
+        }
+        _pass = VulkanGpuPassState::Recording;
+        _cmd = target->commandBuffer;
+        _extent = target->extent;
+        _passHasDepth = depth != nullptr;
+        _bound = {};
+        SetWholeTarget();
+    }
+
+    void VulkanGpuDevice::EndPass() {
+        if (_pass == VulkanGpuPassState::Skipped) {
+            _pass = VulkanGpuPassState::Closed;
+            return;
+        }
+        if (!RequirePass("EndPass")) {
+            return;
+        }
+        {
+            BE_MEM_TAG(Driver);
+            vkCmdEndRenderPass(_cmd);
+        }
+        _pass = VulkanGpuPassState::Closed;
+        _bound = {};
+        _backend->EndGpuTarget({});
+    }
+
+    void VulkanGpuDevice::SetPipeline(IGpuPipeline& pipeline) {
+        if (!RequirePass("SetPipeline")) {
+            return;
+        }
+        auto* vkPipeline = dynamic_cast<VulkanGpuPipeline*>(&pipeline);
+        if (vkPipeline == nullptr || vkPipeline->GetVkPipeline() == VK_NULL_HANDLE) {
+            Report(VulkanGpuFault::Pipeline, "the pipeline is not one of this device");
+            return;
+        }
+        if (_passHasDepth != (vkPipeline->GetDesc().depthFormat != DepthFormat::None)) {
+            Report(VulkanGpuFault::Pipeline, "the pipeline and the pass disagree about the depth attachment");
+            return;
+        }
+        vkCmdBindPipeline(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vkPipeline->GetVkPipeline());
+        _bound.pipeline = IntrusivePtr<VulkanGpuPipeline>(vkPipeline);
+        _bound.constantsSet = {};  // the layouts of two pipelines may differ
+        _bound.staleTextures = ~0u;
+    }
+
+    void VulkanGpuDevice::SetVertexBuffer(IGpuBuffer& buffer) {
+        if (!RequirePass("SetVertexBuffer")) {
+            return;
+        }
+        const auto* vkBuffer = dynamic_cast<const VulkanGpuBuffer*>(&buffer);
+        if (vkBuffer == nullptr || vkBuffer->GetVkBuffer() == VK_NULL_HANDLE || buffer.GetDesc().usage != BufferUsage::Vertex) {
+            Report(VulkanGpuFault::Buffer, "SetVertexBuffer got no vertex buffer of this device");
+            return;
+        }
+        const VkBuffer handle = vkBuffer->GetVkBuffer();
+        const VkDeviceSize offset = 0;
+        vkCmdBindVertexBuffers(_cmd, 0, 1, &handle, &offset);
+        _bound.hasVertexBuffer = true;
+    }
+
+    void VulkanGpuDevice::SetIndexBuffer(IGpuBuffer& buffer, IndexType type) {
+        if (!RequirePass("SetIndexBuffer")) {
+            return;
+        }
+        const auto* vkBuffer = dynamic_cast<const VulkanGpuBuffer*>(&buffer);
+        if (vkBuffer == nullptr || vkBuffer->GetVkBuffer() == VK_NULL_HANDLE || buffer.GetDesc().usage != BufferUsage::Index) {
+            Report(VulkanGpuFault::Buffer, "SetIndexBuffer got no index buffer of this device");
+            return;
+        }
+        vkCmdBindIndexBuffer(_cmd, vkBuffer->GetVkBuffer(), 0, type == IndexType::Uint16 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+        _bound.indexCapacity = buffer.GetDesc().size / IndexTypeSize(type);
+    }
+
+    void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+        if (!RequirePass("SetTexture")) {
+            return;
+        }
+        if (slot >= kMaxTextureSlots) {
+            Report(VulkanGpuFault::Texture, Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
+            return;
+        }
+        auto* vkTexture = dynamic_cast<VulkanTexture*>(&texture);
+        if (vkTexture == nullptr || vkTexture->GetDescriptorSet() == VK_NULL_HANDLE) {
+            Report(VulkanGpuFault::Texture, "SetTexture got no loaded texture of this backend");
+            return;
+        }
+        _bound.textures[slot] = IntrusivePtr<VulkanTexture>(vkTexture);
+        _bound.staleTextures |= 1u << slot;
+    }
+
+    void VulkanGpuDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {
+        if (!RequirePass("SetConstants")) {
+            return;
+        }
+        if (!_bound.pipeline) {
+            Report(VulkanGpuFault::Constants, "SetConstants without a pipeline");
+            return;
+        }
+        if (const GpuValidation valid = ValidateConstants(_bound.pipeline->GetDesc(), slot, bytes.size()); !valid) {
+            Report(VulkanGpuFault::Constants, valid.error());
+            return;
+        }
+        if (bytes.empty()) {
+            return;  // the pipeline declares no such block
+        }
+        if (slot == ConstantsSlot::Frame) {
+            const Optional<VulkanGpuUniformRing::Block> block = _frameConstants.Write(_frameSlot, bytes);
+            if (!block) {
+                return;
+            }
+            vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFrameSet, 1, &block->set, 1, &block->offset);
+        } else {
+            vkCmdPushConstants(_cmd, _bound.pipeline->GetLayout(), kDrawConstantStages, 0, static_cast<uint32_t>(bytes.size()), bytes.data());
+        }
+        _bound.constantsSet[+slot] = true;
+    }
+
+    void VulkanGpuDevice::SetViewport(const Rect& rect) {
+        if (RequirePass("SetViewport")) {
+            ApplyViewport(rect);
+        }
+    }
+
+    void VulkanGpuDevice::SetScissor(const Rect& rect) {
+        if (!RequirePass("SetScissor")) {
+            return;
+        }
+        // Nothing left of it is a scissor of no pixels
+        const VkRect2D scissor = ScissorWithin(rect, _extent).value_or(VkRect2D{});
+        vkCmdSetScissor(_cmd, 0, 1, &scissor);
+    }
+
+    void VulkanGpuDevice::SetWholeTarget() {
+        const VkRect2D scissor{{0, 0}, _extent};
+        vkCmdSetScissor(_cmd, 0, 1, &scissor);
+        ApplyViewport(Rect{0.0f, 0.0f, static_cast<float>(_extent.width), static_cast<float>(_extent.height)});
+    }
+
+    void VulkanGpuDevice::ApplyViewport(const Rect& rect) {
+        const float width = static_cast<float>(_extent.width);
+        const float height = static_cast<float>(_extent.height);
+        // fmax and fmin answer the other argument for a NaN
+        const float left = std::fmin(std::fmax(rect.x, 0.0f), width);
+        const float top = std::fmin(std::fmax(rect.y, 0.0f), height);
+        const float right = std::fmin(std::fmax(rect.x + rect.w, 0.0f), width);
+        const float bottom = std::fmin(std::fmax(rect.y + rect.h, 0.0f), height);
+        _viewportEmpty = right <= left || bottom <= top;
+        if (_viewportEmpty) {
+            return;  // Vulkan takes no viewport without a width
+        }
+        // From the bottom edge upwards: Y of the clip space points up, and counter-clockwise stays the front
+        const VkViewport viewport{left, bottom, right - left, top - bottom, 0.0f, 1.0f};
+        vkCmdSetViewport(_cmd, 0, 1, &viewport);
+    }
+
+    bool VulkanGpuDevice::HasAllInputs() {
+        const PipelineDesc& desc = _bound.pipeline->GetDesc();
+        for (size_t slot = 0; slot < kConstantsSlotCount; ++slot) {
+            if (desc.ConstantsSize(static_cast<ConstantsSlot>(slot)) != 0 && !_bound.constantsSet[slot]) {
+                Report(VulkanGpuFault::Draw, Format("DrawIndexed before the constants of slot {} were set", slot));
+                return false;
+            }
+        }
+        for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
+            if (!_bound.textures[slot]) {
+                Report(VulkanGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void VulkanGpuDevice::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) {
+        if (!RequirePass("DrawIndexed")) {
+            return;
+        }
+        if (!_bound.pipeline) {
+            Report(VulkanGpuFault::Draw, "DrawIndexed without a pipeline");
+            return;
+        }
+        if (!_bound.hasVertexBuffer || _bound.indexCapacity == 0) {
+            Report(VulkanGpuFault::Draw, "DrawIndexed without a vertex buffer and an index buffer");
+            return;
+        }
+        if (!HasAllInputs()) {
+            return;
+        }
+        if (static_cast<uint64_t>(firstIndex) + indexCount > _bound.indexCapacity) {
+            Report(VulkanGpuFault::Draw, Format("DrawIndexed reads {} indices from {}, the index buffer holds {}", indexCount, firstIndex, _bound.indexCapacity));
+            return;
+        }
+        if (indexCount == 0 || _viewportEmpty) {
+            return;
+        }
+
+        const uint32_t textureSlots = _bound.pipeline->GetTextureSlotCount();
+        for (uint32_t slot = 0; slot < textureSlots; ++slot) {
+            if ((_bound.staleTextures & (1u << slot)) != 0) {
+                const VkDescriptorSet set = _bound.textures[slot]->GetDescriptorSet();
+                vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFirstTextureSet + slot, 1, &set, 0, nullptr);
+                _bound.staleTextures &= ~(1u << slot);
+            }
+        }
+        vkCmdDrawIndexed(_cmd, indexCount, 1, firstIndex, vertexOffset, 0);
+        _backend->CountGpuDraw({}, textureSlots > 0 ? _bound.textures[0].Get() : nullptr, indexCount / kIndicesPerTriangle);
+    }
+
+}  // namespace BECore

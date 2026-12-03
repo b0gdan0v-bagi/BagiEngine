@@ -12,7 +12,7 @@ namespace BECore {
      * `ReflectionTraits<T>::fields` (`FieldInfo::attributes`). A field with no `BE_FIELD_ATTRS` has `FieldAttributes{}`.
      * The inspector (`ImGuiPropertyVisitor`) uses them; a load that has diagnostics on (`IDeserializer::SetDiagnostics`) checks `range` and `required` (`Ser::Load`).
      *
-     * @note Plain data: no allocation, no dependency on a UI library. `tooltip` points at a string literal.
+     * @note Plain data: no allocation, no dependency on a UI library. `tooltip` and `drawer` point at string literals.
      */
     struct FieldAttributes {
         /// `range(min, max)` was given: `rangeMin` and `rangeMax` are valid
@@ -31,6 +31,8 @@ namespace BECore {
         bool required = false;
         /// `asset(<Kind>)`: the string names a file of this kind, and the inspector takes a dropped asset of it; `None` otherwise
         AssetKind asset = AssetKind::None;
+        /// `drawer(<name>)`: the name of the editor the field asks for, an identifier the core gives no meaning; empty when the field has none
+        StringView drawer{};
 
         constexpr bool operator==(const FieldAttributes&) const = default;
     };

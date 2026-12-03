@@ -87,6 +87,8 @@ def launch_game(
     window: "WxH" in window units (64 to 4096 each), the start size of the headless window instead of the one in the game's config, e.g. "390x844".
     density: the start pixel density (0.5 to 4, default 1): the pictures are round(size * density) pixels. Both need headless; set_window changes them later.
     editor: start in the editor run mode (--editor), headless too: a screenshot is the whole editor window; status.runMode says which mode runs (Game in a build without the editor).
+    An editor starts with its scenes edited (status.playState "Edit"): no game is active, and get_state, perform_action, reset and a game's editor commands are
+    refused with no_active_game until play.
     content_overlay: a folder (made when missing, outside every git repository) that every write through the config save, the node-file save and the mounted paths goes into instead of the content
     files, in either mode; the Generate panel's presets and sets and imgui.ini are not redirected. editor_state names the copy in `file` (needs editor).
     Answers the port, the clock status and the games the executable has.
@@ -169,6 +171,26 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
+def play() -> dict[str, Any]:
+    """Starts the game of an editor (launch_game with editor=True) from the scenes being edited and answers {playState: "Play"}.
+
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running game; step to let it move. A game in the Game run mode answers
+    not_editor: it always plays.
+    """
+    return session.call("play")
+
+
+@server.tool()
+@reports_errors
+def stop() -> dict[str, Any]:
+    """Stops the game of an editor and brings the scenes back as they were at play, dropping what the game and the edits made meanwhile did to them. Answers
+    {playState}: "Edit", or "Play" for an editor that never was in Edit. A game in the Game run mode answers not_editor.
+    """
+    return session.call("stop")
+
+
+@server.tool()
+@reports_errors
 def set_window(
     width: int,
     height: int,
@@ -194,9 +216,10 @@ def set_window(
 def editor_state() -> dict[str, Any]:
     """The unsaved changes of the editor panels (a game launched with editor=True): {anyDirty, documents} sorted by `id`.
 
-    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config or library; `dirty` is what the panel's Save button would write; `path` is the virtual
-    path (config/SceneConfig.xml) and `file` the real file a save writes (the copy in the content_overlay of launch_game, when one was given). A game in the Game run
-    mode is an error that says to launch with editor=True.
+    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library or uiDocument; `dirty` is what the panel's Save button (or
+    the doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save
+    writes (the copy in the content_overlay of launch_game, when one was given). A game in the Game run mode is an error that says to launch with
+    editor=True.
     """
     return session.editor_state()
 
@@ -356,14 +379,17 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
 
 @server.tool()
 @reports_errors
-def scene_tree(node: str | None = None, limit: int | None = None) -> dict[str, Any]:
-    """The nodes of the active scene, depth first: {scene, nodes: [{path, layer, name, components: [type names]}], truncated}.
+def scene_tree(node: str | int | None = None, limit: int | None = None) -> dict[str, Any]:
+    """The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}.
 
     A path is the names from below the scene root joined by '/' ("Board/Cell[2]"): a segment that ends in [n] is the n-th (from 0) child of that name, without
-    it the first; inside a name write \\/, \\[ and \\\\ for the character. Pass a listed path to scene_get and scene_set as it is. A path names a place, not an
-    object: after a node was added, removed or renamed list the tree again.
+    it the first; inside a name write \\/, \\[ and \\\\ for the character. A path names a place, not an object: after a node was added, removed or renamed it
+    may name another node, so list the tree again.
+    An id is a number that names one node: it stays through adds, removes, moves and renames. The id of a removed node is node_not_found and goes to no
+    other node. Ids are not saved and belong to this run of the game, so a recording that must replay uses paths.
+    Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.
     node: list only that node and what is below it. limit: the most nodes to list (1 to 5000, default 500); truncated says some are left out.
-    Errors: no_scene, node_not_found, invalid_params (a bad path or limit).
+    Errors: no_scene, node_not_found, invalid_params (a bad path, id or limit).
     """
     params: dict[str, Any] = {}
     if node is not None:
@@ -375,10 +401,11 @@ def scene_tree(node: str | None = None, limit: int | None = None) -> dict[str, A
 
 @server.tool()
 @reports_errors
-def scene_get(node: str, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
-    """Reads a component of a node of the active scene: {node, component, path, value} with `path`, else {node, component, fields} with every saved field.
+def scene_get(node: str | int, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
+    """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
-    node: a node path as scene_tree lists it ('/' between names, [n] for a later namesake). component: a type name of the node's components
+    node: a node path (a string: '/' between names, [n] for a later namesake) or a node id (a number), as scene_tree lists them; the answer has both, and
+    `node` is the node's path now when you gave the id. component: a type name of the node's components
     ("TransformComponent"); index: which of several of that type, from 0. path: one field ("x", "color.r").
     Errors: no_scene, node_not_found, component_not_found, invalid_params, and for path invalid_path, not_found, not_a_value, too_long.
     """
@@ -392,12 +419,14 @@ def scene_get(node: str, component: str, index: int | None = None, path: str | N
 
 @server.tool()
 @reports_errors
-def scene_set(node: str, component: str, path: str, value: bool | int | float | str, index: int | None = None) -> dict[str, Any]:
-    """Writes one field of a component of a node, as an edit in the editor's inspector does, and answers {node, component, path, value}: what the field holds now.
+def scene_set(node: str | int, component: str, path: str, value: bool | int | float | str, index: int | None = None) -> dict[str, Any]:
+    """Writes one field of a component of a node, as an edit in the editor's inspector does, and answers {node, id, component, path, value}: what the field
+    holds now.
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
-    A name field (a sprite id, an action, a texture path) takes only a text the game already knows, or "": a new text is refused as interning.
+    A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
+    Game mode only a text the game already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, too_long, type_mismatch,
     out_of_range, read_only, hidden, interning. A refused write changes nothing.
     """
@@ -504,7 +533,8 @@ def frame_stats(frames: int = 1) -> dict[str, Any]:
     Submit; the scene stages are inside the other two, Wait is the display wait the Vulkan backend times, inside cpuMs, Submit is the batch
     submissions, inside whichever stage flushed), gpuMs (the GPU time of the newest finished frame, some frames old; 0: no value, either
     a backend without GPU time or a frame its driver gave none for), drawCalls, triangles, textureSwitches (the engine's draws; ImGui's are the counters
-    "ImGui draw calls" / "ImGui triangles"), allocCount, allocBytes, liveBytes (0 unless the game was built with ENGINE_PROFILER_ALLOC,
+    "ImGui draw calls" / "ImGui triangles"), batchBreaks (batch submissions by reason), geometryUploadBytes, textureUploadBytes, allocCount, allocBytes (without the graphics
+    driver's, which are driverAllocCount and driverAllocBytes), liveBytes (0 unless the game was built with ENGINE_PROFILER_ALLOC,
     allocTracking says), arenaUsedBytes, arenaPeakBytes, arenaOverflows (the memory arenas, summed), poolLiveBlocks, poolPageBytes (the block
     pools, summed; a pool shared by threads lags by a few calls) and counters (named values set during the frame). arenas and pools list each arena (name, capacity, used, peak, overflows, chunks) and each block
     pool (name, blockSize, live, peak, pages, allocations). Times are only meaningful in an optimized build (macos-profile).
@@ -534,9 +564,30 @@ def zone_allocs(top: int = 20, reset: bool = False) -> dict[str, Any]:
     game was built with ENGINE_PROFILER_ALLOC. sizes: [{zone, allocs, buckets: [{upTo, allocs}]}], the size histogram of each innermost zone in
     power-of-two buckets (only the non-empty ones; upTo is the largest size of the bucket in bytes, 0 for the open last bucket), which says
     whether a zone allocates many small blocks or a few large ones. top: how many zones, names and size histograms (1 to 1000). reset: zero
-    the zone, name and size statistics after answering, to measure the next frames.
+    the zone, name and size statistics and the tree of memory_stats after answering, to measure the next frames.
     """
     return session.call("zone_allocs", {"top": top, "reset": reset})
+
+
+@server.tool()
+@reports_errors
+def memory_stats(sort: str = "bytes", frames: int = 60, reset: bool = False) -> dict[str, Any]:
+    """Where the game's memory is: {allocTracking, arenas, frameArenaUsed, framesSinceReset, pools, totals, tree, treeDropped}.
+
+    arenas: [{name, capacity, used, peak, overflows, chunks}], the arena allocators alive (capacity, used and peak in bytes; overflows are
+    requests that needed a new chunk). pools: [{name, blockSize, live, peak, pages, allocations}], the block pools (live and peak in blocks,
+    allocations a running total). frameArenaUsed: the bytes used of the main thread's frame arena at the end of each of the last frames,
+    oldest first. totals: the heap since the start, {count, bytes, frees, liveBytes, peakLiveBytes, largest, noAllocViolations}. tree: the
+    allocations since the last reset as a call tree of profiler zones, [{name, file, line, depth, calls, allocs, bytes, selfAllocs,
+    selfBytes}] in preorder (a row's children follow it, one depth deeper); allocs and bytes include the rows below, selfAllocs and
+    selfBytes only what was made while that zone was the innermost one; the row "(no zone)" with an empty file is what was allocated outside
+    every zone. framesSinceReset: the frames since the last reset (since the start before one), to get rates per frame. treeDropped: zone
+    entries the tree had no room for (their allocations count in the parent). allocTracking false (a build without ENGINE_PROFILER_ALLOC):
+    totals are zero and the tree is empty, while arenas, pools and frameArenaUsed are real in every build. sort: sibling rows of the tree by
+    "bytes" or "count", the most first. frames: how many frames of frameArenaUsed (1 to 240). reset: zero the zone statistics (this tree and
+    those of zone_allocs) after answering.
+    """
+    return session.call("memory_stats", {"sort": sort, "frames": frames, "reset": reset})
 
 
 @server.tool()

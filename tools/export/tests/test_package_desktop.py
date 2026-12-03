@@ -1,5 +1,6 @@
 """The package of a desktop game: its layout, what stays out of it, and what the export never deletes."""
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -62,7 +63,8 @@ def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
 
 def test_one_folder_may_be_both_content_roots(tmp_path):
     game = FakeGame(tmp_path)
-    game.manifest.write_text(game.manifest.read_text().replace(str(game.game_root), str(game.engine_root)))
+    manifest = json.loads(game.manifest.read_text(encoding="utf-8"))
+    write(game.manifest, json.dumps(manifest | {"gameRoot": manifest["engineRoot"]}))
 
     out = make(game, tmp_path / "out")
 
@@ -134,10 +136,12 @@ def test_an_output_that_could_cost_the_owner_a_file_is_refused(tmp_path, target)
     assert tree(tmp_path) == before
 
 
-@pytest.mark.skipif(os.name == "nt", reason="a symbolic link needs a privilege on Windows")
 def test_a_link_to_a_protected_folder_is_refused(tmp_path):
     game = FakeGame(tmp_path)
-    (tmp_path / "link").symlink_to(game.game_root / "assets", target_is_directory=True)
+    try:
+        (tmp_path / "link").symlink_to(game.game_root / "assets", target_is_directory=True)
+    except OSError:
+        pytest.skip("this account cannot make symlinks")
     before = tree(game.project)
 
     with pytest.raises(PackageError):

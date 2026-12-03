@@ -81,7 +81,8 @@ def test_threshold_and_region_reach_the_comparison(session, tmp_path):
 
 
 def test_the_home_folder_is_expanded_in_a_path(session, tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    for variable in ("HOME", "USERPROFILE"):  # POSIX, Windows
+        monkeypatch.setenv(variable, str(tmp_path))
     save(tmp_path / "a.png", picture(2, 2))
 
     assert run_image_diff(session, "~/a.png", "~/a.png", "", 0, None)[0]["equal"] is True

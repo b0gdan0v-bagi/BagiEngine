@@ -1,7 +1,7 @@
 #include "Clipboard.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Time/GamePause.h>
 #include <Events/ClipboardEvents.h>
 
 namespace BECore {
@@ -97,8 +97,8 @@ namespace BECore {
                 return;
             }
             Normalize(_pasted);
-            // A paste the game was not running for (a pause) is dropped, not kept for later
-            if (_pasted.status == ClipboardStatus::Ok && !CoreManager::GetPause().IsPaused()) {
+            // A paste the game was not running for (a pause, editing) is dropped, not kept for later
+            if (_pasted.status == ClipboardStatus::Ok && !CoreManager::GetPlaySession().DropsGameInput()) {
                 ClipboardEvents::PasteEvent::Emit(_pasted.text);
             }
         }

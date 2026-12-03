@@ -2,6 +2,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/JsonDoc.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -29,6 +30,14 @@ namespace BECore::Tests {
         constexpr float kSearchStep = 6.0f;
         constexpr float kSearchHeight = 890.0f;
         constexpr float kSearchWidth = 900.0f;
+
+        /// The default provider not installed and a paid cloud one without a key, a preset of each; the paid row has its price and extra files
+        constexpr StringView kPaidPoll =
+            R"({"presets":[{"name":"wood","preset":{"preset":1,"prompt":"{subject}","workflow":"w"},"source":"game","title":"wood"},)"
+            R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","regenerate":{"extra":2}},"price":{"perImage":0.04},"provider":"gemini","source":"engine","title":"cloud"}],)"
+            R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"not_installed","reason":"no ComfyUI","workflows":true},)"
+            R"({"name":"gemini","title":"Gemini","state":"no_key","reason":"set GEMINI_API_KEY","workflows":false,"price":{"perImage":0.05},)"
+            R"("spend":{"today":0.25,"perRun":0.1,"perDay":2.0}}],"state":"not_installed","reason":"no ComfyUI","workflows":[]})";
 
     }  // namespace
 
@@ -705,6 +714,99 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ArtGenSetPanelTest, TheSelectedSetSaysWhyItsJobsWait) {
+        ArtGenSetRequest request;
+        request.preset = "cloud";
+        request.subjects = {ArtGenSubject{"queen", "queen"}};
+        request.name = "paid";
+        Require(session.EnqueueSet(std::move(request)));
+        char line[256];
+        const auto wait = [&] { return FormatArtGenSetWait(session, Require(session.FindSet("paid")), line, sizeof(line)); };
+        ASSERT_TRUE(wait());
+        EXPECT_STREQ(line, "Its jobs wait for the generation service");
+
+        Require(session.HandlePoll(JsonDoc(kPaidPoll)));
+        ASSERT_TRUE(wait());
+        EXPECT_STREQ(line, "Its jobs wait for Gemini: no API key. set GEMINI_API_KEY");
+        Frame();
+
+        ArtGenSetRequest local;
+        local.preset = "wood";
+        local.subjects = {ArtGenSubject{"king", "king"}};
+        local.name = "free";
+        Require(session.EnqueueSet(std::move(local)));
+        ASSERT_TRUE(FormatArtGenSetWait(session, Require(session.FindSet("free")), line, sizeof(line)));
+        EXPECT_STREQ(line, "Its jobs wait for ComfyUI: not installed. no ComfyUI");
+
+        String ready(kPaidPoll);
+        constexpr StringView kNoKey = R"("state":"no_key")";
+        ready.replace(ready.find(kNoKey.data(), 0, kNoKey.size()), kNoKey.size(), R"("state":"ready")");
+        Require(session.HandlePoll(JsonDoc(StringView(ready))));
+        EXPECT_FALSE(wait()) << "its job is in work";
+        EXPECT_STREQ(line, "");
+    }
+
+    TEST_F(ArtGenSetPanelTest, ASetIsPricedByItsOwnPresetAndADraftByTheProvidersDefault) {
+        Require(session.HandlePoll(JsonDoc(kPaidPoll)));
+        ArtGenSetRequest saved;
+        saved.preset = "cloud";
+        saved.subjects = {ArtGenSubject{"queen", "queen"}};
+        saved.name = "saved";
+        Require(session.EnqueueSet(std::move(saved)));
+        ArtGenSetRequest draft;
+        draft.preset = "mine";
+        draft.presetData = R"({"preset":1,"prompt":"{subject}","provider":"gemini","regenerate":{"extra":1}})";
+        draft.subjects = {ArtGenSubject{"king", "king"}};
+        draft.reference = ArtGenReference{"init", "knight.png", {}};
+        draft.name = "draft";
+        Require(session.EnqueueSet(std::move(draft)));
+
+        const ArtGenQuote byName = Require(session.QuoteOfSet(Require(session.FindSet("saved")), 3, 2));
+        EXPECT_DOUBLE_EQ(byName.unit.perFile, 0.04);
+        EXPECT_FALSE(byName.unit.defaultSettings);
+        EXPECT_EQ(byName.runs, 3);
+        EXPECT_EQ(byName.files, 2);
+        EXPECT_EQ(byName.extra, 2);
+        EXPECT_EQ(byName.pictures, 0);
+
+        const ArtGenQuote inlined = Require(session.QuoteOfSet(Require(session.FindSet("draft")), 1, 2));
+        EXPECT_DOUBLE_EQ(inlined.unit.perFile, 0.05);
+        EXPECT_TRUE(inlined.unit.defaultSettings);
+        EXPECT_EQ(inlined.extra, 1);
+        EXPECT_EQ(inlined.pictures, 1) << "the set's reference goes with every job";
+
+        // A draft read from its manifest still says its extra files
+        session.SetGameRoot((Root() / "elsewhere").View());
+        session.SetGameRoot(Root().View());
+        EXPECT_EQ(Require(session.QuoteOfSet(Require(session.FindSet("draft")), 1, 2)).extra, 1);
+    }
+
+    TEST_F(ArtGenSetPanelTest, ASteadyFrameWithAPaidQueueAndAWaitingSetAllocatesNothing) {
+        Require(session.HandlePoll(JsonDoc(kPaidPoll)));
+        form.Load(Require(session.FindPreset("cloud")));
+        ArtGenSetRequest request;
+        request.preset = "cloud";
+        request.subjects = {ArtGenSubject{"queen", "queen"}};
+        Require(session.EnqueueSet(std::move(request)));
+        TypeSubject("a pawn");
+        constexpr int kWarmupFrames = 10;
+        constexpr int kSteadyFrames = 5;
+        for (int i = 0; i < kWarmupFrames; ++i) {
+            Frame();
+        }
+
+        const AllocTracker::ThreadCounters before = AllocTracker::GetThreadCounters();
+        for (int i = 0; i < kSteadyFrames; ++i) {
+            Frame();
+        }
+        const AllocTracker::ThreadCounters after = AllocTracker::GetThreadCounters();
+
+        // The counters stay zero without ENGINE_PROFILER_ALLOC, so the check only bites in the profile preset
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(after.count, before.count);
+        }
+    }
+
     TEST_F(ArtGenSetPanelTest, ASteadyFrameWithASetSelectedAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(LoadSets({MakeFinishedSet()}));
         constexpr int kWarmupFrames = 10;
@@ -754,33 +856,38 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(ArtGenFieldWidth(10.0f, 15.0f, -5.0f), 1.0f);
     }
 
-    TEST(ArtGenSetPanelLayoutTest, QueueSendsTheSlotOnlyWithAnImagePreset) {
-        const Optional<ArtGenReference> slot = ArtGenReference{"style", "assets/artgen/white_knight.png", {}};
-        EXPECT_EQ(ArtGenQueueReference(slot, true), slot);
-        EXPECT_FALSE(ArtGenQueueReference(slot, false).has_value()) << "a sound has no reference";
-        EXPECT_FALSE(ArtGenQueueReference({}, true).has_value());
+    TEST(ArtGenSetPanelLayoutTest, QueueSendsTheSlotOnlyWithAnImagePresetAndNoWeightWhereThereIsNone) {
+        const Optional<ArtGenReference> slot = ArtGenReference{"style", "assets/artgen/white_knight.png", Optional<double>(0.7), {"rook.png"}};
+        EXPECT_EQ(ArtGenSlotToSend(slot, true, true), slot);
+        EXPECT_EQ(ArtGenSlotToSend(slot, true, false), Optional<ArtGenReference>(ArtGenReference{"style", "assets/artgen/white_knight.png", {}, {"rook.png"}}));
+        EXPECT_FALSE(ArtGenSlotToSend(slot, false, true).has_value()) << "a sound has no reference";
+        EXPECT_FALSE(ArtGenSlotToSend({}, true, true).has_value());
     }
 
     TEST(ArtGenSetPanelLayoutTest, TheQueueLineSaysWhatGoesOutAndWhatAppliesInstead) {
         char line[160];
-        FormatArtGenQueueReference({}, true, line, sizeof(line));
+        FormatArtGenQueueReference({}, true, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("preset's own reference"), StringView::npos) << "no slot: the preset's own applies";
-        FormatArtGenQueueReference(ArtGenReference{"style", "assets/artgen/white_knight.png", {}}, true, line, sizeof(line));
+        FormatArtGenQueueReference(ArtGenReference{"style", "assets/artgen/white_knight.png", {}}, true, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("white_knight.png (style, weight 0.80)"), StringView::npos) << line;
         EXPECT_EQ(StringView(line).find("assets/"), StringView::npos) << "the file name, not the path";
-        FormatArtGenQueueReference(ArtGenReference{"style", "a.png", {}}, false, line, sizeof(line));
+        FormatArtGenQueueReference(ArtGenReference{"style", "a.png", {}}, false, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("sound"), StringView::npos) << "a sound sends none, whatever the slot holds";
         EXPECT_EQ(StringView(line).find("a.png"), StringView::npos);
     }
 
     TEST(ArtGenSetPanelLayoutTest, AReferenceSummaryHasTheFileTheModeAndTheWeight) {
         char summary[160];
-        FormatArtGenReferenceSummary(ArtGenReference{"init", "C:/pictures/knight.png", Optional<double>(0.25)}, summary, sizeof(summary));
+        FormatArtGenReferenceSummary(ArtGenReference{"init", "C:/pictures/knight.png", Optional<double>(0.25)}, true, summary, sizeof(summary));
         EXPECT_STREQ(summary, "knight.png (init, weight 0.25)");
-        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, summary, sizeof(summary));
+        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, true, summary, sizeof(summary));
         EXPECT_STREQ(summary, "knight.png (init, weight 0.40)") << "the mode's default weight";
+        FormatArtGenReferenceSummary(ArtGenReference{"style", "knight.png", {}, {"rook.png", "king.png"}}, true, summary, sizeof(summary));
+        EXPECT_STREQ(summary, "knight.png +2 more (style, weight 0.80)");
         char tiny[8];
-        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, tiny, sizeof(tiny));
+        FormatArtGenReferenceSummary(ArtGenReference{"style", "knight.png", Optional<double>(0.3)}, false, summary, sizeof(summary));
+        EXPECT_STREQ(summary, "knight.png (style)") << "a provider without weights shows none";
+        FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, true, tiny, sizeof(tiny));
         EXPECT_EQ(std::strlen(tiny), 7u) << "a small buffer is cut, never overrun";
     }
 

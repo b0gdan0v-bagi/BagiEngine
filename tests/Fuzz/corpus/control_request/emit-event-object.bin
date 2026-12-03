@@ -1,0 +1,1 @@
+{"id":54,"method":"emit_event","params":{"fields":{"x":1},"path":"tree.clicked","root":"state"}}

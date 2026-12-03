@@ -5,10 +5,12 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/ApplicationFabric.h>
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Application/FramePacingSettings.h>
 #include <BECore/Application/RunMode.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlSettings.h>
 #include <BECore/Cook/CookCommand.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchSetting.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -25,6 +27,7 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/GamePause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
@@ -34,6 +37,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
+#include <Games/ReplayControl.h>
 #include <TaskSystem/TaskManager.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/WebSocketServer.h>
@@ -158,8 +162,19 @@ namespace BECore {
             LogEvent::Flush();
             return false;
         }
+        const auto requestedPacing = RequestedFramePacing(load.config._framePacing._mode, _arguments);
+        if (!requestedPacing) {
+            LOG_ERROR("Frame pacing: {}", requestedPacing.error());
+            LogEvent::Flush();
+            return false;
+        }
         ApplicationConfig config = load.config;
         config._mode = *requestedMode;
+        config._framePacing._mode = *requestedPacing;
+        CoreManager::GetFrameDemand().Configure(MakeFramePacingParams(config._framePacing));
+        if (config._framePacing._mode == FramePacingMode::OnDemand) {
+            LOG_INFO("Frame pacing: on demand");
+        }
 
         // The control fields stopped the start-up above; what is left is every other field (`mode`, `type`, `renderer`, `path`)
         LogDeserializeErrors("ApplicationConfig", load.errors, load.warnings);
@@ -204,6 +219,15 @@ namespace BECore {
         LOG_INFO("File watching: {}", watchFiles ? "on" : "off");
 
         CoreManager::GetInstance().OnApplicationInit({});
+
+        // A program with the editor starts with its scenes edited. The Game mode plays them without being asked, a replay or a recording needs the game too
+        if constexpr (kEditorBuilt) {
+            PlaySession& play = CoreManager::GetPlaySession();
+            play.BeginEditing();
+            if (!controlSettings->replayPath.empty() || CoreManager::GetCommandLine().Find(kRecordArgument)) {
+                play.RequestPlay();
+            }
+        }
 
         // After OnApplicationInit: the game reads its configs and registers control methods.
         GameManager::GetInstance().Initialize();
@@ -284,6 +308,17 @@ namespace BECore {
             LogEvent::Flush();
             return _isRunning;
         }
+        CoreManager& core = CoreManager::GetInstance();
+        const auto now = std::chrono::steady_clock::now();
+        if (const FramePlan plan = core.PlanFrame(now); plan.kind != FramePlanKind::Frame) {
+            // Nobody asks for a frame: nothing is updated or drawn, and the window keeps its picture
+            BE_PROFILE_SCOPE("Sleep");
+            core.RunSleepCycle(plan, [] { return std::chrono::steady_clock::now(); });
+            PublishControlStatus();
+            LogEvent::Flush();
+            return _isRunning;
+        }
+        core.BeginDemandedFrame(now);
         // The first thing of a frame: what kind of frame it is decides the clock and, in OnGameCycle, what the game does
         const FrameDecision frame = pause.BeginFrame();
         switch (frame.kind) {
@@ -326,6 +361,7 @@ namespace BECore {
         PublishControlStatus();
         LogEvent::Flush();
         control.EndFrame();
+        core.EndDemandedFrame();  // after the frame end hooks and the deferred calls, which may still change what is shown
         // After everything that may still take frame memory: the frame-end hooks, and frameStats.EndFrame, which reads the use of the whole frame
         FrameArena::Advance();
         BE_PROFILE_FRAME();
@@ -337,7 +373,7 @@ namespace BECore {
         if (!window) {
             return;
         }
-        const IGame* game = GameManager::GetInstance().GetActive();
+        const IGame* game = GameManager::GetInstance().GetSelected();
         const PoolString gameName = game != nullptr ? game->GetName() : PoolString();
         const bool editorMode = CoreManager::GetWidgetManager().GetMode() == RunMode::Editor;
         if (_titleApplied && gameName == _titleGame && editorMode == _titleEditor) {

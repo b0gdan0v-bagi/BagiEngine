@@ -1,10 +1,59 @@
 #include "ArtGenInputValue.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
+#include <EASTL/sort.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <cstdio>
 
 namespace BECore {
+
+    namespace {
+
+        /// A member of `inputs` before it is read: its name, what is said of it and its place in the document
+        struct DescribedInput {
+            String name;
+            JsonView described;
+            size_t order = 0;
+        };
+
+    }  // namespace
+
+    Vector<ArtGenWorkflowInput> ReadArtGenWorkflowInputs(JsonView inputs) {
+        Vector<ArtGenWorkflowInput> read;
+        if (!inputs.IsObject()) {
+            return read;
+        }
+        Vector<DescribedInput> ordered;
+        ordered.reserve(inputs.Size());
+        for (const JsonMember member : inputs.Members()) {
+            DescribedInput& entry = ordered.emplace_back();
+            member.key.ReadText(entry.name);
+            entry.described = member.value;
+            entry.order = ordered.size();
+        }
+        eastl::sort(ordered.begin(), ordered.end(), [](const DescribedInput& a, const DescribedInput& b) {
+            const int byName = StringView(a.name).compare(StringView(b.name));
+            return byName != 0 ? byName < 0 : a.order < b.order;
+        });
+        for (size_t i = 0; i < ordered.size(); ++i) {
+            if (i > 0 && ordered[i].name == ordered[i - 1].name) {
+                continue;
+            }
+            ArtGenWorkflowInput& input = read.emplace_back();
+            input.name = ordered[i].name;
+            const JsonView described = ordered[i].described;
+            if (const Optional<JsonView> value = FindParam(described, "default")) {
+                input.defaultValue = ArtGenInputValue::Read(*value);
+            }
+            if (const Optional<JsonView> choices = FindParam(described, "choices"); choices && choices->IsArray()) {
+                for (const JsonView choice : choices->Items()) {
+                    input.choices.push_back(ArtGenInputValue::Read(choice));
+                }
+            }
+        }
+        return read;
+    }
 
     ArtGenInputValue ArtGenInputValue::FromBool(bool value) {
         ArtGenInputValue result;

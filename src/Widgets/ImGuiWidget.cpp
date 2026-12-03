@@ -99,6 +99,7 @@ namespace BECore {
         Subscribe<RenderEvents::NewFrameEvent, &ImGuiWidget::OnNewFrame>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &ImGuiWidget::Destroy>(this);
 
+        _frameToken = CoreManager::GetFrameDemand().Hold(AnimationFrameClass::Interactive);
         _isInitialized = true;
         return true;
     }

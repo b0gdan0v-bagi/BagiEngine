@@ -1,0 +1,149 @@
+#pragma once
+
+#include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <cstddef>
+#include <expected>
+
+namespace BECore {
+
+    /// Error codes of the `doc_*` methods beyond ControlErrors, the property codes and `not_editor`
+    namespace ContentDocumentErrors {
+        inline constexpr StringView kUnknownDocument = "unknown_document";
+        inline constexpr StringView kUnsupportedKind = "unsupported_kind";
+        inline constexpr StringView kSaveFailed = "save_failed";
+    }  // namespace ContentDocumentErrors
+
+    /// What a client names inside a document; which members a kind takes is its own rule. Client text: compared, never interned
+    struct ContentAddress {
+        String path;  ///< A property path; empty only for a snapshot
+        Optional<SceneNodeRef> node;
+        Optional<String> component;  ///< The type name of a component of `node`
+        size_t index = 0;            ///< Which component of that type, from 0
+    };
+
+    /// The `invalid_params` of an address with a node, a component or an index, for a document that takes a path alone
+    [[nodiscard]] std::expected<void, ControlError> RequirePathAddress(const ContentAddress& address);
+
+    /**
+     * @brief One document the `doc_*` methods reach (`.claude/rules/control-document-api.md`)
+     *
+     * Owned by its source. The errors are what the client is told: a code of the protocol and a message. Main thread only.
+     */
+    class ContentDocument {
+    public:
+        virtual ~ContentDocument() = default;
+
+        /// The document as a row of `doc_list`, as it is now: a save may move `file` (a content overlay)
+        [[nodiscard]] virtual EditorDocumentState GetInfo() const = 0;
+
+        /// The leaf value at @p address
+        [[nodiscard]] virtual std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) = 0;
+
+        /// Writes the leaf at @p address by the write rules of a client (`SetClientProperty`); a refused write changes nothing
+        [[nodiscard]] virtual std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) = 0;
+
+        /// Writes what @p address names, the whole document for an empty path, as exactly one JSON value; after an error the caller drops what was written
+        [[nodiscard]] virtual std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) = 0;
+
+        /**
+         * @brief Writes the unsaved edits into the file; success with nothing to write when there are none
+         *
+         * Answers what the writer could not keep as it was, a line each.
+         */
+        [[nodiscard]] virtual std::expected<Vector<String>, ControlError> Save() = 0;
+    };
+
+    /**
+     * @brief The documents of one kind that can be opened for editing. A pointer to a document is good while the request that got it runs
+     *
+     * Every name and path comes from a client: compare it as text, never intern it. Main thread only.
+     */
+    class ContentDocumentSource {
+    public:
+        virtual ~ContentDocumentSource() = default;
+
+        [[nodiscard]] virtual EditorDocumentKind GetKind() const = 0;
+
+        /// Appends a row for every file of the source, open or not
+        virtual void AppendFiles(Vector<EditorDocumentState>& out) = 0;
+
+        /**
+         * @brief Opens the document of the file @p path (a virtual path); opening an open one gives it as it is
+         *
+         * Null when the file is none of this source's, so that the next source is asked; an error when the source knows the file and refuses it.
+         */
+        [[nodiscard]] virtual std::expected<ContentDocument*, ControlError> Open(StringView path) = 0;
+
+        /// The open document of the id @p id, or null
+        [[nodiscard]] virtual ContentDocument* Find(StringView id) = 0;
+    };
+
+    class ContentDocuments;
+
+    /**
+     * @brief Keeps one source of a ContentDocuments registered: the source is removed when the handle is destroyed or Reset().
+     *
+     * It must outlive neither the ContentDocuments nor, once registered, its source: declare it after the source. Main thread only.
+     */
+    class ContentDocumentsHandle {
+    public:
+        ContentDocumentsHandle() = default;
+        ~ContentDocumentsHandle();
+
+        ContentDocumentsHandle(const ContentDocumentsHandle&) = delete;
+        ContentDocumentsHandle& operator=(const ContentDocumentsHandle&) = delete;
+        ContentDocumentsHandle(ContentDocumentsHandle&& other) noexcept;
+        ContentDocumentsHandle& operator=(ContentDocumentsHandle&& other) noexcept;
+
+        /// Removes the source now
+        void Reset();
+
+    private:
+        friend class ContentDocuments;
+
+        ContentDocumentsHandle(ContentDocuments& owner, ContentDocumentSource& source) : _owner(&owner), _source(&source) {}
+
+        ContentDocuments* _owner = nullptr;
+        ContentDocumentSource* _source = nullptr;
+    };
+
+    /**
+     * @brief The sources of editable documents, for the `doc_*` control methods. `CoreManager::GetContentDocuments()`.
+     *
+     * A source must not add or remove sources while it is asked. Main thread only.
+     */
+    class ContentDocuments {
+    public:
+        ContentDocuments() = default;
+        ContentDocuments(const ContentDocuments&) = delete;
+        ContentDocuments& operator=(const ContentDocuments&) = delete;
+
+        /// Registers @p source, once, until the handle ends
+        [[nodiscard]] ContentDocumentsHandle Add(ContentDocumentSource& source);
+
+        /// Whether a source of @p kind is registered
+        [[nodiscard]] bool Supports(EditorDocumentKind kind) const;
+
+        /// Appends the files of every source, or of the sources of @p kind
+        void AppendFiles(Optional<EditorDocumentKind> kind, Vector<EditorDocumentState>& out);
+
+        /// `ContentDocumentSource::Open` of the sources in the order they were added, until one knows the file; null when none does
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path);
+
+        /// The open document of the id @p id, of the earliest source that has it; null when none does
+        [[nodiscard]] ContentDocument* Find(StringView id);
+
+    private:
+        friend class ContentDocumentsHandle;
+
+        void Remove(const ContentDocumentSource& source);
+
+        Vector<ContentDocumentSource*> _sources;
+    };
+
+}  // namespace BECore

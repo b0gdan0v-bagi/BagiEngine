@@ -1,9 +1,11 @@
 #pragma once
 
+#include <BECore/Rooms/RoomTestTickets.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Games/SeatedGameRegistry.h>
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomHub.h>
+#include <Rooms/RoomTicket.h>
 
 namespace BECore::Fuzz {
 
@@ -28,6 +30,12 @@ namespace BECore::Fuzz {
         /// Connect (the transport opens the connection), Disconnect (the transport reports the connection dropped), Tick (`length` milliseconds pass and the hub is ticked)
         CORE_ENUM(Op, uint8_t, Message, Connect, Disconnect, Tick)
 
+        /// What the connection number of a Tick, modulo the count, says about the records of the hub; the place in the list is what the seeds on disk
+        /// hold. At the start every request is answered as soon as the operation that made it is over. Keep (no change), Hold (requests wait from
+        /// here on), Release (the waiting ones are answered, and from here on each at once), RunOne (the oldest waiting one is answered), FailOne (it
+        /// is answered as a storage that cannot be reached does)
+        CORE_ENUM(Delivery, uint8_t, Keep, Hold, Release, RunOne, FailOne)
+
         inline constexpr uint8_t kOpMask = 0x03;
         inline constexpr uint8_t kConnectionShift = 2;
         inline constexpr size_t kOperationHeaderBytes = 3;
@@ -38,6 +46,10 @@ namespace BECore::Fuzz {
         inline constexpr size_t kMaxRooms = 3;
         inline constexpr size_t kMaxConnections = 6;
         inline constexpr size_t kMaxMessageBytes = 2048;
+        /// Short enough for the ticks of one input to run a member's turn out
+        inline constexpr std::chrono::milliseconds kTurnLimit{5000};
+        /// The floor of a limit a host asks for, low for the same reason
+        inline constexpr std::chrono::milliseconds kMinHostTurnLimit{100};
         /// The words of the random function of the hub (a recorded session names the codes and tokens this makes)
         inline constexpr uint64_t kRandomSeed = 0x9E3779B97F4A7C15ULL;
 
@@ -62,7 +74,19 @@ namespace BECore::Fuzz {
             settings.rateBurst = kUnlimitedBurst;
             settings.ratePerSecond = kUnlimitedRate;
             settings.timings.computerDelay = std::chrono::milliseconds(0);
+            settings.timings.turnLimit = kTurnLimit;
+            settings.minHostTurnLimit = kMinHostTurnLimit;
             return settings;
+        }
+
+        /// Where the clock of an input starts, and the wall time (unix seconds) that goes with that moment
+        inline constexpr RoomTime kStartTime{std::chrono::seconds(1000)};
+        inline constexpr int64_t kStartUnixSeconds = 1700000000;
+
+        /// The hub of the target takes accounts: the test secret, and a wall clock that runs with the ticks of the input. @p now is the clock of the
+        /// caller and outlives the hub
+        inline RoomTicketVerifier MakeVerifier(const RoomTime& now) {
+            return RoomTicketVerifier(String(Tests::kTestTicketSecret), [&now] { return kStartUnixSeconds + std::chrono::duration_cast<std::chrono::seconds>(now - kStartTime).count(); });
         }
 
         /// The connection id a number of an operation stands for
@@ -81,10 +105,10 @@ namespace BECore::Fuzz {
             AppendOperation(bytes, Op::Message, connection, static_cast<uint16_t>(text.size()), text);
         }
 
-        /// The demo card game, the only game of the hub of the target (the leaky one is left out): the target and the recorder of the seeds
-        /// register it the same way, so a recorded session replays
+        /// The demo card game with its record rule, the only game of the hub of the target (the leaky one is left out): the target and the recorder
+        /// of the seeds register it the same way, so a recorded session replays
         inline bool RegisterDemoGame(SeatedGameRegistry& registry) {
-            return registry.Register(SeatedGameInfo{"demo", DemoCardGame::kSeatCount}, [] { return UniquePtr<ISeatedGame>(MakeUnique<DemoCardGame>()); });
+            return registry.Register(SeatedGameInfo{"demo", DemoCardGame::kSeatCount}, [] { return UniquePtr<ISeatedGame>(MakeUnique<DemoCardGame>()); }, &ApplyDemoCardRecords);
         }
 
     }  // namespace RoomHubInput

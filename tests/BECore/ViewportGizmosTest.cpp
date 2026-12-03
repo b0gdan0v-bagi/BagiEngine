@@ -1,3 +1,4 @@
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -507,6 +508,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(live.empty());
         EXPECT_LT(live.size(), selected.size());
         EXPECT_EQ(live, expected);
+    }
+
+    TEST_F(ViewportGizmosTest, ARestoreOfTheScenesEndsADragWhileItsNodesAreAlive) {
+        GizmoEditSession session;
+        const Gizmo::Item start = ItemOf(TransformOf("A"));
+        ASSERT_TRUE(BeginMove(session, {"A"}));
+        session.Update(GetScene("Main"), {40.0f, 0.0f}, false, false);
+
+        // The session asks the program for the active scene
+        EngineEnvironment::UseSceneManager(_manager);
+        ScenesWillRestoreEvent::Emit();
+        EngineEnvironment::UseSceneManager({});
+
+        EXPECT_FALSE(session.IsActive());
+        EXPECT_EQ(ItemOf(TransformOf("A")), start);
+        ASSERT_FALSE(_recorder.entries.empty());
+        EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
     }
 
 }  // namespace BECore::Tests

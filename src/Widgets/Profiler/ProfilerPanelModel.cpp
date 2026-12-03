@@ -25,6 +25,7 @@ namespace BECore {
         constexpr int32_t kBarModes = 2;
         constexpr int32_t kZoneWindows = 3;
         constexpr int32_t kSpikeModes = 2;
+        constexpr auto kAllocSorts = static_cast<int32_t>(EnumUtils<AllocTreeSort>::Count());
 
         /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
         StringView CutAtBoundary(StringView text, size_t limit) {
@@ -73,6 +74,9 @@ namespace BECore {
         FillLabels(_view.barModeLabels, kBarModeTexts);
         FillLabels(_view.zoneWindowLabels, kZoneWindowTexts);
         FillLabels(_view.spikeModeLabels, kSpikeModeTexts);
+        constexpr StringView kAllocSortTexts[] = {"Bytes", "Count"};  // by AllocTreeSort
+        static_assert(eastl::size(kAllocSortTexts) == EnumUtils<AllocTreeSort>::Count());
+        FillLabels(_view.allocSortLabels, kAllocSortTexts);
         _view.zonesRecorded = BE_PROFILER != 0;
         _view.allocTracked = AllocTracker::kEnabled;
         _view.traceFileSupported = IsEditorCommandAvailable(PoolString(EditorCommandIds::kProfilerTrace).ToStringView());
@@ -166,6 +170,7 @@ namespace BECore {
         _view.barMode = ClampIndex(_view.barMode, kBarModes);
         _view.zoneWindow = ClampIndex(_view.zoneWindow, kZoneWindows);
         _view.spikeMode = ClampIndex(_view.spikeMode, kSpikeModes);
+        _view.allocSort = ClampIndex(_view.allocSort, kAllocSorts);
         _view.customBudgetMs = ClampFloat(_view.customBudgetMs, ProfilerPanelLimits::kMinCustomBudgetMs, ProfilerPanelLimits::kMaxCustomBudgetMs);
         _view.spikeThresholdMs = ClampFloat(_view.spikeThresholdMs, ProfilerPanelLimits::kMinThresholdMs, ProfilerPanelLimits::kMaxThresholdMs);
         _view.spikeFactor = ClampFloat(_view.spikeFactor, ProfilerPanelLimits::kMinFactor, ProfilerPanelLimits::kMaxFactor);
@@ -205,6 +210,23 @@ namespace BECore {
         ++_snapshotVersion;
         if (_selectedFrame && (_snapshot.frames.empty() || *_selectedFrame < _snapshot.frames.front().index)) {
             _selectedFrame.reset();  // the ring has overwritten it
+        }
+        GetArenaStatsInto(_arenas);
+        GetPoolStatsInto(_pools);
+        if (_view.allocTracked) {
+            CaptureTree();
+        }
+    }
+
+    void ProfilerPanelModel::CaptureTree() {
+        AllocTracker::CollectZoneTree(_treeByBytes, AllocTreeSort::Bytes);
+        AllocTracker::CollectZoneTree(_treeByCount, AllocTreeSort::Count);
+        _treeDropped = AllocTracker::GetZoneTreeDropped();
+        const uint64_t frames = AllocTracker::GetFramesSinceReset();
+        if (_framesSinceReset != frames) {
+            _framesSinceReset = frames;
+            _view.allocFramesText.clear();
+            AppendFormat(_view.allocFramesText, "{} frames since reset", frames);
         }
     }
 
@@ -291,6 +313,9 @@ namespace BECore {
         }
         if (is(EditorCommandIds::kProfilerResetZoneAllocs)) {
             AllocTracker::ResetZoneStats();
+            if (_view.allocTracked) {
+                CaptureTree();  // also while paused: a held tree would look like a Reset that did nothing
+            }
             return true;
         }
         return false;

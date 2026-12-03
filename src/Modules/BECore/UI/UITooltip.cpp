@@ -54,6 +54,19 @@ namespace BECore {
         }
     }
 
+    Optional<double> UITooltip::Tracker::GetNextChangeTime() const {
+        if (!_target) {
+            return {};
+        }
+        if (_touch) {
+            if (_pressed) {
+                return _longPress ? Optional<double>() : Optional<double>(_since + kLongPress);
+            }
+            return _shown ? Optional<double>(_lingerEnd) : Optional<double>();
+        }
+        return _shown || _suppressed || _pressed ? Optional<double>() : Optional<double>(_since + kHoverDelay);
+    }
+
     void UITooltip::Tracker::Reset() {
         *this = Tracker{};
     }

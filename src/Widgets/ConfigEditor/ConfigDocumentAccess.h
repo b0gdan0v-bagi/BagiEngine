@@ -1,0 +1,40 @@
+#pragma once
+
+#include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Types/Types.h>
+#include <expected>
+
+namespace BECore {
+
+    class ConfigDocumentSession;
+
+    /**
+     * @brief A config document by property path, for a client of the control API
+     *
+     * A path whose first name is a factory list of the root addresses an element and then the object of it (`sinks[0].minLevel`); any other path is of the
+     * root's own object. An element has two leaves the objects may lack: `type`, the name of its type, which is read only, and `enabled`. No element is
+     * added or removed. The codes are those of the by-name methods (`PropertyErrorCode`), and `not_editable` with the note of the session for a config
+     * that is edited as text.
+     */
+    [[nodiscard]] std::expected<PropertyValue, ControlError> ReadConfigValue(ConfigDocumentSession& session, StringView path);
+
+    /**
+     * @brief Writes the leaf at @p path as one step of the session's history, which joins no step before or after it
+     *
+     * The rules are those of `SetClientProperty` while authoring: a config document exists only in the Editor mode. A write of the value held already is
+     * no step; a refused write changes nothing.
+     */
+    [[nodiscard]] std::expected<void, ControlError> WriteConfigValue(ConfigDocumentSession& session, StringView path, const PropertyValue& value);
+
+    /**
+     * @brief Writes the document, or what @p path names in it, as one JSON value in the shape `JsonDeserializer` reads
+     *
+     * The whole document (an empty path) is the root's fields as members and each factory list as an array of its elements, every one with `type`, `enabled`
+     * and its fields, disabled elements too. A path to more than a leaf follows the fields of objects and the elements of lists; whatever lies deeper in a
+     * map, a pair or a variant is `not_a_value` and read with the value around it. Nothing is written on an error.
+     */
+    [[nodiscard]] std::expected<void, ControlError> WriteConfigSnapshot(ConfigDocumentSession& session, StringView path, JsonWriter& writer);
+
+}  // namespace BECore

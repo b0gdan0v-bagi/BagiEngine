@@ -104,6 +104,12 @@ namespace BECore {
         }
     }
 
+    void Profiler::LoopWaited() {
+        if (IProfilerBackend* backend = GetBackend()) {
+            backend->LoopWaited();
+        }
+    }
+
     void Profiler::Counter(const char* name, double value) {
         if (IProfilerBackend* backend = GetBackend()) {
             backend->Counter(name, value);

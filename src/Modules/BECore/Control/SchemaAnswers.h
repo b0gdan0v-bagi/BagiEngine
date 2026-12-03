@@ -109,10 +109,27 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<TypeSchemaMethod> methods;
     };
 
-    /// `describe_type`: the entry plus the chain's fields, the bases (nearest first) and the direct derived types
+    /**
+     * @brief An event member of a type (`BE_EVENT_FIELD`) a client can subscribe to by `root` and `path`, with the type that declares it
+     *
+     * `emit` is whether `emit_event` accepts it (the payload opted in and a client can make one), `interns` whether reading the payload's fields
+     * needs a root that allows interning. `payload` is absent, and `interns` false, when the payload type is not registered.
+     */
+    struct TypeSchemaObjectEvent {
+        BE_CLASS(TypeSchemaObjectEvent)
+
+        BE_REFLECT_FIELD bool emit = false;
+        BE_REFLECT_FIELD bool interns = false;
+        BE_REFLECT_FIELD TextView name;
+        BE_REFLECT_FIELD TextView owner;
+        BE_REFLECT_FIELD Optional<TextView> payload;
+    };
+
+    /// `describe_type`: the entry plus the chain's event members and fields, the bases (nearest first) and the direct derived types
     struct TypeSchemaDescribed : TypeSchemaEntry {
         BE_CLASS(TypeSchemaDescribed)
 
+        BE_REFLECT_FIELD ArenaVector<TypeSchemaObjectEvent> allEvents;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaOwnedField> allFields;
         BE_REFLECT_FIELD ArenaVector<TextView> bases;
         BE_REFLECT_FIELD ArenaVector<TextView> derived;
@@ -125,6 +142,15 @@ namespace BECore {
         BE_REFLECT_FIELD TextView base;
         BE_REFLECT_FIELD ArenaVector<TextView> derived;
         BE_REFLECT_FIELD Optional<TextView> elementName;
+    };
+
+    /// An event the control API can subscribe to by name: `emit` is whether `emit_event` accepts it, `interns` whether reading its fields needs a root that allows interning
+    struct TypeSchemaEvent {
+        BE_CLASS(TypeSchemaEvent)
+
+        BE_REFLECT_FIELD bool emit = false;
+        BE_REFLECT_FIELD bool interns = false;
+        BE_REFLECT_FIELD TextView name;
     };
 
     /// A root of the control service; `type` is the type of the object it resolves to now, absent when it resolves to none
@@ -142,10 +168,11 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<TypeSchemaListed> types;
     };
 
-    /// `schema`
+    /// `schema`: `events` are the dispatchable events by name (`subscribe_event`, `emit_event`)
     struct SchemaAnswer {
         BE_CLASS(SchemaAnswer)
 
+        BE_REFLECT_FIELD ArenaVector<TypeSchemaEvent> events;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaFactory> factories;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaRoot> roots;
         BE_REFLECT_FIELD ArenaVector<TypeSchemaEntry> types;

@@ -64,10 +64,18 @@ def http_get(url: str, path: str = "/"):
         connection.close()
 
 
+# A page that links its tab icon as the web shell does: check 6 reads it
+PAGE_WITH_ICON = (f'<!doctype html><html><head><link rel="icon" type="image/png" href="{package.ICONS_FOLDER}/{package.APPLE_TOUCH_ICON_NAME}">'
+                  '</head><body><canvas id="canvas"></canvas></body></html>\n')
+
+
 def package_fake_dist(folder: Path) -> Path:
-    """A dist/ of the fake build, written by package.py (the page, the package manifest, the web app manifest and its icons)."""
+    """A dist/ of the fake build with PAGE_WITH_ICON as its page, written by package.py (the page, the package manifest, the web app
+    manifest and its icons)."""
     out = folder / "dist"
-    package.package(web_fixtures.write_build_output(folder / "build"), out, brotli_module=None)
+    build = web_fixtures.write_build_output(folder / "build")
+    (build / f"{web_fixtures.GAME}.html").write_text(PAGE_WITH_ICON, encoding="utf-8")
+    package.package(build, out, brotli_module=None)
     return out
 
 
@@ -261,14 +269,10 @@ class EvaluateTest(unittest.TestCase):
         self.assertIn("(4)", problems[0])
         self.assertIn("Assertion failed", problems[0])
 
-    def test_a_favicon_error_is_allowed_by_default_by_its_url_or_its_text(self):
+    def test_no_error_is_allowed_by_default_not_even_a_missing_favicon(self):
         console = [ConsoleEntry("error", "Failed to load resource: 404", "http://127.0.0.1:1/favicon.ico"),
-                   ConsoleEntry("error", "GET /favicon.ico 404")]
-        self.assertEqual(web_smoke.evaluate(good_run(console=console)), [])
-
-    def test_a_failed_resource_that_is_not_the_favicon_is_not_allowed(self):
-        console = [ConsoleEntry("error", "Failed to load resource: 404", "http://127.0.0.1:1/game.data")]
-        self.assertEqual(len(web_smoke.evaluate(good_run(console=console))), 1)
+                   ConsoleEntry("error", "Failed to load resource: 404", "http://127.0.0.1:1/game.data")]
+        self.assertEqual(len(web_smoke.evaluate(good_run(console=console))), 2)
 
     def test_the_allow_list_of_the_command_line_is_searched_in_text_and_url(self):
         console = [ConsoleEntry("error", "ALSA lib: no soundcards"), ConsoleEntry("error", "x", "http://h/vendor/thing.js")]
@@ -426,7 +430,7 @@ class SelftestPageTest(unittest.TestCase):
         self.assertNotIn("http://", page.replace("http://127", ""))  # no external script, font or CDN
 
     def test_the_faults_change_the_page_and_none_does_not_break_it(self):
-        pages = {fault: web_smoke.selftest_page(fault) for fault in web_smoke.SELFTEST_FAULTS}
+        pages = {fault: web_smoke.selftest_page(fault, fault in web_smoke.SELFTEST_ON_DEMAND_FAULTS) for fault in web_smoke.SELFTEST_FAULTS}
         # the fault `upload` is in the server (it has no match store), so its page is the good one
         self.assertEqual(pages["upload"], pages["none"])
         self.assertEqual(len(set(pages.values())), len(pages) - 1)
@@ -449,11 +453,22 @@ class SelftestPageTest(unittest.TestCase):
         self.assertIn(f'<script id="bagi-web-post">{script}</script>', page)
         self.assertLess(page.index("bagi-web-post"), page.index("<script>"))
 
+    def test_the_on_demand_page_draws_only_when_asked_and_the_other_one_on_every_frame(self):
+        self.assertIn("var onDemand = false", web_smoke.selftest_page())
+        page = web_smoke.selftest_page(on_demand=True)
+        self.assertIn("var onDemand = true", page)
+        for listened in ("mousemove", "resize", "visibilitychange"):
+            self.assertIn(f'addEventListener("{listened}"', page)
+        for flag in ("busy", "deafResize", "deafVisibility", "stalls"):
+            self.assertIn(f"var {flag} = false", page)
+        for fault, flag in zip(web_smoke.SELFTEST_ON_DEMAND_FAULTS, ("busy", "deafResize", "deafVisibility", "stalls")):
+            self.assertIn(f"var {flag} = true", web_smoke.selftest_page(fault, True))
+
     @unittest.skipUnless(NODE, "node is not on PATH")
     def test_the_script_of_every_variant_passes_node_check(self):
-        for fault in web_smoke.SELFTEST_FAULTS:
-            with self.subTest(fault), tempfile.TemporaryDirectory() as temp:
-                page = web_smoke.selftest_page(fault)
+        for fault, on_demand in [(fault, kind) for fault in web_smoke.SELFTEST_FAULTS for kind in (False, True)]:
+            with self.subTest(fault, on_demand=on_demand), tempfile.TemporaryDirectory() as temp:
+                page = web_smoke.selftest_page(fault, on_demand)
                 body = page.split("<script>", 1)[1].split("</script>", 1)[0]
                 body += page.split(f'<script id="{web_smoke.STATS_SCRIPT_ID}">', 1)[1].split("</script>", 1)[0]  # an own scope in the page, but the check is of syntax
                 script = Path(temp) / "page.js"
@@ -606,6 +621,58 @@ class WebManifestCheckTest(unittest.TestCase):
                 self.assertEqual(web_smoke.check_web_manifest(web_smoke.fetch_from(url)), [])
 
 
+class PageIconCheckTest(unittest.TestCase):
+    """The page's half of check 6, on a `fetch` of a served folder (no browser)."""
+
+    PNG = (200, "image/png", package.flat_color_png(16, "#204060"))
+
+    def problems(self, markup: str, icon=PNG, page_status=200) -> list[str]:
+        files = {web_smoke.PAGE_NAME: (page_status, "text/html", markup.encode("utf-8")), "icons/a.png": icon}
+        return web_smoke.check_page_icon(lambda path: files.get(path, (404, "text/html", b"")))
+
+    def test_a_linked_png_passes_also_in_a_minified_page_without_quotes(self):
+        self.assertEqual(self.problems('<head><link rel="icon" type="image/png" href="icons/a.png"></head>'), [])
+        self.assertEqual(self.problems("<head><link rel=icon type=image/png href=icons/a.png><title>x</title>"), [])
+        self.assertEqual(self.problems('<link rel="shortcut icon" href="./icons/a.png">'), [])
+
+    def test_a_page_without_an_icon_link_is_found_and_the_apple_icon_does_not_count(self):
+        for markup in ("<!doctype html>", '<link rel="apple-touch-icon" href="icons/a.png">', '<!-- <link rel="icon" href="icons/a.png"> -->'):
+            with self.subTest(markup):
+                problems = self.problems(markup)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn('(6) index.html has no <link rel="icon">', problems[0])
+
+    def test_an_icon_that_is_missing_or_not_a_png_or_has_no_href_is_found(self):
+        link = '<link rel="icon" href="icons/a.png">'
+        self.assertIn("HTTP 404", self.problems('<link rel="icon" href="icons/gone.png">')[0])
+        for icon in ((200, "text/html", self.PNG[2]), (200, "image/png", b"<html>")):
+            with self.subTest(icon[1]):
+                self.assertIn("is not served as a PNG", self.problems(link, icon)[0])
+        self.assertIn("has no 'href'", self.problems('<link rel="icon">')[0])
+
+    def test_a_page_that_is_not_served_is_one_reason(self):
+        self.assertEqual(self.problems("", page_status=404), ["(6) index.html answered HTTP 404, not 200"])
+
+    def test_the_shell_passes_in_a_dist_of_package_py_and_fails_there_without_the_icons(self):
+        with tempfile.TemporaryDirectory() as temp:
+            build = web_fixtures.write_build_output(Path(temp) / "build")
+            shutil.copyfile(web_smoke.SHELL_PATH, build / f"{web_fixtures.GAME}.html")
+            out = Path(temp) / "dist"
+            package.package(build, out, brotli_module=None)
+            with contextlib.redirect_stdout(io.StringIO()), web_smoke.served(out) as url:
+                self.assertEqual(web_smoke.check_page_icon(web_smoke.fetch_from(url)), [])
+                shutil.rmtree(out / "icons")
+                problems = web_smoke.check_page_icon(web_smoke.fetch_from(url))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("HTTP 404", problems[0])
+
+    def test_the_selftest_site_passes_over_http(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = web_smoke.write_selftest_site(Path(temp) / "site")
+            with contextlib.redirect_stdout(io.StringIO()), web_smoke.served(root) as url:
+                self.assertEqual(web_smoke.check_page_icon(web_smoke.fetch_from(url)), [])
+
+
 class UploadCheckTest(unittest.TestCase):
     """Check 7 on a `post` function and a store folder (no browser): the file is read back from the store."""
 
@@ -737,8 +804,7 @@ class SavesCheckTest(unittest.TestCase):
 
     def test_console_errors_and_page_errors_count_in_every_run_and_the_allow_list_applies(self):
         error = ConsoleEntry("error", "storage exploded")
-        persist = self.good_persist(console=[error, ConsoleEntry("warning", "[saves] x"), ConsoleEntry("error", "favicon.ico")],
-                                    page_errors=["boom"])
+        persist = self.good_persist(console=[error, ConsoleEntry("warning", "[saves] x")], page_errors=["boom"])
         refused = self.good_refused()
         refused[0].console.append(error)
         problems = web_smoke.check_saves(persist, refused)
@@ -766,7 +832,9 @@ class SavesCheckTest(unittest.TestCase):
 
 
 class FakeSavesPage:
-    """A page for check 8: the state of Module.bagiSaves and the file the reload keeps, as the world of the test says."""
+    """A page for check 8: the state of Module.bagiSaves and the file the reload keeps, as the world of the test says. The canvas is
+    never flat (the shell's loading panel is not), but after every load the module has not run for the first `asks_before_run` asks of
+    the smoke (None: it never runs), and until then the save folder cannot be used."""
 
     def __init__(self, world, init_script):
         self.world = world
@@ -775,6 +843,10 @@ class FakeSavesPage:
         self.file = None
         self.reloads = 0
         self.urls = []
+        self.asks_left = None
+
+    def _load(self):
+        self.asks_left = self.world.get("asks_before_run", 0)
 
     @property
     def state(self):
@@ -785,8 +857,10 @@ class FakeSavesPage:
 
     def goto(self, url, wait_until, timeout):
         self.urls.append(url)
+        self._load()
 
     def reload(self, wait_until, timeout):
+        self._load()
         self.reloads += 1
         if not self.world.get("keeps", True) or self.state != "persistent":
             self.file = None
@@ -798,6 +872,14 @@ class FakeSavesPage:
         pass
 
     def evaluate(self, script, arg=None):
+        if script == web_smoke.GAME_SHOWN_SCRIPT:
+            if self.asks_left == 0:
+                return True
+            if self.asks_left is not None:
+                self.asks_left -= 1
+            return False
+        if self.asks_left != 0:
+            return {"state": "memory", "error": "the file could not be written: ErrnoError"}
         if script == web_smoke.SAVES_WRITE_SCRIPT:
             _, written, _ = arg
             self.file = list(written)
@@ -842,12 +924,12 @@ class SavesRunTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def run_checks(self, **world):
+    def run_checks(self, timeout=1.0, **world):
         browser = FakeSavesBrowser(world)
         playwright = SimpleNamespace(chromium=SimpleNamespace(launch=lambda headless, args, **kwargs: browser,
                                                               executable_path=str(Path(__file__))))
         api = SimpleNamespace(sync_playwright=lambda: contextlib.nullcontext(playwright))
-        problems = web_smoke.run_saves_checks(api, "http://h/", options(saves_check=True))
+        problems = web_smoke.run_saves_checks(api, "http://h/", options(saves_check=True, timeout=timeout))
         return problems, browser
 
     def test_a_page_that_keeps_the_file_passes_in_three_fresh_contexts_and_the_browser_is_closed(self):
@@ -858,6 +940,19 @@ class SavesRunTest(unittest.TestCase):
         self.assertEqual([bool(context.scripts) for context in browser.contexts], [False, True, True])
         self.assertTrue(all(page.urls == ["http://h/?fullscreen=0"] for page in browser.pages))
         self.assertTrue(browser.closed)
+
+    def test_the_folder_is_used_only_once_the_module_has_run_after_every_load(self):
+        problems, browser = self.run_checks(asks_before_run=3)
+        self.assertEqual(problems, [])
+        self.assertEqual([page.reloads for page in browser.pages], [1, 0, 0])
+
+    def test_a_module_that_never_runs_fails_check_8_and_nothing_is_written(self):
+        problems, browser = self.run_checks(timeout=0.05, asks_before_run=None)
+        self.assertEqual(len(problems), 1 + len(web_smoke.SAVES_REFUSED_MODES), problems)
+        self.assertIn("did not draw a frame", problems[0])
+        self.assertTrue(all("did not start" in problem for problem in problems[1:]), problems)
+        self.assertTrue(all("module may not have run" in problem for problem in problems), problems)
+        self.assertEqual([(page.file, page.reloads, page.canvas.taken) for page in browser.pages], [(None, 0, 0)] * len(browser.pages))
 
     def test_a_page_that_loses_the_file_at_the_reload_fails_check_8a_only(self):
         problems, _ = self.run_checks(keeps=False)
@@ -905,6 +1000,50 @@ class SavesRunTest(unittest.TestCase):
             code = web_smoke.run_smoke(options(), SimpleNamespace(sync_playwright=fake.sync_playwright))
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("skip: (8)", out.getvalue())
+
+
+class GameShownScriptTest(unittest.TestCase):
+    """GAME_SHOWN_SCRIPT under node with a minimal document and window, and the names it takes from web/shell.html."""
+
+    HARNESS = """
+const script = %s;
+const answers = %s.map((world) => {
+    global.document = {querySelector: (selector) => world.shell && selector === "template#module-script" ? {} : null,
+                       getElementById: (id) => id in world.hidden ? {hidden: world.hidden[id]} : null};
+    global.window = "module" in world ? {Module: world.module} : {};
+    return script();
+});
+console.log(JSON.stringify(answers));
+"""
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_shell_page_is_ready_only_with_a_module_that_ran_and_both_panels_hidden(self):
+        hidden = {"loading": True, "error": True}
+        ran = {"calledRun": True}
+        cases = {
+            "not the shell": ({"shell": False, "hidden": {}}, True),
+            "no Module": ({"shell": True, "hidden": hidden}, False),
+            "not run yet": ({"shell": True, "hidden": hidden, "module": {}}, False),
+            "calledRun false": ({"shell": True, "hidden": hidden, "module": {"calledRun": False}}, False),
+            "loading shown": ({"shell": True, "hidden": {**hidden, "loading": False}, "module": ran}, False),
+            "error shown": ({"shell": True, "hidden": {**hidden, "error": False}, "module": ran}, False),
+            "no panels": ({"shell": True, "hidden": {}, "module": ran}, False),
+            "running": ({"shell": True, "hidden": hidden, "module": ran}, True),
+        }
+        script = self.HARNESS % (web_smoke.GAME_SHOWN_SCRIPT, json.dumps([world for world, _ in cases.values()]))
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "shown.js"
+            path.write_text(script, encoding="utf-8")
+            result = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        answers = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(dict(zip(cases, answers)), {name: expected for name, (_, expected) in cases.items()})
+
+    def test_the_web_shell_has_the_elements_the_script_names(self):
+        shell = web_smoke.SHELL_PATH.read_text(encoding="utf-8")
+        for element in ('<template id="module-script">', '<div id="loading"', '<div id="error"'):
+            with self.subTest(element):
+                self.assertIn(element, shell)
 
 
 class StatsCheckTest(unittest.TestCase):
@@ -1089,6 +1228,10 @@ class FakeStatsPage:
     def wait_for_timeout(self, milliseconds):
         pass
 
+    def evaluate(self, script, arg=None):
+        assert script == web_smoke.GAME_SHOWN_SCRIPT
+        return True
+
     def _press(self, key):
         self.presses.append(key)
         if key == web_smoke.STATS_OVERLAY_KEY and self.world.get("overlay", True):
@@ -1188,6 +1331,289 @@ class StatsRunTest(unittest.TestCase):
         self.assertEqual(len(launched), 2)
 
 
+def on_demand_run(**changes) -> web_smoke.OnDemandRun:
+    """A run of check 10 that passes, with `changes`."""
+    step = web_smoke.OnDemandStep
+    values = dict(idle=step(40, True), click=step(30, True), shrunk=step(5, True), grown=step(5, True), hidden=step(0, True),
+                  shown=step(5, True), before_hide_png=STRIPES, after_show_png=STRIPES)
+    values.update(changes)
+    return web_smoke.OnDemandRun(**values)
+
+
+class OnDemandCheckTest(unittest.TestCase):
+    """check_on_demand on the data of a run (no browser)."""
+
+    def one_reason(self, text: str, **changes):
+        problems = web_smoke.check_on_demand(on_demand_run(**changes))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith("(10) "), problems)
+        self.assertIn(text, problems[0])
+
+    def test_a_page_that_rests_wakes_and_comes_back_with_its_picture_passes_and_need_not_draw_when_hidden(self):
+        self.assertEqual(web_smoke.check_on_demand(on_demand_run()), [])
+        self.assertEqual(web_smoke.check_on_demand(on_demand_run(hidden=web_smoke.OnDemandStep(7, True))), [])
+
+    def test_a_page_that_never_rests_is_found_at_the_step_it_happens(self):
+        busy = web_smoke.OnDemandStep(900, False)
+        for name, when in (("idle", "after the first frame"), ("click", "after the click"), ("shrunk", "after the viewport shrank"),
+                           ("grown", "after the viewport grew back"), ("hidden", "after the tab was hidden"), ("shown", "after the tab came back")):
+            with self.subTest(name):
+                self.one_reason(f"never rests {when}", **{name: busy})
+
+    def test_a_wake_that_draws_nothing_is_found_and_the_later_steps_are_not_reported(self):
+        asleep = web_smoke.OnDemandStep(0, True)
+        for name, when in (("click", "after the click"), ("shrunk", "after the viewport shrank"), ("grown", "after the viewport grew back"),
+                           ("shown", "after the tab came back")):
+            with self.subTest(name):
+                self.one_reason(f"no draw call {when}", **{name: asleep, "after_show_png": OTHER_STRIPES})
+        self.one_reason("no draw call after the viewport shrank", shrunk=asleep, grown=asleep)
+
+    def test_a_flat_canvas_after_a_resize_is_found(self):
+        self.one_reason("flat color after the viewport shrank", shrunk=web_smoke.OnDemandStep(3, True, flat=True))
+        self.one_reason("flat color after the viewport grew back", grown=web_smoke.OnDemandStep(3, True, flat=True))
+
+    def test_a_picture_that_moved_while_the_tab_was_away_is_found_and_so_is_a_missing_shot(self):
+        self.one_reason("differs from the one before it was hidden", after_show_png=OTHER_STRIPES)
+        self.one_reason("before the tab was hidden: no screenshot", before_hide_png=None)
+        self.one_reason("after the tab came back: the screenshot is not a readable PNG", after_show_png=b"garbage")
+
+    def test_a_page_that_could_not_be_driven_and_a_step_that_was_not_made_fail(self):
+        self.one_reason("no box to click in", error="the canvas has no box to click in", click=None)
+        self.one_reason("the step after the click was not made", click=None)
+
+    def test_the_word_of_the_press_follows_the_input(self):
+        self.one_reason("no draw call after the tap", touch=True, click=web_smoke.OnDemandStep(0, True))
+
+    def test_console_errors_count_and_the_allow_list_applies(self):
+        run = on_demand_run(console=[ConsoleEntry("error", "bad frame")], page_errors=["boom"])
+        self.assertEqual(len(web_smoke.check_on_demand(run)), 2)
+        self.assertEqual(web_smoke.check_on_demand(run, ["bad frame"]), ["(10) uncaught error in the page: boom"])
+
+    def test_the_problems_reach_the_verdict_of_a_run_and_the_summary_counts_the_steps_made(self):
+        self.assertEqual(web_smoke.evaluate(good_run(on_demand_problems=["(10) boom"])), ["(10) boom"])
+        self.assertEqual(web_smoke.evaluate(good_run(on_demand_problems=[])), [])
+        self.assertEqual(web_smoke.summarize_on_demand(web_smoke.OnDemandRun(idle=web_smoke.OnDemandStep(8, True), click=web_smoke.OnDemandStep(2, False))),
+                         "8 after the first frame, 2 after the click")
+
+    def test_the_flag_is_off_by_default_and_an_on_demand_fault_needs_it(self):
+        self.assertFalse(web_smoke.parse_options(["--selftest"]).on_demand)
+        self.assertTrue(web_smoke.parse_options(["--dist", "d", "--on-demand"]).on_demand)
+        for fault in web_smoke.SELFTEST_ON_DEMAND_FAULTS:
+            with self.subTest(fault):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                    web_smoke.parse_options(["--selftest", "--selftest-fault", fault])
+                self.assertEqual(caught.exception.code, 2)
+                self.assertEqual(web_smoke.parse_options(["--selftest", "--on-demand", "--selftest-fault", fault]).selftest_fault, fault)
+
+
+class OnDemandInitScriptTest(unittest.TestCase):
+    """ON_DEMAND_INIT_SCRIPT under node with minimal contexts and a minimal document."""
+
+    HARNESS = """
+const seen = [];
+class WebGL { clear() {} drawArrays(a) { return a + 1; } drawElements() {} createShader() {} }
+class WebGL2 extends Object { drawArraysInstanced() {} drawElementsInstanced() {} drawRangeElements() {} clear() {} }
+class Canvas2d { fillRect() {} strokeRect() {} }
+global.window = {WebGLRenderingContext: WebGL, WebGL2RenderingContext: WebGL2, CanvasRenderingContext2D: Canvas2d};
+global.document = {dispatchEvent(event) { seen.push([event.type, this.hidden, this.visibilityState]); }};
+%s
+const gl = new window.WebGLRenderingContext();
+const result = gl.drawArrays(41);
+gl.clear(); gl.drawElements(); gl.createShader();
+const gl2 = new window.WebGL2RenderingContext();
+gl2.drawArraysInstanced(); gl2.drawElementsInstanced(); gl2.drawRangeElements(); gl2.clear();
+const flat = new window.CanvasRenderingContext2D();
+flat.fillRect(); flat.strokeRect();
+const calls = window.bagiDrawCalls;
+const before = [document.hidden, document.visibilityState];
+window.bagiSetHidden(true);
+window.bagiSetHidden(false);
+console.log(JSON.stringify({result, calls, before, seen}));
+"""
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_draw_calls_are_counted_and_the_tab_is_hidden_and_shown_with_its_event(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "init.js"
+            path.write_text(self.HARNESS % web_smoke.ON_DEMAND_INIT_SCRIPT, encoding="utf-8")
+            result = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(seen["result"], 42)  # the counted call still answers
+        self.assertEqual(seen["calls"], 8)
+        self.assertEqual(seen["before"], [False, "visible"])
+        self.assertEqual(seen["seen"], [["visibilitychange", True, "hidden"], ["visibilitychange", False, "visible"]])
+
+
+class FakeOnDemandPage:
+    """A page for check 10: a counter of draw calls that each wake raises, unless the world says the page is deaf to it. `world`:
+    `deaf` (names of wakes: click, resize, hide, show), `busy_from` (a wake after which the page draws in every wait; "load"),
+    `flat_sizes` (canvas widths after which the shot is flat), `moves_on_show`."""
+
+    def __init__(self, world):
+        self.world = world
+        self.draws = 25
+        self.busy = world.get("busy_from") == "load"
+        self.events = []
+        self.shot = STRIPES
+        self.mouse = SimpleNamespace(click=lambda x, y: self.wake("click", ("click", x, y)), move=lambda x, y: None)
+        self.touchscreen = SimpleNamespace(tap=lambda x, y: self.wake("click", ("tap", x, y)))
+        self.first = self
+
+    def wake(self, name, event):
+        self.events.append(event)
+        if name not in self.world.get("deaf", ()):
+            self.draws += 5
+        if self.world.get("busy_from") == name:
+            self.busy = True
+
+    def on(self, name, handler):
+        pass
+
+    def goto(self, url, wait_until, timeout):
+        pass
+
+    def locator(self, selector):
+        return self
+
+    def wait_for(self, state, timeout):
+        pass
+
+    def bounding_box(self):
+        return {"x": 10.0, "y": 20.0, "width": 400.0, "height": 300.0}
+
+    def screenshot(self):
+        self.events.append(("shot",))
+        return self.shot
+
+    def set_viewport_size(self, size):
+        self.shot = FLAT if size["width"] in self.world.get("flat_sizes", ()) else STRIPES
+        self.wake("resize", ("resize", size["width"], size["height"]))
+
+    def evaluate(self, script, arg=None):
+        if script == web_smoke.GAME_SHOWN_SCRIPT:
+            return True
+        if script == web_smoke.ON_DEMAND_COUNT_SCRIPT:
+            return self.draws
+        assert script == web_smoke.ON_DEMAND_HIDE_SCRIPT, script
+        if not arg and self.world.get("moves_on_show"):
+            self.shot = OTHER_STRIPES
+        self.wake("hide" if arg else "show", ("hidden", arg))
+
+    def wait_for_timeout(self, milliseconds):
+        if self.busy:
+            self.draws += 1
+        time.sleep(milliseconds / 1000)
+
+
+class OnDemandRunTest(unittest.TestCase):
+    """run_on_demand_checks against a fake browser: the order of the wakes and what is judged."""
+
+    def setUp(self):
+        for name, value in (("POLL_INTERVAL_SECONDS", 0.005), ("ON_DEMAND_REST_SECONDS", 0.03)):
+            patcher = mock.patch.object(web_smoke, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def browser(self, page, contexts, closed):
+        def new_context(viewport, **kwargs):
+            context = SimpleNamespace(viewport=viewport, kwargs=kwargs, scripts=[], new_page=lambda: page)
+            context.add_init_script = context.scripts.append
+            contexts.append(context)
+            return context
+
+        return SimpleNamespace(new_context=new_context, close=lambda: closed.append(True))
+
+    def run_checks(self, changes=None, **world):
+        page, contexts, closed = FakeOnDemandPage(world), [], []
+        playwright = SimpleNamespace(chromium=SimpleNamespace(launch=lambda headless, args, **kwargs: self.browser(page, contexts, closed),
+                                                              executable_path=str(Path(__file__))))
+        api = SimpleNamespace(sync_playwright=lambda: contextlib.nullcontext(playwright))
+        problems, summary = web_smoke.run_on_demand_checks(api, "http://h/", options(timeout=0.2, on_demand=True, **(changes or {})))
+        self.assertEqual(closed, [True])
+        return problems, summary, page, contexts
+
+    def wakes(self, page):
+        return [event for event in page.events if event[0] != "shot"]
+
+    def test_a_page_that_rests_and_wakes_passes_and_is_woken_in_order(self):
+        problems, summary, page, contexts = self.run_checks()
+        self.assertEqual(problems, [])
+        self.assertEqual(self.wakes(page), [("click", 210.0, 170.0), ("resize", 480, 360), ("resize", 640, 480), ("hidden", True), ("hidden", False)])
+        self.assertEqual(contexts[0].scripts, [web_smoke.ON_DEMAND_INIT_SCRIPT])
+        self.assertFalse(contexts[0].kwargs["has_touch"])
+        self.assertTrue(summary.startswith("25 after the first frame, 5 after the click"), summary)
+        hidden = page.events.index(("hidden", True))
+        self.assertEqual(page.events[hidden - 1], ("shot",))
+        self.assertEqual(page.events[-1], ("shot",))
+
+    def test_with_touch_the_page_has_a_touch_screen_and_gets_a_tap_at_the_click_point(self):
+        problems, _, page, contexts = self.run_checks(changes=dict(touch=True, click=(5.0, 6.0)))
+        self.assertEqual(problems, [])
+        self.assertTrue(contexts[0].kwargs["has_touch"])
+        self.assertEqual(self.wakes(page)[0], ("tap", 15.0, 26.0))
+
+    def test_a_page_that_never_rests_is_not_woken_further(self):
+        problems, _, page, _ = self.run_checks(busy_from="load")
+        self.assertIn("never rests after the first frame", problems[0])
+        self.assertEqual(self.wakes(page), [])
+        problems, _, page, _ = self.run_checks(busy_from="resize")
+        self.assertIn("never rests after the viewport shrank", problems[0])
+        self.assertEqual([event[0] for event in self.wakes(page)], ["click", "resize"])
+
+    def test_each_deaf_wake_flat_resize_and_moved_picture_is_one_reason(self):
+        for world, text in ((dict(deaf=("click",)), "no draw call after the click"), (dict(deaf=("resize",)), "no draw call after the viewport shrank"),
+                            (dict(deaf=("show",)), "no draw call after the tab came back"), (dict(flat_sizes=(480,)), "flat color after the viewport shrank"),
+                            (dict(moves_on_show=True), "differs from the one before it was hidden")):
+            with self.subTest(text):
+                problems, _, _, _ = self.run_checks(**world)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(text, problems[0])
+
+    def test_a_click_point_outside_the_canvas_is_a_reason_and_nothing_is_pressed(self):
+        problems, _, page, _ = self.run_checks(changes=dict(click=(400.0, 5.0)))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("is outside the canvas", problems[0])
+        self.assertEqual(self.wakes(page), [])
+
+    def test_the_rest_needs_a_whole_quiet_window_and_is_given_up_after_the_timeout(self):
+        for draws, expected in (({}, (0, True)), ({2: 7, 4: 9}, (9, True)), (dict((tick, tick) for tick in range(1, 100)), None)):
+            clock, ticks = [0.0], [0]
+
+            def wait(milliseconds, clock=clock, ticks=ticks):
+                clock[0] += 1.0
+                ticks[0] += 1
+
+            page = SimpleNamespace(wait_for_timeout=wait,
+                                   evaluate=lambda script, draws=draws, ticks=ticks: max([0, *(v for k, v in draws.items() if k <= ticks[0])]))
+            with self.subTest(len(draws)), mock.patch.object(web_smoke, "ON_DEMAND_REST_SECONDS", 3.0):
+                result = web_smoke.wait_for_rest(page, 10.0, now=lambda: clock[0])
+                if expected:
+                    self.assertEqual(result, expected)
+                    self.assertEqual(ticks[0], max([0, *draws]) + 3)
+                else:
+                    self.assertFalse(result[1])
+                    self.assertEqual(ticks[0], 13)  # the timeout and one window
+
+    def test_run_smoke_runs_check_10_after_the_others_and_prints_its_draw_calls(self):
+        page, contexts, closed = FakeOnDemandPage({}), [], []
+        fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES])))
+        launched = []  # the first browser is the one of the checks 1 to 7, the next one is that of check 10
+
+        def launch(headless, args, **kwargs):
+            launched.append(1)
+            return fake._launch(headless, args, **kwargs) if len(launched) == 1 else self.browser(page, contexts, closed)
+
+        fake.chromium.launch = launch
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+            code = web_smoke.run_smoke(options(on_demand=True), SimpleNamespace(sync_playwright=fake.sync_playwright))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("(10) draw calls: 25 after the first frame", out.getvalue())
+        self.assertIn("ok: (10)", out.getvalue())
+        self.assertEqual(len(launched), 2)
+
+
 class FakeCanvas:
     """`shots` are the screenshots in order (the last one repeats); once the page has been clicked they are `after_click` instead,
     when given: a canvas that changes only because of the click."""
@@ -1218,8 +1644,9 @@ class FakeCanvas:
 
 
 class FakePage:
-    def __init__(self, canvas, status=200, console=(), page_errors=(), info=None, post_answer=None):
+    def __init__(self, canvas, status=200, console=(), page_errors=(), info=None, post_answer=None, shown=(True,)):
         self.canvas = canvas
+        self.shown = list(shown)  # the answers to GAME_SHOWN_SCRIPT in order (the last one repeats); an exception is raised
         self.post_answer = post_answer  # what the page's post answers (None: a real POST to the server of the run)
         self.posted = []
         self.info = info if info is not None else {"crossOriginIsolated": False, "sharedArrayBuffer": "undefined", "devicePixelRatio": 1,
@@ -1238,6 +1665,12 @@ class FakePage:
         self.touchscreen = SimpleNamespace(tap=self._tap)
 
     def evaluate(self, script, arg=None):
+        if script == web_smoke.GAME_SHOWN_SCRIPT:
+            answer = self.shown.pop(0) if len(self.shown) > 1 else self.shown[0]
+            self.events.append(("shown", answer))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
         if script == web_smoke.UPLOAD_PAGE_SCRIPT:  # check 7: what the page script does, done here by a plain POST to the served page
             path, body, _, _ = arg
             self.posted.append((path, body))
@@ -1429,6 +1862,25 @@ class BrowserFlowTest(unittest.TestCase):
         self.assertTrue(any(problem.startswith("(2)") for problem in problems))
         self.assertFalse(any(problem.startswith("(5)") for problem in problems))
 
+    def test_no_shot_is_taken_before_the_page_says_the_game_can_show(self):
+        reloading = RuntimeError("Execution context was destroyed")
+        run, page, _, _ = self.run_browser([STRIPES], shown=(reloading, False, True))
+        self.assertEqual(web_smoke.evaluate(run), [])
+        first_shot = page.events.index(("shot",))
+        self.assertEqual([event for event in page.events[:first_shot] if event[0] == "shown"],
+                         [("shown", reloading), ("shown", False), ("shown", True)])
+
+    def test_a_module_that_never_runs_is_one_reason_of_check_2_with_no_shot_click_or_post(self):
+        page = FakePage(FakeCanvas([STRIPES]), shown=(False,))
+        fake = FakePlaywright(page)
+        run = web_smoke.run_browser(SimpleNamespace(sync_playwright=fake.sync_playwright), "http://127.0.0.1:1/",
+                                    options(timeout=0.05, selftest=False), Path("unused-store"))
+        problems = web_smoke.evaluate(run)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith("(2) "), problems)
+        self.assertIn("the module did not run", problems[0])
+        self.assertEqual((page.canvas.taken, page.clicks, page.taps, page.posted), (0, [], [], []))
+
     def test_the_page_info_is_read_after_the_first_frame_and_checked_for_a_real_dist_only(self):
         wrong = {"crossOriginIsolated": True, "sharedArrayBuffer": "function", "devicePixelRatio": 2, "cssWidth": 400, "cssHeight": 300,
                  "canvasWidth": 400, "canvasHeight": 300}
@@ -1591,7 +2043,7 @@ class BrowserFlowTest(unittest.TestCase):
         move = events.index(("move", 210.0, 170.0))
         click = events.index(("click", 210.0, 170.0))
         before_move = [event[0] for event in events[:move]]
-        self.assertEqual(before_move, ["shot", "wait"])  # only the first frame and its settle wait
+        self.assertEqual(before_move, ["shown", "shot", "wait"])  # only the wait for the first frame, its shot and the settle wait
         self.assertEqual(events[move + 1], ("wait", 20.0))  # the settle wait after the move, then the idle shots
         self.assertEqual(events[move + 2], ("shot",))
         between = {event[0] for event in events[move + 2:click]}
@@ -1669,7 +2121,9 @@ class BrowserFlowTest(unittest.TestCase):
 
     def test_run_smoke_of_a_dist_without_a_web_manifest_fails_check_6_only(self):
         with tempfile.TemporaryDirectory() as temp:
-            (Path(temp) / "index.html").write_text("<!doctype html>", encoding="utf-8")
+            (Path(temp) / "index.html").write_text(PAGE_WITH_ICON, encoding="utf-8")
+            (Path(temp) / package.ICONS_FOLDER).mkdir()
+            (Path(temp) / package.ICONS_FOLDER / package.APPLE_TOUCH_ICON_NAME).write_bytes(package.flat_color_png(16, "#204060"))
             good = {"crossOriginIsolated": True, "sharedArrayBuffer": "function", "devicePixelRatio": 1, "cssWidth": 400, "cssHeight": 300,
                     "canvasWidth": 400, "canvasHeight": 300}
             fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES]), info=good))
@@ -1679,6 +2133,20 @@ class BrowserFlowTest(unittest.TestCase):
             self.assertEqual(result, 1, out.getvalue())
             self.assertIn("FAIL: (6) manifest.webmanifest answered HTTP 404", out.getvalue())
             self.assertEqual(out.getvalue().count("FAIL:"), 1)
+
+    def test_run_smoke_of_a_dist_whose_page_links_no_icon_fails_check_6(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dist = package_fake_dist(Path(temp))
+            (dist / web_smoke.PAGE_NAME).write_text("<!doctype html>", encoding="utf-8")
+            good = {"crossOriginIsolated": True, "sharedArrayBuffer": "function", "devicePixelRatio": 1, "cssWidth": 400, "cssHeight": 300,
+                    "canvasWidth": 400, "canvasHeight": 300}
+            fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES]), info=good))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                result = web_smoke.run_smoke(options(selftest=False, dist=dist), SimpleNamespace(sync_playwright=fake.sync_playwright))
+        self.assertEqual(result, 1, out.getvalue())
+        self.assertIn('FAIL: (6) index.html has no <link rel="icon">', out.getvalue())
+        self.assertEqual(out.getvalue().count("FAIL:"), 1)
 
     def test_run_smoke_prints_each_reason_and_returns_1(self):
         fake = FakePlaywright(FakePage(FakeCanvas([STRIPES]), console=[ConsoleEntry("error", "boom")]))
@@ -1777,9 +2245,22 @@ class RealBrowserTest(unittest.TestCase):
                 self.assertIn("FAIL: (9)", output)
                 self.assertIn(reason, output)
 
+    def test_the_on_demand_page_passes_and_each_on_demand_fault_is_found(self):
+        code, output = self.run_selftest("--on-demand")
+        self.assertEqual(code, 0, output)
+        self.assertIn("ok: (10)", output)
+        expected = {"ondemand-busy": "never rests after the first frame", "ondemand-deaf-resize": "no draw call after the viewport shrank",
+                    "ondemand-deaf-visibility": "no draw call after the tab came back",
+                    "ondemand-stalls": "differs from the one before it was hidden"}
+        for fault, reason in expected.items():
+            with self.subTest(fault):
+                code, output = self.run_selftest("--on-demand", "--selftest-fault", fault)
+                self.assertEqual(code, 1, output)
+                self.assertIn(reason, output)
+
     def test_each_fault_is_found(self):
         expected = {"flat": "(2)", "console-error": "(4)", "page-error": "(1)", "deaf": "(3)", "moving": "(3) cannot judge",
-                    "upload": "(7)"}  # the stats-* faults need --stats: test_the_stats_page_passes_and_each_stats_fault_is_found
+                    "upload": "(7)"}  # the stats-* and ondemand-* faults have tests of their own above
         for fault, check in expected.items():
             with self.subTest(fault):
                 code, output = self.run_selftest("--selftest-fault", fault, "--timeout", "3")

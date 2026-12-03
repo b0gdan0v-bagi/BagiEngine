@@ -13,3 +13,11 @@ engine/.venv
 engine/.pytest_cache
 **/__pycache__
 *.log
+# Secrets of the checkout, at every depth: tokens and signing keys. `COPY . /src` would put them into a layer of the build stage
+**/.env
+**/.env.*
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.pem
+**/*.key

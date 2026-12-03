@@ -68,6 +68,9 @@ namespace BECore {
 
 #if defined(PLATFORM_WINDOWS)
         OutputDebugStringA(line.data());
+        // Where a tool that starts the game reads its log; a window program started by hand has no stderr and this does nothing
+        std::fwrite(line.data(), 1, line.size(), stderr);
+        std::fflush(stderr);
 #elif defined(PLATFORM_MACOS)
         std::fwrite(line.data(), 1, line.size(), stderr);
         std::fflush(stderr);

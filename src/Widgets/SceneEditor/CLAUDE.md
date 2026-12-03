@@ -6,11 +6,32 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 
 `DrawComponentCard` (`ComponentCard.h`) draws one component of the inspected node: the frame, the header with the category stripe, the class icon and name, the touch flash, the enabled checkbox and the "..." menu, and the body `SceneEditorWidget` gives it (the "UI elements" section of a canvas, then `RenderComponentInspector`).
 
-- The checkbox (a component that `CanBeDisabled()`) writes the saved flag through `SetEnabled`, not through the inspector, which skips the hidden field; so "Reset" leaves it and "Copy" holds it. A click calls `OnPropertyWritten("enabled")`, drops that mark and makes the scene unsaved. The header text of a disabled component is dimmed.
+- The checkbox (a component that `CanBeDisabled()`) writes the saved flag through `SetEnabled`, not through the inspector, which skips the hidden field; so "Reset" leaves it and "Copy" holds it. A click calls `OnPropertyWritten("enabled")` and drops that mark. The header text of a disabled component is dimmed.
 - The card changes no node: "Remove" is an answer, which the widget acts on after the loop over the components.
-- "Reset" is `ComponentDefaults::ResetAll`; it drops every mark of the component, makes the scene unsaved and never touches a canvas's elements.
+- "Reset" is `ComponentDefaults::ResetAll`; it drops every mark of the component and never touches a canvas's elements.
 - "Copy" puts the `<component>` element of a scene file on the engine's clipboard (`AppendComponentElement` with `skipDefaults`, the writer Save uses). There is no paste.
 - The header's item label is `<glyph> <type name>##card`, the checkbox's ends with `##card_enabled`, the menu button's with `##card_menu`: `tools/qa/bagi_qa_editor.py` finds a card and its controls by them.
+
+## Undo and redo
+
+What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src/Modules/BECore/Edit/CLAUDE.md`), recorded through `SceneEditorEdits`.
+
+- **A card is captured ahead of its draw and committed when it answers `changed`**, each card with a capture of its own that is kept from frame to frame, so a settled frame allocates nothing. "Remove" goes through the history; the name and the layer through `RenameNode` and `SetNodeLayer`. The root takes neither of those two: no file holds them.
+- **A gesture is one step.** Changes with one merge target (the node and the component, or the node and the property) join the open step until the widget's `Update` finds the gesture over (`EditGesture`, `src/Modules/BECore/Edit/CLAUDE.md`, "Gestures").
+- **A custom inspector gets undo for free** for whatever it writes into reflected fields, the "UI elements" rect included (a field of the canvas's elements). State outside reflected fields is not seen: it is neither a step nor a mark of an unsaved scene. An element a card adds or removes only marks the scene unsaved.
+- A capture holds its component and the elements of a canvas, so the widget releases them with the selection, the scene and the drawn panel.
+- **A control client's structural edit** (`scene_add_node` and the like, `.claude/rules/control-scene-api.md`) is a step too, so `edit.undo` takes it back and the unsaved mark needs no event. After it comes `SceneEvents::SceneStructureEditedEvent`: **whoever keeps a pointer into the tree checks or drops it in that handler**, not at its next frame, where a node made meanwhile may have the dead one's address. The widget keeps the nodes that are left selected, drops the rename, the pending edit, the UI element and the card captures, and announces the selection and the element from the handler (also while the window is closed); a gizmo drag that lost a node and a dialog that lost its target end there as well.
+- **A control client's `doc_set`** of the scene is a step as well, with no event: the cards read the live values (`.claude/rules/control-document-api.md`).
+- **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps among the scene's steps through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
+
+## Play and Stop
+
+A Stop of the play session makes every node of the loaded scenes anew (`src/Modules/BECore/Edit/CLAUDE.md`, "Play session"), while the `Scene` objects stay, so no panel notices by comparing scenes.
+
+- **Whoever keeps a pointer to a node, a component or a canvas element drops it at `ScenesWillRestoreEvent`**, also while its window is closed, and also a pointer it only compares (a new node may take its address). The widget announces an empty selection and element there, so the panels that follow the selection let go too; the Add dialogs close.
+- **The selection** of the moment of the Play (`ScenesCapturedEvent`) is selected again at `ScenesRestoredEvent` by runtime id; a widget made during the Play takes the one it has at the Stop. A node the game made is gone; the selected canvas element is not brought back.
+- **The node files:** the rects waiting for a Save are noted again from the restored history, as after an undo.
+- **Save** is refused while the session blocks it (`IsSaveBlocked`): the Save button is disabled, and `scene.save` (Ctrl+S) writes neither the scene nor a node file and says to Stop first. The inspector stays editable; what it changes is gone at the Stop.
 
 ## Defaults
 
@@ -22,7 +43,7 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 
 - A `readonly` field and a disabled scope (a locked node) have the bar and no arrow. A field whose visitor draws nothing has neither; the card's "Reset" still covers it.
 - A custom inspector cannot mark its own controls, so the card lists one line per differing field above it; its signature does not change, so a game's inspector gets the arrows too.
-- A click is applied after the inspector has run, makes the scene unsaved and removes that field's touch mark only.
+- A click is applied after the inspector has run and removes that field's touch mark only.
 
 ## Field tooltips
 
@@ -47,13 +68,17 @@ The asset `FieldHelpPanel` (hidden until `view.fieldHelp`) over `FieldHelpPanelM
 A number of the generic inspector and of the sprite's source rect is drawn by `DrawNumber` (`NumberField.h`), which another custom inspector may call; the UI element section (`UIRectInspector`) draws its own fields. The decisions are in `FieldPresentation`, which needs no ImGui.
 
 - A press on the name and a horizontal drag change the number: the value at the press plus the whole drag times the presentation's speed, through `Constrain`. Counted from the press, so nothing drifts, an integer moves under a speed below one, and a value clamped at an end comes back with the pointer. A click that never moved is no edit.
-- A drag is an edit like any other (it makes the scene unsaved and drops the touch mark); a disabled field does not drag.
+- A drag is an edit like any other (a step of the history, and the touch mark goes); a disabled field does not drag.
 - The name is an item of its own, `<name>##label_<id>`, over the text and without room in the layout. The field keeps `##<id>`, which the QA helpers match, so the name's label never holds it.
 - A field named exactly `x`, `y` or `z`, at any depth (a transform, a `Vec2`, a `Rect`), has its frame mixed with the axis colour of the palette.
 
-## The sprite's texture combo
+## Field drawers
 
-It lists `TextureAssetList` (`src/Widgets/AssetBrowser/CLAUDE.md`, "The texture list"), so its rescan button and the Sprite Library's Rescan reach both panels.
+A field of the generic inspector may be drawn by a drawer registered for its type or named by its `drawer` attribute (`src/Widgets/FieldDrawers/CLAUDE.md`).
+
+## The sprite renderer's pickers
+
+Its sprite and its texture are the shared pickers (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"), each with the value as read-only text: `ReloadTexture` loads at every change of the value, so a typed name would load at every key. The texture also takes a drop; its picker and the drop are off while a sprite id gives the texture.
 
 ## Selection history
 

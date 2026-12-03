@@ -64,7 +64,8 @@ namespace BECore::Tests {
         const String expected = OsCanonical(Path(folder.PathOf("")));
         {
             const ScopedCurrentDirectory scoped{Path(folder.PathOf(""))};
-            EXPECT_EQ(OsCurrentDirectory(), expected);
+            // Canonical on both sides: the temp folder of Windows can be spelled with a short name (`USER~1`)
+            EXPECT_EQ(OsCanonical(Path(OsCurrentDirectory())), expected);
         }
         EXPECT_EQ(OsCurrentDirectory(), before);
     }

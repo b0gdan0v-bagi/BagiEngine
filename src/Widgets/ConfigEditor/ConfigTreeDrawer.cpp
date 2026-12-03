@@ -2,7 +2,7 @@
 
 #include <BECore/Memory/ArenaAllocator.h>
 #include <EASTL/algorithm.h>
-#include <EASTL/iterator.h>
+#include <Widgets/ConfigEditor/ConfigEditCommands.h>
 #include <Widgets/ConfigEditor/StagedChanges.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -38,15 +38,26 @@ namespace BECore {
         return entered ? it->second.data() : nullptr;
     }
 
-    void ConfigTreeDrawer::Draw(const XmlNode& root) {
+    void ConfigTreeDrawer::Forget(StringView key) {
+        if (const auto it = _textBuffers.find(key); it != _textBuffers.end()) {
+            _textBuffers.erase(it);
+        }
+    }
+
+    ConfigTextAddress ConfigTreeDrawer::AddressOf(StringView attribute, size_t textIndex) const {
+        return {_path, String(attribute.data(), attribute.size()), textIndex};
+    }
+
+    void ConfigTreeDrawer::Draw(const XmlNode& root, const StagedChanges& staged, Confirm confirm) {
         const ScratchScope scratch;
         ArenaString rootPath;
         rootPath.reserve(kPathReserve);
         rootPath.append(root.Name().data(), root.Name().size());
-        RenderXmlNode(root.GetPugiNode(), rootPath);
+        _path.clear();
+        RenderXmlNode(root.GetPugiNode(), rootPath, staged, confirm);
     }
 
-    void ConfigTreeDrawer::RenderXmlNode(pugi::xml_node node, const ArenaString& nodePath) {
+    void ConfigTreeDrawer::RenderXmlNode(pugi::xml_node node, const ArenaString& nodePath, const StagedChanges& staged, Confirm confirm) {
         if (node.type() != pugi::node_element) {
             return;
         }
@@ -75,9 +86,10 @@ namespace BECore {
                         const ScratchScope attrScope;
                         ArenaString attrKey;
                         attrKey.reserve(kPathReserve);
-                        FormatTo(eastl::back_inserter(attrKey), "{}@{}", path, attr.name());
+                        attrKey.append(path.data(), path.size());
+                        StagedChanges::AppendAttributeKey(attrKey, attr.name());
                         const StringView attrKeyView(attrKey.data(), attrKey.size());
-                        const bool isStaged = _staged.Has(attrKeyView);
+                        const bool isStaged = staged.Has(attrKeyView);
 
                         ImGui::TableSetColumnIndex(0);
                         if (isStaged) {
@@ -88,10 +100,10 @@ namespace BECore {
 
                         ImGui::TableSetColumnIndex(1);
 
-                        const String* stagedPtr = _staged.Get(attrKeyView);
+                        const String* stagedPtr = staged.Get(attrKeyView);
                         const StringView currentValue = stagedPtr ? StringView{*stagedPtr} : StringView{attr.value()};
                         if (const char* entered = InputValue(attrKeyView, currentValue)) {
-                            _staged.Set(attrKeyView, attr, entered);
+                            confirm(AddressOf(attr.name(), 0), entered);
                         }
                     }
                     ImGui::EndTable();
@@ -100,25 +112,31 @@ namespace BECore {
             }
 
             size_t childIndex = 0;
+            size_t textIndex = 0;
             for (auto child = node.first_child(); child; child = child.next_sibling()) {
                 if (child.type() == pugi::node_element) {
                     const ScratchScope childScope;
                     ArenaString childPath;
                     childPath.reserve(kPathReserve);
-                    FormatTo(eastl::back_inserter(childPath), "{}/{}[{}]", path, child.name(), childIndex);
-                    RenderXmlNode(child, childPath);
+                    childPath.append(path.data(), path.size());
+                    StagedChanges::AppendChildPath(childPath, child.name(), childIndex);
+                    _path.push_back(static_cast<uint32_t>(childIndex));
+                    RenderXmlNode(child, childPath, staged, confirm);
+                    _path.pop_back();
                     ++childIndex;
                 } else if (child.type() == pugi::node_pcdata) {
                     const ScratchScope textScope;
                     ArenaString textKeyString;
                     textKeyString.reserve(kPathReserve);
-                    FormatTo(eastl::back_inserter(textKeyString), "{}#text", path);
+                    textKeyString.append(path.data(), path.size());
+                    StagedChanges::AppendTextKey(textKeyString, textIndex);
                     const StringView textKey(textKeyString.data(), textKeyString.size());
-                    const String* stagedPtr = _staged.Get(textKey);
+                    const String* stagedPtr = staged.Get(textKey);
                     const StringView currentValue = stagedPtr ? StringView{*stagedPtr} : StringView{child.value()};
                     if (const char* entered = InputValue(textKey, currentValue)) {
-                        _staged.SetText(textKey, child, entered);
+                        confirm(AddressOf({}, textIndex), entered);
                     }
+                    ++textIndex;
                 }
             }
 

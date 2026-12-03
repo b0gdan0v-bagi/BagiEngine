@@ -2,6 +2,7 @@
 
 #include <BECore/Animation/Lerp.h>
 #include <BECore/Animation/Tween.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstddef>
@@ -32,8 +33,12 @@ namespace BECore {
      * and yoyo too).
      *
      * Move-only: a copy of the callbacks and of a sub-timeline could not share state.
+     *
+     * **Reflection** reaches the frame class only: clips hold callables, which are no data.
      */
     class Timeline {
+        BE_EVENT(Timeline)
+
     public:
         Timeline() = default;
         Timeline(Timeline&&) noexcept = default;
@@ -211,7 +216,7 @@ namespace BECore {
         double _clock = 0.0;
         int _repeat = 1;
         int _iteration = 0;
-        Optional<AnimationFrameClass> _frameClass;  // empty: derived from `_endless`
+        BE_REFLECT_FIELD Optional<AnimationFrameClass> _frameClass;  // empty: derived from `_endless`
         bool _endless = false;
         bool _yoyo = false;
         bool _reversed = false;  // set by the parent on every call: this timeline is played backwards as a whole

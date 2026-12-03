@@ -2,7 +2,9 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -234,6 +236,9 @@ namespace BECore {
     }
 
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene) {
+        if (CoreManager::GetPlaySession().IsSaveBlocked()) {
+            return std::unexpected(StringView("the game is playing and the scene holds what it did to it: Stop first"));
+        }
         if (configs.IsBinaryConfig(ConfigNames::scene)) {
             return std::unexpected(StringView("SceneConfig is a cooked file, which is read only"));
         }

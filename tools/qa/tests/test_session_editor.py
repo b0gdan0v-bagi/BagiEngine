@@ -8,6 +8,7 @@ import bagi_qa_checks as checks
 import bagi_qa_repro as repro
 import bagi_qa_scene_file as scene_file
 import scenario
+from bagi_control_client import ControlError
 from bagi_qa import NoEditorError, QaSession
 from bagi_session import SessionError
 
@@ -106,6 +107,36 @@ def test_a_failed_start_releases_the_guard(tmp_path, out_dir, content_file, monk
     assert len(released) == 1 and session.session_errors
 
 
+def test_an_editor_that_edits_has_no_state_to_check_and_the_next_play_starts_its_versions_anew(qa_game_exe, out_dir, content_file):
+    session = start(qa_game_exe, out_dir, content_file)
+    session.step(2)
+    assert session.act(INC).error_code == "no_active_game"
+    with pytest.raises(ControlError, match="no_active_game"):
+        session.state()
+    assert session.call("play").accepted
+    session.act(INC)
+    session.act(INC)
+    session.call("stop")
+    session.step(2)
+    session.call("play")  # the game of this Play answers a version below the last one's
+    session.act(INC)
+    finished = session.finish()
+    assert session.findings == [] and session.game == "Fake"
+    assert scenario.load(finished.scenario)[0].game == "Fake"  # recorded from a launch that ran no game
+
+
+def test_the_ui_of_an_editor_that_edits_is_not_checked_until_the_game_plays(qa_game_exe, out_dir, content_file, monkeypatch):
+    monkeypatch.setenv("QA_FAKE_UI_ISSUE", "1")  # as a canvas that only its game fills
+    session = start(qa_game_exe, out_dir, content_file)
+    session.check(ui=True)
+    assert session.findings == []
+    session.call("play")
+    session.step(1)
+    session.check(ui=True)
+    assert [finding.name for finding in session.findings] == ["generic.ui_issues"]
+    session.finish()
+
+
 def test_save_writes_the_overlay_and_leaves_the_checkout_alone(qa_game_exe, out_dir, content_file):
     session = start(qa_game_exe, out_dir, content_file)
     assert session.content_overlay == session.out_dir / "content-overlay"
@@ -192,6 +223,7 @@ def test_a_lost_game_still_gets_the_files_back(qa_game_exe, out_dir, content_fil
     monkeypatch.setenv("QA_FAKE_CRASH_AT", "1")
     session = start(qa_game_exe, out_dir, content_file)
     session.imgui_click("Save", window="Scene Editor")
+    session.call("play")
     with pytest.raises(SessionError):
         session.act(INC)
     assert content_file.read_text() == SAVED
@@ -277,6 +309,7 @@ def record_a_save(exe, out_dir, content_file, invariants):
     session = QaSession(out_dir, "recorded", invariants=invariants)
     session.launch(exe=str(exe), editor=True)
     session.imgui_click("Save", window="Scene Editor")
+    session.call("play")
     session.act(INC)
     session.act(INC)
     session.finish()
@@ -306,7 +339,7 @@ def test_every_probe_of_a_shrink_is_guarded_and_starts_on_a_clean_overlay(qa_gam
     monkeypatch.setenv("QA_FAKE_OVERLAY_SEEN_OUT", str(seen))
     released = release_calls(monkeypatch)
     result = repro.shrink_finding(qa_game_exe, path, "generic.log_warning", invariants)
-    assert [call.method for call in result.calls] == ["perform_action"] * 2
+    assert [call.method for call in result.calls] == ["play", "perform_action", "perform_action"]
     assert len(released) == result.probes + 2  # the whole scenario, each probe, the last play
     assert all(restored == [] for _, restored in released) and seen.read_text().strip() == "no"
     assert content_file.read_text() == ORIGINAL

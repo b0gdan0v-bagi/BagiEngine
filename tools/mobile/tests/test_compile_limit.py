@@ -64,7 +64,17 @@ def test_a_source_over_the_limit_and_a_failed_compile_are_named_apart(tmp_path, 
     assert "1 over the limit, 1 failed" in lines[-1]
 
 
-@pytest.mark.skipif(os.name == "nt", reason="asks for the child by a POSIX signal")
+def alive(pid: int) -> bool:
+    if os.name == "nt":  # os.kill(pid, 0) is a Ctrl+C there
+        listing = subprocess.run(["tasklist", "/NH", "/FI", f"PID eq {pid}"], capture_output=True, text=True)
+        return str(pid) in listing.stdout.split()
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def test_the_children_of_a_compiler_over_the_limit_are_killed_with_it(tmp_path):
     build = tmp_path / "build"
     pid_file = tmp_path / "child.pid"
@@ -78,9 +88,7 @@ def test_the_children_of_a_compiler_over_the_limit_are_killed_with_it(tmp_path):
     child = int(pid_file.read_text(encoding="utf-8"))
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
-        try:
-            os.kill(child, 0)
-        except ProcessLookupError:
+        if not alive(child):
             return
         time.sleep(0.05)
     os.kill(child, 9)

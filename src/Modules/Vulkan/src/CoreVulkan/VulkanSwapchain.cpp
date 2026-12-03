@@ -1,7 +1,9 @@
 #include "VulkanSwapchain.h"
+#include <CoreVulkan/Gpu/VulkanGpuRenderPasses.h>
 #include <CoreVulkan/VulkanDevice.h>
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 
 #include <optional>
 
@@ -100,6 +102,7 @@ namespace BECore {
 
     SwapchainStatus VulkanSwapchain::AcquireNextImage(VulkanDevice& device, VkSemaphore imageAvailableSemaphore,
                                                       uint32_t& outImageIndex) {
+        BE_MEM_TAG(Driver);
         const VkResult result = vkAcquireNextImageKHR(
             device.GetDevice(), _chain.swapchain,
             UINT64_MAX,               // no timeout
@@ -120,6 +123,7 @@ namespace BECore {
         presentInfo.pSwapchains        = &_chain.swapchain;
         presentInfo.pImageIndices      = &imageIndex;
 
+        BE_MEM_TAG(Driver);
         return VulkanSwapchainPolicy::ClassifyResult(vkQueuePresentKHR(device.GetPresentQueue(), &presentInfo));
     }
 
@@ -156,7 +160,7 @@ namespace BECore {
         createInfo.imageColorSpace  = surfaceFormat->colorSpace;
         createInfo.imageExtent      = extent;
         createInfo.imageArrayLayers = 1;
-        createInfo.imageUsage       = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        createInfo.imageUsage       = VulkanSwapchainPolicy::ChooseImageUsage(caps.supportedUsageFlags);
 
         const auto& qf = device.GetQueueFamilies();
         if (qf.graphicsFamily != qf.presentFamily) {
@@ -191,6 +195,7 @@ namespace BECore {
                  VulkanSwapchainPolicy::PresentModeName(presentMode), actualCount, imageCount);
 
         out.format = surfaceFormat->format;
+        out.usage  = createInfo.imageUsage;
         out.extent = extent;
         return true;
     }
@@ -223,44 +228,11 @@ namespace BECore {
     }
 
     bool VulkanSwapchain::CreateRenderPass(VulkanDevice& device) {
-        VkAttachmentDescription colorAttachment{};
-        colorAttachment.format         = _chain.format;
-        colorAttachment.samples        = VK_SAMPLE_COUNT_1_BIT;
-        colorAttachment.loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        colorAttachment.storeOp        = VK_ATTACHMENT_STORE_OP_STORE;
-        colorAttachment.stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        colorAttachment.initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
-        colorAttachment.finalLayout    = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-
-        VkAttachmentReference colorRef{};
-        colorRef.attachment = 0;
-        colorRef.layout     = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        VkSubpassDescription subpass{};
-        subpass.pipelineBindPoint    = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments    = &colorRef;
-
-        // Dependency ensures layout transition happens after the swapchain image is acquired
-        VkSubpassDependency dependency{};
-        dependency.srcSubpass    = VK_SUBPASS_EXTERNAL;
-        dependency.dstSubpass    = 0;
-        dependency.srcStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dependency.srcAccessMask = 0;
-        dependency.dstStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-
-        VkRenderPassCreateInfo renderPassInfo{};
-        renderPassInfo.sType           = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        renderPassInfo.attachmentCount = 1;
-        renderPassInfo.pAttachments    = &colorAttachment;
-        renderPassInfo.subpassCount    = 1;
-        renderPassInfo.pSubpasses      = &subpass;
-        renderPassInfo.dependencyCount = 1;
-        renderPassInfo.pDependencies   = &dependency;
-
-        return vkCreateRenderPass(device.GetDevice(), &renderPassInfo, nullptr, &_renderPass) == VK_SUCCESS;
+        VulkanGpuPassKey key;
+        key.colorFormat = _chain.format;
+        key.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        _renderPass = CreateVulkanRenderPass(device.GetDevice(), key);
+        return _renderPass != VK_NULL_HANDLE;
     }
 
     bool VulkanSwapchain::CreateFramebuffers(VulkanDevice& device, Chain& chain) const {

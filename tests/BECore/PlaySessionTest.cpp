@@ -1,0 +1,322 @@
+// The way from editing to a running game and back: the order of its steps, the requests, the blocked save and what a Stop ends (Edit/PlaySession).
+
+#include <BECore/Animation/TweenManager.h>
+#include <BECore/Audio/AudioManager.h>
+#include <BECore/AudioTestSupport.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FakeAudioBackend.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/GamePause.h>
+#include <BECore/Time/Time.h>
+#include <BECore/UI/UIVars.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kPlayedScene = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="A"><components><component type="TransformComponent" x="1"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+
+        constexpr float kAuthoredX = 1.0f;
+        constexpr float kPlayedX = 50.0f;
+        constexpr float kStoppingX = 60.0f;
+        constexpr float kTweenSeconds = 10.0f;
+
+    }  // namespace
+
+    class PlaySessionTest : public ::testing::Test {
+    protected:
+        /// A game that notes when it is started and stopped, and what it finds then
+        struct FakeHost : IPlayHost {
+            explicit FakeHost(PlaySessionTest& t) : test(t) {}
+
+            void StartPlay() override {
+                ++starts;
+                EXPECT_EQ(test._session.GetState(), PlayState::Play);
+                // A change at once: only a capture taken before this call takes it back
+                test.Transform()._x = kPlayedX;
+            }
+
+            void StopPlay() override {
+                ++stops;
+                test._order.push_back("stop");
+                EXPECT_EQ(test._session.GetState(), PlayState::Edit);
+                EXPECT_FLOAT_EQ(test.Transform()._x, kPlayedX) << "the scenes are restored after the game stopped";
+                blockedWhileStopping = test._session.IsSaveBlocked();
+                // Neither starts nor ends anything from inside a Stop
+                test._session.Play(true);
+                test._session.Stop();
+                test.Transform()._x = kStoppingX;
+            }
+
+            PlaySessionTest& test;
+            int32_t starts = 0;
+            int32_t stops = 0;
+            bool blockedWhileStopping = false;
+        };
+
+        /// A holder of a node of the scene, as an editor panel is
+        struct Listener : SubscriptionHolder {
+            explicit Listener(PlaySessionTest& t) : test(t) {
+                Subscribe<ScenesCapturedEvent, &Listener::OnCaptured>(this);
+                Subscribe<ScenesWillRestoreEvent, &Listener::OnWillRestore>(this);
+                Subscribe<ScenesRestoredEvent, &Listener::OnRestored>(this);
+            }
+
+            void OnCaptured() {
+                test._order.push_back("captured");
+                EXPECT_FLOAT_EQ(test.Transform()._x, kAuthoredX) << "ahead of the game";
+            }
+
+            void OnWillRestore() {
+                test._order.push_back("will restore");
+                EXPECT_EQ(test._session.GetState(), PlayState::Play);
+                EXPECT_TRUE(Require(kept).IsDescendantOf(test.Main().GetRootNode())) << "the old objects are alive and in place";
+                kept.Reset();
+            }
+
+            void OnRestored() {
+                test._order.push_back("restored");
+                EXPECT_EQ(test._session.GetState(), PlayState::Edit);
+                EXPECT_FLOAT_EQ(test.Transform()._x, kAuthoredX);
+            }
+
+            PlaySessionTest& test;
+            IntrusivePtr<SceneNode> kept;
+        };
+
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            _manager = Load();
+            EngineEnvironment::UseSceneManager(_manager);
+            History().Clear();
+        }
+
+        void TearDown() override {
+            _session.Reset();
+            History().Clear();
+            CoreManager::GetControlService().SetManualClock(false);
+            CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetTweens().Clear();
+            CoreManager::GetUIVars().Clear();
+            CoreManager::GetAudio().Shutdown();
+            EngineEnvironment::UseSceneManager({});
+            _manager.Reset();
+        }
+
+        static IntrusivePtr<SceneManager> Load() {
+            XmlDeserializer deserializer;
+            EXPECT_TRUE(deserializer.LoadFromString(kPlayedScene));
+            IntrusivePtr<SceneManager> manager = New<SceneManager>();
+            manager->Deserialize(deserializer);
+            manager->Initialize();
+            return manager;
+        }
+
+        static SceneEditHistory& History() {
+            return CoreManager::GetSceneEditHistory();
+        }
+
+        Scene& Main() {
+            return Require(_manager->GetSceneByName("Main"_intern));
+        }
+
+        SceneNode& Node() {
+            return Require(FindNodeBelow(Main().GetRootNode(), "A"));
+        }
+
+        TransformComponent& Transform() {
+            return Require(Node().GetComponent<TransformComponent>());
+        }
+
+        PlaySession _session;
+        Vector<String> _order;
+        IntrusivePtr<SceneManager> _manager;
+    };
+
+    TEST_F(PlaySessionTest, ANewSessionPlaysAndHasNothingToStop) {
+        FakeHost host(*this);
+        _session.SetHost(&host);
+        Listener listener(*this);
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+
+        _session.ApplyRequests(RunMode::Editor);
+        _session.Stop();
+        _session.Play(true);
+
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+        EXPECT_FALSE(_session.IsSaveBlocked()) << "no Stop could ever lift a block";
+        EXPECT_FALSE(_session.DropsGameInput());
+        EXPECT_EQ(host.starts, 0);
+        EXPECT_EQ(host.stops, 0);
+        EXPECT_TRUE(_order.empty());
+    }
+
+    TEST_F(PlaySessionTest, PlayCapturesBeforeTheGameStartsAndStopRestoresAfterItStopped) {
+        FakeHost host(*this);
+        _session.SetHost(&host);
+        Listener listener(*this);
+        _session.BeginEditing();
+        const uint64_t id = Node().GetRuntimeId();
+        _session.Play(true);
+        ASSERT_EQ(host.starts, 1);
+        listener.kept = IntrusivePtr<SceneNode>(&Node());
+
+        _session.Stop();
+
+        EXPECT_EQ(_order, (Vector<String>{"captured", "will restore", "stop", "restored"}));
+        EXPECT_EQ(_session.GetState(), PlayState::Edit);
+        EXPECT_FLOAT_EQ(Transform()._x, kAuthoredX);
+        EXPECT_EQ(Node().GetRuntimeId(), id);
+        EXPECT_EQ(host.starts, 1);
+        EXPECT_EQ(host.stops, 1);
+
+        _session.Stop();
+        EXPECT_EQ(host.stops, 1) << "a Stop while editing does nothing";
+    }
+
+    TEST_F(PlaySessionTest, ARequestIsDoneByApplyRequestsOnlyAndTheLatestOneWins) {
+        _session.BeginEditing();
+        _session.RequestPlay();
+        EXPECT_EQ(_session.GetState(), PlayState::Edit);
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+
+        _session.RequestStop();
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(_session.GetState(), PlayState::Edit);
+
+        _session.RequestPlay();
+        _session.RequestStop();
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(_session.GetState(), PlayState::Edit);
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(_session.GetState(), PlayState::Edit) << "a request is done once";
+    }
+
+    TEST_F(PlaySessionTest, TheGameModePlaysWhatIsEditedAndTheEditorBlocksTheSaveOfAPlayItShows) {
+        _session.BeginEditing();
+        _session.ApplyRequests(RunMode::Game);
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+        EXPECT_FALSE(_session.IsSaveBlocked()) << "a game that never met the editor saves";
+
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+        EXPECT_TRUE(_session.IsSaveBlocked());
+        _session.ApplyRequests(RunMode::Game);
+        EXPECT_TRUE(_session.IsSaveBlocked()) << "until Stop";
+
+        _session.Stop();
+        EXPECT_FALSE(_session.IsSaveBlocked());
+        _session.ApplyRequests(RunMode::Game);
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+        EXPECT_FALSE(_session.IsSaveBlocked()) << "the block ended with the Play it was of";
+    }
+
+    TEST_F(PlaySessionTest, APlayOfTheEditorBlocksTheSaveUntilTheScenesAreBack) {
+        FakeHost host(*this);
+        _session.SetHost(&host);
+        _session.BeginEditing();
+        EXPECT_FALSE(_session.IsSaveBlocked());
+
+        _session.Play(true);
+        EXPECT_TRUE(_session.IsSaveBlocked());
+        _session.Stop();
+        EXPECT_TRUE(host.blockedWhileStopping);
+        EXPECT_FALSE(_session.IsSaveBlocked());
+
+        _session.RequestPlay();
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_TRUE(_session.IsSaveBlocked());
+    }
+
+    TEST_F(PlaySessionTest, TheHistoryOfAPlayIsThrownAwayWithIt) {
+        _session.BeginEditing();
+        ASSERT_TRUE(History().SetNodeLayer(Main(), Node(), 3));
+        _session.Play(true);
+        ASSERT_TRUE(History().RenameNode(Main(), Node(), "Played"_intern));
+        ASSERT_EQ(History().GetSteps().GetStepCount(), 1u);
+
+        _session.Stop();
+
+        ASSERT_EQ(History().GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(History().Undo(Main()), EditResult::Applied);
+        EXPECT_EQ(Node().GetLayer(), 0);
+    }
+
+    TEST_F(PlaySessionTest, ASceneThatDoesNotComeBackLeavesTheHistoryUnsaved) {
+        _session.BeginEditing();
+        _session.Play(true);
+        // Another manager: the captured scene is not there any more
+        const IntrusivePtr<SceneManager> other = Load();
+        EngineEnvironment::UseSceneManager(other);
+
+        _session.Stop();
+
+        EXPECT_EQ(_session.GetState(), PlayState::Edit);
+        EXPECT_TRUE(History().IsDirty());
+        EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST_F(PlaySessionTest, StopEndsTheTweensTheSoundsTheUIVariablesAndThePause) {
+        const IntrusivePtr<FakeAudioBackend> backend = New<FakeAudioBackend>();
+        CoreManager::GetAudio().SetBackend(backend);
+        _session.BeginEditing();
+        _session.Play(true);
+        int32_t callbacks = 0;
+        CoreManager::GetTweens().Delay(kTweenSeconds, [&] { ++callbacks; }, [&] { ++callbacks; });
+        CoreManager::GetUIVars().Set("score"_intern, "7");
+        const IntrusivePtr<AudioClip> clip = MakeTestClip();
+        const AudioHandle sound = CoreManager::GetAudio().Play(*clip, AudioBus::Sfx);
+        ASSERT_TRUE(CoreManager::GetAudio().IsPlaying(sound));
+        CoreManager::GetPause().SetPaused(true);
+        CoreManager::GetTime().SetTimeScale(Time::kMaxTimeScale);
+
+        _session.Stop();
+
+        EXPECT_EQ(CoreManager::GetTime().GetTimeScale(), Time::kNormalTimeScale);
+        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
+        EXPECT_EQ(callbacks, 0);
+        EXPECT_FALSE(CoreManager::GetUIVars().Has("score"_intern));
+        EXPECT_FALSE(CoreManager::GetAudio().IsPlaying(sound));
+        EXPECT_FALSE(CoreManager::GetPause().IsPaused());
+    }
+
+    TEST_F(PlaySessionTest, StopLeavesThePauseOfTheManualClock) {
+        CoreManager::GetControlService().SetManualClock(true);
+        CoreManager::GetPause().SetPaused(true);
+        _session.BeginEditing();
+        _session.Play(false);
+
+        _session.Stop();
+
+        EXPECT_TRUE(CoreManager::GetPause().IsPaused());
+    }
+
+    TEST_F(PlaySessionTest, TheGameGetsNoInputWhileEditingOrPaused) {
+        _session.BeginEditing();
+        EXPECT_TRUE(_session.DropsGameInput());
+        _session.Play(true);
+        EXPECT_FALSE(_session.DropsGameInput());
+        CoreManager::GetPause().SetPaused(true);
+        EXPECT_TRUE(_session.DropsGameInput());
+    }
+
+}  // namespace BECore::Tests

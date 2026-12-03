@@ -23,8 +23,41 @@ namespace BECore {
 
         /// Bytes of a method name a message quotes (the name is client text)
         inline constexpr size_t kMaxShownNameBytes = 64;
+        /// Errors of a reader a refusal message quotes; the rest is counted
+        inline constexpr size_t kMaxQuotedErrors = 3;
 
     }  // namespace MethodCallLimits
+
+    /// Client text in a message: cut to `kMaxShownNameBytes`, a control character replaced, so it cannot break a line of the log
+    [[nodiscard]] String ShownName(StringView text);
+
+    /// The message of a refused read by name: `Add: argument 'amount': Invalid integer value '3.5'`, the first errors of @p reader one after the other
+    /// (`kMaxQuotedErrors`, then `(and N more)`), each under the path of its value. @p noun is what a value is called (`argument`, `field`); an unknown
+    /// key reads `Unknown <noun> 'x', did you mean 'amount'?`. @p owner (the method or the event) is quoted as it is: pass a name that is not client text.
+    [[nodiscard]] String ArgumentMessage(StringView owner, StringView noun, const IDeserializer& reader);
+
+    /// Makes @p reader strict (a wrong type, a number out of range and a missing value are errors) with the diagnostics `Error` (an unknown key is
+    /// one), and puts both back when it ends: how a call by name reads what a client sent
+    class StrictReading {
+    public:
+        explicit StrictReading(IDeserializer& reader) : _reader(reader), _strict(reader.IsStrictValues()), _diagnostics(reader.GetDiagnostics()) {
+            _reader.SetStrictValues(true);
+            _reader.SetDiagnostics(DiagnosticsMode::Error);
+        }
+
+        ~StrictReading() {
+            _reader.SetStrictValues(_strict);
+            _reader.SetDiagnostics(_diagnostics);
+        }
+
+        StrictReading(const StrictReading&) = delete;
+        StrictReading& operator=(const StrictReading&) = delete;
+
+    private:
+        IDeserializer& _reader;
+        bool _strict;
+        DiagnosticsMode _diagnostics;
+    };
 
     /**
      * @brief Calls the `BE_FUNCTION` method @p name of @p object, its arguments read from @p args and its result written to @p result

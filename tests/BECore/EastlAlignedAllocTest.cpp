@@ -107,9 +107,6 @@ namespace BECore::Tests {
     // run that pair on every platform; under the Windows Debug CRT a block the CRT's free does not know ends the process (above).
 
     TEST(EastlAlignedAllocTest, AnOverAlignedVectorStaysAlignedThroughGrowthAndIsFreed) {
-        if constexpr (kUnderAsan) {
-            GTEST_SKIP() << "ASan reports the aligned new / plain delete pair of EASTL";
-        }
         CrtHeapWatch watch;
         {
             Vector<Wide> wide;

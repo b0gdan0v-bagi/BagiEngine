@@ -42,6 +42,9 @@ namespace BECore {
         virtual void RecordZone(const ProfileSite& /*site*/, uint64_t /*beginTicks*/, uint64_t /*endTicks*/) {}
         /// The end of a frame (main thread)
         virtual void FrameMark() = 0;
+        /// A wait of the main loop ended, and what passed since the last frame mark is no frame time: the open frame begins now (main thread).
+        /// Default: nothing
+        virtual void LoopWaited() {}
         /// A named value at this moment; @p name has static storage (a literal)
         virtual void Counter(const char* name, double value) = 0;
         /// The calling thread is called @p name (a copy is kept when the backend needs it)

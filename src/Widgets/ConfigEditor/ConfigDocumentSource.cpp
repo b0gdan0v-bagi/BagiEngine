@@ -1,0 +1,137 @@
+#include "ConfigDocumentSource.h"
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlProperty.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
+#include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
+#include <Widgets/ConfigEditor/ConfigDocumentStore.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// Whether the config @p name, of the document element @p root, is a file of this source: the sprite library and the content files are others'
+        bool IsSourceFile(PoolString name, const XmlNode& root) {
+            // No node for a `.bin`, which takes no edit
+            return root && name != ConfigNames::textureLibrary && !IsContentRoot(root.GetPugiNode().name());
+        }
+
+        EditorDocumentState MakeState(const ConfigManager& manager, PoolString name, const ConfigDocumentSession* session) {
+            return MakeConfigDocument(manager, EditorDocumentKind::Config, name.ToStringView(), session != nullptr && session->HasUnsavedEdits(), name);
+        }
+
+    }  // namespace
+
+    /// A held session of the store as a document; it keeps the name only, and asks the store in each call
+    class ConfigContentDocument final : public ContentDocument {
+    public:
+        ConfigContentDocument(ConfigDocumentStore& store, PoolString name, MoveOnlyFunction<void()>& written) : _store(store), _written(written), _name(name) {}
+
+        [[nodiscard]] EditorDocumentState GetInfo() const override {
+            return MakeState(_store.GetConfigManager(), _name, _store.Find(_name));
+        }
+
+        [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override {
+            if (const auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            return ReadConfigValue(Session(), address.path);
+        }
+
+        [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return taken;
+            }
+            std::expected<void, ControlError> written = WriteConfigValue(Session(), address.path, value);
+            if (written) {
+                _written();
+            }
+            return written;
+        }
+
+        [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return taken;
+            }
+            return WriteConfigSnapshot(Session(), address.path, writer);
+        }
+
+        [[nodiscard]] std::expected<Vector<String>, ControlError> Save() override {
+            ConfigDocumentSession& session = Session();
+            // A save of a session writes the file even with nothing to write
+            if (!session.HasUnsavedEdits()) {
+                return Vector<String>();
+            }
+            const bool saved = session.Save();
+            _written();
+            if (!saved) {
+                return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the file of the config '{}' cannot be written", _name.ToStringView())));
+            }
+            return Vector<String>();
+        }
+
+    private:
+        /// A document is handed out for a held session only, which the store keeps while it keeps its manager
+        [[nodiscard]] ConfigDocumentSession& Session() const {
+            ConfigDocumentSession* const session = _store.FindHeld(_name);
+            ASSERT(session != nullptr);
+            return *session;
+        }
+
+        ConfigDocumentStore& _store;
+        MoveOnlyFunction<void()>& _written;
+        PoolString _name;
+    };
+
+    ConfigDocumentSource::ConfigDocumentSource(ConfigDocumentStore& store, MoveOnlyFunction<void()> written) : _store(store), _written(std::move(written)) {}
+
+    ConfigDocumentSource::~ConfigDocumentSource() = default;
+
+    void ConfigDocumentSource::AppendFiles(Vector<EditorDocumentState>& out) {
+        const ConfigManager& manager = _store.GetConfigManager();
+        for (const PoolString name : manager.GetAllConfigNames()) {
+            if (IsSourceFile(name, manager.GetConfig(name))) {
+                out.push_back(MakeState(manager, name, _store.Find(name)));
+            }
+        }
+    }
+
+    std::expected<ContentDocument*, ControlError> ConfigDocumentSource::Open(StringView path) {
+        const ConfigManager& manager = _store.GetConfigManager();
+        for (const PoolString name : manager.GetAllConfigNames()) {
+            // Another source's file is left to it, whichever of the two is asked first
+            if (!IsSourceFile(name, manager.GetConfig(name)) || StringView(MakeState(manager, name, nullptr).path) != path) {
+                continue;
+            }
+            if (const auto session = _store.HoldTyped(name); !session) {
+                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, session.error()));
+            }
+            return &DocumentOf(name);
+        }
+        return nullptr;
+    }
+
+    ContentDocument* ConfigDocumentSource::Find(StringView id) {
+        const Optional<StringView> text = DocumentIdName(EditorDocumentKind::Config, id);
+        if (!text) {
+            return nullptr;
+        }
+        // Client text: looked up in the pool, never added to it
+        const Optional<PoolString> name = PoolString::Find(*text);
+        if (!name || _store.FindHeld(*name) == nullptr) {
+            return nullptr;
+        }
+        return &DocumentOf(*name);
+    }
+
+    ContentDocument& ConfigDocumentSource::DocumentOf(PoolString name) {
+        UniquePtr<ConfigContentDocument>& document = _documents[name];
+        if (!document) {
+            document = MakeUnique<ConfigContentDocument>(_store, name, _written);
+        }
+        return *document;
+    }
+
+}  // namespace BECore

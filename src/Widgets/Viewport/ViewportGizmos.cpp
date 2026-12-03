@@ -1,10 +1,14 @@
 #include "ViewportGizmos.h"
 
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/ScenePick.h>
 #include <EASTL/algorithm.h>
+#include <Events/SceneEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
@@ -182,6 +186,33 @@ namespace BECore {
             camera.ZoomAt(ViewportCamera::WheelFactor(io.MouseWheel), {io.MousePos.x, io.MousePos.y}, panel, baseZoom);
         }
         return false;
+    }
+
+    GizmoEditSession::GizmoEditSession() {
+        Subscribe<SceneEvents::SceneStructureEditedEvent, &GizmoEditSession::OnSceneStructureEdited>(this);
+        Subscribe<ScenesWillRestoreEvent, &GizmoEditSession::OnScenesWillRestore>(this);
+    }
+
+    void GizmoEditSession::OnScenesWillRestore() {
+        SceneManager* const sceneManager = CoreManager::FindSceneManager();
+        Abort(sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr);
+        _scene = nullptr;
+        _nodes.clear();
+        _edits.clear();
+        _alive.clear();
+        _missing.clear();
+    }
+
+    void GizmoEditSession::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
+        if (!_drag.IsActive()) {
+            return;
+        }
+        SceneManager* const sceneManager = CoreManager::FindSceneManager();
+        Scene* const active = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
+        // Asked now: by the next frame a new node may have the address of one the drag lost
+        if (active == nullptr || active != _scene || !ConfirmNodes(*active)) {
+            Abort(active);
+        }
     }
 
     bool GizmoEditSession::Begin(Scene& scene, Span<SceneNode* const> nodes, Span<const Gizmo::Item> items, Gizmo::Tool tool, Gizmo::Space space, Gizmo::Handle handle, Vec2 point,

@@ -13,10 +13,12 @@ import pytest
 ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
+import artgen_comfyui  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_reference  # noqa: E402
+from artgen_comfyui import ReferenceUse  # noqa: E402
 from artgen_generators import tiny_png  # noqa: E402
-from artgen_reference import ReferenceUse  # noqa: E402
+from test_artgen import graph_of  # noqa: E402
 
 PRESET = {"preset": 1, "title": "Test", "workflow": "sdxl_basic", "prompt": "a {subject}", "size": [512, 768], "params": {"steps": 12}}
 REFERENCE = {"mode": "init", "image": "assets/artgen/rook.png", "weight": 0.25}
@@ -47,12 +49,12 @@ def write_workflow(game, name, graph, inputs):
 
 
 def engine_workflow(name):
-    folder = artgen_preset.ENGINE_WORKFLOWS
+    folder = artgen_comfyui.ENGINE_WORKFLOWS
     return json.loads((folder / f"{name}.json").read_text(encoding="utf-8")), json.loads((folder / f"{name}.inputs.json").read_text(encoding="utf-8"))
 
 
 def use_of(preset, mode="init", weight=0.25, game_root=None):
-    return ReferenceUse(mode, weight, "artgen_ref_x.png", artgen_reference.effective_workflow(preset.workflow, mode, game_root))
+    return ReferenceUse(mode, weight, "artgen_ref_x.png", artgen_comfyui.effective_workflow(preset.workflow, mode, game_root))
 
 
 # --- the shape and the weight
@@ -194,27 +196,27 @@ def test_the_requests_reference_replaces_the_presets_whole(game):
 
 
 def test_the_map_names_the_workflow_that_runs_a_mode(game):
-    base = artgen_preset.load_workflow("sdxl_cutout", game)
+    base = artgen_comfyui.load_workflow("sdxl_cutout", game)
     assert base.reference == {"init": "sdxl_img2img_cutout", "style": "sdxl_ipadapter_cutout", "structure": "sdxl_controlnet_cutout"}
-    assert artgen_reference.effective_workflow(base, "init", game).name == "sdxl_img2img_cutout"
-    assert artgen_reference.effective_workflow(base, "style", game).name == "sdxl_ipadapter_cutout"
-    assert artgen_reference.effective_workflow(base, "structure", game).name == "sdxl_controlnet_cutout"
-    plain = artgen_preset.load_workflow("sdxl_basic")
-    assert artgen_reference.effective_workflow(plain, "init").name == "sdxl_img2img"
-    assert artgen_reference.effective_workflow(plain, "style").name == "sdxl_ipadapter"
-    assert artgen_reference.effective_workflow(plain, "structure").name == "sdxl_controlnet"
+    assert artgen_comfyui.effective_workflow(base, "init", game).name == "sdxl_img2img_cutout"
+    assert artgen_comfyui.effective_workflow(base, "style", game).name == "sdxl_ipadapter_cutout"
+    assert artgen_comfyui.effective_workflow(base, "structure", game).name == "sdxl_controlnet_cutout"
+    plain = artgen_comfyui.load_workflow("sdxl_basic")
+    assert artgen_comfyui.effective_workflow(plain, "init").name == "sdxl_img2img"
+    assert artgen_comfyui.effective_workflow(plain, "style").name == "sdxl_ipadapter"
+    assert artgen_comfyui.effective_workflow(plain, "structure").name == "sdxl_controlnet"
 
 
 def test_a_workflow_that_takes_the_picture_serves_its_own_mode(game):
-    workflow = artgen_preset.load_workflow("sdxl_img2img", game)
-    assert workflow.reference == {} and artgen_reference.effective_workflow(workflow, "init", game) is workflow
+    workflow = artgen_comfyui.load_workflow("sdxl_img2img", game)
+    assert workflow.reference == {} and artgen_comfyui.effective_workflow(workflow, "init", game) is workflow
 
 
 def test_a_mode_the_workflow_cannot_run_is_refused_naming_the_modes_it_has(game):
     with pytest.raises(artgen_preset.PresetError, match=r"'sao_sfx' cannot run the reference mode 'init' \(its modes: none\)"):
-        artgen_reference.effective_workflow(artgen_preset.load_workflow("sao_sfx"), "init")
+        artgen_comfyui.effective_workflow(artgen_comfyui.load_workflow("sao_sfx"), "init")
     with pytest.raises(artgen_preset.PresetError, match=r"'sdxl_img2img' cannot run the reference mode 'structure' \(its modes: init\)"):
-        artgen_reference.effective_workflow(artgen_preset.load_workflow("sdxl_img2img"), "structure")
+        artgen_comfyui.effective_workflow(artgen_comfyui.load_workflow("sdxl_img2img"), "structure")
 
 
 def test_a_preset_whose_workflow_cannot_run_its_reference_is_refused_at_load(game):
@@ -226,24 +228,24 @@ def test_a_preset_whose_workflow_cannot_run_its_reference_is_refused_at_load(gam
 
 
 def test_the_engines_maps_keep_every_input_of_their_bases():
-    found = artgen_preset.find_workflows(None)
+    found = artgen_comfyui.find_workflows(None)
     mapped_any = False
     for name, base in found.items():
-        assert isinstance(base, artgen_preset.Workflow), f"{name}: {base}"
+        assert isinstance(base, artgen_comfyui.Workflow), f"{name}: {base}"
         for mode, target in base.reference.items():
             mapped_any = True
             variant = found[target]
-            assert artgen_preset.REFERENCE_IMAGE_INPUT in variant.inputs
+            assert artgen_comfyui.REFERENCE_IMAGE_INPUT in variant.inputs
             assert artgen_reference.MODES[mode].weight_input in variant.inputs
             assert variant.kind == base.kind
-            lacking = [k for k in base.inputs if k not in artgen_preset.RESERVED_KEYS and k not in variant.inputs]
+            lacking = [k for k in base.inputs if k not in artgen_comfyui.RESERVED_KEYS and k not in variant.inputs]
             assert lacking == [], f"{target} lacks {lacking} of {name}"
     assert mapped_any
 
 
 def test_the_img2img_graphs_lay_the_picture_under_the_alpha_and_end_like_their_bases():
     for base_name, variant_name in (("sdxl_basic", "sdxl_img2img"), ("sdxl_cutout", "sdxl_img2img_cutout")):
-        base, variant = artgen_preset.load_workflow(base_name), artgen_preset.load_workflow(variant_name)
+        base, variant = artgen_comfyui.load_workflow(base_name), artgen_comfyui.load_workflow(variant_name)
         assert variant.graph["3"]["inputs"]["latent_image"] == ["28", 0], "the sampler starts from the encoded picture"
         classes = [n["class_type"] for n in variant.graph.values()]
         for needed in ("LoadImage", "ImageScale", "InvertMask", "ImageCompositeMasked", "EmptyImage", "VAEEncode"):
@@ -253,12 +255,12 @@ def test_the_img2img_graphs_lay_the_picture_under_the_alpha_and_end_like_their_b
         ending = {k: v for k, v in base.graph.items() if k in ("8", "9", "11", "12", "13", "14")}
         for node, value in ending.items():
             assert {k: v for k, v in variant.graph[node].items() if k != "inputs"} == {k: v for k, v in value.items() if k != "inputs"}
-    assert artgen_preset.load_workflow("sdxl_img2img").graph["3"]["inputs"]["denoise"] == 0.6
+    assert artgen_comfyui.load_workflow("sdxl_img2img").graph["3"]["inputs"]["denoise"] == 0.6
 
 
 def test_the_style_graphs_start_from_noise_and_hand_the_adapter_the_picture_over_grey():
     for base_name, variant_name in (("sdxl_basic", "sdxl_ipadapter"), ("sdxl_cutout", "sdxl_ipadapter_cutout")):
-        base, variant = artgen_preset.load_workflow(base_name), artgen_preset.load_workflow(variant_name)
+        base, variant = artgen_comfyui.load_workflow(base_name), artgen_comfyui.load_workflow(variant_name)
         graph = variant.graph
         adapter = next(node for node, n in graph.items() if n["class_type"] == "IPAdapterAdvanced")
         assert graph["3"]["inputs"]["model"] == [adapter, 0], "the sampler runs the model the adapter patched"
@@ -282,7 +284,7 @@ CONTROL_INPUTS = ("reference_image", "control_strength", "control_net", "canny_l
 
 def test_the_structure_graphs_start_from_noise_and_hold_the_edges_of_the_picture_over_grey():
     for base_name, variant_name in (("sdxl_basic", "sdxl_controlnet"), ("sdxl_cutout", "sdxl_controlnet_cutout")):
-        base, variant = artgen_preset.load_workflow(base_name), artgen_preset.load_workflow(variant_name)
+        base, variant = artgen_comfyui.load_workflow(base_name), artgen_comfyui.load_workflow(variant_name)
         graph = variant.graph
         for key in CONTROL_INPUTS:
             assert key in variant.inputs, key
@@ -309,12 +311,12 @@ def test_the_structure_graphs_start_from_noise_and_hold_the_edges_of_the_picture
 
 def test_the_structure_graphs_size_the_latent_the_picture_and_the_grey_by_the_same_width_and_height():
     for name in ("sdxl_controlnet", "sdxl_controlnet_cutout"):
-        variant = artgen_preset.load_workflow(name)
+        variant = artgen_comfyui.load_workflow(name)
         assert variant.inputs["width"] == [["5", "width"], ["21", "width"], ["24", "width"], ["26", "width"]]
         assert variant.inputs["height"] == [["5", "height"], ["21", "height"], ["24", "height"], ["26", "height"]]
 
 
-@pytest.mark.parametrize("name", sorted(p.name[:-len(".json")] for p in artgen_preset.ENGINE_WORKFLOWS.glob("*.json") if not p.name.endswith(".inputs.json")))
+@pytest.mark.parametrize("name", sorted(p.name[:-len(".json")] for p in artgen_comfyui.ENGINE_WORKFLOWS.glob("*.json") if not p.name.endswith(".inputs.json")))
 def test_every_link_of_an_engine_graph_points_to_a_node_of_it(name):
     graph, _ = engine_workflow(name)
     for node_id, node in graph.items():
@@ -338,7 +340,7 @@ def test_a_mapped_workflow_that_lacks_what_its_base_has_is_refused(game, change,
     base_inputs["reference"] = {"init": "variant"}
     write_workflow(game, "base", base_graph, base_inputs)
     with pytest.raises(artgen_preset.PresetError, match=message) as error:
-        artgen_preset.load_workflow("base", game)
+        artgen_comfyui.load_workflow("base", game)
     assert "base.inputs.json" in str(error.value)
 
 
@@ -348,7 +350,7 @@ def test_a_malformed_map_is_refused(game, reference):
     inputs["reference"] = reference
     write_workflow(game, "base", graph, inputs)
     with pytest.raises(artgen_preset.PresetError, match="base.inputs.json"):
-        artgen_preset.load_workflow("base", game)
+        artgen_comfyui.load_workflow("base", game)
 
 
 def test_a_workflow_that_maps_itself_is_refused_not_looped(game):
@@ -356,11 +358,11 @@ def test_a_workflow_that_maps_itself_is_refused_not_looped(game):
     inputs["reference"] = {"init": "sdxl_img2img"}
     write_workflow(game, "sdxl_img2img", graph, inputs)
     with pytest.raises(artgen_preset.PresetError, match="has a reference map of its own"):
-        artgen_preset.load_workflow("sdxl_img2img", game)
+        artgen_comfyui.load_workflow("sdxl_img2img", game)
 
 
 def test_the_reference_key_is_not_an_input_of_the_form_nor_of_params(game):
-    described = artgen_preset.load_workflow("sdxl_basic").describe()
+    described = artgen_comfyui.load_workflow("sdxl_basic").describe()
     assert "reference" not in described["inputs"]
     with pytest.raises(artgen_preset.PresetError, match="set by the service"):
         preset_with(game, params={"reference": 1})
@@ -375,7 +377,7 @@ def test_a_graph_with_a_reference_sets_the_picture_and_the_denoise_and_leaves_th
     preset = preset_with(game)
     reference = use_of(preset, weight=0.25)
     templates = json.dumps([preset.workflow.graph, reference.workflow.graph], sort_keys=True)
-    graph = artgen_preset.build_graph(preset, "knight", 7, file_prefix="artgen_x", reference=reference)
+    graph = graph_of(preset, "knight", 7, file_prefix="artgen_x", reference=reference)
     assert graph["20"]["inputs"]["image"] == "artgen_ref_x.png"
     assert graph["3"]["inputs"]["denoise"] == 0.75
     assert graph["3"]["inputs"]["seed"] == 7 and graph["3"]["inputs"]["steps"] == 12
@@ -384,37 +386,37 @@ def test_a_graph_with_a_reference_sets_the_picture_and_the_denoise_and_leaves_th
         assert (graph[node]["inputs"]["width"], graph[node]["inputs"]["height"]) == (512, 768)
     assert graph["9"]["inputs"]["filename_prefix"] == "artgen_x"
     assert json.dumps([preset.workflow.graph, reference.workflow.graph], sort_keys=True) == templates
-    assert "20" not in artgen_preset.build_graph(preset, "knight", 7)
+    assert "20" not in graph_of(preset, "knight", 7)
 
 
 def test_a_style_graph_sets_the_picture_and_the_adapter_weight_and_has_no_denoise_to_touch(game):
     preset = preset_with(game, workflow="sdxl_cutout")
     reference = use_of(preset, mode="style", weight=1.3)
-    graph = artgen_preset.build_graph(preset, "knight", 7, reference=reference)
+    graph = graph_of(preset, "knight", 7, reference=reference)
     assert graph["20"]["inputs"]["image"] == "artgen_ref_x.png"
     assert graph["32"]["inputs"]["weight"] == 1.3 and graph["32"]["inputs"]["weight_type"] == "style transfer"
     assert graph["3"]["inputs"]["denoise"] == 1.0, "the mode has no denoise: the sampler starts from noise"
     assert (graph["5"]["inputs"]["width"], graph["5"]["inputs"]["height"]) == (512, 768)
     assert graph["12"]["class_type"] == "RemoveBackground"
-    assert artgen_preset.models_of(graph)["ipadapter_file"] == ["ip-adapter-plus_sdxl_vit-h.safetensors"]
+    assert artgen_comfyui.models_of(graph)["ipadapter_file"] == ["ip-adapter-plus_sdxl_vit-h.safetensors"]
 
 
 def test_a_structure_graph_sets_the_picture_the_strength_and_the_sizes_and_has_no_denoise_to_touch(game):
     preset = preset_with(game, workflow="sdxl_cutout")
     reference = use_of(preset, mode="structure", weight=1.1)
-    graph = artgen_preset.build_graph(preset, "knight", 7, reference=reference)
+    graph = graph_of(preset, "knight", 7, reference=reference)
     assert graph["20"]["inputs"]["image"] == "artgen_ref_x.png"
     assert graph["42"]["inputs"]["strength"] == 1.1
     assert graph["3"]["inputs"]["denoise"] == 1.0, "the mode has no denoise: the sampler starts from noise"
     for node in ("5", "21", "24", "26"):
         assert (graph[node]["inputs"]["width"], graph[node]["inputs"]["height"]) == (512, 768)
     assert graph["12"]["class_type"] == "RemoveBackground"
-    assert artgen_preset.models_of(graph)["control_net_name"] == ["xinsir-controlnet-canny-sdxl-1.0.safetensors"]
+    assert artgen_comfyui.models_of(graph)["control_net_name"] == ["xinsir-controlnet-canny-sdxl-1.0.safetensors"]
 
 
 def test_a_graph_without_a_reference_is_what_it_was(game):
     preset = preset_with(game)
-    graph = artgen_preset.build_graph(preset, "knight", 7)
+    graph = graph_of(preset, "knight", 7)
     assert graph["5"]["inputs"]["width"] == 512 and "denoise" in graph["3"]["inputs"] and graph["3"]["inputs"]["denoise"] == 1.0
 
 
@@ -422,16 +424,16 @@ def test_a_denoise_in_params_collides_with_the_weight(game):
     write_preset(game, "direct", {**PRESET, "workflow": "sdxl_img2img", "params": {"denoise": 0.3}})
     preset = artgen_preset.load_preset(game / "artgen" / "presets" / "direct.json", game)
     with pytest.raises(artgen_preset.PresetError, match="\"denoise\" is set by the reference weight"):
-        artgen_preset.build_graph(preset, "x", 1, reference=use_of(preset))
+        graph_of(preset, "x", 1, reference=use_of(preset))
 
 
 def test_a_reference_workflow_run_without_a_reference_is_refused(game):
     write_preset(game, "direct", {**PRESET, "workflow": "sdxl_img2img", "reference": REFERENCE})
     preset = artgen_preset.load_preset(game / "artgen" / "presets" / "direct.json", game)
     assert preset.workflow.name == "sdxl_img2img"
-    assert artgen_preset.build_graph(preset, "x", 1, reference=use_of(preset))["3"]["inputs"]["denoise"] == 0.75
+    assert graph_of(preset, "x", 1, reference=use_of(preset))["3"]["inputs"]["denoise"] == 0.75
     with pytest.raises(artgen_preset.PresetError, match="needs a reference picture"):
-        artgen_preset.build_graph(preset, "x", 1)
+        graph_of(preset, "x", 1)
 
 
 def test_a_game_workflow_with_its_own_map_runs_through_the_mapped_one(game):
@@ -445,7 +447,7 @@ def test_a_game_workflow_with_its_own_map_runs_through_the_mapped_one(game):
     preset = preset_with(game, workflow="mine", params={})
     reference = use_of(preset, game_root=game)
     assert reference.workflow.name == "variant" and reference.workflow.source == "game"
-    assert artgen_preset.build_graph(preset, "x", 1, reference=reference)["3"]["inputs"]["steps"] == 99
+    assert graph_of(preset, "x", 1, reference=reference)["3"]["inputs"]["steps"] == 99
 
 
 # --- the picture
@@ -466,9 +468,9 @@ def test_a_picture_inside_the_game_root_is_read_with_its_hash_and_a_name_by_cont
     put(game, "assets/artgen/rook.png", PNG)
     image = artgen_reference.resolve_image(game, "assets/artgen/rook.png")
     assert image.data == PNG and image.sha256 == hashlib.sha256(PNG).hexdigest() and image.extension == ".png"
-    assert image.upload_name == f"artgen_ref_{image.sha256[:16]}.png"
+    assert artgen_comfyui.upload_name(image) == f"artgen_ref_{image.sha256[:16]}.png"
     put(game, "other/copy.png", PNG)
-    assert artgen_reference.resolve_image(game, "other/copy.png").upload_name == image.upload_name
+    assert artgen_comfyui.upload_name(artgen_reference.resolve_image(game, "other/copy.png")) == artgen_comfyui.upload_name(image)
 
 
 @pytest.mark.parametrize("data, extension", [(PNG, ".png"), (JPEG, ".jpg"), (WEBP, ".webp")])

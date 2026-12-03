@@ -1,0 +1,8 @@
+{
+  "preset": 1,
+  "title": "Flat icon (Gemini, paid)",
+  "provider": "gemini",
+  "prompt": "{subject}, a flat vector icon, bold simple shapes, thick outline, limited palette, centered, the whole of it in view, plain white background",
+  "size": [1024, 1024],
+  "params": {"background": "opaque", "thinking": "minimal"}
+}

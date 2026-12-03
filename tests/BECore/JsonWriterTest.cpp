@@ -342,9 +342,16 @@ namespace BECore::Tests {
         size_t checked = 0;
         Digest digest;
         for (size_t n = 0; n < kRandomDoubles; ++n) {
-            const double value =
-                (n % 3 == 0) ? std::bit_cast<double>(random())
-                             : (n % 3 == 1 ? static_cast<double>(static_cast<int64_t>(random())) / 1024.0 : std::ldexp(static_cast<double>(random() >> 11), static_cast<int>(random() % 80) - 60));
+            double value = 0.0;
+            if (n % 3 == 0) {
+                value = std::bit_cast<double>(random());
+            } else if (n % 3 == 1) {
+                value = static_cast<double>(static_cast<int64_t>(random())) / 1024.0;
+            } else {
+                // Two statements: the order of two draws inside one call is the compiler's choice
+                const double mantissa = static_cast<double>(random() >> 11);
+                value = std::ldexp(mantissa, static_cast<int>(random() % 80) - 60);
+            }
             if (!std::isfinite(value)) {
                 continue;
             }

@@ -2,6 +2,7 @@
 
 #include <Generated/MainMenuModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 
 namespace BECore {
@@ -29,6 +30,11 @@ namespace BECore {
     }
 
     void MainMenuModel::Update() {
+        const IUndoTarget& target = EditorUndoRegistry::GetInstance().GetTarget();
+        const bool takesSteps = target.TakesSteps();
+        _view.canUndo = takesSteps && target.GetHistory().CanUndo();
+        _view.canRedo = takesSteps && target.GetHistory().CanRedo();
+
         IEditorLayoutHost* host = FindHost();
         if (host != nullptr && !_scanned) {
             Rescan(*host);

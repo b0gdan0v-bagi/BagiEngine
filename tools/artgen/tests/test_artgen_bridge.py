@@ -13,8 +13,9 @@ ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen_bridge  # noqa: E402
+from artgen_comfyui import ComfyUIGenerator  # noqa: E402
 from artgen_generators import FakeGenerator, GeneratorState, tiny_png  # noqa: E402
-from test_artgen import AlwaysCut, CutOutGenerator  # noqa: E402
+from test_artgen import AlwaysCut, ComfyCutOut, CutOutGenerator, comfy, without_kinds  # noqa: E402,F401
 
 WAIT_LIMIT_S = 20.0
 
@@ -41,7 +42,7 @@ class FakeEditor:
             self.polls.append(params)
             answer = {"gameRoot": self.game_root}
             if self.run and self.run["state"] == "Queued":
-                answer["request"] = {k: self.run[k] for k in ("id", "preset", "presetName", "subject", "count", "seed", "outDir", "name", "reference", "minPass", "extra") if k in self.run}
+                answer["request"] = {k: self.run[k] for k in ("id", "preset", "presetName", "subject", "count", "seed", "outDir", "name", "reference", "minPass", "extra", "maxCost") if k in self.run}
                 self.run["state"] = "Running"
             elif self.run and self.run["state"] == "Running" and self.cancel_requested:
                 answer["cancel"] = self.run["id"]
@@ -51,6 +52,8 @@ class FakeEditor:
             return {"stale": True}
         if method == "artgen_progress":
             self.run["steps"].append((params["image"], params["step"], params["steps"]))
+        elif method == "artgen_spend_report":
+            pass  # recorded in `calls`
         elif method == "artgen_image":
             self.run["variants"].append(params)
         elif method == "artgen_done":
@@ -93,6 +96,12 @@ def test_the_first_poll_learns_the_game_and_the_next_reports_its_presets(game):
     assert workflows["sdxl_basic"]["inputs"]["sampler"]["choices"] == ["euler", "dpmpp_2m"], "the fake generator's choices"
 
 
+def test_the_poll_says_which_provider_takes_a_workflow(game):
+    editor = FakeEditor(game)
+    artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None).tick()
+    assert {row["name"]: row["workflows"] for row in editor.polls[0]["providers"]} == {"comfyui": True, "gemini": False}
+
+
 def test_a_draft_runs_with_its_content_in_the_provenance(game):
     editor = FakeEditor(game)
     bridge = artgen_bridge.Bridge(editor, FakeGenerator(), log=lambda *a: None)
@@ -131,7 +140,7 @@ def test_a_request_runs_and_reports_back(game):
         assert Path(variant["path"]).parent == game / "artgen" / "out"
     assert (0, 2, 2) in editor.run["steps"] and (1, 1, 2) in editor.run["steps"]
     assert not bridge.busy
-    assert len(generator.graphs) == 2
+    assert len(generator.seeds) == 2
 
 
 def test_a_request_with_a_folder_and_a_name_writes_there(game):
@@ -171,7 +180,7 @@ def test_a_bad_out_dir_fails_the_run_and_writes_nothing(game, bad):
     editor.request("wood", "knight", count=1, outDir=bad)
     run_until(bridge, editor, lambda: editor.run["state"] == "Failed")
     assert "outDir" in editor.run["error"]
-    assert generator.graphs == [] and not (game / "artgen" / "out").exists()
+    assert generator.seeds == [] and not (game / "artgen" / "out").exists()
     assert not (game.parent / "out2").exists()
 
 
@@ -184,7 +193,7 @@ def test_a_bad_name_fails_the_run_and_writes_nothing(game, bad):
     editor.request("wood", "knight", count=1, outDir="set/job", name=bad)
     run_until(bridge, editor, lambda: editor.run["state"] == "Failed")
     assert "name" in editor.run["error"]
-    assert generator.graphs == [] and not (game / "artgen" / "out").exists()
+    assert generator.seeds == [] and not (game / "artgen" / "out").exists()
 
 
 def test_a_bad_request_does_not_stop_the_next_one(game):
@@ -197,19 +206,18 @@ def test_a_bad_request_does_not_stop_the_next_one(game):
     run_until(bridge, editor, lambda: editor.run["state"] == "Done")
 
 
-def test_a_request_with_a_reference_reads_the_picture_from_the_game_root(game):
+def test_a_request_with_a_reference_reads_the_picture_from_the_game_root(comfy, game):
     picture = tiny_png(4, 4, (9, 9, 200))
     (game / "assets").mkdir()
     (game / "assets" / "rook.png").write_bytes(picture)
     editor = FakeEditor(game)
-    generator = FakeGenerator()
-    bridge = artgen_bridge.Bridge(editor, generator, log=lambda *a: None)
+    bridge = artgen_bridge.Bridge(editor, ComfyUIGenerator(comfy.url), log=lambda *a: None)
     bridge.tick()
     editor.request("wood", "rook", count=1, seed=4, reference={"mode": "init", "image": "assets/rook.png", "weight": 0.3})
     run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
     assert editor.run["state"] == "Done", editor.run["error"]
-    assert [data for _, data in generator.uploads] == [picture]
-    assert generator.graphs[0]["3"]["inputs"]["denoise"] == pytest.approx(0.7)
+    assert [data for _, data, _ in comfy.uploads] == [picture]
+    assert comfy.prompts[0]["3"]["inputs"]["denoise"] == pytest.approx(0.7)
     provenance = json.loads(Path(editor.run["variants"][0]["provenance"]).read_text(encoding="utf-8"))
     assert provenance["reference"]["image"] == "assets/rook.png" and provenance["reference"]["workflow"] == "sdxl_img2img"
 
@@ -220,59 +228,53 @@ def test_a_request_with_a_reference_reads_the_picture_from_the_game_root(game):
     ({"mode": "warp", "image": "assets/rook.png"}, "reference.mode"),
     ("assets/rook.png", "must be an object"),
 ])
-def test_a_bad_reference_fails_the_run_with_the_reason_and_writes_nothing(game, reference, message):
+def test_a_bad_reference_fails_the_run_with_the_reason_and_writes_nothing(comfy, game, reference, message):
     editor = FakeEditor(game)
-    generator = FakeGenerator()
-    bridge = artgen_bridge.Bridge(editor, generator, log=lambda *a: None)
+    bridge = artgen_bridge.Bridge(editor, ComfyUIGenerator(comfy.url), log=lambda *a: None)
     bridge.tick()
     editor.request("wood", "rook", count=1, reference=reference)
     run_until(bridge, editor, lambda: editor.run["state"] == "Failed")
     assert message in editor.run["error"]
-    assert generator.graphs == [] and generator.uploads == [] and not (game / "artgen" / "out").exists()
+    assert comfy.prompts == [] and comfy.uploads == [] and not (game / "artgen" / "out").exists()
     editor.request("wood", "rook", count=1)
     run_until(bridge, editor, lambda: editor.run["state"] == "Done")
 
 
-def test_a_style_run_on_a_generator_without_the_style_kind_fails_with_the_install_command(game):
+def test_a_style_run_on_a_generator_without_the_style_kind_fails_with_the_install_command(comfy, game):
     (game / "assets").mkdir()
     (game / "assets" / "rook.png").write_bytes(tiny_png(4, 4, (9, 9, 200)))
     editor = FakeEditor(game)
-    generator = FakeGenerator()
-    generator.kinds = ["audio", "image"]
-    bridge = artgen_bridge.Bridge(editor, generator, log=lambda *a: None)
+    bridge = artgen_bridge.Bridge(editor, without_kinds(comfy, "style", "structure"), log=lambda *a: None)
     bridge.tick()
     editor.request("wood", "rook", count=1, reference={"mode": "style", "image": "assets/rook.png"})
     run_until(bridge, editor, lambda: editor.run["state"] == "Failed")
     assert "install --style" in editor.run["error"]
-    assert generator.graphs == [] and generator.uploads == [] and not (game / "artgen" / "out").exists()
+    assert comfy.prompts == [] and comfy.uploads == [] and not (game / "artgen" / "out").exists()
 
 
-def test_a_structure_run_on_a_generator_without_the_structure_kind_fails_with_the_install_command(game):
+def test_a_structure_run_on_a_generator_without_the_structure_kind_fails_with_the_install_command(comfy, game):
     (game / "assets").mkdir()
     (game / "assets" / "rook.png").write_bytes(tiny_png(4, 4, (9, 9, 200)))
     editor = FakeEditor(game)
-    generator = FakeGenerator()
-    generator.kinds = ["audio", "image", "style"]
-    bridge = artgen_bridge.Bridge(editor, generator, log=lambda *a: None)
+    bridge = artgen_bridge.Bridge(editor, without_kinds(comfy, "structure"), log=lambda *a: None)
     bridge.tick()
     editor.request("wood", "rook", count=1, reference={"mode": "structure", "image": "assets/rook.png"})
     run_until(bridge, editor, lambda: editor.run["state"] == "Failed")
     assert "install --structure" in editor.run["error"]
-    assert generator.graphs == [] and generator.uploads == [] and not (game / "artgen" / "out").exists()
+    assert comfy.prompts == [] and comfy.uploads == [] and not (game / "artgen" / "out").exists()
 
 
-def test_a_structure_reference_of_a_set_job_reaches_the_generator_unchanged(game):
+def test_a_structure_reference_of_a_set_job_reaches_the_generator_unchanged(comfy, game):
     (game / "assets").mkdir()
     (game / "assets" / "rook.png").write_bytes(tiny_png(4, 4, (9, 9, 200)))
     editor = FakeEditor(game)
-    generator = FakeGenerator()
-    bridge = artgen_bridge.Bridge(editor, generator, log=lambda *a: None)
+    bridge = artgen_bridge.Bridge(editor, ComfyUIGenerator(comfy.url), log=lambda *a: None)
     bridge.tick()
     reference = {"mode": "structure", "image": "assets/rook.png", "weight": 1.2}
     editor.request("wood", "white rook", count=1, seed=3, outDir="set_1/white-rook", name="white-rook", reference=reference)
     run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
     assert editor.run["state"] == "Done", editor.run["error"]
-    assert generator.graphs[0]["42"]["inputs"]["strength"] == 1.2
+    assert comfy.prompts[0]["42"]["inputs"]["strength"] == 1.2
     provenance = json.loads(Path(editor.run["variants"][0]["provenance"]).read_text(encoding="utf-8"))
     assert provenance["reference"]["mode"] == "structure" and provenance["reference"]["weight"] == 1.2 and provenance["workflow"] == "sdxl_controlnet"
 
@@ -324,7 +326,7 @@ def test_a_bad_min_pass_or_extra_fails_the_run_and_the_next_request_still_runs(g
     editor.request("wood", "knight", count=2, **keys)
     run_until(bridge, editor, lambda: editor.run["state"] == "Failed")
     assert message in editor.run["error"]
-    assert generator.graphs == [] and not (game / "artgen" / "out").exists()
+    assert generator.seeds == [] and not (game / "artgen" / "out").exists()
     editor.request("wood", "knight", count=1)
     run_until(bridge, editor, lambda: editor.run["state"] == "Done")
 
@@ -335,10 +337,10 @@ def test_a_cancel_from_the_editor_stops_the_generator(game):
     release = threading.Event()
 
     class SlowGenerator(FakeGenerator):
-        def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
+        def render(self, job, seed, on_progress=None, cancel=None):
             started.set()
             release.wait(WAIT_LIMIT_S)
-            return super().run(graph, on_progress, cancel, timeout_s)
+            return super().render(job, seed, on_progress, cancel)
 
     bridge = artgen_bridge.Bridge(editor, SlowGenerator(), log=lambda *a: None)
     bridge.tick()
@@ -387,10 +389,10 @@ def test_stop_cancels_a_run_in_work(game):
     seen_cancel = threading.Event()
 
     class WaitingGenerator(FakeGenerator):
-        def run(self, graph, on_progress=None, cancel=None, timeout_s=0):
+        def render(self, job, seed, on_progress=None, cancel=None):
             assert cancel.wait(WAIT_LIMIT_S)
             seen_cancel.set()
-            return super().run(graph, on_progress, cancel, timeout_s)
+            return super().render(job, seed, on_progress, cancel)
 
     bridge = artgen_bridge.Bridge(editor, WaitingGenerator(), log=lambda *a: None)
     bridge.tick()
@@ -588,12 +590,11 @@ def test_a_sound_reaches_the_editor_as_audio(game):
     assert variant["kind"] == "audio" and variant["path"].endswith("pawn_2.flac")
 
 
-def test_a_style_request_with_min_pass_and_extra_writes_the_verdicts_the_editor_reads(game):
+def test_a_style_request_with_min_pass_and_extra_writes_the_verdicts_the_editor_reads(comfy, game):
     (game / "assets").mkdir()
     (game / "assets" / "rook.png").write_bytes(tiny_png(4, 4, (9, 9, 200)))
     editor = FakeEditor(game)
-    generator = CutOutGenerator()
-    bridge = artgen_bridge.Bridge(editor, generator, log=lambda *a: None)
+    bridge = artgen_bridge.Bridge(editor, ComfyCutOut(comfy.url), log=lambda *a: None)
     bridge.tick()
     editor.request("wood", "knight", count=2, seed=5, minPass=2, extra=3, reference={"mode": "style", "image": "assets/rook.png"})
     run_until(bridge, editor, lambda: editor.run["state"] not in ("Queued", "Running"))
@@ -602,4 +603,4 @@ def test_a_style_request_with_min_pass_and_extra_writes_the_verdicts_the_editor_
     provenances = [json.loads(Path(v["provenance"]).read_text(encoding="utf-8")) for v in editor.run["variants"]]
     assert [p["checks"]["passed"] for p in provenances] == [False, True, False, True], "the editor reads the verdict from these files"
     assert {p["reference"]["mode"] for p in provenances} == {"style"}
-    assert len(generator.uploads) == 1
+    assert len(comfy.uploads) == 1

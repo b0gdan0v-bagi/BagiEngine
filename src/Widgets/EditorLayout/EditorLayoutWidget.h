@@ -37,7 +37,7 @@ namespace BECore {
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, reset its layout and open the palette (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by
     // `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The menu bar is the asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn
-    // through `PanelBarsRegistry`; the commands game.play, game.pause and game.step drive the engine's GamePause, which is the single truth: the model copies its flag every frame.
+    // through `PanelBarsRegistry`; the `game.*` commands change the engine (`EditorPlayCommands.h`), which is the single truth: the play model is copied from it every frame.
     //
     // It is the IEditorLayoutHost of the editor (registered in Initialize, for its lifetime): the models of the panel assets reach the
     // settings and the layouts through it. A NotifyPreferencesChanged is applied and announced in the next Update.
@@ -45,8 +45,8 @@ namespace BECore {
         BE_CLASS(EditorLayoutWidget)
     public:
         EditorLayoutWidget() = default;
-        /// Stores the layout of the active workspace, and resumes a pause set from the editor (unless the manual clock holds it), so Game mode is never left
-        /// frozen without a button
+        /// Stores the layout of the active workspace, resumes a pause set from the editor (unless the manual clock holds it) and brings the game back to its
+        /// normal speed, so Game mode is never left frozen or slowed without a button
         ~EditorLayoutWidget() override;
 
         bool Initialize(IDeserializer& deserializer) override;
@@ -79,14 +79,6 @@ namespace BECore {
         void DrawMenuBar();
         /// The modal that says a browser editor keeps nothing; opened on the first Update after Initialize took the notice
         void DrawReloadNotice();
-        /// Emits the command of every chord pressed this frame
-        void DispatchHotkeys();
-        /// Pause / Resume through the model, written to the engine's GamePause (the pause of a manual clock is not lifted)
-        void TogglePause();
-        /// One stepped frame of kDefaultStepSeconds, only while the model is paused
-        void StepOnce();
-        /// Writes whether the model is Paused to GamePause
-        void WritePauseToEngine();
         /// Tells the panels the preferences they read (EditorPreferencesChangedEvent)
         void AnnouncePreferences() const;
 

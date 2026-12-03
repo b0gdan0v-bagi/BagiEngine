@@ -1,120 +1,148 @@
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Time/GamePause.h>
+#include <BECore/Time/Time.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
-#include <Widgets/EditorLayout/EditorPlayModel.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPlayCommands.h>
+#include <gtest/gtest.h>
 
 namespace BECore::Tests {
 
-    TEST(EditorPlayModelTest, StartsStoppedAndCanPause) {
-        const EditorPlayModel model;
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
-        EXPECT_EQ(model.GetStepCount(), 0u);
-        EXPECT_TRUE(model.CanPause());
-        EXPECT_FALSE(model.CanStep());
+    namespace {
+
+        constexpr double kHalfSpeed = 0.5;
+
+    }  // namespace
+
+    TEST(EditorPlayModelTest, WhileEditingTheGameIsStoppedAndNoButtonOfARunningGameCanBePressed) {
+        EditorPlayModel model;
+        for (const bool paused : {false, true}) {
+            model.Sync(true, paused, Time::kNormalTimeScale);
+            EXPECT_EQ(model.GetState(), EditorPlayState::Stopped) << "a pause held while editing is no pause of a game";
+            EXPECT_FALSE(model.CanPause());
+            EXPECT_FALSE(model.CanStep());
+            EXPECT_FALSE(model.CanSetSpeed());
+        }
     }
 
-    TEST(EditorPlayModelTest, PlayTogglesPlayAndStop) {
+    TEST(EditorPlayModelTest, ARunningGameCanBePausedAndOnlyAPausedOneStepped) {
         EditorPlayModel model;
-        model.PressPlay();
+        model.Sync(false, false, kHalfSpeed);
         EXPECT_EQ(model.GetState(), EditorPlayState::Playing);
+        EXPECT_DOUBLE_EQ(model.GetTimeScale(), kHalfSpeed);
         EXPECT_TRUE(model.CanPause());
         EXPECT_FALSE(model.CanStep());
+        EXPECT_TRUE(model.CanSetSpeed());
 
-        model.PressPlay();
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
-    }
-
-    TEST(EditorPlayModelTest, PlayStopsAPausedGame) {
-        EditorPlayModel model;
-        model.PressPlay();
-        model.PressPause();
-        ASSERT_EQ(model.GetState(), EditorPlayState::Paused);
-        model.PressPlay();
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
-
-        // The pause that was left behind does not come back: the next pause starts from Stopped
-        model.PressPause();
-        model.PressPause();
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
-    }
-
-    TEST(EditorPlayModelTest, PauseWorksFromStoppedAndReturnsThere) {
-        EditorPlayModel model;
-        model.PressPause();
-        EXPECT_EQ(model.GetState(), EditorPlayState::Paused);
-        EXPECT_TRUE(model.CanStep());
-
-        model.PressPause();
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
-    }
-
-    TEST(EditorPlayModelTest, PauseTogglesPlayingAndPaused) {
-        EditorPlayModel model;
-        model.PressPlay();
-        model.PressPause();
+        model.Sync(false, true, kHalfSpeed);
         EXPECT_EQ(model.GetState(), EditorPlayState::Paused);
         EXPECT_TRUE(model.CanPause());
         EXPECT_TRUE(model.CanStep());
+        EXPECT_TRUE(model.CanSetSpeed());
 
-        model.PressPause();
-        EXPECT_EQ(model.GetState(), EditorPlayState::Playing);
+        model.Sync(true, false, Time::kNormalTimeScale);
+        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped) << "nothing of the Play is remembered";
     }
 
-    TEST(EditorPlayModelTest, StepCountsOnlyWhilePausedAndSaysIfItIsDue) {
-        EditorPlayModel model;
-        EXPECT_FALSE(model.PressStep());
-        EXPECT_EQ(model.GetStepCount(), 0u);
+    /// The `game.*` commands over the engine's own session, pause and clock
+    class EditorPlayCommandsTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
 
-        model.PressPlay();
-        EXPECT_FALSE(model.PressStep());
-        EXPECT_EQ(model.GetStepCount(), 0u);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Playing);
+        void SetUp() override {
+            Session().BeginEditing();
+        }
 
-        model.PressPause();
-        EXPECT_TRUE(model.PressStep());
-        EXPECT_TRUE(model.PressStep());
-        EXPECT_EQ(model.GetStepCount(), 2u);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Paused);
+        void TearDown() override {
+            CoreManager::GetControlService().SetManualClock(false);
+            Session().Stop();
+            Session().Reset();
+            CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
+        }
 
-        model.PressPause();
-        EXPECT_FALSE(model.PressStep());
-        EXPECT_EQ(model.GetStepCount(), 2u);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Playing);
+        static PlaySession& Session() {
+            return CoreManager::GetPlaySession();
+        }
+
+        static void Run(PoolString id, StringView argument = {}) {
+            EXPECT_TRUE(RunEditorPlayCommand(id, argument)) << id.CStr();
+        }
+
+        static void StartPlay() {
+            Run(EditorCommandIds::kGamePlay);
+            Session().ApplyRequests(RunMode::Editor);
+        }
+    };
+
+    TEST_F(EditorPlayCommandsTest, PlayRequestsAPlayWhileEditingAndAStopWhilePlaying) {
+        Run(EditorCommandIds::kGamePlay);
+        EXPECT_TRUE(Session().IsEditing()) << "a widget only asks";
+        Session().ApplyRequests(RunMode::Editor);
+        EXPECT_FALSE(Session().IsEditing());
+        EXPECT_EQ(ReadEditorPlayModel().GetState(), EditorPlayState::Playing);
+        EXPECT_TRUE(Session().IsSaveBlocked()) << "the editor asked for this Play";
+
+        Run(EditorCommandIds::kGamePlay);
+        EXPECT_FALSE(Session().IsEditing());
+        Session().ApplyRequests(RunMode::Editor);
+        EXPECT_TRUE(Session().IsEditing());
     }
 
-    TEST(EditorPlayModelTest, StoppingResetsTheStepCount) {
-        EditorPlayModel model;
-        model.PressPlay();
-        model.PressPause();
-        EXPECT_TRUE(model.PressStep());
-        ASSERT_EQ(model.GetStepCount(), 1u);
-
-        model.PressPlay();
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
-        EXPECT_EQ(model.GetStepCount(), 0u);
+    TEST_F(EditorPlayCommandsTest, PauseStepAndSpeedDoNothingWhileEditing) {
+        Run(EditorCommandIds::kGamePause);
+        EXPECT_FALSE(CoreManager::GetPause().IsPaused());
+        CoreManager::GetPause().SetPaused(true);
+        Run(EditorCommandIds::kGamePause);
+        Run(EditorCommandIds::kGameStep);
+        Run(EditorCommandIds::kGameTimeScale, "2");
+        EXPECT_TRUE(CoreManager::GetPause().IsPaused());
+        EXPECT_EQ(CoreManager::GetPause().GetPendingSteps(), 0u);
+        EXPECT_DOUBLE_EQ(CoreManager::GetTime().GetTimeScale(), Time::kNormalTimeScale);
     }
 
-    TEST(EditorPlayModelTest, SetPausedCopiesThePauseOfTheEngineBothWays) {
-        EditorPlayModel model;
-        model.SetPaused(true);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Paused);
-        model.SetPaused(true);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Paused);
-        model.SetPaused(false);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
-        model.SetPaused(false);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Stopped);
+    TEST_F(EditorPlayCommandsTest, PauseTogglesARunningGameAndAStepNeedsThePause) {
+        StartPlay();
+        Run(EditorCommandIds::kGameStep);
+        EXPECT_EQ(CoreManager::GetPause().GetPendingSteps(), 0u);
 
-        model.PressPlay();
-        model.SetPaused(true);
-        ASSERT_EQ(model.GetState(), EditorPlayState::Paused);
-        model.SetPaused(false);
-        EXPECT_EQ(model.GetState(), EditorPlayState::Playing);
+        Run(EditorCommandIds::kGamePause);
+        EXPECT_TRUE(CoreManager::GetPause().IsPaused());
+        Run(EditorCommandIds::kGameStep);
+        Run(EditorCommandIds::kGameStep);
+        EXPECT_EQ(CoreManager::GetPause().GetPendingSteps(), 2u);
+
+        Run(EditorCommandIds::kGamePause);
+        EXPECT_FALSE(CoreManager::GetPause().IsPaused());
     }
 
-    TEST(EditorPlayModelTest, SetPausedDoesNotCountSteps) {
-        EditorPlayModel model;
-        model.SetPaused(true);
-        model.SetPaused(false);
-        EXPECT_EQ(model.GetStepCount(), 0u);
+    TEST_F(EditorPlayCommandsTest, ThePauseOfAManualClockIsNotLifted) {
+        StartPlay();
+        CoreManager::GetControlService().SetManualClock(true);
+        CoreManager::GetPause().SetPaused(true);
+        Run(EditorCommandIds::kGamePause);
+        EXPECT_TRUE(CoreManager::GetPause().IsPaused());
+    }
+
+    TEST_F(EditorPlayCommandsTest, TheSpeedIsTheNumberOfTheArgumentAndAnythingElseChangesNothing) {
+        StartPlay();
+        Run(EditorCommandIds::kGameTimeScale, "0.5");
+        EXPECT_DOUBLE_EQ(CoreManager::GetTime().GetTimeScale(), kHalfSpeed);
+        for (const StringView argument : {"", "fast", "2x", "0", "-1", "1000", "nan", "inf"}) {
+            Run(EditorCommandIds::kGameTimeScale, argument);
+            EXPECT_DOUBLE_EQ(CoreManager::GetTime().GetTimeScale(), kHalfSpeed) << "'" << String(argument).c_str() << "'";
+        }
+    }
+
+    TEST_F(EditorPlayCommandsTest, AnotherCommandIsNotOneOfThese) {
+        EXPECT_FALSE(RunEditorPlayCommand(EditorCommandIds::kSceneSave, {}));
+        Session().ApplyRequests(RunMode::Editor);
+        EXPECT_TRUE(Session().IsEditing());
     }
 
 }  // namespace BECore::Tests

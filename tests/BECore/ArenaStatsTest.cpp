@@ -1,5 +1,6 @@
 #include <BECore/Memory/ArenaStats.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/AllocCheck.h>
 #include <Common/Wait.h>
 #include <atomic>
 #include <cstring>
@@ -207,6 +208,32 @@ namespace BECore::Tests {
         const Found mine = Find("ForwardedArena");
         ASSERT_TRUE(mine.found);
         EXPECT_EQ(mine.entry.used, kUsed);
+        slot.Release();
+    }
+
+    TEST(ArenaStatsTest, ARefillReplacesWhatTheListHeld) {
+        ArenaStatsSlot kept = ArenaStatsSlot::Claim("KeptArena");
+        ArenaStatsSlot gone = ArenaStatsSlot::Claim("GoneArena");
+        Vector<ArenaStatsEntry> entries;
+        GetArenaStatsInto(entries);
+        gone.Release();
+
+        GetArenaStatsInto(entries);
+        kept.Release();
+
+        size_t keptRows = 0;
+        for (const ArenaStatsEntry& entry : entries) {
+            keptRows += std::strcmp(entry.name, "KeptArena") == 0 ? 1 : 0;
+            EXPECT_STRNE(entry.name, "GoneArena");
+        }
+        EXPECT_EQ(keptRows, 1u);
+    }
+
+    TEST(ArenaStatsTest, ARefillOfAFilledListAllocatesNothing) {
+        ArenaStatsSlot slot = ArenaStatsSlot::Claim("SteadyArena");
+        Vector<ArenaStatsEntry> entries;
+        GetArenaStatsInto(entries);
+        ExpectNoAllocations([&entries] { GetArenaStatsInto(entries); });
         slot.Release();
     }
 

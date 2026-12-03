@@ -33,7 +33,7 @@ From `tools/demo/src/Demo/Components/DemoTweenComponent.h`. What each mark does:
 
 - `BE_CLASS(Name)` makes the class known by that name: the XML says `type="DemoTweenComponent"`, and the control API says the same. The options after it are optional: `ICON = move` is the icon of the component in the editor.
 - `BE_REFLECT_FIELD`, on the same line as the field, makes it a part of the class's data. A field without it is not saved, not shown and not found by name.
-- `BE_FIELD_ATTRS(...)` is what you tell the tools about the field: `range(min, max)` limits the value (the inspector's slider, and a write over the control API outside it is refused), `step(s)` is the slider's step, `tooltip("...")` is the hint. There are also the flags `readonly`, `hidden` and `required`.
+- `BE_FIELD_ATTRS(...)` is what you tell the tools about the field: `range(min, max)` limits the value (the inspector's slider, and a write over the control API outside it is refused), `step(s)` is the slider's step, `tooltip("...")` is the hint. There are also the flags `readonly`, `hidden` and `required`. `asset(<Kind>)` says that a text names a content file of that kind, and `drawer(<name>)` asks the inspector for a special editor ([The editor](editor.md), "The editors of a field").
 - **The name drops the underscore.** A private member is `_offsetX`, and its name in the file and in the control API is `offsetX`. The file of the tween page has `offsetX="640"` and no `_offsetX`.
 - A field may be a number, a `bool`, a text (`String`, `PoolString`), an enum declared with `CORE_ENUM` (the file holds its value's name, `ease="QuadInOut"`), another reflected class, or a `Vector` or `HashMap` of these. The other containers (`Optional`, `Variant`, the fixed ones, the other maps) follow their own rules, and a few have none: the table is in `.claude/rules/reflection-module.md` ("Serialization").
 
@@ -181,7 +181,7 @@ The line names the config, the place in the file and what is wrong. The game sti
 
 In a Debug build and in the editor the engine watches the `config` folder. The setting is `fileWatch` of `ApplicationConfig.xml`: `Auto` (the default) watches in the editor and in Debug builds, `On` and `Off` are as written, and the web build never watches. A game started with it says `File watching: on` once in its log.
 
-Try it on the running demo. Start it as above, with `--editor` and the copy in `$HOME/bagi-reflection`, then open `$HOME/bagi-reflection/config/SceneConfig.xml` in your editor of text, change `offsetX="640"` to `offsetX="300"` and save. Within a second or two the log has
+Try it on the running demo. Start it as above, with `--editor` and the copy in `$HOME/bagi-reflection`, press **Play** in the toolbar, then open `$HOME/bagi-reflection/config/SceneConfig.xml` in your editor of text, change `offsetX="640"` to `offsetX="300"` and save. Within a second or two the log has
 
 <!-- illustration: the log line of a reload; the time of day is whenever it happens -->
 ```text

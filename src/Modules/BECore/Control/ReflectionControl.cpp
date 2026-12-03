@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/EventControl.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Control/JsonTape.h>
@@ -39,24 +40,6 @@ namespace BECore {
             return PropertyNames{std::move(*root), std::move(*path)};
         }
 
-        /// What a root names: the entry (for its options) and the object it has now
-        struct Target {
-            const ControlRoot* root = nullptr;
-            TypedRef object;
-        };
-
-        std::expected<Target, ControlError> ResolveRoot(const ControlService& service, StringView name) {
-            const ControlRoot* root = service.Roots().Find(name);
-            if (root == nullptr) {
-                return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name))));
-            }
-            const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
-            if (!object) {
-                return std::unexpected(MakeControlError(ReflectionControlErrors::kNoObject, Format("The root '{}' has no object now", ShownClientText(name))));
-            }
-            return Target{root, object};
-        }
-
         /// By hand, not a reflected struct: `value` is a `PropertyValue`, written as the bare scalar a client sent, where a reflected variant is `{index, value}`
         void WriteAccess(JsonWriter& writer, StringView root, StringView path, const PropertyValue& value) {
             writer.BeginObject();
@@ -67,14 +50,35 @@ namespace BECore {
             writer.EndObject();
         }
 
+        /// Whether @p desc links to no other type, so only its own `interns` can matter. The walk and the fast path of `TypeInterns` both ask it: a new link of `TypeDesc` is added here
+        bool IsLeaf(const TypeDesc& desc) {
+            return desc.element == nullptr && desc.key == nullptr && desc.alternatives.empty() && desc.objectMeta == nullptr;
+        }
+
         /// Whether a type holds a `PoolString` anywhere inside; every object type is entered once, so a type that holds its own kind ends the walk
         class InternWalk {
         public:
             explicit InternWalk(const TypeRegistry& registry) : _registry(registry) {}
 
+            /// Whether the fields of @p info and of its ancestors hold one
+            bool ReachesType(const TypeInfo& info) {
+                if (!_entered.insert(info.Hash()).second) {
+                    return false;
+                }
+                for (const FieldRef& field : _registry.AllFields(info)) {
+                    if (field.field->type != nullptr && Reaches(*field.field->type)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
             bool Reaches(const TypeDesc& desc) {
                 if (desc.interns) {
                     return true;
+                }
+                if (IsLeaf(desc)) {
+                    return false;
                 }
                 if (desc.element != nullptr && Reaches(*desc.element)) {
                     return true;
@@ -92,19 +96,8 @@ namespace BECore {
 
         private:
             bool ReachesObject(uint64_t hash) {
-                if (!_entered.insert(hash).second) {
-                    return false;
-                }
                 const TypeInfo* info = _registry.Find(hash);
-                if (info == nullptr) {
-                    return false;
-                }
-                for (const FieldRef& field : _registry.AllFields(*info)) {
-                    if (field.field->type != nullptr && Reaches(*field.field->type)) {
-                        return true;
-                    }
-                }
-                return false;
+                return info != nullptr && ReachesType(*info);
             }
 
             const TypeRegistry& _registry;
@@ -301,6 +294,18 @@ namespace BECore {
 
     }  // namespace
 
+    std::expected<RootTarget, ControlError> ResolveRoot(const ControlService& service, StringView name) {
+        const ControlRoot* root = service.Roots().Find(name);
+        if (root == nullptr) {
+            return std::unexpected(MakeControlError(ReflectionControlErrors::kUnknownRoot, Format("There is no root '{}'", ShownClientText(name))));
+        }
+        const TypedRef object = root->resolve ? root->resolve() : TypedRef{};
+        if (!object) {
+            return std::unexpected(MakeControlError(ReflectionControlErrors::kNoObject, Format("The root '{}' has no object now", ShownClientText(name))));
+        }
+        return RootTarget{root, object};
+    }
+
     bool MethodInterns(const MethodDesc& method, const TypeRegistry& registry) {
         InternWalk walk(registry);
         for (const ParamDesc& param : method.params) {
@@ -311,6 +316,27 @@ namespace BECore {
         return false;
     }
 
+    bool TypeInterns(const TypeInfo& type, const TypeRegistry& registry) {
+        // A type of its own fields that are all plain values answers without the walk, which allocates: a by-name emit of such an event allocates nothing
+        if (type.parentHash == 0) {
+            bool plain = true;
+            for (const FieldDesc& field : type.fields) {
+                if (field.type == nullptr) {
+                    continue;
+                }
+                if (field.type->interns) {
+                    return true;
+                }
+                plain = plain && IsLeaf(*field.type);
+            }
+            if (plain) {
+                return false;
+            }
+        }
+        InternWalk walk(registry);
+        return walk.ReachesType(type);
+    }
+
     void RegisterReflectionControl(ControlService& service) {
         service.RegisterHandler("get_property", [&service](ControlCall& call) { HandleGetProperty(call, service); });
         service.RegisterHandler("set_property", [&service](ControlCall& call) { HandleSetProperty(call, service); });
@@ -318,6 +344,7 @@ namespace BECore {
         service.RegisterHandler("list_types", [](ControlCall& call) { HandleListTypes(call); });
         service.RegisterHandler("describe_type", [](ControlCall& call) { HandleDescribeType(call); });
         service.RegisterHandler("schema", [&service](ControlCall& call) { HandleSchema(call, service); });
+        RegisterEventControl(service);
 
         const ControlParamInfo root{"root", "string", true, "A named object, as schema lists the roots"};
         const ControlParamInfo path{"path", "string", true, "The property path from the root"};

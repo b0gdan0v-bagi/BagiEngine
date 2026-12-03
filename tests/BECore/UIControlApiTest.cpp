@@ -66,6 +66,7 @@ namespace BECore::Tests {
         // "Targets": 800 x 600 in window pixels. A canvas (layer 10) with the buttons Press (100, 100, 80 x 40) and Covered (450, 120, 80 x 40) between two scene targets: Back (layer 5,
         //   0, 0, 300 x 300) lies below the canvas and Press is on it; Front (layer 15, 480, 100, 200 x 100) lies above the canvas and Covered is under it.
         // "Empty": a scene without canvases.
+        // In two pieces: cl takes at most 16380 bytes in one literal (C2026)
         constexpr const char* kScenesXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -332,7 +333,8 @@ namespace BECore::Tests {
       </component>
     </components></node>
   </nodes></scene>
-  <scene type="Scene" name="Choices"><nodes>
+)"
+                                           R"(  <scene type="Scene" name="Choices"><nodes>
     <node name="Panel"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>

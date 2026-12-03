@@ -117,6 +117,8 @@ namespace BECore {
     /**
      * @brief A formula that passed the checker, in post-order: the root is the last node
      *
+     * A named formula that is read is typed once and every reference is its node, so the nodes are a tree unless names are read, and then a graph without cycles that is still in post-order.
+     *
      * The nodes, their entries and their paths are on the thread's scratch arena, so a typed formula belongs to the `ScratchScope` that is alive when `CheckExpression` runs and must not
      * outlive it, be stored in a longer-lived object or cross threads (`Memory/CLAUDE.md`, "Scratch arena and scopes"); what is kept (a path, a program) is copied to engine containers first.
      */
@@ -124,6 +126,9 @@ namespace BECore {
         ArenaVector<TypedNode> nodes;
         TypedNodeId root = 0;
         ExprType type;
+        /// The nodes of the named formulas that are read more than once or inside the body of a loop, ascending (so an operand comes before what reads it); two names may stand for
+        /// one node, which is then listed twice. Each is to be computed once, before what reads it
+        ArenaVector<TypedNodeId> sharedNodes;
 
         [[nodiscard]] const TypedNode& operator[](TypedNodeId id) const {
             return nodes[id];
@@ -149,9 +154,25 @@ namespace BECore {
      * `ByLevel('Name', i)` is read from `options.tables` here: its entries are copied into constant nodes of the type beside it (an `int`, `int64`, `float` or `double`, else `double`),
      * so the lowering sees an inline table and the program keeps nothing of the provider.
      *
+     * A name, or the first segment of a dotted one, is looked up as a loop variable, then as a formula of `options.formulas`, then as the rest: a named formula wins over an
+     * enumerator, and one whose name is a level, a function, a type or a registered operation is refused where it is read. The formula it names is parsed and checked against the
+     * same declaration, once, with no hint of a type and no loop variable in sight, so its type is the one its own text has; the result must be a value, and `.x` after the name is a
+     * component of it. A formula with all it reads obeys the limits of one text: their parts together are at most `ExprLimits::kMaxNodes`, and the walk through the names goes no
+     * deeper than the highest tree. An error inside a formula has the column of the reference in the text that was given and the message `named formula 'x', column N: ...`, N a
+     * byte of the formula's own text; a cycle of names and the two limits are said once, whatever the chain.
+     *
      * It returns containers of the thread's scratch arena and opens no scope of its own: the caller holds the `ScratchScope` and copies what it keeps before the scope ends.
      */
     [[nodiscard]] std::expected<TypedExpr, ProgramError> CheckExpression(const ExprAst& ast, const ContextDecl& declaration, const TypeDesc& expected, const CompileOptions& options = {});
+
+    /**
+     * @brief Checks every formula of @p formulas against @p declaration, whether something reads it or not: what a loader asks when the set is declared
+     *
+     * In the order of the set, each as a formula that is its bare name would read it, so one that passes can be read; `options.formulas` is not looked at. The first refusal is the
+     * answer, with column 0 and the message `named formula 'x', column N: ...` (a cycle, a limit and a name that cannot be a formula's say so themselves). It makes no program,
+     * holds its own `ScratchScope` and keeps nothing of its arguments.
+     */
+    [[nodiscard]] std::expected<void, ProgramError> CheckNamedFormulas(const NamedFormulas& formulas, const ContextDecl& declaration, const CompileOptions& options = {});
 
     /// The type a field of the type @p expected has in a formula (for an enum, with its descriptor), or the error that lists the types a formula can have: asked before the text is read, so a field no
     /// formula can fill says so first

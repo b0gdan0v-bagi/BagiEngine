@@ -173,8 +173,8 @@ namespace BECore::Tests {
             for (size_t i = 0; i < iterations; ++i) {
                 Randomize(world.a, generator);
                 Randomize(world.b, generator);
-                const T withFusion = Run<T>(*fused, world.context);
-                const T without = Run<T>(*plain, world.context);
+                const T withFusion = BECore::Run<T>(*fused, world.context);
+                const T without = BECore::Run<T>(*plain, world.context);
                 ASSERT_EQ(std::memcmp(&withFusion, &without, sizeof(T)), 0) << String(text).c_str() << " input " << i;
             }
         }
@@ -227,13 +227,13 @@ namespace BECore::Tests {
         ASSERT_NE(fusedFloat, nullptr);
         ASSERT_EQ(CountOf(*fusedFloat, Opcode::MulAddSlotFloat), 1U);
         world.a.f32 = 1.0f + std::numeric_limits<float>::epsilon();
-        EXPECT_EQ(Run<float>(*fusedFloat, world.context), 0.0f);
+        EXPECT_EQ(BECore::Run<float>(*fusedFloat, world.context), 0.0f);
 
         const Program* fusedDouble = Compile(world, "a.f64 * 1.0000000000000002 + -1.0000000000000004", ProgramType::Double, true, DescribeType<double>());
         ASSERT_NE(fusedDouble, nullptr);
         ASSERT_EQ(CountOf(*fusedDouble, Opcode::MulAddSlotDouble), 1U);
         world.a.f64 = 1.0 + std::numeric_limits<double>::epsilon();
-        EXPECT_EQ(Run<double>(*fusedDouble, world.context), 0.0);
+        EXPECT_EQ(BECore::Run<double>(*fusedDouble, world.context), 0.0);
     }
 
     TEST_F(ProgramFusionTest, TheIntegersWrapAsTheInstructionsDo) {
@@ -242,9 +242,9 @@ namespace BECore::Tests {
         ASSERT_NE(program, nullptr);
         ASSERT_EQ(CountOf(*program, Opcode::MulAddSlotInt32), 1U);
         world.a.i32 = std::numeric_limits<int32_t>::max();
-        EXPECT_EQ(Run<int32_t>(*program, world.context), 3);
+        EXPECT_EQ(BECore::Run<int32_t>(*program, world.context), 3);
         world.a.i32 = std::numeric_limits<int32_t>::min();
-        EXPECT_EQ(Run<int32_t>(*program, world.context), 5);
+        EXPECT_EQ(BECore::Run<int32_t>(*program, world.context), 5);
     }
 
     TEST_F(ProgramFusionTest, MulAddOverAVec3IsOneInstructionWithTheSameBits) {
@@ -262,7 +262,7 @@ namespace BECore::Tests {
         ASSERT_EQ(CountOf(*program, Opcode::MulAddSlotVec3), 1U);
         const float step = 1.0f + std::numeric_limits<float>::epsilon();
         world.a.dir = Vec3{step, step, step};
-        EXPECT_EQ(Run<Vec3>(*program, world.context), (Vec3{0.0f, 0.0f, 0.0f}));
+        EXPECT_EQ(BECore::Run<Vec3>(*program, world.context), (Vec3{0.0f, 0.0f, 0.0f}));
     }
 
     TEST_F(ProgramFusionTest, AVec3MulAddFusesInsideALargerFormulaAndTheOtherPartsStayAsTheyWere) {
@@ -557,8 +557,8 @@ namespace BECore::Tests {
         for (size_t i = 0; i < kInputs; ++i) {
             Randomize(world.a, generator);
             Randomize(world.b, generator);
-            const double withFusion = Run<double>(*fused, world.context);
-            const double without = Run<double>(*plain, world.context);
+            const double withFusion = BECore::Run<double>(*fused, world.context);
+            const double without = BECore::Run<double>(*plain, world.context);
             ASSERT_EQ(std::memcmp(&withFusion, &without, sizeof(double)), 0) << i;
         }
     }
@@ -571,11 +571,11 @@ namespace BECore::Tests {
         world.a.f32 = 0.1f;
         world.b.f32 = 7.0f;
         world.a.f32b = 0.0f;
-        EXPECT_EQ(Run<float>(*program, world.context), 0.1f);
+        EXPECT_EQ(BECore::Run<float>(*program, world.context), 0.1f);
         world.a.f32b = 1.0f;
-        EXPECT_EQ(Run<float>(*program, world.context), 7.0f);
+        EXPECT_EQ(BECore::Run<float>(*program, world.context), 7.0f);
         world.a.f32b = 2.0f;
-        EXPECT_EQ(Run<float>(*program, world.context), std::lerp(0.1f, 7.0f, 2.0f));
+        EXPECT_EQ(BECore::Run<float>(*program, world.context), std::lerp(0.1f, 7.0f, 2.0f));
     }
 
     TEST_F(ProgramFusionTest, ALerpWithOneSlotOrOfAVectorStaysUnfused) {
@@ -728,7 +728,7 @@ namespace BECore::Tests {
         const Pair<int32_t, int32_t> cases[] = {{std::numeric_limits<int32_t>::min(), 10}, {-1, 10}, {0, 10}, {1, 20}, {2, 30}, {3, 30}, {std::numeric_limits<int32_t>::max(), 30}};
         for (const auto& [index, expected] : cases) {
             world.a.i32 = index;
-            EXPECT_EQ(Run<int32_t>(*program, world.context), expected) << index;
+            EXPECT_EQ(BECore::Run<int32_t>(*program, world.context), expected) << index;
         }
         EXPECT_EQ(program->Reads(), LevelBit(0));
     }

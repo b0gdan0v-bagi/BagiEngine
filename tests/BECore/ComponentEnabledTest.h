@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -35,6 +36,10 @@ namespace BECore::Tests {
         int enabledChanges = 0;
         Vector<String> written;             ///< the fields OnPropertyWritten() was told of
         MoveOnlyFunction<void()> onUpdate;  ///< runs inside the frame handler
+
+        /// Name fields a client may not write
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) PoolString _fixedName;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) PoolString _secretName;
 
         void OnAttached() override;
         void OnDraw() override;

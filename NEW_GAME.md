@@ -100,6 +100,7 @@ The rules are the game's own files, with the same headings as the engine's, beca
 
 | File | Template | What to fill in |
 |------|----------|-----------------|
+| `.claude/settings.json` | Mahjong's | as it is: the SessionStart hook that gives a hand session the machine's pool of build jobs |
 | `.claude/rules/build-project.md` | [.claude/rules/build-project.md](.claude/rules/build-project.md) of the engine (Chess has a filled one) | Product `Bagi<Name>`, Tests `<Name>Tests`, source paths `src tests`, the extra configure trigger "the pointer of `engine` moved", `--root .` everywhere, format scope `src/`, `config/`, `tests/` |
 | `.claude/rules/todo-project.md` | Chess's | two areas: game (`<area>`, `<R>` = `.`, base `main`) and engine (`engine`, `<R>` = `engine`, base `games/<area>`); the zones nobody edits (the vendored code of `engine/`); the classifier's `needs engine change` |
 | `.claude/rules/engine-and-todo.md` | Chess's | the names of the game and of the branch `games/<area>` |

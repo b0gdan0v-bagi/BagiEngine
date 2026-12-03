@@ -5,16 +5,20 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <optional>
 #include <vulkan/vulkan.h>
 
 /**
  * The decisions around a swapchain as pure functions: what a Vulkan result means, when the swapchain has to be
- * rebuilt, which extent and surface format to ask for, how ImGui's colours meet the swapchain. Header only and free of any Vulkan call, so a test
- * checks them without a device (`tests/BECore/VulkanSwapchainPolicyTest.cpp`).
+ * rebuilt, which extent, surface format and image usage to ask for, whether an image can be captured, how ImGui's colours meet the swapchain.
+ * Header only and free of any Vulkan call, so a test checks them without a device (`tests/BECore/VulkanSwapchainPolicyTest.cpp`).
  */
 namespace BECore::VulkanSwapchainPolicy {
+
+    /// The channel a captured pixel of 8-bit channels starts with
+    CORE_ENUM(CaptureOrder, uint8_t, Rgba, Bgra)
 
     /// What the result of vkAcquireNextImageKHR / vkQueuePresentKHR means for the frame:
     /// Ok (success), Suboptimal (the call worked but the swapchain no longer matches the surface; recreate soon),
@@ -173,6 +177,29 @@ namespace BECore::VulkanSwapchainPolicy {
             return VK_PRESENT_MODE_IMMEDIATE_KHR;
         }
         return offers(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
+    }
+
+    /// The usage of the images of a swapchain: a colour attachment, and the source of a copy (what a capture needs) where the surface
+    /// offers that in @p supported
+    [[nodiscard]] constexpr VkImageUsageFlags ChooseImageUsage(VkImageUsageFlags supported) {
+        return VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (supported & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+    }
+
+    /// How the pixels of an image made with @p usage in @p format are read back, or why the image cannot be captured
+    [[nodiscard]] constexpr std::expected<CaptureOrder, StringView> ChooseCaptureOrder(VkImageUsageFlags usage, VkFormat format) {
+        if ((usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) == 0) {
+            return std::unexpected(StringView("the window surface does not let its images be copied, so there is no capture"));
+        }
+        switch (format) {
+            case VK_FORMAT_B8G8R8A8_SRGB:
+            case VK_FORMAT_B8G8R8A8_UNORM:
+                return CaptureOrder::Bgra;
+            case VK_FORMAT_R8G8B8A8_SRGB:
+            case VK_FORMAT_R8G8B8A8_UNORM:
+                return CaptureOrder::Rgba;
+            default:
+                return std::unexpected(StringView("the format of the window surface is not 8-bit BGRA or RGBA, so there is no capture"));
+        }
     }
 
     /// ImGui's vertex colours are sRGB values and an sRGB attachment encodes what it is given, so Linearize turns them

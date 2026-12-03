@@ -11,6 +11,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
+import package
+
 ENGINE_DIR = Path(__file__).resolve().parents[3]
 SHELL_FILE = ENGINE_DIR / "web" / "shell.html"
 NODE = shutil.which("node")
@@ -78,7 +81,8 @@ class ShellMarkupTest(unittest.TestCase):
     def test_nothing_is_loaded_from_outside(self):
         # the relative links of the home-screen app and of the notices are the only references, no URL of another origin
         urls = re.findall(r"""(?:src|href)=["']([^"']+)["']|url\(([^)]+)\)|@import""", self.markup)
-        self.assertEqual(sorted(urls), [("icons/apple-touch-icon.png", ""), ("manifest.webmanifest", ""), ("third-party-notices.txt", "")])
+        self.assertEqual(sorted(urls), [("icons/apple-touch-icon.png", ""), ("icons/apple-touch-icon.png", ""), ("manifest.webmanifest", ""),
+                                        ("third-party-notices.txt", "")])
         self.assertNotRegex(self.markup, r"https?://")
         self.assertNotRegex(self.markup, r"""(?:src|href)=["'](?:/|[a-z]+:)""")
 
@@ -92,6 +96,10 @@ class ShellMarkupTest(unittest.TestCase):
         self.assertRegex(self.markup, r'<link rel="manifest" href="manifest\.webmanifest" crossorigin="use-credentials">')
         self.assertRegex(self.markup, r'<link rel="apple-touch-icon" href="icons/apple-touch-icon\.png">')
         self.assertNotIn("manifest.json", self.markup)  # that name is the package manifest of package.py
+
+    def test_the_tab_icon_is_a_png_the_package_always_writes(self):
+        icon = f"{package.ICONS_FOLDER}/{package.APPLE_TOUCH_ICON_NAME}"
+        self.assertIn(f'<link rel="icon" type="image/png" href="{icon}">', self.markup)
 
     def test_the_home_screen_meta_tags_are_there(self):
         for name, content in (("apple-mobile-web-app-capable", "yes"), ("mobile-web-app-capable", "yes"),

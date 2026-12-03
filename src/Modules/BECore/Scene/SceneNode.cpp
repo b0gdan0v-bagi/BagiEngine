@@ -76,6 +76,11 @@ namespace BECore {
         }
     }
 
+    void SceneNode::RestoreRuntimeId(uint64_t id, PassKey<NodeSnapshot>) {
+        ASSERT(_scene == nullptr);
+        _runtimeId = id;
+    }
+
     void SceneNode::AddComponent(IntrusivePtr<IComponent> component) {
         if (!component) {
             return;
@@ -91,6 +96,29 @@ namespace BECore {
         }
         component->Initialize();
         component->OnAttached();
+    }
+
+    bool SceneNode::InsertComponent(IntrusivePtr<IComponent> component, size_t index) {
+        if (!component || component->_node != nullptr || GetComponent(component->GetTypeMeta().typeName)) {
+            return false;
+        }
+        IComponent& inserted = *component;
+        inserted._node = this;
+        const size_t place = eastl::min(index, _components.size());
+        _components.insert(_components.begin() + static_cast<ptrdiff_t>(place), eastl::move(component));
+        if (_scene) {
+            _scene->ComponentsChanged({});
+        }
+        inserted.OnAttached();
+        return true;
+    }
+
+    bool SceneNode::AppendLoadedComponent(IntrusivePtr<IComponent> component) {
+        if (_scene != nullptr || _parent != nullptr || !component || component->_node != nullptr || GetComponent(component->GetTypeMeta().typeName)) {
+            return false;
+        }
+        _components.push_back(eastl::move(component));
+        return true;
     }
 
     void SceneNode::RemoveComponent(PoolString typeName) {

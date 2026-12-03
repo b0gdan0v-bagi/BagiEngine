@@ -56,7 +56,7 @@ namespace BECore {
     void ArtGenPanelSlots::DrawSetTab() {
         ArtGenPanelModel& model = _model;
         model._setTabDrawn = true;
-        const ArtGenSetPanelForm form{model._form, model.PresetMakesImages()};
+        const ArtGenSetPanelForm form{model._form, model.PresetMakesImages(), model.FormTakesWeight()};
         const auto play = [&model](const AudioClip& clip) { model.PlaySetTabSound(clip); };
         const auto stop = [&model] { model.StopSound(); };
         model._setPanel.DrawSetTab(model.GetSession(), form, ArtGenSetPanelSound{play, stop, model.GetPlayingRow() == ArtGenPanelModel::kSetTabRow});
@@ -182,19 +182,20 @@ namespace BECore {
     }
 
     void ArtGenPanelSlots::DrawWorkflowInputs() {
-        ArtGenPresetForm& form = _model.GetForm();
-        const ArtGenWorkflow* workflow = _model.GetSession().FindWorkflow(StringView(form.GetWorkflow()));
-        if (workflow == nullptr) {
+        const Vector<ArtGenWorkflowInput>* inputs = _model.FormInputs();
+        if (inputs == nullptr) {
             return;
         }
-        for (const ArtGenWorkflowInput& input : workflow->inputs) {
+        const bool ofWorkflow = _model.FormWorkflow() != nullptr;
+        const InputTips tips{ofWorkflow ? "The workflow's own value" : "The provider's own value", ofWorkflow ? "Back to the workflow's value" : "Back to the provider's value"};
+        for (const ArtGenWorkflowInput& input : *inputs) {
             if (!IsArtGenServiceInput(StringView(input.name))) {
-                DrawInputField(form, input);
+                DrawInputField(_model.GetForm(), input, tips);
             }
         }
     }
 
-    void ArtGenPanelSlots::DrawInputField(ArtGenPresetForm& form, const ArtGenWorkflowInput& input) {
+    void ArtGenPanelSlots::DrawInputField(ArtGenPresetForm& form, const ArtGenWorkflowInput& input, const InputTips& tips) {
         const ArtGenInputValue* override = form.FindParam(StringView(input.name));
         const ArtGenInputValue& value = override != nullptr ? *override : input.defaultValue;
         const char* label = input.name.c_str();
@@ -236,10 +237,10 @@ namespace BECore {
                 form.SetParam(StringView(input.name), ArtGenInputValue::FromText(StringView(text)));
             }
         }
-        ItemTooltip(override != nullptr ? "Set by this preset" : "The workflow's own value");
+        ItemTooltip(override != nullptr ? "Set by this preset" : tips.own);
         if (override != nullptr) {
             ImGui::SameLine();
-            if (IconButton(ICON_LC_ROTATE_CCW, "Back to the workflow's value", "##Reset")) {
+            if (IconButton(ICON_LC_ROTATE_CCW, tips.reset, "##Reset")) {
                 form.ClearParam(StringView(input.name));
             }
         }

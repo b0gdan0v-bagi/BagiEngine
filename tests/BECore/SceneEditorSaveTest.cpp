@@ -1,4 +1,5 @@
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
@@ -1480,9 +1481,16 @@ namespace BECore::Tests {
             EngineEnvironment::EnsureCoreServices();
         }
 
+        void SetUp() override {
+            SceneEditorSaveTest::SetUp();
+            // The mark is the history's, which lasts as long as the process
+            CoreManager::GetSceneEditHistory().Clear();
+        }
+
         void TearDown() override {
             EngineEnvironment::UseSceneManager({});
             SceneEditorSaveTest::TearDown();
+            CoreManager::GetSceneEditHistory().Clear();
         }
     };
 
@@ -1529,7 +1537,10 @@ namespace BECore::Tests {
         // A finished drag of a canvas element waits for the editor's own Save, which writes the node files
         board.AddComponent(New<UICanvasComponent>());
         const IntrusivePtr<UIElement> element = Require(board.GetComponent<UICanvasComponent>()).GetRoot().AddChild("Dragged"_intern);
-        UIRectDragEvent::Emit(UIRectDragPhase::Commit, &game, &board, element.Get(), element->style.rect, element->style.rect, true);
+        const UIRectSpec start = element->style.rect;
+        UIRectDragEvent::Emit(UIRectDragPhase::Begin, &game, &board, element.Get(), start, start, true);
+        element->style.rect.x.value += 10.0f;
+        UIRectDragEvent::Emit(UIRectDragPhase::Commit, &game, &board, element.Get(), start, element->style.rect, true);
         SceneEvents::SceneSavedEvent::Emit(&game);
 
         EXPECT_TRUE(editor->GetInspected().dirty);

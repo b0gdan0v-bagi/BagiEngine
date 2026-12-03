@@ -1,0 +1,38 @@
+#pragma once
+
+#include <BECore/Edit/ComponentEditState.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Types/Types.h>
+#include <cstdint>
+
+namespace BECore {
+
+    /**
+     * @brief An edit of some components that is open between SceneEditHistory::BeginEdit and CommitEdit
+     *
+     * Kept by whoever edits and begun again and again: beginning it on the components it already holds, unchanged, allocates nothing, so it may be begun
+     * every frame. An edit that is not committed is dropped. It holds its components, and the elements of a canvas, until it is begun again or released.
+     * One user per object: edits that are open at the same time (a drag, the inspector's) each have their own.
+     */
+    class SceneEditCapture {
+    public:
+        /// Ends the edit without a step and lets go of what was held
+        void Release() {
+            _targets.clear();
+            _scene = 0;
+        }
+
+    private:
+        friend class SceneEditHistory;
+
+        struct Target {
+            IntrusivePtr<IComponent> component;
+            ComponentEditState state;
+        };
+
+        Vector<Target> _targets;
+        uint64_t _scene = 0;  // the runtime id of the root of the scene of the open edit; 0 while none is open
+    };
+
+}  // namespace BECore

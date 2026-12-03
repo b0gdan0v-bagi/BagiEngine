@@ -1,5 +1,7 @@
 #include "ValueTooltip.h"
 
+#include <BECore/Values/Programs/ExprFunctions.h>
+
 namespace BECore {
 
     namespace {
@@ -74,6 +76,16 @@ namespace BECore {
                 lower += (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch;
             }
             return lower;
+        }
+
+        /// The name a formula calls @p operation by. A conversion and a pack are skipped: their rows of the table say nothing about an operation
+        [[nodiscard]] String FunctionNameOf(ProgramOperation operation) {
+            for (const ExprFunction& function : kExprFunctions) {
+                if (function.shape != ExprFunctionShape::Convert && function.shape != ExprFunctionShape::Pack && function.operation == operation) {
+                    return String(function.name);
+                }
+            }
+            return Lowercase(EnumUtils<ProgramOperation>::ToString(operation));
         }
 
         /// The name of the conversion function of the language that makes @p type
@@ -223,7 +235,7 @@ namespace BECore {
                 if (operation == ProgramOperation::Pack) {
                     return Function(Lowercase(EnumUtils<ProgramType>::ToString(node.type)), children);
                 }
-                return Function(Lowercase(EnumUtils<ProgramOperation>::ToString(operation)), children);
+                return Function(FunctionNameOf(operation), children);
             }
 
             [[nodiscard]] Rendered Render(uint32_t index) {

@@ -10,6 +10,10 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/TypeRegistryTest.h>
+#include <BECore/UI/UIBoxStyle.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UITextEffects.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/SerializedText.h>
 #include <Common/TestText.h>
@@ -696,6 +700,166 @@ namespace BECore::Tests {
         EXPECT_FALSE(reader.BeginObject(kNeverInterned));
 
         EXPECT_FALSE(PoolString::Find(kNeverInterned).has_value());
+    }
+
+    // =============================================================================
+    // Names of the input (PoolNameMode)
+    // =============================================================================
+
+    namespace {
+
+        bool IsPooled(const String& text) {
+            return PoolString::Find(StringView(text)).has_value();
+        }
+
+        /// True when an error stands under @p path and quotes @p name
+        bool HasNameError(const IDeserializer& reader, StringView path, const String& name) {
+            for (const DeserializeError& error : reader.GetErrors()) {
+                if (error.path == path && error.errorMessage.find(name) != String::npos) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+    }  // namespace
+
+    TEST(JsonDeserializerTest, KnownNamesOnlyRefusesANewNameAndKeepsTheTarget) {
+        const String fresh = FreshText("json_new");
+        const String known = FreshText("json_known");
+        const PoolString pooled = PoolString::Intern(StringView(known));
+        const String refused = Format("{{\"k\":\"{}\"}}", fresh);
+        const String accepted = Format("{{\"k\":\"{}\"}}", known);
+        JsonDeserializer reader;
+        reader.SetPoolNameMode(PoolNameMode::KnownOnly);
+
+        PoolString value = "json_target"_intern;
+        ASSERT_TRUE(reader.Load(refused));
+        EXPECT_FALSE(Ser::Load(reader, value, "k"));
+        EXPECT_EQ(value, "json_target"_intern);
+        EXPECT_TRUE(reader.HasRefusedName());
+        EXPECT_EQ(reader.GetErrors().size(), 1u);
+        EXPECT_TRUE(HasNameError(reader, "k", fresh)) << ErrorsText(reader).c_str();
+        EXPECT_FALSE(IsPooled(fresh));
+
+        // The next document of the same reader: the mode stays, the refusal does not
+        ASSERT_TRUE(reader.Load(accepted));
+        EXPECT_FALSE(reader.HasRefusedName());
+        EXPECT_TRUE(Ser::Load(reader, value, "k"));
+        EXPECT_EQ(value, pooled);
+        EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
+
+        // An error of another kind is no refused name
+        ASSERT_TRUE(reader.Load(R"({"k":7})"));
+        EXPECT_FALSE(Ser::Load(reader, value, "k"));
+        EXPECT_FALSE(reader.HasRefusedName());
+    }
+
+    TEST(JsonDeserializerTest, SkippingUnknownNamesReportsNothingAndInternsNothing) {
+        const String fresh = FreshText("json_skipped");
+        const String known = FreshText("json_kept");
+        const PoolString pooled = PoolString::Intern(StringView(known));
+        const String document = Format(R"({{"fresh":"{}","known":"{}","long":"{}"}})", fresh, known, String(ReaderLimits::kMaxPoolStringBytes + 1, 'j'));
+        JsonDeserializer reader;
+        reader.SetPoolNameMode(PoolNameMode::SkipUnknown);
+        ASSERT_TRUE(reader.Load(document));
+
+        PoolString skipped = "json_target"_intern;
+        PoolString kept;
+        EXPECT_TRUE(Ser::Load(reader, skipped, "fresh"));
+        EXPECT_TRUE(Ser::Load(reader, kept, "known"));
+        EXPECT_TRUE(skipped.Empty());
+        EXPECT_EQ(kept, pooled);
+        EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
+        EXPECT_FALSE(IsPooled(fresh));
+
+        // What the load under Intern would refuse is still reported
+        EXPECT_FALSE(Ser::Load(reader, kept, "long"));
+        EXPECT_TRUE(reader.HasErrors());
+        EXPECT_FALSE(reader.HasRefusedName());
+    }
+
+    TEST(JsonDeserializerTest, TheNewKeysOfAMapFollowThePoolNameMode) {
+        const String first = FreshText("json_map_first");
+        const String second = FreshText("json_map_second");
+        const String document = Format(R"({{"k":[{{"key":"{}","value":1}},{{"key":"{}","value":2}}]}})", first, second);
+        JsonDeserializer reader;
+        HashMap<PoolString, int32_t> map;
+
+        reader.SetPoolNameMode(PoolNameMode::KnownOnly);
+        ASSERT_TRUE(reader.Load(document));
+        Ser::Load(reader, map, "k");
+        EXPECT_EQ(reader.GetErrors().size(), 2u) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "k[0].key", first)) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "k[1].key", second)) << ErrorsText(reader).c_str();
+
+        reader.SetPoolNameMode(PoolNameMode::SkipUnknown);
+        ASSERT_TRUE(reader.Load(document));
+        EXPECT_TRUE(Ser::Load(reader, map, "k"));
+        EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
+        EXPECT_FALSE(IsPooled(first));
+        EXPECT_FALSE(IsPooled(second));
+
+        reader.SetPoolNameMode(PoolNameMode::Intern);
+        ASSERT_TRUE(reader.Load(document));
+        EXPECT_TRUE(Ser::Load(reader, map, "k"));
+        EXPECT_EQ(map.size(), 2u);
+        EXPECT_TRUE(IsPooled(first));
+        EXPECT_TRUE(IsPooled(second));
+    }
+
+    TEST(JsonDeserializerTest, ACanvasWithNewNamesLoadsWithoutGrowingThePool) {
+        // The names of an element and of a UI component, and the theme tokens inside a colour, a box shadow, a text outline and a text shadow
+        const String element = FreshText("json_element");
+        const String family = FreshText("json_family");
+        const String fill = FreshText("jsonFill");
+        const String shadow = FreshText("jsonShadow");
+        const String textColor = FreshText("jsonText");
+        const String outline = FreshText("jsonOutline");
+        const String drop = FreshText("jsonDrop");
+        const String document = Format(R"({{"elements":[{{"type":"UIElement","name":"{}","color":"@{}","shadow":"0,2,4,0,@{}","components":[)"
+                                       R"({{"type":"UITextComponent","fontFamily":"{}","textColor":"@{}","textOutline":"2,@{}","textShadow":"1,1,@{}"}}]}}]}})",
+                                       element, fill, shadow, family, textColor, outline, drop);
+        const auto expectNonePooled = [&] {
+            for (const String* name : {&element, &family, &fill, &shadow, &textColor, &outline, &drop}) {
+                EXPECT_FALSE(IsPooled(*name)) << name->c_str();
+            }
+        };
+        JsonDeserializer reader;
+
+        reader.SetPoolNameMode(PoolNameMode::KnownOnly);
+        ASSERT_TRUE(reader.Load(document));
+        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        // One error each: a refused token is not also an invalid value
+        EXPECT_EQ(reader.GetErrors().size(), 7u) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "elements[0].name", element)) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "elements[0].color", fill)) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "elements[0].shadow", shadow)) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "elements[0].components[0].fontFamily", family)) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "elements[0].components[0].textColor", textColor)) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "elements[0].components[0].textOutline", outline)) << ErrorsText(reader).c_str();
+        EXPECT_TRUE(HasNameError(reader, "elements[0].components[0].textShadow", drop)) << ErrorsText(reader).c_str();
+        expectNonePooled();
+
+        reader.SetPoolNameMode(PoolNameMode::SkipUnknown);
+        ASSERT_TRUE(reader.Load(document));
+        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
+        expectNonePooled();
+
+        reader.SetPoolNameMode(PoolNameMode::Intern);
+        ASSERT_TRUE(reader.Load(document));
+        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
+        for (const String* name : {&element, &family, &fill, &shadow, &textColor, &outline, &drop}) {
+            EXPECT_TRUE(IsPooled(*name)) << name->c_str();
+        }
+
+        // Once the pool holds them, a load that takes only known names reads the same document
+        reader.SetPoolNameMode(PoolNameMode::KnownOnly);
+        ASSERT_TRUE(reader.Load(document));
+        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
     }
 
 }  // namespace BECore::Tests

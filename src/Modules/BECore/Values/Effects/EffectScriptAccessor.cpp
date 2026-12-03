@@ -36,6 +36,7 @@ namespace BECore::Ser::Detail {
         EffectOptions options;
         options.targets = targets;
         options.tables = ValueLinkScope::Tables();
+        options.formulas = ValueLinkScope::Formulas();
         const auto compiled = CompileEffects(text, *declaration, options);
         if (!compiled.has_value()) {
             d.ReportError(kEffectScriptKey, ValueLinkScope::AtDocumentWithin(DescribeProgramError(compiled.error())));

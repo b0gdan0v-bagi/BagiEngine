@@ -72,6 +72,58 @@ namespace BECore::Kernel {
         return static_cast<T>(static_cast<U>(static_cast<U>(a) * static_cast<U>(b)));
     }
 
+    // The saturating helpers test the bounds before they compute: signed overflow is undefined, and the compilers' checked builtins and 128-bit words are not portable
+
+    /// The mathematical sum clamped to the range of @p T
+    template <std::signed_integral T>
+    [[nodiscard]] constexpr T SaturateAdd(T a, T b) {
+        constexpr T kMin = std::numeric_limits<T>::min();
+        constexpr T kMax = std::numeric_limits<T>::max();
+        if (b > 0 && a > kMax - b) {
+            return kMax;
+        }
+        if (b < 0 && a < kMin - b) {
+            return kMin;
+        }
+        return static_cast<T>(a + b);
+    }
+
+    /// The mathematical product clamped to the range of @p T
+    template <std::signed_integral T>
+    [[nodiscard]] constexpr T SaturateMul(T a, T b) {
+        constexpr T kMin = std::numeric_limits<T>::min();
+        constexpr T kMax = std::numeric_limits<T>::max();
+        if (a == 0 || b == 0) {
+            return 0;
+        }
+        // The divisor of each test is chosen so that the division itself never overflows (`kMin / -1`)
+        if (a > 0) {
+            if (b > 0 ? a > kMax / b : b < kMin / a) {
+                return b > 0 ? kMax : kMin;
+            }
+        } else if (b > 0 ? a < kMin / b : a < kMax / b) {
+            return b > 0 ? kMin : kMax;
+        }
+        return static_cast<T>(a * b);
+    }
+
+    /// `value * 2^count` clamped to the range of @p T. A count of zero or less gives @p value (never a right shift); the width of @p T or more saturates every value but 0
+    template <std::signed_integral T>
+    [[nodiscard]] constexpr T SaturateShiftLeft(T value, T count) {
+        using U = std::make_unsigned_t<T>;
+        constexpr T kMin = std::numeric_limits<T>::min();
+        constexpr T kMax = std::numeric_limits<T>::max();
+        if (value == 0 || count <= 0) {
+            return value;
+        }
+        const T bound = value > 0 ? kMax : kMin;
+        // The first test keeps both shifts by `count` below the width, where they are defined
+        if (count >= std::numeric_limits<U>::digits || value > (kMax >> count) || value < (kMin >> count)) {
+            return bound;
+        }
+        return static_cast<T>(static_cast<U>(value) << count);
+    }
+
     /// The scalar a vector is multiplied by: `float` for the float vectors, `int` for `IVec2`, `void` for every other type
     template <typename V>
     struct VectorScalarTraits {
@@ -351,6 +403,39 @@ namespace BECore::Kernel {
             } else {
                 return std::fabs(a);
             }
+        }
+    };
+
+    struct AddSat {
+        static constexpr OpShape kShape = OpShape::Binary;
+        template <typename T>
+        static constexpr bool kSupports = Integer<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a, T b) {
+            return SaturateAdd(a, b);
+        }
+    };
+
+    struct MulSat {
+        static constexpr OpShape kShape = OpShape::Binary;
+        template <typename T>
+        static constexpr bool kSupports = Integer<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a, T b) {
+            return SaturateMul(a, b);
+        }
+    };
+
+    struct ShlSat {
+        static constexpr OpShape kShape = OpShape::Binary;
+        template <typename T>
+        static constexpr bool kSupports = Integer<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T value, T count) {
+            return SaturateShiftLeft(value, count);
         }
     };
 

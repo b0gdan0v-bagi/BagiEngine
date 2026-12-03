@@ -3,10 +3,13 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/GamePause.h>
 #include <BECore/Time/Time.h>
 #include <Events/SceneEvents.h>
 #include <Generated/TimeTest.gen.hpp>
+#include <chrono>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -103,6 +106,46 @@ namespace BECore::Tests {
         EXPECT_EQ(time.GetDeltaTime(), 0.0f);
         EXPECT_EQ(time.GetTotalTime(), 0.0);
         EXPECT_EQ(time.GetFrameCount(), 1u);
+    }
+
+    TEST(TimeTest, ASkippedWaitIsNoFrameAndNoGameTimeWithoutSomebodyAwaitingIt) {
+        using namespace std::chrono_literals;
+        const Time::Clock::time_point start = Time::Clock::time_point{} + 1h;
+        Time time;
+        time.TickAt(start);
+        time.TickAt(start + 125ms);
+        const double total = time.GetTotalTime();
+        const uint64_t frames = time.GetFrameCount();
+
+        EXPECT_EQ(time.SkipWait(start + 100s, 0.0), 0.0);
+        EXPECT_EQ(time.GetTotalTime(), total);
+        EXPECT_EQ(time.GetFrameCount(), frames);
+        EXPECT_EQ(time.GetDeltaTime(), 0.0f);
+        EXPECT_EQ(time.GetFixedStepCount(), 0u);
+
+        time.TickAt(start + 105s);  // the frame after the wait comes late: it still measures no more than a nominal one
+        EXPECT_FLOAT_EQ(time.GetDeltaTime(), static_cast<float>(kDefaultStepSeconds));
+        EXPECT_DOUBLE_EQ(time.GetTotalTime(), total + kDefaultStepSeconds);
+
+        time.TickAt(start + 105s + 125ms);  // only that one frame was held short
+        EXPECT_EQ(time.GetDeltaTime(), 0.125f);
+    }
+
+    TEST(TimeTest, AnAwaitedWaitMovesTimeUpToWhatWasAwaitedAcrossItsSegments) {
+        using namespace std::chrono_literals;
+        const Time::Clock::time_point start = Time::Clock::time_point{} + 1h;
+        Time time;
+        time.SetTimeScale(2.0);
+        time.TickAt(start);
+
+        // 1 game second is awaited, each segment is told what was left of it when it began
+        EXPECT_EQ(time.SkipWait(start + 250ms, 1.0), 0.5);
+        EXPECT_EQ(time.SkipWait(start + 375ms, 0.5), 0.25);
+        EXPECT_EQ(time.SkipWait(start + 10s, 0.25), 0.25);
+        EXPECT_EQ(time.GetTotalTime(), 1.0);
+
+        time.TickAt(start + 10s);
+        EXPECT_EQ(time.GetTotalTime(), 1.0);
     }
 
     TEST(TimeTest, ResetReturnsToTheStateBeforeTheFirstFrame) {
@@ -226,6 +269,55 @@ namespace BECore::Tests {
         time.TickAt(Time::Clock::now() + std::chrono::hours(1));
 
         EXPECT_EQ(time.GetDeltaTime(), 0.0f);
+    }
+
+    TEST(TimeTest, TheTimeScaleStretchesWhatTickMeasuresAndTheClampComesAfterIt) {
+        using std::chrono::milliseconds;
+        Time time;
+        time.SetFixedDeltaTime(kFixedStep);
+        Time::Clock::time_point now = Time::Clock::now();
+        time.TickAt(now);
+        const auto tick = [&](milliseconds elapsed) {
+            now += elapsed;
+            time.TickAt(now);
+        };
+
+        time.SetTimeScale(2.0);
+        tick(milliseconds(125));
+        EXPECT_FLOAT_EQ(time.GetDeltaTime(), 0.25f);
+        EXPECT_EQ(time.GetFixedStepCount(), 16u);
+        tick(milliseconds(250));
+        EXPECT_FLOAT_EQ(time.GetDeltaTime(), static_cast<float>(Time::kMaxFrameTime));
+
+        // A second at an eighth of the speed is a frame within the limit
+        time.SetTimeScale(0.125);
+        tick(milliseconds(1000));
+        EXPECT_FLOAT_EQ(time.GetDeltaTime(), 0.125f);
+        EXPECT_EQ(time.GetFixedStepCount(), 8u);
+    }
+
+    TEST(TimeTest, TheTimeScaleDoesNotTouchAFrameTimeGivenAsANumber) {
+        Time time;
+        time.SetTimeScale(4.0);
+
+        time.Advance(0.0625);
+
+        EXPECT_EQ(time.GetDeltaTime(), 0.0625f);
+    }
+
+    TEST(TimeTest, TheTimeScaleKeepsItsRangeAndResetSetsItBack) {
+        Time time;
+        EXPECT_EQ(time.GetTimeScale(), Time::kNormalTimeScale);
+
+        time.SetTimeScale(0.0);
+        EXPECT_EQ(time.GetTimeScale(), Time::kMinTimeScale);
+        time.SetTimeScale(1000.0);
+        EXPECT_EQ(time.GetTimeScale(), Time::kMaxTimeScale);
+        time.SetTimeScale(std::numeric_limits<double>::quiet_NaN());
+        EXPECT_EQ(time.GetTimeScale(), Time::kMaxTimeScale);
+
+        time.Reset();
+        EXPECT_EQ(time.GetTimeScale(), Time::kNormalTimeScale);
     }
 
     /// Components read the frame from CoreManager::GetTime(), driven here by a fake clock instead of the game loop.

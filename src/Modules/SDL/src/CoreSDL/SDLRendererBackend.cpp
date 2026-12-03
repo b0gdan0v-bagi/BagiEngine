@@ -2,6 +2,8 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Memory/MemTag.h>
+#include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -557,6 +559,8 @@ namespace BECore {
             // The window is what is presented and what a capture reads: a pass left open on a target ends here
             UnsetRenderTarget();
             ServeCapture();  // the pixels have to be read before the present: after it the back buffer is undefined
+            // The software renderer has no driver below: what SDL's rasterizer allocates stays in the frame's count
+            const MemTagScope tag(_software ? AllocTracker::GetCurrentTag() : MemTag::Driver);
             SDL_RenderPresent(_renderer);
         }
     }

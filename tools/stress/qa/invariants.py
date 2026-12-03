@@ -24,6 +24,8 @@ RESET_KIND = "reset"
 RESET_METHOD = "reset"
 PERFORM_ACTION = "perform_action"
 RMLUI_SCENE = "rmlui"
+# A headless game cannot draw 3D, so the scene `cube` logs an error there by design, which a walk would report: no move goes to it
+CUBE_SCENE = "cube"
 # Kind `click`: the runner makes a `click` move with `session.call` and follows it with a `step`, which the wheel and the reload need before they show
 CLICK_KIND = "click"
 WHEEL_METHOD = "wheel_at"
@@ -39,8 +41,9 @@ KNOWN_DEVIATIONS: set[str] = set()
 # The editor runs with a content overlay, so Save never writes this file (relative to the folder with .claude/rules/qa-project.md): it is the "before" of the
 # compare with the overlay's saved copy, and the guard's second line (QaSession puts it back after a session and calls that a finding).
 EDITOR_CONTENT_FILES = ["tools/stress/config/SceneConfig.xml"]
-# Save writes the live tree: the nodes these components make at run time (StressSpritesComponent, StressEntitiesComponent, StressRmlUiComponent on `Field`) are in
-# the saved file, so the compare of a saved scene skips the children of `Field`. StressUi makes canvas elements, not nodes, and is not saved by a charter.
+# The children of `Field` belong to the component that makes them (StressSpritesComponent, StressEntitiesComponent, StressRmlUiComponent), so the compare of a
+# saved scene skips them; an editor that edits updates no component, so its Save has only the ones its file already held. StressUi makes canvas elements, not
+# nodes, and is not saved by a charter.
 EDITOR_GENERATED = {"StressSprites": ["Field"], "StressEntities": ["Field"], "StressRmlUi": ["Field"]}
 # The defaults of a TransformComponent that the writer adds or leaves out when it saves (it writes what differs from them; the shipped file spells x and y).
 EDITOR_ADDED_DEFAULTS = {"TransformComponent": {"x": "0", "y": "0", "rotation": "0", "pivotX": "0.5", "pivotY": "0.5"}}
@@ -93,11 +96,12 @@ def check_action(action, result, before, after):
 
 
 def monkey_moves(answer, moves):
-    """The generic moves without a `set_count` above `MONKEY_MAX_COUNT`, plus a `reset` to each scene at `MONKEY_RESET_COUNT`; on the scene `rmlui` also a wheel over its panel and the reload of its documents."""
+    """The generic moves without a `set_count` above `MONKEY_MAX_COUNT` and without a move to the scene `cube`, plus a `reset` to each other scene at `MONKEY_RESET_COUNT`; on the scene `rmlui` also a wheel over its panel and the reload of its documents."""
     state = answer.get("state") if isinstance(answer, dict) else None
     scenes = state.get("scenes") if isinstance(state, dict) else None
-    kept = [move for move in moves if not _too_big(move)]
-    added = [Move(RESET_KIND, RESET_METHOD, {"scene": scene, "count": MONKEY_RESET_COUNT}, f"reset {scene}") for scene in scenes if isinstance(scene, str)] if isinstance(scenes, list) else []
+    kept = [move for move in moves if not _too_big(move) and move.params.get("scene") != CUBE_SCENE]
+    reachable = [scene for scene in scenes if isinstance(scene, str) and scene != CUBE_SCENE] if isinstance(scenes, list) else []
+    added = [Move(RESET_KIND, RESET_METHOD, {"scene": scene, "count": MONKEY_RESET_COUNT}, f"reset {scene}") for scene in reachable]
     if isinstance(state, dict) and state.get("scene") == RMLUI_SCENE:
         added += _rmlui_moves()
     unique = {(move.kind, move.method, json.dumps(move.params, sort_keys=True)): move for move in kept + added}

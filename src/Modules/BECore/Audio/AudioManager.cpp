@@ -259,6 +259,30 @@ namespace BECore {
         return AudioMusicState{current.clip, true, current.loop, current.volume, current.fadeStep != 0.0f};
     }
 
+    bool AudioManager::IsStreamingMusic() const {
+        if (_suspended) {
+            return false;
+        }
+        for (const MusicTrack& track : _music) {
+            if (track.source) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool AudioManager::IsFadingMusic() const {
+        if (_suspended) {
+            return false;
+        }
+        for (const MusicTrack& track : _music) {
+            if (track.source && track.fadeStep != 0.0f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void AudioManager::Update(float deltaSeconds) {
         if (!_backend) {
             return;

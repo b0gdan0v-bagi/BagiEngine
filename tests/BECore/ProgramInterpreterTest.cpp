@@ -1,5 +1,5 @@
 // The instruction set and the interpreter of programs (Values/Programs/): every row of BE_PROGRAM_ROWS and BE_PROGRAM_CONVERSIONS against a plain
-// C++ reference over edge inputs, the rules of the operations by number, the program pool and the builder. The programs are assembled by hand.
+// C++ reference over edge inputs, the rules of the operations by number, the program pool and the builder. The programs are assembled by hand, but for the formulas a case compiles.
 
 #include <BECore/ProgramEdgeValues.h>
 #include <BECore/ProgramListTypes.h>
@@ -10,6 +10,7 @@
 #include <BECore/Values/Programs/Kernels.h>
 #include <BECore/Values/Programs/Program.h>
 #include <BECore/Values/Programs/ProgramBuilder.h>
+#include <BECore/Values/Programs/ProgramCompiler.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <cmath>
@@ -25,6 +26,8 @@ namespace BECore::Tests {
         constexpr double kFloatOverflowThreshold = 0x1.ffffffp127;
         constexpr int kThreadCount = 4;
         constexpr int kProgramsPerThread = 200;
+        /// Doublings after which every value but 0 is out of the widest integer
+        constexpr int kDoublingBound = 64;
 
         /// What a conversion sees besides the edges of its source: the values around the range of each target and the threshold at which a `double` is out of `float`
         template <typename T>
@@ -257,6 +260,26 @@ namespace BECore::Tests {
                 } else {
                     return a < 0 ? WrapTo<T>(Word(T{0}) - Word(a)) : a;
                 }
+            } else if constexpr (std::is_same_v<Op, K::AddSat>) {
+                // Two operands of one sign whose wrapped sum has the other one left the range
+                const T wrapped = WrapTo<T>(Word(a) + Word(b));
+                if ((a < 0) == (b < 0) && (wrapped < 0) != (a < 0)) {
+                    return a < 0 ? std::numeric_limits<T>::min() : std::numeric_limits<T>::max();
+                }
+                return wrapped;
+            } else if constexpr (std::is_same_v<Op, K::MulSat>) {
+                // The wrapped product divided by one factor gives the other exactly when nothing was lost; the minimum by -1 cannot be divided at all
+                const T wrapped = WrapTo<T>(Word(a) * Word(b));
+                if (b != 0 && ((a == std::numeric_limits<T>::min() && b == -1) || wrapped / b != a)) {
+                    return (a < 0) != (b < 0) ? std::numeric_limits<T>::min() : std::numeric_limits<T>::max();
+                }
+                return wrapped;
+            } else if constexpr (std::is_same_v<Op, K::ShlSat>) {
+                T doubled = a;
+                for (T i = 0; i < std::min<T>(b, kDoublingBound); ++i) {
+                    doubled = Reference<K::AddSat, T>(doubled, doubled);
+                }
+                return doubled;
             } else if constexpr (std::is_same_v<Op, K::Eq>) {
                 return ReferenceEqual(a, b);
             } else if constexpr (std::is_same_v<Op, K::Ne>) {
@@ -334,7 +357,7 @@ namespace BECore::Tests {
             if (!program.has_value()) {
                 return R{};
             }
-            return Run<R>(*program, Context{});
+            return BECore::Run<R>(*program, Context{});
         }
 
         template <typename T>
@@ -362,7 +385,7 @@ namespace BECore::Tests {
             builder.Emit(op, dst, source, 0, 0, index);
             const auto program = builder.Finish(kProgramTypeOf<R>, dst);
             EXPECT_TRUE(program.has_value());
-            return program.has_value() ? Run<R>(*program, Context{}) : R{};
+            return program.has_value() ? BECore::Run<R>(*program, Context{}) : R{};
         }
 
         /// `Pack` of @p values, loaded into consecutive registers: the instruction names the first
@@ -379,7 +402,7 @@ namespace BECore::Tests {
             builder.Emit(op, dst, first);
             const auto program = builder.Finish(kProgramTypeOf<T>, dst);
             EXPECT_TRUE(program.has_value());
-            return program.has_value() ? Run<T>(*program, Context{}) : T{};
+            return program.has_value() ? BECore::Run<T>(*program, Context{}) : T{};
         }
 
         /// The component of a value by its member, to compare with what `Extract` reads at an offset
@@ -436,7 +459,7 @@ namespace BECore::Tests {
             builder.Emit(load, dst, element, enumBytes, 0, 0);
             const auto program = builder.Finish(kProgramTypeOf<T>, dst);
             EXPECT_TRUE(program.has_value());
-            return program.has_value() ? Run<T>(*program, context) : T{};
+            return program.has_value() ? BECore::Run<T>(*program, context) : T{};
         }
 
         int g_rowsChecked = 0;
@@ -605,6 +628,46 @@ namespace BECore::Tests {
         template <typename R, typename... Args>
         R Eval(Opcode op, Args... args) {
             return RunOpcode<R>(op, args...);
+        }
+
+        /// The saturating rows of one integer type by number; @p root is the largest number whose square fits the type
+        template <typename T>
+        void CheckSaturationLimits(Opcode add, Opcode mul, Opcode shl, T root) {
+            constexpr T kMin = std::numeric_limits<T>::min();
+            constexpr T kMax = std::numeric_limits<T>::max();
+            constexpr T kWidth = std::numeric_limits<std::make_unsigned_t<T>>::digits;
+            constexpr T kOne = 1;
+            constexpr T kMinusOne = -1;
+            const String type(EnumUtils<ProgramType>::ToString(kProgramTypeOf<T>));
+            SCOPED_TRACE(type.c_str());
+
+            EXPECT_EQ(Eval<T>(add, kMax, kOne), kMax);
+            EXPECT_EQ(Eval<T>(add, kMin, kMinusOne), kMin);
+            EXPECT_EQ(Eval<T>(add, kMax, kMin), kMinusOne);
+
+            EXPECT_EQ(Eval<T>(mul, root, root), root * root);
+            EXPECT_EQ(Eval<T>(mul, root + kOne, root + kOne), kMax);
+            EXPECT_EQ(Eval<T>(mul, -root - kOne, root + kOne), kMin);
+            EXPECT_EQ(Eval<T>(mul, -(kOne << (kWidth / 2)), kOne << (kWidth / 2 - 1)), kMin) << "exactly the minimum";
+            EXPECT_EQ(Eval<T>(mul, kMin, kMinusOne), kMax);
+            EXPECT_EQ(Eval<T>(mul, kMinusOne, kMin), kMax);
+            EXPECT_EQ(Eval<T>(mul, kMin, T{0}), T{0});
+            EXPECT_EQ(Eval<T>(mul, T{0}, kMin), T{0});
+
+            EXPECT_EQ(Eval<T>(shl, kOne, kWidth - 2), kOne << (kWidth - 2));
+            EXPECT_EQ(Eval<T>(shl, kMinusOne, kWidth - 2), -(kOne << (kWidth - 2)));
+            EXPECT_EQ(Eval<T>(shl, kMinusOne, kWidth - 1), kMin) << "exactly the minimum";
+            for (const T count : {static_cast<T>(kWidth - 1), kWidth, kMax}) {
+                EXPECT_EQ(Eval<T>(shl, kOne, count), kMax) << "by " << count;
+                EXPECT_EQ(Eval<T>(shl, kMinusOne, count), kMin) << "by " << count;
+            }
+            for (const T count : {T{0}, kMinusOne, kMin}) {
+                EXPECT_EQ(Eval<T>(shl, T{5}, count), T{5}) << "no right shift by " << count;
+                EXPECT_EQ(Eval<T>(shl, T{-5}, count), T{-5}) << "no right shift by " << count;
+            }
+            EXPECT_EQ(Eval<T>(shl, T{0}, kMax), T{0});
+            EXPECT_EQ(Eval<T>(shl, kMax, kOne), kMax);
+            EXPECT_EQ(Eval<T>(shl, kMin, kOne), kMin);
         }
 
         /// A program with a constant result: programs that differ only in it are different programs
@@ -781,14 +844,14 @@ namespace BECore::Tests {
             builder.Emit(OpcodeOf(ProgramOperation::Extract, type), dst, value, 0, 0, index);
             return Require(builder.Finish(set.type, dst));
         };
-        EXPECT_EQ(Run<float>(extract(ProgramType::Vec2, "caster.position", DescribeType<Vec2>(), 1), world.context), 8.25f);
-        EXPECT_EQ(Run<int32_t>(extract(ProgramType::IVec2, "caster.cell", DescribeType<IVec2>(), 0), world.context), -7);
-        EXPECT_EQ(Run<int32_t>(extract(ProgramType::IVec2, "caster.cell", DescribeType<IVec2>(), 1), world.context), 40000);
-        EXPECT_EQ(Run<float>(extract(ProgramType::Vec3, "caster.velocity", DescribeType<Vec3>(), 2), world.context), 9.0f);
-        EXPECT_EQ(Run<float>(extract(ProgramType::Vec4, "caster.plane", DescribeType<Vec4>(), 3), world.context), -4.0f);
-        EXPECT_EQ(Run<float>(extract(ProgramType::Quat, "caster.facing", DescribeType<Quat>(), 2), world.context), 0.3f);
-        EXPECT_EQ(Run<int32_t>(extract(ProgramType::Color, "caster.tint", DescribeType<Color>(), 3), world.context), 250);
-        EXPECT_EQ(Run<int32_t>(extract(ProgramType::Color, "caster.tint", DescribeType<Color>(), 0), world.context), 1);
+        EXPECT_EQ(BECore::Run<float>(extract(ProgramType::Vec2, "caster.position", DescribeType<Vec2>(), 1), world.context), 8.25f);
+        EXPECT_EQ(BECore::Run<int32_t>(extract(ProgramType::IVec2, "caster.cell", DescribeType<IVec2>(), 0), world.context), -7);
+        EXPECT_EQ(BECore::Run<int32_t>(extract(ProgramType::IVec2, "caster.cell", DescribeType<IVec2>(), 1), world.context), 40000);
+        EXPECT_EQ(BECore::Run<float>(extract(ProgramType::Vec3, "caster.velocity", DescribeType<Vec3>(), 2), world.context), 9.0f);
+        EXPECT_EQ(BECore::Run<float>(extract(ProgramType::Vec4, "caster.plane", DescribeType<Vec4>(), 3), world.context), -4.0f);
+        EXPECT_EQ(BECore::Run<float>(extract(ProgramType::Quat, "caster.facing", DescribeType<Quat>(), 2), world.context), 0.3f);
+        EXPECT_EQ(BECore::Run<int32_t>(extract(ProgramType::Color, "caster.tint", DescribeType<Color>(), 3), world.context), 250);
+        EXPECT_EQ(BECore::Run<int32_t>(extract(ProgramType::Color, "caster.tint", DescribeType<Color>(), 0), world.context), 1);
     }
 
     TEST(ProgramInterpreterTest, PackThenExtractRoundTripsAndPackDoesNotNormalize) {
@@ -908,6 +971,29 @@ namespace BECore::Tests {
         EXPECT_EQ(Eval<int64_t>(Opcode::NegInt64, kInt64Min), kInt64Min);
     }
 
+    TEST(ProgramInterpreterTest, SaturatingArithmeticStopsAtTheLimits) {
+        CheckSaturationLimits<int32_t>(Opcode::AddSatInt32, Opcode::MulSatInt32, Opcode::ShlSatInt32, 46340);
+        CheckSaturationLimits<int64_t>(Opcode::AddSatInt64, Opcode::MulSatInt64, Opcode::ShlSatInt64, int64_t{3037000499});
+    }
+
+    TEST(ProgramInterpreterTest, ACompiledSaturatingShiftMatchesItsReferenceAndAConstantOneFolds) {
+        ValueWorld world;
+        const auto shifted = CompileValue<int32_t>("shl_sat(caster.attack, cast.level)", world.declaration);
+        ASSERT_TRUE(shifted.has_value()) << shifted.error().message.c_str();
+        ASSERT_EQ(shifted->Kind(), ValueKind::Program);
+        for (const int32_t value : Edges<int32_t>()) {
+            for (const int32_t count : Edges<int32_t>()) {
+                world.caster.attack = value;
+                world.cast.level = count;
+                EXPECT_EQ(shifted->Evaluate(world.context), (Reference<K::ShlSat, int32_t>(value, count))) << value << " by " << count;
+            }
+        }
+        const auto folded = CompileValue<int32_t>("shl_sat(1, 40)", world.declaration);
+        ASSERT_TRUE(folded.has_value()) << folded.error().message.c_str();
+        EXPECT_EQ(folded->Kind(), ValueKind::Const);
+        EXPECT_EQ(folded->Evaluate(world.context), kInt32Max);
+    }
+
     TEST(ProgramInterpreterTest, IntegerDivisionIsTotal) {
         EXPECT_EQ(Eval<int32_t>(Opcode::DivInt32, 7, 0), 0);
         EXPECT_EQ(Eval<int32_t>(Opcode::ModInt32, 7, 0), 0);
@@ -1018,7 +1104,7 @@ namespace BECore::Tests {
             builder.EmitLoadSlot(reg, type, Link(world, path, desc));
             const Program program = Require(builder.Finish(type, reg));
             using T = decltype(expected);
-            EXPECT_EQ(Run<T>(program, world.context), expected) << String(path).c_str();
+            EXPECT_EQ(BECore::Run<T>(program, world.context), expected) << String(path).c_str();
         };
         load(ProgramType::Bool, "caster.alive", DescribeType<bool>(), false);
         load(ProgramType::Int32, "caster.attack", DescribeType<int32_t>(), int32_t{-41});
@@ -1046,7 +1132,7 @@ namespace BECore::Tests {
             const uint8_t reg = Require(builder.AcquireRegister());
             builder.EmitLoadSlot(reg, type, Link(world, path, desc), static_cast<uint8_t>(desc.enumBytes));
             const Program program = Require(builder.Finish(type, reg));
-            EXPECT_TRUE(Same<T>(Run<T>(program, world.context), expected)) << String(path).c_str();
+            EXPECT_TRUE(Same<T>(BECore::Run<T>(program, world.context), expected)) << String(path).c_str();
         };
         load(ProgramType::Vec2, "caster.position", DescribeType<Vec2>(), Vec2{-1.5f, 8.25f});
         load(ProgramType::IVec2, "caster.cell", DescribeType<IVec2>(), IVec2{-7, 40000});
@@ -1075,8 +1161,8 @@ namespace BECore::Tests {
             const uint8_t reg = Require(builder.AcquireRegister());
             builder.EmitLoadSlot(reg, ProgramType::Enum, *slot, static_cast<uint8_t>(desc.enumBytes));
             const Program program = Require(builder.Finish(ProgramType::Enum, reg));
-            EXPECT_EQ(Run<E>(program, context), expected) << String(path).c_str();
-            EXPECT_EQ(Run<ProgramEnum>(program, context).index, static_cast<uint32_t>(expected)) << "the index is the value of a CORE_ENUM";
+            EXPECT_EQ(BECore::Run<E>(program, context), expected) << String(path).c_str();
+            EXPECT_EQ(BECore::Run<ProgramEnum>(program, context).index, static_cast<uint32_t>(expected)) << "the index is the value of a CORE_ENUM";
         };
         for (const ValueNarrowEnum value : EnumUtils<ValueNarrowEnum>::Values()) {
             widths.narrow = value;
@@ -1101,7 +1187,7 @@ namespace BECore::Tests {
             ProgramBuilder builder;
             const uint8_t reg = Require(builder.AcquireRegister());
             builder.EmitLoadSlot(reg, ProgramType::Enum, Link(world, path, desc), bytes);
-            return Run<ProgramEnum>(Require(builder.Finish(ProgramType::Enum, reg)), world.context).index;
+            return BECore::Run<ProgramEnum>(Require(builder.Finish(ProgramType::Enum, reg)), world.context).index;
         };
         world.caster.attack = -1;
         EXPECT_EQ(index("caster.attack", DescribeType<int32_t>(), 4), 0xFFFFFFFFU) << "four bytes, zero-extended: no sign";
@@ -1221,8 +1307,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(ProgramPool::Intern(constantProgram(PoolString{"burn"_intern}))), Require(ProgramPool::Intern(constantProgram(PoolString{"burn"_intern}))));
         EXPECT_NE(Require(ProgramPool::Intern(constantProgram(PoolString{"burn"_intern}))), Require(ProgramPool::Intern(constantProgram(PoolString{"chill"_intern}))));
         EXPECT_NE(Require(ProgramPool::Intern(constantProgram(ValueElement::Fire))), Require(ProgramPool::Intern(constantProgram(ValueElement::Water))));
-        EXPECT_EQ(Run<ValueElement>(constantProgram(ValueElement::Earth), Context{}), ValueElement::Earth);
-        EXPECT_EQ(Run<PoolString>(constantProgram(PoolString{"burn"_intern}), Context{}), "burn"_intern);
+        EXPECT_EQ(BECore::Run<ValueElement>(constantProgram(ValueElement::Earth), Context{}), ValueElement::Earth);
+        EXPECT_EQ(BECore::Run<PoolString>(constantProgram(PoolString{"burn"_intern}), Context{}), "burn"_intern);
         EXPECT_NE(constantProgram(Vec3{1.0f, 2.0f, 3.0f}).Disassemble().find("Vec3"), String::npos);
     }
 
@@ -1253,7 +1339,7 @@ namespace BECore::Tests {
             for (const int32_t levelValue : {0, 3, 10}) {
                 world.caster.attack = attackValue;
                 world.cast.level = levelValue;
-                EXPECT_EQ(Run<int32_t>(program, world.context), attackValue * (100 + levelValue * 10) / 100);
+                EXPECT_EQ(BECore::Run<int32_t>(program, world.context), attackValue * (100 + levelValue * 10) / 100);
             }
         }
         EXPECT_EQ(program.Reads(), LevelBit(0) | LevelBit(1));
@@ -1280,8 +1366,8 @@ namespace BECore::Tests {
         builder.EmitLoadConst(first, 11);
         builder.EmitLoadConst(second, 22);
         builder.Emit(Opcode::Copy, first, second);
-        EXPECT_EQ(Run<int32_t>(Require(builder.Finish(ProgramType::Int32, first)), Context{}), 22);
-        EXPECT_EQ(Run<int32_t>(Require(builder.Finish(ProgramType::Int32, second)), Context{}), 22);
+        EXPECT_EQ(BECore::Run<int32_t>(Require(builder.Finish(ProgramType::Int32, first)), Context{}), 22);
+        EXPECT_EQ(BECore::Run<int32_t>(Require(builder.Finish(ProgramType::Int32, second)), Context{}), 22);
     }
 
     TEST(ProgramInterpreterTest, TheBuilderRefusesMoreThanThirtyTwoRegisters) {
@@ -1353,8 +1439,8 @@ namespace BECore::Tests {
         const ProgramId other = Require(ProgramPool::Intern(ConstantProgram(1002)));
         EXPECT_EQ(first, again);
         EXPECT_NE(first, other);
-        EXPECT_EQ(Run<int32_t>(ProgramPool::Get(first), Context{}), 1001);
-        EXPECT_EQ(Run<int32_t>(ProgramPool::Get(other), Context{}), 1002);
+        EXPECT_EQ(BECore::Run<int32_t>(ProgramPool::Get(first), Context{}), 1001);
+        EXPECT_EQ(BECore::Run<int32_t>(ProgramPool::Get(other), Context{}), 1002);
     }
 
     TEST(ProgramInterpreterTest, TheSourceTextIsNotPartOfTheIdentity) {
@@ -1375,7 +1461,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(ProgramPool::Intern(ConstantProgram(3000 + i)).has_value());
         }
         EXPECT_EQ(address, &ProgramPool::Get(id));
-        EXPECT_EQ(Run<int32_t>(*address, Context{}), 2001);
+        EXPECT_EQ(BECore::Run<int32_t>(*address, Context{}), 2001);
         EXPECT_GE(ProgramPool::Count(), static_cast<size_t>(kMore));
     }
 
@@ -1396,7 +1482,7 @@ namespace BECore::Tests {
             EXPECT_EQ(ids[static_cast<size_t>(t)], ids[0]);
         }
         for (int i = 0; i < kProgramsPerThread; ++i) {
-            EXPECT_EQ(Run<int32_t>(ProgramPool::Get(ids[0][static_cast<size_t>(i)]), Context{}), 10000 + i);
+            EXPECT_EQ(BECore::Run<int32_t>(ProgramPool::Get(ids[0][static_cast<size_t>(i)]), Context{}), 10000 + i);
         }
     }
 

@@ -1,6 +1,7 @@
 {
   "BECoreModule": {
     "source_dirs": [
+      "src/Modules/BECore/Animation",
       "src/Modules/BECore/Application",
       "src/Modules/BECore/Assert",
       "src/Modules/BECore/Audio",
@@ -21,8 +22,10 @@
       "src/Modules/BECore/Scene",
       "src/Modules/BECore/Scene/Components",
       "src/Modules/BECore/Text",
+      "src/Modules/BECore/Tutorial",
       "src/Modules/BECore/UI",
       "src/Modules/BECore/Values/Nodes",
+      "src/Modules/Events/src/Events",
       "src/Modules/Rooms/src/Rooms",
       "src/Modules/RoomServer/src/RoomServer",
       "src/Modules/SDL/src/CoreSDL",
@@ -30,6 +33,7 @@
       "tests/BECore"
     ],
     "scan_dirs": [
+      "src/Modules/BECore/Animation",
       "src/Modules/BECore/Application",
       "src/Modules/BECore/Assert",
       "src/Modules/BECore/Audio",
@@ -50,8 +54,10 @@
       "src/Modules/BECore/Scene",
       "src/Modules/BECore/Scene/Components",
       "src/Modules/BECore/Text",
+      "src/Modules/BECore/Tutorial",
       "src/Modules/BECore/UI",
       "src/Modules/BECore/Values/Nodes",
+      "src/Modules/Events/src/Events",
       "src/Widgets",
       "src/Modules/SDL/src/CoreSDL",
       "src/Modules/Vulkan/src/CoreVulkan",

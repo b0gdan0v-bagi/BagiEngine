@@ -1,5 +1,8 @@
 #include "RoomServerArgs.h"
 
+#include <RoomStore/MakeRoomStore.h>
+#include <Rooms/RoomCode.h>
+
 namespace BECore {
 
     namespace {
@@ -11,6 +14,9 @@ namespace BECore {
         constexpr int64_t kMaxTrustedProxyHopsLimit = 4;
         constexpr size_t kMaxOriginBytes = 200;
         constexpr const char* kTestGamesVariable = "BAGI_ROOMS_TEST_GAMES";
+        constexpr const char* kTicketSecretVariable = "BAGI_ROOMS_TICKET_SECRET";
+        constexpr const char* kDatabaseVariable = "BAGI_ROOMS_DATABASE";
+        constexpr const char* kDeleteAccountFlag = "--delete-account";
 
         /// The settings that take a value, by the flag and the environment variable that set them
         enum class Option : uint8_t {
@@ -26,6 +32,9 @@ namespace BECore {
             ReconnectGrace,
             PingInterval,
             StatsInterval,
+            TurnLimit,
+            MinHostTurnLimit,
+            MaxHostTurnLimit,
             ShutdownGrace
         };
 
@@ -50,6 +59,9 @@ namespace BECore {
             OptionInfo{Option::ReconnectGrace, "--reconnect-grace-ms", "BAGI_ROOMS_RECONNECT_GRACE_MS"},
             OptionInfo{Option::PingInterval, "--ping-interval-ms", "BAGI_ROOMS_PING_INTERVAL_MS"},
             OptionInfo{Option::StatsInterval, "--stats-interval-ms", "BAGI_ROOMS_STATS_INTERVAL_MS"},
+            OptionInfo{Option::TurnLimit, "--turn-limit-ms", "BAGI_ROOMS_TURN_LIMIT_MS"},
+            OptionInfo{Option::MinHostTurnLimit, "--min-host-turn-limit-ms", "BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS"},
+            OptionInfo{Option::MaxHostTurnLimit, "--max-host-turn-limit-ms", "BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS"},
             OptionInfo{Option::ShutdownGrace, "--shutdown-grace-ms", "BAGI_ROOMS_SHUTDOWN_GRACE_MS"},
         };
 
@@ -131,6 +143,9 @@ namespace BECore {
                 case Option::ReconnectGrace:
                 case Option::PingInterval:
                 case Option::StatsInterval:
+                case Option::TurnLimit:
+                case Option::MinHostTurnLimit:
+                case Option::MaxHostTurnLimit:
                 case Option::ShutdownGrace: {
                     const auto milliseconds = ParseMilliseconds(name, value, option == Option::ShutdownGrace ? kMaxShutdownGraceMs : kMaxMillisecondsLimit);
                     if (!milliseconds) {
@@ -146,6 +161,12 @@ namespace BECore {
                         args.pingInterval = *milliseconds;
                     } else if (option == Option::StatsInterval) {
                         args.statsInterval = *milliseconds;
+                    } else if (option == Option::TurnLimit) {
+                        args.turnLimit = *milliseconds;
+                    } else if (option == Option::MinHostTurnLimit) {
+                        args.minHostTurnLimit = *milliseconds;
+                    } else if (option == Option::MaxHostTurnLimit) {
+                        args.maxHostTurnLimit = *milliseconds;
                     } else {
                         args.shutdownGrace = *milliseconds;
                     }
@@ -206,6 +227,15 @@ namespace BECore {
                 continue;
             }
 
+            if (flag.starts_with(kDeleteAccountFlag)) {
+                // What goes with the flag is an account id, so no message repeats it, whatever the spelling
+                if (flag != kDeleteAccountFlag || i + 1 >= argc || !IsWellFormedToken(argv[i + 1])) {
+                    return std::unexpected(Format("{} needs an account id after it: {} lower-case hexadecimal characters", kDeleteAccountFlag, RoomLimits::kAccountIdLength));
+                }
+                args.deleteAccount = argv[++i];
+                continue;
+            }
+
             const OptionInfo* option = FindOptionByFlag(flag);
             if (option == nullptr) {
                 return std::unexpected(Format("unknown argument '{}' (see --help)", flag));
@@ -230,6 +260,12 @@ namespace BECore {
             return std::unexpected(Format("Profiler: {}", profiler.error()));
         }
         args.profiler = *profiler;
+        // Judged on the merged result: a flag may mend what a variable alone would break
+        if (args.maxHostTurnLimit > std::chrono::milliseconds::zero() && args.maxHostTurnLimit < args.minHostTurnLimit) {
+            return std::unexpected(Format("--max-host-turn-limit-ms (BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS) {} is below --min-host-turn-limit-ms (BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS) {}: "
+                                          "no limit would fit between them (a maximum of 0 lets no host choose)",
+                                          args.maxHostTurnLimit.count(), args.minHostTurnLimit.count()));
+        }
         return args;
     }
 
@@ -263,6 +299,17 @@ namespace BECore {
                 return std::unexpected(applied.error());
             }
         }
+
+        // Taken byte for byte: the page signs with the bytes of its own variable
+        const StringView ticketSecret = read(kTicketSecretVariable);
+        if (!ticketSecret.empty()) {
+            if (ticketSecret.size() < RoomLimits::kMinTicketSecretBytes) {
+                return std::unexpected(Format("{} has to hold at least {} characters", kTicketSecretVariable, RoomLimits::kMinTicketSecretBytes));
+            }
+            args.ticketSecret = String(ticketSecret);
+        }
+
+        args.database = String(read(kDatabaseVariable));
 
         const StringView testGames = read(kTestGamesVariable);
         if (!testGames.empty()) {
@@ -298,11 +345,17 @@ namespace BECore {
                       "                           0 reads the socket's address (default {}). Only behind a proxy that appends the header\n"
                       "  --computer-delay-ms N    pause between two moves of computers (default {})\n"
                       "  --reconnect-grace-ms N   how long a dropped player keeps the seat (default {})\n"
+                      "  --turn-limit-ms N        how long a player who has to act may stay silent before a computer makes that one move,\n"
+                      "                           0 is off (default {})\n"
+                      "  --min-host-turn-limit-ms N the shortest turn limit above 0 a host may ask for its room (default {})\n"
+                      "  --max-host-turn-limit-ms N the longest one; below the default, asking for none is refused too while --turn-limit-ms is set;\n"
+                      "                           0 lets no host choose (default {})\n"
                       "  --ping-interval-ms N     a ping after this much silence, a drop after twice that, 0 is off (default {})\n"
                       "  --stats-interval-ms N    log the connections and rooms at most this often, when they changed, 0 is off (default {})\n"
                       "  --shutdown-grace-ms N    on SIGTERM, how long to wait for the clients to answer the close 1001 before stopping, 0 is off (default {})\n"
                       "  --trace=FILE             record the run with the Chrome trace profiler and write FILE after SIGTERM (a build with ENGINE_PROFILER)\n"
                       "  --profiler=none|chrome|tracy  the profiler backend; chrome without --trace records for nothing (default: none, tracy in a Tracy build)\n"
+                      "  {} ID      delete what the database ({}) keeps of this account, 32 hexadecimal characters, and exit\n"
                       "  --test-games             register the demo games cards and cards-leaky (without it there is no game)\n"
                       "  --help                   this text\n"
                       "\n"
@@ -310,12 +363,34 @@ namespace BECore {
                       "  PORT=N  BAGI_ROOMS_BIND  BAGI_ROOMS_ORIGINS (comma-separated)  BAGI_ROOMS_MAX_CONNECTIONS  BAGI_ROOMS_MAX_PER_ADDRESS\n"
                       "  BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS  BAGI_ROOMS_LOBBY_TIMEOUT_MS  BAGI_ROOMS_TRUSTED_PROXY_HOPS\n"
                       "  BAGI_ROOMS_COMPUTER_DELAY_MS  BAGI_ROOMS_RECONNECT_GRACE_MS  BAGI_ROOMS_PING_INTERVAL_MS  BAGI_ROOMS_STATS_INTERVAL_MS\n"
-                      "  BAGI_ROOMS_SHUTDOWN_GRACE_MS\n"
+                      "  BAGI_ROOMS_SHUTDOWN_GRACE_MS  BAGI_ROOMS_TURN_LIMIT_MS  BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS  BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS\n"
                       "  {}=1  the --test-games flag\n"
+                      "  {}  the secret the web page signs account tickets with, {} characters or more; no flag. Without it nobody has an account\n"
+                      "  {}  where the records of players are kept: sqlite:<path> or, in a build with that backend, postgres://...; no flag.\n"
+                      "                       Needs the secret above. Without it nothing is kept\n"
                       "GET {} answers 200 ok (a hosting platform's health check).\n",
                       defaults.port, defaults.maxConnections, defaults.maxConnectionsPerAddress, defaults.maxRoomsPerAddress, defaults.lobbyTimeout.count(), defaults.trustedProxyHops,
-                      defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(),
-                      kTestGamesVariable, kRoomServerHealthPath);
+                      defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.turnLimit.count(), defaults.minHostTurnLimit.count(), defaults.maxHostTurnLimit.count(),
+                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kDeleteAccountFlag, kDatabaseVariable, kTestGamesVariable, kTicketSecretVariable,
+                      RoomLimits::kMinTicketSecretBytes, kDatabaseVariable, kRoomServerHealthPath);
+    }
+
+    std::expected<UniquePtr<IRoomStore>, String> MakeRoomServerStore(const RoomServerArgs& args) {
+        const bool deletes = !args.deleteAccount.empty();
+        if (args.database.empty()) {
+            if (deletes) {
+                return std::unexpected(Format("{} needs {}", kDeleteAccountFlag, kDatabaseVariable));
+            }
+            return UniquePtr<IRoomStore>();
+        }
+        if (!deletes && args.ticketSecret.empty()) {
+            return std::unexpected(Format("{} is set without {}: without accounts there is nobody to keep records of", kDatabaseVariable, kTicketSecretVariable));
+        }
+        auto store = MakeRoomStore(args.database);
+        if (!store) {
+            return std::unexpected(Format("{}: {}", kDatabaseVariable, store.error().message));
+        }
+        return std::move(*store);
     }
 
     RoomServerSettings ToSettings(const RoomServerArgs& args) {
@@ -333,9 +408,13 @@ namespace BECore {
         settings.hub.lobbyTimeout = args.lobbyTimeout;
         settings.hub.timings.computerDelay = args.computerDelay;
         settings.hub.timings.reconnectGrace = args.reconnectGrace;
+        settings.hub.timings.turnLimit = args.turnLimit;
+        settings.hub.minHostTurnLimit = args.minHostTurnLimit;
+        settings.hub.maxHostTurnLimit = args.maxHostTurnLimit;
         settings.pingInterval = args.pingInterval;
         settings.statsLogInterval = args.statsInterval;
         settings.shutdownGrace = args.shutdownGrace;
+        settings.ticketSecret = args.ticketSecret;
         return settings;
     }
 

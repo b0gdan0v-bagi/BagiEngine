@@ -81,5 +81,8 @@
     <widget
       type="AssetPanelWidget"
       asset="ActivityPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="HistoryPanel" />
   </widgets>
 </root>

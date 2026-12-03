@@ -21,10 +21,159 @@ namespace BECore {
             return code == RoomErrors::kUnknownRoom || code == RoomErrors::kBadToken;
         }
 
+        /// The turn limit of a new room whose host asked for @p asked (`create_room.turnLimitMs`): the server's when it asked nothing, else the
+        /// asked one, or the refusal when @p settings do not let a host have it (RoomHubSettings::maxHostTurnLimit has the rules)
+        std::expected<std::chrono::milliseconds, ControlError> ResolveTurnLimit(const RoomHubSettings& settings, Optional<std::chrono::milliseconds> asked) {
+            constexpr std::chrono::milliseconds kNone{0};
+            if (!asked) {
+                return settings.timings.turnLimit;
+            }
+            if (settings.maxHostTurnLimit <= kNone) {
+                return std::unexpected(MakeControlError(RoomErrors::kTurnLimitRefused, "This server sets the turn limit itself: ask for none of your own"));
+            }
+            const bool mayHaveNone = settings.maxHostTurnLimit >= RoomLimits::kMaxTurnLimit || settings.timings.turnLimit <= kNone;
+            const bool allowed = *asked == kNone ? mayHaveNone : *asked >= settings.minHostTurnLimit && *asked <= settings.maxHostTurnLimit;
+            if (!allowed) {
+                return std::unexpected(MakeControlError(RoomErrors::kTurnLimitRefused, Format("This server takes a turn limit from {} to {} ms{}", settings.minHostTurnLimit.count(),
+                                                                                              settings.maxHostTurnLimit.count(), mayHaveNone ? ", or 0 for none" : "")));
+            }
+            return *asked;
+        }
+
     }  // namespace
 
     RoomHub::RoomHub(const SeatedGameRegistry& registry, RoomHubSettings settings, RandomFn random, HubSink sink)
         : _registry(registry), _settings(settings), _random(std::move(random)), _sink(std::move(sink)), _serverJoinBudget(settings.serverJoinBurst, RefillRate(settings.serverJoinRefill)) {}
+
+    void RoomHub::EnableAccounts(RoomTicketVerifier verifier) {
+        ASSERT(_connections.empty(), "accounts are enabled before the first connection");
+        _accounts.emplace(std::move(verifier));
+    }
+
+    void RoomHub::EnableRecords(RoomRecordSubmit submit) {
+        ASSERT(_connections.empty() && _accounts, "records are enabled after accounts and before the first connection");
+        _records = std::move(submit);
+    }
+
+    bool RoomHub::KeepsRecordsOf(StringView game) const {
+        return _records && _registry.FindRecordRule(game);
+    }
+
+    uint64_t RoomHub::SubmitRecordRequest(RoomRecordRequest request) {
+        const uint64_t id = ++_recordRequests;
+        request.id = id;
+        _records(std::move(request));
+        return id;
+    }
+
+    void RoomHub::SubmitForConnection(ConnectionId id, Connection& connection, RoomRecordRequest request) {
+        request.connection = id;
+        connection.recordRequest = SubmitRecordRequest(std::move(request));
+    }
+
+    void RoomHub::ReadNumber(const Room& room, const Optional<RoomTicketClaims>& claims) {
+        if (!claims || !KeepsRecordsOf(room.GetGameInfo().name)) {
+            return;
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Read;
+        request.game = room.GetGameInfo().name;
+        request.account = claims->account;
+        SubmitRecordRequest(std::move(request));
+    }
+
+    void RoomHub::SettleMatch(RoomEntry& entry) {
+        // Only a room of a hub that keeps records has a match to give
+        Optional<SeatedMatch> match = entry.room->TakeMatch();
+        if (!match) {
+            return;
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Apply;
+        request.game = entry.room->GetGameInfo().name;
+        request.match = std::move(*match);
+        SubmitRecordRequest(std::move(request));
+    }
+
+    void RoomHub::OnRecordResult(const RoomRecordResult& result, RoomTime now) {
+        if (result.ok && result.op != RoomRecordOp::Delete) {
+            for (auto& [code, entry] : _rooms) {
+                Room& room = *entry->room;
+                if (room.GetGameInfo().name != result.game) {
+                    continue;
+                }
+                for (const RoomAccountRecord& record : result.records) {
+                    room.SetAccountNumber(record.account, record.record.number);
+                }
+                Flush(*entry, now);
+            }
+        }
+        // Both have to match: what a connection that is gone asked for goes to nobody, whoever has its number now
+        if (const auto found = _connections.find(result.connection); found != _connections.end() && found->second.recordRequest == result.id) {
+            found->second.recordRequest = 0;
+            AnswerRecordRequest(result.connection, result);
+        }
+        if (result.ok && result.op == RoomRecordOp::Apply) {
+            PushRecords(result.game, Span<const RoomAccountRecord>(result.records.data(), result.records.size()));
+        }
+    }
+
+    void RoomHub::AnswerRecordRequest(ConnectionId id, const RoomRecordResult& result) {
+        const bool deletion = result.op == RoomRecordOp::Delete;
+        if (!result.ok) {
+            SendError(id, RoomErrors::kStorageUnavailable, "The records cannot be reached now: try again later", deletion ? RoomMessageTypes::kDeleteAccount : RoomMessageTypes::kGetRecord);
+            return;
+        }
+        _sendScratch.clear();
+        if (deletion) {
+            AppendAccountDeletedMessage(_sendScratch);
+        } else {
+            AppendRecordMessage(_sendScratch, result.game, result.records.empty() ? SeatedRecord{} : result.records.front().record);
+        }
+        SendText(id, _sendScratch);
+    }
+
+    void RoomHub::PushRecords(StringView game, Span<const RoomAccountRecord> records) {
+        for (const RoomAccountRecord& record : records) {
+            _broadcastIds.clear();
+            for (const auto& [code, entry] : _rooms) {
+                if (StringView(entry->room->GetGameInfo().name) != game) {
+                    continue;
+                }
+                for (const ConnectionId id : entry->connections) {
+                    const auto found = _connections.find(id);
+                    if (found != _connections.end() && entry->room->GetAccountOf(found->second.player) == StringView(record.account)) {
+                        _broadcastIds.push_back(id);
+                    }
+                }
+            }
+            if (_broadcastIds.empty()) {
+                continue;
+            }
+            _sendScratch.clear();
+            AppendRecordMessage(_sendScratch, game, record.record);
+            SendTextToMany(_broadcastIds, _sendScratch);
+        }
+    }
+
+    std::expected<Optional<RoomTicketClaims>, ControlError> RoomHub::CheckTicket(StringView ticket) {
+        if (!_accounts || ticket.empty()) {
+            return Optional<RoomTicketClaims>();
+        }
+        auto claims = _accounts->Check(ticket);
+        if (!claims) {
+            return std::unexpected(std::move(claims.error()));
+        }
+        return Optional<RoomTicketClaims>(std::move(*claims));
+    }
+
+    std::expected<RoomMemberJoined, ControlError> RoomHub::AdmitMember(Room& room, StringView name, const Optional<RoomTicketClaims>& claims, RoomTime now) {
+        auto joined = room.AddMember(name, now, claims ? StringView(claims->account) : StringView());
+        if (joined && claims) {
+            _accounts->Redeem(*claims);
+        }
+        return joined;
+    }
 
     bool RoomHub::HasRoom(StringView code) const {
         return _rooms.find(code) != _rooms.end();
@@ -114,6 +263,7 @@ namespace BECore {
         Connection created;
         created.limiter = RateLimiter(_settings.rateBurst, _settings.ratePerSecond);
         created.listLimiter = RateLimiter(_settings.listBurst, RefillRate(_settings.listRefill));
+        created.recordLimiter = RateLimiter(_settings.recordBurst, RefillRate(_settings.recordRefill));
         created.lastActivity = now;
         if (!address.empty()) {
             created.address = String(address);
@@ -229,6 +379,10 @@ namespace BECore {
                     HandleLeave(id, connection, now);
                 } else if constexpr (std::is_same_v<T, ListRoomsMessage>) {
                     HandleList(id, connection, typed, now);
+                } else if constexpr (std::is_same_v<T, GetRecordMessage>) {
+                    HandleGetRecord(id, connection, typed, now);
+                } else if constexpr (std::is_same_v<T, DeleteAccountMessage>) {
+                    HandleDeleteAccount(id, connection, typed, now);
                 } else {
                     static_assert(std::is_same_v<T, PingMessage>, "a new client message needs its handler");
                     _sendScratch.clear();
@@ -260,12 +414,22 @@ namespace BECore {
             SendError(id, RoomErrors::kUnknownGame, "No such game", ref);
             return;
         }
+        const auto turnLimit = ResolveTurnLimit(_settings, message.turnLimit);
+        if (!turnLimit) {
+            SendError(id, turnLimit.error(), ref);
+            return;
+        }
         if (_settings.maxRoomsPerAddress != 0 && !connection.address.empty() && CountRoomsOf(connection.address) >= _settings.maxRoomsPerAddress) {
             SendError(id, RoomErrors::kTooManyRooms, "Too many rooms from your address", ref);
             return;
         }
         if (_rooms.size() >= _settings.maxRooms) {
             SendError(id, RoomErrors::kTooManyRooms, "The server has no room for another room", ref);
+            return;
+        }
+        const auto claims = CheckTicket(message.ticket);
+        if (!claims) {
+            SendError(id, claims.error(), ref);
             return;
         }
         String code = MakeUnusedRoomCode();
@@ -280,14 +444,19 @@ namespace BECore {
         // One source for the hub and every room, so their draws follow one sequence: a room draws through the hub's function, which
         // outlives the rooms the hub owns.
         const RandomFn* random = &_random;
-        entry->room = MakeUnique<Room>(code, *info, [random]() { return (*random)(); }, [registry, gameName]() { return registry->Create(gameName); }, _settings.timings);
+        RoomTimings timings = _settings.timings;
+        timings.turnLimit = *turnLimit;
+        entry->room = MakeUnique<Room>(code, *info, [random]() { return (*random)(); }, [registry, gameName]() { return registry->Create(gameName); }, timings);
         entry->creation = ++_roomsCreated;
         entry->options = message.options;
         entry->room->SetLobbyOptions(TapeDocument(message.options));
         entry->room->SetPublic(message.isPublic);
+        if (KeepsRecordsOf(info->name)) {
+            entry->room->KeepMatchRecord();
+        }
         entry->address = connection.address;
         entry->lastActivity = now;
-        auto joined = entry->room->AddMember(message.name, now);
+        auto joined = AdmitMember(*entry->room, message.name, *claims, now);
         if (!joined) {
             SendError(id, joined.error(), ref);
             return;
@@ -300,9 +469,10 @@ namespace BECore {
         _rooms.emplace(code, std::move(entry));
 
         _sendScratch.clear();
-        AppendJoinedMessage(_sendScratch, code, joined->player, joined->token, joined->seat, stored.room->IsHost(joined->player));
+        AppendJoinedMessage(_sendScratch, code, joined->player, joined->token, joined->seat, stored.room->IsHost(joined->player), stored.room->HasAccount(joined->player));
         SendText(id, _sendScratch);
         Flush(stored, now);
+        ReadNumber(*stored.room, *claims);
     }
 
     void RoomHub::HandleList(ConnectionId id, Connection& connection, const ListRoomsMessage& message, RoomTime now) {
@@ -348,6 +518,86 @@ namespace BECore {
         SendText(id, _sendScratch);
     }
 
+    bool RoomHub::AllowRecordRequest(ConnectionId id, Connection& connection, StringView ref, RoomTime now) {
+        if (connection.recordRequest != 0) {
+            SendError(id, RoomErrors::kRateLimited, "Wait for the answer to your last request", ref);
+            return false;
+        }
+        if (!connection.recordLimiter.TryTake(now)) {
+            SendError(id, RoomErrors::kRateLimited, "Too many record requests: wait a moment", ref);
+            return false;
+        }
+        return true;
+    }
+
+    std::expected<String, ControlError> RoomHub::RedeemRecordTicket(StringView ticket) {
+        auto claims = _accounts->Check(ticket);
+        if (!claims) {
+            return std::unexpected(std::move(claims.error()));
+        }
+        _accounts->Redeem(*claims);
+        return std::move(claims->account);
+    }
+
+    void RoomHub::HandleGetRecord(ConnectionId id, Connection& connection, const GetRecordMessage& message, RoomTime now) {
+        const StringView ref = RoomMessageTypes::kGetRecord;
+        if (!_registry.Find(message.game)) {
+            SendError(id, RoomErrors::kUnknownGame, "No such game", ref);
+            return;
+        }
+        if (!KeepsRecordsOf(message.game)) {
+            SendError(id, RoomErrors::kNoRecords, "This server keeps no records of this game", ref);
+            return;
+        }
+        if (!AllowRecordRequest(id, connection, ref, now)) {
+            return;
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Read;
+        request.game = message.game;
+        if (!message.ticket.empty()) {
+            auto account = RedeemRecordTicket(message.ticket);
+            if (!account) {
+                SendError(id, account.error(), ref);
+                return;
+            }
+            request.account = std::move(*account);
+        } else {
+            const RoomEntry* entry = FindRoom(connection.roomCode);
+            request.account = String(entry ? entry->room->GetAccountOf(connection.player) : StringView());
+            if (request.account.empty()) {
+                SendError(id, RoomErrors::kNoAccount, "You have no account here: show a ticket", ref);
+                return;
+            }
+        }
+        SubmitForConnection(id, connection, std::move(request));
+    }
+
+    void RoomHub::HandleDeleteAccount(ConnectionId id, Connection& connection, const DeleteAccountMessage& message, RoomTime now) {
+        const StringView ref = RoomMessageTypes::kDeleteAccount;
+        if (!_records) {
+            SendError(id, RoomErrors::kNoRecords, "This server keeps no records", ref);
+            return;
+        }
+        if (!AllowRecordRequest(id, connection, ref, now)) {
+            return;
+        }
+        auto account = RedeemRecordTicket(message.ticket);
+        if (!account) {
+            SendError(id, account.error(), ref);
+            return;
+        }
+        // Before the storage is asked: a match that ends from now on must not write the record again
+        for (auto& [code, entry] : _rooms) {
+            entry->room->DetachAccount(*account);
+            Flush(*entry, now);
+        }
+        RoomRecordRequest request;
+        request.op = RoomRecordOp::Delete;
+        request.account = std::move(*account);
+        SubmitForConnection(id, connection, std::move(request));
+    }
+
     void RoomHub::HandleJoin(ConnectionId id, Connection& connection, const JoinRoomMessage& message, RoomTime now) {
         if (!connection.roomCode.empty()) {
             SendError(id, RoomErrors::kAlreadyInRoom, "You are already in a room: leave it first", RoomMessageTypes::kJoinRoom);
@@ -362,6 +612,13 @@ namespace BECore {
                 FailJoin(id, connection, ControlError{String(RoomErrors::kRateLimited), "Too many failed joins: wait a while"}, now, false);
                 return;
             }
+        }
+        // Before the code means anything, so a refused ticket gets one answer whether the room exists or not. It guesses no code and no
+        // token, so it is no failed join. A return by token carries none: the member keeps its account
+        const auto claims = CheckTicket(message.ticket);
+        if (!claims) {
+            SendError(id, claims.error(), RoomMessageTypes::kJoinRoom);
+            return;
         }
         if (!entry) {
             FailJoin(id, connection, ControlError{String(RoomErrors::kUnknownRoom), "No room has this code"}, now);
@@ -397,13 +654,13 @@ namespace BECore {
             entry->connections.push_back(id);
             entry->lastActivity = now;
             _sendScratch.clear();
-            AppendJoinedMessage(_sendScratch, room.GetCode(), *player, message.token, *room.GetSeatOf(*player), room.IsHost(*player));
+            AppendJoinedMessage(_sendScratch, room.GetCode(), *player, message.token, *room.GetSeatOf(*player), room.IsHost(*player), room.HasAccount(*player));
             SendText(id, _sendScratch);
             Flush(*entry, now);
             return;
         }
 
-        auto joined = room.AddMember(message.name, now);
+        auto joined = AdmitMember(room, message.name, *claims, now);
         if (!joined) {
             // The code was right, so this is not a guess
             SendError(id, joined.error(), RoomMessageTypes::kJoinRoom);
@@ -415,9 +672,10 @@ namespace BECore {
         entry->connections.push_back(id);
         entry->lastActivity = now;
         _sendScratch.clear();
-        AppendJoinedMessage(_sendScratch, room.GetCode(), joined->player, joined->token, joined->seat, room.IsHost(joined->player));
+        AppendJoinedMessage(_sendScratch, room.GetCode(), joined->player, joined->token, joined->seat, room.IsHost(joined->player), room.HasAccount(joined->player));
         SendText(id, _sendScratch);
         Flush(*entry, now);
+        ReadNumber(room, *claims);
     }
 
     void RoomHub::HandleChooseSeat(ConnectionId id, Connection& connection, const ChooseSeatMessage& message, RoomTime now) {
@@ -461,10 +719,10 @@ namespace BECore {
             return;
         }
         // The outcome is public information, but the clients learn the result from the next `view`, so it is not sent
-        if (auto performed = entry->room->PerformAction(connection.player, message.version, TapeDocument(message.action)); !performed) {
+        if (auto performed = entry->room->PerformAction(connection.player, now, message.version, TapeDocument(message.action)); !performed) {
             SendError(id, performed.error(), RoomMessageTypes::kAction);
             if (performed.error().code == RoomErrors::kStaleAction) {
-                ResendView(id, connection, *entry);
+                ResendView(id, connection, *entry, now);
             }
             return;
         }
@@ -489,7 +747,7 @@ namespace BECore {
         }
     }
 
-    void RoomHub::ResendView(ConnectionId id, Connection& connection, RoomEntry& entry) {
+    void RoomHub::ResendView(ConnectionId id, Connection& connection, RoomEntry& entry, RoomTime now) {
         Room& room = *entry.room;
         const auto view = room.GetSeatView(connection.player);
         const auto actions = room.GetSeatActions(connection.player);
@@ -498,7 +756,7 @@ namespace BECore {
             return;
         }
         _sendScratch.clear();
-        AppendViewMessage(_sendScratch, room.GetCode(), *seat, room.GetGameVersion(), room.GetPhase() == RoomPhase::Finished, **view, **actions);
+        AppendViewMessage(_sendScratch, room.GetCode(), *seat, room.GetGameVersion(), room.GetPhase() == RoomPhase::Finished, **view, **actions, room.GetTurnTimeLeft(connection.player, now));
         SendText(id, _sendScratch);
         connection.sentView = true;
         connection.sentGameVersion = room.GetGameVersion();
@@ -510,6 +768,7 @@ namespace BECore {
         if (room.GetPhase() == RoomPhase::Finished && !entry.finished) {
             entry.finished = true;
             entry.finishedAt = now;
+            SettleMatch(entry);
         }
         const uint64_t revision = room.GetLobbyRevision();
         const bool started = room.GetPhase() != RoomPhase::Lobby;
@@ -543,7 +802,7 @@ namespace BECore {
             Connection& connection = found->second;
             const Optional<int> seat = room.GetSeatOf(connection.player);
             if (seat && (!connection.sentView || connection.sentGameVersion != room.GetGameVersion() || connection.sentSeat != *seat)) {
-                ResendView(id, connection, entry);
+                ResendView(id, connection, entry, now);
             }
         }
     }
@@ -574,6 +833,8 @@ namespace BECore {
             connection->second.sentSeat = -1;
             connection->second.lastActivity = now;
         }
+        // A match that was broken off, or one that ended in the step that closes the room
+        SettleMatch(*found->second);
         _rooms.erase(found);
     }
 

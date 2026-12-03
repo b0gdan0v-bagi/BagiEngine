@@ -1,16 +1,18 @@
 #include "SceneDialogsModel.h"
 
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <Events/SceneEvents.h>
 #include <Generated/SceneDialogsModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
-#include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
 
@@ -24,6 +26,8 @@ namespace BECore {
     void SceneDialogsModel::Initialize() {
         Subscribe<SceneAddNodeRequestEvent, &SceneDialogsModel::OnAddNodeRequest>(this);
         Subscribe<SceneAddComponentRequestEvent, &SceneDialogsModel::OnAddComponentRequest>(this);
+        Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneDialogsModel::OnSceneStructureEdited>(this);
+        Subscribe<ScenesWillRestoreEvent, &SceneDialogsModel::OnScenesWillRestore>(this);
         BuildComponentRows();
     }
 
@@ -70,6 +74,17 @@ namespace BECore {
         _node = event.node;
         _view.addNodeOpen = false;
         _view.addComponentOpen = true;
+    }
+
+    void SceneDialogsModel::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
+        // A removed target is forgotten before a new node can take its address; the next Update() closes the dialog
+        static_cast<void>(ResolveTarget());
+    }
+
+    void SceneDialogsModel::OnScenesWillRestore() {
+        Close();
+        _scene = nullptr;
+        _node = nullptr;
     }
 
     Scene* SceneDialogsModel::ResolveTarget() {
@@ -119,10 +134,10 @@ namespace BECore {
             return;
         }
         SceneNode& parent = *_node;
-        // AddChild makes a generated node; this one is authored content, so Save writes it
-        const IntrusivePtr<SceneNode> node = parent.AddChild(PoolString::Intern(StringView(_view.nodeName.data(), _view.nodeName.size())));
-        node->SetGenerated(false);
-        SceneNodeAddedEvent::Emit(scene, &parent, node.Get());
+        const PoolString name = PoolString::Intern(StringView(_view.nodeName.data(), _view.nodeName.size()));
+        if (const IntrusivePtr<SceneNode> node = CoreManager::GetSceneEditHistory().AddNode(*scene, name, &parent)) {
+            SceneNodeAddedEvent::Emit(scene, &parent, node.Get());
+        }
         Close();
     }
 
@@ -148,8 +163,7 @@ namespace BECore {
         if (!component) {
             return;
         }
-        _node->AddComponent(std::move(component));
-        SceneEditedEvent::Emit(scene);
+        CoreManager::GetSceneEditHistory().AddComponent(*scene, *_node, std::move(component));
         Close();
     }
 

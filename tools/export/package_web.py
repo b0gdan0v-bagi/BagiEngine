@@ -41,14 +41,19 @@ def read_manifest(path: Path) -> Manifest:
 
 
 def check_output(out: Path, manifest: Manifest, project_dir: Path, build_dir: Path) -> None:
-    # web/ is the third content root of a page, over the engine's and the game's
-    roots = (manifest.engine_root, manifest.game_root, manifest.engine_root / "web")
+    # The web/ folders of the engine and the game are content roots of a page too, over the two others
+    roots = (manifest.engine_root, manifest.game_root, manifest.engine_root / "web", manifest.game_root / "web")
     package_desktop.check_output(out, roots, project_dir, build_dir)
 
 
 def stage_content(manifest: Manifest, folder: Path, excluded_scenes: Sequence[str], checkpoint: Callable[[], None]) -> None:
     """Makes `folder` anew with a copy of the config/ of the engine and the game, laid out as a cook's output (so that
-    ENGINE_WEB_COOKED_DIR can name it), and removes the scenes from it."""
+    ENGINE_WEB_COOKED_DIR can name it), and removes the scenes from it. PackageError when the game's web/config/ has scenes of its
+    own."""
+    # That layer wins over the copies and ENGINE_WEB_COOKED_DIR does not reach it
+    overlay_scenes = manifest.game_root / "web" / "config" / scenes.XML_NAME
+    if excluded_scenes and overlay_scenes.is_file():
+        raise PackageError(f"the page reads {overlay_scenes} over the packaged copies: a scene cannot be left out of it")
 
     def copy_content(source: str, target: str) -> None:
         checkpoint()

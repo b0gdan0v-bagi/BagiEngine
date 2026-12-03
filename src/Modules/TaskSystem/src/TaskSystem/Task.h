@@ -7,6 +7,7 @@
 #include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/LockSite.h>
 #include <BECore/Threading/Mutex.h>
+#include <TaskSystem/MainThreadWake.h>
 #include <TaskSystem/TaskMemory.h>
 #include <TaskSystem/TaskPriority.h>
 #include <coroutine>
@@ -37,7 +38,7 @@ namespace BECore {
             }
 
             /**
-             * Marks the task as finished, wakes all waiters and drops the keep-alive reference.
+             * Marks the task as finished, wakes all waiters and the main loop, and drops the keep-alive reference.
              * Notifies under the mutex, so a waiter cannot return (and destroy the event) before the lock is released.
              * Nothing may touch the event after this returns: the keep-alive reference may have been the last one.
              */
@@ -49,6 +50,8 @@ namespace BECore {
                     keepAlive = std::move(_keepAlive);
                     _condition.notify_all();
                 }
+                // After the flag: the frame this asks for reads the task as done, and whoever polls its handle needs no input to see it
+                WakeMainLoopFromOtherThread();
             }
 
             /**
@@ -88,11 +91,33 @@ namespace BECore {
                 _condition.wait(lock, [&] { return _signaled.load(std::memory_order_acquire) || interrupted(); });
             }
 
+#ifdef COMPILER_MSVC
+            /** A handle whose resume() calls Signal(): see FinalAwaiter. It is valid while the event lives and has no coroutine behind it. */
+            [[nodiscard]] std::coroutine_handle<> GetSignalHandle() noexcept {
+                return std::coroutine_handle<>::from_address(&_signalFrame);
+            }
+#endif
+
         private:
             Mutex _mutex{BE_LOCK_SITE("Task completion")};
             ConditionVariable _condition;
             std::atomic<bool> _signaled{false};
             IntrusivePtr<RefCountedAtomic> _keepAlive;  // guarded by _mutex
+
+#ifdef COMPILER_MSVC
+            /** The head of a coroutine frame as cl lays it out (resume first, then destroy), followed by the event to signal */
+            struct SignalFrame {
+                void (*resume)(void* frame) noexcept;
+                void (*destroy)(void* frame) noexcept;
+                CompletionEvent* event;
+            };
+
+            SignalFrame _signalFrame{
+                [](void* frame) noexcept { static_cast<SignalFrame*>(frame)->event->Signal(); },
+                [](void* /*frame*/) noexcept {},
+                this,
+            };
+#endif
         };
 
         /** The awaiter of final_suspend: signals the completion, then resumes the awaiting coroutine if there is one. */
@@ -104,6 +129,15 @@ namespace BECore {
             template <typename PromiseType>
             std::coroutine_handle<> await_suspend(std::coroutine_handle<PromiseType> h) noexcept {
                 auto& promise = h.promise();
+
+#ifdef COMPILER_MSVC
+                // cl keeps the handle this function returns in the coroutine frame, so it writes to the frame after the body. With Signal() in the
+                // body that is a write to a destroyed frame; the signal is the next thing to resume instead, after the last use of the frame.
+                if (promise._completion) {
+                    ASSERT(!promise._continuation, "a task with a handle is not awaited");
+                    return promise._completion->GetSignalHandle();
+                }
+#endif
 
                 // After Signal() a waiting thread may destroy the frame, so nothing is read from the promise past it.
                 const std::coroutine_handle<> continuation = promise._continuation;

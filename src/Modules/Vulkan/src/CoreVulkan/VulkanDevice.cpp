@@ -11,8 +11,56 @@ namespace BECore {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME,
     };
 
+    namespace {
+
+        // Its name macro is in vulkan_beta.h only. A device that advertises the extension must have it enabled
+        constexpr const char* kPortabilitySubsetExtension = "VK_KHR_portability_subset";
+
+        bool HasExtension(Span<const VkExtensionProperties> available, const char* name) {
+            for (const VkExtensionProperties& extension : available) {
+                if (strcmp(name, extension.extensionName) == 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool HasInstanceExtension(const char* name) {
+            uint32_t count = 0;
+            vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+            Vector<VkExtensionProperties> available(count);
+            vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
+            return HasExtension(available, name);
+        }
+
+        Vector<VkExtensionProperties> ListDeviceExtensions(VkPhysicalDevice device) {
+            uint32_t count = 0;
+            vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
+            Vector<VkExtensionProperties> available(count);
+            vkEnumerateDeviceExtensionProperties(device, nullptr, &count, available.data());
+            return available;
+        }
+
+        // UINT32_MAX when the device has no graphics queue family
+        uint32_t FindGraphicsFamily(VkPhysicalDevice device) {
+            uint32_t count = 0;
+            vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+            Vector<VkQueueFamilyProperties> families(count);
+            vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+            for (uint32_t i = 0; i < count; ++i) {
+                if (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
+                    return i;
+                }
+            }
+            return UINT32_MAX;
+        }
+
+    }  // namespace
+
     bool VulkanDevice::InitializeInstance(SDL_Window* window) {
-        if (!CreateInstance(window)) {
+        uint32_t sdlExtCount = 0;
+        const char* const* sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
+        if (!sdlExts || CreateInstance({sdlExts, sdlExtCount}, 0) != VK_SUCCESS) {
             LOG_ERROR("Vulkan: Failed to create VkInstance");
             return false;
         }
@@ -24,11 +72,79 @@ namespace BECore {
             LOG_ERROR("Vulkan: No suitable GPU found");
             return false;
         }
-        if (!CreateLogicalDevice()) {
+        if (!CreateLogicalDevice(kDeviceExtensions)) {
             LOG_ERROR("Vulkan: Failed to create VkDevice");
             return false;
         }
         return true;
+    }
+
+    std::expected<void, VulkanDeviceError> VulkanDevice::InitializeHeadlessInstance() {
+        Vector<const char*> extensions;
+        VkInstanceCreateFlags flags = 0;
+        // Without it the loader hides a portability driver, one that does not conform in full (MoltenVK)
+        if (HasInstanceExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
+            extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+            flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+        }
+
+        const VkResult result = CreateInstance(extensions, flags);
+        if (result == VK_ERROR_INCOMPATIBLE_DRIVER) {
+            return std::unexpected(VulkanDeviceError::NoDriver);
+        }
+        if (result != VK_SUCCESS) {
+            LOG_ERROR("Vulkan: vkCreateInstance failed with VkResult {}", static_cast<int>(result));
+            return std::unexpected(VulkanDeviceError::Failed);
+        }
+        return {};
+    }
+
+    std::expected<Vector<VkPhysicalDevice>, VulkanDeviceError> VulkanDevice::ListGraphicsDevices() const {
+        uint32_t count = 0;
+        VkResult result = vkEnumeratePhysicalDevices(_instance, &count, nullptr);
+        if (result == VK_SUCCESS && count == 0) {
+            return std::unexpected(VulkanDeviceError::NoDriver);
+        }
+        Vector<VkPhysicalDevice> devices(count);
+        if (result == VK_SUCCESS) {
+            result = vkEnumeratePhysicalDevices(_instance, &count, devices.data());
+        }
+        if (result != VK_SUCCESS) {
+            LOG_ERROR("Vulkan: vkEnumeratePhysicalDevices failed with VkResult {}", static_cast<int>(result));
+            return std::unexpected(VulkanDeviceError::Failed);
+        }
+
+        Vector<VkPhysicalDevice> graphics;
+        for (VkPhysicalDevice device : devices) {
+            if (FindGraphicsFamily(device) != UINT32_MAX) {
+                graphics.push_back(device);
+            }
+        }
+        if (graphics.empty()) {
+            LOG_ERROR("Vulkan: No GPU has a graphics queue");
+            return std::unexpected(VulkanDeviceError::Failed);
+        }
+        return graphics;
+    }
+
+    std::expected<void, VulkanDeviceError> VulkanDevice::InitializeHeadlessDevice(VkPhysicalDevice device) {
+        const uint32_t family = FindGraphicsFamily(device);
+        if (family == UINT32_MAX) {
+            LOG_ERROR("Vulkan: The GPU has no graphics queue");
+            return std::unexpected(VulkanDeviceError::Failed);
+        }
+        _physicalDevice = device;
+        _queueFamilies = {family, family};
+
+        Vector<const char*> extensions;
+        if (HasExtension(ListDeviceExtensions(device), kPortabilitySubsetExtension)) {
+            extensions.push_back(kPortabilitySubsetExtension);
+        }
+        if (!CreateLogicalDevice(extensions)) {
+            LOG_ERROR("Vulkan: Failed to create VkDevice");
+            return std::unexpected(VulkanDeviceError::Failed);
+        }
+        return {};
     }
 
     void VulkanDevice::Destroy() {
@@ -43,15 +159,7 @@ namespace BECore {
         _physicalDevice = VK_NULL_HANDLE;
     }
 
-    bool VulkanDevice::CreateInstance(SDL_Window* window) {
-        uint32_t sdlExtCount = 0;
-        const char* const* sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
-        if (!sdlExts) {
-            return false;
-        }
-
-        Vector<const char*> extensions(sdlExts, sdlExts + sdlExtCount);
-
+    VkResult VulkanDevice::CreateInstance(Span<const char* const> extensions, VkInstanceCreateFlags flags) {
         VkApplicationInfo appInfo{};
         appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         appInfo.pApplicationName = "BagiEngine";
@@ -62,12 +170,13 @@ namespace BECore {
 
         VkInstanceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+        createInfo.flags = flags;
         createInfo.pApplicationInfo = &appInfo;
         createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
         createInfo.ppEnabledExtensionNames = extensions.data();
         createInfo.enabledLayerCount = 0;
 
-        return vkCreateInstance(&createInfo, nullptr, &_instance) == VK_SUCCESS;
+        return vkCreateInstance(&createInfo, nullptr, &_instance);
     }
 
     bool VulkanDevice::PickPhysicalDevice(VkSurfaceKHR surface) {
@@ -110,7 +219,7 @@ namespace BECore {
         return false;
     }
 
-    bool VulkanDevice::CreateLogicalDevice() {
+    bool VulkanDevice::CreateLogicalDevice(Span<const char* const> extensions) {
         const uint32_t gfx = _queueFamilies.graphicsFamily;
         const uint32_t present = _queueFamilies.presentFamily;
 
@@ -135,8 +244,8 @@ namespace BECore {
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueInfos.size());
         createInfo.pQueueCreateInfos = queueInfos.data();
-        createInfo.enabledExtensionCount = static_cast<uint32_t>(std::size(kDeviceExtensions));
-        createInfo.ppEnabledExtensionNames = kDeviceExtensions;
+        createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+        createInfo.ppEnabledExtensionNames = extensions.data();
         createInfo.pEnabledFeatures = &features;
 
         if (vkCreateDevice(_physicalDevice, &createInfo, nullptr, &_device) != VK_SUCCESS) {
@@ -194,20 +303,9 @@ namespace BECore {
             return false;
         }
 
-        uint32_t extCount = 0;
-        vkEnumerateDeviceExtensionProperties(device, nullptr, &extCount, nullptr);
-        Vector<VkExtensionProperties> available(extCount);
-        vkEnumerateDeviceExtensionProperties(device, nullptr, &extCount, available.data());
-
+        const Vector<VkExtensionProperties> available = ListDeviceExtensions(device);
         for (const char* required : kDeviceExtensions) {
-            bool found = false;
-            for (const auto& ext : available) {
-                if (strcmp(required, ext.extensionName) == 0) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
+            if (!HasExtension(available, required)) {
                 return false;
             }
         }

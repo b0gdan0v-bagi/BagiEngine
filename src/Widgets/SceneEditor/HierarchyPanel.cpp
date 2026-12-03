@@ -67,8 +67,7 @@ namespace BECore {
             const bool entered = ImGui::InputText("##rename", state.renameBuffer, sizeof(state.renameBuffer), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
             // Enter commits; Escape and a click elsewhere end the field without a change. The name is interned only here
             if (entered && HierarchyModel::ValidateName(state.renameBuffer)) {
-                node.SetName(PoolString::Intern(StringView(state.renameBuffer)));
-                state.dirty = true;
+                state.pending = {HierarchyModel::OperationKind::Rename, &node, nullptr, 0, PoolString::Intern(StringView(state.renameBuffer))};
             }
             if (entered || ImGui::IsItemDeactivated()) {
                 state.renameTarget = nullptr;
@@ -84,9 +83,8 @@ namespace BECore {
                 char label[kComponentLabelSize];
                 snprintf(label, sizeof(label), "%s %s", IconOfClass(meta), meta.typeName.data());
                 if (ImGui::MenuItem(label)) {
-                    if (auto component = factory.Create(meta)) {
-                        node.AddComponent(component);
-                        state.dirty = true;
+                    if (IntrusivePtr<IComponent> component = factory.Create(meta)) {
+                        state.pending = {HierarchyModel::OperationKind::AddComponent, &node, nullptr, 0, {}, eastl::move(component)};
                     }
                 }
             }
@@ -108,7 +106,7 @@ namespace BECore {
             DrawAddComponentMenu(state, node);
             ImGui::EndDisabled();
             ImGui::Separator();
-            if (ImGui::MenuItem(ICON_LC_PENCIL " Rename", "F2", false, !locked)) {
+            if (ImGui::MenuItem(ICON_LC_PENCIL " Rename", "F2", false, !isRoot && !locked)) {
                 HierarchyPanel::BeginRename(state, node);
             }
             if (ImGui::MenuItem(ICON_LC_COPY " Duplicate", "Ctrl+D", false, !isRoot)) {
@@ -306,7 +304,7 @@ namespace BECore {
             }
         }
 
-        void ApplyPending(Scene& scene, HierarchyState& state) {
+        void ApplyPending(Scene& scene, HierarchyState& state, SceneEditHistory& history) {
             const HierarchyModel::Operation operation = state.pending;
             state.pending = {};
             if (operation.kind == HierarchyModel::OperationKind::None) {
@@ -317,11 +315,10 @@ namespace BECore {
             const bool lostSelection = deletes && HierarchyModel::IsSelfOrAncestorOf(operation.node, state.selected);
             const bool lostRename = deletes && HierarchyModel::IsSelfOrAncestorOf(operation.node, state.renameTarget);
 
-            const HierarchyModel::OperationResult result = HierarchyModel::ApplyOperation(scene, operation);
+            const HierarchyModel::OperationResult result = HierarchyModel::ApplyOperation(scene, operation, &history);
             if (!result.changed) {
                 return;
             }
-            state.dirty = true;
             state.revealNode = result.reveal;
             if (deletes) {
                 state.nodeRemoved = true;
@@ -368,6 +365,21 @@ namespace BECore {
         *this = HierarchyState{};
     }
 
+    void HierarchyState::ForgetNodes() {
+        selected = nullptr;
+        renameTarget = nullptr;
+        renameFocus = false;
+        pending = {};
+        revealNode = nullptr;
+        openNodes.clear();
+        scrollTo = nullptr;
+        dragNode = nullptr;
+        clickedNode = nullptr;
+        clickModifiers = 0;
+        addNodeRequested = false;
+        addNodeParent = nullptr;
+    }
+
     namespace HierarchyPanel {
 
         bool Reveal(Scene& active, HierarchyState& state, const Scene* scene, const SceneNode* node) {
@@ -396,7 +408,7 @@ namespace BECore {
         }
 
         void BeginRename(HierarchyState& state, SceneNode& node) {
-            if (IsLocked(node)) {
+            if (IsLocked(node) || node.GetParent() == nullptr) {
                 return;
             }
             state.renameTarget = &node;
@@ -409,7 +421,7 @@ namespace BECore {
             DrawTree(source, state);
         }
 
-        void Draw(Scene& scene, HierarchyState& state, const SceneSelection& selection) {
+        void Draw(Scene& scene, HierarchyState& state, const SceneSelection& selection, SceneEditHistory& history) {
             // The payload of a drag holds a pointer: it is used only when the node is found in the tree
             state.dragNode = nullptr;
             if (const ImGuiPayload* payload = ImGui::GetDragDropPayload(); payload != nullptr && payload->IsDataType(kNodePayload)) {
@@ -421,7 +433,7 @@ namespace BECore {
             DrawHead(source, state);
             HandleKeys(state);
             DrawTree(source, state);
-            ApplyPending(scene, state);
+            ApplyPending(scene, state, history);
 
             ImGui::Separator();
             ImGui::BeginDisabled(IsLocked(scene.GetRootNode()));

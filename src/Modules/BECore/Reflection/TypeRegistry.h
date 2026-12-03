@@ -30,6 +30,18 @@ namespace BECore {
         }
     };
 
+    /// An event member seen from the type it is asked for: its owner (this type or an ancestor) and where the owner's subobject sits in the object
+    struct EventFieldRef {
+        const EventFieldDesc* event = nullptr;
+        const TypeInfo* owner = nullptr;
+        /// From the address of the asked-for type's object to the owner's subobject: `event->channel(object + offset)` is the member's channel
+        size_t offset = 0;
+
+        explicit operator bool() const {
+            return event != nullptr;
+        }
+    };
+
     /**
      * @brief Every reflected type of the program, found by name or hash
      *
@@ -152,6 +164,21 @@ namespace BECore {
          */
         [[nodiscard]] MethodRef FindMethod(const TypeInfo& info, StringView name) const;
 
+        /**
+         * @brief The event member (`BE_EVENT_FIELD`) of this serialized name in the type or its nearest ancestor that has one; empty when there is none
+         *
+         * Looked up as `FindMethod` is: the type's own members first, so a name declared again hides the parent's. Allocates nothing, never interns.
+         */
+        [[nodiscard]] EventFieldRef FindEvent(const TypeInfo& info, StringView name) const;
+
+        /**
+         * @brief The event members of the type and of its ancestors, the root's first and in declaration order inside a type (as `AllFields`)
+         *
+         * A name declared again in a derived type is listed once, at the nearest declaration: the one `FindEvent` returns, with the same
+         * owner and offset. Allocates the list only.
+         */
+        [[nodiscard]] Vector<EventFieldRef> AllEvents(const TypeInfo& info) const;
+
         /// The fields of the type and of its ancestors, the root's first (the order `Serialize` writes them), with their offsets in @p info's object
         [[nodiscard]] Vector<FieldRef> AllFields(const TypeInfo& info) const;
 
@@ -159,6 +186,9 @@ namespace BECore {
         using DerivedMap = HashMap<uint64_t, Vector<const TypeInfo*>>;
 
         void EnsureIndex() const;
+        /// The walk of the parent chain `FindMethod` and `FindEvent` share: @p members is the list of `TypeInfo` to look a name in
+        template <typename TRef, typename TMembers>
+        TRef FindMember(const TypeInfo& info, StringView name, TMembers TypeInfo::* members) const;
         const Vector<const TypeInfo*>& DerivedFrom(const DerivedMap& map, const TypeInfo& info) const;
 
         Vector<const TypeInfo*> _infos;

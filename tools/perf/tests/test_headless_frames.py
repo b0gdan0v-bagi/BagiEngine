@@ -16,6 +16,9 @@ def make_frame(primitives: int, gpu_ms: float) -> dict:
         "primitives": primitives,
         "triangles": 2 * primitives,
         "textureSwitches": 0,
+        "batchBreaks": {"Texture": 2 * primitives, "Boundary": 1},
+        "geometryUploadBytes": 10 * primitives,
+        "textureUploadBytes": 0,
         "allocCount": 0,
         "allocBytes": 0,
         "gpuMs": gpu_ms,
@@ -27,6 +30,20 @@ def test_the_gpu_time_is_the_mean_of_the_frames_that_have_one() -> None:
     result = headless_frames.summarize_frames([make_frame(10, 0.0), make_frame(20, 4.0), make_frame(30, 8.0)])
     assert result["gpuMs"] == 6.0
     assert result["primitives"] == 20
+
+
+def test_the_batch_breaks_and_the_uploads_are_means() -> None:
+    result = headless_frames.summarize_frames([make_frame(10, 0.0), make_frame(20, 0.0)])
+    assert (result["batchBreakTexture"], result["batchBreakBoundary"]) == (30, 1)
+    assert (result["geometryUploadBytes"], result["textureUploadBytes"]) == (150, 0)
+
+
+def test_a_gpu_backend_runs_in_a_hidden_window() -> None:
+    exe = Path("game")
+    assert "--headless" in headless_frames.game_command(exe, 1, "software", ())
+    command = headless_frames.game_command(exe, 1, "vulkan", ("--x",))
+    assert "--headless" not in command
+    assert {"--hidden-window", "--backend=vulkan", "--x", "--manual-clock"} <= set(command)
 
 
 def test_no_frame_with_a_gpu_time_reports_zero() -> None:

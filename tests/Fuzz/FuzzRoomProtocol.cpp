@@ -18,6 +18,10 @@ namespace BECore::Fuzz {
                    code == RoomErrors::kUnknownRoom || code == RoomErrors::kBadToken;
         }
 
+        bool IsTurnLimit(std::chrono::milliseconds limit) {
+            return limit >= std::chrono::milliseconds::zero() && limit <= RoomLimits::kMaxTurnLimit;
+        }
+
         bool IsServerRefusalCode(StringView code) {
             return code == RoomErrors::kBadMessage || code == RoomErrors::kUnsupportedVersion || code == RoomErrors::kMessageTooLarge;
         }
@@ -73,10 +77,10 @@ namespace BECore::Fuzz {
         // ---- Client messages ------------------------------------------------------------------------------------------------------------
 
         bool Same(const CreateRoomMessage& a, const CreateRoomMessage& b) {
-            return a.game == b.game && a.name == b.name && a.options == b.options && a.isPublic == b.isPublic;
+            return a.game == b.game && a.name == b.name && a.options == b.options && a.isPublic == b.isPublic && a.turnLimit == b.turnLimit && a.ticket == b.ticket;
         }
         bool Same(const JoinRoomMessage& a, const JoinRoomMessage& b) {
-            return a.code == b.code && a.name == b.name && a.token == b.token;
+            return a.code == b.code && a.name == b.name && a.token == b.token && a.ticket == b.ticket;
         }
         bool Same(const ChooseSeatMessage& a, const ChooseSeatMessage& b) {
             return a.seat == b.seat;
@@ -95,6 +99,12 @@ namespace BECore::Fuzz {
         }
         bool Same(const ListRoomsMessage& a, const ListRoomsMessage& b) {
             return a.game == b.game;
+        }
+        bool Same(const GetRecordMessage& a, const GetRecordMessage& b) {
+            return a.game == b.game && a.ticket == b.ticket;
+        }
+        bool Same(const DeleteAccountMessage& a, const DeleteAccountMessage& b) {
+            return a.ticket == b.ticket;
         }
 
         bool SameClientMessage(const ClientMessage& a, const ClientMessage& b) {
@@ -151,15 +161,23 @@ namespace BECore::Fuzz {
                 FUZZ_CHECK(!create->game.empty() && create->game.size() <= RoomLimits::kMaxGameNameBytes);
                 FUZZ_CHECK(SanitizePlayerName(create->name) == Optional<String>(create->name));
                 FUZZ_CHECK(IsObjectText(create->options));
+                FUZZ_CHECK(!create->turnLimit || IsTurnLimit(*create->turnLimit));
+                FUZZ_CHECK(create->ticket.size() <= RoomLimits::kMaxTicketBytes);
             } else if (const auto* join = std::get_if<JoinRoomMessage>(&*parsed)) {
                 FUZZ_CHECK(join->code.size() == RoomLimits::kRoomCodeLength);
                 FUZZ_CHECK(join->name.empty() != join->token.empty());
                 FUZZ_CHECK(join->token.empty() || join->token.size() == RoomLimits::kTokenLength);
                 FUZZ_CHECK(join->name.empty() || SanitizePlayerName(join->name) == Optional<String>(join->name));
+                FUZZ_CHECK(join->ticket.size() <= RoomLimits::kMaxTicketBytes && (join->token.empty() || join->ticket.empty()));
             } else if (const auto* action = std::get_if<ActionMessage>(&*parsed)) {
                 FUZZ_CHECK(IsObjectText(action->action));
             } else if (const auto* list = std::get_if<ListRoomsMessage>(&*parsed)) {
                 FUZZ_CHECK(!list->game.empty() && list->game.size() <= RoomLimits::kMaxGameNameBytes);
+            } else if (const auto* record = std::get_if<GetRecordMessage>(&*parsed)) {
+                FUZZ_CHECK(!record->game.empty() && record->game.size() <= RoomLimits::kMaxGameNameBytes);
+                FUZZ_CHECK(record->ticket.size() <= RoomLimits::kMaxTicketBytes);
+            } else if (const auto* deletion = std::get_if<DeleteAccountMessage>(&*parsed)) {
+                FUZZ_CHECK(!deletion->ticket.empty() && deletion->ticket.size() <= RoomLimits::kMaxTicketBytes);
             }
         }
 
@@ -168,13 +186,13 @@ namespace BECore::Fuzz {
         /// The text the server would send for a message it read: the builders are the inverse of the parser. Empty for a type the builders do not know
         String RebuildServerText(const ServerMessage& message) {
             if (const auto* joined = std::get_if<JoinedMessage>(&message)) {
-                return MakeJoinedMessage(joined->room, joined->player, joined->token, joined->seat, joined->host);
+                return MakeJoinedMessage(joined->room, joined->player, joined->token, joined->seat, joined->host, joined->account);
             }
             if (const auto* lobby = std::get_if<LobbyMessage>(&message)) {
                 return MakeLobbyMessage(*lobby);
             }
             if (const auto* view = std::get_if<ViewMessage>(&message)) {
-                return MakeViewMessage(view->room, view->seat, view->version, view->finished, view->view, view->actions);
+                return MakeViewMessage(view->room, view->seat, view->version, view->finished, view->view, view->actions, view->timeLeft);
             }
             if (const auto* error = std::get_if<ErrorMessage>(&message)) {
                 return MakeErrorMessage(error->code, error->message, error->ref);
@@ -188,7 +206,19 @@ namespace BECore::Fuzz {
             if (const auto* rooms = std::get_if<RoomListMessage>(&message)) {
                 return MakeRoomListMessage(*rooms);
             }
+            if (const auto* record = std::get_if<RecordMessage>(&message)) {
+                return MakeRecordMessage(record->game, record->record);
+            }
+            if (std::holds_alternative<AccountDeletedMessage>(message)) {
+                return MakeAccountDeletedMessage();
+            }
             return {};
+        }
+
+        /// The `account` flags and the numbers of two reads of one lobby
+        bool SameAccounts(const LobbyMessage& a, const LobbyMessage& b) {
+            return std::equal(a.seats.begin(), a.seats.end(), b.seats.begin(), b.seats.end(),
+                              [](const LobbySeat& left, const LobbySeat& right) { return left.account == right.account && left.number == right.number; });
         }
 
         /// What a client that read a `rooms` message may rely on: the cap, a code that is a code, counts that fit, options that are plain numbers and flags
@@ -198,6 +228,7 @@ namespace BECore::Fuzz {
                 FUZZ_CHECK(NormalizeRoomCode(listing.room) == Optional<String>(listing.room));
                 FUZZ_CHECK(listing.seats >= 1 && static_cast<size_t>(listing.seats) <= RoomLimits::kMaxLobbySeats);
                 FUZZ_CHECK(listing.taken >= 0 && listing.taken <= listing.seats);
+                FUZZ_CHECK(IsTurnLimit(listing.turnLimit));
                 if (listing.options.empty()) {
                     continue;
                 }
@@ -232,8 +263,14 @@ namespace BECore::Fuzz {
                 FUZZ_CHECK(joined->token.size() == RoomLimits::kTokenLength);
             } else if (const auto* lobby = std::get_if<LobbyMessage>(&*parsed)) {
                 FUZZ_CHECK(lobby->seats.size() <= RoomLimits::kMaxLobbySeats);
+                FUZZ_CHECK(IsTurnLimit(lobby->turnLimit));
+                FUZZ_CHECK(std::all_of(lobby->seats.begin(), lobby->seats.end(), [](const LobbySeat& seat) { return (!seat.account && !seat.number) || seat.kind == SeatKind::Human; }));
             } else if (const auto* rooms = std::get_if<RoomListMessage>(&*parsed)) {
                 CheckRoomList(*rooms);
+            } else if (const auto* view = std::get_if<ViewMessage>(&*parsed)) {
+                FUZZ_CHECK(!view->timeLeft || IsTurnLimit(*view->timeLeft));
+            } else if (const auto* record = std::get_if<RecordMessage>(&*parsed)) {
+                FUZZ_CHECK(record->record.data.empty() || IsObjectText(record->record.data));
             }
 
             // What the builders make of a message that was read reads back, and builds the same text again
@@ -245,6 +282,20 @@ namespace BECore::Fuzz {
             const auto again = ParseServerMessage(rebuilt, std::max(maxBytes, rebuilt.size()));
             FUZZ_CHECK(again.has_value());
             FUZZ_CHECK(again->index() == parsed->index());
+            if (const auto* view = std::get_if<ViewMessage>(&*parsed)) {
+                FUZZ_CHECK(std::get<ViewMessage>(*again).timeLeft == view->timeLeft);
+            } else if (const auto* joined = std::get_if<JoinedMessage>(&*parsed)) {
+                FUZZ_CHECK(std::get<JoinedMessage>(*again).account == joined->account);
+            } else if (const auto* lobby = std::get_if<LobbyMessage>(&*parsed)) {
+                FUZZ_CHECK(std::get<LobbyMessage>(*again).turnLimit == lobby->turnLimit);
+                FUZZ_CHECK(SameAccounts(std::get<LobbyMessage>(*again), *lobby));
+            } else if (const auto* record = std::get_if<RecordMessage>(&*parsed)) {
+                const SeatedRecord& read = std::get<RecordMessage>(*again).record;
+                FUZZ_CHECK(read.number == record->record.number && read.data == record->record.data);
+            } else if (const auto* rooms = std::get_if<RoomListMessage>(&*parsed)) {
+                const Vector<RoomListing>& listed = std::get<RoomListMessage>(*again).rooms;
+                FUZZ_CHECK(std::equal(rooms->rooms.begin(), rooms->rooms.end(), listed.begin(), listed.end(), [](const RoomListing& a, const RoomListing& b) { return a.turnLimit == b.turnLimit; }));
+            }
             FUZZ_CHECK(RebuildServerText(*again) == rebuilt);
         }
 

@@ -23,6 +23,12 @@ namespace BECore {
         entry.textNode = textNode;
     }
 
+    void StagedChanges::Remove(StringView key) {
+        if (const auto it = _changes.find(key); it != _changes.end()) {
+            _changes.erase(it);
+        }
+    }
+
     const String* StagedChanges::Get(StringView key) const {
         const auto it = _changes.find(key);
         return it != _changes.end() ? &it->second.value : nullptr;

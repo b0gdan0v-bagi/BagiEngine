@@ -17,7 +17,12 @@ namespace BECore::Tests {
 
         constexpr StringView kFixture = "stereo-tone.ogg";
         constexpr size_t kFixtureFrames = 5512;
+        // The last bit of some samples is the processor's: on ARM the compiler fuses the multiply and the add of the decoder, on x86-64 it does not
+#if defined(__aarch64__) || defined(_M_ARM64)
         constexpr uint64_t kFixtureHash = 6791543127035919109ull;
+#else
+        constexpr uint64_t kFixtureHash = 11432651998351623029ull;
+#endif
         constexpr size_t kTooSmallDecoderBytes = 1024;
         constexpr uint32_t kBigClipRate = 22050;
         constexpr size_t kBigClipSamples = 640000;  // 1.2 MB as 16-bit PCM: over the loader's scratch bound

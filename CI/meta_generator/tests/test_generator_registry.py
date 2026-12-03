@@ -31,6 +31,16 @@ HEADER = textwrap.dedent("""\
         BE_EVENT(Ping)
         BE_REFLECT_FIELD int id = 0;
     };
+    struct Clickable {
+        BE_CLASS(Clickable)
+        BE_REFLECT_FIELD int size = 0;
+        BE_EVENT_FIELD ObjectEvent<Ping> _clicked;
+        BE_EVENT_FIELD ObjectEvent<Ping> hovered;
+    };
+    struct Button : Clickable {
+        BE_CLASS(Button)
+        BE_EVENT_FIELD ObjectEvent<Ping> _pressed;
+    };
 """)
 
 
@@ -102,3 +112,28 @@ def test_a_method_carries_its_parameter_names(generated):
     assert 'ConstMethodInfo{ eastl::string_view{"Total"}, &Plain::Total }' in methods
     assert 'MethodInfo{ eastl::string_view{"Reset"}, &Plain::Reset }' in methods
 
+
+
+def test_event_members_are_listed_by_their_serialized_names_in_declaration_order(generated):
+    events = traits(generated, "Clickable")
+    assert "static constexpr auto eventFields = std::make_tuple(" in events
+    assert events.index('EventFieldInfo{ eastl::string_view{"clicked"}, &Clickable::_clicked },') < events.index(
+        'EventFieldInfo{ eastl::string_view{"hovered"}, &Clickable::hovered }')
+
+
+def test_a_derived_class_lists_only_its_own_event_members(generated):
+    events = traits(generated, "Button")
+    assert 'EventFieldInfo{ eastl::string_view{"pressed"}, &Button::_pressed }' in events
+    assert "clicked" not in events and "hovered" not in events
+
+
+def test_a_class_without_event_members_has_no_event_table(generated):
+    for name in ("IThing", "Plain", "Thing", "Derived", "Shifted", "Ping"):
+        assert "eventFields" not in traits(generated, name)
+
+
+def test_an_event_member_is_no_serialized_field(generated):
+    functions = generated.split("BE_CLASS() / BE_EVENT() Static Method Implementations")[1]
+    assert "size" in functions
+    assert "_clicked" not in functions and "hovered" not in functions and "_pressed" not in functions
+    assert "_clicked" not in traits(generated, "Clickable").split("static constexpr auto eventFields")[0]

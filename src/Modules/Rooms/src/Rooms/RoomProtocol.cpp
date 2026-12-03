@@ -156,6 +156,39 @@ namespace BECore {
             return std::move(*game);
         }
 
+        /// An integer member in [min, max]
+        [[nodiscard]] std::expected<int64_t, ControlError> RequireInt(JsonView root, StringView key, int64_t min, int64_t max) {
+            const auto value = GetParamInt(root, key);
+            if (!value || *value < min || *value > max) {
+                return BadMessage(Format("'{}' must be an integer from {} to {}", key, min, max));
+            }
+            return *value;
+        }
+
+        /// An optional member in milliseconds of a turn: nothing when absent, else an integer from 0 to RoomLimits::kMaxTurnLimit
+        [[nodiscard]] std::expected<Optional<std::chrono::milliseconds>, ControlError> ReadTurnMilliseconds(JsonView root, StringView key) {
+            if (!FindParam(root, key)) {
+                return Optional<std::chrono::milliseconds>();
+            }
+            const auto value = RequireInt(root, key, 0, std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count());
+            if (!value) {
+                return std::unexpected(value.error());
+            }
+            return Optional<std::chrono::milliseconds>(std::chrono::milliseconds(*value));
+        }
+
+        /// The `ticket` of a new member: empty when absent, else a string of 1 to RoomLimits::kMaxTicketBytes bytes. What it says is the hub's to judge
+        [[nodiscard]] std::expected<String, ControlError> ReadTicket(JsonView root) {
+            if (!FindParam(root, "ticket")) {
+                return String();
+            }
+            auto ticket = GetParamString(root, "ticket");
+            if (!ticket || ticket->empty() || ticket->size() > RoomLimits::kMaxTicketBytes) {
+                return BadMessage(Format("'ticket' must be a string of 1 to {} bytes", RoomLimits::kMaxTicketBytes));
+            }
+            return std::move(*ticket);
+        }
+
         /// The text of a document member of a message: an empty one is the empty object
         [[nodiscard]] StringView DocumentText(const String& text) {
             return text.empty() ? kEmptyDocument : StringView(text.data(), text.size());
@@ -195,6 +228,16 @@ namespace BECore {
                 }
                 message.isPublic = isPublic->AsBool().value_or(false);
             }
+            const auto turnLimit = ReadTurnMilliseconds(root, "turnLimitMs");
+            if (!turnLimit) {
+                return std::unexpected(turnLimit.error());
+            }
+            message.turnLimit = *turnLimit;
+            auto ticket = ReadTicket(root);
+            if (!ticket) {
+                return std::unexpected(ticket.error());
+            }
+            message.ticket = std::move(*ticket);
             return ClientMessage(std::move(message));
         }
 
@@ -204,6 +247,29 @@ namespace BECore {
                 return std::unexpected(game.error());
             }
             return ClientMessage(ListRoomsMessage{std::move(*game)});
+        }
+
+        [[nodiscard]] std::expected<ClientMessage, ControlError> ParseGetRecord(JsonView root) {
+            auto game = RequireGameName(root);
+            if (!game) {
+                return std::unexpected(game.error());
+            }
+            auto ticket = ReadTicket(root);
+            if (!ticket) {
+                return std::unexpected(ticket.error());
+            }
+            return ClientMessage(GetRecordMessage{std::move(*game), std::move(*ticket)});
+        }
+
+        [[nodiscard]] std::expected<ClientMessage, ControlError> ParseDeleteAccount(JsonView root) {
+            auto ticket = ReadTicket(root);
+            if (!ticket) {
+                return std::unexpected(ticket.error());
+            }
+            if (ticket->empty()) {
+                return BadMessage("'delete_account' needs a 'ticket'");
+            }
+            return ClientMessage(DeleteAccountMessage{std::move(*ticket)});
         }
 
         [[nodiscard]] std::expected<ClientMessage, ControlError> ParseJoinRoom(JsonView root) {
@@ -223,6 +289,11 @@ namespace BECore {
                     return std::unexpected(name.error());
                 }
                 message.name = std::move(*name);
+                auto ticket = ReadTicket(root);
+                if (!ticket) {
+                    return std::unexpected(ticket.error());
+                }
+                message.ticket = std::move(*ticket);
             } else {
                 auto token = RequireString(root, "token");
                 if (!token) {
@@ -272,6 +343,14 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// `turnLimitMs` of `lobby` and of a `rooms` listing: absent unless the room has a limit
+        [[nodiscard]] Optional<uint64_t> RoomTurnLimit(std::chrono::milliseconds limit) {
+            if (limit > std::chrono::milliseconds::zero()) {
+                return static_cast<uint64_t>(limit.count());
+            }
+            return std::nullopt;
+        }
+
         [[nodiscard]] Optional<RoomPhase> ParsePhaseName(StringView name) {
             for (const RoomPhase phase : {RoomPhase::Lobby, RoomPhase::Playing, RoomPhase::Finished}) {
                 if (GetPhaseName(phase) == name) {
@@ -290,21 +369,32 @@ namespace BECore {
             return std::nullopt;
         }
 
-        /// An integer member in [min, max]
-        [[nodiscard]] std::expected<int64_t, ControlError> RequireInt(JsonView root, StringView key, int64_t min, int64_t max) {
-            const auto value = GetParamInt(root, key);
-            if (!value || *value < min || *value > max) {
-                return BadMessage(Format("'{}' must be an integer from {} to {}", key, min, max));
-            }
-            return *value;
-        }
-
         [[nodiscard]] std::expected<bool, ControlError> RequireBool(JsonView root, StringView key) {
             const auto value = GetParamBool(root, key);
             if (!value) {
                 return BadMessage(Format("'{}' must be a boolean", key));
             }
             return *value;
+        }
+
+        /// The `account` of `joined` and of a human seat: absent is false
+        [[nodiscard]] std::expected<bool, ControlError> ReadAccountFlag(JsonView object) {
+            if (!FindParam(object, "account")) {
+                return false;
+            }
+            return RequireBool(object, "account");
+        }
+
+        /// The `number` of `record` and of a human seat: nothing when absent
+        [[nodiscard]] std::expected<Optional<int64_t>, ControlError> ReadRecordNumber(JsonView object) {
+            if (!FindParam(object, "number")) {
+                return Optional<int64_t>();
+            }
+            const auto value = GetParamInt(object, "number");
+            if (!value) {
+                return BadMessage("'number' must be an integer of 64 bits");
+            }
+            return Optional<int64_t>(*value);
         }
 
         [[nodiscard]] std::expected<LobbySeat, ControlError> ParseLobbySeat(JsonView entry) {
@@ -337,6 +427,16 @@ namespace BECore {
                 }
                 seat.name = std::move(*name);
                 seat.connected = *connected;
+                const auto account = ReadAccountFlag(entry);
+                if (!account) {
+                    return std::unexpected(account.error());
+                }
+                seat.account = *account;
+                const auto number = ReadRecordNumber(entry);
+                if (!number) {
+                    return std::unexpected(number.error());
+                }
+                seat.number = *number;
             }
             return seat;
         }
@@ -371,6 +471,11 @@ namespace BECore {
                 return std::unexpected(host.error());
             }
             message.host = *host;
+            const auto account = ReadAccountFlag(root);
+            if (!account) {
+                return std::unexpected(account.error());
+            }
+            message.account = *account;
             return ServerMessage(std::move(message));
         }
 
@@ -427,6 +532,11 @@ namespace BECore {
                 }
                 AppendPublicOptions(message.options, kept);
             }
+            const auto turnLimit = ReadTurnMilliseconds(root, "turnLimitMs");
+            if (!turnLimit) {
+                return std::unexpected(turnLimit.error());
+            }
+            message.turnLimit = turnLimit->value_or(std::chrono::milliseconds::zero());
             return ServerMessage(std::move(message));
         }
 
@@ -478,6 +588,11 @@ namespace BECore {
                 }
                 AppendPublicOptions(listing.options, kept);
             }
+            const auto turnLimit = ReadTurnMilliseconds(entry, "turnLimitMs");
+            if (!turnLimit) {
+                return std::unexpected(turnLimit.error());
+            }
+            listing.turnLimit = turnLimit->value_or(std::chrono::milliseconds::zero());
             return listing;
         }
 
@@ -537,6 +652,11 @@ namespace BECore {
             }
             message.view = CompactText(*view);
             message.actions = CompactText(*actions);
+            const auto timeLeft = ReadTurnMilliseconds(root, "timeLeftMs");
+            if (!timeLeft) {
+                return std::unexpected(timeLeft.error());
+            }
+            message.timeLeft = *timeLeft;
             return ServerMessage(std::move(message));
         }
 
@@ -558,6 +678,27 @@ namespace BECore {
                     return std::unexpected(ref.error());
                 }
                 message.ref = std::move(*ref);
+            }
+            return ServerMessage(std::move(message));
+        }
+
+        [[nodiscard]] std::expected<ServerMessage, ControlError> ParseRecord(JsonView root) {
+            RecordMessage message;
+            auto game = RequireString(root, "game");
+            if (!game) {
+                return std::unexpected(game.error());
+            }
+            message.game = std::move(*game);
+            const auto number = ReadRecordNumber(root);
+            if (!number) {
+                return std::unexpected(number.error());
+            }
+            message.record.number = *number;
+            if (const Optional<JsonView> data = FindParam(root, "data")) {
+                if (!data->IsObject()) {
+                    return BadMessage("'data' must be an object");
+                }
+                message.record.data = CompactText(*data);
             }
             return ServerMessage(std::move(message));
         }
@@ -639,6 +780,12 @@ namespace BECore {
         if (type->TextEquals(RoomMessageTypes::kListRooms)) {
             return ParseListRooms(root);
         }
+        if (type->TextEquals(RoomMessageTypes::kGetRecord)) {
+            return ParseGetRecord(root);
+        }
+        if (type->TextEquals(RoomMessageTypes::kDeleteAccount)) {
+            return ParseDeleteAccount(root);
+        }
         return BadMessage("unknown message type");
     }
 
@@ -652,6 +799,8 @@ namespace BECore {
                               [](const LeaveMessage&) { return RoomMessageTypes::kLeave; },
                               [](const PingMessage&) { return RoomMessageTypes::kPing; },
                               [](const ListRoomsMessage&) { return RoomMessageTypes::kListRooms; },
+                              [](const GetRecordMessage&) { return RoomMessageTypes::kGetRecord; },
+                              [](const DeleteAccountMessage&) { return RoomMessageTypes::kDeleteAccount; },
                           },
                           message);
     }
@@ -668,6 +817,12 @@ namespace BECore {
                            if (m.isPublic) {
                                wire._public = true;
                            }
+                           if (m.turnLimit) {
+                               wire.turnLimitMs = static_cast<uint64_t>(m.turnLimit->count());
+                           }
+                           if (!m.ticket.empty()) {
+                               wire.ticket = TextView(m.ticket);
+                           }
                            wire.WriteJson(writer);
                        },
                        [&](const ActionMessage& m) {
@@ -683,6 +838,9 @@ namespace BECore {
                                wire.token = TextView(m.token);
                            } else {
                                wire.name = TextView(m.name);
+                               if (!m.ticket.empty()) {
+                                   wire.ticket = TextView(m.ticket);
+                               }
                            }
                            wire.WriteJson(writer);
                        },
@@ -694,6 +852,19 @@ namespace BECore {
                        [&](const ListRoomsMessage& m) {
                            RoomWireListRooms wire;
                            wire.game = TextView(m.game);
+                           wire.WriteJson(writer);
+                       },
+                       [&](const GetRecordMessage& m) {
+                           RoomWireGetRecord wire;
+                           wire.game = TextView(m.game);
+                           if (!m.ticket.empty()) {
+                               wire.ticket = TextView(m.ticket);
+                           }
+                           wire.WriteJson(writer);
+                       },
+                       [&](const DeleteAccountMessage& m) {
+                           RoomWireDeleteAccount wire;
+                           wire.ticket = TextView(m.ticket);
                            wire.WriteJson(writer);
                        },
                        [&](const StartMessage&) { RoomWireStart().WriteJson(writer); },
@@ -739,9 +910,12 @@ namespace BECore {
         return String(text.data() + first, length);
     }
 
-    void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host) {
+    void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host, bool account) {
         ScratchScope scratch;
         RoomWireJoined wire;
+        if (account) {
+            wire.account = true;
+        }
         wire.host = host;
         wire.player = player;
         wire.room = TextView(room);
@@ -752,9 +926,9 @@ namespace BECore {
         EXPECT(writer.IsComplete());
     }
 
-    String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host) {
+    String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host, bool account) {
         String out;
-        AppendJoinedMessage(out, room, player, token, seat, host);
+        AppendJoinedMessage(out, room, player, token, seat, host, account);
         return out;
     }
 
@@ -766,12 +940,17 @@ namespace BECore {
         wire.options = PublicOptions(lobby.options);
         wire.phase = TextView(GetPhaseName(lobby.phase));
         wire.room = TextView(lobby.room);
+        wire.turnLimitMs = RoomTurnLimit(lobby.turnLimit);
         wire.seats.reserve(lobby.seats.size());
         for (const LobbySeat& seat : lobby.seats) {
             RoomWireSeat& wireSeat = wire.seats.emplace_back();
             if (seat.kind == SeatKind::Human) {
+                if (seat.account) {
+                    wireSeat.account = true;
+                }
                 wireSeat.connected = seat.connected;
                 wireSeat.name = TextView(seat.name);
+                wireSeat.number = seat.number;
             }
             wireSeat.kind = TextView(GetSeatKindName(seat.kind));
             wireSeat.seat = seat.seat;
@@ -801,6 +980,7 @@ namespace BECore {
             wireListing.seats = listing.seats;
             wireListing.started = listing.started;
             wireListing.taken = listing.taken;
+            wireListing.turnLimitMs = RoomTurnLimit(listing.turnLimit);
         }
         JsonWriter writer(out);
         wire.WriteJson(writer);
@@ -813,9 +993,20 @@ namespace BECore {
         return out;
     }
 
-    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson) {
+    namespace {
+
+        void SetTimeLeft(RoomWireView& wire, Optional<std::chrono::milliseconds> timeLeft) {
+            if (timeLeft) {
+                wire.timeLeftMs = static_cast<uint64_t>(timeLeft->count());
+            }
+        }
+
+    }  // namespace
+
+    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson, Optional<std::chrono::milliseconds> timeLeft) {
         ScratchScope scratch;
         RoomWireView wire;
+        SetTimeLeft(wire, timeLeft);
         wire.actions = JsonPayload::Text(actionsJson);
         wire.finished = finished;
         wire.room = TextView(room);
@@ -827,13 +1018,14 @@ namespace BECore {
         EXPECT(writer.IsComplete());
     }
 
-    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson) {
+    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, StringView viewJson, StringView actionsJson, Optional<std::chrono::milliseconds> timeLeft) {
         String out;
-        AppendViewMessage(out, room, seat, version, finished, viewJson, actionsJson);
+        AppendViewMessage(out, room, seat, version, finished, viewJson, actionsJson, timeLeft);
         return out;
     }
 
-    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions) {
+    void AppendViewMessage(String& out, StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions,
+                           Optional<std::chrono::milliseconds> timeLeft) {
         ScratchScope scratch;
         // The payloads are views of these named callables, which outlive the one write below (JsonPayload.h: a temporary lambda does not compile)
         const auto writeView = [&view](JsonWriter& writer) -> std::expected<void, ControlError> {
@@ -846,6 +1038,7 @@ namespace BECore {
         };
         RoomWireView wire;
         wire.actions = JsonPayload::Streamed(writeActions);
+        SetTimeLeft(wire, timeLeft);
         wire.finished = finished;
         wire.room = TextView(room);
         wire.seat = seat;
@@ -856,9 +1049,9 @@ namespace BECore {
         EXPECT(writer.IsComplete());
     }
 
-    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions) {
+    String MakeViewMessage(StringView room, int seat, uint64_t version, bool finished, const SeatedView& view, const SeatedActions& actions, Optional<std::chrono::milliseconds> timeLeft) {
         String out;
-        AppendViewMessage(out, room, seat, version, finished, view, actions);
+        AppendViewMessage(out, room, seat, version, finished, view, actions, timeLeft);
         return out;
     }
 
@@ -910,6 +1103,39 @@ namespace BECore {
         return out;
     }
 
+    void AppendRecordMessage(String& out, StringView game, const SeatedRecord& record) {
+        ScratchScope scratch;
+        RoomWireRecord wire;
+        if (!record.data.empty()) {
+            wire.data = JsonPayload::Text(StringView(record.data.data(), record.data.size()));
+        }
+        wire.game = TextView(game);
+        wire.number = record.number;
+        JsonWriter writer(out);
+        wire.WriteJson(writer);
+        EXPECT(writer.IsComplete());
+    }
+
+    String MakeRecordMessage(StringView game, const SeatedRecord& record) {
+        String out;
+        AppendRecordMessage(out, game, record);
+        return out;
+    }
+
+    void AppendAccountDeletedMessage(String& out) {
+        ScratchScope scratch;
+        const RoomWireAccountDeleted wire;
+        JsonWriter writer(out);
+        wire.WriteJson(writer);
+        EXPECT(writer.IsComplete());
+    }
+
+    String MakeAccountDeletedMessage() {
+        String out;
+        AppendAccountDeletedMessage(out);
+        return out;
+    }
+
     std::expected<ServerMessage, ControlError> ParseServerMessage(StringView text, size_t maxBytes) {
         JsonTape tape;
         return ParseServerMessage(tape, text, maxBytes);
@@ -953,6 +1179,12 @@ namespace BECore {
         if (type->TextEquals(RoomMessageTypes::kRooms)) {
             return ParseRoomList(root);
         }
+        if (type->TextEquals(RoomMessageTypes::kRecord)) {
+            return ParseRecord(root);
+        }
+        if (type->TextEquals(RoomMessageTypes::kAccountDeleted)) {
+            return ServerMessage(AccountDeletedMessage{});
+        }
         UnknownServerMessage unknown;
         type->ReadText(unknown.type);
         return ServerMessage(std::move(unknown));
@@ -968,6 +1200,8 @@ namespace BECore {
                               [](const PongMessage&) { return RoomMessageTypes::kPong; },
                               [](const RoomListMessage&) { return RoomMessageTypes::kRooms; },
                               [](const UnknownServerMessage& m) { return StringView(m.type); },
+                              [](const RecordMessage&) { return RoomMessageTypes::kRecord; },
+                              [](const AccountDeletedMessage&) { return RoomMessageTypes::kAccountDeleted; },
                           },
                           message);
     }

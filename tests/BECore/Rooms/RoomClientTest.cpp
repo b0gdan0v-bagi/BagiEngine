@@ -4,6 +4,7 @@
 #include <Common/Printers.h>
 #include <RoomClient/RoomClient.h>
 #include <Rooms/RoomErrors.h>
+#include <Rooms/RoomLimits.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -17,8 +18,9 @@ namespace BECore::Tests {
         constexpr StringView kRoom = "ABCDE";
         constexpr StringView kToken = "00112233445566778899aabbccddeeff";
 
-        String Lobby(int hostSeat = 0, RoomPhase phase = RoomPhase::Lobby) {
+        String Lobby(int hostSeat = 0, RoomPhase phase = RoomPhase::Lobby, milliseconds turnLimit = milliseconds(0)) {
             LobbySnapshot lobby;
+            lobby.turnLimit = turnLimit;
             lobby.room = kRoom;
             lobby.game = "cards";
             lobby.phase = phase;
@@ -129,6 +131,44 @@ namespace BECore::Tests {
         EXPECT_EQ(create->options, kOptions);
         ASSERT_EQ(_events.size(), 1u);
         EXPECT_EQ(_events[0].kind, Kind::Connected);
+    }
+
+    TEST_F(RoomClientTest, HostSendsTheTurnLimitOnlyWhenItAsksForOne) {
+        const Optional<milliseconds> cases[] = {std::nullopt, milliseconds(0), seconds(30), RoomLimits::kMaxTurnLimit};
+        for (const Optional<milliseconds>& asked : cases) {
+            MakeClient({});
+            ASSERT_TRUE(_client->Host(kUrl, "cards", "Ann", "{}", false, asked).has_value());
+            FakeLink& link = _transports.Last();
+            link.PushOpened();
+            Pump();
+            ASSERT_EQ(link.sent.size(), 1u);
+            const auto parsed = link.ParseSent(0);
+            const auto* create = SentAs<CreateRoomMessage>(parsed);
+            ASSERT_NE(create, nullptr);
+            EXPECT_TRUE(create->turnLimit == asked);
+            EXPECT_EQ(link.sent[0].find("turnLimitMs") != String::npos, asked.has_value()) << link.sent[0].c_str();
+        }
+    }
+
+    TEST_F(RoomClientTest, HostWithATurnLimitOutOfRangeIsRefusedBeforeAnyConnection) {
+        const milliseconds cases[] = {milliseconds(-1), milliseconds(RoomLimits::kMaxTurnLimit) + milliseconds(1)};
+        for (const milliseconds asked : cases) {
+            const auto hosted = _client->Host(kUrl, "cards", "Ann", "{}", false, asked);
+            ASSERT_FALSE(hosted.has_value()) << asked.count();
+            EXPECT_EQ(hosted.error().code, ControlErrors::kInvalidParams);
+        }
+        EXPECT_EQ(_transports.Count(), 0u);
+        EXPECT_EQ(_client->GetState(), RoomClientState::Disconnected);
+    }
+
+    TEST_F(RoomClientTest, TheLobbyGivesTheRoomsTurnLimit) {
+        FakeLink& link = EnterAsHost();
+        EXPECT_EQ(_client->GetLobby().turnLimit, milliseconds(0));
+        Receive(link, Lobby(0, RoomPhase::Lobby, seconds(45)));
+        EXPECT_EQ(_client->GetLobby().turnLimit, seconds(45));
+        // The lobby of a room without a limit leaves the member out, which replaces the old value too
+        Receive(link, Lobby());
+        EXPECT_EQ(_client->GetLobby().turnLimit, milliseconds(0));
     }
 
     TEST_F(RoomClientTest, JoinSendsJoinRoomWithTheNormalisedCode) {
@@ -749,6 +789,28 @@ namespace BECore::Tests {
         EXPECT_EQ(_events.size(), 1u);
     }
 
+    TEST_F(RoomClientTest, TheTurnDeadlineCountsFromThePollThatTookTheViewAndLastsUntilAViewWithoutOne) {
+        FakeLink& link = EnterAsHost();
+        EXPECT_FALSE(_client->GetTurnDeadline().has_value());
+        const String timed = MakeViewMessage(kRoom, 0, 1, false, "{}", "[{}]", milliseconds(1500));
+        _clock.Advance(seconds(5));
+        Receive(link, timed);
+        const Optional<RoomTime> deadline(_clock.Now() + milliseconds(1500));
+        EXPECT_TRUE(_client->GetTurnDeadline() == deadline);
+        Advance(seconds(1));
+        EXPECT_TRUE(_client->GetTurnDeadline() == deadline) << "time alone moves nothing";
+
+        Receive(link, View(2));
+        EXPECT_FALSE(_client->GetTurnDeadline().has_value());
+
+        // Like the rest of the view it stays through a lost connection, and goes with the room
+        Receive(link, timed);
+        Lose(link);
+        EXPECT_TRUE(_client->GetTurnDeadline().has_value());
+        _client->Disconnect();
+        EXPECT_FALSE(_client->GetTurnDeadline().has_value());
+    }
+
     TEST_F(RoomClientTest, TheRoomStaysReadableWhileReconnecting) {
         FakeLink& link = EnterAsHost();
         Receive(link, View(4));
@@ -1169,6 +1231,7 @@ namespace BECore::Tests {
             second.taken = 3;
             second.seats = 4;
             second.options = R"({"rounds":4})";
+            second.turnLimit = seconds(45);
             list.rooms.push_back(second);
             list.more = more;
             return MakeRoomListMessage(list);
@@ -1201,6 +1264,8 @@ namespace BECore::Tests {
         EXPECT_EQ(rooms.rooms[0].host, "Ann");
         EXPECT_EQ(rooms.rooms[1].taken, 3);
         EXPECT_EQ(rooms.rooms[1].options, R"({"rounds":4})");
+        EXPECT_EQ(rooms.rooms[0].turnLimit, milliseconds(0));
+        EXPECT_EQ(rooms.rooms[1].turnLimit, seconds(45));
         EXPECT_TRUE(rooms.more);
         // A list is no room and no join: the state stays, and a failed join is not waited for
         EXPECT_EQ(_client->GetState(), RoomClientState::Connected);

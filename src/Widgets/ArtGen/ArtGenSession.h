@@ -12,6 +12,8 @@
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSound.h>
+#include <Widgets/ArtGen/Provider/ArtGenPrice.h>
+#include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <cstdint>
@@ -38,6 +40,7 @@ namespace BECore {
         String generator;
         Vector<ArtGenPreset> presets;      // the game's, then the engine's starters it does not override
         Vector<ArtGenWorkflow> workflows;  // what a preset may name, with the inputs the form shows
+        Vector<ArtGenProvider> providers;  // empty: a service that lists none (Provider/CLAUDE.md)
         bool startedHere = false;          // the running generator was started by a setup action, so Stop can end it
     };
 
@@ -87,6 +90,21 @@ namespace BECore {
         }
     };
 
+    /// What the files of a run on a paid provider may cost at most, USD
+    struct ArtGenEstimate {
+        double perImage = 0.0;
+        double total = 0.0;  // of `count` files and every extra one
+        int32_t count = 0;
+        int32_t maxExtra = 0;  // the most files made beyond `count`
+    };
+
+    /// The money of a run on a paid provider as the service reported it (`artgen_spend_report`)
+    struct ArtGenRunCost {
+        Optional<ArtGenEstimate> estimate;
+        Optional<double> spent;  // USD, told at the run's end
+        String budgetNote;       // why a further extra file was not made; empty: none was left out for money
+    };
+
     /// One request and what came back for it
     struct ArtGenRun {
         uint32_t id = 0;
@@ -107,6 +125,8 @@ namespace BECore {
         Vector<ArtGenVariant> variants;
         int32_t keptVariants = 0;             // the variants of the last run it started with (Request with keepVariants)
         Optional<ArtGenReference> reference;  // the picture the run starts from, sent in the request; a job of a set has its set's
+        Optional<double> maxCost;             // USD: can only lower the service's limit of a run; a job of a set has none
+        Optional<ArtGenRunCost> cost;         // none until the service reported money, so for good for a free run
         bool cancelRequested = false;
 
         /// How far the run is, 0 to 1: the images it made itself and the step of the one in work, of its count
@@ -191,12 +211,14 @@ namespace BECore {
         /// Queues a request; the error says why not (a run in work, a bad count or preset). @p keepVariants starts the new run with the
         /// variants of the last one, so a few more can be made without losing the ones on screen (not those of a set's job: they are its row's)
         /// @p reference is the picture the images start from (it replaces the preset's own `reference` whole); the service checks it and fails the run with the reason
-        std::expected<uint32_t, String> Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false, Optional<ArtGenReference> reference = {});
+        /// @p maxCost (USD, 0 or more) lowers what the run may spend on a paid provider below the service's limit of a run; it never raises it
+        std::expected<uint32_t, String> Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false, Optional<ArtGenReference> reference = {},
+                                                Optional<double> maxCost = {});
         /// The same with the preset's content inline (the panel's form, saved or not): the service checks it as it checks a file, and the
         /// provenance names it `draft`. @p name is the form's, for the messages; @p presetText is the draft's document as compact text with its keys
-        /// sorted (`ArtGenPresetForm::ToJsonText`; it goes to the service as written); @p keepVariants is as for Request
+        /// sorted (`ArtGenPresetForm::ToJsonText`; it goes to the service as written); the rest is as for Request
         std::expected<uint32_t, String> RequestDraft(StringView name, StringView presetText, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false,
-                                                     Optional<ArtGenReference> reference = {});
+                                                     Optional<ArtGenReference> reference = {}, Optional<double> maxCost = {});
 
         /// The panel's reference slot: one picture for the next single run, shared by the Generate and the Set tab and kept across a switch of the
         /// run mode (the session outlives the panel). A run takes it only when the panel passes it to Request; a set's job never carries it
@@ -215,6 +237,8 @@ namespace BECore {
         [[nodiscard]] const ArtGenWorkflow* FindWorkflow(StringView name) const;
         /// The preset the service reported by that name, or null
         [[nodiscard]] const ArtGenPreset* FindPreset(StringView name) const;
+        /// The provider the service described by that name, or null
+        [[nodiscard]] const ArtGenProvider* FindProvider(StringView name) const;
         /// Asks the service to stop the run; the images already made stay
         void Cancel();
 
@@ -300,14 +324,30 @@ namespace BECore {
         [[nodiscard]] bool IsSingleRunInWork() const {
             return IsRunInWork() && _run.setName.empty();
         }
-        /// The service polls and says its generator is ready: what a run needs to start
+        /// The service polls and says its generator, the default provider's, is ready
         [[nodiscard]] bool IsGeneratorReady() const;
+        /// The service polls and a run on the provider @p name may start (Provider/CLAUDE.md, "Readiness")
+        [[nodiscard]] bool IsProviderReady(StringView name) const;
+        /// The provider of a preset: of a draft's @p presetData what it names, else of the saved one by @p preset; the default one when unknown
+        [[nodiscard]] String ProviderOfPreset(StringView presetData, StringView preset) const;
+        /// The same for a set, with nothing parsed: the view lives as long as the set and the catalog
+        [[nodiscard]] StringView ProviderOfSet(const ArtGenSet& set) const;
+        /// A waiting job of @p set may start as far as the polls tell: the provider of its preset is known and ready
+        [[nodiscard]] bool CanStartJobOf(const ArtGenSet& set) const;
+
+        /// What @p runs runs of @p files files of the form's preset may cost, each sent as Generate sends it (by name when saved and unchanged,
+        /// else as a draft) with @p sent as its reference, or the preset's own when null. None for a free one (Provider/CLAUDE.md, "Price")
+        [[nodiscard]] Optional<ArtGenQuote> QuoteOfForm(const ArtGenPresetForm& form, int32_t runs, int32_t files, const ArtGenReference* sent) const;
+        /// The same for runs of @p files files of jobs of @p set
+        [[nodiscard]] Optional<ArtGenQuote> QuoteOfSet(const ArtGenSet& set, int32_t runs, int32_t files) const;
+        /// What the provider @p name says it spent and may spend; null for a free one and while nobody says
+        [[nodiscard]] const ArtGenSpend* SpendOf(StringView name) const;
 
         /// Queues a set (Sets/CLAUDE.md): validates like Request / RequestDraft, draws the shared seed when none is given, writes the manifest.
         /// The set's name, or why not. Jobs go out one per poll, first in first out
         std::expected<String, String> EnqueueSet(ArtGenSetRequest request);
-        /// Starts the next Pending job as the ordinary run when the service is there and nothing else is in work. The poll and the end of a
-        /// run call it; without a service the jobs wait
+        /// Starts the next Pending job whose provider is ready as the ordinary run when nothing else is in work. The poll and the end of a run
+        /// call it; without a service the jobs wait
         void PumpSets();
         /// Cancels a Pending job at once, the running one through the service; any other job is left. NoSet for an unknown set or job
         ArtGenSetEdit CancelJob(StringView set, StringView job);
@@ -370,6 +410,7 @@ namespace BECore {
         std::expected<ArtGenStaleAnswer, ControlError> HandleProgress(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleImage(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleDone(JsonView params);
+        std::expected<ArtGenStaleAnswer, ControlError> HandleSpendReport(JsonView params);
         std::expected<ArtGenQueuedAnswer, ControlError> HandleGenerate(JsonView params);
         std::expected<ArtGenCancelAnswer, ControlError> HandleCancel(JsonView params);
         std::expected<ArtGenAcceptAnswer, ControlError> HandleAccept(JsonView params);
@@ -388,8 +429,12 @@ namespace BECore {
     private:
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);
-        std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference);
+        std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
+                                              Optional<double> maxCost);
         void ReadCatalog(JsonView params);
+        void ReadProviders(JsonView params);
+        /// The quote of a request of the preset @p saved by name, or of a draft (null) on @p provider; @p facts are the sent content's
+        [[nodiscard]] Optional<ArtGenQuote> Quote(const ArtGenPreset* saved, ArtGenPriceFacts facts, StringView provider, int32_t runs, int32_t files, const ArtGenReference* sent) const;
         [[nodiscard]] ArtGenSet* MutableSet(StringView name);
         /// The job of `_run` while it is Running (the run is the work of a set), else null
         [[nodiscard]] ArtGenSetJob* RunningJobOfRun(ArtGenSet*& set);
@@ -406,7 +451,10 @@ namespace BECore {
         /// What the rows of an image set are written with: the set's own processing, else (the first Accept all) one measured now over every
         /// variant of every Done job; none (the identity plan) for a legacy set or settings that change nothing. Nothing is stored here
         [[nodiscard]] std::expected<Optional<ArtGenSetProcessing>, String> ProcessingOfSet(const ArtGenSet& set, const Path& root) const;
-        /// The kind of the set's preset or draft workflow from the service's catalog; the set's own kind while the catalog does not know it
+        /// What a preset of this content makes as far as the polls tell: its workflow's kind, without a workflow the one kind of its provider; empty
+        /// when they do not tell
+        [[nodiscard]] String KindOfContent(JsonView preset) const;
+        /// The kind of the set's preset (the catalog's) or of its draft's content; the set's own kind while the polls do not tell it
         [[nodiscard]] String KindOfSet(const ArtGenSet& set) const;
         void StartJob(ArtGenSet& set, ArtGenSetJob& job);
         /// The run just ended: the job it was the work of takes its state (Done, Failed, Cancelled with @p cancelReason) and the manifest is written
@@ -440,6 +488,7 @@ namespace BECore {
         bool _refreshCatalog = false;  // a preset was saved: the next poll asks the service to look at the files again
         String _catalogPresets;        // the raw text of the two lists of the last poll, so an unchanged list is not read again
         String _catalogWorkflows;
+        String _catalogProviders = "[]";  // the same for the list of providers; an absent list reads as this
         double _lastPollSeconds = -1.0;
         uint64_t _pollCount = 0;
         uint64_t _version = 0;

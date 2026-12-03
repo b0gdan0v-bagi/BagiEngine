@@ -6,6 +6,7 @@
 #include <BECore/Logger/Logger.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <Events/ApplicationEvents.h>
@@ -32,6 +33,7 @@ namespace BECore {
         LOG_INFO("Lifecycle: back in the foreground");
         CoreManager::GetAudio().SetSuspended(false);
         CoreManager::GetTime().Rebase(now);
+        CoreManager::GetFrameDemand().Request();  // the surface may be a new one, with nothing drawn into it
         LifecycleEvents::EnterForegroundEvent::Emit();
     }
 
