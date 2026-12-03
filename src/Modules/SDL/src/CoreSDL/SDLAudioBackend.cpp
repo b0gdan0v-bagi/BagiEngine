@@ -11,11 +11,48 @@ namespace BECore {
     namespace {
 
         constexpr const char* kHeadlessAudioDriver = "dummy";
+        constexpr size_t kSwapSamples = 1024;  // swapped on the stack per put
+
+        /// The audio thread takes nothing from a stream while it is held
+        class ScopedStreamLock {
+        public:
+            explicit ScopedStreamLock(SDL_AudioStream* stream) : _stream(stream) {
+                SDL_LockAudioStream(_stream);
+            }
+            ~ScopedStreamLock() {
+                SDL_UnlockAudioStream(_stream);
+            }
+            ScopedStreamLock(const ScopedStreamLock&) = delete;
+            ScopedStreamLock& operator=(const ScopedStreamLock&) = delete;
+
+        private:
+            SDL_AudioStream* _stream;
+        };
 
     }  // namespace
 
     SDLAudioBackend::~SDLAudioBackend() {
         Close();
+    }
+
+    SDL_AudioSpec SDLAudioBackend::InputSpecOf(const AudioFormat& format) {
+        return SDL_AudioSpec{static_cast<SDL_AudioFormat>(SDL_AUDIO_F32 ^ SDL_AUDIO_MASK_BIG_ENDIAN), format.channels, static_cast<int>(format.sampleRate)};
+    }
+
+    bool SDLAudioBackend::PutSamples(SDL_AudioStream* stream, Span<const float> samples) {
+        const ScopedStreamLock lock(stream);
+        Array<uint32_t, kSwapSamples> swapped;
+        while (!samples.empty()) {
+            const size_t count = std::min(samples.size(), swapped.size());
+            for (size_t index = 0; index < count; ++index) {
+                swapped[index] = SDL_Swap32(std::bit_cast<uint32_t>(samples[index]));
+            }
+            if (!SDL_PutAudioStreamData(stream, swapped.data(), static_cast<int>(count * sizeof(uint32_t)))) {
+                return false;
+            }
+            samples = samples.subspan(count);
+        }
+        return true;
     }
 
     bool SDLAudioBackend::Open(uint32_t voiceCount) {
@@ -99,11 +136,10 @@ namespace BECore {
         }
         _streamChannels[voice] = 0;
         SDL_AudioStream* stream = _streams[voice];
-        const AudioFormat& format = clip.GetFormat();
-        const SDL_AudioSpec source{SDL_AUDIO_F32, format.channels, static_cast<int>(format.sampleRate)};
-        const Span<const float> samples = clip.GetSamples();
-        const bool started = SDL_ClearAudioStream(stream) && SDL_SetAudioStreamFormat(stream, &source, nullptr) && SDL_SetAudioStreamGain(stream, gain) &&
-                             SDL_PutAudioStreamData(stream, samples.data(), static_cast<int>(samples.size_bytes())) && SDL_FlushAudioStream(stream);
+        const SDL_AudioSpec source = InputSpecOf(clip.GetFormat());
+        const ScopedStreamLock lock(stream);
+        const bool started = SDL_ClearAudioStream(stream) && SDL_SetAudioStreamFormat(stream, &source, nullptr) && SDL_SetAudioStreamGain(stream, gain) && PutSamples(stream, clip.GetSamples()) &&
+                             SDL_FlushAudioStream(stream);
         if (!started) {
             LOG_WARNING("SDLAudioBackend: cannot start '{}' on voice {}: {}", clip.GetPath().ToStringView(), voice, SDL_GetError());
             SDL_ClearAudioStream(stream);
@@ -136,7 +172,7 @@ namespace BECore {
             return false;
         }
         SDL_AudioStream* stream = _streams[voice];
-        const SDL_AudioSpec source{SDL_AUDIO_F32, format.channels, static_cast<int>(format.sampleRate)};
+        const SDL_AudioSpec source = InputSpecOf(format);
         if (!(SDL_ClearAudioStream(stream) && SDL_SetAudioStreamFormat(stream, &source, nullptr) && SDL_SetAudioStreamGain(stream, gain))) {
             LOG_WARNING("SDLAudioBackend: cannot start a stream on voice {}: {}", voice, SDL_GetError());
             _streamChannels[voice] = 0;
@@ -150,7 +186,7 @@ namespace BECore {
         if (voice >= _streams.size() || _streamChannels[voice] == 0 || samples.size_bytes() > static_cast<size_t>(INT_MAX)) {
             return false;
         }
-        return SDL_PutAudioStreamData(_streams[voice], samples.data(), static_cast<int>(samples.size_bytes()));
+        return PutSamples(_streams[voice], samples);
     }
 
     void SDLAudioBackend::EndStream(uint32_t voice) {

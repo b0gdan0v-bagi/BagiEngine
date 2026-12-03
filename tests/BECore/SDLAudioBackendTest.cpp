@@ -46,6 +46,43 @@ namespace BECore::Tests {
         IntrusivePtr<AudioClip> clip = LongSilence();
     };
 
+    TEST(SDLAudioStreamGainTest, TheGainReachesEverySampleAtEveryRateAndChannelCount) {
+        constexpr float kGain = 0.1f;
+        constexpr int kDeviceRate = 48000;
+        constexpr int kDeviceChannels = 2;
+        constexpr size_t kReadFrames = 480;
+        const SDL_AudioSpec device{SDL_AUDIO_F32, kDeviceChannels, kDeviceRate};
+        for (const uint32_t rate : {22050u, 44100u, 48000u, 96000u}) {
+            for (const uint8_t channels : {uint8_t{1}, uint8_t{2}}) {
+                SCOPED_TRACE(::testing::Message() << rate << " Hz, channels " << int{channels});
+                const SDL_AudioSpec input = SDLAudioBackend::InputSpecOf(AudioFormat{rate, channels});
+                SDL_AudioStream* stream = SDL_CreateAudioStream(&input, &device);
+                ASSERT_NE(stream, nullptr) << SDL_GetError();
+                EXPECT_TRUE(SDL_SetAudioStreamGain(stream, kGain));
+                EXPECT_TRUE(SDLAudioBackend::PutSamples(stream, Vector<float>(static_cast<size_t>(rate / 5) * channels, 1.0f)));
+                EXPECT_TRUE(SDL_FlushAudioStream(stream));
+
+                float peak = 0.0f;
+                size_t samples = 0;
+                size_t atGain = 0;
+                Array<float, kReadFrames * kDeviceChannels> out{};
+                int bytes = 0;
+                while ((bytes = SDL_GetAudioStreamData(stream, out.data(), static_cast<int>(sizeof(float) * out.size()))) > 0) {
+                    const size_t count = static_cast<size_t>(bytes) / sizeof(float);
+                    for (size_t index = 0; index < count; ++index) {
+                        peak = std::max(peak, std::abs(out[index]));
+                        atGain += std::abs(out[index] - kGain) < kGain * 0.05f ? 1u : 0u;
+                    }
+                    samples += count;
+                }
+                SDL_DestroyAudioStream(stream);
+                EXPECT_LT(peak, kGain * 1.5f) << "a part played without the gain (the resampler overshoots a little at an edge)";
+                EXPECT_GT(samples, size_t{kDeviceRate / 5} * kDeviceChannels * 9 / 10);
+                EXPECT_GT(atGain, samples * 9 / 10);
+            }
+        }
+    }
+
     TEST_F(SDLAudioBackendTest, OpenMakesTheVoices) {
         EXPECT_EQ(backend->GetVoiceCount(), kVoices);
         for (uint32_t voice = 0; voice < kVoices; ++voice) {
