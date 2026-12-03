@@ -63,6 +63,9 @@ namespace BECore {
         /// Registers the demo games `cards` and `cards-leaky` (the negative control); the executable has no game without it
         bool testGames = false;
 
+        /// RoomServerSettings::ticketSecret. Only `BAGI_ROOMS_TICKET_SECRET` sets it: a flag would show it to everybody who can list the processes
+        String ticketSecret;
+
         /// What `--trace=` and `--profiler=` asked for, or the build's default (none, Tracy in a Tracy build); RunRoomServer starts it before the server listens
         /// and writes the trace after every thread has been joined
         ProfilerSettings profiler;
@@ -80,7 +83,7 @@ namespace BECore {
     using RoomServerEnvironmentLookup = FunctionRef<const char*(const char*)>;
 
     /// What the environment of a hosting platform says: `PORT` and `BAGI_ROOMS_*` (the list is in GetRoomServerUsage()), the same ranges as the flags. An unset or empty
-    /// variable is unset. The error names the variable
+    /// variable is unset. The error names the variable, and never says the value of the ticket secret
     [[nodiscard]] std::expected<RoomServerArgs, String> ReadRoomServerEnvironment(RoomServerEnvironmentLookup lookup);
 
     /// What a server main starts from: the defaults, the environment over them (`std::getenv`), the command line over both

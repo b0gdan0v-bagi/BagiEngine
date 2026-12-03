@@ -5,6 +5,7 @@
 #include <BECore/Rooms/FakeSeatedGame.h>
 #include <BECore/Rooms/ManualClock.h>
 #include <BECore/Rooms/RoomTableDriver.h>
+#include <BECore/Rooms/RoomTestTickets.h>
 #include <BECore/Rooms/RoomTestTimings.h>
 #include <BECore/Rooms/TestRandom.h>
 #include <Common/ControlTestSupport.h>
@@ -143,6 +144,37 @@ namespace BECore::Tests {
         EXPECT_EQ(client->roomCode.size(), RoomLimits::kRoomCodeLength);
         EXPECT_NE(joined->text.find(client->token), String::npos);
         EXPECT_EQ(lobby->text.find(client->token), String::npos) << "the token is for its owner only";
+    }
+
+    TEST_F(RoomWebSocketServerTest, ATicketIsAcceptedUntilTheWallClockOfTheSettingsPassesIt) {
+        constexpr int64_t kNow = 1'800'000'000;
+        constexpr int64_t kLifetime = 60;
+        const auto unixNow = MakeShared<std::atomic<int64_t>>(kNow);
+        RoomServerSettings settings = MakeSettings();
+        settings.ticketSecret = String(kTestTicketSecret);
+        settings.unixSeconds = [unixNow] { return unixNow->load(); };
+        const uint16_t port = StartServer(std::move(settings));
+
+        auto host = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(host.has_value());
+        CreateRoomMessage create{String("fake"), String("Host"), String()};
+        create.ticket = MakeTestTicket(kTestAccount, kNow + kLifetime);
+        host->Send(create);
+        const auto joined = host->WaitFor(RoomMessageTypes::kJoined);
+        ASSERT_TRUE(joined.has_value());
+        EXPECT_TRUE(joined->GetBool("account"));
+
+        auto late = RoomSocketClient::Connect(port);
+        ASSERT_TRUE(late.has_value());
+        JoinRoomMessage join;
+        join.code = host->roomCode;
+        join.name = "Late";
+        join.ticket = MakeTestTicket(kOtherTestAccount, kNow + kLifetime);
+        unixNow->store(kNow + kLifetime);
+        late->Send(join);
+        const auto refused = late->Next();
+        ASSERT_TRUE(refused.has_value());
+        EXPECT_EQ(refused->GetString("code"), String(RoomErrors::kTicketExpired)) << refused->text.c_str();
     }
 
     TEST_F(RoomWebSocketServerTest, SecondClientJoinsByCodeAndBothSeeTheLobby) {

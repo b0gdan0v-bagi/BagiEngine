@@ -43,6 +43,8 @@ Run: `build/<preset>/bin/BagiRoomServer --test-games --port 0`.
 | `--profiler=none\|chrome\|tracy` | the profiler backend; `chrome` without `--trace` records for nothing (none; Tracy in a Tracy build) |
 | `--test-games`, `--help` | |
 
+**Accounts:** `BAGI_ROOMS_TICKET_SECRET` turns them on and has no flag (`.claude/rules/rooms-accounts.md`); the settings line says `accounts on|off`.
+
 **Environment** (a hosting platform sets no flags): `PORT` and `BAGI_ROOMS_BIND`, `_ORIGINS` (comma-separated, items trimmed, empty ones skipped), `_MAX_CONNECTIONS`, `_MAX_PER_ADDRESS`, `_MAX_ROOMS_PER_ADDRESS`, `_LOBBY_TIMEOUT_MS`, `_TRUSTED_PROXY_HOPS`, `_COMPUTER_DELAY_MS`, `_RECONNECT_GRACE_MS`, `_TURN_LIMIT_MS`, `_MIN_HOST_TURN_LIMIT_MS`, `_MAX_HOST_TURN_LIMIT_MS`, `_PING_INTERVAL_MS`, `_STATS_INTERVAL_MS`, `_SHUTDOWN_GRACE_MS` and `_TEST_GAMES` (`1|0|true|false`; the first live check of the demo server only), each with the range of its flag. The order is default, then variable, then flag (`--origin` on the command line replaces the list of the variable); an empty variable is unset. `ReadRoomServerEnvironment` takes the lookup as a function so a test needs no real environment.
 
 Numbers are range-checked; an unknown flag or a bad number or variable is an error with a message (naming the flag or the variable) and exit code 1.

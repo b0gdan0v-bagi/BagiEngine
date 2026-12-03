@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <RemoteControl/Socket.h>
 #include <RemoteControl/WebSocketHandshake.h>
@@ -62,6 +63,13 @@ namespace BECore {
 
         /// Source of room codes, tokens and seeds. Empty: MakeSecureRandom()
         RandomFn random;
+
+        /// The secret the page signs account tickets with (`.claude/rules/rooms-accounts.md`), RoomLimits::kMinTicketSecretBytes or more. Empty: the
+        /// server takes no accounts and ignores a ticket
+        String ticketSecret;
+
+        /// The wall clock a ticket's expiry is judged by, unix seconds: not `clock`, which has no date. Empty: `system_clock`
+        MoveOnlyFunction<int64_t()> unixSeconds;
     };
 
 }  // namespace BECore

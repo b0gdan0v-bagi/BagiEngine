@@ -507,6 +507,27 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(RoomServerArgsTest, TheTicketSecretComesFromItsVariableByteForByte) {
+        const auto unset = ReadEnvironment({});
+        const auto empty = ReadEnvironment({{"BAGI_ROOMS_TICKET_SECRET", ""}});
+        ASSERT_TRUE(unset.has_value() && empty.has_value());
+        EXPECT_TRUE(ToSettings(*unset).ticketSecret.empty());
+        EXPECT_TRUE(ToSettings(*empty).ticketSecret.empty());
+
+        // The blanks are part of the secret: the page signs with them
+        const String secret = String(" ") + String(RoomLimits::kMinTicketSecretBytes - 2, 's') + String("\n");
+        const auto set = ParseOver({{"BAGI_ROOMS_TICKET_SECRET", secret}}, {"--port", "0"});
+        ASSERT_TRUE(set.has_value());
+        EXPECT_EQ(ToSettings(*set).ticketSecret, secret);
+    }
+
+    TEST(RoomServerArgsTest, AShortTicketSecretIsAnErrorThatDoesNotSayIt) {
+        const String secret(RoomLimits::kMinTicketSecretBytes - 1, 'q');
+        const String error = EnvironmentErrorOf({{"BAGI_ROOMS_TICKET_SECRET", secret}});
+        EXPECT_NE(error.find("BAGI_ROOMS_TICKET_SECRET"), String::npos) << error;
+        EXPECT_EQ(error.find("qqq"), String::npos) << error;
+    }
+
     TEST(RoomServerArgsTest, FlagBeatsVariableBeatsDefault) {
         const Environment environment = {{"PORT", "9001"}, {"BAGI_ROOMS_BIND", "loopback"}, {"BAGI_ROOMS_PING_INTERVAL_MS", "1500"}};
         const auto args = ParseOver(environment, {"--port", "9002", "--max-per-address", "7"});
@@ -543,7 +564,7 @@ namespace BECore::Tests {
         for (const char* name :
              {"PORT", "BAGI_ROOMS_BIND", "BAGI_ROOMS_ORIGINS", "BAGI_ROOMS_MAX_CONNECTIONS", "BAGI_ROOMS_MAX_PER_ADDRESS", "BAGI_ROOMS_COMPUTER_DELAY_MS", "BAGI_ROOMS_RECONNECT_GRACE_MS",
               "BAGI_ROOMS_PING_INTERVAL_MS", "BAGI_ROOMS_STATS_INTERVAL_MS", "BAGI_ROOMS_SHUTDOWN_GRACE_MS", "BAGI_ROOMS_TEST_GAMES", "/healthz", "--max-rooms-per-address", "--lobby-timeout-ms",
-              "--trusted-proxy-hops", "BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS", "BAGI_ROOMS_LOBBY_TIMEOUT_MS", "BAGI_ROOMS_TRUSTED_PROXY_HOPS"}) {
+              "--trusted-proxy-hops", "BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS", "BAGI_ROOMS_LOBBY_TIMEOUT_MS", "BAGI_ROOMS_TRUSTED_PROXY_HOPS", "BAGI_ROOMS_TICKET_SECRET"}) {
             EXPECT_NE(usage.find(name), String::npos) << name;
         }
     }

@@ -12,6 +12,10 @@ namespace BECore {
         constexpr StringView kStoppingReason = "server_stopping";
         constexpr uint32_t kThreadOrder = 210;  // the listener's threads take this and the next two, the hub thread the one after
 
+        int64_t ReadSystemUnixSeconds() {
+            return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        }
+
         WebSocketListenerSettings MakeListenerSettings(const RoomServerSettings& settings) {
             WebSocketListenerSettings listener;
             listener.bind = settings.bind;
@@ -46,7 +50,8 @@ namespace BECore {
 
     RoomWebSocketServer::RoomWebSocketServer(const SeatedGameRegistry& registry, RoomServerSettings settings)
         : _registry(registry), _clock(settings.clock ? std::move(settings.clock) : MoveOnlyFunction<RoomTime()>([] { return std::chrono::steady_clock::now(); })),
-          _random(settings.random ? std::move(settings.random) : MakeSecureRandom()), _settings(std::move(settings)),
+          _random(settings.random ? std::move(settings.random) : MakeSecureRandom()),
+          _unixSeconds(settings.unixSeconds ? std::move(settings.unixSeconds) : MoveOnlyFunction<int64_t()>(&ReadSystemUnixSeconds)), _settings(std::move(settings)),
           _passAddress(_settings.maxConnectionsPerAddress != 0 || _settings.policy.trustedProxyHops != 0), _listener(MakeListenerSettings(_settings), MakeHandler()) {}
 
     RoomWebSocketServer::~RoomWebSocketServer() {
@@ -196,6 +201,10 @@ namespace BECore {
                 .broadcast = [this](Span<const ConnectionId> ids, const String& text) { BroadcastTo(ids, text); },
                 .close = [this](ConnectionId connection, String reason) { CloseConnection(connection, reason); },
             });
+        // The verifier is the hub's: a server started again has forgotten the redeemed tickets with its rooms
+        if (!_settings.ticketSecret.empty()) {
+            hub.EnableAccounts(RoomTicketVerifier(_settings.ticketSecret, [this] { return _unixSeconds(); }));
+        }
 
         LivenessMap liveness;
         RoomServerStats lastLoggedStats;

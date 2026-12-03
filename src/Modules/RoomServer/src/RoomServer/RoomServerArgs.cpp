@@ -11,6 +11,7 @@ namespace BECore {
         constexpr int64_t kMaxTrustedProxyHopsLimit = 4;
         constexpr size_t kMaxOriginBytes = 200;
         constexpr const char* kTestGamesVariable = "BAGI_ROOMS_TEST_GAMES";
+        constexpr const char* kTicketSecretVariable = "BAGI_ROOMS_TICKET_SECRET";
 
         /// The settings that take a value, by the flag and the environment variable that set them
         enum class Option : uint8_t {
@@ -285,6 +286,15 @@ namespace BECore {
             }
         }
 
+        // Taken byte for byte: the page signs with the bytes of its own variable
+        const StringView ticketSecret = read(kTicketSecretVariable);
+        if (!ticketSecret.empty()) {
+            if (ticketSecret.size() < RoomLimits::kMinTicketSecretBytes) {
+                return std::unexpected(Format("{} has to hold at least {} characters", kTicketSecretVariable, RoomLimits::kMinTicketSecretBytes));
+            }
+            args.ticketSecret = String(ticketSecret);
+        }
+
         const StringView testGames = read(kTestGamesVariable);
         if (!testGames.empty()) {
             if (testGames == "1" || testGames == "true") {
@@ -338,10 +348,12 @@ namespace BECore {
                       "  BAGI_ROOMS_COMPUTER_DELAY_MS  BAGI_ROOMS_RECONNECT_GRACE_MS  BAGI_ROOMS_PING_INTERVAL_MS  BAGI_ROOMS_STATS_INTERVAL_MS\n"
                       "  BAGI_ROOMS_SHUTDOWN_GRACE_MS  BAGI_ROOMS_TURN_LIMIT_MS  BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS  BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS\n"
                       "  {}=1  the --test-games flag\n"
+                      "  {}  the secret the web page signs account tickets with, {} characters or more; no flag. Without it nobody has an account\n"
                       "GET {} answers 200 ok (a hosting platform's health check).\n",
                       defaults.port, defaults.maxConnections, defaults.maxConnectionsPerAddress, defaults.maxRoomsPerAddress, defaults.lobbyTimeout.count(), defaults.trustedProxyHops,
                       defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.turnLimit.count(), defaults.minHostTurnLimit.count(), defaults.maxHostTurnLimit.count(),
-                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kTestGamesVariable, kRoomServerHealthPath);
+                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kTestGamesVariable, kTicketSecretVariable, RoomLimits::kMinTicketSecretBytes,
+                      kRoomServerHealthPath);
     }
 
     RoomServerSettings ToSettings(const RoomServerArgs& args) {
@@ -365,6 +377,7 @@ namespace BECore {
         settings.pingInterval = args.pingInterval;
         settings.statsLogInterval = args.statsInterval;
         settings.shutdownGrace = args.shutdownGrace;
+        settings.ticketSecret = args.ticketSecret;
         return settings;
     }
 

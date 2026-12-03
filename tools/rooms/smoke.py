@@ -21,6 +21,9 @@ Scenarios, on a server with --test-games --computer-delay-ms 0 --reconnect-grace
   * `room-turn-limit` (--min-host-turn-limit-ms 300, no --turn-limit-ms): a host creates a public room asking for a limit of its own, a third socket's request
     below the floor is `turn_limit_refused` and its `rooms` names the host's room alone, with that limit; the same silent hand then runs at the room's limit,
     which both members' `lobby` carry;
+  * `accounts` (BAGI_ROOMS_TICKET_SECRET in the environment): two humans show tickets made as tools/web/serve.py makes them: `joined` and both `lobby` seats
+    carry `account`; a ticket shown again is `ticket_used`, a second ticket of the host's account is `account_in_room`; the log of the ended server holds no
+    secret, ticket or account id;
   * SIGTERM with a client connected (--shutdown-grace-ms 3000): the client is closed with 1001 `server_stopping` and the process exits 0 well inside the grace
     (not on Windows, where a process is terminated without a signal handler).
 With the probe (the C++ client of RoomClient, a process of its own; its scenarios are skipped with a line when there is none):
@@ -42,6 +45,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -52,11 +56,14 @@ from typing import Any, Callable
 
 TOOLS_CONTROL = Path(__file__).resolve().parents[1] / "control"
 TOOLS_PERF = Path(__file__).resolve().parents[1] / "perf"
+TOOLS_WEB = Path(__file__).resolve().parents[1] / "web"
 sys.path.insert(0, str(TOOLS_CONTROL))
 sys.path.insert(0, str(TOOLS_PERF))
+sys.path.append(str(TOOLS_WEB))  # last: it holds a build_and_deploy.py of its own
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, HandshakeError  # noqa: E402
 from game_process import log_tail, preset_executable  # noqa: E402
+from serve import TICKET_SECRET_VARIABLE, TICKET_SECONDS, make_room_ticket  # noqa: E402
 from trace_summary import load_trace, summarize  # noqa: E402
 
 EXIT_PASSED = 0
@@ -77,6 +84,9 @@ TURN_LIMIT_MS = 300
 MIN_HOST_TURN_LIMIT_MS = 300
 ROOM_TURN_LIMIT_MS = 400  # what a host asks for its own room, on a server without a limit
 GUEST_SEAT = 1
+SMOKE_TICKET_SECRET = "smoke-test-ticket-secret-of-no-deployment"
+ID_BYTES = 16  # an account id and a nonce are this many random bytes, as hex
+ACCOUNTS_ON = "accounts on"
 GUEST_DROP_TABLE_SIZE = 4  # guest, two computers, host have played: the guest's second turn
 TOTAL_PLAYS = 12
 GAME_SEATS = 4  # the seats of the demo game `cards`
@@ -577,6 +587,54 @@ def scenario_list(port: int) -> None:
         human.close()
 
 
+def make_ticket(account: str) -> str:
+    """A ticket of `account`, made by the page's own function, with a nonce of its own."""
+    return make_room_ticket(SMOKE_TICKET_SECRET.encode("ascii"), account, secrets.token_hex(ID_BYTES), int(time.time()) + TICKET_SECONDS)
+
+
+def check_ticket_refused(port: int, code: str, ticket: str, error: str) -> None:
+    refused = Human(port)
+    answer = exchange(refused, {"type": "join_room", "code": code, "name": "Again", "ticket": ticket})
+    refused.close()
+    check(answer.get("type") == "error" and answer.get("code") == error and answer.get("ref") == "join_room", f"expected {error}, got {answer}")
+
+
+def scenario_accounts(server: RoomServer) -> None:
+    accounts = [secrets.token_hex(ID_BYTES), secrets.token_hex(ID_BYTES)]
+    tickets = [make_ticket(account) for account in accounts]
+    host = Human(server.port)
+    host.send({"type": "create_room", "game": "cards", "name": "Host", "options": {}, "ticket": tickets[0]})
+    joined = host.wait_for("joined")
+    host.wait_for("lobby")
+    guest = Human(server.port)
+    guest.send({"type": "join_room", "code": host.room, "name": "Guest", "ticket": tickets[1]})
+    guest_joined = guest.wait_for("joined")
+    check(joined.get("account") is True and guest_joined.get("account") is True, f"`joined` should say `account`: {joined}, {guest_joined}")
+    for human in (host, guest):
+        lobby = human.wait_for("lobby")
+        flags = [seat.get("account") for seat in lobby["seats"] if seat.get("kind") == "human"]
+        check(flags == [True, True], f"both human seats should carry `account`: {lobby}")
+
+    check_ticket_refused(server.port, host.room, tickets[0], "ticket_used")
+    second = make_ticket(accounts[0])
+    check_ticket_refused(server.port, host.room, second, "account_in_room")
+    check_no_error([host, guest])
+    received = json.dumps(host.messages + guest.messages)
+    check(not any(secret in received for secret in [*accounts, *tickets]), "a client was sent an account id or a ticket")
+    host.close()
+    guest.close()
+
+    # The whole log is there once the process has ended
+    server.terminate()
+    code = server.wait_for_exit(SHUTDOWN_SECONDS)
+    check(code == 0 or sys.platform == "win32", f"the server exited with {code} after SIGTERM, not 0\n--- server log (tail) ---\n{log_tail(server.log_path)}")
+    log = server.output()
+    check(sys.platform == "win32" or ACCOUNTS_ON in log, f"the settings line does not say '{ACCOUNTS_ON}'\n--- server log ---\n{log}")
+    hidden = {"the secret": [SMOKE_TICKET_SECRET], "a ticket": [*tickets, second], "an account id": accounts}
+    shown = [what for what, texts in hidden.items() if any(text in log for text in texts)]
+    check(not shown, f"the server log holds {shown}")
+
+
 def scenario_origin(port: int) -> None:
     try:
         BagiControlClient(port=port, timeout=IO_TIMEOUT_SECONDS, origin=EVIL_ORIGIN).connect()
@@ -751,6 +809,7 @@ SCENARIOS: list[tuple[str, list[str], Callable[[RoomServer, Path | None], None],
     ("room-turn-limit", ["--min-host-turn-limit-ms", str(MIN_HOST_TURN_LIMIT_MS)], by_port(scenario_room_turn_limit), False, {}),
     ("leaky", [], by_port(scenario_leaky), False, {}),
     ("list", [], by_port(scenario_list), False, {}),
+    ("accounts", [], lambda server, _probe: scenario_accounts(server), False, {TICKET_SECRET_VARIABLE: SMOKE_TICKET_SECRET}),
     ("origin", ["--origin", GOOD_ORIGIN], by_port(scenario_origin), False, {}),
     ("environment-port", [], by_port(scenario_environment_port), False, {"PORT": "0"}),
     ("health", [], by_port(scenario_health), False, {}),
