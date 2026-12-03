@@ -1,4 +1,5 @@
 #include <TaskSystem/ThreadPool.h>
+#include <thread>
 
 namespace BECore {
 
@@ -77,12 +78,63 @@ namespace BECore {
         AnnounceWork();
     }
 
-    void ThreadPool::AnnounceWork() {
+    void ThreadPool::RunShared(size_t maxHelpers, FunctionRef<void()> work) {
+        const size_t helpers = std::min(maxHelpers, _threads.size());
+        if (helpers == 0 || IsStopped()) {
+            work();
+            return;
+        }
+
+        SharedWork shared{.work = work, .places = helpers};
+        {
+            LockGuard lock(_sharedMutex);
+            shared.next = _sharedWork;
+            _sharedWork = &shared;
+            _sharedWorkCount.fetch_add(1, std::memory_order_relaxed);
+        }
+        AnnounceWork(helpers);
+
+        work();
+
+        {
+            // Off the list nobody joins any more, so `running` only falls from here
+            LockGuard lock(_sharedMutex);
+            SharedWork** link = &_sharedWork;
+            while (*link != &shared) {
+                link = &(*link)->next;
+            }
+            *link = shared.next;
+            _sharedWorkCount.fetch_sub(1, std::memory_order_relaxed);
+        }
+        while (shared.running.load(std::memory_order_acquire) > 0) {
+            std::this_thread::yield();
+        }
+    }
+
+    ThreadPool::SharedWork* ThreadPool::TryJoinSharedWork() {
+        // Relaxed is enough: a worker that misses a new work here read _workEpoch before its announcement, so it does not sleep and looks again
+        if (_sharedWorkCount.load(std::memory_order_relaxed) == 0) {
+            return nullptr;
+        }
+        LockGuard lock(_sharedMutex);
+        for (SharedWork* shared = _sharedWork; shared != nullptr; shared = shared->next) {
+            if (shared->places > 0) {
+                --shared->places;
+                shared->running.fetch_add(1, std::memory_order_relaxed);
+                return shared;
+            }
+        }
+        return nullptr;
+    }
+
+    void ThreadPool::AnnounceWork(size_t workersWanted) {
         {
             LockGuard lock(_idleMutex);
             _workEpoch.fetch_add(1, std::memory_order_release);
         }
-        _workAvailable.notify_one();
+        for (size_t i = 0; i < workersWanted; ++i) {
+            _workAvailable.notify_one();
+        }
     }
 
     void ThreadPool::WaitForWork(uint64_t seenWork) {
@@ -180,11 +232,11 @@ namespace BECore {
     void ThreadPool::WorkerLoop(size_t threadIndex) {
         SetWorkerBusy(threadIndex, false);  // the first point of the graph of this worker
         TaskQueue::TaskFunc task;
-        const auto run = [this, threadIndex, &task] {
+        const auto run = [this, threadIndex](FunctionRef<void()> job) {
             SetWorkerBusy(threadIndex, true);
             {
                 BE_PROFILE_SCOPE("Task");
-                task();
+                job();
             }
             SetWorkerBusy(threadIndex, false);
         };
@@ -192,14 +244,22 @@ namespace BECore {
         while (!_stopped.load(std::memory_order_acquire)) {
             const uint64_t seenWork = _workEpoch.load(std::memory_order_acquire);
 
+            // Before the queues: its caller waits for it inside a frame step
+            if (SharedWork* shared = TryJoinSharedWork()) {
+                run(shared->work);
+                // The last touch: the caller's stack frame may be gone right after it
+                shared->running.fetch_sub(1, std::memory_order_release);
+                continue;
+            }
+
             if (_queues[threadIndex]->TryPop(task)) {
-                run();
+                run(task);
                 continue;
             }
 
             if (TryStealTask(threadIndex, task)) {
                 _stealCount.fetch_add(1, std::memory_order_relaxed);
-                run();
+                run(task);
                 continue;
             }
 
@@ -210,7 +270,7 @@ namespace BECore {
 
         // A job queued before the stop still runs
         while (_queues[threadIndex]->TryPop(task)) {
-            run();
+            run(task);
         }
     }
 
