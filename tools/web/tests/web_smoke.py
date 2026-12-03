@@ -25,9 +25,10 @@ The checks, in this order:
      within --timeout;
   5. the canvas size: the backing store (`canvas.width` x `canvas.height`) is the CSS size times `devicePixelRatio`, to within a
      pixel (--device-scale-factor N sets the ratio of the browser). Skipped, with the reason printed, for the --selftest page;
-  6. the web app manifest: `manifest.webmanifest` is served as `application/manifest+json`, parses, says `display: fullscreen` and
-     lists icons, and every icon is served as `image/png` (plain HTTP requests to the same server, no browser; the generated
-     --selftest site has a manifest of its own, so the check runs there too);
+  6. the icons: `manifest.webmanifest` is served as `application/manifest+json`, parses, says `display: fullscreen` and lists
+     icons, and every icon is served as `image/png`; the page (index.html) links an icon for its tab (`<link rel="icon">`) that is
+     served as `image/png` (plain HTTP requests to the same server, no browser; the generated --selftest site has a manifest and an
+     icon of its own, so the check runs there too);
   7. the page posts a match log: the page's own `window.bagiWebPost` (web/shell.html) posts one piece, `{"event":"start","version":N}`,
      to /matches/<fresh id>/0 of the smoke's serve.py (which has a temporary match store), polls to HTTP 200 within UPLOAD_TIMEOUT_SECONDS,
      and the file in the store holds the same bytes. A page without `bagiWebPost` fails. --no-upload-check leaves it out (a dist built
@@ -77,6 +78,7 @@ Run against a real Chromium and Edge with --selftest and every --selftest-fault,
 """
 
 import argparse
+import html.parser
 import importlib
 import json
 import re
@@ -124,10 +126,9 @@ POLL_INTERVAL_SECONDS = 0.5
 # not depend on a driver; --enable-unsafe-swiftshader is what newer Chromium needs to allow SwiftShader when it is asked for.
 DEFAULT_CHROMIUM_ARGS = ("--use-angle=swiftshader", "--enable-unsafe-swiftshader")
 CANVAS_SIZE_TOLERANCE_PIXELS = 1  # check 5: the backing store may differ from CSS size x pixel ratio by this much (rounding)
-# Console errors that say nothing about the game: a browser asking for the icon of a page that has none. Nothing else was needed for
-# the selftest page in Chromium 158 and Edge 157 (the WebGL warnings of SwiftShader are warnings, not errors); the game's own
-# allowed messages are named by the run that needs them (--allow-console)
-DEFAULT_CONSOLE_ALLOW = (r"favicon\.ico",)
+# Console errors every run lets through: none. A page links its own icon (check 6), so a failed request for one is the page's fault;
+# the WebGL notices of SwiftShader are warnings. A run names the messages it allows (--allow-console)
+DEFAULT_CONSOLE_ALLOW: tuple[str, ...] = ()
 # Check 8: the file written and read back, the longest wait for the flush to be answered, the two ways IndexedDB is made to fail (an
 # init script of the page replaces IDBFactory.open), and how long the game may need to start after the time-out of saves.js (5 s there)
 SAVES_FILE_PATH = "/bagi/saves/smoke.save"
@@ -152,6 +153,7 @@ STATS_DOWNLOAD_TIMEOUT_SECONDS = 5.0
 SELFTEST_STATS_FAULTS = ("stats-no-overlay", "stats-no-download", "stats-bad-trace")
 SELFTEST_FAULTS = ("none", "flat", "console-error", "page-error", "deaf", "moving", "upload", *SELFTEST_STATS_FAULTS)
 SELFTEST_THREADED = False  # the generated dist/ is single-thread: its manifest.json says so, and serve.py then sends no isolation headers
+SELFTEST_ICON = f"{package.ICONS_FOLDER}/selftest.png"  # the one icon of the generated site: of its page and of its web app manifest
 # Check 7: the version a smoke piece names (the smoke's store accepts exactly it), the wait for the answer, the poll step in the page
 SMOKE_LOG_VERSION = 1
 UPLOAD_TIMEOUT_SECONDS = 10.0
@@ -290,7 +292,7 @@ class BrowserRun:
     early_info: PageInfo | None = None  # read as soon as the canvas is visible: the report when the game never draws (sizes are not final)
     check_canvas_size: bool = False  # check 5 applies (not to the selftest page)
     touch: bool = False  # the click of check 3 was a tap
-    web_manifest_problems: list[str] | None = None  # check 6, made by check_web_manifest (None: not made)
+    web_manifest_problems: list[str] | None = None  # check 6, made by check_web_manifest and check_page_icon (None: not made)
     upload_problems: list[str] | None = None  # check 7, made by check_upload (None: not made)
     saves_problems: list[str] | None = None  # check 8, made by check_saves (None: not made)
     stats_problems: list[str] | None = None  # check 9, made by check_stats (None: not made)
@@ -703,6 +705,43 @@ def check_web_manifest(fetch: Callable[[str], tuple[int, str, bytes]]) -> list[s
     return problems
 
 
+class IconLinks(html.parser.HTMLParser):
+    """The `href` of every <link> of a page whose `rel` has the token `icon` (an empty string for a link with none)."""
+
+    def __init__(self):
+        super().__init__()
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        values = {name: value or "" for name, value in attrs}
+        if tag == "link" and "icon" in values.get("rel", "").lower().split():
+            self.hrefs.append(values.get("href", ""))
+
+
+def check_page_icon(fetch: Callable[[str], tuple[int, str, bytes]]) -> list[str]:
+    """The page's half of check 6, with the `fetch` of check_web_manifest: the reasons, empty when the page links at least one icon
+    and every icon it links is served as a PNG."""
+    status, _, body = fetch(PAGE_NAME)
+    if status != 200:
+        return [f"(6) {PAGE_NAME} answered HTTP {status}, not 200"]
+    links = IconLinks()
+    links.feed(body.decode("utf-8", errors="replace"))
+    links.close()
+    if not links.hrefs:
+        return [f'(6) {PAGE_NAME} has no <link rel="icon">: the browser tab has no picture and the browser asks for a file nobody made']
+    problems = []
+    for href in links.hrefs:
+        if not href:
+            problems.append(f"(6) an icon link of {PAGE_NAME} has no 'href'")
+            continue
+        icon_status, icon_type, icon_body = fetch(urllib.parse.urljoin(PAGE_NAME, href))
+        if icon_status != 200:
+            problems.append(f"(6) the icon {href} of {PAGE_NAME} answered HTTP {icon_status}, not 200")
+        elif icon_type.split(";")[0].strip().lower() != ICON_TYPE or not icon_body.startswith(package.PNG_SIGNATURE):
+            problems.append(f"(6) the icon {href} of {PAGE_NAME} is not served as a PNG (Content-Type '{icon_type}')")
+    return problems
+
+
 def check_upload(post: Callable[[str, str], dict], store: Path, version: int = SMOKE_LOG_VERSION) -> list[str]:
     """Check 7. `post(path, body)` posts through the page's `bagiWebPost` and answers {"status": N} or {"error": text}. Returns the
     reasons, empty when the post got HTTP 200 and `store` (the match store of the server) holds the body, byte for byte, as piece 0."""
@@ -825,7 +864,7 @@ def selftest_page(fault: str = "none") -> str:
 <head>
 <meta charset="utf-8">
 <title>web_smoke selftest</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" href="{SELFTEST_ICON}">
 <style>html, body {{ margin: 0; background: #000; }} canvas {{ display: block; }}</style>
 </head>
 <body>
@@ -886,13 +925,12 @@ requestAnimationFrame(draw);
 
 def write_selftest_site(folder: Path, fault: str = "none") -> Path:
     """index.html, a manifest.json that says `threads: false` (serve.py then decides on no isolation headers, as for a real build) and
-    a web app manifest with one icon, for check 6."""
+    a web app manifest with the one icon the page links too, for check 6."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / PAGE_NAME).write_text(selftest_page(fault), encoding="utf-8")
-    icon = f"{package.ICONS_FOLDER}/selftest.png"
     (folder / package.ICONS_FOLDER).mkdir(exist_ok=True)
-    (folder / icon).write_bytes(package.flat_color_png(192, package.DEFAULT_COLOR))
-    web_manifest = {"name": "selftest", "display": "fullscreen", "icons": [{"src": icon, "sizes": "192x192", "type": ICON_TYPE}]}
+    (folder / SELFTEST_ICON).write_bytes(package.flat_color_png(192, package.DEFAULT_COLOR))
+    web_manifest = {"name": "selftest", "display": "fullscreen", "icons": [{"src": SELFTEST_ICON, "sizes": "192x192", "type": ICON_TYPE}]}
     (folder / WEB_MANIFEST_NAME).write_text(json.dumps(web_manifest), encoding="utf-8")
     manifest = {"game": "selftest", "threads": SELFTEST_THREADED, "files": {}}
     (folder / serve.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
@@ -1266,7 +1304,8 @@ def run_smoke(options: Options, playwright_api) -> int:
             print(f"web_smoke: {root} on {url}", flush=True)
             try:
                 run = run_browser(playwright_api, url, options, store if options.upload_check else None)
-                run.web_manifest_problems = check_web_manifest(fetch_from(url))
+                fetch = fetch_from(url)
+                run.web_manifest_problems = [*check_web_manifest(fetch), *check_page_icon(fetch)]
                 if options.saves_check:
                     run.saves_problems = run_saves_checks(playwright_api, url, options)
                 if options.stats:
@@ -1297,7 +1336,7 @@ def run_smoke(options: Options, playwright_api) -> int:
         info = run.page_info
         print(f"ok: (5) the backing store {info.canvas_width}x{info.canvas_height} is the CSS size {info.css_width:g}x{info.css_height:g} "
               f"x devicePixelRatio {info.device_pixel_ratio:g}")
-    print(f"ok: (6) {WEB_MANIFEST_NAME} is served with its type, says display fullscreen, and its icons are PNGs")
+    print(f"ok: (6) {WEB_MANIFEST_NAME} is served with its type, says display fullscreen, and its icons are PNGs, like the page's own")
     if options.upload_check:
         print("ok: (7) the page posted a match log piece through window.bagiWebPost and the server stored it byte for byte")
     else:

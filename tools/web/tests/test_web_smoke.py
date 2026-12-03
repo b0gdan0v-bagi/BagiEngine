@@ -64,10 +64,18 @@ def http_get(url: str, path: str = "/"):
         connection.close()
 
 
+# A page that links its tab icon as the web shell does: check 6 reads it
+PAGE_WITH_ICON = (f'<!doctype html><html><head><link rel="icon" type="image/png" href="{package.ICONS_FOLDER}/{package.APPLE_TOUCH_ICON_NAME}">'
+                  '</head><body><canvas id="canvas"></canvas></body></html>\n')
+
+
 def package_fake_dist(folder: Path) -> Path:
-    """A dist/ of the fake build, written by package.py (the page, the package manifest, the web app manifest and its icons)."""
+    """A dist/ of the fake build with PAGE_WITH_ICON as its page, written by package.py (the page, the package manifest, the web app
+    manifest and its icons)."""
     out = folder / "dist"
-    package.package(web_fixtures.write_build_output(folder / "build"), out, brotli_module=None)
+    build = web_fixtures.write_build_output(folder / "build")
+    (build / f"{web_fixtures.GAME}.html").write_text(PAGE_WITH_ICON, encoding="utf-8")
+    package.package(build, out, brotli_module=None)
     return out
 
 
@@ -261,14 +269,10 @@ class EvaluateTest(unittest.TestCase):
         self.assertIn("(4)", problems[0])
         self.assertIn("Assertion failed", problems[0])
 
-    def test_a_favicon_error_is_allowed_by_default_by_its_url_or_its_text(self):
+    def test_no_error_is_allowed_by_default_not_even_a_missing_favicon(self):
         console = [ConsoleEntry("error", "Failed to load resource: 404", "http://127.0.0.1:1/favicon.ico"),
-                   ConsoleEntry("error", "GET /favicon.ico 404")]
-        self.assertEqual(web_smoke.evaluate(good_run(console=console)), [])
-
-    def test_a_failed_resource_that_is_not_the_favicon_is_not_allowed(self):
-        console = [ConsoleEntry("error", "Failed to load resource: 404", "http://127.0.0.1:1/game.data")]
-        self.assertEqual(len(web_smoke.evaluate(good_run(console=console))), 1)
+                   ConsoleEntry("error", "Failed to load resource: 404", "http://127.0.0.1:1/game.data")]
+        self.assertEqual(len(web_smoke.evaluate(good_run(console=console))), 2)
 
     def test_the_allow_list_of_the_command_line_is_searched_in_text_and_url(self):
         console = [ConsoleEntry("error", "ALSA lib: no soundcards"), ConsoleEntry("error", "x", "http://h/vendor/thing.js")]
@@ -606,6 +610,58 @@ class WebManifestCheckTest(unittest.TestCase):
                 self.assertEqual(web_smoke.check_web_manifest(web_smoke.fetch_from(url)), [])
 
 
+class PageIconCheckTest(unittest.TestCase):
+    """The page's half of check 6, on a `fetch` of a served folder (no browser)."""
+
+    PNG = (200, "image/png", package.flat_color_png(16, "#204060"))
+
+    def problems(self, markup: str, icon=PNG, page_status=200) -> list[str]:
+        files = {web_smoke.PAGE_NAME: (page_status, "text/html", markup.encode("utf-8")), "icons/a.png": icon}
+        return web_smoke.check_page_icon(lambda path: files.get(path, (404, "text/html", b"")))
+
+    def test_a_linked_png_passes_also_in_a_minified_page_without_quotes(self):
+        self.assertEqual(self.problems('<head><link rel="icon" type="image/png" href="icons/a.png"></head>'), [])
+        self.assertEqual(self.problems("<head><link rel=icon type=image/png href=icons/a.png><title>x</title>"), [])
+        self.assertEqual(self.problems('<link rel="shortcut icon" href="./icons/a.png">'), [])
+
+    def test_a_page_without_an_icon_link_is_found_and_the_apple_icon_does_not_count(self):
+        for markup in ("<!doctype html>", '<link rel="apple-touch-icon" href="icons/a.png">', '<!-- <link rel="icon" href="icons/a.png"> -->'):
+            with self.subTest(markup):
+                problems = self.problems(markup)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn('(6) index.html has no <link rel="icon">', problems[0])
+
+    def test_an_icon_that_is_missing_or_not_a_png_or_has_no_href_is_found(self):
+        link = '<link rel="icon" href="icons/a.png">'
+        self.assertIn("HTTP 404", self.problems('<link rel="icon" href="icons/gone.png">')[0])
+        for icon in ((200, "text/html", self.PNG[2]), (200, "image/png", b"<html>")):
+            with self.subTest(icon[1]):
+                self.assertIn("is not served as a PNG", self.problems(link, icon)[0])
+        self.assertIn("has no 'href'", self.problems('<link rel="icon">')[0])
+
+    def test_a_page_that_is_not_served_is_one_reason(self):
+        self.assertEqual(self.problems("", page_status=404), ["(6) index.html answered HTTP 404, not 200"])
+
+    def test_the_shell_passes_in_a_dist_of_package_py_and_fails_there_without_the_icons(self):
+        with tempfile.TemporaryDirectory() as temp:
+            build = web_fixtures.write_build_output(Path(temp) / "build")
+            shutil.copyfile(web_smoke.SHELL_PATH, build / f"{web_fixtures.GAME}.html")
+            out = Path(temp) / "dist"
+            package.package(build, out, brotli_module=None)
+            with contextlib.redirect_stdout(io.StringIO()), web_smoke.served(out) as url:
+                self.assertEqual(web_smoke.check_page_icon(web_smoke.fetch_from(url)), [])
+                shutil.rmtree(out / "icons")
+                problems = web_smoke.check_page_icon(web_smoke.fetch_from(url))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("HTTP 404", problems[0])
+
+    def test_the_selftest_site_passes_over_http(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = web_smoke.write_selftest_site(Path(temp) / "site")
+            with contextlib.redirect_stdout(io.StringIO()), web_smoke.served(root) as url:
+                self.assertEqual(web_smoke.check_page_icon(web_smoke.fetch_from(url)), [])
+
+
 class UploadCheckTest(unittest.TestCase):
     """Check 7 on a `post` function and a store folder (no browser): the file is read back from the store."""
 
@@ -737,8 +793,7 @@ class SavesCheckTest(unittest.TestCase):
 
     def test_console_errors_and_page_errors_count_in_every_run_and_the_allow_list_applies(self):
         error = ConsoleEntry("error", "storage exploded")
-        persist = self.good_persist(console=[error, ConsoleEntry("warning", "[saves] x"), ConsoleEntry("error", "favicon.ico")],
-                                    page_errors=["boom"])
+        persist = self.good_persist(console=[error, ConsoleEntry("warning", "[saves] x")], page_errors=["boom"])
         refused = self.good_refused()
         refused[0].console.append(error)
         problems = web_smoke.check_saves(persist, refused)
@@ -1772,7 +1827,9 @@ class BrowserFlowTest(unittest.TestCase):
 
     def test_run_smoke_of_a_dist_without_a_web_manifest_fails_check_6_only(self):
         with tempfile.TemporaryDirectory() as temp:
-            (Path(temp) / "index.html").write_text("<!doctype html>", encoding="utf-8")
+            (Path(temp) / "index.html").write_text(PAGE_WITH_ICON, encoding="utf-8")
+            (Path(temp) / package.ICONS_FOLDER).mkdir()
+            (Path(temp) / package.ICONS_FOLDER / package.APPLE_TOUCH_ICON_NAME).write_bytes(package.flat_color_png(16, "#204060"))
             good = {"crossOriginIsolated": True, "sharedArrayBuffer": "function", "devicePixelRatio": 1, "cssWidth": 400, "cssHeight": 300,
                     "canvasWidth": 400, "canvasHeight": 300}
             fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES]), info=good))
@@ -1782,6 +1839,20 @@ class BrowserFlowTest(unittest.TestCase):
             self.assertEqual(result, 1, out.getvalue())
             self.assertIn("FAIL: (6) manifest.webmanifest answered HTTP 404", out.getvalue())
             self.assertEqual(out.getvalue().count("FAIL:"), 1)
+
+    def test_run_smoke_of_a_dist_whose_page_links_no_icon_fails_check_6(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dist = package_fake_dist(Path(temp))
+            (dist / web_smoke.PAGE_NAME).write_text("<!doctype html>", encoding="utf-8")
+            good = {"crossOriginIsolated": True, "sharedArrayBuffer": "function", "devicePixelRatio": 1, "cssWidth": 400, "cssHeight": 300,
+                    "canvasWidth": 400, "canvasHeight": 300}
+            fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES]), info=good))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                result = web_smoke.run_smoke(options(selftest=False, dist=dist), SimpleNamespace(sync_playwright=fake.sync_playwright))
+        self.assertEqual(result, 1, out.getvalue())
+        self.assertIn('FAIL: (6) index.html has no <link rel="icon">', out.getvalue())
+        self.assertEqual(out.getvalue().count("FAIL:"), 1)
 
     def test_run_smoke_prints_each_reason_and_returns_1(self):
         fake = FakePlaywright(FakePage(FakeCanvas([STRIPES]), console=[ConsoleEntry("error", "boom")]))
