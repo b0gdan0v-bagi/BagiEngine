@@ -48,7 +48,7 @@ The version stays `v` 1, every member is optional. `create_room` and a `join_roo
 
 In code: `RoomHub::EnableAccounts` takes the verifier; the hub checks, adds the member and spends the ticket in one handler. The room keeps the id on the member for as long as it is one (`Room::AddMember`; a return by token keeps it, a leave frees it) and the lobby says only that the seat has one.
 
-In the client: `RoomClient::Host` / `Join` take the ticket and `HasAccount()` answers (`RoomClient/CLAUDE.md`, "Accounts").
+In the client: `RoomClient::Host` / `Join` take the ticket and `HasAccount()` answers (`RoomClient/CLAUDE.md`, "Accounts"). A browser game gets it with `RoomPageTicket` (`RoomClient/RoomPageTicket.h`): `Request()` right before each `Host` / `Join`, `Poll()` until it is no longer pending, then pass `GetTicket()`. A ticket is never kept for later, since it works once and not for long. No ticket (no sign-in, a guest of the page, no network, a build without a page) leaves it empty: the player joins as a guest, and a game that must not do that unawares says so first. Asking is a call of the game's and not part of `Host`, which stays synchronous. The browser request has **not run** in a browser against the page.
 
 ## Environment
 

@@ -14,6 +14,7 @@ The client of the rooms: what a game links to host or join a room on a room serv
 | `RoomTransportFactory.cpp` | `MakeDefaultRoomTransport()`: the transport of this platform, nullptr where there is none |
 | `probe/main.cpp` | `BagiRoomClientProbe` (desktop only, outside `src/`): the smallest client, a console loop that hosts a room, starts it, plays the first action of every turn and prints `PROBE OK` when the game is over; read it as the minimal example of the use below. Exits 1 on the first `Error`, `ConnectionLost` or `Closed` (it sets `reconnect = false`) and after 30 s. `--trace=FILE` / `--profiler=` record the run (thread `Main`, the zones `Client poll`, `Client send`, `WS read` / `dispatch` / `encode` / `write`); a build without the profiler refuses them with exit 2. `--clients N --messages M` (N 1..64, M 1..100000, both or neither) is the load mode (`probe/ProbeLoad.h`): N `RoomClient`s on one thread, each hosting `cards` hands one after the other on one connection (`Leave()`, then `Host()`) until it has sent M actions, paced below the hub's per-connection bucket; it prints `PROBE LOAD OK clients= actions= hands= seconds=` or `PROBE FAILED client <i>: ...` (the server needs `--max-per-address 0`, or `too_many_rooms` ends it). `tools/rooms/smoke.py` runs it against `BagiRoomServer` |
 | `RoomClient.h/.cpp` | `RoomClient`, `RoomClientSettings`, `RoomClientState`, `RoomClientEvent`, `RoomSession`, `RoomClientErrors`, `RoomClientCloseReasons` |
+| `RoomPageTicket.h/.cpp` | `RoomPageTicket`: the account ticket a browser game asks of its own page (every other build: none), polled like the client; `ReadPageTicketAnswer` |
 
 ## The transport contract
 
@@ -74,7 +75,7 @@ Every other close retries, 1013 (server full) and a normal 1000 from the server 
 
 ## Allocations
 
-`Poll()` with nothing to do allocates nothing: the polled event is a member, the event queue keeps its capacity, and the transports' `PollEvent` does not allocate when empty. A message that arrives allocates; the `ping` and the other steady sends are written into `_sendScratch` without allocating, but the transport's copy of the frame still allocates. `RoomClientTest.PollingWithNothingToDoAllocatesNothing` counts the thread's allocations in the profile build (`ENGINE_PROFILER_ALLOC`, which replaces the global `operator new`); the other builds keep the capacity check.
+`Poll()` with nothing to do allocates nothing: the polled event is a member, the event queue keeps its capacity, and the transports' `PollEvent` does not allocate when empty. A message that arrives allocates; the `ping` and the other steady sends are written into `_sendScratch` without allocating, but the transport's copy of the frame still allocates.
 
 ## Tests
 
@@ -103,5 +104,5 @@ for (const RoomClientEvent& event : _events) {
 ## Limits and what is left
 
 - **Linux desktop `wss://`** has no backend: `IsTlsSupported()` is false there and `Open` refuses `wss://` (a Linux client reaches a hosted server through a proxy that speaks `ws://`, or in the browser build). A backend over the system's OpenSSL or GnuTLS is a later entry (`RemoteControl/Tls/CLAUDE.md`, "Adding a backend").
-- **Not run:** Windows (`Socket::Connect` with `getaddrinfo`, the client threads, and the Schannel TLS backend, which has not even been compiled) and Linux are written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the protocol's first run there.
+- **Not run:** Windows (`Socket::Connect` with `getaddrinfo`, the client threads, and the Schannel TLS backend, which has not even been compiled) and Linux are written and not run on the development machine; in a browser only the transport has run ("Browser" above): the first real page that uses `RoomClient` is the first run there of the protocol and of `RoomPageTicket`.
 - IPv6 (the `Socket` is IPv4), a proxy setting, spectators and chat are not in scope.
