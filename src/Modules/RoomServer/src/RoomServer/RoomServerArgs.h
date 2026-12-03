@@ -63,6 +63,15 @@ namespace BECore {
         /// Registers the demo games `cards` and `cards-leaky` (the negative control); the executable has no game without it
         bool testGames = false;
 
+        /// RoomServerSettings::ticketSecret. Only `BAGI_ROOMS_TICKET_SECRET` sets it: a flag would show it to everybody who can list the processes
+        String ticketSecret;
+
+        /// Where the records of players are kept (MakeRoomStore()). Only `BAGI_ROOMS_DATABASE` sets it, as it may hold a password. Empty: the server keeps none
+        String database;
+
+        /// What `--delete-account` asked for: RunRoomServer() deletes what `database` keeps of this account and serves nothing. Empty: serve
+        String deleteAccount;
+
         /// What `--trace=` and `--profiler=` asked for, or the build's default (none, Tracy in a Tracy build); RunRoomServer starts it before the server listens
         /// and writes the trace after every thread has been joined
         ProfilerSettings profiler;
@@ -80,7 +89,7 @@ namespace BECore {
     using RoomServerEnvironmentLookup = FunctionRef<const char*(const char*)>;
 
     /// What the environment of a hosting platform says: `PORT` and `BAGI_ROOMS_*` (the list is in GetRoomServerUsage()), the same ranges as the flags. An unset or empty
-    /// variable is unset. The error names the variable
+    /// variable is unset. The error names the variable, and never says the value of the ticket secret or of the database
     [[nodiscard]] std::expected<RoomServerArgs, String> ReadRoomServerEnvironment(RoomServerEnvironmentLookup lookup);
 
     /// What a server main starts from: the defaults, the environment over them (`std::getenv`), the command line over both
@@ -89,7 +98,16 @@ namespace BECore {
     /// The text `--help` prints: every flag with its default
     [[nodiscard]] String GetRoomServerUsage();
 
-    /// The settings of a server for @p args. The policy is always the public one (`Host` is not checked, `Origin` is matched against `args.origins`), also on the loopback
+    /**
+     * @brief The store `args.database` names, not opened yet; null when it is empty.
+     *
+     * @return A message for the user that names the variable and never quotes its value: a database this build cannot use, one for a server without
+     * the ticket secret (a deletion needs none), or `args.deleteAccount` without a database
+     */
+    [[nodiscard]] std::expected<UniquePtr<IRoomStore>, String> MakeRoomServerStore(const RoomServerArgs& args);
+
+    /// The settings of a server for @p args, without a store (MakeRoomServerStore() makes it). The policy is always the public one (`Host` is not checked, `Origin` is matched against `args.origins`),
+    /// also on the loopback
     [[nodiscard]] RoomServerSettings ToSettings(const RoomServerArgs& args);
 
 }  // namespace BECore

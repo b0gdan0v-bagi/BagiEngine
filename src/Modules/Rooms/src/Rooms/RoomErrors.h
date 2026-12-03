@@ -33,6 +33,19 @@ namespace BECore {
         /// The token is not one a room hands out, or no member of the room has it
         inline constexpr StringView kBadToken = "bad_token";
         inline constexpr StringView kTooManyRooms = "too_many_rooms";
+        /// The ticket is not one this server takes: its form, its signature or what it says (.claude/rules/rooms-accounts.md)
+        inline constexpr StringView kBadTicket = "bad_ticket";
+        inline constexpr StringView kTicketExpired = "ticket_expired";
+        /// The ticket has admitted somebody already
+        inline constexpr StringView kTicketUsed = "ticket_used";
+        /// The account holds a seat of the room already
+        inline constexpr StringView kAccountInRoom = "account_in_room";
+        /// The server keeps no records at all, or the game has no record rule (.claude/rules/rooms-records.md)
+        inline constexpr StringView kNoRecords = "no_records";
+        /// `get_record` without a ticket from a connection whose seat has no account
+        inline constexpr StringView kNoAccount = "no_account";
+        /// The records cannot be read or written now: worth another try later
+        inline constexpr StringView kStorageUnavailable = "storage_unavailable";
         /// `create_room` asks for a turn limit that the server does not let a host have
         inline constexpr StringView kTurnLimitRefused = "turn_limit_refused";
         inline constexpr StringView kInternalError = "internal_error";

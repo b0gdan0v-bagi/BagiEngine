@@ -53,7 +53,7 @@ namespace BECore {
         ++_lobbyRevision;
     }
 
-    std::expected<RoomMemberJoined, ControlError> Room::AddMember(StringView name, RoomTime /*now*/) {
+    std::expected<RoomMemberJoined, ControlError> Room::AddMember(StringView name, RoomTime /*now*/, StringView account) {
         Optional<String> cleanName = SanitizePlayerName(name);
         if (!cleanName) {
             return std::unexpected(MakeError(RoomErrors::kBadName, "The name must be 1 to 24 bytes of printable text"));
@@ -64,6 +64,9 @@ namespace BECore {
         const Optional<int> freeSeat = FindLowestFreeSeat();
         if (!freeSeat) {
             return std::unexpected(MakeError(RoomErrors::kRoomFull, "The room is full"));
+        }
+        if (!account.empty() && std::any_of(_members.begin(), _members.end(), [account](const Member& member) { return StringView(member.account) == account; })) {
+            return std::unexpected(MakeError(RoomErrors::kAccountInRoom, "Your account has a seat in this room already"));
         }
         const int seat = *freeSeat;
 
@@ -79,6 +82,7 @@ namespace BECore {
         member.id = _nextPlayer++;
         member.name = std::move(*cleanName);
         member.token = token;
+        member.account = String(account);
         member.seat = seat;
         const PlayerId id = member.id;
         _members.push_back(std::move(member));
@@ -156,10 +160,93 @@ namespace BECore {
         _game = std::move(game);
         _phase = RoomPhase::Playing;
         _lastComputerMove = now;
+        TakeRoster();
         BumpLobbyRevision();
         FinishIfDone();
         UpdateTurnClocks(now, std::nullopt);
         return {};
+    }
+
+    void Room::TakeRoster() {
+        if (!_keepsRecord || std::none_of(_members.begin(), _members.end(), [](const Member& member) { return !member.account.empty(); })) {
+            return;
+        }
+        Roster roster;
+        roster.seats.resize(static_cast<size_t>(_info.seatCount));
+        for (const Member& member : _members) {
+            roster.seats[static_cast<size_t>(member.seat)] = RosterSeat{member.id, member.account};
+        }
+        roster.id = GenerateToken(_random);
+        _roster = std::move(roster);
+    }
+
+    String Room::ReadMatchResult() {
+        _scratchText.clear();
+        JsonWriter writer(_scratchText);
+        if (!_game->WriteMatchResult(writer)) {
+            return {};
+        }
+        if (!writer.IsComplete() || !_scratchTape.Parse(_scratchText) || !JsonView(_scratchTape, 0).IsObject()) {
+            LOG_ERROR("Room: the game wrote no complete object as the result of its match");
+            return {};
+        }
+        return _scratchText;
+    }
+
+    Optional<SeatedMatch> Room::TakeMatch() {
+        if (!_roster) {
+            return std::nullopt;
+        }
+        SeatedMatch match;
+        match.id = std::move(_roster->id);
+        match.finished = _phase == RoomPhase::Finished;
+        match.result = ReadMatchResult();
+        match.seats.reserve(_roster->seats.size());
+        for (RosterSeat& seat : _roster->seats) {
+            SeatedMatchSeat& entry = match.seats.emplace_back();
+            entry.person = seat.player != 0;
+            entry.account = std::move(seat.account);
+            if (entry.person) {
+                // After the start only Leave() takes a member out
+                const Member* member = FindMember(seat.player);
+                entry.end = !member ? SeatedSeatEnd::Left : member->connected ? SeatedSeatEnd::Present : SeatedSeatEnd::Away;
+            }
+        }
+        _roster.reset();
+        return match;
+    }
+
+    void Room::SetAccountNumber(StringView account, Optional<int64_t> number) {
+        if (account.empty()) {
+            return;
+        }
+        for (Member& member : _members) {
+            if (StringView(member.account) == account && member.number != number) {
+                member.number = number;
+                BumpLobbyRevision();
+            }
+        }
+    }
+
+    void Room::DetachAccount(StringView account) {
+        if (account.empty()) {
+            return;
+        }
+        for (Member& member : _members) {
+            if (StringView(member.account) == account) {
+                member.account.clear();
+                member.number.reset();
+                BumpLobbyRevision();
+            }
+        }
+        if (!_roster) {
+            return;
+        }
+        for (RosterSeat& seat : _roster->seats) {
+            if (StringView(seat.account) == account) {
+                seat.account.clear();
+            }
+        }
     }
 
     void Room::FinishIfDone() {
@@ -406,6 +493,11 @@ namespace BECore {
         return FindMember(player) != nullptr;
     }
 
+    bool Room::HasAccount(PlayerId player) const {
+        const Member* member = FindMember(player);
+        return member && !member->account.empty();
+    }
+
     void Room::SetLobbyOptions(JsonView options) {
         String kept;
         if (options.IsObject()) {
@@ -428,6 +520,11 @@ namespace BECore {
         }
     }
 
+    StringView Room::GetAccountOf(PlayerId player) const {
+        const Member* member = FindMember(player);
+        return member ? StringView(member->account) : StringView();
+    }
+
     LobbySnapshot Room::GetLobbySnapshot() const {
         LobbySnapshot lobby;
         lobby.room = _code;
@@ -444,6 +541,8 @@ namespace BECore {
                 entry.kind = SeatKind::Human;
                 entry.name = member->name;
                 entry.connected = member->connected;
+                entry.account = !member->account.empty();
+                entry.number = member->number;
                 if (*player == _host) {
                     lobby.hostSeat = seat;
                 }

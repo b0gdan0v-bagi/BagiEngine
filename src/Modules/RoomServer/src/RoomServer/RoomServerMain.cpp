@@ -3,6 +3,7 @@
 #include <BECore/Logger/ConsoleSink.h>
 #include <BECore/Profiler/Profiler.h>
 #include <RoomServer/RoomWebSocketServer.h>
+#include <RoomStore/MakeRoomStore.h>
 #include <csignal>
 #include <cstdio>
 #include <thread>
@@ -30,14 +31,25 @@ namespace BECore {
             }
             return Format("Room server settings: port {}, bind {}, origins {} [{}], max connections {} (+{} in the handshake), max per address {}, per-address rules {}, max rooms per address {}, "
                           "lobby timeout {} ms, trusted proxy hops {}, computer delay {} ms, reconnect grace {} ms, turn limit {} ms, host turn limit {}..{} ms, "
-                          "ping interval {} ms, stats interval {} ms, shutdown grace {} ms",
+                          "ping interval {} ms, stats interval {} ms, shutdown grace {} ms, accounts {}, records {}",
                           port, args.bind == SocketBind::AnyAddress ? "any" : "loopback", args.origins.size(), origins, args.maxConnections, kHandshakeConnectionReserve, args.maxConnectionsPerAddress,
                           args.maxConnectionsPerAddress != 0 || args.trustedProxyHops != 0 ? "on" : "off", args.maxRoomsPerAddress, args.lobbyTimeout.count(), args.trustedProxyHops,
                           args.computerDelay.count(), args.reconnectGrace.count(), args.turnLimit.count(), args.minHostTurnLimit.count(), args.maxHostTurnLimit.count(), args.pingInterval.count(),
-                          args.statsInterval.count(), args.shutdownGrace.count());
+                          args.statsInterval.count(), args.shutdownGrace.count(), args.ticketSecret.empty() ? "off" : "on",
+                          args.database.empty() ? StringView("off") : GetRoomStoreKind(args.database));
         }
 
-        int Serve(const SeatedGameRegistry& registry, const RoomServerArgs& args) {
+        /// The operator's deletion. The messages name no account, and those of a store no database
+        int DeleteAccountOfStore(IRoomStore& store, StringView account) {
+            if (const auto deleted = store.DeleteAccount(account); !deleted) {
+                std::fprintf(stderr, "BagiRoomServer: the account is not deleted (%s: %s)\n", deleted.error().code.c_str(), deleted.error().message.c_str());
+                return 1;
+            }
+            std::printf("BagiRoomServer: nothing is kept of the account any more\n");
+            return 0;
+        }
+
+        int Serve(const SeatedGameRegistry& registry, const RoomServerArgs& args, UniquePtr<IRoomStore> store) {
             // A piped stdout (a container, a test) is block-buffered by default: the platform would see the log in chunks or at exit.
             // Line buffering fixes that on POSIX; the Windows CRT treats _IOLBF as full buffering, which is why the loop below also flushes
             std::setvbuf(stdout, nullptr, _IOLBF, kStdoutBufferBytes);
@@ -49,7 +61,9 @@ namespace BECore {
             std::signal(SIGINT, OnStopSignal);
             std::signal(SIGTERM, OnStopSignal);
 
-            RoomWebSocketServer server(registry, ToSettings(args));
+            RoomServerSettings settings = ToSettings(args);
+            settings.store = std::move(store);
+            RoomWebSocketServer server(registry, std::move(settings));
             const auto port = server.Start();
             LogEvent::Flush();
             if (!port) {
@@ -77,14 +91,23 @@ namespace BECore {
     }  // namespace
 
     int RunRoomServer(const SeatedGameRegistry& registry, const RoomServerArgs& args) {
-        // First: the trace covers the start-up, and a profiler flag that cannot be honoured stops the process before it listens
+        auto store = MakeRoomServerStore(args);
+        if (!store) {
+            std::fprintf(stderr, "BagiRoomServer: %s\n", store.error().c_str());
+            return 1;
+        }
+        if (!args.deleteAccount.empty()) {
+            return DeleteAccountOfStore(**store, args.deleteAccount);
+        }
+
+        // Before the server: the trace covers the start-up, and a profiler flag that cannot be honoured stops the process before it listens
         BE_PROFILE_THREAD_ORDER("Main", 0);
         if (const auto started = Profiler::Start(args.profiler); !started) {
             std::fprintf(stderr, "BagiRoomServer: Profiler: %s\n", started.error().c_str());
             return 1;
         }
 
-        int code = Serve(registry, args);
+        int code = Serve(registry, args, std::move(*store));
 
         // After Serve: the accept, reader, writer and hub threads have been joined, so every zone is complete in the file. The log sink is gone, hence stderr
         if (const auto finished = Profiler::Finish(); !finished) {

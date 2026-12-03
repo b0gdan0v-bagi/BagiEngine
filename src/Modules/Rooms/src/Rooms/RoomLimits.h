@@ -45,6 +45,26 @@ namespace BECore {
         /// A reconnect token: 128 random bits as lower-case hexadecimal
         inline constexpr size_t kTokenLength = 32;
 
+        /// An account ticket (.claude/rules/rooms-accounts.md): the whole text in bytes, bounded before anything is computed over it
+        inline constexpr size_t kMaxTicketBytes = 512;
+
+        /// How far ahead of the server's clock a ticket may expire: it bounds what a leaked one is worth and how long its nonce is kept
+        inline constexpr std::chrono::seconds kMaxTicketLifetime{600};
+
+        /// The shortest secret that signs tickets
+        inline constexpr size_t kMinTicketSecretBytes = 32;
+
+        /// The account id and the nonce of a ticket: lower-case hexadecimal characters
+        inline constexpr size_t kAccountIdLength = 32;
+
+        /// The redeemed, unexpired tickets a verifier remembers
+        inline constexpr size_t kMaxUsedTickets = 16384;
+
+        /// What a record rule may leave as the `data` of one account, in bytes and in nesting; a record past either is not stored. The text goes
+        /// back to its owner inside a message, whose size and nesting a client bounds
+        inline constexpr size_t kMaxRecordDataBytes = 8 * 1024;
+        inline constexpr size_t kMaxRecordJsonDepth = 32;
+
         inline constexpr size_t kMaxRooms = 64;
         inline constexpr size_t kMaxConnections = 512;
 
@@ -75,6 +95,10 @@ namespace BECore {
         /// The `list_rooms` bucket of one connection: this many at once, then one per refill (a list is not a join, so it spends no failed-join budget)
         inline constexpr int kListBurst = 5;
         inline constexpr std::chrono::seconds kListRefill{2};
+
+        /// The bucket of one connection for `get_record` and `delete_account`: this many at once, then one per refill (each one costs the storage)
+        inline constexpr int kRecordBurst = 5;
+        inline constexpr std::chrono::seconds kRecordRefill{2};
 
         /// A room in the lobby that has had no message but `ping` for this long is closed (0 in the settings: never)
         inline constexpr std::chrono::minutes kLobbyTimeout{15};
@@ -136,6 +160,9 @@ namespace BECore {
         /// The `list_rooms` bucket of one connection; a refill of zero never refills
         int listBurst = RoomLimits::kListBurst;
         std::chrono::milliseconds listRefill = RoomLimits::kListRefill;
+        /// The bucket of one connection for `get_record` and `delete_account`; a refill of zero never refills
+        int recordBurst = RoomLimits::kRecordBurst;
+        std::chrono::milliseconds recordRefill = RoomLimits::kRecordRefill;
         /// A lobby with no message but `ping` for this long is closed (`left {lobby_timeout}`); 0 is never
         std::chrono::milliseconds lobbyTimeout = RoomLimits::kLobbyTimeout;
         /// The times of every room of the hub; `turnLimit` is what a room gets when its host asks for none of its own

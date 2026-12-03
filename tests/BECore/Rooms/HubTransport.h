@@ -2,11 +2,13 @@
 
 #include <BECore/Rooms/ManualClock.h>
 #include <BECore/Rooms/TestRandom.h>
+#include <BECore/Types/Fifo.h>
 #include <Common/SharedPtr.h>
 #include <Games/SeatedGameRegistry.h>
 #include <RoomClient/RoomTransport.h>
 #include <RoomServer/DemoCardGame.h>
 #include <RoomServer/RoomWebSocketServer.h>
+#include <RoomStore/RoomStoreRun.h>
 #include <Rooms/RoomHub.h>
 #include <Rooms/RoomLimits.h>
 #include <deque>
@@ -56,15 +58,16 @@ namespace BECore::Tests {
     };
 
     /**
-     * @brief A RoomHub with a manual clock and in-memory transports for RoomClients, over the demo games (`cards`, `cards-leaky`) or a game's own.
+     * @brief A RoomHub with a manual clock and in-memory transports for RoomClients, over the demo games (`cards` with its record rule,
+     * `cards-leaky` without one) or a game's own.
      *
      * No socket and no thread: a transport call into the hub is a direct call, and what the hub sends is queued for the client's
      * next PollEvent(). The test moves the clock with Advance(), which also ticks the hub (computers move, the grace runs out).
      * A new connection is refused while SetRefusing(true) (the server is down). The close codes follow RoomWebSocketServer.
      *
      * For a game's tests: include `<BECore/Rooms/HubTransport.h>` (namespace `BECore::Tests`) and link the test target with
-     * `RoomsModule RoomClientModule RoomServerModule` (the last for the demo games and `GetRoomCloseCode`, so desktop only). What the
-     * registrar's factories and the observer capture must outlive the world: declare it before the world.
+     * `RoomsModule RoomClientModule RoomServerModule` (the last for the demo games, `GetRoomCloseCode` and, through it, `RoomStore`, so desktop
+     * only). What the registrar's factories and the observer capture must outlive the world: declare it before the world.
      */
     class HubWorld {
     public:
@@ -99,10 +102,18 @@ namespace BECore::Tests {
             return _clock.Now();
         }
 
-        /// Moves the clock and ticks the hub
+        /// Moves the clock, runs the record requests that wait and ticks the hub
         void Advance(std::chrono::milliseconds step) {
             _clock.Advance(step);
+            RunRecordRequests();
             _hub.Tick(_clock.Now());
+        }
+
+        /// The hub keeps records in @p store, which outlives the world: a request waits for the next Advance(), which runs it against the store
+        /// and brings the result back. Once, after Hub().EnableAccounts() and before the first connection
+        void EnableRecords(IRoomStore& store) {
+            _store = &store;
+            _hub.EnableRecords([this](RoomRecordRequest request) { _recordRequests.push_back(std::move(request)); });
         }
 
         /// The server is down: a new connection is refused (the transport's Closed, 1006)
@@ -130,11 +141,19 @@ namespace BECore::Tests {
         void Disconnect(HubLink& link, uint16_t code, StringView reason);
 
     private:
+        void RunRecordRequests() {
+            while (!_recordRequests.empty()) {
+                const RoomRecordRequest request = std::move(_recordRequests.front());
+                _recordRequests.pop_front();
+                _hub.OnRecordResult(RunRoomRecordRequest(*_store, _registry, request).result, _clock.Now());
+            }
+        }
+
         SeatedGameRegistry& MakeRegistry(GameRegistrar registrar) {
             if (registrar) {
                 registrar(_registry);
             } else {
-                _registry.Register(SeatedGameInfo{"cards", DemoCardGame::kSeatCount}, [] { return MakeUnique<DemoCardGame>(); });
+                _registry.Register(SeatedGameInfo{"cards", DemoCardGame::kSeatCount}, [] { return MakeUnique<DemoCardGame>(); }, &ApplyDemoCardRecords);
                 _registry.Register(SeatedGameInfo{"cards-leaky", DemoCardGame::kSeatCount}, [] { return MakeUnique<LeakyDemoCardGame>(); });
             }
             return _registry;
@@ -176,6 +195,8 @@ namespace BECore::Tests {
         SeatedGameRegistry _registry;
         ManualClock _clock;
         TextObserver _observer;
+        IRoomStore* _store = nullptr;
+        Fifo<RoomRecordRequest> _recordRequests;
         RoomHub _hub;
         Map<ConnectionId, SharedPtr<HubLink>> _byId;
         ConnectionId _nextId = 1;

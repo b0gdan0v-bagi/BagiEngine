@@ -37,7 +37,7 @@ A program or a model plays a game through `IControllableGame` (`Games/IControlla
 
 `IControllableGame`: `WriteState()` and `WriteActions()` (a JSON array; every element is accepted by `PerformAction` as is; what `get_state`, `list_actions` and the push call), `PerformAction(JsonView action, JsonWriter& outcome)`, `Reset(JsonView options)`, `SetState(JsonView state)` (default: `unsupported`), `WriteReplayStart(JsonWriter&)` (default `{}`), `GetStateVersion()`. Every writing method writes **exactly one value** (`outcome.Null()` for "nothing to say") and returns success, or returns an error and what it wrote is dropped; a `PerformAction` that succeeds without one complete value is an `internal_error`, nothing is recorded or sent. Errors are `std::expected<.., ControlError>`: `GameControlErrors` (codes in `IControllableGame.h`), a bad parameter is `ControlErrors::kInvalidParams`. `Games/GameText.h` gives the text forms (`StateText`, `ActionsText`, `PerformActionText`, `ResetText`, ...) to code with no writer or view at hand: the Game panel and tests; they never record.
 
-The engine writes the clock, window, status and every plain answer through reflected structs, and a game writes its state, actions and outcome into the writer it is given. A game that wants the same for its own control methods writes a `BE_CLASS` answer and `call.ReplyObject(answer)`, reading `call.Params()`; `ISeatedGame` answers with reflected structs too (Seats). A game's tool that reads `schema` follows `isConst` (the old `const`) and a type with no `parent` has no `parent` member.
+The engine writes the clock, window, status and every plain answer through reflected structs, and a game writes its state, actions and outcome into the writer it is given. A game that wants the same for its own control methods writes a `BE_CLASS` answer and `call.ReplyObject(answer)`, reading `call.Params()`; `ISeatedGame` answers with reflected structs too (Seats).
 
 Writing the adapter of a game:
 
@@ -54,17 +54,9 @@ A recording is JSON lines of the accepted `reset`, `perform_action` and `set_sta
 
 ## Moving a game to the view interface
 
-A game written against the old DOM interface (`Json`) changes in five places and nowhere else:
+A game written against the old DOM interface (`Json`) changes only this: `GetState()` and `GetActions()` go (`WriteState` / `WriteActions` are pure virtual); `PerformAction(JsonView action, JsonWriter& outcome)`, `Reset(JsonView options)` and `SetState(JsonView state)` read with `<BECore/Control/ControlParams.h>` instead of `GetJson*`, and an action writes one value (`outcome.Null()` when there is nothing to say); `GetReplayStart()` is `WriteReplayStart(JsonWriter&)`; `ControlledReset` / `ControlledSetState` take a `JsonView` and `ControlledAction(game, view, String& outcomeText)` writes the outcome into a text; a game's own control methods read `call.Params()`.
 
-- delete `GetState()` and `GetActions()`; keep `WriteState` / `WriteActions` (they are pure virtual now);
-- `PerformAction(JsonView action, JsonWriter& outcome)`: read with `GetParamString` / `GetParamInt` / `FindParam` of `<BECore/Control/ControlParams.h>` instead of `GetJson*`, write one value (`outcome.Null()` when there is nothing to say);
-- `Reset(JsonView options)` and `SetState(JsonView state)` read the same way;
-- `GetReplayStart()` becomes `WriteReplayStart(JsonWriter&)`;
-- calls of `ControlledReset` / `ControlledSetState` take a `JsonView`, and `ControlledAction(game, view, String& outcomeText)` writes the outcome into a text; a game's own control methods read `call.Params()`.
-
-A seated game (`ISeatedGame`) moves the same way: `Start(seed, JsonView options)` and `PerformSeatAction(seat, JsonView action)` read with `ControlParams.h`, and `ChooseComputerAction(seat, JsonWriter&)` writes one object and returns true (false when the seat cannot act); its tests drive the calls with a text (`tests/Common/JsonDoc.h`, `StartText` / `PerformText` / `ChooseComputerText` of `tests/BECore/Rooms/FakeSeatedGame.h`). A game with a `RoomClient` passes its options and actions as JSON text and reads `GetViewText()` / `GetActionsText()`.
-
-A game's tests use `<Games/GameText.h>` for the text forms and `EXPECT_REPLAY_FINAL_STATE(game, path, expectedStateJson)` takes the final state as JSON text.
+A seated game (`ISeatedGame`) moves the same way (`ChooseComputerAction(seat, JsonWriter&)` writes one object and returns true); its tests drive the calls with a text (`tests/Common/JsonDoc.h`, `StartText` / `PerformText` / `ChooseComputerText` of `tests/BECore/Rooms/FakeSeatedGame.h`). A game with a `RoomClient` passes its options and actions as JSON text and reads `GetViewText()` / `GetActionsText()`; its tests use `<Games/GameText.h>` and `EXPECT_REPLAY_FINAL_STATE(game, path, expectedStateJson)`.
 
 ## Seats (`ISeatedGame`)
 
@@ -87,6 +79,7 @@ Rules of the adapter:
 - The elements of `actions` are what a client sends back: once written as JSON, each is accepted as is by `PerformSeatAction`, and its keys are the ones that function reads with the checked helpers. The seat rule holds per field of the view: write the test per field, not only a text search for hidden ids.
 - `GetStateVersion()` grows with every committed action and with `Start()` and never goes back; the server compares `action.version` with it to refuse a stale action. An applied action restarts its seat's turn limit, so it has to be progress.
 - The outcome of `PerformSeatAction` may be sent to every seat: public information only. The `message` of an error goes back to the one client that sent the action, but keep it free of hidden information too (it may quote what the client itself sent, as the fake game's "seat 0 does not hold 'c3_1'" does, never what the other seats hold).
+- **Records** (`Games/SeatedRecords.h`, `.claude/rules/rooms-records.md`). A game that keeps something about its players between matches writes `ISeatedGame::WriteMatchResult` (for the rule only) and registers a `SeatedRecordRule` with its factory; a game without a rule keeps nothing. The rule turns the facts of a match and the old records into the new ones; it runs on the storage's thread, so it is pure.
 - The module that runs rooms of seated games is `Rooms` (`src/Modules/Rooms/CLAUDE.md`: protocol, room logic, hub).
 - `SeatedGameRegistry` is a plain class that the caller owns and fills (no singleton, no static initializer); names are looked up in a `HashMap` of `String` and never interned into `PoolString`, because they come from a client. `SeatedGameInfo::publicOptions` names the keys of `create_room`'s options every member may see in the lobby before the start (booleans and integers only; the rest stays the game's). `listsStartedRooms` (default false) makes `list_rooms` also list the game's started public rooms that still have a free seat (nobody can join them: `game_started`); a finished room is never listed.
 - Tests: `tests/BECore/Rooms/` (`FakeSeatedGame` is a four-seat card game with hidden hands (the `DemoCardGame` of `RoomServer`), `LeakyFakeSeatedGame` its negative control, `ExpectNoLeak` the check that a text does not name a hidden card; `SeatedGameTest.cpp`); the scenario tests over the whole hub are `RoomsScenarioTest.cpp`.
@@ -120,7 +113,6 @@ A game is a repository of its own with the engine as the git submodule `engine/`
 3. Put a `Scene` with the name returned by `GetSceneName()` into `config/SceneConfig.xml`. It replaces the engine's `SceneConfig.xml`, so it must contain every scene the game uses.
 4. Copy the engine's `config/ApplicationConfig.xml` into the game's `config/` and set `mode="Game"`: the executable then starts without the editor (see "Run mode" in `BECore/CLAUDE.md`). Without the file the game starts in Editor mode. The game's file replaces the engine's, so it keeps `type`, `renderer` and `path`.
 5. Re-run `cmake --preset ...`.
-6. Keep the rules in a plain-C++ `Game/` folder, scene glue in `Components/`, tests in `tests/` (the layout of BagiEngine-Chess).
 
 The engine must stay free of game names: no engine code, CMake or config refers to a concrete game.
 

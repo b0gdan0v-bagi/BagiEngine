@@ -1,8 +1,11 @@
 #pragma once
 
+#include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <RemoteControl/Socket.h>
 #include <RemoteControl/WebSocketHandshake.h>
+#include <RoomStore/IRoomStore.h>
+#include <RoomStore/RoomStoreWorker.h>
 #include <Rooms/RoomLimits.h>
 #include <chrono>
 #include <cstddef>
@@ -62,6 +65,20 @@ namespace BECore {
 
         /// Source of room codes, tokens and seeds. Empty: MakeSecureRandom()
         RandomFn random;
+
+        /// The secret the page signs account tickets with (`.claude/rules/rooms-accounts.md`), RoomLimits::kMinTicketSecretBytes or more. Empty: the
+        /// server takes no accounts and ignores a ticket
+        String ticketSecret;
+
+        /// The wall clock a ticket's expiry is judged by, unix seconds: not `clock`, which has no date. Empty: `system_clock`
+        MoveOnlyFunction<int64_t()> unixSeconds;
+
+        /// Where the records of players are kept (`.claude/rules/rooms-records.md`); the server calls it on a thread of its own. Empty: it keeps
+        /// none. Without a ticket secret there is nobody to keep them for, and it is not called
+        UniquePtr<IRoomStore> store;
+
+        /// The retries and bounds of that thread
+        RoomStoreWorkerSettings storeWorker;
     };
 
 }  // namespace BECore

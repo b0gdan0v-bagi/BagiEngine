@@ -1,5 +1,6 @@
 #include <BECore/Rooms/HubTransport.h>
 #include <BECore/Rooms/RoomClientPlayer.h>
+#include <BECore/Rooms/RoomTestTickets.h>
 #include <Common/Printers.h>
 #include <Rooms/RoomErrors.h>
 #include <gtest/gtest.h>
@@ -15,6 +16,8 @@ namespace BECore::Tests {
         constexpr milliseconds kStep{10};
         constexpr int kMaxSteps = 20000;
         constexpr int kCardsPlayedInAHand = DemoCardGame::kTotalPlays;
+        constexpr int64_t kUnixNow = 1'800'000'000;
+        constexpr int64_t kTicketSeconds = 60;
 
         /// A RoomClientPlayer over the hub; @p judged off leaves the wire judge out
         struct Player : RoomClientPlayer {
@@ -74,6 +77,17 @@ namespace BECore::Tests {
 
             [[nodiscard]] bool EveryoneSeesTheEnd() const {
                 return std::all_of(_players.begin(), _players.end(), [](const auto& player) { return player->client->IsFinished(); });
+            }
+
+            /// The hub takes tickets and judges them at kUnixNow, which stands still. Before the first player
+            void EnableAccounts() {
+                World().Hub().EnableAccounts(RoomTicketVerifier(String(kTestTicketSecret), [] { return kUnixNow; }));
+            }
+
+            /// A player that hosts a room of `cards` with a fresh ticket of @p account and is in it
+            void HostSigned(Player& host, StringView account = kTestAccount) {
+                ASSERT_TRUE(host.client->Host(kUrl, "cards", "P0", "{}", false, std::nullopt, MakeTestTicket(account, kUnixNow + kTicketSeconds)).has_value());
+                ASSERT_TRUE(StepUntil([&] { return host.client->IsInRoom(); }));
             }
 
             /// The hub of the table; a test that wants other times replaces it before anybody has joined
@@ -398,6 +412,83 @@ namespace BECore::Tests {
         EXPECT_EQ(late.events.back().kind, Kind::Closed);
         EXPECT_EQ(late.events.back().code, RoomClientCloseReasons::kRoomGone);
         EXPECT_FALSE(late.client->GetSession().IsValid());
+    }
+
+    TEST_F(RoomClientHubTest, SignedHostAndGuestHaveAccountsBesideAGuestUntilTheyLeave) {
+        EnableAccounts();
+        Player& host = AddPlayer();
+        ASSERT_NO_FATAL_FAILURE(HostSigned(host));
+        Player& signedGuest = AddPlayer();
+        ASSERT_TRUE(signedGuest.client->Join(kUrl, host.client->GetRoom(), "P1", MakeTestTicket(kOtherTestAccount, kUnixNow + kTicketSeconds)).has_value());
+        ASSERT_TRUE(StepUntil([&] { return signedGuest.client->IsInRoom(); }));
+        Player& guest = AddPlayer();
+        ASSERT_TRUE(guest.client->Join(kUrl, host.client->GetRoom(), "P2").has_value());
+        ASSERT_TRUE(StepUntil([&] { return guest.client->IsInRoom() && !guest.client->GetLobby().seats.empty(); }));
+
+        EXPECT_TRUE(host.client->HasAccount());
+        EXPECT_TRUE(signedGuest.client->HasAccount());
+        EXPECT_FALSE(guest.client->HasAccount());
+        const Vector<LobbySeat>& seats = guest.client->GetLobby().seats;
+        ASSERT_GE(seats.size(), 3u);
+        EXPECT_TRUE(seats[0].account);
+        EXPECT_TRUE(seats[1].account);
+        EXPECT_FALSE(seats[2].account);
+
+        ASSERT_TRUE(host.client->Leave().has_value());
+        ASSERT_TRUE(StepUntil([&] { return !host.client->IsInRoom(); }));
+        EXPECT_FALSE(host.client->HasAccount());
+    }
+
+    TEST_F(RoomClientHubTest, ARefusedTicketIsAnErrorAndTheSameConnectionHostsWithoutOne) {
+        EnableAccounts();
+        Player& player = AddPlayer();
+        ASSERT_TRUE(player.client->Host(kUrl, "cards", "P0", "{}", false, std::nullopt, MakeTestTicket(kTestAccount, kUnixNow)).has_value());
+        ASSERT_TRUE(StepUntil([&] { return player.Count(Kind::Error) == 1u; }));
+        EXPECT_EQ(player.Find(Kind::Error)->code, RoomErrors::kTicketExpired);
+        EXPECT_EQ(player.Find(Kind::Error)->ref, RoomMessageTypes::kCreateRoom);
+        EXPECT_EQ(player.client->GetState(), RoomClientState::Connected);
+
+        ASSERT_TRUE(player.client->Host(kUrl, "cards", "P0").has_value());
+        ASSERT_TRUE(StepUntil([&] { return player.client->IsInRoom(); }));
+        EXPECT_FALSE(player.client->HasAccount());
+        EXPECT_EQ(player.links.links.size(), 1u);
+    }
+
+    TEST_F(RoomClientHubTest, AReturnByTokenKeepsTheAccountAfterADropAndFromASavedSession) {
+        EnableAccounts();
+        Player& host = AddPlayer();
+        ASSERT_NO_FATAL_FAILURE(HostSigned(host));
+        // In a lobby a drop frees the seat: only a started game keeps it
+        ASSERT_TRUE(host.client->Start().has_value());
+        ASSERT_TRUE(StepUntil([&] { return host.client->HasView(); }));
+        const RoomSession session = host.client->GetSession();
+
+        World().Sever(host.links.Last());
+        Step();
+        ASSERT_EQ(host.client->GetState(), RoomClientState::Reconnecting);
+        EXPECT_TRUE(host.client->HasAccount()) << "the room stays readable while it is brought back";
+        ASSERT_TRUE(StepUntil([&] { return host.client->IsInRoom(); }));
+        EXPECT_EQ(host.Count(Kind::Resumed), 1u);
+        EXPECT_TRUE(host.client->HasAccount());
+
+        host.client->Disconnect();
+        EXPECT_FALSE(host.client->HasAccount());
+        Player& later = AddPlayer();
+        ASSERT_TRUE(later.client->Resume(session).has_value());
+        ASSERT_TRUE(StepUntil([&] { return later.client->IsInRoom(); }));
+        EXPECT_TRUE(later.client->HasAccount());
+    }
+
+    TEST_F(RoomClientHubTest, ATicketTooLongForTheProtocolIsRefusedBeforeAnyConnection) {
+        Player& player = AddPlayer();
+        const String oversize(RoomLimits::kMaxTicketBytes + 1, 'a');
+        const auto hosted = player.client->Host(kUrl, "cards", "P0", "{}", false, std::nullopt, oversize);
+        const auto joined = player.client->Join(kUrl, "ABCDEF", "P0", oversize);
+        ASSERT_FALSE(hosted.has_value());
+        ASSERT_FALSE(joined.has_value());
+        EXPECT_EQ(hosted.error().code, ControlErrors::kInvalidParams);
+        EXPECT_EQ(joined.error().code, ControlErrors::kInvalidParams);
+        EXPECT_TRUE(player.links.links.empty());
     }
 
 }  // namespace BECore::Tests

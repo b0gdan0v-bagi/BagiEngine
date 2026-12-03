@@ -41,6 +41,10 @@ rows to the file.
 | `external/googletest` | GoogleTest | 1.17.0 | BSD 3-Clause | `external/googletest/LICENSE` | build only (tests) |
 | `external/emsdk` | Emscripten SDK | 4.0.23 | MIT (Emscripten itself: MIT or University of Illinois NCSA) | `external/emsdk/LICENSE` | build only (the toolchain; its runtime in a web build is under the same licence) |
 
+## System libraries of the room server
+
+The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. A build with `ENGINE_WITH_POSTGRES` (the Linux image of a room server) also links the system's **libpq**, the client library of PostgreSQL (PostgreSQL Licence). Nothing of either is vendored, so they have no row above, and no game client links them: only a room server, its store check and the engine's tests do. The image of `tools/rooms/` installs both as Debian packages, with the libraries those depend on, under their own licences (`/usr/share/doc/*/copyright` in the image).
+
 ## Fonts
 
 | Path | Font | Version | Licence | Licence file | In a game |

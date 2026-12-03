@@ -361,6 +361,11 @@ class RuntimeDockerfileTest(unittest.TestCase):
         self.assertIn("libstdc++6", self.prebuilt)
         self.assertIn(f"/app/{build_and_deploy.BINARY_NAME}", self.instructions(self.prebuilt, "ENTRYPOINT")[0])
 
+    def test_it_installs_the_same_system_libraries_as_the_image_built_from_source(self):
+        installed = [re.findall(r"apt-get install -y --no-install-recommends ([^\\]+?) \\", stage) for stage in (self.prebuilt, self.original)]
+        self.assertEqual(installed[0], installed[1])
+        self.assertIn("libpq5", installed[0][0].split())
+
     def test_the_build_stage_the_script_targets_and_collects_exists_in_the_dockerfile(self):
         text = build_and_deploy.BUILD_DOCKERFILE.read_text(encoding="utf-8")
         self.assertRegex(text, rf"(?m)^FROM \S+ AS {build_and_deploy.BUILD_STAGE}$")

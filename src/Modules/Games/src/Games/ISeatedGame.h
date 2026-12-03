@@ -99,6 +99,18 @@ namespace BECore {
         /// True once the game is over; then no seat has an action
         [[nodiscard]] virtual bool IsFinished() const = 0;
 
+        /**
+         * @brief Writes what the game's record rule (Games/SeatedRecords.h) needs of the match as it stands, finished or not (IsFinished() tells):
+         * exactly one object.
+         *
+         * Read by a server that keeps records. The text goes to the rule only, never to a client, so it may hold what no view does.
+         *
+         * @return false (the default) when the game has nothing to tell; whatever was written is then dropped.
+         */
+        [[nodiscard]] virtual bool WriteMatchResult(JsonWriter& /*result*/) const {
+            return false;
+        }
+
         /// Grows with every committed action and with Start(); never goes back. The server compares it to detect a stale action
         [[nodiscard]] virtual uint64_t GetStateVersion() const = 0;
     };

@@ -3,6 +3,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <Games/SeatedAnswers.h>
+#include <Games/SeatedRecords.h>
 #include <Rooms/RoomLimits.h>
 #include <Rooms/RoomTypes.h>
 #include <chrono>
@@ -23,6 +24,8 @@ namespace BECore {
         inline constexpr StringView kLeave = "leave";
         inline constexpr StringView kPing = "ping";
         inline constexpr StringView kListRooms = "list_rooms";
+        inline constexpr StringView kGetRecord = "get_record";
+        inline constexpr StringView kDeleteAccount = "delete_account";
         // server to client
         inline constexpr StringView kJoined = "joined";
         inline constexpr StringView kLobby = "lobby";
@@ -31,11 +34,13 @@ namespace BECore {
         inline constexpr StringView kLeft = "left";
         inline constexpr StringView kPong = "pong";
         inline constexpr StringView kRooms = "rooms";
+        inline constexpr StringView kRecord = "record";
+        inline constexpr StringView kAccountDeleted = "account_deleted";
     }  // namespace RoomMessageTypes
 
     // ---- Client to server -------------------------------------------------------------------------------------------------------
 
-    /// `create_room {game, name, options?, public?, turnLimitMs?}`: a new room; the sender takes the lowest seat and is the host
+    /// `create_room {game, name, options?, public?, turnLimitMs?, ticket?}`: a new room; the sender takes the lowest seat and is the host
     struct CreateRoomMessage {
         String game;
         /// Already sanitised (SanitizePlayerName)
@@ -47,9 +52,11 @@ namespace BECore {
         /// The turn limit the host asks for this room (RoomTimings::turnLimit), for the room's whole life, written as `turnLimitMs` whenever set:
         /// nothing takes the server's, 0 asks for none, above 0 is the room's own, at most RoomLimits::kMaxTurnLimit
         Optional<std::chrono::milliseconds> turnLimit;
+        /// The account ticket of the sender (.claude/rules/rooms-accounts.md), 1 to RoomLimits::kMaxTicketBytes; empty is none. A secret: never logged
+        String ticket;
     };
 
-    /// `join_room {code, name}` (a new member) or `join_room {code, token}` (a member returns). Exactly one of name and token is set.
+    /// `join_room {code, name, ticket?}` (a new member) or `join_room {code, token}` (a member returns). Exactly one of name and token is set.
     struct JoinRoomMessage {
         /// Normalised (upper case, NormalizeRoomCode)
         String code;
@@ -57,6 +64,8 @@ namespace BECore {
         String name;
         /// Well-formed (IsWellFormedToken); empty for a new member
         String token;
+        /// As in CreateRoomMessage, for a new member only: a member that returns keeps its account, so a reconnect neither reads nor writes it
+        String ticket;
 
         [[nodiscard]] bool IsReconnect() const {
             return !token.empty();
@@ -89,18 +98,34 @@ namespace BECore {
         String game;
     };
 
-    using ClientMessage = Variant<CreateRoomMessage, JoinRoomMessage, ChooseSeatMessage, StartMessage, ActionMessage, LeaveMessage, PingMessage, ListRoomsMessage>;
+    /// `get_record {game, ticket?}`: what the server keeps of the sender in one game (.claude/rules/rooms-records.md)
+    struct GetRecordMessage {
+        String game;
+        /// The account ticket that says whose record, as in CreateRoomMessage; empty asks for the account of the sender's seat. A secret: never logged
+        String ticket;
+    };
+
+    /// `delete_account {ticket}`: removes what the server keeps of the ticket's account
+    struct DeleteAccountMessage {
+        /// Always one, also from a member with an account: a deletion cannot be undone and wants fresh proof. A secret: never logged
+        String ticket;
+    };
+
+    using ClientMessage =
+        Variant<CreateRoomMessage, JoinRoomMessage, ChooseSeatMessage, StartMessage, ActionMessage, LeaveMessage, PingMessage, ListRoomsMessage, GetRecordMessage, DeleteAccountMessage>;
 
     /**
      * @brief Reads one text message of a client. Never throws, aborts or asserts, whatever the bytes are.
      *
      * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte (the JSON lexer takes it for the end of the
      * text and would ignore what follows; `bad_message`), the text is a JSON object (`bad_message`), `v` is the integer
-     * kRoomProtocolVersion (a missing or non-integer `v` is `bad_message`, another number `unsupported_version`), `type` is one of the
-     * eight (`bad_message`), then each field of that type. Members that the type does not read are ignored.
+     * kRoomProtocolVersion (a missing or non-integer `v` is `bad_message`, another number `unsupported_version`), `type` is one of
+     * ClientMessage (`bad_message`), then each field of that type. Members that the type does not read are ignored.
      *
      * Errors by field: a missing or wrong-typed field, a fractional or huge number, a negative `action.version`, an `options` that is
      * not an object, a `public` that is not a boolean, a `turnLimitMs` that is not an integer from 0 to RoomLimits::kMaxTurnLimit in milliseconds,
+     * a `ticket` (of `create_room`, of a `join_room` by name, of `get_record` or of `delete_account`, which needs one) that is not a string of 1
+     * to RoomLimits::kMaxTicketBytes bytes,
      * a `game` that is empty or longer than kMaxGameNameBytes, a `join_room` with both or neither of `name` and `token`: `bad_message`. A name that SanitizePlayerName refuses: `bad_name`. A `code`
      * that is not a room code: `unknown_room` (a code that could not exist is the same answer as one that does not). A `token` that is not well formed: `bad_token`.
      *
@@ -159,6 +184,10 @@ namespace BECore {
         String name;
         /// Whether the human's connection is up; not sent for the other kinds
         bool connected = false;
+        /// Whether the human is in the room with an account; written only when true and not sent for the other kinds. No message says which account
+        bool account = false;
+        /// The public number of the human's record (SeatedRecord::number); written only when set and not sent for the other kinds
+        Optional<int64_t> number;
     };
 
     /// What a `lobby` message says, as plain data (the protocol knows nothing of the Room class that fills it)
@@ -208,11 +237,12 @@ namespace BECore {
     // a message are in alphabetical order on purpose: those are the bytes of every message the protocol has written, and a client of another language may
     // rely on them, so a change of the order is a protocol decision of the owner.
 
-    /// `joined {room, player, token, seat, host}`. The token is a secret: this message goes to its owner only.
-    void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host);
-    [[nodiscard]] String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host);
+    /// `joined {room, player, token, seat, host, account?}`. The token is a secret: this message goes to its owner only. @p account: the member is in the
+    /// room with an account; written only when true
+    void AppendJoinedMessage(String& out, StringView room, PlayerId player, StringView token, int seat, bool host, bool account = false);
+    [[nodiscard]] String MakeJoinedMessage(StringView room, PlayerId player, StringView token, int seat, bool host, bool account = false);
 
-    /// `lobby {room, game, phase, host, seats:[{seat, kind, name?, connected?}], options?, turnLimitMs?}`; to every member when it changes
+    /// `lobby {room, game, phase, host, seats:[{seat, kind, name?, connected?, account?, number?}], options?, turnLimitMs?}`; to every member when it changes
     void AppendLobbyMessage(String& out, const LobbySnapshot& lobby);
     [[nodiscard]] String MakeLobbyMessage(const LobbySnapshot& lobby);
 
@@ -250,6 +280,15 @@ namespace BECore {
     void AppendPongMessage(String& out);
     [[nodiscard]] String MakePongMessage();
 
+    /// `record {game, number?, data?}`: what the server keeps of the receiver in @p game; for no record only the game. SeatedRecord::data is written as
+    /// it is and has to be the text of one object, as a store keeps it
+    void AppendRecordMessage(String& out, StringView game, const SeatedRecord& record);
+    [[nodiscard]] String MakeRecordMessage(StringView game, const SeatedRecord& record);
+
+    /// `account_deleted {}`: the store holds no record of the account any more
+    void AppendAccountDeletedMessage(String& out);
+    [[nodiscard]] String MakeAccountDeletedMessage();
+
     // ---- Server to client, read by a client -------------------------------------------------------------------------------------
 
     /// `joined`, as the client reads it
@@ -260,6 +299,8 @@ namespace BECore {
         String token;
         int seat = 0;
         bool host = false;
+        /// The member is in the room with an account
+        bool account = false;
     };
 
     /// `lobby`, as the client reads it
@@ -293,23 +334,35 @@ namespace BECore {
     /// `pong`
     struct PongMessage {};
 
+    /// `record`, as the client reads it
+    struct RecordMessage {
+        String game;
+        /// `data` is kept as compact text (the server's blanks are dropped); both members empty for no record
+        SeatedRecord record;
+    };
+
+    /// `account_deleted`
+    struct AccountDeletedMessage {};
+
     /// A message with a good `v` and a `type` this client does not know (a newer server may add some); the client ignores it
     struct UnknownServerMessage {
         String type;
     };
 
-    using ServerMessage = Variant<JoinedMessage, LobbyMessage, ViewMessage, ErrorMessage, LeftMessage, PongMessage, RoomListMessage, UnknownServerMessage>;
+    using ServerMessage = Variant<JoinedMessage, LobbyMessage, ViewMessage, ErrorMessage, LeftMessage, PongMessage, RoomListMessage, UnknownServerMessage, RecordMessage, AccountDeletedMessage>;
 
     /**
      * @brief Reads one text message of the server (the inverse of the Make*Message builders). Never throws, aborts or asserts.
      *
      * Checks in this order: the size (@p maxBytes; `message_too_large`), no raw NUL byte, nesting not deeper than kMaxServerJsonDepth (`bad_message`), a JSON object, `v` an integer
      * (`bad_message`; another number than kRoomProtocolVersion is `unsupported_version`), `type` a string, then the fields of that
-     * type. A missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, a token that is
+     * type. A missing or wrong-typed field, a fractional or out-of-range number, an unknown `phase` or seat `kind`, an `account` of
+     * `joined` or of a human seat that is not a boolean (absent is false), a token that is
      * not well formed, more than kMaxLobbySeats seats are `bad_message`. In `rooms`: more than kMaxListedRooms entries, a code that
      * NormalizeRoomCode does not keep as it is, `seats` outside 1..kMaxLobbySeats, `taken` outside 0..`seats`, `options` that is not an
      * object of at most kMaxLobbyOptions booleans and integers are `bad_message` too, and so is a `timeLeftMs` of `view` or a `turnLimitMs` of
-     * `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in milliseconds. Members the type does not define are ignored. An unknown
+     * `lobby` or of a `rooms` entry that is not an integer from 0 to kMaxTurnLimit in milliseconds. A `number` of `record` or of a human seat that is not
+     * an integer of 64 bits with a sign and a `data` of `record` that is not an object are `bad_message`. Members the type does not define are ignored. An unknown
      * `type` is UnknownServerMessage. A string is copied, never interned into a PoolString.
      */
     [[nodiscard]] std::expected<ServerMessage, ControlError> ParseServerMessage(StringView text, size_t maxBytes = RoomLimits::kMaxServerMessageBytes);

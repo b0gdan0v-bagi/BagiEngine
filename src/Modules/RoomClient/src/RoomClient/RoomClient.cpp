@@ -17,6 +17,14 @@ namespace BECore {
             return std::unexpected(MakeControlError(code, std::move(message)));
         }
 
+        /// A ticket that the server would refuse as a malformed message is not sent. The error quotes none of it
+        [[nodiscard]] std::expected<void, ControlError> CheckTicketLength(StringView ticket) {
+            if (ticket.size() > RoomLimits::kMaxTicketBytes) {
+                return Fail(ControlErrors::kInvalidParams, Format("'ticket' must be at most {} bytes", RoomLimits::kMaxTicketBytes));
+            }
+            return {};
+        }
+
         /// The message that takes a seat back: `join_room` with the token and no name
         [[nodiscard]] String MakeResumeMessage(const String& room, const String& token) {
             JoinRoomMessage message;
@@ -54,7 +62,11 @@ namespace BECore {
 
     RoomClient::~RoomClient() = default;
 
-    std::expected<void, ControlError> RoomClient::Host(StringView url, StringView game, StringView name, StringView optionsJson, bool isPublic, Optional<std::chrono::milliseconds> turnLimit) {
+    std::expected<void, ControlError> RoomClient::Host(StringView url, StringView game, StringView name, StringView optionsJson, bool isPublic, Optional<std::chrono::milliseconds> turnLimit,
+                                                       StringView ticket) {
+        if (auto fits = CheckTicketLength(ticket); !fits) {
+            return fits;
+        }
         if (turnLimit && (*turnLimit < std::chrono::milliseconds::zero() || *turnLimit > RoomLimits::kMaxTurnLimit)) {
             return Fail(ControlErrors::kInvalidParams, Format("'turnLimit' must be from 0 to {} ms", std::chrono::milliseconds(RoomLimits::kMaxTurnLimit).count()));
         }
@@ -68,6 +80,7 @@ namespace BECore {
         message.options = std::move(*options);
         message.isPublic = isPublic;
         message.turnLimit = turnLimit;
+        message.ticket = String(ticket);
         return BeginRequest(url, SerializeClientMessage(message));
     }
 
@@ -77,7 +90,42 @@ namespace BECore {
         return BeginRequest(url, SerializeClientMessage(message), false);
     }
 
-    std::expected<void, ControlError> RoomClient::Join(StringView url, StringView code, StringView name) {
+    std::expected<void, ControlError> RoomClient::RequestRecord(StringView url, StringView game, StringView ticket) {
+        GetRecordMessage message;
+        message.game = String(game);
+        message.ticket = String(ticket);
+        return SendRecordRequest(url, message, ticket, true);
+    }
+
+    std::expected<void, ControlError> RoomClient::DeleteAccount(StringView url, StringView ticket) {
+        DeleteAccountMessage message;
+        message.ticket = String(ticket);
+        return SendRecordRequest(url, message, ticket, false);
+    }
+
+    std::expected<void, ControlError> RoomClient::SendRecordRequest(StringView url, const ClientMessage& message, StringView ticket, bool seatSuffices) {
+        if (auto fits = CheckTicketLength(ticket); !fits) {
+            return fits;
+        }
+        const bool outsideRoom = _state == RoomClientState::Disconnected || _state == RoomClientState::Connected;
+        if (ticket.empty() && (outsideRoom || !seatSuffices)) {
+            return Fail(ControlErrors::kInvalidParams, "'ticket' is needed: only a record asked for in a room goes without one");
+        }
+        // A text of its own and not _sendScratch: it may hold a ticket, which no member keeps once it is sent
+        String text = SerializeClientMessage(message);
+        if (_state == RoomClientState::InRoom && url == _url) {
+            if (!_transport->SendText(text)) {
+                return Fail(RoomClientErrors::kWrongState, "the connection is closing");
+            }
+            return {};
+        }
+        return BeginRequest(url, std::move(text), false);
+    }
+
+    std::expected<void, ControlError> RoomClient::Join(StringView url, StringView code, StringView name, StringView ticket) {
+        if (auto fits = CheckTicketLength(ticket); !fits) {
+            return fits;
+        }
         const auto normalized = NormalizeRoomCode(code);
         if (!normalized) {
             // A code that cannot exist: the server would count it as a failed guess, so it is not sent
@@ -86,6 +134,7 @@ namespace BECore {
         JoinRoomMessage message;
         message.code = *normalized;
         message.name = String(name);
+        message.ticket = String(ticket);
         return BeginRequest(url, SerializeClientMessage(message));
     }
 
@@ -339,6 +388,8 @@ namespace BECore {
                        [&](RoomListMessage& message) { OnRoomList(std::move(message)); },
                        // A newer server may send messages this client does not know
                        [](const UnknownServerMessage&) {},
+                       [&](RecordMessage& message) { OnRecord(std::move(message)); },
+                       [&](const AccountDeletedMessage&) { OnAccountDeleted(); },
                    },
                    *parsed);
     }
@@ -352,6 +403,7 @@ namespace BECore {
         _player = message.player;
         _seat = message.seat;
         _host = message.host;
+        _account = message.account;
         _session.url = _url;
         _session.room = _room;
         _session.token = std::move(message.token);
@@ -397,8 +449,9 @@ namespace BECore {
             GiveUp(gone ? RoomClientCloseReasons::kRoomGone : StringView(message.code), message.message, gone);
             return;
         }
-        if (message.ref != RoomMessageTypes::kListRooms) {
-            // A refused list is no answer to a join
+        const bool besideJoin = message.ref == RoomMessageTypes::kListRooms || message.ref == RoomMessageTypes::kGetRecord || message.ref == RoomMessageTypes::kDeleteAccount;
+        if (!besideJoin) {
+            // A refused list or record request is no answer to a join sent behind it
             _awaitingJoin = false;
         }
         if (message.ref == RoomMessageTypes::kChooseSeat) {
@@ -415,6 +468,17 @@ namespace BECore {
         }
         _roomList = std::move(message);
         Emit(RoomClientEventKind::RoomList);
+    }
+
+    void RoomClient::OnRecord(RecordMessage&& message) {
+        _record = std::move(message);
+        Emit(RoomClientEventKind::RecordChanged);
+    }
+
+    void RoomClient::OnAccountDeleted() {
+        _record = {};
+        _account = false;
+        Emit(RoomClientEventKind::AccountDeleted);
     }
 
     void RoomClient::OnLeft(LeftMessage&& message) {
@@ -442,6 +506,7 @@ namespace BECore {
         _transportOpened = false;
         _connectStart.reset();
         _pingOutstanding = false;
+        _record = {};
     }
 
     void RoomClient::ClearReconnect() {
@@ -590,6 +655,7 @@ namespace BECore {
         _seat = -1;
         _seatBeforeRequest = -1;
         _host = false;
+        _account = false;
         _lobby = {};
         _roomList = {};
         _hasView = false;

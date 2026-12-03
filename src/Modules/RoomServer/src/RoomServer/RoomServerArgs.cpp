@@ -1,5 +1,8 @@
 #include "RoomServerArgs.h"
 
+#include <RoomStore/MakeRoomStore.h>
+#include <Rooms/RoomCode.h>
+
 namespace BECore {
 
     namespace {
@@ -11,6 +14,9 @@ namespace BECore {
         constexpr int64_t kMaxTrustedProxyHopsLimit = 4;
         constexpr size_t kMaxOriginBytes = 200;
         constexpr const char* kTestGamesVariable = "BAGI_ROOMS_TEST_GAMES";
+        constexpr const char* kTicketSecretVariable = "BAGI_ROOMS_TICKET_SECRET";
+        constexpr const char* kDatabaseVariable = "BAGI_ROOMS_DATABASE";
+        constexpr const char* kDeleteAccountFlag = "--delete-account";
 
         /// The settings that take a value, by the flag and the environment variable that set them
         enum class Option : uint8_t {
@@ -221,6 +227,15 @@ namespace BECore {
                 continue;
             }
 
+            if (flag.starts_with(kDeleteAccountFlag)) {
+                // What goes with the flag is an account id, so no message repeats it, whatever the spelling
+                if (flag != kDeleteAccountFlag || i + 1 >= argc || !IsWellFormedToken(argv[i + 1])) {
+                    return std::unexpected(Format("{} needs an account id after it: {} lower-case hexadecimal characters", kDeleteAccountFlag, RoomLimits::kAccountIdLength));
+                }
+                args.deleteAccount = argv[++i];
+                continue;
+            }
+
             const OptionInfo* option = FindOptionByFlag(flag);
             if (option == nullptr) {
                 return std::unexpected(Format("unknown argument '{}' (see --help)", flag));
@@ -285,6 +300,17 @@ namespace BECore {
             }
         }
 
+        // Taken byte for byte: the page signs with the bytes of its own variable
+        const StringView ticketSecret = read(kTicketSecretVariable);
+        if (!ticketSecret.empty()) {
+            if (ticketSecret.size() < RoomLimits::kMinTicketSecretBytes) {
+                return std::unexpected(Format("{} has to hold at least {} characters", kTicketSecretVariable, RoomLimits::kMinTicketSecretBytes));
+            }
+            args.ticketSecret = String(ticketSecret);
+        }
+
+        args.database = String(read(kDatabaseVariable));
+
         const StringView testGames = read(kTestGamesVariable);
         if (!testGames.empty()) {
             if (testGames == "1" || testGames == "true") {
@@ -329,6 +355,7 @@ namespace BECore {
                       "  --shutdown-grace-ms N    on SIGTERM, how long to wait for the clients to answer the close 1001 before stopping, 0 is off (default {})\n"
                       "  --trace=FILE             record the run with the Chrome trace profiler and write FILE after SIGTERM (a build with ENGINE_PROFILER)\n"
                       "  --profiler=none|chrome|tracy  the profiler backend; chrome without --trace records for nothing (default: none, tracy in a Tracy build)\n"
+                      "  {} ID      delete what the database ({}) keeps of this account, 32 hexadecimal characters, and exit\n"
                       "  --test-games             register the demo games cards and cards-leaky (without it there is no game)\n"
                       "  --help                   this text\n"
                       "\n"
@@ -338,10 +365,32 @@ namespace BECore {
                       "  BAGI_ROOMS_COMPUTER_DELAY_MS  BAGI_ROOMS_RECONNECT_GRACE_MS  BAGI_ROOMS_PING_INTERVAL_MS  BAGI_ROOMS_STATS_INTERVAL_MS\n"
                       "  BAGI_ROOMS_SHUTDOWN_GRACE_MS  BAGI_ROOMS_TURN_LIMIT_MS  BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS  BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS\n"
                       "  {}=1  the --test-games flag\n"
+                      "  {}  the secret the web page signs account tickets with, {} characters or more; no flag. Without it nobody has an account\n"
+                      "  {}  where the records of players are kept: sqlite:<path> or, in a build with that backend, postgres://...; no flag.\n"
+                      "                       Needs the secret above. Without it nothing is kept\n"
                       "GET {} answers 200 ok (a hosting platform's health check).\n",
                       defaults.port, defaults.maxConnections, defaults.maxConnectionsPerAddress, defaults.maxRoomsPerAddress, defaults.lobbyTimeout.count(), defaults.trustedProxyHops,
                       defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.turnLimit.count(), defaults.minHostTurnLimit.count(), defaults.maxHostTurnLimit.count(),
-                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kTestGamesVariable, kRoomServerHealthPath);
+                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kDeleteAccountFlag, kDatabaseVariable, kTestGamesVariable, kTicketSecretVariable,
+                      RoomLimits::kMinTicketSecretBytes, kDatabaseVariable, kRoomServerHealthPath);
+    }
+
+    std::expected<UniquePtr<IRoomStore>, String> MakeRoomServerStore(const RoomServerArgs& args) {
+        const bool deletes = !args.deleteAccount.empty();
+        if (args.database.empty()) {
+            if (deletes) {
+                return std::unexpected(Format("{} needs {}", kDeleteAccountFlag, kDatabaseVariable));
+            }
+            return UniquePtr<IRoomStore>();
+        }
+        if (!deletes && args.ticketSecret.empty()) {
+            return std::unexpected(Format("{} is set without {}: without accounts there is nobody to keep records of", kDatabaseVariable, kTicketSecretVariable));
+        }
+        auto store = MakeRoomStore(args.database);
+        if (!store) {
+            return std::unexpected(Format("{}: {}", kDatabaseVariable, store.error().message));
+        }
+        return std::move(*store);
     }
 
     RoomServerSettings ToSettings(const RoomServerArgs& args) {
@@ -365,6 +414,7 @@ namespace BECore {
         settings.pingInterval = args.pingInterval;
         settings.statsLogInterval = args.statsInterval;
         settings.shutdownGrace = args.shutdownGrace;
+        settings.ticketSecret = args.ticketSecret;
         return settings;
     }
 

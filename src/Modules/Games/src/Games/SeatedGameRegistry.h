@@ -2,6 +2,7 @@
 
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Games/ISeatedGame.h>
+#include <Games/SeatedRecords.h>
 
 namespace BECore {
 
@@ -32,9 +33,10 @@ namespace BECore {
         /**
          * @brief Adds a game, or replaces the one of the same name.
          *
+         * @param rule The game's record rule; a game registered without one keeps nothing about its players.
          * @return false (and nothing changes) for an empty name, fewer than one seat or an empty factory.
          */
-        bool Register(SeatedGameInfo info, SeatedGameFactory factory);
+        bool Register(SeatedGameInfo info, SeatedGameFactory factory, SeatedRecordRule rule = {});
 
         /// The info of the game @p name, or nullopt when there is none
         [[nodiscard]] Optional<SeatedGameInfo> Find(StringView name) const;
@@ -42,12 +44,16 @@ namespace BECore {
         /// A new independent instance of the game @p name (not started), or null when there is none
         [[nodiscard]] UniquePtr<ISeatedGame> Create(StringView name) const;
 
+        /// The record rule of the game @p name, or null for an unknown game and for one that keeps no records. Valid until the next Register()
+        [[nodiscard]] const SeatedRecordRule* FindRecordRule(StringView name) const;
+
         [[nodiscard]] size_t GetCount() const;
 
     private:
         struct Entry {
             SeatedGameInfo info;
             SeatedGameFactory factory;
+            SeatedRecordRule rule;
         };
 
         HashMap<String, Entry> _games;
