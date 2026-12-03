@@ -51,6 +51,9 @@ namespace BECore {
             writer.Member("arenaOverflows", stats.arenaOverflows);
             writer.Member("arenaPeakBytes", stats.arenaPeakBytes);
             writer.Member("arenaUsedBytes", stats.arenaUsedBytes);
+            writer.Key("batchBreaks");
+            WriteMembersByName(
+                writer, kBatchBreakCount, [](size_t i) { return EnumUtils<BatchBreak>::ToString(static_cast<BatchBreak>(i)); }, [&](size_t i) { writer.Value(stats.draws.batchBreaks[i]); });
             writer.Key("counters");
             WriteMembersByName(writer, stats.counters.size(), [&](size_t i) { return stats.counters[i].name.ToStringView(); }, [&](size_t i) { writer.Value(stats.counters[i].value); });
             writer.Member("cpuMs", stats.cpuMs);
@@ -59,6 +62,7 @@ namespace BECore {
             writer.Member("driverAllocCount", stats.driverAllocCount);
             writer.Member("frame", stats.frame);
             writer.Member("frameMs", stats.frameMs);
+            writer.Member("geometryUploadBytes", stats.draws.geometryUploadBytes);
             writer.Member("gpuMs", stats.gpuMs);
             writer.Member("liveBytes", stats.liveBytes);
             writer.Member("paused", stats.paused);
@@ -72,6 +76,7 @@ namespace BECore {
             writer.Key("tagLiveBytes");
             WriteMembersByName(writer, kMemTagCount, [](size_t i) { return EnumUtils<MemTag>::ToString(static_cast<MemTag>(i)); }, [&](size_t i) { writer.Value(stats.tagLiveBytes[i]); });
             writer.Member("textureSwitches", stats.draws.textureSwitches);
+            writer.Member("textureUploadBytes", stats.draws.textureUploadBytes);
             writer.Member("triangles", stats.draws.triangles);
             writer.EndObject();
         }
