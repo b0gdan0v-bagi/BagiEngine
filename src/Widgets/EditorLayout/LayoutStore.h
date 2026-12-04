@@ -43,7 +43,8 @@ namespace BECore {
         /// @p userDirectory is the editor folder (EditorUserDirectory()); the store makes `layouts` inside it on the first Save
         explicit LayoutStore(Path userDirectory);
 
-        /// Writes @p text under @p name, replacing a layout of the same name. Refuses a bad name and an empty text.
+        /// Writes @p text under @p name, replacing a layout of the same name; another text it replaces is kept in `<name>.ini.bak`, which List() does
+        /// not show and Delete() leaves. Refuses a bad name and an empty text.
         std::expected<void, LayoutError> Save(StringView name, StringView text);
 
         [[nodiscard]] std::expected<String, LayoutError> Load(StringView name) const;

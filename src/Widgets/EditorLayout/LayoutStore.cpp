@@ -1,6 +1,7 @@
 #include "LayoutStore.h"
 
 #include <BECore/File/File.h>
+#include <Widgets/EditorLayout/EditorUserFile.h>
 
 namespace BECore {
 
@@ -65,7 +66,10 @@ namespace BECore {
         if (text.empty()) {
             return std::unexpected(MakeLayoutError(LayoutErrorKind::EmptyText, "A layout with no text would not load back"));
         }
-        const std::expected<void, String> written = WriteFileAtomically(PathOf(name), text);
+        const Path path = PathOf(name);
+        // Every save that changes the file takes a copy, so there is nothing to remember about this one
+        static_cast<void>(KeepReplacedText(path, text));
+        const std::expected<void, String> written = WriteFileAtomically(path, text);
         if (!written) {
             return std::unexpected(MakeLayoutError(LayoutErrorKind::WriteFailed, written.error()));
         }

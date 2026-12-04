@@ -66,6 +66,8 @@ namespace BECore {
      *
      * The file follows the rules of the other per-user files (EditorSettings): atomic writes, unknown keys kept and written back, a value of a wrong type gives
      * the default with a warning, a file that does not parse gives the defaults with one warning and is moved to `.bad` by the first Save, Load never writes.
+     * The first Save of an instance that changes the file keeps the text it replaces in `workspaces.json.bak`, once: the copy is the file as the editor
+     * found it, which a copy at each of the many saves would lose within seconds.
      * Without a folder (an empty path) the model works in memory.
      */
     class Workspaces {
@@ -144,6 +146,7 @@ namespace BECore {
         EditorWorkspace _active = EditorWorkspace::Scene;
         bool _pending = false;
         bool _unreadable = false;
+        bool _copyDue = true;  // no Save has changed the file yet, so what is there is what this instance found
     };
 
 }  // namespace BECore
