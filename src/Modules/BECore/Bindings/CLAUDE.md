@@ -7,6 +7,8 @@ A game writes "on this event, when this holds, call this method" in a `<Bindings
 | `BindingData.h` | the document as written (`BindingsDocument`, `BindingRule`) |
 | `LinkedBindings.h/.cpp` | `LinkBindings` and the linked form |
 | `BindingsLibrary.h/.cpp` | `ReadBindings` (a deserializer), `LoadBindings` (a config by name) |
+| `BindingRunner.h/.cpp` | `BindingRunner` and its `IBindingHost`: the linked bindings at work |
+| `BindingSources.h/.cpp` | `GetBindingSources()`: the objects registered under the names of levels |
 
 ## The format
 
@@ -39,6 +41,21 @@ A game writes "on this event, when this holds, call this method" in a `<Bindings
 - An argument is an `EffectOperand` (evaluate it into an image and pass the image's address) or a field (pass the field's address).
 - The level numbers are the document's, and `event` follows them (`EventLevel()`), so one `Context` with no declaration serves every binding.
 - `when.Reads()` and `BindingCall::reads` say which levels must hold an object before a binding may run.
+
+## The runtime
+
+`BindingRunner` (made with `New`) runs one `LinkedBindings` for an owner that implements `IBindingHost`: the object of a level now, and whether events count. It keeps no object between uses.
+
+- One subscription per source, whose handler runs the bindings of that source in document order: separate subscriptions have no order to rely on (`Events/CLAUDE.md`, "Delivery rules").
+- A binding runs when every level it reads or calls has an object; else it is skipped, counted (`Counts`) and warned about once. An object of another type than the level's, or of no type derived from it, counts as none. A method that is not `const` is not called on a const object, also a skip.
+- Global events are subscribed to at construction. Events of objects are subscribed to by `Refresh()`, which the owner calls between deliveries: it subscribes when the object appears, and again when its address changed or the subscription died with it. A const object is not listened to.
+- A call may do anything. The runner holds itself while a delivery runs; after `Detach()`, or once nobody else holds it, it calls nothing more; the delivery of an object's event ends when that object dies, since the payload may belong to it; an owner that stops counting events ends it too.
+- Deliveries inside one another are bounded by `kMaxBindingDepth` (a call that emits the event it answers); the one beyond is dropped, with one error per runner.
+- A delivery and a `Refresh()` that finds nothing new allocate nothing.
+
+## Sources
+
+`GetBindingSources()` is a `PanelDataSources` of its own (`Widgets/PanelAssets/CLAUDE.md`, "Reading a bound value"): the owner of an object registers it under the name a document uses for the level and keeps the handle. The runner does not read it: its host decides where the object of a level comes from.
 
 ## Errors
 

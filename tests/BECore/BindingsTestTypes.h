@@ -7,6 +7,7 @@
 #include <BECore/Reflection/TypeTraits.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Utils/StringUtils.h>
 #include <Events/EventBase.h>
 #include <cstdint>
@@ -37,6 +38,7 @@ namespace BECore::BindingsData {
         BE_REFLECT_FIELD String note;
 
         BndScored() = default;
+        BndScored(int32_t points, PoolString who, StringView note = {}) : points(points), who(who), note(note) {}
     };
 
     /// A payload that no registry holds: it answers as a reflected type does, and the generator never saw it
@@ -121,6 +123,39 @@ namespace BECore::BindingsData {
         }
         BE_FUNCTION void Nine(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e, int32_t f, int32_t g, int32_t h, int32_t i) {
             number = a + b + c + d + e + f + g + h + i;
+        }
+    };
+
+    /// Keeps the order of the calls made to it and runs what a case put into it, so that a call can do whatever a method of a game could
+    struct BndProbe {
+        BE_CLASS(BndProbe)
+
+        BE_REFLECT_FIELD bool ready = true;
+
+        Vector<PoolString> notes;
+        mutable int32_t looks = 0;
+        /// Runs inside `Note`, after the text is kept
+        MoveOnlyFunction<void(PoolString)> hook;
+
+        BE_FUNCTION void Note(PoolString text) {
+            notes.push_back(text);
+            if (hook) {
+                hook(text);
+            }
+        }
+        BE_FUNCTION void Look() const {
+            ++looks;
+        }
+
+        /// The notes so far, separated by blanks
+        [[nodiscard]] String Notes() const {
+            String text;
+            for (const PoolString note : notes) {
+                text += text.empty() ? "" : " ";
+                const StringView word = note.ToStringView();
+                text.append(word.data(), word.size());
+            }
+            return text;
         }
     };
 

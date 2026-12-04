@@ -1,0 +1,230 @@
+#include "BindingRunner.h"
+
+#include <BECore/Values/Effects/EffectProgram.h>
+#include <Events/EventsByName.h>
+#include <bit>
+
+namespace BECore {
+
+    /// Keeps the runner alive while it calls out, so that a call may drop its owner
+    class BindingRunner::Hold {
+    public:
+        explicit Hold(BindingRunner& runner) : _runner(&runner) {
+            ++runner._holds;
+        }
+
+        // The count goes down here and the reference with the member, after: the last one destroys the runner
+        ~Hold() {
+            --_runner->_holds;
+        }
+
+        Hold(const Hold&) = delete;
+        Hold& operator=(const Hold&) = delete;
+        Hold(Hold&&) = delete;
+        Hold& operator=(Hold&&) = delete;
+
+    private:
+        IntrusivePtr<BindingRunner> _runner;
+    };
+
+    struct BindingRunner::SourceRun {
+        /// The one subscription of the source
+        EventSubscriptions subscriptions;
+        /// The bindings that answer it, in document order
+        Vector<size_t> bindings;
+        /// The object of an event member that was subscribed to
+        const void* address = nullptr;
+    };
+
+    BindingRunner::BindingRunner(IntrusivePtr<const LinkedBindings> bindings, IBindingHost& host) : _bindings(std::move(bindings)), _host(&host) {
+        _counts.resize(_bindings->bindings.size());
+        _sources.reserve(_bindings->sources.size());
+        for (size_t i = 0; i < _bindings->sources.size(); ++i) {
+            _sources.push_back(MakeUnique<SourceRun>());
+        }
+        for (size_t i = 0; i < _bindings->bindings.size(); ++i) {
+            _sources[_bindings->bindings[i].source]->bindings.push_back(i);
+        }
+        for (size_t i = 0; i < _bindings->sources.size(); ++i) {
+            if (_bindings->sources[i].member == nullptr) {
+                Subscribe(i, {});
+            }
+        }
+    }
+
+    BindingRunner::~BindingRunner() = default;
+
+    void BindingRunner::Subscribe(size_t source, TypedRef object) {
+        const BindingSource& linked = _bindings->sources[source];
+        SourceRun& run = *_sources[source];
+        EventSubscriptions::Handler handler = [this, source](const EventView& event) { Deliver(source, event); };
+        const auto subscribed =
+            linked.member == nullptr ? run.subscriptions.Subscribe(linked.event->Name(), std::move(handler)) : run.subscriptions.Subscribe(object, linked.member->name, std::move(handler));
+        if (!subscribed.has_value()) {
+            LOG_ERROR("Bindings '{}': {}", _bindings->documentName, subscribed.error().message);
+            return;
+        }
+        run.address = object.Address();
+    }
+
+    void BindingRunner::Refresh() {
+        if (_holds > 0 || IsStopped()) {
+            return;
+        }
+        for (size_t i = 0; i < _sources.size(); ++i) {
+            const BindingSource& linked = _bindings->sources[i];
+            if (linked.member == nullptr) {
+                continue;
+            }
+            TypedRef object = FindLevel(linked.object.level);
+            if (object) {
+                object = TypedRef{static_cast<char*>(object.Address()) + linked.object.offset, linked.object.type, object.isConst};
+            }
+            SourceRun& run = *_sources[i];
+            if (object && !object.isConst && object.Address() == run.address && run.subscriptions.LiveCount() > 0) {
+                continue;
+            }
+            run.subscriptions.UnsubscribeAll();
+            if (!object) {
+                continue;
+            }
+            if (object.isConst) {
+                if (FirstWarning(&linked)) {
+                    LOG_WARNING("Bindings '{}': the event '{}' of the level '{}' is not listened to: a subscription changes the object, and it is const", _bindings->documentName, linked.member->name,
+                                _bindings->levels.Levels()[linked.object.level].name);
+                }
+                continue;
+            }
+            Subscribe(i, object);
+        }
+    }
+
+    void BindingRunner::Detach() {
+        _host = nullptr;
+        for (const UniquePtr<SourceRun>& run : _sources) {
+            run->subscriptions.UnsubscribeAll();
+        }
+    }
+
+    bool BindingRunner::IsStopped() const {
+        return _host == nullptr || static_cast<uint32_t>(GetRefCount()) <= _holds;
+    }
+
+    bool BindingRunner::GoesOn(size_t source) const {
+        // A stopped runner has no host to ask
+        return !IsStopped() && (_bindings->sources[source].member == nullptr || _sources[source]->subscriptions.LiveCount() > 0) && _host->CountsEvents();
+    }
+
+    TypedRef BindingRunner::FindLevel(LevelIndex level) {
+        const TypedRef object = _host->FindLevel(level);
+        if (!object) {
+            return {};
+        }
+        const ContextLevel& declared = _bindings->levels.Levels()[level];
+        const TypedRef base = object.Base(*declared.type);
+        if (!base && (_mistyped & LevelBit(level)) == 0) {
+            _mistyped = static_cast<LevelMask>(_mistyped | LevelBit(level));
+            LOG_WARNING("Bindings '{}': level '{}': the object is a '{}', which is not a '{}', so the level counts as having none", _bindings->documentName, declared.name, object.type->Name(),
+                        declared.type->Name());
+        }
+        return base;
+    }
+
+    bool BindingRunner::FirstWarning(const void* subject) {
+        if (_warned.contains(subject)) {
+            return false;
+        }
+        _warned.insert(subject);
+        return true;
+    }
+
+    bool BindingRunner::Gather(LevelMask levels, const EventView* event, const String& rule, Context& context, LevelMask& constant) {
+        const LevelIndex eventLevel = _bindings->EventLevel();
+        const bool readsEvent = (levels & LevelBit(eventLevel)) != 0;
+        for (unsigned bits = levels & ~LevelBit(eventLevel); bits != 0; bits &= bits - 1) {
+            const auto level = static_cast<LevelIndex>(std::countr_zero(bits));
+            const TypedRef object = FindLevel(level);
+            if (!object) {
+                if (FirstWarning(&rule)) {
+                    LOG_WARNING("Bindings '{}': {}: skipped, there is no object at the level '{}'", _bindings->documentName, rule, _bindings->levels.Levels()[level].name);
+                }
+                return false;
+            }
+            context.Set(level, object);
+            if (object.isConst) {
+                constant = static_cast<LevelMask>(constant | LevelBit(level));
+            }
+        }
+        if (readsEvent && event != nullptr) {
+            // Read only, as every level of this context is
+            context.Set(eventLevel, TypedRef{const_cast<void*>(event->Address()), &event->Type(), true});
+        }
+        return true;
+    }
+
+    BindingOutcome BindingRunner::Perform(const Value<bool>& when, const BindingCall& call, const String& rule, const EventView* event) {
+        Context context;
+        LevelMask constant = 0;
+        if (!Gather(static_cast<LevelMask>(when.Reads() | call.reads), event, rule, context, constant)) {
+            return BindingOutcome::Skipped;
+        }
+        if (!when.Evaluate(context)) {
+            return BindingOutcome::NotHeld;
+        }
+        if ((constant & LevelBit(call.target.level)) != 0 && !call.method->isConst) {
+            if (FirstWarning(&rule)) {
+                LOG_WARNING("Bindings '{}': {}: skipped, the method '{}' changes its object, and the object of the level '{}' is const", _bindings->documentName, rule, call.method->name,
+                            _bindings->levels.Levels()[call.target.level].name);
+            }
+            return BindingOutcome::Skipped;
+        }
+        Array<RegisterImage, kMaxBindingArguments> images;
+        Array<const void*, kMaxBindingArguments> arguments{};
+        for (size_t i = 0; i < call.arguments.size(); ++i) {
+            const BindingArgument& argument = call.arguments[i];
+            if (argument.field.has_value()) {
+                arguments[i] = static_cast<const char*>(context.Object(argument.field->level)) + argument.field->offset;
+            } else {
+                argument.value.Evaluate(context, images[i]);
+                arguments[i] = images[i].bytes.data();
+            }
+        }
+        // The address came from the host as that of a `TypedRef`, which is not const, and a const object gets const methods only
+        auto* object = static_cast<char*>(const_cast<void*>(context.Object(call.target.level))) + call.target.offset;
+        call.method->invokeValues(object, arguments.data());
+        return BindingOutcome::Called;
+    }
+
+    void BindingRunner::Deliver(size_t source, const EventView& event) {
+        if (IsStopped() || !_host->CountsEvents()) {
+            return;
+        }
+        if (_depth >= kMaxBindingDepth) {
+            if (!_depthReported) {
+                _depthReported = true;
+                LOG_ERROR("Bindings '{}': an event is dropped, {} deliveries are inside one another: a call emits an event that leads back to it", _bindings->documentName, _depth);
+            }
+            return;
+        }
+        const Hold hold(*this);
+        ++_depth;
+        for (const size_t index : _sources[source]->bindings) {
+            if (!GoesOn(source)) {
+                break;
+            }
+            const LinkedBinding& binding = _bindings->bindings[index];
+            switch (Perform(binding.when, binding.call, binding.name, &event)) {
+                case BindingOutcome::Called:
+                    ++_counts[index].calls;
+                    break;
+                case BindingOutcome::Skipped:
+                    ++_counts[index].skips;
+                    break;
+                case BindingOutcome::NotHeld:
+                    break;
+            }
+        }
+        --_depth;
+    }
+
+}  // namespace BECore

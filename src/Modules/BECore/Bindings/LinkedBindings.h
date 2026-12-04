@@ -72,6 +72,8 @@ namespace BECore {
      * so one `Context` serves every binding.
      */
     struct LinkedBindings : RefCounted {
+        /// What the document was linked as: how the messages of a run name it
+        String documentName;
         /// The levels the document declares
         ContextDecl levels;
         /// Each distinct event once, in the order the bindings first name it

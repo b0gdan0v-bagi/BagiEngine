@@ -148,6 +148,7 @@ namespace BECore {
         public:
             Linker(const BindingsDocument& document, StringView documentName) : _document(document), _documentName(documentName), _linked(New<LinkedBindings>()) {
                 _options.formulas = &document.formulas;
+                _linked->documentName = String(documentName);
             }
 
             std::expected<IntrusivePtr<const LinkedBindings>, Vector<String>> Link() {
