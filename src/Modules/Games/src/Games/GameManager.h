@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
+#include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Games/GameEditorTools.h>
 #include <Games/IGame.h>
 
@@ -75,6 +76,8 @@ namespace BECore {
         Vector<IntrusivePtr<IGame>> _games;
         IntrusivePtr<IGame> _selected;
         IntrusivePtr<IGame> _active;
+        /// The binding source `game`
+        PanelSourceHandle _gameSource;
 #if BE_WITH_EDITOR
         GameEditorTools _editorTools;
 #endif

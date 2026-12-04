@@ -2,15 +2,21 @@
 
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/SchemaHash.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Values/ValueLinkScope.h>
+#include <EASTL/sort.h>
 
 namespace BECore {
 
     namespace {
 
         constexpr StringView kDocumentElement = "Bindings";
+        constexpr StringView kXmlExtension = ".xml";
 
         std::expected<IntrusivePtr<const LinkedBindings>, Vector<String>> Refuse(StringView documentName, StringView what) {
             return std::unexpected(Vector<String>{Format("Bindings '{}': {}", documentName, what)});
@@ -21,13 +27,41 @@ namespace BECore {
             if (!deserializer) {
                 return Refuse(configName, "there is no such config");
             }
-            // A cooked document has no element name; its content stamp says what it is
-            if (!configs.IsBinaryConfig(configName)) {
-                if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
-                    return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
+            // A cooked document has no element name: its content stamp says what it was cooked as, and read by name another type would pass for an empty document
+            if (configs.IsBinaryConfig(configName)) {
+                const auto stamp = ReadContentStamp(*deserializer);
+                if (!stamp.has_value()) {
+                    return Refuse(configName, stamp.error());
                 }
+                if (const StringView expected = BindingsDocument::GetStaticTypeName(); StringView(stamp->rootType) != expected) {
+                    return Refuse(configName, Format("the cooked config holds a '{}', not a '{}'", stamp->rootType, expected));
+                }
+            } else if (const StringView element = configs.GetConfig(configName).Name(); element != kDocumentElement) {
+                return Refuse(configName, Format("the document element is '{}', not '{}'", element, kDocumentElement));
             }
             return ReadBindings(*deserializer, configName);
+        }
+
+        /// Adds to @p problems what is wrong with the XML file at @p path, which is one only when its document element is a bindings document's
+        void CheckBindingsFile(const Path& path, Vector<String>& problems) {
+            XmlDocument document;
+            if (!document.LoadFromFile(path)) {
+                problems.push_back(Format("Bindings '{}': the file cannot be read as XML", path.View()));
+                return;
+            }
+            const XmlNode root = document.GetRoot();
+            if (!root || root.Name() != kDocumentElement) {
+                return;
+            }
+            XmlDeserializer deserializer;
+            if (!deserializer.LoadFromXmlNode(root)) {
+                problems.push_back(Format("Bindings '{}': the document cannot be read", path.View()));
+                return;
+            }
+            const auto linked = ReadBindings(deserializer, path.View());
+            if (!linked.has_value()) {
+                problems.insert(problems.end(), linked.error().begin(), linked.error().end());
+            }
         }
 
     }  // namespace
@@ -54,13 +88,36 @@ namespace BECore {
     }
 
     std::expected<IntrusivePtr<const LinkedBindings>, Vector<String>> LoadBindings(StringView configName) {
-        auto loaded = ReadConfig(CoreManager::GetConfigManager(), configName);
+        return LoadBindings(CoreManager::GetConfigManager(), configName);
+    }
+
+    std::expected<IntrusivePtr<const LinkedBindings>, Vector<String>> LoadBindings(const ConfigManager& configs, StringView configName) {
+        auto loaded = ReadConfig(configs, configName);
         if (!loaded.has_value()) {
             for (const String& problem : loaded.error()) {
                 LOG_ERROR("{}", problem);
             }
         }
         return loaded;
+    }
+
+    Vector<String> CheckBindingsFolder(const Path& configFolder) {
+        Vector<String> problems;
+        Vector<String> files;
+        const auto walked = WalkDirectory(configFolder.View(), WalkMode::Tree, [&files](StringView relativePath, FileKind kind) {
+            if (kind == FileKind::File && PathExtension(relativePath) == kXmlExtension) {
+                files.emplace_back(relativePath.data(), relativePath.size());
+            }
+            return true;
+        });
+        if (!walked.has_value()) {
+            problems.push_back(Format("Bindings folder '{}': cannot be listed: {}", configFolder.View(), walked.error()));
+        }
+        eastl::sort(files.begin(), files.end());
+        for (const String& file : files) {
+            CheckBindingsFile(configFolder / file, problems);
+        }
+        return problems;
     }
 
 }  // namespace BECore

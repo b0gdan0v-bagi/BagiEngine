@@ -1,5 +1,6 @@
 #include "GameManager.h"
 
+#include <BECore/Bindings/BindingSources.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -15,10 +16,18 @@
 
 namespace BECore {
 
+    namespace {
+
+        /// The level a bindings document reaches the active game by
+        constexpr StringView kGameSourceName = "game";
+
+    }  // namespace
+
     void GameManager::Initialize() {
         BE_PROFILE_SCOPE("GameManager::Initialize");
         RegisterGameControl(CoreManager::GetControlService());
         CoreManager::GetPlaySession().SetHost(this);
+        _gameSource = GetBindingSources().Register(kGameSourceName, [this] { return _active ? TypedRef::Of(*_active) : TypedRef{}; });
 
         const auto& metas = AbstractFactory<IGame>::GetInstance().GetRegisteredTypes();
         _games.reserve(metas.size());
@@ -60,6 +69,7 @@ namespace BECore {
 
     void GameManager::Shutdown() {
         CoreManager::GetPlaySession().SetHost(nullptr);
+        _gameSource.Reset();
         if (SessionRecorder::IsInstanceCreated()) {
             SessionRecorder::GetInstance().Stop();
         }

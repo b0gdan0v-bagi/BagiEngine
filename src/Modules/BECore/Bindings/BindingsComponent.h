@@ -1,0 +1,85 @@
+#pragma once
+
+#include <BECore/Bindings/BindingRunner.h>
+#include <BECore/Bindings/BindingUi.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Values/Context.h>
+
+namespace BECore {
+
+    class ConfigManager;
+    class SceneNode;
+    struct TypeInfo;
+
+    namespace ConfigEvents {
+        struct ConfigChangedEvent;
+    }  // namespace ConfigEvents
+
+    /**
+     * @brief Runs a bindings document in a scene (`Bindings/CLAUDE.md`, "The component")
+     *
+     * The config `document` is loaded at attach and read again after a change of it. Its events count while the component is enabled, in the tree of the active scene
+     * and the scenes are not edited. A call it makes may remove or destroy it.
+     */
+    class BindingsComponent : public IComponent, public IBindingHost {
+        BE_CLASS(BindingsComponent, ICON = mouse - pointer - click, CATEGORY = logic)
+    public:
+        BindingsComponent() = default;
+        ~BindingsComponent() override;
+
+        BE_REFLECT_FIELD PoolString _document;  ///< the name of a bindings config
+
+        bool HasOnDraw() const override {
+            return false;
+        }
+
+        void OnAttached() override;
+        void OnPropertyWritten(StringView field) override;
+
+        /// Runs @p bindings from now on, in the place of what runs; the machines of a document of the same name go on where they were. For a test, whose environment
+        /// mounts no config of a game. Between the calls of the runner
+        void Use(IntrusivePtr<const LinkedBindings> bindings);
+
+        /// Reads `document` from @p configs from now on, in the place of the program's; @p configs outlives the component. For a test with a folder of its own
+        void UseConfigs(const ConfigManager& configs) {
+            _configs = &configs;
+        }
+
+        /// What runs; null while no document was accepted
+        [[nodiscard]] const BindingRunner* GetRunner() const {
+            return _runner.Get();
+        }
+
+        [[nodiscard]] TypedRef FindLevel(LevelIndex level) override;
+        [[nodiscard]] bool CountsEvents() const override;
+        /// True while the component is in the tree of a scene: one removed, or on a node that was taken out, runs nothing
+        [[nodiscard]] bool IsAlive() const override;
+        void OnStateEntered(size_t machine) override;
+
+    private:
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
+        void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
+        /// Reads `document` and runs it; a refused one leaves what runs
+        void Load();
+        /// The component of @p type or of a type derived from it that the level stands for: the one on the own node, else the first of the scene
+        [[nodiscard]] TypedRef FindComponentLevel(LevelIndex level, const TypeInfo& type);
+        void WarnUnresolvedLevels();
+        /// Asks for the next frame: the state a machine is in now has to be looked at
+        static void RequestFrame();
+
+        BindingUi _ui{*this};
+        IntrusivePtr<BindingRunner> _runner;
+        /// Per level, the component of the scene that was found elsewhere than on the own node, kept so that the tree is not walked at every use
+        Array<IntrusivePtr<IComponent>, kMaxContextLevels> _found;
+        /// Null for the configs of the program
+        const ConfigManager* _configs = nullptr;
+        bool _reload = false;
+        /// The levels of what runs have not been looked at after an update yet
+        bool _checkLevels = false;
+    };
+
+}  // namespace BECore

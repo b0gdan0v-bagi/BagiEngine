@@ -1,6 +1,7 @@
 #include "BindingRunner.h"
 
 #include <BECore/Values/Effects/EffectProgram.h>
+#include <EASTL/algorithm.h>
 #include <Events/EventsByName.h>
 #include <bit>
 
@@ -100,6 +101,23 @@ namespace BECore {
         }
     }
 
+    void BindingRunner::Inherit(const BindingRunner& older) {
+        for (size_t i = 0; i < _machines.size(); ++i) {
+            const LinkedMachine& linked = _bindings->machines[i];
+            for (size_t j = 0; j < older._machines.size(); ++j) {
+                const MachineRun& from = older._machines[j];
+                if (!from.started || older._bindings->machines[j].id != linked.id) {
+                    continue;
+                }
+                const PoolString current = older._bindings->machines[j].states[from.state].id;
+                const auto state = eastl::find_if(linked.states.begin(), linked.states.end(), [current](const LinkedState& candidate) { return candidate.id == current; });
+                if (state != linked.states.end()) {
+                    _machines[i] = MachineRun{.state = static_cast<size_t>(state - linked.states.begin()), .transitions = from.transitions, .ignored = from.ignored, .started = true};
+                }
+            }
+        }
+    }
+
     void BindingRunner::Detach() {
         _host = nullptr;
         for (const UniquePtr<SourceRun>& run : _sources) {
@@ -108,7 +126,8 @@ namespace BECore {
     }
 
     bool BindingRunner::IsStopped() const {
-        return _host == nullptr || static_cast<uint32_t>(GetRefCount()) <= _holds;
+        // The count first: a host that dropped the runner without `Detach` may be gone itself
+        return _host == nullptr || static_cast<uint32_t>(GetRefCount()) <= _holds || !_host->IsAlive();
     }
 
     bool BindingRunner::GoesOn(size_t source) const {
@@ -326,6 +345,9 @@ namespace BECore {
         // Before the actions, so that an event one of them emits finds the machine in the state it is entering
         run.state = state;
         _moved = true;
+        if (_host != nullptr) {
+            _host->OnStateEntered(machine);
+        }
         const uint64_t entry = run.transitions;
         for (const LinkedAction& action : _bindings->machines[machine].states[state].enter) {
             // An event of an earlier action may have moved the machine on, and the rest belongs to a state it has left

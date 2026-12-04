@@ -27,6 +27,14 @@ namespace BECore {
         /// False while events are to be ignored
         [[nodiscard]] virtual bool CountsEvents() const = 0;
 
+        /// False once the host has left the place it ran in, though it has not called `Detach` yet: the runner calls nothing more, not even the rest of a transition
+        [[nodiscard]] virtual bool IsAlive() const {
+            return true;
+        }
+
+        /// A machine, a position in `LinkedBindings::machines`, has just entered a state, also by an event that no update follows. Only for taking note: call nothing of the runner but its readers
+        virtual void OnStateEntered(size_t /*machine*/) {}
+
     protected:
         ~IBindingHost() = default;
     };
@@ -80,6 +88,14 @@ namespace BECore {
          */
         bool Update();
 
+        /**
+         * @brief Takes over where the machines of @p older are, for a document that was read again: a machine that has started there, in a state this one has too, goes on
+         * from it and runs no enter action, so what a state did to the game is not done twice. Every other machine starts as a new one. The counts of the bindings stay behind
+         *
+         * Before the first `Update`.
+         */
+        void Inherit(const BindingRunner& older);
+
         /// Ends every subscription and forgets the host; nothing is called afterwards, not even by a delivery that is running
         void Detach();
 
@@ -109,7 +125,7 @@ namespace BECore {
             bool leaving = false;
         };
 
-        /// True once nothing is to be called any more: detached, or the only references left are those of the calls on the stack
+        /// True once nothing is to be called any more: detached, the only references left are those of the calls on the stack, or the host is no longer alive
         [[nodiscard]] bool IsStopped() const;
         /// Whether the delivery of source @p source may do one more thing: the payload may belong to the source's object, so it ends with that object
         [[nodiscard]] bool GoesOn(size_t source) const;

@@ -6,6 +6,7 @@
     <item component="AudioSourceComponent" field="playAction" text="An action of this name plays the clip; empty means none." />
     <item component="AudioSourceComponent" field="playOnStart" text="Plays the clip at the first update of its scene as the active one." />
     <item component="AudioSourceComponent" field="volume" text="The volume of this source: 0 is silent, 1 is full." />
+    <item component="BindingsComponent" field="document" text="The name of the bindings config the node runs: events that call methods, and state machines." />
     <item component="ChangeToRandomColorDebugComponent" field="actionFilter" text="Debug helper: this action gives the quad of the node a random colour; empty reacts to any action." />
     <item component="ClickableComponent" field="actionName" text="The action a click on the node emits; empty emits none." />
     <item component="ClickableComponent" field="blocksInput" text="Takes the press, the release and the motion over the shape even with no action, and emits nothing: a shield for what is drawn below." />
