@@ -26,6 +26,11 @@ namespace BECore::Tests {
   <component type="TransformComponent" x="7" y="8"/>
   <component type="RectComponent" width="40" height="20"/>
 </components></node>)";
+        constexpr const char* kStretchedFile = R"(<node name="Stretched"><components>
+  <component type="TransformComponent" x="7" y="8" scaleX="3" scaleY="-2"><rotation x="0" y="0" z="0.25881905" w="0.9659258"/></component>
+  <component type="RectComponent" width="40" height="20" pivotX="0.25" pivotY="1"/>
+</components></node>)";
+        constexpr const char* kMarkerFile = R"(<node name="Marker"><components><component type="TransformComponent" x="7" y="8" scaleX="3"/></components></node>)";
         constexpr const char* kSoundOnlyFile = R"(<node name="Ambience"><components><component type="AudioSourceComponent"/></components></node>)";
         constexpr Vec2 kAt{300.0f, 200.0f};
         constexpr Vec2 kPicture{64.0f, 32.0f};
@@ -65,6 +70,8 @@ namespace BECore::Tests {
             MakeEmptyDirectory(_dir);
             WriteFile(_dir / "nodes" / "Box.xml", kBoxFile);
             WriteFile(_dir / "nodes" / "Ambience.xml", kSoundOnlyFile);
+            WriteFile(_dir / "nodes" / "Stretched.xml", kStretchedFile);
+            WriteFile(_dir / "nodes" / "Marker.xml", kMarkerFile);
             _loader = MakeDirectoryNodeLoader(_dir);
             ASSERT_TRUE(_document.LoadFromString(kSceneXml));
             _manager = LoadSceneManager(_document.GetRoot(), _loader);
@@ -172,6 +179,21 @@ namespace BECore::Tests {
         ASSERT_EQ(nodes.size(), 1u);
         EXPECT_EQ(nodes[0]->GetName(), "Box"_intern);
         ASSERT_NO_FATAL_FAILURE(ExpectCentred(*nodes[0]));
+    }
+
+    TEST_F(SceneAssetDropTest, TheDrawnBoxOfAScaledAndTurnedNodeFileIsCentredOnThePointer) {
+        const auto stretched = Add(DropOf(AssetKind::Node, "config/nodes/Stretched.xml"_intern));
+        const auto marker = Add(DropOf(AssetKind::Node, "config/nodes/Marker.xml"_intern));
+        ASSERT_TRUE(stretched) << stretched.error().c_str();
+        ASSERT_TRUE(marker) << marker.error().c_str();
+
+        const Optional<NodeBox> box = FindNodeBox(**stretched);
+        ASSERT_TRUE(box);
+        const Vec2 middle = box->GetBoxToScene().TransformPoint(box->GetSize() * 0.5f);
+        EXPECT_NEAR(middle.x, kAt.x, 1e-3f);
+        EXPECT_NEAR(middle.y, kAt.y, 1e-3f);
+        // A node with no size is a point, and its scale has nothing to move
+        EXPECT_EQ((*marker)->FindTransform()->GetPosition2D(), kAt);
     }
 
     TEST_F(SceneAssetDropTest, ANodeFileWithNoTransformIsAddedAsItIs) {

@@ -195,11 +195,11 @@ namespace BECore::Tests {
         SceneNode& node = Node("Main", "A");
         node.RemoveComponent("RectComponent"_intern);
 
-        EXPECT_EQ(ItemOf(node), (Gizmo::Item{10.0f, 20.0f, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f}));
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{10.0f, 20.0f, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, false}));
 
         ApplyItem(node, Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f});
 
-        EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f}));
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f, false}));
         EXPECT_EQ(node.FindRect(), nullptr);
     }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Math/Quat.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Resource/AssetKind.h>
@@ -61,19 +63,32 @@ namespace BECore {
     /// The part of a gizmo drag that an event tells
     CORE_ENUM(NodeTransformEditPhase, uint8_t, Begin, Change, Commit, Cancel)
 
-    /// One node moved by a gizmo drag: its geometry before the drag and now
+    /// The stored values of a node that a gizmo drag writes, the position and the rotation in its parent's space
+    struct NodeGeometry {
+        Vec2 position;
+        Quat rotation;
+        float degrees = 0.0f;  ///< what GetRotationDegrees() says of @c rotation
+        Vec2 size;             ///< (0, 0) without a RectComponent, and so is the pivot
+        Vec2 pivot;
+
+        [[nodiscard]] constexpr bool operator==(const NodeGeometry&) const = default;
+    };
+
+    /// One node moved by a gizmo drag: its geometry before the drag and now, as the gizmo sees it (scene space) and as the node stores it
     struct NodeTransformEdit {
         SceneNode* node = nullptr;
         Gizmo::Item before;
         Gizmo::Item after;
+        NodeGeometry storedBefore;
+        NodeGeometry storedAfter;
     };
 
     /**
      * @brief A drag of the viewport's gizmo over the selected nodes: the hook for whoever records it (SceneEditorWidget makes it a step of the scene edit history)
      *
      * One drag is a @c Begin (the press, @c after equals @c before), a @c Change per frame in which the pointer moved, and then either a @c Commit (the release, only when
-     * something moved: the whole drag is one undo step, @c before of the press against @c after of the release) or a @c Cancel (Esc, a scene change, a node that died, the mode flipping to Play:
-     * the nodes already hold their @c before again, and @c after is the value that was undone). Emitted, not enqueued. The pointers and @c edits are valid for the frame of the event
+     * a node stores something else than at the press: the whole drag is one undo step) or a @c Cancel (Esc, a scene change, a node that died, the mode flipping to Play:
+     * the nodes already hold their @c storedBefore again, and @c after is the value that was undone). Emitted, not enqueued. The pointers and @c edits are valid for the frame of the event
      * only: a subscriber that keeps a drag copies the values and finds a node again through the tree before it writes to it.
      */
     struct NodeTransformEditEvent : public EventBase<NodeTransformEditEvent> {

@@ -60,7 +60,8 @@ namespace BECore::Gizmo {
     /// The corners in the order top left, top right, bottom right, bottom left of the unturned rect
     using Quad = Array<Vec2, 4>;
 
-    /// The geometry of a node that a gizmo moves, in the node's own values: scene units, degrees clockwise on the screen, y down, the pivot normalized in the rect
+    /// The geometry of a node that a gizmo moves, in scene space: the upright rect (the box scaled, not turned) in scene units, y down, its turn in degrees clockwise
+    /// on the screen, the pivot of the turn normalized in the rect
     struct Item {
         float x = 0.0f;
         float y = 0.0f;
@@ -69,6 +70,7 @@ namespace BECore::Gizmo {
         float rotation = 0.0f;
         float pivotX = 0.5f;
         float pivotY = 0.5f;
+        bool resizable = true;  ///< false for a node with no size to write (no RectComponent, or flattened by a scale of 0): the scale tool leaves it
 
         [[nodiscard]] constexpr bool operator==(const Item&) const = default;
     };

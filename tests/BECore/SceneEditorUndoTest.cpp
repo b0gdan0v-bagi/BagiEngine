@@ -16,6 +16,7 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -965,6 +966,36 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kEditRedo);
         EXPECT_EQ(rect.GetSize(), (Vec2{30.0f, 30.0f}));
         EXPECT_EQ(SceneText(), scaled);
+    }
+
+    TEST_F(SceneEditorUndoTest, AMoveBelowATurnedNodeDropsTheMarksOfTheLocalValuesItWroteAndUndoRestoresThem) {
+        Require(Node("Board").FindTransform()).SetRotationDegrees(30.0f);
+        SceneNode& cell = Node("Cell");
+        AddNodeBox(cell, {5.0f, 5.0f, 10.0f, 10.0f});
+        const uint64_t id = cell.GetRuntimeId();
+        const StringView transformType = TransformComponent::GetStaticTypeName();
+        const Vector<String> loaded = ComponentTexts(cell);
+        TouchHighlights& highlights = TouchHighlights::GetInstance();
+        highlights.Connect(_service.Touches());
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+        _service.ReportTouch(agent.Get(), id, transformType, "x");
+        _service.ReportTouch(agent.Get(), id, transformType, "y");
+        _service.ReportTouch(agent.Get(), id, transformType, "rotation");
+        highlights.Update(0.0f);
+        SceneNode* const nodes[] = {&cell};
+        GizmoEditSession session;
+
+        // Along the screen's x alone, which below a turn is a move along both axes of the parent
+        MoveWithGizmo(session, nodes);
+        session.Finish(ActiveScene());
+
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_EQ(highlights.FindMark(id, transformType, "x"), nullptr);
+        EXPECT_EQ(highlights.FindMark(id, transformType, "y"), nullptr);
+        EXPECT_EQ(highlights.FindMark(id, transformType, "rotation"), agent.Get());
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Cell")), loaded);
     }
 
     TEST_F(SceneEditorUndoTest, ADragOfAnElementInTheViewportIsOneStepAndACancelledOneIsNone) {

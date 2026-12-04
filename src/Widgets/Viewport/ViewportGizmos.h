@@ -45,18 +45,31 @@ namespace BECore {
     /// The frame of the image when @p camera looks at it: the panel is at @p panelMin and @p panelSize on the screen, the target is @p targetSize pixels and fits the panel at @p baseZoom
     [[nodiscard]] ViewportFrame MakeViewportFrame(const ViewportCamera& camera, const ImVec2& panelMin, const ImVec2& panelSize, const ImVec2& targetSize, float baseZoom);
 
-    /// The geometry of @p node as a gizmo item, in the node's own values; a default item for a node without a TransformComponent
+    /// The geometry of @p node as a gizmo item, in scene space; a default item for a node without a TransformComponent
     [[nodiscard]] Gizmo::Item ItemOf(const SceneNode& node);
 
-    /// Writes @p item back into @p node: the position and the rotation into its transform, the size and the pivot into its RectComponent, which a
-    /// node may not have; nothing for a node without a TransformComponent
+    /// What @p node stores of its geometry; default values for a node without a TransformComponent
+    [[nodiscard]] NodeGeometry GeometryOf(const SceneNode& node);
+
+    /// Gives @p node the values @p geometry to the bit, where a way there through scene space would round
+    void RestoreGeometry(SceneNode& node, const NodeGeometry& geometry);
+
+    /**
+     * @brief Moves @p node to @p item: what differs from ItemOf(node) goes back through the map of the node's parent into the node's own values
+     *
+     * The position and the rotation go into the TransformComponent, the size (divided by the scale the scene sees) and the pivot into the
+     * RectComponent, which a node may not have; the node's scale stays. Under no transformed node and with a scale of 1 the item's numbers are
+     * written as they are. Under a mirrored parent a turn changes its sign. Nothing is written for a node without a TransformComponent, and under
+     * a parent that flattens its space, from which the scene has no way back.
+     */
     void ApplyItem(SceneNode& node, const Gizmo::Item& item);
 
     /// True when the gizmo may move @p node: it has a TransformComponent and the editor has not locked it. A canvas-only node has no gizmo
     [[nodiscard]] bool IsMovable(const SceneNode& node);
 
-    /// The movable nodes of @p live with their geometry as items, in its order. @p live holds nodes known to be alive in the tree (HierarchyModel::ResolveLive confirms them once per frame): they
-    /// are dereferenced here. The vectors are cleared first and keep their capacity
+    /// The movable nodes of @p live with their geometry as items, in its order. A node below another movable one of @p live is left out: it moves with that one.
+    /// @p live holds nodes known to be alive in the tree (HierarchyModel::ResolveLive confirms them once per frame): they are dereferenced here. The vectors are
+    /// cleared first and keep their capacity
     void CollectMovable(Span<SceneNode* const> live, Vector<SceneNode*>& nodes, Vector<Gizmo::Item>& items);
 
     /// Writes @p items into @p nodes (the same order), which must be alive in the active scene (GizmoEditSession confirms it). Nothing is written, and false returned,
@@ -107,10 +120,11 @@ namespace BECore {
     /**
      * @brief One drag of the gizmo over live nodes: the writes into the nodes' geometry and NodeTransformEditEvent. No ImGui.
      *
-     * Begin() takes the nodes and their items (CollectMovable) and tells @c Begin; Update() writes the result of the pointer into the nodes and tells @c Change in a call
-     * where something differs from the last one; Finish() ends at the release with a @c Commit when something moved and with a @c Cancel when nothing did, so a subscriber always
-     * gets an end; Abort() gives the nodes their start values back and tells @c Cancel. The session keeps raw node pointers and a node is never touched before it is found in the tree
-     * of the active scene, so a node deleted by anything else ends the drag (CanContinue()) instead of being written to; a replaced scene has nothing left to give back, and its
+     * Begin() takes the nodes and their items (CollectMovable) and tells @c Begin; Update() writes the result of the pointer into the nodes, counted from what they stored at
+     * the press, and tells @c Change in a call where something differs from the last one; Finish() ends at the release with a @c Commit when a stored value moved and with a
+     * @c Cancel when none did, so a subscriber always gets an end; Abort() gives the nodes their stored start values back and tells @c Cancel. The session keeps raw node pointers and a node is never
+     * touched before it is found in the tree of the active scene, so a node deleted by anything else ends the drag (CanContinue()) instead of being written to; a replaced scene has nothing left to
+     * give back, and its
      * @c Cancel carries no edits. A client's structural edit (SceneEvents::SceneStructureEditedEvent) that takes a node or its transform away aborts the drag at once, and so
      * does a restore of the scenes (ScenesWillRestoreEvent), after which the session keeps no node.
      */
@@ -129,7 +143,7 @@ namespace BECore {
         /// from the last
         void Update(Scene& scene, Vec2 point, bool snapModifier, bool keepAspect);
 
-        /// The release: @c Commit when a node differs from its start, otherwise a @c Cancel
+        /// The release: @c Commit when a node stores something other than at the start, otherwise a @c Cancel
         void Finish(Scene& scene);
 
         /// Gives back the start values (to the nodes that are still in the tree of @p activeScene, when it is the scene of the drag) and tells @c Cancel. Nothing for no drag

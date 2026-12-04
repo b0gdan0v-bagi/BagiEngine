@@ -25,8 +25,8 @@ namespace BECore::Gizmo {
      *   **Snapping** rounds the sweep (not the absolute angle) to `angleStep`; the new rotation is brought into (-180, 180].
      * - Scale: one item resizes by a corner or an edge handle with the opposite corner or edge fixed in the item's turned frame (x and y are adjusted for the
      *   rotation and the pivot); an edge changes one axis, a corner both. `keepAspect` makes the change uniform (an edge then scales the other axis about its
-     *   middle). A group scales uniformly about its pivot, positions and sizes alike, by the ratio of the pointer's distance from the pivot to its distance
-     *   at the press. **Snapping** rounds the factor on the start size (per axis, or the one uniform factor) to a multiple of `scaleStep`.
+     *   middle). An item that is not resizable stays. A group scales uniformly about its pivot, positions and sizes alike, by the ratio of the pointer's
+     *   distance from the pivot to its distance at the press. **Snapping** rounds the factor on the start size (per axis, or the one uniform factor) to a multiple of `scaleStep`.
      *
      * The snap switches come from Begin(); Update()'s @c snapModifier (Ctrl held) inverts all three for that update.
      */

@@ -164,6 +164,10 @@ namespace BECore::Gizmo {
 
     void GizmoDrag::ApplyScaleOne(Vec2 point, const SnapSettings& snap, bool keepAspect) {
         const Item& start = _start[0];
+        // The minimum size would move a corner of a rect there is none to write
+        if (!start.resizable) {
+            return;
+        }
         Item& item = _result[0];
         const Vec2 center = PivotPoint(start);
         // The pointer's travel in the item's own axes, as they were at the press

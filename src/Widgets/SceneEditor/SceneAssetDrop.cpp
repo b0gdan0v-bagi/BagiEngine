@@ -65,7 +65,11 @@ namespace BECore {
             }
             node->SetGenerated(false);
             if (const IntrusivePtr<TransformComponent> transform = node->GetComponent<TransformComponent>()) {
-                transform->SetPosition2D(CornerAround(drop.position, GetNodeSize(*node).value_or(Vec2{})));
+                // Where the middle of the box is seen from a position of (0, 0): the file's scale and turn move it about the pivot. The node is at the top of
+                // the scene, so its parent's space is the scene's
+                transform->SetPosition2D({});
+                const Vec2 middle = transform->GetWorld2D().TransformPoint(GetNodeSize(*node).value_or(Vec2{}) * 0.5f);
+                transform->SetPosition2D(drop.position - middle);
             }
             return node.Get();
         }

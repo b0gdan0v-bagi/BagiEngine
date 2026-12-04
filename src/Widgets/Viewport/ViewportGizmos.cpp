@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
@@ -9,6 +10,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/ScenePick.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 #include <Events/SceneEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
@@ -65,6 +67,61 @@ namespace BECore {
             return frame.ToScreen({output.x, output.y});
         }
 
+        /// The transform the position of @p node is measured from: that of the nearest node above that has one, or null
+        const TransformComponent* FindTransformAbove(const SceneNode& node) {
+            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
+                if (const TransformComponent* const transform = above->FindTransform()) {
+                    return transform;
+                }
+            }
+            return nullptr;
+        }
+
+        /// True when @p map turns a clockwise turn into a counter-clockwise one
+        bool IsMirroring(const Affine2D& map) {
+            return map.axisX.x * map.axisY.y - map.axisY.x * map.axisX.y < 0.0f;
+        }
+
+        /// Where the pivot of the box is in the parent's box space, counted from the position: the point the node's own turn and scale leave in place
+        Vec2 PivotOffset(const NodeGeometry& geometry) {
+            return {geometry.pivot.x * geometry.size.x, geometry.pivot.y * geometry.size.y};
+        }
+
+        /// A node whose values are the scene's own: nothing above it moves them, and it is neither scaled nor turned off the Z axis
+        bool StoresSceneValues(const TransformComponent& transform, const TransformComponent* above) {
+            const Quat& rotation = transform.GetRotation();
+            return above == nullptr && transform.GetScale2D() == Vec2{1.0f, 1.0f} && rotation.x == 0.0f && rotation.y == 0.0f;
+        }
+
+        /// Drops the nodes of @p nodes that stand below another one of them. The second half of the vector is the sorted copy they are looked up in, so a
+        /// call that repeats allocates nothing
+        void KeepOutermost(Vector<SceneNode*>& nodes) {
+            const size_t count = nodes.size();
+            if (count < 2) {
+                return;
+            }
+            nodes.resize(count * 2);
+            const auto sorted = nodes.begin() + count;
+            eastl::copy(nodes.begin(), sorted, sorted);
+            eastl::sort(sorted, nodes.end());
+            size_t kept = 0;
+            for (size_t i = 0; i < count; ++i) {
+                SceneNode* const node = nodes[i];
+                bool below = false;
+                for (SceneNode* above = node->GetParent(); above != nullptr && !below; above = above->GetParent()) {
+                    below = eastl::binary_search(sorted, nodes.end(), above);
+                }
+                if (!below) {
+                    nodes[kept++] = node;
+                }
+            }
+            nodes.resize(kept);
+        }
+
+        bool AllHaveTransforms(Span<SceneNode* const> nodes) {
+            return eastl::all_of(nodes.begin(), nodes.end(), [](const SceneNode* node) { return node->GetComponent<TransformComponent>() != nullptr; });
+        }
+
         void DrawArrow(ImDrawList& drawList, const ImVec2& origin, Vec2 direction, ImU32 color) {
             const Vec2 normal{-direction.y, direction.x};
             const ImVec2 tip = Along(origin, direction, Gizmo::kArrowLength);
@@ -92,11 +149,34 @@ namespace BECore {
         if (transform == nullptr) {
             return {};
         }
-        // The node's own values, in its parent's space: what ApplyItem() writes back
-        const Vec2 position = transform->GetPosition2D();
-        const Vec2 size = GetNodeSize(node).value_or(Vec2{});
-        const Vec2 pivot = GetNodePivot(node).value_or(Vec2{});
-        return {position.x, position.y, size.x, size.y, transform->GetRotationDegrees(), pivot.x, pivot.y};
+        const RectComponent* const rect = node.FindRect();
+        const NodeBoxValues box = ReadNodeBox(*transform, rect);
+        return {box.rect.x, box.rect.y, box.rect.w, box.rect.h, box.rotationDegrees, box.pivot.x, box.pivot.y, rect != nullptr && !box.flat};
+    }
+
+    NodeGeometry GeometryOf(const SceneNode& node) {
+        const TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
+            return {};
+        }
+        return {transform->GetPosition2D(), transform->GetRotation(), transform->GetRotationDegrees(), GetNodeSize(node).value_or(Vec2{}), GetNodePivot(node).value_or(Vec2{})};
+    }
+
+    void RestoreGeometry(SceneNode& node, const NodeGeometry& geometry) {
+        TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
+            return;
+        }
+        transform->SetPosition2D(geometry.position);
+        if (transform->GetRotation() != geometry.rotation) {
+            // The degrees first: the setter keeps them beside the quaternion it makes. One that degrees do not make is written as it is
+            transform->SetRotationDegrees(geometry.degrees);
+            if (transform->GetRotation() != geometry.rotation) {
+                transform->SetRotation(geometry.rotation);
+            }
+        }
+        SetNodeSize(node, geometry.size);
+        SetNodePivot(node, geometry.pivot);
     }
 
     void ApplyItem(SceneNode& node, const Gizmo::Item& item) {
@@ -104,13 +184,53 @@ namespace BECore {
         if (transform == nullptr) {
             return;
         }
-        transform->SetPosition2D({item.x, item.y});
-        // Only a drag that turns writes the turn: SetRotationDegrees() replaces a rotation off the Z axis, which the item's heading does not say
-        if (item.rotation != transform->GetRotationDegrees()) {
-            transform->SetRotationDegrees(item.rotation);
+        const Gizmo::Item current = ItemOf(node);
+        if (item == current) {
+            return;
         }
-        SetNodeSize(node, {item.width, item.height});
-        SetNodePivot(node, {item.pivotX, item.pivotY});
+        // Only a drag that turns writes the turn: SetRotationDegrees() replaces a rotation off the Z axis, which the item's heading does not say
+        const bool turns = item.rotation != current.rotation;
+        const TransformComponent* const above = FindTransformAbove(node);
+        if (StoresSceneValues(*transform, above)) {
+            transform->SetPosition2D({item.x, item.y});
+            if (turns) {
+                transform->SetRotationDegrees(item.rotation);
+            }
+            SetNodeSize(node, {item.width, item.height});
+            SetNodePivot(node, {item.pivotX, item.pivotY});
+            return;
+        }
+        const Affine2D parentToScene = above != nullptr ? above->GetWorld2D() : Affine2D::Identity();
+        const Optional<Affine2D> sceneToParent = parentToScene.Inverse();
+        if (!sceneToParent) {
+            return;
+        }
+        const TransformPlacement place = transform->GetWorldPlacement();
+        const NodeGeometry stored = GeometryOf(node);
+        NodeGeometry next = stored;
+        if (node.FindRect() != nullptr) {
+            if (item.width != current.width && place.scale.x != 0.0f) {
+                next.size.x = item.width / place.scale.x;
+            }
+            if (item.height != current.height && place.scale.y != 0.0f) {
+                next.size.y = item.height / place.scale.y;
+            }
+            if (item.pivotX != current.pivotX) {
+                next.pivot.x = place.flipX ? 1.0f - item.pivotX : item.pivotX;
+            }
+            if (item.pivotY != current.pivotY) {
+                next.pivot.y = place.flipY ? 1.0f - item.pivotY : item.pivotY;
+            }
+        }
+        // The pivot is the one point whose place in the scene the node's own turn and scale have no part in
+        const Vec2 moved = sceneToParent->TransformDirection(Gizmo::PivotPoint(item) - Gizmo::PivotPoint(current));
+        transform->SetPosition2D(stored.position + moved - (PivotOffset(next) - PivotOffset(stored)));
+        if (turns) {
+            const float sweep = Gizmo::NormalizeAngle(item.rotation - current.rotation);
+            transform->SetRotationDegrees(Gizmo::NormalizeAngle(stored.degrees + (IsMirroring(parentToScene) ? -sweep : sweep)));
+        }
+        SetNodeSize(node, next.size);
+        SetNodePivot(node, next.pivot);
     }
 
     bool IsMovable(const SceneNode& node) {
@@ -123,17 +243,16 @@ namespace BECore {
         for (SceneNode* const node : live) {
             if (IsMovable(*node)) {
                 nodes.push_back(node);
-                items.push_back(ItemOf(*node));
             }
+        }
+        KeepOutermost(nodes);
+        for (const SceneNode* const node : nodes) {
+            items.push_back(ItemOf(*node));
         }
     }
 
     bool WriteItems(Span<SceneNode* const> nodes, Span<const Gizmo::Item> items) {
-        if (nodes.size() != items.size()) {
-            return false;
-        }
-        const bool writable = eastl::all_of(nodes.begin(), nodes.end(), [](const SceneNode* node) { return node->GetComponent<TransformComponent>() != nullptr; });
-        if (!writable) {
+        if (nodes.size() != items.size() || !AllHaveTransforms(nodes)) {
             return false;
         }
         for (size_t i = 0; i < nodes.size(); ++i) {
@@ -243,7 +362,8 @@ namespace BECore {
         _confirmed = false;
         _edits.clear();
         for (size_t i = 0; i < nodes.size(); ++i) {
-            _edits.push_back({nodes[i], items[i], items[i]});
+            const NodeGeometry stored = GeometryOf(*nodes[i]);
+            _edits.push_back({nodes[i], items[i], items[i], stored, stored});
         }
         Emit(NodeTransformEditPhase::Begin);
         return true;
@@ -252,7 +372,7 @@ namespace BECore {
     bool GizmoEditSession::ConfirmNodes(Scene& scene) {
         HierarchyModel::ResolveLive(scene.GetRootNode(), {_nodes.data(), _nodes.size()}, _alive, _missing);
         // A node that lost its TransformComponent has nothing to write to, so the drag ends as it does for a dead node
-        return _alive.size() == _nodes.size() && eastl::all_of(_nodes.begin(), _nodes.end(), [](const SceneNode* node) { return node->GetComponent<TransformComponent>() != nullptr; });
+        return _alive.size() == _nodes.size() && AllHaveTransforms({_nodes.data(), _nodes.size()});
     }
 
     bool GizmoEditSession::CanContinue(Scene* activeScene) {
@@ -275,9 +395,17 @@ namespace BECore {
         // Nothing is recorded or told when the write fails, so a Commit never carries values the nodes did not get
         const bool alive = changed && (_confirmed || ConfirmNodes(scene));
         _confirmed = false;
-        if (alive && WriteItems({_nodes.data(), _nodes.size()}, result)) {
+        if (!alive || !AllHaveTransforms({_nodes.data(), _nodes.size()})) {
+            return;
+        }
+        // From the press again, so that what goes through the map of a parent never builds on what it rounded the last time
+        for (const NodeTransformEdit& edit : _edits) {
+            RestoreGeometry(*edit.node, edit.storedBefore);
+        }
+        if (WriteItems({_nodes.data(), _nodes.size()}, result)) {
             for (size_t i = 0; i < _edits.size() && i < result.size(); ++i) {
                 _edits[i].after = result[i];
+                _edits[i].storedAfter = GeometryOf(*_edits[i].node);
             }
             Emit(NodeTransformEditPhase::Change);
         }
@@ -288,7 +416,7 @@ namespace BECore {
             return;
         }
         _confirmed = false;
-        const bool moved = eastl::any_of(_edits.begin(), _edits.end(), [](const NodeTransformEdit& edit) { return !(edit.before == edit.after); });
+        const bool moved = eastl::any_of(_edits.begin(), _edits.end(), [](const NodeTransformEdit& edit) { return !(edit.storedBefore == edit.storedAfter); });
         if (moved) {
             _drag.End();
             _handle = Gizmo::Handle::None;
@@ -309,7 +437,7 @@ namespace BECore {
         size_t kept = 0;
         for (const NodeTransformEdit& edit : _edits) {
             if (sameScene && HierarchyModel::FindNode(activeScene->GetRootNode(), edit.node)) {
-                ApplyItem(*edit.node, edit.before);
+                RestoreGeometry(*edit.node, edit.storedBefore);
                 _edits[kept++] = edit;
             }
         }

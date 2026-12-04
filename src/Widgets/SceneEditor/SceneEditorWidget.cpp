@@ -82,18 +82,20 @@ namespace BECore {
                 return;
             }
             const IComponent* const rect = edit.node->FindRect();
+            const NodeGeometry& before = edit.storedBefore;
+            const NodeGeometry& after = edit.storedAfter;
             struct MovedField {
                 const IComponent* holder;
                 StringView name;
-                float Gizmo::Item::* value;
+                bool moved;
             };
-            const MovedField fields[] = {{transform, "x", &Gizmo::Item::x},
-                                         {transform, "y", &Gizmo::Item::y},
-                                         {rect, "width", &Gizmo::Item::width},
-                                         {rect, "height", &Gizmo::Item::height},
-                                         {transform, "rotation", &Gizmo::Item::rotation}};
+            const MovedField fields[] = {{transform, "x", before.position.x != after.position.x},
+                                         {transform, "y", before.position.y != after.position.y},
+                                         {rect, "width", before.size.x != after.size.x},
+                                         {rect, "height", before.size.y != after.size.y},
+                                         {transform, "rotation", before.rotation != after.rotation}};
             for (const MovedField& field : fields) {
-                if (field.holder != nullptr && edit.before.*field.value != edit.after.*field.value) {
+                if (field.holder != nullptr && field.moved) {
                     TouchHighlights::GetInstance().Dismiss(edit.node->GetRuntimeId(), field.holder->GetTypeMeta().typeName, field.name);
                 }
             }

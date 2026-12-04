@@ -28,7 +28,8 @@ namespace BECore {
      *
      * A texture, a font or a sound becomes a node named after the file with the components that show or play it (a name a sibling has
      * gets a number). A node file (`config/<ref>.xml`) becomes an instance of it (`Scene::InstantiateNode`) under the file's own name, so a
-     * Save writes `<node ref>`; its `TransformComponent`, when it has one, is centred on the position.
+     * Save writes `<node ref>`; the box of its `TransformComponent`, when it has one, is centred on the position as the file's scale and turn show it
+     * (a node without a size is placed there).
      *
      * Needs no ImGui; a node file is read only through @p loader.
      *
