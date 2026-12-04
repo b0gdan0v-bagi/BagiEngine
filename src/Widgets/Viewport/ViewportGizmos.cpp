@@ -88,19 +88,17 @@ namespace BECore {
     }
 
     Gizmo::Item ItemOf(const SceneNode& node) {
-        const auto transform = node.GetComponent<TransformComponent>();
-        const Optional<Vec2> size = GetNodeSize(node);
-        const Optional<Vec2> pivot = GetNodePivot(node);
-        if (!transform || !size || !pivot) {
+        const TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
             return {};
         }
-        const Vec2 position = transform->GetPosition2D();
-        return {position.x, position.y, size->x, size->y, transform->GetRotationDegrees(), pivot->x, pivot->y};
+        const NodeBoxValues box = ReadNodeBox(*transform, node.FindRect());
+        return {box.rect.x, box.rect.y, box.rect.w, box.rect.h, box.rotationDegrees, box.pivot.x, box.pivot.y};
     }
 
     void ApplyItem(SceneNode& node, const Gizmo::Item& item) {
-        const auto transform = node.GetComponent<TransformComponent>();
-        if (!transform) {
+        TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
             return;
         }
         transform->SetPosition2D({item.x, item.y});

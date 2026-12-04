@@ -2,7 +2,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -191,6 +193,22 @@ namespace BECore::Tests {
 
         ApplyItem(node, Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f});
         EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
+    }
+
+    TEST_F(ViewportGizmosTest, TheSizeAndThePivotOfAnItemAreThoseOfTheRectOfANodeThatHasOne) {
+        SceneNode& node = Node("Main", "A");
+        AddNodeBox(node, {10.0f, 20.0f, 7.0f, 8.0f});
+        const RectComponent& rect = Require(node.FindRect());
+
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{10.0f, 20.0f, 7.0f, 8.0f, 30.0f, 0.25f, 0.75f}));
+
+        ApplyItem(node, Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f});
+
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
+        EXPECT_EQ(rect.GetSize(), (Vec2{3.0f, 4.0f}));
+        EXPECT_EQ(rect.GetPivot(), (Vec2{0.1f, 0.2f}));
+        EXPECT_EQ(TransformOf("A")._width, 100.0f);
+        EXPECT_EQ(TransformOf("A")._pivotX, 0.25f);
     }
 
     TEST_F(ViewportGizmosTest, ANodeIsMovableWithATransformAndNotLocked) {

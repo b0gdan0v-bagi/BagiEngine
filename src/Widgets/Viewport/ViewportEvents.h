@@ -61,7 +61,7 @@ namespace BECore {
     /// The part of a gizmo drag that an event tells
     CORE_ENUM(NodeTransformEditPhase, uint8_t, Begin, Change, Commit, Cancel)
 
-    /// One node moved by a gizmo drag: its TransformComponent fields before the drag and now
+    /// One node moved by a gizmo drag: its geometry before the drag and now
     struct NodeTransformEdit {
         SceneNode* node = nullptr;
         Gizmo::Item before;

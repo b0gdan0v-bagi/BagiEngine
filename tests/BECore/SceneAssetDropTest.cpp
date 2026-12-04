@@ -1,5 +1,6 @@
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
@@ -22,7 +23,8 @@ namespace BECore::Tests {
 
         constexpr const char* kSceneXml = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes/></scene></scenes></SceneManager>)";
         constexpr const char* kBoxFile = R"(<node name="Box"><components>
-  <component type="TransformComponent" x="7" y="8" width="40" height="20"/>
+  <component type="TransformComponent" x="7" y="8"/>
+  <component type="RectComponent" width="40" height="20"/>
 </components></node>)";
         constexpr const char* kSoundOnlyFile = R"(<node name="Ambience"><components><component type="AudioSourceComponent"/></components></node>)";
         constexpr Vec2 kAt{300.0f, 200.0f};
@@ -38,6 +40,15 @@ namespace BECore::Tests {
             const Rect& rect = box->GetUprightRect();
             EXPECT_FLOAT_EQ(rect.x + rect.w * 0.5f, kAt.x);
             EXPECT_FLOAT_EQ(rect.y + rect.h * 0.5f, kAt.y);
+        }
+
+        void ExpectComponents(const SceneNode& node, std::initializer_list<StringView> types) {
+            const auto& components = node.GetComponents();
+            ASSERT_EQ(components.size(), types.size()) << node.GetName().CStr();
+            size_t index = 0;
+            for (const StringView type : types) {
+                EXPECT_EQ(components[index++]->GetTypeMeta().typeName, type) << node.GetName().CStr();
+            }
         }
 
     }  // namespace
@@ -113,6 +124,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(sprite);
         EXPECT_FLOAT_EQ(size->x, kPicture.x);
         EXPECT_FLOAT_EQ(size->y, kPicture.y);
+        ExpectComponents(*nodes[0], {TransformComponent::GetStaticTypeName(), RectComponent::GetStaticTypeName(), SpriteRendererComponent::GetStaticTypeName()});
         EXPECT_EQ(sprite->_texturePath, "assets/pieces/drop_probe_rook.png"_intern);
         ASSERT_NO_FATAL_FAILURE(ExpectCentred(*nodes[0]));
     }
@@ -134,6 +146,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(sound) << sound.error().c_str();
 
         ASSERT_NO_FATAL_FAILURE(ExpectCentred(**font));
+        ExpectComponents(**font, {TransformComponent::GetStaticTypeName(), RectComponent::GetStaticTypeName(), TextComponent::GetStaticTypeName()});
+        ExpectComponents(**sound, {AudioSourceComponent::GetStaticTypeName()});
         const IntrusivePtr<TextComponent> text = (*font)->GetComponent<TextComponent>();
         ASSERT_TRUE(text);
         EXPECT_EQ(text->_text, "drop_probe_serif");
@@ -152,6 +166,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SaveAndReload());
         const pugi::xml_node saved = _saved.GetRoot().GetPugiNode().child("scenes").child("scene").child("nodes").child("node");
         EXPECT_STREQ(saved.attribute("ref").as_string(), "nodes/Box");
+        // The drop writes only the position: the size stays the node file's
+        EXPECT_FALSE(saved.child("components").find_child_by_attribute("component", "type", "RectComponent"));
         const auto& nodes = Main(_reloaded).GetRootNode().GetChildren();
         ASSERT_EQ(nodes.size(), 1u);
         EXPECT_EQ(nodes[0]->GetName(), "Box"_intern);

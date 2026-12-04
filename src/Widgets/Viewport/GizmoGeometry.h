@@ -60,7 +60,7 @@ namespace BECore::Gizmo {
     /// The corners in the order top left, top right, bottom right, bottom left of the unturned rect
     using Quad = Array<Vec2, 4>;
 
-    /// The fields of a TransformComponent that a gizmo moves: scene units, degrees clockwise on the screen, y down, the pivot normalized in the rect
+    /// The geometry of a node that a gizmo moves, in the node's own values: scene units, degrees clockwise on the screen, y down, the pivot normalized in the rect
     struct Item {
         float x = 0.0f;
         float y = 0.0f;

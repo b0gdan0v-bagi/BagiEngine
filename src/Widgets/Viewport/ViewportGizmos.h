@@ -48,17 +48,18 @@ namespace BECore {
     /// The geometry of @p node as a gizmo item, in the node's own values; a default item for a node without a TransformComponent
     [[nodiscard]] Gizmo::Item ItemOf(const SceneNode& node);
 
-    /// Writes @p item back into @p node; nothing for a node without a TransformComponent
+    /// Writes @p item back into @p node: the position and the rotation into its transform, the size and the pivot where NodeBox.h writes them;
+    /// nothing for a node without a TransformComponent
     void ApplyItem(SceneNode& node, const Gizmo::Item& item);
 
     /// True when the gizmo may move @p node: it has a TransformComponent and the editor has not locked it. A canvas-only node has no gizmo
     [[nodiscard]] bool IsMovable(const SceneNode& node);
 
-    /// The movable nodes of @p live with their transforms as items, in its order. @p live holds nodes known to be alive in the tree (HierarchyModel::ResolveLive confirms them once per frame): they
+    /// The movable nodes of @p live with their geometry as items, in its order. @p live holds nodes known to be alive in the tree (HierarchyModel::ResolveLive confirms them once per frame): they
     /// are dereferenced here. The vectors are cleared first and keep their capacity
     void CollectMovable(Span<SceneNode* const> live, Vector<SceneNode*>& nodes, Vector<Gizmo::Item>& items);
 
-    /// Writes @p items into the TransformComponents of @p nodes (the same order), which must be alive in the active scene (GizmoEditSession confirms it). Nothing is written, and false returned,
+    /// Writes @p items into @p nodes (the same order), which must be alive in the active scene (GizmoEditSession confirms it). Nothing is written, and false returned,
     /// when a node has no transform or the sizes differ
     bool WriteItems(Span<SceneNode* const> nodes, Span<const Gizmo::Item> items);
 
@@ -104,7 +105,7 @@ namespace BECore {
     };
 
     /**
-     * @brief One drag of the gizmo over live nodes: the writes into the TransformComponents and NodeTransformEditEvent. No ImGui.
+     * @brief One drag of the gizmo over live nodes: the writes into the nodes' geometry and NodeTransformEditEvent. No ImGui.
      *
      * Begin() takes the nodes and their items (CollectMovable) and tells @c Begin; Update() writes the result of the pointer into the nodes and tells @c Change in a call
      * where something differs from the last one; Finish() ends at the release with a @c Commit when something moved and with a @c Cancel when nothing did, so a subscriber always
