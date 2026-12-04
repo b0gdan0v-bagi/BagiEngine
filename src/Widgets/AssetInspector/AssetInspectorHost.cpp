@@ -55,6 +55,11 @@ namespace BECore {
         catalog.Rebuild(Files());
         const AssetFile* const file = catalog.Find(path);
         if (file == nullptr) {
+            // A window that stays for its unsaved edits is still reached by the path of the file that is gone
+            if (AssetInspectorWindow* const kept = Find(path); kept != nullptr && kept->missing && !kept->closing) {
+                kept->focusRequested = true;
+                return {AssetOpenOutcome::Raised, kept, {}};
+            }
             return {AssetOpenOutcome::Refused, nullptr, Format("'{}' is not an asset of the content", ShownClientText(path))};
         }
         if (file->kind == AssetKind::Scene) {
@@ -171,6 +176,9 @@ namespace BECore {
         // By index: an inspector told of its file may open another asset, which adds a window
         for (size_t i = 0; i < _windows.size(); ++i) {
             AssetInspectorWindow& window = *_windows[i];
+            if (window.inspector && window.inspector->TakeFileWritten()) {
+                window.changed = true;
+            }
             if (window.changed && !window.closing) {
                 window.changed = false;
                 ApplyChange(window);

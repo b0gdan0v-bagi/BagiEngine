@@ -3,13 +3,17 @@
 #include <BECore/File/Path.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
+#include <Widgets/AssetInspector/ConfigAssetInspector.h>
 
 namespace BECore {
 
     namespace {
 
         /// The types of the editor itself. A function that the first lookup calls: a static initializer in a file nothing refers to is dropped by the linker
-        void AddBuiltInInspectors(Vector<AssetInspectorType>& /*types*/) {}
+        void AddBuiltInInspectors(Vector<AssetInspectorType>& types) {
+            types.push_back(AssetInspectorType{ConfigAssetInspector::kId, AssetKind::Config, String(),
+                                               [](const AssetInspectorContext& context) -> UniquePtr<IAssetInspector> { return MakeUnique<ConfigAssetInspector>(context); }});
+        }
 
         bool TakesSameFiles(const AssetInspectorType& left, const AssetInspectorType& right) {
             return left.kind == right.kind && EqualsIgnoreAsciiCase(left.suffix, right.suffix);

@@ -76,6 +76,14 @@ namespace BECore {
         // The way to see a change where nothing watches the files, and to find one the watch lost
         if (event.commandId == EditorCommandIds::kAssetBrowserRescan) {
             _host.CheckFiles();
+            return;
+        }
+        // The window that is the undo target takes the commands of its document; by index, as a command may open another asset
+        for (size_t i = 0; i < _host.GetWindows().size(); ++i) {
+            const AssetInspectorWindow& window = *_host.GetWindows()[i];
+            if (!window.closing && window.inspector && window.inspector->RunCommand(event.commandId.ToStringView())) {
+                break;
+            }
         }
     }
 
@@ -124,15 +132,16 @@ namespace BECore {
         }
 
         bool open = true;
-        const bool shown = ImGui::Begin(window.title.c_str(), &open);
-        // Asked of a collapsed window too, which can have the focus
-        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
-            focused = window.path;
-            if (window.inspector && _focusedPath != window.path) {
-                window.inspector->OnFocusGained();
-            }
-        }
+        const bool unsaved = window.inspector && window.inspector->HasUnsavedEdits();
+        const bool shown = ImGui::Begin(window.title.c_str(), &open, unsaved ? ImGuiWindowFlags_UnsavedDocument : ImGuiWindowFlags_None);
         if (shown) {
+            // A collapsed window can have the focus too: it arrives when the window shows
+            if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+                focused = window.path;
+                if (window.inspector && _focusedPath != window.path) {
+                    window.inspector->OnFocusGained();
+                }
+            }
             DrawCommonPart(window);
             if (window.inspector) {
                 window.inspector->Draw();
@@ -141,6 +150,9 @@ namespace BECore {
         ImGui::End();
         if (!open) {
             AssetInspectorHost::Close(window);
+        }
+        if (window.inspector && (!shown || !open)) {
+            window.inspector->OnHidden();
         }
     }
 

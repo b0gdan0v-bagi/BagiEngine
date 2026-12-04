@@ -81,8 +81,8 @@ namespace BECore {
         /**
          * @brief Opens the window of the asset @p path, or asks for the focus of the one that is open
          *
-         * @p path is accepted only when it is exactly a path the asset catalog lists, which is made again here. A scene file gets no window
-         * (`Scene`): the caller shows the Scene Editor.
+         * @p path is accepted only when it is exactly a path the asset catalog lists, which is made again here, or the path of a window whose file is
+         * gone. A scene file gets no window (`Scene`): the caller shows the Scene Editor.
          */
         [[nodiscard]] AssetOpenResult Open(StringView path);
 
@@ -103,7 +103,8 @@ namespace BECore {
         void CheckReferences(AssetInspectorWindow& window) const;
 
         /**
-         * @brief Looks at the files of the marked windows, then destroys the windows marked `closing`, with their inspectors
+         * @brief Looks at the files of the marked windows and of those whose inspector wrote its own, then destroys the windows marked `closing`, with
+         * their inspectors
          *
          * Called between two frames: the draw data of the frame in which a window closed still names what its inspector drew.
          */

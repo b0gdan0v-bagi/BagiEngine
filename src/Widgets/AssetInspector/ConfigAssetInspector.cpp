@@ -1,0 +1,242 @@
+#include "ConfigAssetInspector.h"
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
+#include <Widgets/ConfigEditor/ConfigDocumentStore.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/Icons/IconsLucide.h>
+#include <Widgets/ImGuiTheme.h>
+#include <imgui.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kNoPanel = "Read only: this editor has no Config Editor panel, which keeps the edits of the configs";
+        constexpr StringView kSpriteLibrary = "Read only: the sprites are edited in the Sprite Library panel";
+        constexpr StringView kNotLoaded = "Read only: this file is not the loaded config of its name (another file of that name wins, or it was made after the start)";
+
+        /// A wrapped line in @p color
+        void DrawLine(const ImVec4& color, StringView text) {
+            ImGui::PushStyleColor(ImGuiCol_Text, color);
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(text.data(), text.data() + text.size());
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleColor();
+        }
+
+    }  // namespace
+
+    ConfigAssetInspector::ConfigAssetInspector(const AssetInspectorContext& context)
+        : _path(context.path), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
+        // Marked at once, so the window has its session before it is drawn
+        if (ConfigDocumentStore* const store = FindStore()) {
+            store->Show(_config);
+        }
+    }
+
+    ConfigAssetInspector::~ConfigAssetInspector() {
+        // The undo target is given back by `~IUndoTarget`
+        if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get()) {
+            store->ReleaseSave(*this);
+            if (!_config.Empty()) {
+                store->Unshow(_config);
+            }
+        }
+    }
+
+    ConfigDocumentStore* ConfigAssetInspector::FindStore() const {
+        ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get();
+        if (store == nullptr) {
+            _config = PoolString{};
+            _refusal = kNoPanel;
+            _epoch = 0;
+            return nullptr;
+        }
+        const ConfigManager& manager = store->GetConfigManager();
+        if (_epoch != store->GetEpoch() || _configCount != manager.GetConfigCount()) {
+            _epoch = store->GetEpoch();
+            _configCount = manager.GetConfigCount();
+            FindConfig(manager);
+        }
+        return _config.Empty() ? nullptr : store;
+    }
+
+    void ConfigAssetInspector::FindConfig(const ConfigManager& manager) const {
+        _config = PoolString{};
+        _refusal = kNotLoaded;
+        for (const PoolString name : manager.GetAllConfigNames()) {
+            // A config is known by its stem, so only the file it was loaded from may be edited as it
+            if (StringView(MakeConfigDocument(manager, EditorDocumentKind::Config, name.ToStringView(), false, name).path) != _path.ToStringView()) {
+                continue;
+            }
+            if (name == ConfigNames::textureLibrary) {
+                _refusal = kSpriteLibrary;
+            } else if (manager.GetConfig(name)) {
+                _config = name;
+                _refusal = {};
+            }
+            return;
+        }
+    }
+
+    ConfigDocumentSession* ConfigAssetInspector::FindSession() const {
+        const ConfigDocumentStore* const store = FindStore();
+        return store != nullptr ? store->Find(_config) : nullptr;
+    }
+
+    StringView ConfigAssetInspector::GetRefusal() const {
+        FindStore();
+        return _refusal;
+    }
+
+    bool ConfigAssetInspector::HasUnsavedEdits() const {
+        const ConfigDocumentSession* const session = FindSession();
+        return session != nullptr && session->HasUnsavedEdits();
+    }
+
+    void ConfigAssetInspector::OnFocusGained() {
+        // A window that takes no edit leaves the target, as every other window does
+        if (ConfigDocumentStore* const store = FindStore()) {
+            store->ClaimSave(*this);
+            EditorUndoRegistry::GetInstance().Focus(*this);
+        }
+    }
+
+    void ConfigAssetInspector::OnHidden() {
+        GiveBackUndoTarget();
+    }
+
+    void ConfigAssetInspector::GiveBackUndoTarget() {
+        EditorUndoRegistry::GetInstance().Release(*this);
+        if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get()) {
+            store->ReleaseSave(*this);
+        }
+    }
+
+    bool ConfigAssetInspector::RunCommand(StringView id) {
+        if (!EditorUndoRegistry::GetInstance().IsTarget(*this)) {
+            return false;
+        }
+        const auto is = [id](PoolString command) { return id == command.ToStringView(); };
+        ConfigDocumentSession* const session = FindSession();
+        // The views see a step by the version of the history
+        const auto textChanged = [](StringView) {};
+        if (is(EditorCommandIds::kEditUndo)) {
+            if (session != nullptr) {
+                session->Undo(textChanged);
+            }
+        } else if (is(EditorCommandIds::kEditRedo)) {
+            if (session != nullptr) {
+                session->Redo(textChanged);
+            }
+        } else if (is(EditorCommandIds::kConfigSave)) {
+            Save();
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    bool ConfigAssetInspector::TakeFileWritten() {
+        return eastl::exchange(_written, false);
+    }
+
+    const CommandHistory& ConfigAssetInspector::GetHistory() const {
+        const ConfigDocumentSession* const session = FindSession();
+        return session != nullptr ? session->GetHistory() : _noHistory;
+    }
+
+    EditResult ConfigAssetInspector::JumpTo(size_t position) {
+        ConfigDocumentSession* const session = FindSession();
+        return session != nullptr ? session->JumpTo(position, [](StringView) {}) : EditResult::NothingToDo;
+    }
+
+    void ConfigAssetInspector::Save() {
+        // The rule of the Save button: only edits are written
+        if (ConfigDocumentSession* const session = FindSession(); session != nullptr && session->HasUnsavedEdits()) {
+            _written = session->Save() || _written;
+        }
+    }
+
+    void ConfigAssetInspector::Reload() {
+        if (ConfigDocumentSession* const session = FindSession()) {
+            session->Reload();
+            _written = true;
+        }
+    }
+
+    void ConfigAssetInspector::DrawActions(const ConfigDocumentSession& session, bool& save, bool& reload) const {
+        const bool unsaved = session.HasUnsavedEdits();
+        ImGui::BeginDisabled(!unsaved);
+        save = IconTextButton(ICON_LC_SAVE, "Save", "Write the unsaved changes to the config file");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        reload = IconTextButton(ICON_LC_REFRESH_CW, "Reload", "Read the config again from disk");
+        if (unsaved) {
+            ImGui::SameLine();
+            ImGui::TextColored(GetImGuiPalette().warning, "(unsaved changes)");
+        }
+        if (session.ShowsChangedOnDiskNotice()) {
+            DrawLine(GetImGuiPalette().warning, "changed on disk, unsaved edits dropped");
+        }
+        if (!session.GetTextModeNote().empty()) {
+            DrawLine(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), session.GetTextModeNote());
+        }
+        ImGui::Separator();
+    }
+
+    void ConfigAssetInspector::DrawReloadQuestion(const ConfigDocumentSession& session, bool& discard) const {
+        if (!ImGui::BeginPopupModal(_reloadPopup.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            return;
+        }
+        const StringView name = _config.ToStringView();
+        ImGui::Text("You have unsaved changes in '%.*s'.", static_cast<int>(name.size()), name.data());
+        ImGui::TextUnformatted("Reload from disk and discard all changes?");
+        ImGui::Separator();
+        discard = IconTextButton(ICON_LC_UNDO_2, "Discard & Reload");
+        ImGui::SameLine();
+        const bool cancel = IconTextButton(ICON_LC_X, "Cancel") || (ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Escape, false));
+        // The edits may go while the question is open, to a change on disk or another editor of the session
+        if (discard || cancel || !session.HasUnsavedEdits()) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    void ConfigAssetInspector::Draw() {
+        ConfigDocumentStore* const store = FindStore();
+        if (store == nullptr) {
+            GiveBackUndoTarget();
+            DrawLine(GetImGuiPalette().warning, _refusal);
+            return;
+        }
+        // Every frame: a store that is new since the window opened has to hear of it
+        ConfigDocumentSession& session = store->Show(_config);
+        if (EditorUndoRegistry::GetInstance().IsTarget(*this)) {
+            store->ClaimSave(*this);
+        }
+        bool save = false;
+        bool reload = false;
+        bool discard = false;
+        ImGui::PushID("configAsset");
+        DrawActions(session, save, reload);
+        if (reload && session.HasUnsavedEdits()) {
+            ImGui::OpenPopup(_reloadPopup.c_str());
+            reload = false;
+        }
+        DrawReloadQuestion(session, discard);
+        _view.Draw(session);
+        ImGui::PopID();
+        // After the walk: both replace what it reads
+        if (save) {
+            Save();
+        }
+        if (reload || discard) {
+            Reload();
+        }
+    }
+
+}  // namespace BECore

@@ -238,6 +238,43 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsInspectorDrawn(kClick));
     }
 
+    TEST_F(AssetInspectorWidgetTest, AWindowThatDoesNotShowTellsItsInspectorAndTheFocusArrivesWhenItShows) {
+        Open(kBoard);
+        const ProbeInspector* const board = _probes.Find(kBoard);
+        ASSERT_NE(board, nullptr);
+        ASSERT_EQ(board->focuses, 1);
+        ASSERT_EQ(board->hides, 0);
+
+        Frame([this] { ImGui::SetWindowCollapsed(Window(kBoard).title.c_str(), true); });
+        Settle();
+
+        EXPECT_GT(board->hides, 0);
+        EXPECT_EQ(board->focuses, 1);
+
+        Frame([this] { ImGui::SetWindowCollapsed(Window(kBoard).title.c_str(), false); });
+        Settle();
+
+        EXPECT_EQ(board->focuses, 2);
+    }
+
+    TEST_F(AssetInspectorWidgetTest, ACommandIsOfferedToTheWindowsUntilOneTakesIt) {
+        Open(kBoard);
+        Open(kClick);
+        ProbeInspector* const board = _probes.Find(kBoard);
+        const ProbeInspector* const click = _probes.Find(kClick);
+        ASSERT_NE(board, nullptr);
+        ASSERT_NE(click, nullptr);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kEditUndo);
+
+        EXPECT_EQ(board->commands.size(), 1u);
+        EXPECT_EQ(click->commands.size(), 1u);
+        board->takesCommands = true;
+        EditorCommandEvent::Emit(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(board->commands.size(), 2u);
+        EXPECT_EQ(click->commands.size(), 1u);
+    }
+
     TEST_F(AssetInspectorWidgetTest, TheCloseButtonClosesTheWindowAndTheInspectorDiesInTheNextFrame) {
         Open(kBoard);
         ASSERT_NE(Drawn(kBoard), nullptr);

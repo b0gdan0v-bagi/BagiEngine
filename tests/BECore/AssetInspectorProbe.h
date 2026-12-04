@@ -80,13 +80,27 @@ namespace BECore::Tests {
         void OnFocusGained() override {
             ++focuses;
         }
+        void OnHidden() override {
+            ++hides;
+        }
+        bool RunCommand(StringView id) override {
+            commands.push_back(String(id));
+            return takesCommands;
+        }
+        [[nodiscard]] bool TakeFileWritten() override {
+            return eastl::exchange(written, false);
+        }
 
         const PoolString path;
         const AssetKind kind;
         int draws = 0;
         int changes = 0;
         int focuses = 0;
+        int hides = 0;
+        Vector<String> commands;
+        bool takesCommands = false;
         bool unsaved = false;
+        bool written = false;
 
     private:
         InspectorProbes& _probes;

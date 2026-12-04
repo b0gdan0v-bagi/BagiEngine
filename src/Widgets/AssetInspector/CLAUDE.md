@@ -4,7 +4,7 @@ The window of one asset, opened by a double click in the Asset Browser. Editor o
 
 ## The inspector
 
-`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext` (the virtual path, the kind, the file system). Whatever it takes, its destructor gives back. Its path never changes: a renamed file gets a new window and a new inspector.
+`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext` (the virtual path, the kind, the file system). Whatever it takes, its destructor gives back. Its path never changes: a renamed file gets a new window and a new inspector. An inspector that edits hears where the focus is (`OnFocusGained`, `OnHidden`), is offered editor commands (`RunCommand`) and says when it wrote its own file (`TakeFileWritten`).
 
 ## The registry
 
@@ -28,13 +28,13 @@ A suffix whose extension the Asset Browser does not list (`.deck`) adds it to th
 
 `AssetInspectorHost` owns the windows, at most one per asset.
 
-- **`Open`** takes exactly a path the asset catalog lists, which is made again on the call: a text from a client is compared with the listed files and never interned before it matched one. It answers opened, raised, a scene file (no window: the one scene file holds every scene, so the caller shows the Scene Editor) or a refusal with a sentence.
+- **`Open`** takes exactly a path the asset catalog lists, which is made again on the call, or the path of an open window whose file is gone, so that one is still raised: a text from a client is compared with those and never interned before it matched a listed file. It answers opened, raised, a scene file (no window: the one scene file holds every scene, so the caller shows the Scene Editor) or a refusal with a sentence.
 - **The common part** (the real file and the users of `FindAssetReferences`) is read on open, after a change of the file ("Following the disk") and by `CheckReferences`, never per frame, because it reads every content source.
 - **`Close` only marks.** `ApplyPending`, between two frames, destroys: the draw data of the frame in which a window closed still names the textures of its inspector. An `Open` before that brings the window back with its inspector.
 
 ## Following the disk
 
-The host watches both asset mounts (consumer `AssetInspector`). A notice only marks the windows it concerns: those of the path, those below a folder reported as itself, and for a style sheet every `.ui.html` window, since any of them may link it. The next `ApplyPending` looks at each:
+The host watches both asset mounts (consumer `AssetInspector`). A notice only marks the windows it concerns: those of the path, those below a folder reported as itself, and for a style sheet every `.ui.html` window, since any of them may link it. The next `ApplyPending` looks at each, and at a window whose inspector wrote its file, which needs no watch:
 
 | The file | The window |
 |----------|------------|
@@ -51,8 +51,18 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 - **Order in `WidgetsConfig.xml`:** after `ImGuiWidget`, the Config Editor and the Asset Browser. Widgets die last created first, so the inspectors die while the ImGui context and the Config Editor's model they use are alive.
 - **A window** docks like any other; a new one floats, cascaded. Its ImGui id is the asset's path (`###AssetInspector/<virtual path>`), so ImGui keeps its place per asset; open windows are not opened again after a restart or a mode switch. A second open brings it to the front, selecting its tab in a dock.
-- **Content:** the common part (path, kind, real file, the users with "Check again"), then the inspector's `Draw`, only while the window shows: a collapsed window or a tab behind another draws nothing of it.
+- **Content:** the common part (path, kind, real file, the users with "Check again"), then the inspector's `Draw`, only while the window shows: a collapsed window or a tab behind another draws nothing of it. Its inspector hears `OnHidden`, and the focus arrives anew when it shows. A window with unsaved edits carries ImGui's unsaved mark.
+- **Commands:** `assetBrowser.rescan` is the widget's; any other goes to the inspectors until one takes it.
 - **A scene file** shows and focuses the Scene Editor (`EditorPanelRegistry`, the window `Scene Editor`). No scene is switched and nothing is saved or discarded.
+
+## The config window
+
+`ConfigAssetInspector`, the built-in type of the kind `Config`, is another editor of the Config Editor's sessions (`ConfigEditor/CLAUDE.md`, "Sessions"): the objects or the XML tree through its own `ConfigSessionView`, Save, Reload (asks first when there are unsaved edits), the "changed on disk" line and the note of text mode.
+
+- **It owns no edit.** It marks the session shown and finds the store in each call. So the window, the panel and `doc_*` see one document with one history, closing the window asks nothing and drops nothing, and `editor_state` lists what it left unsaved.
+- **Undo and save.** While it has the focus and shows it is the undo target and claims `config.save` (`ConfigDocumentStore::ClaimSave`), with or without the Config Editor panel open; hidden or closed, it gives both back. `edit.undo`, `edit.redo` and `config.save` reach it only while it is the target.
+- **The disk** is followed by the config manager's hot reload, as in the panel, never by the window's own notice: a reload on it would drop edits. A deleted file keeps the loaded config, so Save writes it again, and a Reload that discards the edits lets the window close.
+- **Refused, with a line saying why:** the sprite library's file (the Sprite Library edits it); a file that is not the loaded config of its name, since a config is known by its stem and another layer or folder may win it, or the file was made after the start; an editor with no Config Editor panel, which keeps the store.
 
 ## Control API
 

@@ -111,6 +111,45 @@ namespace BECore::Tests {
         EXPECT_EQ(_probes.made, 1);
     }
 
+    TEST_F(AssetInspectorHostTest, AWindowThatStaysForAGoneFileIsRaisedByItsPath) {
+        AssetInspectorWindow& window = Opened("assets/board.png");
+        ProbeInspector* const board = _probes.Find("assets/board.png");
+        ASSERT_NE(board, nullptr);
+        board->unsaved = true;
+        Remove("assets/board.png");
+        _host.CheckFiles();
+        _host.ApplyPending();
+        window.focusRequested = false;
+
+        const AssetOpenResult again = _host.Open("assets/board.png");
+
+        EXPECT_EQ(again.outcome, AssetOpenOutcome::Raised) << again.refusal.c_str();
+        EXPECT_EQ(again.window, &window);
+        EXPECT_TRUE(window.focusRequested);
+        AssetInspectorHost::Close(window);
+        EXPECT_EQ(_host.Open("assets/board.png").outcome, AssetOpenOutcome::Refused) << "a closed one is not brought back for a file that is gone";
+    }
+
+    TEST_F(AssetInspectorHostTest, AFileItsInspectorWroteIsLookedAtAgainWithNoNotice) {
+        AssetInspectorWindow& window = Opened("assets/board.png");
+        ProbeInspector* const board = _probes.Find("assets/board.png");
+        ASSERT_NE(board, nullptr);
+        board->unsaved = true;
+        Remove("assets/board.png");
+        _host.CheckFiles();
+        _host.ApplyPending();
+        ASSERT_TRUE(window.missing);
+
+        Write("assets/board.png");
+        board->unsaved = false;
+        board->written = true;
+        _host.ApplyPending();
+        _host.ApplyPending();
+
+        EXPECT_FALSE(window.missing);
+        EXPECT_EQ(board->changes, 1);
+    }
+
     TEST_F(AssetInspectorHostTest, ASceneFileGetsNoWindow) {
         const AssetOpenResult result = _host.Open("config/SceneConfig.xml");
 

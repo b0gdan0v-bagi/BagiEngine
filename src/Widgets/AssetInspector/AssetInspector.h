@@ -40,11 +40,20 @@ namespace BECore {
             return false;
         }
 
-        /// The focus arrived at the window
+        /// The focus arrived at the window while it shows
         virtual void OnFocusGained() {}
 
-        /// An editor command sent to the window; true when the inspector took it
+        /// The window does not show in this frame (collapsed, a tab behind another) or was closed: what the focus took is given back. May come every frame
+        virtual void OnHidden() {}
+
+        /// An editor command, offered to the open windows in turn until one takes it; true when the inspector did
         virtual bool RunCommand(StringView /*id*/) {
+            return false;
+        }
+
+        /// True once after the inspector itself wrote its file or read it again: the host then looks at the file as after a notice, also where nothing
+        /// watches it. Asked between two frames
+        [[nodiscard]] virtual bool TakeFileWritten() {
             return false;
         }
     };
