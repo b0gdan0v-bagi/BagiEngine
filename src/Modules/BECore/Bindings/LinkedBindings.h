@@ -65,6 +65,43 @@ namespace BECore {
         BindingCall call;
     };
 
+    /// A call a state makes when it is entered or left
+    struct LinkedAction {
+        /// How a message names it: `machine 'm', state 's', enter action #n`
+        String name;
+        Value<bool> when = true;
+        BindingCall call;
+    };
+
+    struct LinkedTransition {
+        /// How a message names it: `machine 'm', state 's', transition #n`
+        String name;
+        /// The position in `LinkedBindings::sources` of the event that offers it; none for a transition that an update looks at
+        Optional<size_t> source;
+        Value<bool> when = true;
+        /// The position in `LinkedMachine::states` of the state it leads to
+        size_t target = 0;
+    };
+
+    struct LinkedState {
+        PoolString id;
+        Vector<LinkedAction> enter;
+        Vector<LinkedAction> exit;
+        /// In document order
+        Vector<LinkedTransition> transitions;
+    };
+
+    struct LinkedMachine {
+        PoolString id;
+        /// How a message names it: `machine 'm'`
+        String name;
+        Vector<LinkedState> states;
+        /// The position in `states`
+        size_t initial = 0;
+        /// The levels its actions and transitions read or call, the level `event` not included: the machine starts when each of them holds an object
+        LevelMask reads = 0;
+    };
+
     /**
      * @brief A bindings document with every name resolved: nothing of it is looked up or parsed when an event arrives
      *
@@ -76,10 +113,12 @@ namespace BECore {
         String documentName;
         /// The levels the document declares
         ContextDecl levels;
-        /// Each distinct event once, in the order the bindings first name it
+        /// Each distinct event once, in the order the bindings and then the machines first name it
         Vector<BindingSource> sources;
         /// In document order
         Vector<LinkedBinding> bindings;
+        /// In document order
+        Vector<LinkedMachine> machines;
 
         [[nodiscard]] LevelIndex EventLevel() const {
             return static_cast<LevelIndex>(levels.Size());

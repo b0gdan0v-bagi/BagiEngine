@@ -38,6 +38,7 @@ namespace BECore {
 
     BindingRunner::BindingRunner(IntrusivePtr<const LinkedBindings> bindings, IBindingHost& host) : _bindings(std::move(bindings)), _host(&host) {
         _counts.resize(_bindings->bindings.size());
+        _machines.resize(_bindings->machines.size());
         _sources.reserve(_bindings->sources.size());
         for (size_t i = 0; i < _bindings->sources.size(); ++i) {
             _sources.push_back(MakeUnique<SourceRun>());
@@ -224,7 +225,115 @@ namespace BECore {
                     break;
             }
         }
+        for (size_t machine = 0; machine < _machines.size() && GoesOn(source); ++machine) {
+            Offer(machine, source, event);
+        }
         --_depth;
+    }
+
+    bool BindingRunner::Update() {
+        if (_holds > 0) {
+            return false;
+        }
+        const Hold hold(*this);
+        for (size_t machine = 0; machine < _machines.size() && !IsStopped() && _host->CountsEvents(); ++machine) {
+            if (_machines[machine].started) {
+                Poll(machine);
+            } else {
+                Start(machine);
+            }
+        }
+        return std::exchange(_moved, false);
+    }
+
+    BindingMachineStatus BindingRunner::MachineStatus(size_t machine) const {
+        const MachineRun& run = _machines[machine];
+        const PoolString state = run.started ? _bindings->machines[machine].states[run.state].id : PoolString();
+        return BindingMachineStatus{run.started, state, run.transitions, run.ignored};
+    }
+
+    bool BindingRunner::Holds(const LinkedTransition& transition, const EventView* event) {
+        Context context;
+        LevelMask constant = 0;
+        return Gather(transition.when.Reads(), event, transition.name, context, constant) && transition.when.Evaluate(context);
+    }
+
+    void BindingRunner::Start(size_t machine) {
+        const LinkedMachine& linked = _bindings->machines[machine];
+        for (unsigned bits = linked.reads; bits != 0; bits &= bits - 1) {
+            // A level that is not there yet is what the start waits for, so nothing is warned about
+            if (!FindLevel(static_cast<LevelIndex>(std::countr_zero(bits)))) {
+                return;
+            }
+        }
+        _machines[machine].started = true;
+        Enter(machine, linked.initial);
+    }
+
+    void BindingRunner::Poll(size_t machine) {
+        for (const LinkedTransition& transition : _bindings->machines[machine].states[_machines[machine].state].transitions) {
+            if (!transition.source.has_value() && Holds(transition, nullptr)) {
+                Take(machine, transition.target);
+                return;
+            }
+        }
+    }
+
+    void BindingRunner::Offer(size_t machine, size_t source, const EventView& event) {
+        MachineRun& run = _machines[machine];
+        if (!run.started) {
+            return;
+        }
+        const LinkedMachine& linked = _bindings->machines[machine];
+        const LinkedState& state = linked.states[run.state];
+        for (const LinkedTransition& transition : state.transitions) {
+            if (!transition.source.has_value() || *transition.source != source) {
+                continue;
+            }
+            if (run.leaving) {
+                ++run.ignored;
+                if (FirstWarning(&linked)) {
+                    LOG_WARNING("Bindings '{}': {}: an event is ignored, it arrived while the machine was leaving the state '{}'", _bindings->documentName, linked.name, state.id.ToStringView());
+                }
+                return;
+            }
+            if (Holds(transition, &event)) {
+                Take(machine, transition.target);
+                return;
+            }
+        }
+    }
+
+    void BindingRunner::Take(size_t machine, size_t target) {
+        MachineRun& run = _machines[machine];
+        run.leaving = true;
+        for (const LinkedAction& action : _bindings->machines[machine].states[run.state].exit) {
+            if (IsStopped()) {
+                break;
+            }
+            Perform(action.when, action.call, action.name, nullptr);
+        }
+        run.leaving = false;
+        if (IsStopped()) {
+            return;
+        }
+        ++run.transitions;
+        Enter(machine, target);
+    }
+
+    void BindingRunner::Enter(size_t machine, size_t state) {
+        MachineRun& run = _machines[machine];
+        // Before the actions, so that an event one of them emits finds the machine in the state it is entering
+        run.state = state;
+        _moved = true;
+        const uint64_t entry = run.transitions;
+        for (const LinkedAction& action : _bindings->machines[machine].states[state].enter) {
+            // An event of an earlier action may have moved the machine on, and the rest belongs to a state it has left
+            if (IsStopped() || run.transitions != entry) {
+                return;
+            }
+            Perform(action.when, action.call, action.name, nullptr);
+        }
     }
 
 }  // namespace BECore

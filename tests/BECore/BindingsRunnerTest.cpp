@@ -61,10 +61,10 @@ namespace BECore::Tests {
             EXPECT_EQ(rig.ui.scores, rig.view.scores);
             EXPECT_EQ(rig.probe.Notes(), "released");
 
-            EXPECT_EQ(rig.runner->Counts(0).calls, 1U);
-            EXPECT_EQ(rig.runner->Counts(1).calls, 1U);
-            EXPECT_EQ(rig.runner->Counts(2).calls, 2U);
-            EXPECT_EQ(rig.runner->Counts(1).skips, 0U);
+            EXPECT_EQ(rig.Counts(0).calls, 1U);
+            EXPECT_EQ(rig.Counts(1).calls, 1U);
+            EXPECT_EQ(rig.Counts(2).calls, 2U);
+            EXPECT_EQ(rig.Counts(1).skips, 0U);
         }
 
         TEST(BindingsRunnerTest, TheBindingsOfAnEventRunInDocumentOrderWhateverOtherListenersDo) {
@@ -100,7 +100,7 @@ namespace BECore::Tests {
             BndScored::Emit(1, "one"_intern);
             EXPECT_EQ(rig.probe.Notes(), "");
             EXPECT_EQ(rig.ui.opened, 2);
-            EXPECT_EQ(rig.runner->Counts(0).skips, 2U);
+            EXPECT_EQ(rig.Counts(0).skips, 2U);
             EXPECT_EQ(Warnings(log, "binding #1: skipped, there is no object at the level 'view'"), 1U);
 
             // An object of another type is none
@@ -110,7 +110,7 @@ namespace BECore::Tests {
             BndScored::Emit(1, "one"_intern);
             EXPECT_EQ(rig.probe.Notes(), "read read");
             EXPECT_EQ(rig.ui.opened, 2);
-            EXPECT_EQ(rig.runner->Counts(1).skips, 2U);
+            EXPECT_EQ(rig.Counts(1).skips, 2U);
             EXPECT_EQ(Warnings(log, "the object is a 'BndFacts', which is not a 'BndUi'"), 1U);
 
             BndUi other;
@@ -136,7 +136,7 @@ namespace BECore::Tests {
             Press(rig.ui.panel.ok._pressed, 1);
             EXPECT_EQ(rig.probe.Notes(), "");
             EXPECT_EQ(rig.probe.looks, 2);
-            EXPECT_EQ(rig.runner->Counts(0).skips, 2U);
+            EXPECT_EQ(rig.Counts(0).skips, 2U);
             EXPECT_EQ(Warnings(log, "the method 'Note' changes its object"), 1U);
             EXPECT_EQ(Warnings(log, "the event 'pressed' of the level 'ui' is not listened to"), 1U);
         }
@@ -145,7 +145,7 @@ namespace BECore::Tests {
             RunRig rig(R"(<bindings><binding on="ui.panel.ok.pressed" call="probe.Note" args="'pressed'"/></bindings>)");
             Optional<BndUi> first;
             BndUi second;
-            const auto count = [&rig] { return rig.runner->Counts(0).calls; };
+            const auto count = [&rig] { return rig.Counts(0).calls; };
 
             rig.host.objects[kUiLevel] = {};
             rig.runner->Refresh();
@@ -209,7 +209,7 @@ namespace BECore::Tests {
 
             Press(source->panel.ok._pressed, 1);
             EXPECT_EQ(rig.probe.Notes(), "first");
-            EXPECT_EQ(rig.runner->Counts(1).skips, 0U);
+            EXPECT_EQ(rig.Counts(1).skips, 0U);
         }
 
         TEST(BindingsRunnerTest, ACallMayDetachOrDropTheRunnerAndOtherSubscribersHearOn) {
@@ -251,7 +251,7 @@ namespace BECore::Tests {
             rig.probe.hook = [&rig](PoolString) { rig.host.counts = false; };
             BndScored::Emit(1, "one"_intern);
             EXPECT_EQ(rig.probe.Notes(), "first");
-            EXPECT_EQ(rig.runner->Counts(1).calls, 0U);
+            EXPECT_EQ(rig.Counts(1).calls, 0U);
         }
 
         TEST(BindingsRunnerTest, TheSourcesOfLevelsAreNotThoseOfThePanels) {

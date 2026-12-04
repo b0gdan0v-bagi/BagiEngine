@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Bindings/LinkedBindings.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/TypedRef.h>
@@ -40,8 +41,20 @@ namespace BECore {
         uint64_t skips = 0;
     };
 
+    /// Where one state machine is
+    struct BindingMachineStatus {
+        /// False until an update found an object at every level the machine reads or calls
+        bool started = false;
+        /// The id of the current state; empty before the start
+        PoolString state;
+        /// How many transitions it took; the start is none
+        uint64_t transitions = 0;
+        /// The events it would have been offered while it was leaving a state
+        uint64_t ignored = 0;
+    };
+
     /**
-     * @brief Runs linked bindings: subscribes to their events and calls their methods (`Bindings/CLAUDE.md`, "The runtime")
+     * @brief Runs linked bindings: subscribes to their events, calls their methods and moves their state machines (`Bindings/CLAUDE.md`, "The runtime")
      *
      * Make it with `New`. The host outlives the runner or calls `Detach` first. A call made by the runner may do both of these and may destroy any object of a level:
      * the runner stays alive until the delivery returns and touches nothing that is gone. A runner nobody holds any more calls nothing. One thread only.
@@ -59,6 +72,14 @@ namespace BECore {
          */
         void Refresh();
 
+        /**
+         * @brief Starts every machine whose objects are there, or else takes at most one of its transitions that have no `on`
+         *
+         * True when a machine started or took a transition since the last update, one that an event caused included: the owner asks for another frame then, since the state it
+         * is in now was not polled yet. For the owner to call between deliveries; from inside a call of this runner it does nothing.
+         */
+        bool Update();
+
         /// Ends every subscription and forgets the host; nothing is called afterwards, not even by a delivery that is running
         void Detach();
 
@@ -71,9 +92,22 @@ namespace BECore {
             return _counts[binding];
         }
 
+        /// @p machine is a position in `LinkedBindings::machines`
+        [[nodiscard]] BindingMachineStatus MachineStatus(size_t machine) const;
+
     private:
         class Hold;
         struct SourceRun;
+
+        struct MachineRun {
+            /// The position of the current state; means something once `started`
+            size_t state = 0;
+            uint64_t transitions = 0;
+            uint64_t ignored = 0;
+            bool started = false;
+            /// The exit actions of the current state are running
+            bool leaving = false;
+        };
 
         /// True once nothing is to be called any more: detached, or the only references left are those of the calls on the stack
         [[nodiscard]] bool IsStopped() const;
@@ -95,6 +129,16 @@ namespace BECore {
         /// Makes @p call when its objects are there and @p when holds; @p event is the delivered event, null outside a delivery
         BindingOutcome Perform(const Value<bool>& when, const BindingCall& call, const String& rule, const EventView* event);
 
+        [[nodiscard]] bool Holds(const LinkedTransition& transition, const EventView* event);
+        /// Enters the initial state when every level of the machine has an object
+        void Start(size_t machine);
+        /// Takes the first transition of the current state that has no `on` and applies
+        void Poll(size_t machine);
+        /// Gives the delivered event to the machine, which takes at most one transition for it
+        void Offer(size_t machine, size_t source, const EventView& event);
+        void Take(size_t machine, size_t target);
+        void Enter(size_t machine, size_t state);
+
         /// True the first time it is asked about @p subject, a part of the linked bindings, which never moves
         [[nodiscard]] bool FirstWarning(const void* subject);
 
@@ -104,6 +148,8 @@ namespace BECore {
         Vector<UniquePtr<SourceRun>> _sources;
         /// One per binding
         Vector<BindingCounts> _counts;
+        /// One per machine
+        Vector<MachineRun> _machines;
         HashSet<const void*> _warned;
         /// The levels whose object was of another type and has been warned about
         LevelMask _mistyped = 0;
@@ -111,6 +157,8 @@ namespace BECore {
         /// The references the runner holds on itself while it calls out
         uint32_t _holds = 0;
         bool _depthReported = false;
+        /// A machine entered a state since the last update said so
+        bool _moved = false;
     };
 
 }  // namespace BECore

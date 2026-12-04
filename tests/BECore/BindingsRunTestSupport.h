@@ -49,6 +49,15 @@ namespace BECore::Tests {
             runner->Refresh();
         }
 
+        // A refused document has no binding and no machine to ask about, and the case that asks must fail, not crash
+        [[nodiscard]] BindingCounts Counts(size_t binding) const {
+            return runner && binding < runner->Bindings().bindings.size() ? runner->Counts(binding) : BindingCounts{};
+        }
+
+        [[nodiscard]] BindingMachineStatus Machine(size_t machine = 0) const {
+            return runner && machine < runner->Bindings().machines.size() ? runner->MachineStatus(machine) : BindingMachineStatus{};
+        }
+
         BindingsData::BndProbe probe;
         BindingsData::BndUi ui;
         BindingsData::BndFacts view;

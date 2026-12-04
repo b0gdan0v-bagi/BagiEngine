@@ -158,6 +158,10 @@ namespace BECore {
                 for (size_t index = 0; index < _document.bindings.size(); ++index) {
                     LinkRule(index);
                 }
+                _linked->machines.reserve(_document.machines.size());
+                for (size_t index = 0; index < _document.machines.size(); ++index) {
+                    LinkMachine(index);
+                }
                 if (!_problems.empty()) {
                     return std::unexpected(std::move(_problems));
                 }
@@ -172,11 +176,26 @@ namespace BECore {
             void CheckContext() {
                 constexpr StringView kWhere = "context";
                 if (_document.context.IndexOf(kEventLevel).has_value()) {
-                    Fail(kWhere, Format("the level name '{}' is reserved for what a binding with 'on' is delivered", kEventLevel));
-                } else if (_document.context.Size() >= kMaxContextLevels && !_document.bindings.empty()) {
-                    Fail(kWhere, Format("there is no room for the level '{}': a context has at most {} levels, so a document with bindings declares at most {}", kEventLevel, kMaxContextLevels,
-                                        kMaxContextLevels - 1));
+                    Fail(kWhere, Format("the level name '{}' is reserved for what a rule with 'on' is delivered", kEventLevel));
+                } else if (_document.context.Size() >= kMaxContextLevels && HasEventRules()) {
+                    Fail(kWhere, Format("there is no room for the level '{}': a context has at most {} levels, so a document with a rule that has 'on' declares at most {}", kEventLevel,
+                                        kMaxContextLevels, kMaxContextLevels - 1));
                 }
+            }
+
+            /// Whether a delivery of an event can reach a rule, so the context needs the level of the event
+            bool HasEventRules() const {
+                if (!_document.bindings.empty()) {
+                    return true;
+                }
+                for (const BindingMachine& machine : _document.machines) {
+                    for (const BindingState& state : machine.states) {
+                        if (eastl::any_of(state.transitions.begin(), state.transitions.end(), [](const BindingTransition& transition) { return !transition.on.empty(); })) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
             }
 
             void LinkRule(size_t index) {
@@ -193,27 +212,139 @@ namespace BECore {
                 Optional<ContextDecl> scope;
                 if (rule.on.empty()) {
                     Fail(linked.name, "has no 'on'");
-                } else if (const auto source = LinkSource(rule.on); source.has_value()) {
-                    linked.source = AddSource(*source);
-                    scope = ScopeWith(*source->event);
                 } else {
-                    Fail(linked.name, Format("on: {}", source.error()));
+                    scope = LinkOn(linked.name, rule.on, linked.source);
                 }
 
-                if (scope.has_value() && !rule.when.empty()) {
-                    if (const auto condition = CompileValue<bool>(rule.when, *scope, _options); condition.has_value()) {
-                        linked.when = *condition;
-                    } else {
-                        Fail(linked.name, Format("when: {}{}", condition.error().message, AtColumn(condition.error().column)));
-                    }
-                }
-
-                if (rule.call.empty()) {
-                    Fail(linked.name, "has no 'call'");
-                } else {
-                    LinkCall(linked.name, rule.call, rule.args, scope.has_value() ? &*scope : nullptr, linked.call);
-                }
+                const ContextDecl* known = scope.has_value() ? &*scope : nullptr;
+                LinkCondition(linked.name, rule.when, known, linked.when);
+                LinkCall(linked.name, rule.call, rule.args, known, linked.call);
                 _linked->bindings.push_back(std::move(linked));
+            }
+
+            /// The source `on` names, into @p source, and the context of what answers it
+            Optional<ContextDecl> LinkOn(StringView where, StringView on, size_t& source) {
+                const auto linked = LinkSource(on);
+                if (!linked.has_value()) {
+                    Fail(where, Format("on: {}", linked.error()));
+                    return std::nullopt;
+                }
+                source = AddSource(*linked);
+                return ScopeWith(*linked->event);
+            }
+
+            /// The condition @p text into @p condition, which stays as it is for no text; without a @p scope nothing is compiled
+            void LinkCondition(StringView where, StringView text, const ContextDecl* scope, Value<bool>& condition) {
+                if (scope == nullptr || text.empty()) {
+                    return;
+                }
+                if (const auto compiled = CompileValue<bool>(text, *scope, _options); compiled.has_value()) {
+                    condition = *compiled;
+                } else {
+                    Fail(where, Format("when: {}{}", compiled.error().message, AtColumn(compiled.error().column)));
+                }
+            }
+
+            /// `<kind> '<id>'`, or `<kind> #n` for no id
+            static String Named(StringView kind, PoolString id, size_t index) {
+                return id.Empty() ? Format("{} #{}", kind, index + 1) : Format("{} '{}'", kind, id.ToStringView());
+            }
+
+            /// Refuses an item of @p items with no id, and one with the id of an earlier item
+            template <typename T>
+            void CheckId(StringView where, StringView kind, const Vector<T>& items, size_t index) {
+                const PoolString id = items[index].id;
+                if (id.Empty()) {
+                    Fail(where, "has no 'id'");
+                } else if (eastl::find_if(items.begin(), items.end(), [id](const T& other) { return other.id == id; }) != &items[index]) {
+                    Fail(where, Format("an earlier {} has this id", kind));
+                }
+            }
+
+            void LinkMachine(size_t index) {
+                const BindingMachine& machine = _document.machines[index];
+                LinkedMachine linked;
+                linked.id = machine.id;
+                linked.name = Named("machine", machine.id, index);
+                CheckId(linked.name, "machine", _document.machines, index);
+                if (machine.states.empty()) {
+                    Fail(linked.name, "has no state");
+                } else if (const auto initial = LinkState(machine, "initial", machine.initial); initial.has_value()) {
+                    linked.initial = *initial;
+                } else {
+                    Fail(linked.name, initial.error());
+                }
+                linked.states.reserve(machine.states.size());
+                for (size_t i = 0; i < machine.states.size(); ++i) {
+                    LinkStateRules(machine, i, linked);
+                }
+                linked.reads = static_cast<LevelMask>(linked.reads & ~LevelBit(static_cast<LevelIndex>(_document.context.Size())));
+                _linked->machines.push_back(std::move(linked));
+            }
+
+            /// The position of the state of @p machine that the key @p key names
+            static std::expected<size_t, String> LinkState(const BindingMachine& machine, StringView key, PoolString id) {
+                if (id.Empty()) {
+                    return std::unexpected(Format("has no '{}'", key));
+                }
+                const auto found = eastl::find_if(machine.states.begin(), machine.states.end(), [id](const BindingState& state) { return state.id == id; });
+                if (found != machine.states.end()) {
+                    return static_cast<size_t>(found - machine.states.begin());
+                }
+                Vector<String> names;
+                for (const BindingState& state : machine.states) {
+                    names.push_back(String(state.id.ToStringView()));
+                }
+                return std::unexpected(Format("{}: there is no state '{}'{}{}", key, id.ToStringView(), IDeserializer::MakeDidYouMeanHint(id.ToStringView(), {&names}), ListMembers("states", names)));
+            }
+
+            void LinkStateRules(const BindingMachine& machine, size_t index, LinkedMachine& owner) {
+                const BindingState& state = machine.states[index];
+                LinkedState linked;
+                linked.id = state.id;
+                const String name = Format("{}, {}", owner.name, Named("state", state.id, index));
+                CheckId(name, "state", machine.states, index);
+                LinkActions(name, "enter", state.enter, linked.enter, owner.reads);
+                LinkActions(name, "exit", state.exit, linked.exit, owner.reads);
+                linked.transitions.reserve(state.transitions.size());
+                for (size_t i = 0; i < state.transitions.size(); ++i) {
+                    const BindingTransition& transition = state.transitions[i];
+                    LinkedTransition rule;
+                    rule.name = Format("{}, transition #{}", name, i + 1);
+                    if (const auto target = LinkState(machine, "to", transition.to); target.has_value()) {
+                        rule.target = *target;
+                    } else {
+                        Fail(rule.name, target.error());
+                    }
+                    Optional<ContextDecl> scope;
+                    if (!transition.on.empty()) {
+                        size_t source = 0;
+                        scope = LinkOn(rule.name, transition.on, source);
+                        rule.source = source;
+                    } else {
+                        scope = _document.context;
+                        if (transition.when.empty()) {
+                            Fail(rule.name, "has neither 'on' nor 'when'");
+                        }
+                    }
+                    LinkCondition(rule.name, transition.when, scope.has_value() ? &*scope : nullptr, rule.when);
+                    owner.reads |= rule.when.Reads();
+                    linked.transitions.push_back(std::move(rule));
+                }
+                owner.states.push_back(std::move(linked));
+            }
+
+            /// The actions of one side of a state; @p reads takes the levels they read and call
+            void LinkActions(StringView state, StringView side, const Vector<BindingAction>& actions, Vector<LinkedAction>& linked, LevelMask& reads) {
+                linked.reserve(actions.size());
+                for (size_t i = 0; i < actions.size(); ++i) {
+                    LinkedAction action;
+                    action.name = Format("{}, {} action #{}", state, side, i + 1);
+                    LinkCondition(action.name, actions[i].when, &_document.context, action.when);
+                    LinkCall(action.name, actions[i].call, actions[i].args, &_document.context, action.call);
+                    reads |= static_cast<LevelMask>(action.when.Reads() | action.call.reads);
+                    linked.push_back(std::move(action));
+                }
             }
 
             /// The document's levels and the level `event` of the type @p event; none when the context cannot take it, which `CheckContext` reported
@@ -349,6 +480,10 @@ namespace BECore {
 
             /// The method and its arguments; without a @p scope the arguments are counted and not compiled
             void LinkCall(StringView where, StringView text, StringView args, const ContextDecl* scope, BindingCall& call) {
+                if (text.empty()) {
+                    Fail(where, "has no 'call'");
+                    return;
+                }
                 if (const auto method = LinkMethod(text, call); !method.has_value()) {
                     Fail(where, Format("call: {}", method.error()));
                     return;
