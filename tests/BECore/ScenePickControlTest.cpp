@@ -31,11 +31,13 @@ namespace BECore::Tests {
   <scene type="Scene" name="Main"><nodes>
     <node name="Board"><components/><children>
       <node name="a/b"><components>
-        <component type="TransformComponent" x="0" y="0" width="80" height="60"/>
+        <component type="TransformComponent" x="0" y="0"/>
+        <component type="RectComponent" width="80" height="60"/>
         <component type="QuadRendererComponent"/>
       </components></node>
       <node name="a/b"><components>
-        <component type="TransformComponent" x="400" y="300" width="80" height="60"/>
+        <component type="TransformComponent" x="400" y="300"/>
+        <component type="RectComponent" width="80" height="60"/>
         <component type="QuadRendererComponent"/>
       </components></node>
     </children></node>
@@ -45,7 +47,8 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="200"><nodes>
     <node name="Box"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>

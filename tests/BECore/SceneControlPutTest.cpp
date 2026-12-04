@@ -19,7 +19,8 @@ namespace BECore::Tests {
 
         constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node name="Box"><components>
-    <component type="TransformComponent" x="10" y="20" width="30" height="40" />
+    <component type="TransformComponent" x="10" y="20" />
+    <component type="RectComponent" width="30" height="40" />
     <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="4" /></component>
     <component type="SpriteRendererComponent" spriteId="PutTestSprite" />
     <component type="PutProbeComponent" level="500" />
@@ -189,7 +190,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Probe().level, 500);
         EXPECT_EQ(Probe().label, "other");
-        ExpectRefused("Box", With(Snapshot("Box"), R"("level":500)", R"("level":501)"), "bad_snapshot", "components[3].level");
+        ExpectRefused("Box", With(Snapshot("Box"), R"("level":500)", R"("level":501)"), "bad_snapshot", "components[4].level");
         ASSERT_TRUE(PutChanges("Box", With(Snapshot("Box"), R"("level":500)", R"("level":50)")));
         EXPECT_EQ(Probe().level, 50);
     }
@@ -233,16 +234,16 @@ namespace BECore::Tests {
         const String tagged = With(renamed, R"("tag":"")", Format(R"("tag":"{}_tag")", fresh));
         const String retitled = With(hud, R"("name":"Title")", Format(R"("name":"{}_element")", fresh));
 
-        ExpectRefused("Box", With(tagged, R"("values":[3,4])", R"("values":[3,"4"])"), "bad_snapshot", "components[3].values");
-        ExpectRefused("Box", With(tagged, R"("level":500)", R"("level":-1)"), "bad_snapshot", "components[3].level");
+        ExpectRefused("Box", With(tagged, R"("values":[3,4])", R"("values":[3,"4"])"), "bad_snapshot", "components[4].values");
+        ExpectRefused("Box", With(tagged, R"("level":500)", R"("level":-1)"), "bad_snapshot", "components[4].level");
         ExpectRefused("Box", With(tagged, R"("level":500)", R"("level":500,"levle":1)"), "bad_snapshot", "levle");
-        ExpectRefused("Box", With(tagged, R"("label":"probe")", R"("label":"a\u0000b")"), "bad_snapshot", "components[3].label");
-        ExpectRefused("Box", With(tagged, R"("enabled":true,"label")", R"("enabled":1,"label")"), "bad_snapshot", "components[3].enabled");
-        ExpectRefused("Box", With(tagged, R"("serial":1)", R"("serial":2)"), "read_only", "components[3].serial");
-        ExpectRefused("Box", With(tagged, R"("locked":2)", R"("locked":3)"), "read_only", "components[3].part");
-        ExpectRefused("Box", With(tagged, R"("secret":1)", R"("secret":2)"), "hidden", "components[3].secret");
-        ExpectRefused("Box", With(tagged, R"("sealed":3)", R"("sealed":4)"), "hidden", "components[3].part");
-        ExpectRefused("Box", With(tagged, R"("type":"PutProbeComponent")", R"("type":"NoSuchComponent")"), "unknown_type", "components[3]");
+        ExpectRefused("Box", With(tagged, R"("label":"probe")", R"("label":"a\u0000b")"), "bad_snapshot", "components[4].label");
+        ExpectRefused("Box", With(tagged, R"("enabled":true,"label")", R"("enabled":1,"label")"), "bad_snapshot", "components[4].enabled");
+        ExpectRefused("Box", With(tagged, R"("serial":1)", R"("serial":2)"), "read_only", "components[4].serial");
+        ExpectRefused("Box", With(tagged, R"("locked":2)", R"("locked":3)"), "read_only", "components[4].part");
+        ExpectRefused("Box", With(tagged, R"("secret":1)", R"("secret":2)"), "hidden", "components[4].secret");
+        ExpectRefused("Box", With(tagged, R"("sealed":3)", R"("sealed":4)"), "hidden", "components[4].part");
+        ExpectRefused("Box", With(tagged, R"("type":"PutProbeComponent")", R"("type":"NoSuchComponent")"), "unknown_type", "components[4]");
         ExpectRefused("Box", With(renamed, R"("layer":0)", R"("layer":4294967296)"), "bad_snapshot", "layer");
         ExpectRefused("Box", With(renamed, R"("layer":0)", R"("layer":0,"extra":1)"), "bad_snapshot", "extra");
         ExpectRefused("Box", With(renamed, R"("layer":0)", R"("layer":0,"layer":1)"), "bad_snapshot", "layer");
@@ -284,7 +285,7 @@ namespace BECore::Tests {
         const String hud = Snapshot("Hud");
 
         ExpectRefused("Box", With(box, R"("name":"Box")", Format(R"("name":"{}")", fresh)), "interning", "node takes only a name");
-        ExpectRefused("Box", With(box, R"("tag":"")", Format(R"("tag":"{}")", fresh)), "interning", "components[3].tag");
+        ExpectRefused("Box", With(box, R"("tag":"")", Format(R"("tag":"{}")", fresh)), "interning", "components[4].tag");
         ExpectRefused("Hud", With(hud, R"("name":"Mark")", Format(R"("name":"{}")", fresh)), "interning", "components[0].elements");
         ExpectRefused("Hud", With(hud, R"("color":"@primary")", Format(R"("color":"@{}")", fresh)), "interning", "components[0].elements");
         EXPECT_FALSE(PoolString::Find(StringView(fresh)).has_value());
@@ -303,7 +304,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(PutChanges("Box", With(Snapshot("Box"), R"("label":"probe")", R"("label":"other")")));
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
 
-        ExpectRefused("Box", With(Snapshot("Box"), R"("serial":1)", R"("serial":2)"), "read_only", "components[3].serial");
+        ExpectRefused("Box", With(Snapshot("Box"), R"("serial":1)", R"("serial":2)"), "read_only", "components[4].serial");
         EXPECT_FALSE(PutChanges("Box", Snapshot("Box")));
 
         EXPECT_EQ(_history.Redo(*_scene), EditResult::Applied);

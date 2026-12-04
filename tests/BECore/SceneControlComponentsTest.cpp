@@ -26,7 +26,8 @@ namespace BECore::Tests {
         // `Two` holds a type twice, which only a file can say
         constexpr StringView kComponentNodes = R"(
 <node name="Thing"><components>
-  <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent"><color r="10" g="20" b="30" a="255"/></component>
 </components></node>
 <node name="Two"><components>
@@ -108,7 +109,7 @@ namespace BECore::Tests {
 
         ExpectComponent(Call("scene_add_component", R"({"node":"Thing","type":"TextComponent"})"), "TextComponent", id, "Thing");
         const Vector<String> added = ComponentTexts(node);
-        ASSERT_EQ(added.size(), 3u);
+        ASSERT_EQ(added.size(), 4u);
         EXPECT_TRUE(_history.IsDirty());
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
         EXPECT_EQ(ComponentTexts(node), loaded);
@@ -116,9 +117,9 @@ namespace BECore::Tests {
         ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
         EXPECT_EQ(ComponentTexts(node), added);
 
-        // The first of three: it comes back in front, with the fields the file gave it
+        // The first of four: it comes back in front, with the fields the file gave it
         ExpectComponent(Call("scene_remove_component", Format(R"({{"node":{},"component":"TransformComponent"}})", id)), "TransformComponent", id, "Thing");
-        EXPECT_EQ(ComponentTexts(node), (Vector<String>{added[1], added[2]}));
+        EXPECT_EQ(ComponentTexts(node), (Vector<String>{added[1], added[2], added[3]}));
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
         EXPECT_EQ(ComponentTexts(node), added);
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);

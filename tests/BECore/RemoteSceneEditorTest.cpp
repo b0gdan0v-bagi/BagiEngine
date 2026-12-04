@@ -57,7 +57,8 @@ namespace BECore::Tests {
             for (int i = 0; i < kRowsAboveCell; ++i) {
                 nodes += Format(R"(<node name="Filler{}"/>)", i);
             }
-            nodes += R"(<node name="Cell"><components><component type="TransformComponent" width="80" height="60"/><component type="QuadRendererComponent"/></components></node></children></node>)";
+            nodes +=
+                R"(<node name="Cell"><components><component type="TransformComponent"/><component type="RectComponent" width="80" height="60"/><component type="QuadRendererComponent"/></components></node></children></node>)";
             return nodes;
         }
 

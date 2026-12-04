@@ -46,7 +46,8 @@ namespace BECore::Fuzz {
 
         /// A node file of the built-in components
         constexpr StringView kBoxNodeFile = R"(<node name="Box" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2" width="30" height="40"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="30" height="40"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
   <component type="ClickableComponent" actionName="box"/>
 </components></node>)";

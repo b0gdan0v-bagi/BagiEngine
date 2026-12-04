@@ -40,7 +40,8 @@ namespace BECore::Fuzz {
         /// The scene the scene methods reach. Its components need no service when they are attached or written: namesakes, nested fields and a name field
         constexpr const char* kScene = R"(<SceneManager><scenes><scene type="Scene" name="Fuzz"><nodes>
   <node name="Board"><components>
-    <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+    <component type="TransformComponent" x="1" y="2"/>
+    <component type="RectComponent" width="3" height="4"/>
     <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="4"/></component>
   </components><children>
     <node name="Cell"><components><component type="TransformComponent"/></components></node>

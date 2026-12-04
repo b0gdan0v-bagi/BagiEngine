@@ -25,7 +25,8 @@ namespace BECore::Tests {
         constexpr std::chrono::milliseconds kFrameStep{100};
         constexpr int kSettleFrames = 8;
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
-        constexpr StringView kNodes = R"(<node name="Board"><components><component type="TransformComponent" width="80" height="60"/><component type="QuadRendererComponent"/></components></node>)";
+        constexpr StringView kNodes =
+            R"(<node name="Board"><components><component type="TransformComponent"/><component type="RectComponent" width="80" height="60"/><component type="QuadRendererComponent"/></components></node>)";
         /// A picture far wider than the window, which has bars above and below it
         constexpr uint32_t kPictureWidth = 400;
         constexpr uint32_t kPictureHeight = 100;

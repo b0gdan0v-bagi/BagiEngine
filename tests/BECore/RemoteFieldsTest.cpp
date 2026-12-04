@@ -31,7 +31,8 @@ namespace BECore::Tests {
 
         constexpr StringView kNodes = R"(
 <node name="Thing"><components>
-  <component type="TransformComponent" x="1.5" y="-2" width="3" height="4" rotation="30"/>
+  <component type="TransformComponent" x="1.5" y="-2" rotation="30"/>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent" blend="Add"><color r="10" g="20" b="30" a="255"/></component>
   <component type="SpriteRendererComponent" flipX="true"><srcRect x="1" y="2" w="3" h="4"/></component>
   <component type="TextComponent" text="Hello" fontWeight="700"/>

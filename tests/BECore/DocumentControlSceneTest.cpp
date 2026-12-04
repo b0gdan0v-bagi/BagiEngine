@@ -40,7 +40,8 @@ namespace BECore::Tests {
         <!-- the box the tests edit -->
         <node name="Box">
           <components>
-            <component type="TransformComponent" x="10" y="20" width="30" height="40" />
+            <component type="TransformComponent" x="10" y="20" />
+            <component type="RectComponent" width="30" height="40" />
             <component type="QuadRendererComponent">
               <color r="1" g="2" b="3" a="4" />
             </component>
@@ -207,11 +208,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(node.IsOk()) << node.ErrorMessage().c_str();
         const JsonView box = MemberOf(node.Result(), "value");
         EXPECT_EQ(StringOf(box, "name"), "Box");
-        EXPECT_EQ(MemberOf(box, "components").Size(), 3u);
+        EXPECT_EQ(MemberOf(box, "components").Size(), 4u);
         EXPECT_EQ(MemberOf(box, "children").Size(), 1u);
         EXPECT_NE(RawOf(box, "components").find("TransformComponent"), String::npos) << "a listed component says its type: " << RawOf(box, "components").c_str();
 
-        const ControlReply component = Call("doc_snapshot", R"({"document":"scene:Main","node":"Box","component":"TransformComponent"})");
+        const ControlReply component = Call("doc_snapshot", R"({"document":"scene:Main","node":"Box","component":"RectComponent"})");
         EXPECT_EQ(NumberOf(MemberOf(component.Result(), "value"), "width"), 30.0);
 
         EXPECT_EQ(Value("doc_snapshot", R"({"document":"scene:Main","node":"Box","component":"QuadRendererComponent","path":"color"})"), R"({"a":4,"b":3,"g":2,"r":1})");
