@@ -46,6 +46,13 @@ namespace BECore {
         return encoded <= Details::kSrgbLinearCutoff ? encoded / Details::kSrgbLinearDivisor : std::pow((encoded + Details::kSrgbOffset) / Details::kSrgbScale, Details::kSrgbGamma);
     }
 
+    /// The inverse of SrgbToLinear(): a linear value (0 to 1) as the nearest sRGB byte
+    [[nodiscard]] inline uint8_t LinearToSrgb(float linear) {
+        const float encoded = linear <= Details::kSrgbLinearCutoff / Details::kSrgbLinearDivisor ? linear * Details::kSrgbLinearDivisor
+                                                                                                 : Details::kSrgbScale * std::pow(linear, 1.0f / Details::kSrgbGamma) - Details::kSrgbOffset;
+        return static_cast<uint8_t>(std::clamp(encoded, 0.0f, 1.0f) * Details::kByteMax + 0.5f);
+    }
+
     /// The linear rgb of @p color (sRGB bytes) and its alpha as 0 to 1 (alpha is not a color, it is not converted)
     [[nodiscard]] inline Vec4 ColorToLinear(const Color& color) {
         return {SrgbToLinear(color.r), SrgbToLinear(color.g), SrgbToLinear(color.b), static_cast<float>(color.a) / Details::kByteMax};
