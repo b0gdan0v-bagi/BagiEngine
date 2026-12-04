@@ -4,6 +4,7 @@
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
+#include <Widgets/AssetInspector/FontAssetInspector.h>
 #include <Widgets/AssetInspector/SoundAssetInspector.h>
 #include <Widgets/AssetInspector/TextureAssetInspector.h>
 
@@ -21,6 +22,7 @@ namespace BECore {
             AddBuiltIn<ConfigAssetInspector>(types, AssetKind::Config);
             AddBuiltIn<TextureAssetInspector>(types, AssetKind::Texture);
             AddBuiltIn<SoundAssetInspector>(types, AssetKind::Sound);
+            AddBuiltIn<FontAssetInspector>(types, AssetKind::Font);
         }
 
         bool TakesSameFiles(const AssetInspectorType& left, const AssetInspectorType& right) {
