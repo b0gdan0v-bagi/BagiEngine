@@ -7,9 +7,10 @@
 namespace BECore {
 
     /**
-     * The rect of a node in scene units. @c _rotation turns the node's quad, sprite and the hit shapes taken from its box about a pivot, clockwise
-     * on the screen (y points down); the pivot is normalized in the node's rect (0.5, 0.5 is the center). Text, particle areas, UI canvases and
-     * clips ignore the rotation. Code outside reads and writes the position and the rotation through the accessors and the box through NodeBox.h.
+     * Where a node's box is in scene units. @c _rotation turns the node's quad, sprite and the hit shapes taken from its box about the pivot,
+     * clockwise on the screen (y points down). Text, particle areas, UI canvases and clips ignore the rotation. The size and the pivot of the box
+     * are the node's RectComponent; the size and pivot fields here are read only for a node without one. Code outside reads and writes the position and
+     * the rotation through the accessors and the box through NodeBox.h.
      */
     class TransformComponent : public IComponent {
         BE_CLASS(TransformComponent, ICON = move)
@@ -26,7 +27,7 @@ namespace BECore {
             return false;
         }
 
-        /// The top left corner of the unturned rect
+        /// The top left corner of the unturned box
         [[nodiscard]] Vec2 GetPosition2D() const {
             return {_x, _y};
         }

@@ -227,7 +227,7 @@ namespace BECore::Stress {
                     AddEmitter(*object.node, serial, _atlases[placement.atlas]);
                     break;
             }
-            // On a child: a third component of the object's node would not fit its inline list and cost a heap block per spawn
+            // On a child: a fourth component of the object's node would not fit its inline list and cost a heap block per spawn
             if (settings.load.churn > 0) {
                 object.node->AddChild(NodeNames::life)->AddComponent(New<StressLifeComponent>());
             }

@@ -7,6 +7,7 @@
 namespace BECore {
 
     class IComponent;
+    class RectComponent;
     class SceneNode;
     class TransformComponent;
 
@@ -17,6 +18,7 @@ namespace BECore {
     struct SceneDrawEntry {
         IComponent* component = nullptr;                ///< the QuadRendererComponent, the SpriteRendererComponent or the one whose OnDraw() is called
         const TransformComponent* transform = nullptr;  ///< the node's, for a quad and a sprite; null for Custom
+        const RectComponent* rect = nullptr;            ///< the node's beside the transform; null when it has none
         int32_t clip = -1;                              ///< index in SceneDrawList::clips of the nearest clip owner, -1 for none
         SceneDrawKind kind = SceneDrawKind::Custom;
     };
@@ -24,6 +26,7 @@ namespace BECore {
     /// A node that clips its subtree: it has a ClipRectComponent and a TransformComponent
     struct SceneClipOwner {
         const TransformComponent* transform = nullptr;
+        const RectComponent* rect = nullptr;   ///< null when the node has none
         const IComponent* clipRect = nullptr;  ///< the ClipRectComponent: while it is disabled this owner clips nothing
         int32_t outer = -1;                    ///< index of the enclosing owner, -1 for none
     };

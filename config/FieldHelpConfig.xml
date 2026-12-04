@@ -57,11 +57,11 @@
     <item component="TextComponent" field="shadowOffsetY" text="How far the shadow is below the text, in scene units; two zero offsets draw no shadow." />
     <item component="TextComponent" field="text" text="The text drawn in the node's rect." />
     <item component="TextComponent" field="wrap" text="Breaks a long line at the width of the rect." />
-    <item component="TransformComponent" field="height" text="The height of the node's rect, in scene units." />
-    <item component="TransformComponent" field="pivotX" text="The horizontal place of the rotation pivot in the node's rect: 0 is the left edge, 1 the right edge." />
-    <item component="TransformComponent" field="pivotY" text="The vertical place of the rotation pivot in the node's rect: 0 is the top edge, 1 the bottom edge." />
+    <item component="TransformComponent" field="height" text="The height of the node's box, in scene units; a RectComponent on the node replaces it." />
+    <item component="TransformComponent" field="pivotX" text="The horizontal place of the rotation pivot in the node's box: 0 is the left edge, 1 the right edge. A RectComponent on the node replaces it." />
+    <item component="TransformComponent" field="pivotY" text="The vertical place of the rotation pivot in the node's box: 0 is the top edge, 1 the bottom edge. A RectComponent on the node replaces it." />
     <item component="TransformComponent" field="rotation" text="Turns the node's quad, sprite and hit area about the pivot, in degrees, clockwise on the screen. Text, UI and clips ignore it." />
-    <item component="TransformComponent" field="width" text="The width of the node's rect, in scene units." />
+    <item component="TransformComponent" field="width" text="The width of the node's box, in scene units; a RectComponent on the node replaces it." />
     <item component="TransformComponent" field="x" text="The left edge of the node's rect, in scene units." />
     <item component="TransformComponent" field="y" text="The top edge of the node's rect, in scene units; y grows downwards." />
     <item component="TutorialOverlayComponent" field="arrowSize" text="The length of the arrow that points at the target and the width of its base, in units of the canvas of the node." />

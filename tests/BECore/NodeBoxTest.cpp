@@ -208,11 +208,69 @@ namespace BECore::Tests {
         const auto second = AddNodeBox(*node, {7.0f, 8.0f, 9.0f, 10.0f});
 
         EXPECT_EQ(second.Get(), first.Get());
-        EXPECT_EQ(node->GetComponents().size(), 1u);
+        EXPECT_EQ(node->GetComponents().size(), 2u);
         EXPECT_EQ(first->GetRotationDegrees(), kQuarterTurn);
         EXPECT_EQ(Require(GetNodePivot(*node)), (Vec2{0.0f, 1.0f}));
         EXPECT_EQ(first->GetPosition2D(), (Vec2{7.0f, 8.0f}));
         EXPECT_EQ(Require(GetNodeSize(*node)), (Vec2{9.0f, 10.0f}));
+    }
+
+    TEST(NodeBoxTest, ARectAddedBesideATransformTakesItsPivot) {
+        const auto node = LoadNode(R"(<component type="TransformComponent" rotation="90" pivotX="0" pivotY="1"/>)");
+
+        AddNodeBox(*node, {1.0f, 2.0f, 3.0f, 4.0f});
+
+        const RectComponent& rect = Require(node->FindRect());
+        EXPECT_EQ(rect.GetPivot(), (Vec2{0.0f, 1.0f}));
+        EXPECT_EQ(rect.GetSize(), (Vec2{3.0f, 4.0f}));
+        EXPECT_EQ(Require(node->FindTransform()).GetRotationDegrees(), kQuarterTurn);
+    }
+
+    TEST(NodeBoxTest, TheRectGivesTheSizeAndThePivotWhateverTheTransformHolds) {
+        const auto node = LoadNode(R"(<component type="TransformComponent" x="1" y="2" width="30" height="40" pivotX="0.1" pivotY="0.2"/>)"
+                                   R"(<component type="RectComponent" width="5" height="6" pivotX="0.3" pivotY="0.4"/>)");
+
+        EXPECT_EQ(Require(GetNodeSize(*node)), (Vec2{5.0f, 6.0f}));
+        EXPECT_EQ(Require(GetNodePivot(*node)), (Vec2{0.3f, 0.4f}));
+        const Optional<NodeBox> box = FindNodeBox(*node);
+        ASSERT_TRUE(box.has_value());
+        EXPECT_EQ(box->GetSize(), (Vec2{5.0f, 6.0f}));
+
+        ASSERT_TRUE(SetNodeSize(*node, {7.0f, 8.0f}));
+        ASSERT_TRUE(SetNodePivot(*node, {0.6f, 0.7f}));
+
+        const RectComponent& rect = Require(node->FindRect());
+        EXPECT_EQ(rect.GetSize(), (Vec2{7.0f, 8.0f}));
+        EXPECT_EQ(rect.GetPivot(), (Vec2{0.6f, 0.7f}));
+        const TransformComponent& transform = Require(node->FindTransform());
+        EXPECT_EQ(transform._width, 30.0f);
+        EXPECT_EQ(transform._pivotY, 0.2f);
+    }
+
+    TEST(NodeBoxTest, ANodeWithoutARectKeepsItsSizeAndPivotInItsTransform) {
+        const auto node = LoadNode(R"(<component type="TransformComponent" width="30" height="40" pivotX="0.1" pivotY="0.2"/>)");
+
+        EXPECT_EQ(Require(GetNodeSize(*node)), (Vec2{30.0f, 40.0f}));
+        EXPECT_EQ(Require(GetNodePivot(*node)), (Vec2{0.1f, 0.2f}));
+
+        ASSERT_TRUE(SetNodeSize(*node, {7.0f, 8.0f}));
+        ASSERT_TRUE(SetNodePivot(*node, {0.6f, 0.7f}));
+
+        EXPECT_EQ(node->GetComponents().size(), 1u);
+        const TransformComponent& transform = Require(node->FindTransform());
+        EXPECT_EQ(transform._width, 7.0f);
+        EXPECT_EQ(transform._height, 8.0f);
+        EXPECT_EQ(transform._pivotX, 0.6f);
+        EXPECT_EQ(transform._pivotY, 0.7f);
+    }
+
+    TEST(NodeBoxTest, ARectWithoutATransformPlacesNothing) {
+        const auto node = LoadNode(R"(<component type="RectComponent" width="5" height="6"/>)");
+
+        EXPECT_FALSE(FindNodeBox(*node).has_value());
+        EXPECT_FALSE(GetNodeSize(*node).has_value());
+        EXPECT_FALSE(SetNodeSize(*node, {1.0f, 1.0f}));
+        EXPECT_EQ(Require(node->FindRect()).GetSize(), (Vec2{5.0f, 6.0f}));
     }
 
 }  // namespace BECore::Tests

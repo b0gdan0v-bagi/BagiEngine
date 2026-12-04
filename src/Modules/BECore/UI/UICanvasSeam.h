@@ -30,7 +30,7 @@ namespace BECore {
     /// text
     void WarnIgnoredExtendToOutput(const UICanvasScaleParams& params, bool& warned, StringView component, StringView kind);
 
-    /// The layout context of a screen on this output: the environment's, the scene's view size and, for a World screen, the box of the node's TransformComponent. A removed component that
+    /// The layout context of a screen on this output: the environment's, the scene's view size and, for a World screen, the node's box. A removed component that
     /// somebody still holds has no scene or node (null) and gets neither
     [[nodiscard]] UILayoutContext MakeCanvasContext(const Scene* scene, const SceneNode* node, CanvasSpace space, float outputWidth, float outputHeight);
 

@@ -1,6 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
@@ -83,6 +84,35 @@ namespace BECore::Tests {
         ASSERT_EQ(calls.size(), 1u);
         EXPECT_EQ(At(calls, 0).rect.x, 40.0f);
         EXPECT_TRUE(IsGreen(At(calls, 0).color));
+    }
+
+    TEST_F(SceneDrawFieldsTest, ARectSizeWrittenBetweenTwoDrawsShowsInTheSecondWithTheSameList) {
+        auto node = AddNode(*_scene, "Quad", 1.0f, true);
+        EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
+        const uint32_t builds = _scene->GetDrawListBuilds();
+
+        Require(node->GetComponent<RectComponent>()).SetSize({20.0f, 30.0f});
+
+        const Vector<DrawCall>& calls = Draw();
+        EXPECT_EQ(At(calls, 0).rect.w, 20.0f);
+        EXPECT_EQ(At(calls, 0).rect.h, 30.0f);
+        EXPECT_EQ(_scene->GetDrawListBuilds(), builds);
+    }
+
+    TEST_F(SceneDrawFieldsTest, ARemovedRectLeavesTheQuadTheSizeOfItsTransform) {
+        auto node = AddNode(*_scene, "Quad", 1.0f, true);
+        auto& transform = Require(node->GetComponent<TransformComponent>());
+        transform._width = 50.0f;
+        transform._height = 60.0f;
+        const auto rect = node->GetComponent<RectComponent>();
+        EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
+
+        node->RemoveComponent("RectComponent"_intern);
+        EXPECT_EQ(At(Draw(), 0).rect.w, 50.0f);
+        EXPECT_EQ(At(Draw(), 0).rect.h, 60.0f);
+
+        node->AddComponent(rect);
+        EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
     }
 
     TEST_F(SceneDrawFieldsTest, ARotationSetBetweenTwoDrawsTurnsTheQuad) {

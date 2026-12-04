@@ -73,7 +73,7 @@ namespace BECore {
         /// shape (ShapeContains)
         [[nodiscard]] virtual bool ContainsScenePoint(float sceneX, float sceneY) const;
 
-        /// Whether a point in scene units is on @p shape as this node places it; a node without a TransformComponent has only the shapes
+        /// Whether a point in scene units is on @p shape as this node places it; a node without a box (NodeBox.h) has only the shapes
         /// that name their own rect
         [[nodiscard]] bool ShapeContains(const PointerShape& shape, float sceneX, float sceneY) const;
 

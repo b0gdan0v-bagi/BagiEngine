@@ -336,6 +336,26 @@ namespace BECore::Tests {
         EXPECT_FALSE(At(_renderer->calls, 0).clip.has_value());
     }
 
+    TEST_F(SceneDrawListBuildTest, AClipFollowsTheRectOfItsOwnerAndItsTransformOnceTheRectIsGone) {
+        auto owner = _scene->CreateNode("Owner"_intern, nullptr);
+        const auto transform = AddNodeBox(*owner, {0.0f, 0.0f, kClipSize, kClipSize});
+        owner->AddComponent(BECore::New<ClipRectComponent>());
+        auto child = AddQuad(*_scene, owner.Get(), "Child", 2.0f);
+        ASSERT_TRUE(SetNodeSize(*child, {kClipSize * 5.0f, kClipSize * 5.0f}));
+        ASSERT_EQ(Draw().size(), 1u);
+        const uint32_t builds = _scene->GetDrawListBuilds();
+
+        ASSERT_TRUE(SetNodeSize(*owner, {kClipSize * 2.0f, kClipSize}));
+        ASSERT_EQ(Draw().size(), 1u);
+        EXPECT_EQ(Require(At(_renderer->calls, 0).clip).w, kClipSize * 2.0f);
+        EXPECT_EQ(_scene->GetDrawListBuilds(), builds);
+
+        transform->_width = kClipSize * 3.0f;
+        owner->RemoveComponent("RectComponent"_intern);
+        ASSERT_EQ(Draw().size(), 1u);
+        EXPECT_EQ(Require(At(_renderer->calls, 0).clip).w, kClipSize * 3.0f);
+    }
+
     TEST_F(SceneDrawListBuildTest, ASteadyFrameAllocatesNothing) {
         for (size_t index = 0; index < kSteadyNodes; ++index) {
             auto node = AddQuad(*_scene, nullptr, "Quad", static_cast<float>(index));

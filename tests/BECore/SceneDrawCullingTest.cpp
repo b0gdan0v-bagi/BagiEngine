@@ -216,6 +216,16 @@ namespace BECore::Tests {
         EXPECT_FALSE(At(_renderer->calls, 0).clip.has_value());
     }
 
+    TEST_F(SceneDrawCullingTest, TheRectDecidesWhetherANodeReachesTheOutput) {
+        auto transform = AddQuad(-3.0f * kSide, 100.0f);
+        transform->_width = 10.0f * kSide;  // not read: the node has a rect
+        ASSERT_EQ(DrawCalls(), 0u);
+
+        ASSERT_TRUE(SetNodeSize(transform->GetNode(), {4.0f * kSide, kSide}));
+
+        EXPECT_EQ(DrawCalls(), 1u);
+    }
+
     TEST_F(SceneDrawCullingTest, ANodeMovedBackIsDrawnInTheNextFrameWithTheSameList) {
         auto transform = AddQuad(kFarAway, 100.0f);
         ASSERT_EQ(DrawCalls(), 0u);

@@ -6,7 +6,7 @@ A 2D particle effect in three layers; this folder holds the first two (`Particle
 |-------|-------|-------|
 | `ParticleEffect` | `Particles/ParticleEffect.{h,cpp}` | reflected data only: what to emit and how it looks |
 | `ParticleSimulation` | `Particles/` | plain C++ over an effect; no `CoreManager`, no scene, no renderer |
-| `ParticleEmitterComponent` | `Scene/Components/` | glue: game time, the node's rect, the texture, `OnDraw()` |
+| `ParticleEmitterComponent` | `Scene/Components/` | glue: game time, the node's box, the texture, `OnDraw()` |
 
 ## The effect (`ParticleEffect`)
 
@@ -60,11 +60,12 @@ Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, cent
 
 ## The component (`ParticleEmitterComponent`)
 
-`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`. Add it to a node that has a `TransformComponent`; the node's rect is the emission area.
+`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); the box is the emission area.
 
 ```xml
 <node name="Sparks"><components>
-  <component type="TransformComponent" x="120" y="80" width="0" height="0"/>
+  <component type="TransformComponent" x="120" y="80"/>
+  <component type="RectComponent" width="0" height="0"/>
   <component type="ParticleEmitterComponent" playOnStart="false" burstAction="Cleared">
     <effect burstCount="12" lifetimeMin="0.3" lifetimeMax="0.6" blend="Add"><size from="10" to="2"/></effect>
   </component>
@@ -72,7 +73,7 @@ Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, cent
 ```
 
 - **Time:** it updates on `SceneUpdateEvent` (`SubscribeInScene`, so a scene that is not active does nothing and draws nothing) by `deltaTime`; a held frame has 0 and moves nothing. `playOnStart` calls `Play()` when the component is attached; a one-shot effect fires at the first update. A disabled emitter is frozen and not drawn, its `NeedsFrames()` false, and such a one-shot fires once it is enabled.
-- **Code:** `Play`, `Stop`, `Clear`, `Burst(x, y, count, tint)` (scene units; `count` -1 is the effect's `burstCount`, `tint` multiplies the color of these particles only), `IsEmitting`, `GetLiveCount`, `NeedsFrames`, `GetSimulation`. **Action:** an `InputEvents::ActionEvent` named `burstAction` bursts `burstCount` at the center of the node's rect; empty is none.
+- **Code:** `Play`, `Stop`, `Clear`, `Burst(x, y, count, tint)` (scene units; `count` -1 is the effect's `burstCount`, `tint` multiplies the color of these particles only), `IsEmitting`, `GetLiveCount`, `NeedsFrames`, `GetSimulation`. **Action:** an `InputEvents::ActionEvent` named `burstAction` bursts `burstCount` at the center of the node's box; empty is none.
 - **Frames** (`Time/CLAUDE.md`): after its update the emitter says `Need` of the class of `effect.frameClass` while `NeedsFrames()`. A need of one plan and no token, because an emitter of a scene that is not active gets no update and must not keep the loop awake. `Play`, `Burst` and being enabled again `Request` a frame: they may come after the update of this frame, or with no frame running. A `DecorativeLoop` emitter is not updated while `IsDecorativeHeld()`: its picture stays and it goes on from there; a one-shot of that class played meanwhile fires only then.
 - **Edits take effect at once:** the effect is read on every update and at draw time, so an inspector edit needs no restart; a larger `maxParticles` reserves the pool and the geometry vectors again at the next update (the only allocation after the first).
 - **Sprite:** `spriteId` resolves through `TextureLibrary` (the part of the texture is its `srcRect`), else `texturePath` is the whole texture. An unknown sprite is one `LOG_ERROR` and plain squares. A change of either field loads the texture again. `SetTexture()` hands it a texture made from pixels (it lasts until the sprite or path changes).

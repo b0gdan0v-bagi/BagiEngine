@@ -47,61 +47,82 @@ namespace BECore {
     }
 
     Optional<NodeBox> FindNodeBox(const SceneNode& node) {
-        const auto transform = node.GetComponent<TransformComponent>();
-        if (!transform) {
+        const TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
             return std::nullopt;
         }
-        return NodeBox({transform->_x, transform->_y, transform->_width, transform->_height}, transform->_rotation, {transform->_pivotX, transform->_pivotY});
+        const NodeBoxValues values = ReadNodeBox(*transform, node.FindRect());
+        return NodeBox(values.rect, values.rotationDegrees, values.pivot);
     }
 
     IntrusivePtr<TransformComponent> AddNodeBox(SceneNode& node, const Rect& rect) {
         auto transform = node.GetComponent<TransformComponent>();
-        const bool added = !transform;
-        if (added) {
+        const bool addTransform = !transform;
+        if (addTransform) {
             transform = New<TransformComponent>();
         }
+        auto box = node.GetComponent<RectComponent>();
+        const bool addRect = !box;
+        if (addRect) {
+            box = New<RectComponent>();
+            if (!addTransform) {
+                box->SetPivot({transform->_pivotX, transform->_pivotY});
+            }
+        }
         transform->SetPosition2D({rect.x, rect.y});
-        transform->_width = rect.w;
-        transform->_height = rect.h;
-        if (added) {
+        box->SetSize({rect.w, rect.h});
+        // After the values: a component attached later reads the box in its OnAttached()
+        if (addTransform) {
             node.AddComponent(transform);
+        }
+        if (addRect) {
+            node.AddComponent(box);
         }
         return transform;
     }
 
     Optional<Vec2> GetNodeSize(const SceneNode& node) {
-        const auto transform = node.GetComponent<TransformComponent>();
-        if (!transform) {
+        const TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
             return std::nullopt;
         }
-        return Vec2{transform->_width, transform->_height};
+        const NodeBoxValues values = ReadNodeBox(*transform, node.FindRect());
+        return Vec2{values.rect.w, values.rect.h};
     }
 
     bool SetNodeSize(SceneNode& node, Vec2 size) {
-        const auto transform = node.GetComponent<TransformComponent>();
-        if (!transform) {
+        TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
             return false;
         }
-        transform->_width = size.x;
-        transform->_height = size.y;
+        if (RectComponent* const rect = node.FindRect()) {
+            rect->SetSize(size);
+        } else {
+            transform->_width = size.x;
+            transform->_height = size.y;
+        }
         return true;
     }
 
     Optional<Vec2> GetNodePivot(const SceneNode& node) {
-        const auto transform = node.GetComponent<TransformComponent>();
-        if (!transform) {
+        const TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
             return std::nullopt;
         }
-        return Vec2{transform->_pivotX, transform->_pivotY};
+        return ReadNodeBox(*transform, node.FindRect()).pivot;
     }
 
     bool SetNodePivot(SceneNode& node, Vec2 pivot) {
-        const auto transform = node.GetComponent<TransformComponent>();
-        if (!transform) {
+        TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr) {
             return false;
         }
-        transform->_pivotX = pivot.x;
-        transform->_pivotY = pivot.y;
+        if (RectComponent* const rect = node.FindRect()) {
+            rect->SetPivot(pivot);
+        } else {
+            transform->_pivotX = pivot.x;
+            transform->_pivotY = pivot.y;
+        }
         return true;
     }
 

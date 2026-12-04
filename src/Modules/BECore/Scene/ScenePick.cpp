@@ -6,8 +6,6 @@ namespace BECore::ScenePick {
 
     namespace {
 
-        constexpr size_t kNodeComponentsNeeded = 2;  // the transform and something that is drawn or runs
-
         /// The box of a node that can be outlined: one with a positive size
         Optional<NodeBox> SizedBox(const SceneNode& node) {
             const Optional<NodeBox> box = FindNodeBox(node);
@@ -42,9 +40,13 @@ namespace BECore::ScenePick {
             }
         }
 
-        /// The box of a node that can be picked: a positive size and one more component
+        /// The box of a node that can be picked: a positive size and something that is drawn or runs
         Optional<NodeBox> PickableBox(const SceneNode& node) {
-            if (node.GetComponents().size() < kNodeComponentsNeeded) {
+            // The transform and the rect only place the node: a group that has just a size is no target
+            const IComponent* const transform = node.FindTransform();
+            const IComponent* const rect = node.FindRect();
+            const auto& components = node.GetComponents();
+            if (eastl::all_of(components.begin(), components.end(), [transform, rect](const IntrusivePtr<IComponent>& component) { return component.Get() == transform || component.Get() == rect; })) {
                 return {};
             }
             return SizedBox(node);

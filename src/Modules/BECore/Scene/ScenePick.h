@@ -19,8 +19,8 @@ namespace BECore::ScenePick {
      * Topmost is the highest Scene::GetDrawRank() among the candidates; on one node a canvas element wins over the node's own rect (the canvas draws after the
      * quad or sprite of its node). A node is skipped with its subtree when it has EditorFlags::Hidden (the draw system skips it too); a locked node can be picked.
      *
-     * A scene node is a candidate when it has a TransformComponent with a positive width and height and one more component; its box (NodeBox) is in scene units and
-     * is tested with its turn. A canvas node is a candidate when its canvas is visible and has a layout, and UICanvasLayout::PickElement finds an element at the point.
+     * A scene node is a candidate when it has a box (NodeBox) with a positive width and height and a component besides its TransformComponent and RectComponent;
+     * the box is in scene units and is tested with its turn. A canvas node is a candidate when its canvas is visible and has a layout, and UICanvasLayout::PickElement finds an element at the point.
      *
      * @param outputX,outputY a point in the pixels of the pass that drew the scene last: a canvas takes it through its layout, a scene node through Scene::ScreenToScene*
      */

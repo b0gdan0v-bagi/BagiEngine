@@ -9,8 +9,8 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 | `SceneManager` | Built by `LoadSceneManagerFromConfig()` (`SceneLoader.h`: `SceneConfig` with its node references expanded, see "Node files") in `CoreManager::OnApplicationInit`. Holds `_scenes`; the first one is active after `Initialize()`; `UpdateAll()` / `DrawAll()` drive the active scene. It is the only writer of `Scene::IsActive()` |
 | `Scene` | `FACTORY_BASE`. Owns a runtime root node (`"Root"`) and the serialized `_nodes`; optional view size `viewWidth` / `viewHeight` and `viewVariants` (see "View size"). `Update()`: "Gotchas"; `Draw()` runs `SceneDrawSystem` ("Draw order"). `PrepareForSave()` copies the live hierarchy back into `_nodes` without generated top-level nodes |
 | `SceneConfigWriter` | A live scene into its `SceneConfig` file (`SaveSceneToConfig`): the editor's Save and `scene_save` ("Saving") |
-| `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. **`IsGenerated()`** (a plain member, never in a file): true for a node made at run time (`AddChild`, `CreateNode`, `InstantiateNode`), false for one read from a file or made by `DuplicateNode`; the code that made it makes it again at the next load, so Save and `DuplicateNode` skip it with its subtree and the editor's "Add node" clears it (`SetGenerated(false)`) |
-| `NodeBox` | `NodeBox.h`: a node's box in scene space and the writes of it; code reaches a node's size, pivot and corners through it |
+| `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. `FindTransform()` / `FindRect()` answer with no lookup while the node has a scene, so nothing deserializes into such a node. **`IsGenerated()`** (a plain member, never in a file): true for a node made at run time (`AddChild`, `CreateNode`, `InstantiateNode`), false for one read from a file or made by `DuplicateNode`; the code that made it makes it again at the next load, so Save and `DuplicateNode` skip it with its subtree and the editor's "Add node" clears it (`SetGenerated(false)`) |
+| `NodeBox` | `NodeBox.h`: a node's box in scene space and the writes of it; code reaches a node's size, pivot and corners through it. The size and pivot are the `RectComponent`'s; only `ReadNodeBox` falls back to the transform's fields, and a write never adds a component, so loaded content keeps its form |
 | `ScenePick` | Picks by a point or a box, selection outlines: the viewport and `scene_pick` |
 | `IComponent` | `FACTORY_BASE` and `SubscriptionHolder` (`Events/CLAUDE.md`); `GetNode()`, and `GetScene()`, which is the node's scene ("Component lifecycle") |
 | `SceneNodeFiles` / `SceneLoader` | `SceneNodeFiles`: the expansion of `<node ref>` and the node loaders. `SceneLoader`: `LoadSceneManager(configRoot, loader)` builds the `SceneManager` from the expanded copy. `SceneNodeInstance`: one node to and from XML |
@@ -21,7 +21,8 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 <SceneManager><scenes>
   <scene type="Scene" name="MainScene"><nodes>
     <node name="YellowQuad"><components>
-      <component type="TransformComponent" x="167.3" y="107.7" width="42.5" height="71.7"/>
+      <component type="TransformComponent" x="167.3" y="107.7"/>
+      <component type="RectComponent" width="42.5" height="71.7"/>
       <component type="QuadRendererComponent"><color r="255" g="255" b="0" a="255"/></component>
     </components></node>
   </nodes></scene>
@@ -34,7 +35,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 ## Node files
 
-- **Reference:** `<node ref="nodes/MahjongHud"/>` inside `<nodes>`: a path relative to the `config` mount point, without `config/` and `.xml`: segments of `[A-Za-z0-9_-]` separated by `/` (`IsValidNodeRef`).
+- **Reference:** `<node ref="nodes/MahjongHud"/>` in `<nodes>`: a path relative to the `config` mount point, without `config/` and `.xml`: segments of `[A-Za-z0-9_-]` separated by `/` (`IsValidNodeRef`).
 - **Node file:** its document element is one `<node>` like an inline one; it is no reference, so no nesting and no cycle. The reference is replaced by a copy of it in place: the order of the references is the scene, draw and input order.
 - **Overrides of an instance** ride on the reference and are merged into the file's node before the copy (`ApplyNodeOverrides`):
   ```xml
@@ -78,20 +79,20 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 **Sleeping** (`IComponent::IsEnabled()` false: the saved, hidden field `enabled`). At run time `SetEnabled()` writes it, also for `scene_set`, and calls `OnEnabledChanged()` on a change; a load calls no hook.
 - Off: both update lists, `SubscribeInScene` handlers, the draw pass (`OnDraw()`, the quad or sprite, the clip of a `ClipRectComponent`), mouse input. Read at each call: no list is rebuilt.
 - On: `Initialize()`, `OnAttached()`, `OnPropertyWritten()`, plain `Subscribe` handlers (one that cares asks `IsEnabled()`), calls of code.
-- `TransformComponent` has `CanBeDisabled()` false: others read its fields.
+- `TransformComponent` and `RectComponent` have `CanBeDisabled()` false: others read their fields.
 
 ## Draw order
 
-Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a loop over the scene's `SceneDrawList` (`SceneDrawList.h`): one entry per drawing component of a visible node, sorted by (`GetLayer()`, scene order, the component's index in its node). It is rebuilt only when `IsDrawListValid()` is false (an edit of the tree, of a node's components or of the editor flags); a steady frame only loops. The system draws the quad and the sprite from their fields, every other component through `IComponent::OnDraw()`. `HasOnDraw()` is asked once per rebuild: false leaves a component out (default true). The pass ends with `IRenderer::Flush()`; a custom `OnDraw()` needs no flush.
+Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a loop over the scene's `SceneDrawList` (`SceneDrawList.h`): one entry per drawing component of a visible node, sorted by (`GetLayer()`, scene order, the component's index in its node). It is rebuilt only when `IsDrawListValid()` is false; a steady frame only loops. The system draws the quad and the sprite from their fields, every other component through `IComponent::OnDraw()`. `HasOnDraw()` is asked once per rebuild: false leaves a component out (default true). The pass ends with `IRenderer::Flush()`; a custom `OnDraw()` needs no flush.
 
-- **Culling:** a quad or sprite whose node rect cannot reach the render output (bars included) is skipped, its clip push too; `OnDraw()` is never culled (`.claude/rules/rendering-module.md`, "Texture Pipeline").
+- **Culling:** a quad or sprite whose box cannot reach the render output (bars included) is skipped, its clip push too; `OnDraw()` is never culled (`.claude/rules/rendering-module.md`, "Texture Pipeline").
 - A lower layer is drawn first (default 0, negative = background). On one layer: scene order, parent before children, later siblings on top. **Give a background a lower `layer`.** A child does not inherit its parent's layer.
 - **Override `OnDraw()`, never subscribe to draw.** Only the active scene draws. `OnDraw()` only reads state and issues renderer calls: it must not add or remove nodes or components, call `SetLayer()` or change the editor flags: the list holds raw pointers and is stale after such a change (Debug asserts).
-- **A node's layer changes only through `SceneNode::SetLayer()`**, which makes the list and the ranks stale: a direct write to the reflected `_layer` (reflection, a field visitor) shows in the order only after the next rebuild, which nothing triggers.
+- **A node's layer changes only through `SceneNode::SetLayer()`**, which makes the list and the ranks stale: a direct write to the reflected `_layer` (reflection) shows only after a rebuild that nothing triggers.
 - `Scene::GetDrawRank(node)` is a node's position in this order (O(1) after any pass); `GetInputOrder(component)` = rank times `kMaxComponentsPerNode` plus the component's index, the key of every `UIInput` handler; `GetDrawPass()` counts the `Draw()` calls, so a target takes input only for a node that drew; a `ClipRectComponent`'s clip is pushed around the entries that name its node as clip owner.
-- **Editor flags** (`SceneNode::GetEditorFlags()`: `Hidden`, `Locked`) are a plain member: no file, `Serialize` or `DuplicateNode` sees it, `Scene::ClearEditorFlags()` resets a tree, `SceneManager::ClearEditorFlags()` every loaded scene (the scene editor, when it dies). A hidden node and its subtree have no entry but keep item and rank and still update.
+- **Editor flags** (`Hidden`, `Locked`; `SceneNode.h`): a hidden node and its subtree have no draw entry but keep item and rank and still update.
 
-**Rotation, flip and blend** (renderer side: `.claude/rules/rendering-module.md`): `TransformComponent::_rotation` (degrees, clockwise) about `_pivotX` / `_pivotY`, **normalized in the node's rect** (0.5 = center), also for a `Contain` sprite; `_flipX` / `_flipY` mirror the UVs. `_blend` (`Alpha`, `Add`, `Multiply`) is scoped to that one draw. Hit shapes taken from the node's box turn with it (`Input/CLAUDE.md`). Not rotated: `TextComponent`, particle areas, UI canvases, clips.
+**Rotation, flip and blend** (renderer side: `.claude/rules/rendering-module.md`): `TransformComponent::_rotation` (degrees, clockwise) about the pivot of the box (`RectComponent`), **normalized in the box** (0.5 = center), also for a `Contain` sprite; `_flipX` / `_flipY` mirror the UVs. `_blend` (`Alpha`, `Add`, `Multiply`) is scoped to that one draw. Hit shapes taken from the node's box turn with it (`Input/CLAUDE.md`). Not rotated: `TextComponent`, particle areas, UI canvases, clips.
 
 ## Object model
 
@@ -107,7 +108,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 - Without a view size (both 0, the default) the transform is the identity: one unit is one output pixel.
 - Mouse positions arrive in output pixels; a handler maps them with `GetScene().ScreenToSceneX/Y` (the last draw's transform) before comparing with scene geometry.
 
-**View variants.** A scene may declare other view sizes for other shapes of output, so a game lays itself out for portrait too:
+**View variants.** Other view sizes for other shapes of output, so a game lays itself out for portrait too:
 
 ```xml
 <scene type="Scene" name="T" viewWidth="1280" viewHeight="720"><viewVariants>
@@ -124,13 +125,14 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 
 | Component | Fields | Behavior |
 |-----------|--------|----------|
-| `TransformComponent` | `_x`, `_y`, `_width`, `_height`, `_rotation`, `_pivotX`, `_pivotY` | Position/size in scene units (pixels when the scene has no view size); others read it. Rotation: "Rotation, flip and blend" |
-| `QuadRendererComponent` | `_color`, `_blend` | `HasOnDraw()` is false: `SceneDrawSystem` draws a filled rect at the node's transform; one quad per node counts |
-| `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit` (`SpriteFit`): `Stretch` (default, covers the node's rect) or `Contain` (keeps the aspect of `_srcRect` or the texture, centered; `FitSpriteRect()`). |
+| `TransformComponent` | `_x`, `_y`, `_rotation`; fallback `_width`, `_height`, `_pivotX`, `_pivotY` (`NodeBox`) | Position in scene units (pixels when the scene has no view size). Rotation: "Rotation, flip and blend" |
+| `RectComponent` | `_width`, `_height`, `_pivotX`, `_pivotY` | The size of the node's box and the pivot of its turn (`NodeBox`) |
+| `QuadRendererComponent` | `_color`, `_blend` | `HasOnDraw()` is false: `SceneDrawSystem` fills the node's box; one quad per node counts |
+| `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit` (`SpriteFit`): `Stretch` (default, covers the box) or `Contain` (keeps the aspect of `_srcRect` or the texture, centered; `FitSpriteRect()`). |
 | `PointerTargetComponent` | none (base) | The base of a scene object that takes the pointer at its place in the draw order: shape and pointer callbacks (`Input/CLAUDE.md`) |
 | `ClickableComponent` | `_actionName`, `_shape`, `_blocksInput` | A `PointerTargetComponent`: a press in the node's box (or its ellipse) emits `InputEvents::ActionEvent` |
-| `ClipRectComponent` | none | The node's transform rect clips the node and its subtree, what they draw and what they hit (`Input/CLAUDE.md`) |
-| `TextComponent` | `_text`, `_fontPath`, `_fontSize`, `_color`, `_align`, ... | Draws text in the node's transform box in `OnDraw()` (`Text/CLAUDE.md`) |
+| `ClipRectComponent` | none | The node's unturned box clips the node and its subtree, what they draw and what they hit (`Input/CLAUDE.md`) |
+| `TextComponent` | `_text`, `_fontPath`, `_fontSize`, `_color`, `_align`, ... | Draws text in the node's box in `OnDraw()` (`Text/CLAUDE.md`) |
 | `UICanvasComponent` | `_space`, `_scaleMode`, `_modal`, `_visible`, `_inputEnabled`, `_elements`, ... | A canvas of in-game UI: owns an element tree, lays it out for the output, draws it with its own view transform and takes mouse input through `UIInput` (`UI/CLAUDE.md`) |
 | `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node, one `DrawGeometry` batch (`Particles/CLAUDE.md`) |
 | `RenderProbeComponent` | none | Debug: cells of the renderer primitives, to look at both backends |

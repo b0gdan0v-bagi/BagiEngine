@@ -14,7 +14,7 @@ namespace BECore::Stress {
     /**
      * @brief A hexagon that fills the node's rect, one untextured `IRenderer::DrawGeometry` call: the shape of a mixed field (`--stress-mix`).
      *
-     * The vertices are made from the size the node's `TransformComponent` has when this is attached, so that component goes on the node first;
+     * The vertices are made from the size the node's box has when this is attached, so the box goes on the node first;
      * a draw only passes the node's position as the translation.
      */
     class StressShapeComponent : public IComponent {

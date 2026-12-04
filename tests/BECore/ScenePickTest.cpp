@@ -1,7 +1,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/ScenePick.h>
@@ -253,6 +255,17 @@ namespace BECore::Tests {
 
     TEST_F(ScenePickTest, ANodeWithATransformOnlyIsNotPicked) {
         EXPECT_EQ(Pick(50.0f, 550.0f).node, nullptr);
+    }
+
+    TEST_F(ScenePickTest, ANodeWithNothingButItsTransformAndRectIsNotPicked) {
+        auto group = GetScene("Main").CreateNode("Group"_intern, nullptr);
+        AddNodeBox(*group, {700.0f, 500.0f, 50.0f, 50.0f});
+        Draw("Main");
+        EXPECT_EQ(Pick(720.0f, 520.0f).node, nullptr);
+
+        group->AddComponent(New<QuadRendererComponent>());
+        Draw("Main");
+        EXPECT_EQ(Pick(720.0f, 520.0f).node, group.Get());
     }
 
     TEST_F(ScenePickTest, AHiddenNodeAndTheNodesUnderItAreSkipped) {
