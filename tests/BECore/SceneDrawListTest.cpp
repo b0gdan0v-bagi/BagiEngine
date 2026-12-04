@@ -92,11 +92,11 @@ namespace BECore::Tests {
         constexpr float kClipSize = 10.0f;
         constexpr Color kGreen{0, 255, 0, 255};
 
-        /// A node with a unit quad at x = @p id; the quad's rect in a recorded call tells which node it was.
+        /// A node with a unit quad at x = @p id of the scene; the quad's rect in a recorded call tells which node it was.
         IntrusivePtr<SceneNode> AddQuad(Scene& scene, SceneNode* parent, const char* name, float id, int32_t layer = 0) {
             auto node = scene.CreateNode(PoolString::Intern(name), parent);
             node->SetLayer(layer);
-            AddNodeBox(*node, {id, 0.0f, 1.0f, 1.0f});
+            AddNodeBox(*node, {id - SceneXOf(parent), 0.0f, 1.0f, 1.0f});
             node->AddComponent(BECore::New<QuadRendererComponent>());
             return node;
         }

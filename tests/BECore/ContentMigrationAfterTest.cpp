@@ -11,6 +11,7 @@
 #include <BECore/UI/UIVars.h>
 #include <Common/MigrationTwin.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UILayoutMatrix.h>
 #include <cstdio>
 #include <gtest/gtest.h>
@@ -513,6 +514,14 @@ namespace BECore::Tests {
     protected:
         /// "path: x y width height, rotation, pivot" of every node of the scene of the migrated fixture @p name, in tree order; a reference reads the `after` file it names
         Vector<String> MigratedBoxes(const char* name) {
+            Vector<String> lines;
+            if (Scene* scene = LoadMigratedScene(name)) {
+                DescribeBoxes(scene->GetRootNode(), "", lines);
+            }
+            return lines;
+        }
+
+        Scene* LoadMigratedScene(const char* name) {
             const Path folder = FixtureFolder("transform_3d");
             const XmlConfig config = XmlConfig::Create();
             EXPECT_TRUE(config.LoadFromString(SceneManagerXml(ReadFile(folder / Format("{}.after.xml", name)))));
@@ -524,11 +533,38 @@ namespace BECore::Tests {
             EXPECT_TRUE(findings.expansionErrors.empty());
             EXPECT_TRUE(findings.errors.empty());
             _manager->Initialize();
-            Vector<String> lines;
-            if (Scene* scene = _manager->GetSceneByName("Main"_intern)) {
-                DescribeBoxes(scene->GetRootNode(), "", lines);
+            return _manager->GetSceneByName("Main"_intern);
+        }
+
+        /// A box a `before` file wrote, in the numbers of the scene
+        struct WrittenBox {
+            const char* path;
+            Rect rect;
+            float rotation = 0.0f;
+        };
+
+        /// The boxes of the migrated fixture @p name stand where @p written has them, up to what composing them from relative numbers costs
+        void ExpectBoxes(const char* name, const Vector<WrittenBox>& written) {
+            constexpr float kComposed = 1e-3f;
+            Scene* const scene = LoadMigratedScene(name);
+            ASSERT_NE(scene, nullptr);
+            for (const WrittenBox& expected : written) {
+                const SceneNode* node = &scene->GetRootNode();
+                for (StringView rest = expected.path; node != nullptr && !rest.empty();) {
+                    const size_t slash = rest.find('/');
+                    node = FindNodeBelow(*node, rest.substr(0, slash));
+                    rest = slash == StringView::npos ? StringView{} : rest.substr(slash + 1);
+                }
+                ASSERT_NE(node, nullptr) << expected.path;
+                const TransformComponent* const transform = node->FindTransform();
+                ASSERT_NE(transform, nullptr) << expected.path;
+                const NodeBoxValues box = ReadNodeBox(*transform, node->FindRect());
+                EXPECT_NEAR(box.rect.x, expected.rect.x, kComposed) << expected.path;
+                EXPECT_NEAR(box.rect.y, expected.rect.y, kComposed) << expected.path;
+                EXPECT_EQ(box.rect.w, expected.rect.w) << expected.path;
+                EXPECT_EQ(box.rect.h, expected.rect.h) << expected.path;
+                EXPECT_NEAR(box.rotationDegrees, expected.rotation, kComposed) << expected.path;
             }
-            return lines;
         }
 
     private:
@@ -547,7 +583,8 @@ namespace BECore::Tests {
     };
 
     /// Step 6 (`transform_3d/`): the expected boxes are those the engine of version 6 gave the `before` files, where a RectComponent of a node held its box and a transform held
-    /// it for a node without one, 1 by 1 about its centre unless it said otherwise
+    /// it for a node without one, 1 by 1 about its centre unless it said otherwise, and every position was one of the scene. An instance an override moves is the exception:
+    /// the nodes nested in its file follow it now
     TEST_F(ContentMigrationBoxTest, EveryNodeOfAMigratedSceneKeepsItsBox) {
         EXPECT_EQ(MigratedBoxes("scene_config"), (Vector<String>{"Box: 10 20 64 32, 90, 0 1", "Spread: 100 50 40 1, 0, 0.5 0.25", "Spread/Leaf: 3 4 1 8, 0, 0.5 0.5", "Spread/Unplaced: no box",
                                                                  "Inline: 0 0 5 6, 0, 0.5 0.5", "Hud: no box"}));
@@ -555,9 +592,27 @@ namespace BECore::Tests {
 
     TEST_F(ContentMigrationBoxTest, EveryMigratedInstanceOfANodeFileKeepsItsBox) {
         EXPECT_EQ(MigratedBoxes("override"),
-                  (Vector<String>{"Moved: 200 100 48 24, 0, 0 1", "Moved/Spark: 110 90 4 4, 0, 0.5 0.5", "Resized: 100 100 10 12, 0, 0.5 1", "Resized/Spark: 110 90 4 4, 0, 0.5 0.5",
-                                  "Shifted: 100 300 32 24, 0, 0.5 1", "Shifted/Spark: 110 90 4 4, 0, 0.5 0.5", "Kept: 9 8 50 70, 0, 0.5 0.5", "Kept/RectFirst: 12 0 11 1, 0, 0.5 0",
+                  (Vector<String>{"Moved: 200 100 48 24, 0, 0 1", "Moved/Spark: 210 90 4 4, 0, 0.5 0.5", "Resized: 100 100 10 12, 0, 0.5 1", "Resized/Spark: 110 90 4 4, 0, 0.5 0.5",
+                                  "Shifted: 100 300 32 24, 0, 0.5 1", "Shifted/Spark: 110 290 4 4, 0, 0.5 0.5", "Kept: 9 8 50 70, 0, 0.5 0.5", "Kept/RectFirst: 14 0 11 1, 0, 0.5 0",
                                   "Untouched: 7 8 50 60, 0, 0 0.5", "Untouched/RectFirst: 12 0 11 1, 0, 0.5 0", "Plain: 100 100 32 24, 0, 0.5 1", "Plain/Spark: 110 90 4 4, 0, 0.5 0.5"}));
+    }
+
+    TEST_F(ContentMigrationBoxTest, NestedNodesMeasuredFromTheNodeAboveStandWhereTheSceneHadThem) {
+        ExpectBoxes("nested", {{"Board", {100.2f, 50.0f, 400.0f, 300.0f}},
+                               {"Board/Tile", {167.5f, 20.0f, 32.0f, 32.0f}},
+                               {"Board/Tile/Mark", {170.0f, 20.0f, 4.0f, 4.0f}, 45.0f},
+                               {"Board/Group/Under", {0.0f, 50.1f, 8.0f, 8.0f}},
+                               {"Column", {0.0f, 200.0f, 1.0f, 1.0f}},
+                               {"Column/Cell", {12.0f, 200.0f, 1.0f, 1.0f}}});
+    }
+
+    TEST_F(ContentMigrationBoxTest, NodesUnderATurnedNodeStandAndTurnAsTheSceneHadThem) {
+        ExpectBoxes("turned_ancestor", {{"Wheel", {100.0f, 100.0f, 80.0f, 40.0f}, 90.0f},
+                                        {"Wheel/Spoke", {130.0f, 60.0f, 20.0f, 10.0f}, 90.0f},
+                                        {"Wheel/Spoke/Tip", {200.0f, 210.0f, 6.0f, 6.0f}},
+                                        {"Wheel/Group/Level", {100.0f, 100.0f, 80.0f, 40.0f}},
+                                        {"Tilted", {400.0f, 300.0f, 100.0f, 50.0f}, 30.0f},
+                                        {"Tilted/Chip", {420.0f, 340.0f, 8.0f, 8.0f}, -15.5f}});
     }
 
     TEST_F(ContentMigrationBoxTest, ANodeWhoseTransformSaidNothingOfItsBoxKeepsTheBoxOfOneByOne) {

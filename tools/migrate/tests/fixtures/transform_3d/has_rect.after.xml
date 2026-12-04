@@ -10,7 +10,7 @@
     <node name="RectFirst">
       <components>
         <component type="RectComponent" width="11" pivotY="0"/>
-        <component type="TransformComponent" x="12"/>
+        <component type="TransformComponent" x="5" y="-8"/>
       </components>
     </node>
   </children>

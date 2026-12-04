@@ -166,8 +166,19 @@ namespace BECore {
     private:
         friend class Scene;
         friend class IComponent;
+        friend class TransformComponent;
 
+        /// Attaches this node and what is below it: every link of the subtree first, then the components in tree order
         void WireToScene(Scene* scene, SceneNode* parent);
+        /// Tells the transforms and the rects below their nodes, and the children their parents, so that the first OnAttached() finds every box where it is
+        void LinkSubtree();
+        void AttachSubtree(Scene* scene, SceneNode* parent);
+
+        /// The cached places (TransformComponent) of this node and of those below it are stale
+        void InvalidateWorlds();
+        void InvalidateWorldsBelow();
+        /// After @p component joined the node: a transform is a new parent for those below, a rect moves the box
+        void InvalidateWorldsFor(const IComponent& component);
 
         /// The component of exactly this class in the list, or null
         [[nodiscard]] IComponent* SearchComponent(StringView typeName) const;

@@ -84,12 +84,12 @@ namespace BECore::Tests {
   <component type="RectComponent" width="{}" height="{}"/>
   <component type="ClipRectComponent"/>
 </components><children><node name="Wide" layer="5"><components>
-  <component type="TransformComponent" x="{}" y="0"/>
+  <component type="TransformComponent"/>
   <component type="RectComponent" width="{}" height="{}"/>
   <component type="QuadRendererComponent"/>
   <component type="AllocTargetComponent"/>
 </components></node></children></node>)",
-                            kClipX, kClipSize, kClipSize, kClipX, kReach, kReach);
+                            kClipX, kClipSize, kClipSize, kReach, kReach);
             nodes += R"(<node name="Canvas" layer="10"><components>
   <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
 </components></node>)";

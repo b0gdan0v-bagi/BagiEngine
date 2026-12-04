@@ -91,7 +91,7 @@ namespace BECore::Tests {
   <component type="ClipRectComponent"/>
 </components><children>
   <node name="Inner"><components>
-    <component type="TransformComponent" x="110" y="110"/>
+    <component type="TransformComponent" x="10" y="10"/>
     <component type="RectComponent" width="50" height="50"/>
     <component type="ClipRectComponent"/>
     <component type="QuadRendererComponent"/>

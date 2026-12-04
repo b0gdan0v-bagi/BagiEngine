@@ -24,7 +24,7 @@
           <children>
             <node name="Leaf">
               <components>
-                <component type="TransformComponent" x="3" y="4"/>
+                <component type="TransformComponent" x="-97" y="-46"/>
                 <component type="RectComponent" height="8"/>
               </components>
             </node>

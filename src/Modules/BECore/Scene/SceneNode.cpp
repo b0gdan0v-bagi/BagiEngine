@@ -26,12 +26,17 @@ namespace BECore {
     }
 
     SceneNode::~SceneNode() {
+        // Only a node with a scene has a cached place, and then _transform is current
+        if (_scene != nullptr && _transform != nullptr) {
+            _transform->InvalidateWorld();
+        }
         for (const auto& component : _components) {
             Detach(*component);
         }
         for (const auto& child : _children) {
             if (child->_parent == this) {
                 child->_parent = nullptr;
+                child->InvalidateWorlds();
             }
         }
     }
@@ -74,6 +79,7 @@ namespace BECore {
                 _scene->NodeRemoved(**it, {});
             }
             (*it)->_parent = nullptr;
+            (*it)->InvalidateWorlds();
             _children.erase(it);
         }
     }
@@ -94,6 +100,7 @@ namespace BECore {
         component->_node = this;
         _components.push_back(component);
         RefreshGeometry();
+        InvalidateWorldsFor(*component);
         if (_scene) {
             _scene->ComponentsChanged({});
         }
@@ -110,6 +117,7 @@ namespace BECore {
         const size_t place = eastl::min(index, _components.size());
         _components.insert(_components.begin() + static_cast<ptrdiff_t>(place), eastl::move(component));
         RefreshGeometry();
+        InvalidateWorldsFor(inserted);
         if (_scene) {
             _scene->ComponentsChanged({});
         }
@@ -134,9 +142,17 @@ namespace BECore {
             if (_scene) {
                 _scene->RemoveUpdaters(*removed, {});
             }
+            // While the transform still knows the node: those below lose it as their parent
+            if (removed.Get() == _transform) {
+                _transform->InvalidateWorld();
+            }
+            const bool wasRect = removed.Get() == _rect;
             Detach(*removed);
             _components.erase(it);
             RefreshGeometry();
+            if (wasRect && _transform != nullptr) {
+                _transform->InvalidateWorld();
+            }
             if (_scene) {
                 _scene->ComponentsChanged({});
             }
@@ -174,10 +190,29 @@ namespace BECore {
     }
 
     void SceneNode::WireToScene(Scene* scene, SceneNode* parent) {
-        _scene = scene;
         _parent = parent;
+        LinkSubtree();
+        AttachSubtree(scene, parent);
+    }
+
+    void SceneNode::LinkSubtree() {
         // A load wrote the list directly, and the first OnAttached() may ask for a sibling listed after its component
         RefreshGeometry();
+        if (_transform != nullptr) {
+            _transform->_node = this;
+        }
+        if (_rect != nullptr) {
+            _rect->_node = this;
+        }
+        for (auto& child : _children) {
+            child->_parent = this;
+            child->LinkSubtree();
+        }
+    }
+
+    void SceneNode::AttachSubtree(Scene* scene, SceneNode* parent) {
+        _scene = scene;
+        _parent = parent;
 
         for (auto& comp : _components) {
             comp->_node = this;
@@ -185,7 +220,31 @@ namespace BECore {
         }
 
         for (auto& child : _children) {
-            child->WireToScene(scene, this);
+            child->AttachSubtree(scene, this);
+        }
+    }
+
+    void SceneNode::InvalidateWorlds() {
+        if (TransformComponent* const transform = FindTransform()) {
+            transform->InvalidateWorld();
+        } else {
+            InvalidateWorldsBelow();
+        }
+    }
+
+    void SceneNode::InvalidateWorldsBelow() {
+        for (const auto& child : _children) {
+            child->InvalidateWorlds();
+        }
+    }
+
+    void SceneNode::InvalidateWorldsFor(const IComponent& component) {
+        if (&component == _transform) {
+            // Past the early exit of a stale transform: a new one is stale, and those below may be clean under the former parent
+            _transform->InvalidateWorld();
+            InvalidateWorldsBelow();
+        } else if (&component == _rect && _transform != nullptr) {
+            _transform->InvalidateWorld();
         }
     }
 

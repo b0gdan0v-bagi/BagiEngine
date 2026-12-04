@@ -23,6 +23,12 @@ namespace BECore::Tests {
         transform.SetPosition2D({transform.GetPosition2D().x, y});
     }
 
+    /// The x of the corner of the box of @p node in the scene, zero for no node and for one without a transform
+    [[nodiscard]] inline float SceneXOf(const SceneNode* node) {
+        const TransformComponent* const transform = node != nullptr ? node->FindTransform() : nullptr;
+        return transform != nullptr ? transform->GetWorldPlacement().corner.x : 0.0f;
+    }
+
     /// The names of the tree below @p root, depth first, each followed by one dot per level ("A B B1. B1a.. B2. C")
     [[nodiscard]] inline String TreeOf(const SceneNode& root) {
         String out;

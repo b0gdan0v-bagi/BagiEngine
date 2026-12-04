@@ -208,7 +208,7 @@ namespace BECore::Tests {
         AddSprite(*_scene, 0.0f, 0.0f);
         auto clip = AddNode(*_scene, kFarAway, 0.0f, kSide, kSide);
         clip->GetNode().AddComponent(BECore::New<ClipRectComponent>());
-        AddSprite(*_scene, kFarAway, 0.0f, kSide, kSide, &clip->GetNode());
+        AddSprite(*_scene, 0.0f, 0.0f, kSide, kSide, &clip->GetNode());
         AddSprite(*_scene, 20.0f, 0.0f);
 
         ASSERT_EQ(DrawCalls(), 1u);

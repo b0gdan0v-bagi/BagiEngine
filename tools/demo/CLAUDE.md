@@ -15,7 +15,7 @@ The editor page in a browser: `python3 tools/web/build_and_deploy.py --game Bagi
 
 ## The scene
 
-A 1280 x 720 view. Each kind of thing sits under a group node (no components of its own), so the hierarchy reads as a list of features; the transforms of the children are scene positions, not offsets from the group.
+A 1280 x 720 view. Each kind of thing sits under a group node (no components of its own), so the hierarchy reads as a list of features; the transforms under a group are scene positions, and `AddGlow` and `MultiplyGlass` are measured from the sprite they are nested under.
 
 | Group | Nodes | Shows |
 |-------|-------|-------|

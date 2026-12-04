@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="6">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Wheel">
+          <components>
+            <component type="TransformComponent" x="100" y="100" width="80" height="40" rotation="90"/>
+          </components>
+          <children>
+            <node name="Spoke">
+              <components>
+                <component type="TransformComponent" x="130" y="60" width="20" height="10" rotation="90"/>
+              </components>
+              <children>
+                <node name="Tip">
+                  <components>
+                    <component type="TransformComponent" x="200" y="210" width="6" height="6" pivotX="0" pivotY="0"/>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="Group">
+              <children>
+                <node name="Level">
+                  <components>
+                    <component type="TransformComponent" x="100" y="100" width="80" height="40"/>
+                  </components>
+                </node>
+              </children>
+            </node>
+          </children>
+        </node>
+        <node name="Tilted">
+          <components>
+            <component type="TransformComponent" x="400" y="300" width="100" height="50" rotation="30" pivotX="0" pivotY="0"/>
+          </components>
+          <children>
+            <node name="Chip">
+              <components>
+                <component type="TransformComponent" x="420" y="340" width="8" height="8" rotation="-15.5"/>
+              </components>
+            </node>
+          </children>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

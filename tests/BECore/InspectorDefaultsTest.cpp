@@ -7,6 +7,9 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/Scene.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -353,6 +356,23 @@ namespace BECore::Tests {
         DragTo(0.0f);
         EXPECT_FLOAT_EQ(audio->_volume, 0.5f) << "a released name follows the pointer no more";
         EXPECT_FALSE(_changed);
+    }
+
+    TEST_F(InspectorDefaultsTest, ADraggedPositionShowsInTheNodesBelow) {
+        const IntrusivePtr<Scene> scene = New<Scene>();
+        scene->Initialize();
+        const auto parent = scene->CreateNode("Parent"_intern, nullptr);
+        const IntrusivePtr<TransformComponent> transform = AddNodeBox(*parent, {0.0f, 0.0f, 10.0f, 10.0f});
+        const IntrusivePtr<TransformComponent> below = AddNodeBox(*scene->CreateNode("Child"_intern, parent.Get()), {0.0f, 0.0f, 1.0f, 1.0f});
+        ASSERT_EQ(below->GetWorldPlacement().corner.x, 0.0f);
+        _component = transform.Get();
+
+        Press("x##label");
+        DragTo(40.0f);
+        Release();
+
+        ASSERT_NE(transform->GetPosition2D().x, 0.0f);
+        EXPECT_EQ(below->GetWorldPlacement().corner.x, transform->GetPosition2D().x);
     }
 
     TEST_F(InspectorDefaultsTest, AClickOnANumbersNameIsNoEdit) {

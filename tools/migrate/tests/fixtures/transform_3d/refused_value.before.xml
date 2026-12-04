@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<node contentVersion="6" name="Panel">
+  <components>
+    <component type="TransformComponent" x="left" y="8"/>
+  </components>
+  <children>
+    <node name="Mark">
+      <components>
+        <component type="TransformComponent" x="12"/>
+      </components>
+    </node>
+  </children>
+</node>

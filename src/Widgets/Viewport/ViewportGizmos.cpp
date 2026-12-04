@@ -92,8 +92,11 @@ namespace BECore {
         if (transform == nullptr) {
             return {};
         }
-        const NodeBoxValues box = ReadNodeBox(*transform, node.FindRect());
-        return {box.rect.x, box.rect.y, box.rect.w, box.rect.h, box.rotationDegrees, box.pivot.x, box.pivot.y};
+        // The node's own values, in its parent's space: what ApplyItem() writes back
+        const Vec2 position = transform->GetPosition2D();
+        const Vec2 size = GetNodeSize(node).value_or(Vec2{});
+        const Vec2 pivot = GetNodePivot(node).value_or(Vec2{});
+        return {position.x, position.y, size.x, size.y, transform->GetRotationDegrees(), pivot.x, pivot.y};
     }
 
     void ApplyItem(SceneNode& node, const Gizmo::Item& item) {

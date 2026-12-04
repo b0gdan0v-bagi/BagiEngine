@@ -50,7 +50,7 @@ namespace BECore::Stress {
     void StressShapeComponent::OnDraw() {
         const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
         if (renderer && _transform) {
-            const Vec2 position = _transform->GetPosition2D();
+            const Vec2 position = _transform->GetWorldPlacement().corner;
             renderer->DrawGeometry(nullptr, {_vertices.data(), _vertices.size()}, {kFanIndices.data(), kFanIndices.size()}, position.x, position.y);
         }
     }

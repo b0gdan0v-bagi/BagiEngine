@@ -44,11 +44,11 @@ namespace BECore::Tests {
             EXPECT_NEAR(vertex.y, y, kCornerTolerance);
         }
 
-        /// Adds a node with a unit quad at x = @p id under @p parent (the root when null). The quad's rect in a recorded draw call tells which node it was.
+        /// Adds a node with a unit quad at x = @p id of the scene under @p parent (the root when null). The quad's rect in a recorded draw call tells which node it was.
         IntrusivePtr<SceneNode> AddQuad(Scene& scene, SceneNode* parent, const char* name, float id, int32_t layer = 0) {
             auto node = scene.CreateNode(PoolString::Intern(name), parent);
             node->SetLayer(layer);
-            AddNodeBox(*node, {id, 0.0f, 1.0f, 1.0f});
+            AddNodeBox(*node, {id - SceneXOf(parent), 0.0f, 1.0f, 1.0f});
             node->AddComponent(BECore::New<QuadRendererComponent>());
             return node;
         }

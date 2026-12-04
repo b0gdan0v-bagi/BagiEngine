@@ -9,7 +9,7 @@
   <children>
     <node name="Spark">
       <components>
-        <component type="TransformComponent" x="110" y="90"/>
+        <component type="TransformComponent" x="10" y="-10"/>
         <component type="RectComponent" width="4" height="4"/>
         <component type="ParticleEmitterComponent"/>
       </components>

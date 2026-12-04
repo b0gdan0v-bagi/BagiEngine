@@ -54,10 +54,10 @@ public:
     void Slide(float toX) {
         // GetComponent returns an IntrusivePtr by value, and it is null when the node has no such component
         if (auto transform = GetNode().GetComponent<TransformComponent>()) {
-            const float fromX = transform->_x;
+            const float fromX = transform->GetPosition2D().x;
             // The setter holds the transform by IntrusivePtr (a copy in the capture), so it cannot dangle and needs no lookup per frame
             _slide.Reset(CoreManager::GetTweens().Start<float>(
-                fromX, toX, {.duration = 0.2f, .ease = EaseType::QuadOut}, [transform](const float& x) { transform->_x = x; }));
+                fromX, toX, {.duration = 0.2f, .ease = EaseType::QuadOut}, [transform](const float& x) { transform->SetPosition2D({x, transform->GetPosition2D().y}); }));
         }
     }
 

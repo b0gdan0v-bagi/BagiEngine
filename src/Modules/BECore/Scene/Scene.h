@@ -23,6 +23,7 @@ namespace BECore {
     class SceneManager;
     class SceneDrawSystem;
     class IComponent;
+    class TransformComponent;
 
     class Scene : public RefCounted {
         BE_CLASS(Scene, FACTORY_BASE)
@@ -206,7 +207,7 @@ namespace BECore {
          *
          * @p index counts the children of the new parent **after @p node has left its old place**, so moving a node down inside one parent to
          * index `n` puts it behind `n` of the others; it is clamped, kAppend is the last. The node keeps its components and its
-         * subtree (no second `OnAttached`).
+         * subtree (no second `OnAttached`); its position and turn stay numbers of its parent's space, so under another parent it stands elsewhere.
          *
          * Refused, with nothing changed, and false returned: the root, a node or a parent that is not in the tree of this scene
          * (another scene, or taken out by RemoveChild()), and a parent that is the node itself or below it.
@@ -259,6 +260,12 @@ namespace BECore {
         /// Called by SceneDrawSystem::Run() only, once the draw items are sorted: writes the rank of every node (its index in SceneDrawList::items)
         void DrawRanksWritten(PassKey<SceneDrawSystem>);
 
+        /// Called by TransformComponent only, as it composes the place of a node of this scene from its parents
+        void WorldResolved(PassKey<TransformComponent>);
+
+        /// How many places of nodes were composed; a steady frame leaves it as it is
+        uint64_t GetWorldResolves() const;
+
         /// How many times SceneDrawSystem rebuilt the draw list; a steady frame leaves it as it is
         uint32_t GetDrawListBuilds() const;
 
@@ -304,6 +311,7 @@ namespace BECore {
         bool _drawRanksValid = false;  // SceneNode::_drawRank is what the tree says: set by the draw system, cleared by every edit of the tree
         bool _drawing = false;         // a draw pass is running: the hooks that make the list stale must not be called
         uint32_t _drawListBuilds = 0;
+        uint64_t _worldResolves = 0;
         SceneDrawList _drawList;
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;

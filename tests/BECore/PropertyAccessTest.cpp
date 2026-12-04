@@ -571,8 +571,8 @@ namespace BECore::Tests {
         ExpectReadError(ref, "_x", PropertyErrorCode::not_found);
 
         const auto* transform = static_cast<const TransformComponent*>(made.Get());
-        EXPECT_FLOAT_EQ(transform->_x, 2.5f);
-        EXPECT_FLOAT_EQ(transform->_rotation, 90.0f);
+        EXPECT_FLOAT_EQ(transform->GetPosition2D().x, 2.5f);
+        EXPECT_FLOAT_EQ(transform->GetRotationDegrees(), 90.0f);
     }
 
     // -------------------------------------------------------------------------

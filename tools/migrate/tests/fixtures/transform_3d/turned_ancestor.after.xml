@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="6">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Wheel">
+          <components>
+            <component type="TransformComponent" x="100" y="100" rotation="90"/>
+            <component type="RectComponent" width="80" height="40"/>
+          </components>
+          <children>
+            <node name="Spoke">
+              <components>
+                <component type="TransformComponent" x="-25" y="15" rotation="0"/>
+                <component type="RectComponent" width="20" height="10"/>
+              </components>
+              <children>
+                <node name="Tip">
+                  <components>
+                    <component type="TransformComponent" x="155" y="-55" rotation="-90"/>
+                    <component type="RectComponent" width="6" height="6" pivotX="0" pivotY="0"/>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="Group">
+              <children>
+                <node name="Level">
+                  <components>
+                    <component type="TransformComponent" x="0" y="0" rotation="-90"/>
+                    <component type="RectComponent" width="80" height="40"/>
+                  </components>
+                </node>
+              </children>
+            </node>
+          </children>
+        </node>
+        <node name="Tilted">
+          <components>
+            <component type="TransformComponent" x="400" y="300" rotation="30"/>
+            <component type="RectComponent" width="100" height="50" pivotX="0" pivotY="0"/>
+          </components>
+          <children>
+            <node name="Chip">
+              <components>
+                <component type="TransformComponent" x="38.78461" y="22.105118" rotation="-45.5"/>
+                <component type="RectComponent" width="8" height="8"/>
+              </components>
+            </node>
+          </children>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

@@ -86,7 +86,7 @@ namespace BECore::Tests {
       <component type="QuadRendererComponent"/>
     </components><children>
       <node name="GhostChild"><components>
-        <component type="TransformComponent" x="350" y="500"/>
+        <component type="TransformComponent" x="50"/>
         <component type="RectComponent" width="50" height="50"/>
         <component type="QuadRendererComponent"/>
       </components></node>

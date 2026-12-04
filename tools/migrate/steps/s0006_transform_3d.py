@@ -1,4 +1,5 @@
-"""Step 6 to 7: the TransformComponent of a scene node places it; the size and the pivot of its box are the RectComponent's alone.
+"""Step 6 to 7: the TransformComponent of a scene node places it in the space of its parent; the size and the pivot of its box are the
+RectComponent's alone.
 
     <component type="TransformComponent" x="10" y="20" width="64" height="32" pivotX="0"/>
 becomes
@@ -15,15 +16,41 @@ It matches a TransformComponent in the `components` of a `node` (an inline node,
   four attributes of the override are dropped. Without such an entry the step cannot see whether the node file held a RectComponent at version 6 (it reads one file); if it did, the
   engine ignored these attributes until now, so every such override is noted to be checked.
 
-Nothing is refused.
+Then the position and the turn of every node become relative to the nearest node above it that has a TransformComponent (one without passes
+through), since a child follows that node now. At version 6 they were numbers of the scene; the new ones give the same box there, computed
+top down from the old ones:
+
+- Under an unturned node: x and y less those of that node, in decimal. An axis the node above does not move is left as written.
+- Under a turned node: x and y are taken back through the turn about its pivot, for the pivot of the child's own box, and the rotation is the
+  difference of the two.
+
+Every such node is noted, changed or not: code that wrote scene numbers into it writes numbers of the parent now. An override of a
+`<node ref>` that sets the position, the turn, the size or the pivot is noted too: the nodes below the instance's root follow it now, and the
+step reads one file, so it cannot tell whether the node file has any.
+
+Refused: a value this needs that is no finite number.
+
+A relative position cannot be told from a scene one, so unlike the other steps this one must not meet its own output: the version stamp
+holds that.
 """
+
+import math
+import struct
+from decimal import Decimal, InvalidOperation
 
 from migrate import step
 from xmltext import escape_attribute
 
 TRANSFORM = "TransformComponent"
 RECT = "RectComponent"
+PLACE_FIELDS = ("x", "y", "rotation")
 RECT_FIELDS = ("width", "height", "pivotX", "pivotY")
+# What a field left out reads as
+DEFAULTS = {"x": "0", "y": "0", "rotation": "0", "width": "1", "height": "1", "pivotX": "0.5", "pivotY": "0.5"}
+# A position computed through a turn that is nearer to zero than this is the sine and cosine's own error
+ZERO_BELOW = 1e-6
+# Enough significant digits to name any single precision value
+FLOAT32_DIGITS = 9
 
 
 def _is_components_of_a_node(element) -> bool:
@@ -72,6 +99,120 @@ def _move_in_an_override(components, transform, fields, ctx) -> None:
         components.remove_child(transform)
 
 
+def _entries(node, kind: str) -> list:
+    components = node.child("components")
+    return _components_of_type(components, kind) if components is not None else []
+
+
+class _Box:
+    """The box a node had at version 6, as written: taken before the node is converted, for it and for the nodes below it."""
+
+    def __init__(self, transform, rect) -> None:
+        self.transform = transform
+        self._written = {}
+        for element, names in ((transform, PLACE_FIELDS), (rect, RECT_FIELDS)):
+            if element is not None:
+                self._written.update({name: (element, value) for name, value in element.items() if name in names})
+
+    def number(self, name: str, ctx) -> Decimal:
+        """The value of `name`, its default when left out; InvalidOperation after a refusal of what is no finite number."""
+        element, text = self._written.get(name, (self.transform, DEFAULTS[name]))
+        try:
+            value = Decimal(text.strip())
+        except InvalidOperation:
+            value = None
+        if value is None or not value.is_finite():
+            ctx.fail(element, f'{element.get("type")}: {name}="{text}" is not a number, so the position of a nested node cannot be computed')
+            raise InvalidOperation
+        return value
+
+    def pivot_point(self, ctx) -> tuple:
+        """The pivot of the turn in box space."""
+        width, height, pivot_x, pivot_y = (float(self.number(name, ctx)) for name in RECT_FIELDS)
+        return width * pivot_x, height * pivot_y
+
+
+def _decimal_text(value: Decimal) -> str:
+    text = format(value.normalize(), "f")
+    return "0" if text == "-0" else text
+
+
+def _float32(value: float) -> float:
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
+def _computed_text(value: float) -> str:
+    """The shortest text that the engine reads as the same float as `value`."""
+    if abs(value) < ZERO_BELOW:
+        return "0"
+    for digits in range(1, FLOAT32_DIGITS + 1):
+        text = f"{value:.{digits}g}"
+        if _float32(float(text)) == _float32(value):
+            break
+    return _decimal_text(Decimal(text))
+
+
+def _relative_values(box: _Box, above: _Box, ctx) -> list:
+    """(name, text) of every field of `box` that has to change to stand where it did, now that it is measured from `above`."""
+    turn = above.number("rotation", ctx)
+    if turn == 0:
+        offsets = [(axis, above.number(axis, ctx)) for axis in ("x", "y")]
+        return [(axis, _decimal_text(box.number(axis, ctx) - offset)) for axis, offset in offsets if offset != 0]
+    own_x, own_y = box.pivot_point(ctx)
+    above_x, above_y = above.pivot_point(ctx)
+    # From the pivot of the node above to that of the box, in the scene
+    dx = float(box.number("x", ctx)) + own_x - float(above.number("x", ctx)) - above_x
+    dy = float(box.number("y", ctx)) + own_y - float(above.number("y", ctx)) - above_y
+    angle = math.radians(float(turn))
+    cos, sin = math.cos(angle), math.sin(angle)
+    x = dx * cos + dy * sin + above_x - own_x
+    y = -dx * sin + dy * cos + above_y - own_y
+    return [("x", _computed_text(x)), ("y", _computed_text(y)), ("rotation", _decimal_text(box.number("rotation", ctx) - turn))]
+
+
+def _make_relative(box: _Box, above: _Box, ctx) -> None:
+    try:
+        values = _relative_values(box, above, ctx)
+    except InvalidOperation:
+        return
+    transform = box.transform
+    changes = []
+    for name, text in values:
+        before = transform.get(name)
+        if before == text or (before is None and text == "0"):
+            continue
+        transform.set(name, text)
+        changes.append(f"{name} {before if before is not None else DEFAULTS[name]} to {text}")
+    what = ", ".join(changes) if changes else "the same numbers"
+    ctx.report(transform, f"{TRANSFORM}: measured from the node above now ({what}); code that writes this position writes it from there too")
+
+
+def _note_instance(node, ctx) -> None:
+    placed = []
+    for kind, names in ((TRANSFORM, PLACE_FIELDS), (RECT, RECT_FIELDS)):
+        for entry in _entries(node, kind):
+            placed += [name for name in entry.attribute_names() if name in names]
+    if placed:
+        ctx.report(node, f'<node ref="{node.get("ref")}">: the override sets {", ".join(placed)}. Nodes nested in the node file follow the instance now: if it has any, check where they stand')
+
+
+def _nest(node, above, ctx) -> None:
+    """Converts `node` and what is below it; `above` is the box of the nearest node above that has a transform, or None."""
+    if node.has("ref"):
+        _note_instance(node, ctx)
+        return
+    rects = _entries(node, RECT)
+    boxes = [_Box(transform, rects[0] if rects else None) for transform in _entries(node, TRANSFORM)]
+    if above is not None:
+        for box in boxes:
+            _make_relative(box, above, ctx)
+    children = node.child("children")
+    if children is not None:
+        for child in children.elements:
+            if child.name == "node":
+                _nest(child, boxes[0] if boxes else above, ctx)
+
+
 @step(6, "transform-3d")
 def run(doc, ctx):
     for components in doc.find_all(_is_components_of_a_node):
@@ -79,3 +220,6 @@ def run(doc, ctx):
         for transform in _components_of_type(components, TRANSFORM):
             fields = [(name, value) for name, value in transform.items() if name in RECT_FIELDS]
             move(components, transform, fields, ctx)
+    # The boxes are whole in the rects now
+    for node in doc.find_all(lambda e: e.name == "node" and (e.parent is None or e.parent.name == "nodes")):
+        _nest(node, None, ctx)

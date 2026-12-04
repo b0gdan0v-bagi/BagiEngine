@@ -12,7 +12,7 @@ namespace BECore {
 
     class SceneNode;
 
-    /// The values a node's box is made of: what a pass over many nodes reads without building the map of a NodeBox
+    /// The values a node's box in scene space is made of: what a pass over many nodes reads without building the map of a NodeBox
     struct NodeBoxValues {
         Rect rect;  ///< the unturned box in scene units
         float rotationDegrees = 0.0f;
@@ -20,15 +20,16 @@ namespace BECore {
     };
 
     /**
-     * @brief The values of the box of a node with @p transform and, when it has one, @p rect
+     * @brief The values of the box of a node with @p transform and, when it has one, @p rect, in scene space
      *
-     * The size and the pivot are the rect's; a node without one has a box of no size that turns about its position.
+     * The position and the turn are the transform's composed with its parents' (TransformComponent::GetWorldPlacement()). The size and the
+     * pivot are the rect's; a node without one has a box of no size that turns about its position.
      */
     [[nodiscard]] inline NodeBoxValues ReadNodeBox(const TransformComponent& transform, const RectComponent* rect) {
-        const Vec2 position = transform.GetPosition2D();
+        const TransformPlacement placement = transform.GetWorldPlacement();
         const Vec2 size = rect != nullptr ? rect->GetSize() : Vec2{};
         const Vec2 pivot = rect != nullptr ? rect->GetPivot() : Vec2{};
-        return {{position.x, position.y, size.x, size.y}, transform.GetRotationDegrees(), pivot};
+        return {{placement.corner.x, placement.corner.y, size.x, size.y}, placement.rotationDegrees, pivot};
     }
 
     /**
@@ -49,6 +50,9 @@ namespace BECore {
 
         /// The box @p upright turned by @p rotationDegrees (clockwise on the screen) about @p pivot, a point of the rect from 0 to 1 on each axis
         NodeBox(const Rect& upright, float rotationDegrees, Vec2 pivot);
+
+        /// A box whose map is made already: @p boxToScene takes the box {0, 0, upright.w, upright.h} to where it stands
+        NodeBox(const Rect& upright, const Affine2D& boxToScene) : _upright(upright), _boxToScene(boxToScene) {}
 
         /// The unscaled size
         [[nodiscard]] Vec2 GetSize() const {
@@ -100,7 +104,8 @@ namespace BECore {
     /// @{
 
     /**
-     * @brief Gives @p node the box @p rect: a TransformComponent takes the position and a RectComponent the size, each added when the node has none
+     * @brief Gives @p node the box @p rect, whose position is in the parent's space (the scene's for a node with no transform above it): a
+     * TransformComponent takes the position and a RectComponent the size, each added when the node has none
      *
      * An existing transform keeps its rotation and an existing rect its pivot.
      * @return the transform of the node

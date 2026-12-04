@@ -1,5 +1,5 @@
-"""The step 6 to 7 (steps/s0006_transform_3d.py) over the fixtures of tests/fixtures/transform_3d/: the output is exactly the `after` file and the `after` migrates to itself. That the
-migrated nodes have the boxes of the `before` files is the C++ test's (tests/BECore/ContentMigrationAfterTest.cpp)."""
+"""The step 6 to 7 (steps/s0006_transform_3d.py) over the fixtures of tests/fixtures/transform_3d/: the output is exactly the `after` file. That the migrated nodes have the boxes of
+the `before` files is the C++ test's (tests/BECore/ContentMigrationAfterTest.cpp)."""
 
 import importlib.util
 
@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("s0006_transform_3d_under_test", 
 step_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(step_module)
 
-PAIRS = ("scene_config", "node_file", "has_rect", "override", "nothing_to_move")
+PAIRS = ("scene_config", "node_file", "has_rect", "override", "nothing_to_move", "nested", "turned_ancestor")
 
 
 def read(case: str, side: str = "before") -> str:
@@ -37,17 +37,48 @@ def test_the_output_is_exactly_the_after_file(case):
     assert output == read(case, "after")
 
 
+def notes_of(case: str, side: str = "before", start: str = "") -> list:
+    return [note.text for note in apply(read(case, side))[1].notes if note.text.startswith(start)]
+
+
 @pytest.mark.parametrize("case", PAIRS)
-def test_the_after_file_migrates_to_itself(case):
-    output, ctx = apply(read(case, "after"))
-    assert output == read(case, "after")
-    assert not ctx.notes and not ctx.failures
+def test_the_after_file_has_no_box_left_to_move(case):
+    assert all("measured from" in note or note.startswith("<node ref=") for note in notes_of(case, "after"))
+
+
+def test_an_after_file_without_nested_nodes_migrates_to_itself():
+    assert apply(read("override", "after"))[0] == read("override", "after")
 
 
 def test_an_override_without_a_rect_entry_is_noted_to_be_checked_and_one_with_it_says_its_values_were_ignored():
-    notes = [note.text for note in apply(read("override"))[1].notes]
+    notes = notes_of("override", start="TransformComponent")
     assert ["check the instance" in note for note in notes] == [True, True, False, False]
     assert ["of the override, which the engine ignored" in note for note in notes] == [False, False, True, True]
+
+
+def test_every_override_that_places_or_sizes_an_instance_is_noted_for_the_nodes_nested_in_it():
+    notes = notes_of("override", start="<node ref=")
+    assert [note.split("the override sets ")[1].split(".")[0] for note in notes] == ["x, width, pivotX", "width, height", "y", "x, height", "pivotX"]
+
+
+def test_every_node_under_a_transform_is_noted_also_one_whose_numbers_stay():
+    notes = [note for note in notes_of("nothing_to_move") if "measured from" in note]
+    assert ["the same numbers" in note for note in notes] == [True, True]
+
+
+def test_a_position_that_cannot_be_computed_is_refused_and_the_file_left(tmp_path, capsys):
+    target = tmp_path / "config" / "nodes" / "Panel.xml"
+    target.parent.mkdir(parents=True)
+    target.write_bytes((FIXTURES / "refused_value.before.xml").read_bytes())
+    assert migrate.main([str(tmp_path)]) == 2
+    assert 'x="left" is not a number' in capsys.readouterr().err
+    assert target.read_bytes() == (FIXTURES / "refused_value.before.xml").read_bytes()
+
+
+def test_a_value_nothing_is_computed_from_is_not_judged():
+    text = '<node name="N"><components><component type="TransformComponent" x="left"/><component type="RectComponent"/></components></node>'
+    output, ctx = apply(text)
+    assert output == text and not ctx.failures
 
 
 @pytest.mark.parametrize(
@@ -75,7 +106,7 @@ def test_the_tool_runs_step_6_on_a_file_stamped_6_stamps_it_and_a_second_run_fin
     target.write_bytes((FIXTURES / "scene_config.before.xml").read_bytes())
     latest = migrate.build_registry().latest(migrate.ENGINE_TRACK)
     assert migrate.main([str(tmp_path)]) == 0
-    assert "config/SceneConfig.xml: 6 to 7 (transform-3d): 4 elements" in capsys.readouterr().out
+    assert "config/SceneConfig.xml: 6 to 7 (transform-3d): 5 elements" in capsys.readouterr().out
     assert target.read_text(encoding="utf-8") == read("scene_config", "after").replace('contentVersion="6"', f'contentVersion="{latest}"', 1)
     assert migrate.main([str(tmp_path)]) == 0
     assert "SceneConfig.xml" not in capsys.readouterr().out

@@ -198,7 +198,7 @@
               <children>
                 <node name="AddGlow">
                   <components>
-                    <component type="TransformComponent" x="450" y="326" />
+                    <component type="TransformComponent" x="42" y="-12" />
                     <component type="RectComponent" width="110" height="110" />
                     <component type="SpriteRendererComponent" spriteId="DemoGlow" blend="Add" />
                   </components>
@@ -214,7 +214,7 @@
               <children>
                 <node name="MultiplyGlass">
                   <components>
-                    <component type="TransformComponent" x="724" y="326" />
+                    <component type="TransformComponent" x="56" y="-12" />
                     <component type="RectComponent" width="80" height="100" />
                     <component type="QuadRendererComponent" blend="Multiply">
                       <color r="110" g="170" b="255" a="255" />

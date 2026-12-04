@@ -1,23 +1,11 @@
 #include "NodeBox.h"
 
 #include <BECore/Scene/SceneNode.h>
-#include <numbers>
 
 namespace BECore {
 
-    namespace {
-
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
-
-    }  // namespace
-
-    NodeBox::NodeBox(const Rect& upright, float rotationDegrees, Vec2 pivot) : _upright(upright), _boxToScene(Affine2D::Translation({upright.x, upright.y})) {
-        // Nearly every node has no turn: its map stays exact and costs no sine
-        if (rotationDegrees != 0.0f) {
-            const Vec2 center{upright.x + pivot.x * upright.w, upright.y + pivot.y * upright.h};
-            _boxToScene = Affine2D::RotationAbout(center, rotationDegrees * kDegreesToRadians) * _boxToScene;
-        }
-    }
+    NodeBox::NodeBox(const Rect& upright, float rotationDegrees, Vec2 pivot)
+        : _upright(upright), _boxToScene(MakeBoxMap({upright.x, upright.y}, rotationDegrees, {pivot.x * upright.w, pivot.y * upright.h})) {}
 
     NodeBox::Corners NodeBox::GetCorners() const {
         return {_boxToScene.TransformPoint({0.0f, 0.0f}), _boxToScene.TransformPoint({_upright.w, 0.0f}), _boxToScene.TransformPoint({_upright.w, _upright.h}),
@@ -52,6 +40,10 @@ namespace BECore {
             return std::nullopt;
         }
         const NodeBoxValues values = ReadNodeBox(*transform, node.FindRect());
+        // A node in a scene keeps its map. The components of one that was only loaded do not know their node, so its transform cannot tell the pivot
+        if (transform->TryGetScene() != nullptr) {
+            return NodeBox(values.rect, transform->GetWorld2D());
+        }
         return NodeBox(values.rect, values.rotationDegrees, values.pivot);
     }
 
@@ -79,12 +71,11 @@ namespace BECore {
     }
 
     Optional<Vec2> GetNodeSize(const SceneNode& node) {
-        const TransformComponent* const transform = node.FindTransform();
-        if (transform == nullptr) {
+        if (node.FindTransform() == nullptr) {
             return std::nullopt;
         }
-        const NodeBoxValues values = ReadNodeBox(*transform, node.FindRect());
-        return Vec2{values.rect.w, values.rect.h};
+        const RectComponent* const rect = node.FindRect();
+        return rect != nullptr ? rect->GetSize() : Vec2{};
     }
 
     bool SetNodeSize(SceneNode& node, Vec2 size) {
@@ -97,11 +88,11 @@ namespace BECore {
     }
 
     Optional<Vec2> GetNodePivot(const SceneNode& node) {
-        const TransformComponent* const transform = node.FindTransform();
-        if (transform == nullptr) {
+        if (node.FindTransform() == nullptr) {
             return std::nullopt;
         }
-        return ReadNodeBox(*transform, node.FindRect()).pivot;
+        const RectComponent* const rect = node.FindRect();
+        return rect != nullptr ? rect->GetPivot() : Vec2{};
     }
 
     bool SetNodePivot(SceneNode& node, Vec2 pivot) {
