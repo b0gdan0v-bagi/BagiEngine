@@ -57,7 +57,7 @@
     <item component="TextComponent" field="shadowOffsetY" text="How far the shadow is below the text, in scene units; two zero offsets draw no shadow." />
     <item component="TextComponent" field="text" text="The text drawn in the node's rect." />
     <item component="TextComponent" field="wrap" text="Breaks a long line at the width of the rect." />
-    <item component="TransformComponent" field="rotation" text="The turn against the parent, a quaternion about the pivot of the RectComponent (about the position without one). On a 2D screen a turn about Z is clockwise for positive angles. The nodes below turn with it; text, UI and clips ignore it." />
+    <item component="TransformComponent" field="rotation" text="The turn against the parent about the pivot of the RectComponent (about the position without one), stored as a quaternion. The inspector shows a turn in the screen's plane as degrees, clockwise for positive ones. The nodes below turn with it; text, UI and clips ignore it." />
     <item component="TransformComponent" field="scaleX" text="Stretches the node and the nodes below it from left to right about the pivot of the box; 1 leaves them as they are, a negative value mirrors." />
     <item component="TransformComponent" field="scaleY" text="Stretches the node and the nodes below it from top to bottom about the pivot of the box; 1 leaves them as they are, a negative value mirrors." />
     <item component="TransformComponent" field="scaleZ" text="The scale along the depth, which a 2D scene does not see." />

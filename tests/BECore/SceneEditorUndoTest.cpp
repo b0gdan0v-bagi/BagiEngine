@@ -663,6 +663,29 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsDirty());
     }
 
+    TEST_F(SceneEditorUndoTest, ADragOfTheDegreesOfAPlanarTransformWritesTheQuaternionInOneStep) {
+        Select(Node("Board"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        TransformComponent& transform = Require(Node("Board").FindTransform());
+        const Vector<String> loaded = ComponentTexts(Node("Board"));
+        ASSERT_EQ(transform.GetWorldPlacement().rotationDegrees, 0.0f);
+
+        ASSERT_NO_FATAL_FAILURE(Drag(Find("rotation")));
+
+        const float degrees = transform.GetRotationDegrees();
+        ASSERT_NE(degrees, 0.0f);
+        EXPECT_NE(transform.GetRotation().z, 0.0f);
+        EXPECT_EQ(transform.GetWorldPlacement().rotationDegrees, degrees);
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_EQ(Find("z"), nullptr);
+
+        Run(EditorCommandIds::kEditUndo);
+
+        EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
+        EXPECT_EQ(Require(Node("Board").FindTransform()).GetWorldPlacement().rotationDegrees, 0.0f);
+        EXPECT_FALSE(IsDirty());
+    }
+
     TEST_F(SceneEditorUndoTest, ATypedNameIsOneStep) {
         Select(Node("Board"));
         ASSERT_NO_FATAL_FAILURE(Click(Find("##node_name")));

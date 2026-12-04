@@ -39,7 +39,9 @@ namespace BECore {
      *
      * Dispatch order:
      *   1. Custom inspector registered via RegisterComponentInspector(), if any
-     *   2. Generic ImGuiPropertyVisitor via component->AcceptPropertyVisitor()
+     *   2. The numbers of InspectorNumbersOf() (a rect, a planar transform), drawn as the generic inspector draws the fields they stand for and written
+     *      through the component's setters. A transform drawn field by field stays so until no item is held
+     *   3. Generic ImGuiPropertyVisitor via component->AcceptPropertyVisitor()
      *
      * Changes are applied directly to the component (live editing).
      *

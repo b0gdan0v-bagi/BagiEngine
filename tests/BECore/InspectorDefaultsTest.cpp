@@ -375,6 +375,70 @@ namespace BECore::Tests {
         EXPECT_EQ(below->GetWorldPlacement().corner.x, transform->GetPosition2D().x);
     }
 
+    TEST_F(InspectorDefaultsTest, TheDegreesOfAPlanarTransformCarryTheMarksAndTheResetOfItsRotation) {
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        _component = transform.Get();
+        transform->SetRotationDegrees(30.0f);
+        Touch(*transform, "rotation");
+        // No number of the view stands for it, so its mark has a line of its own
+        Touch(*transform, "scaleZ");
+        Settle();
+        Frame(true);
+
+        EXPECT_NE(Find("rotation##label_"), nullptr);
+        EXPECT_NE(Find("scaleY##label_"), nullptr);
+        EXPECT_EQ(Find("z##label_"), nullptr);
+        EXPECT_NE(_text.find("scaleZ"), String::npos) << _text.c_str();
+        EXPECT_EQ(Arrows(), 1u);
+
+        Click("##reset_rotation");
+
+        EXPECT_EQ(transform->GetRotation(), Quat{});
+        EXPECT_EQ(transform->GetRotationDegrees(), 0.0f);
+        EXPECT_EQ(Mark(*transform, "rotation"), nullptr);
+        EXPECT_EQ(Mark(*transform, "scaleZ"), _agent.Get());
+    }
+
+    TEST_F(InspectorDefaultsTest, ATransformThatBecomesPlanarUnderAHeldItemKeepsEveryFieldUntilItIsReleased) {
+        const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        _component = transform.Get();
+        transform->SetPosition({0.0f, 0.0f, 5.0f});
+        const float perPixel = static_cast<float>(FieldPresentation::kFloatDragSpeed);
+
+        Press("z##label_");
+        // The depth passes 0, as a drag may take it
+        transform->SetPosition({});
+        Frame();
+
+        EXPECT_NE(Find("z##label_"), nullptr);
+        DragTo(-3.0f / perPixel);
+        EXPECT_NEAR(transform->GetPosition().z, 2.0f, 1e-4f);
+        EXPECT_EQ(transform->GetRotation(), Quat{}) << "the held item is no other field";
+        transform->SetPosition({});
+        Release();
+
+        EXPECT_EQ(Find("z##label_"), nullptr);
+        EXPECT_NE(Find("rotation##label_"), nullptr);
+    }
+
+    TEST_F(InspectorDefaultsTest, AFieldByFieldEditOfATransformShowsInTheNodesBelow) {
+        const IntrusivePtr<Scene> scene = New<Scene>();
+        scene->Initialize();
+        const auto parent = scene->CreateNode("Parent"_intern, nullptr);
+        const IntrusivePtr<TransformComponent> transform = AddNodeBox(*parent, {0.0f, 0.0f, 10.0f, 10.0f});
+        transform->SetPosition({0.0f, 0.0f, 5.0f});
+        const IntrusivePtr<TransformComponent> below = AddNodeBox(*scene->CreateNode("Child"_intern, parent.Get()), {0.0f, 0.0f, 1.0f, 1.0f});
+        ASSERT_EQ(below->GetWorldPlacement().corner.x, 0.0f);
+        _component = transform.Get();
+
+        Press("x##label_");
+        DragTo(40.0f);
+        Release();
+
+        ASSERT_NE(transform->GetPosition2D().x, 0.0f);
+        EXPECT_EQ(below->GetWorldPlacement().corner.x, transform->GetPosition2D().x);
+    }
+
     TEST_F(InspectorDefaultsTest, AClickOnANumbersNameIsNoEdit) {
         const IntrusivePtr<AudioSourceComponent> audio = New<AudioSourceComponent>();
         _component = audio.Get();

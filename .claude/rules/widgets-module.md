@@ -102,7 +102,7 @@ Scene editor code is split across focused layers:
 
 - `SceneEditorWidget`: orchestration (selection flow, scene-level actions, window structure).
 - `ComponentCard`: the card of one component (header, menu, body). The cards and the field defaults: `src/Widgets/SceneEditor/CLAUDE.md`.
-- `ComponentInspectors`: per-component editing. `RenderComponentInspector` uses a custom inspector registered with `RegisterComponentInspector` when there is one, and otherwise the generic `ImGuiPropertyVisitor` driven by the component's generated `AcceptPropertyVisitor`. Both mark the fields a control API client changed (`src/Widgets/Feedback/CLAUDE.md`, "Touched nodes").
+- `ComponentInspectors`: per-component editing. `RenderComponentInspector` uses a custom inspector registered with `RegisterComponentInspector` when there is one; else, for a rect and a planar transform, the numbers of `InspectorNumbers` (`src/Widgets/SceneEditor/CLAUDE.md`, "The transform and the rect"); and otherwise the generic `ImGuiPropertyVisitor` driven by the component's generated `AcceptPropertyVisitor`. All mark the fields a control API client changed (`src/Widgets/Feedback/CLAUDE.md`, "Touched nodes").
 - `ImGuiPropertyVisitor`: the `IPropertyVisitor` implementation that renders ImGui controls for reflected fields; it draws the `BE_FIELD_ATTRS` of a field (slider, snap, tooltip, disabled), the decisions being `FieldPresentation` (pure, no ImGui), and the container hooks (`+` / `x` per list, the optional's checkbox, the variant's combo), only writing the request the dispatch applies after the list. A value with a field drawer is drawn by that instead (`src/Widgets/FieldDrawers/CLAUDE.md`).
 
 Rules:

@@ -18,6 +18,7 @@
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
+#include <Widgets/SceneEditor/InspectorNumbers.h>
 #include <Widgets/SceneEditor/NumberField.h>
 #include <imgui.h>
 
@@ -53,12 +54,56 @@ namespace BECore {
             const ComponentFieldHelp* _previous;
         };
 
-        /// The marks of a component whose inspector does not draw field by field, each flashing with its field
-        void DrawMarkLines(const ComponentTouches& touches) {
-            touches.highlights.ForEachMark(touches.nodeId, touches.component, [&touches](StringView field, const ControlClient& client) {
+        /// The marks of the fields no control of the inspector stands for, a line each, flashing with its field; @p shown are the fields that have one
+        void DrawMarkLines(const ComponentTouches& touches, Span<const InspectorNumber> shown = {}) {
+            touches.highlights.ForEachMark(touches.nodeId, touches.component, [&touches, shown](StringView field, const ControlClient& client) {
+                for (const InspectorNumber& number : shown) {
+                    if (number.field == field) {
+                        return;
+                    }
+                }
                 DrawTouchMark(client, field, field);
                 FillItemWithTouchFlash(touches.highlights.FieldAlpha(touches.nodeId, touches.component, field));
             });
+        }
+
+        /**
+         * The numbers the inspector shows for @p component. A transform drawn field by field stays so while an item is held: a drag that takes the
+         * z back to 0 would otherwise lose its field under the pointer
+         */
+        Span<const InspectorNumber> ChooseNumbers(const IComponent& component) {
+            const Span<const InspectorNumber> numbers = InspectorNumbersOf(component);
+            if (component.GetTypeMeta().typeHash != TransformComponent::GetStaticTypeMeta().typeHash) {
+                return numbers;
+            }
+            ImGuiStorage& storage = *ImGui::GetStateStorage();
+            const ImGuiID wasByField = ImGui::GetID(static_cast<const void*>(&component));
+            if (numbers.empty() || (storage.GetBool(wasByField) && ImGui::IsAnyItemActive())) {
+                storage.SetBool(wasByField, true);
+                return {};
+            }
+            if (storage.GetBool(wasByField)) {
+                storage.SetBool(wasByField, false);
+            }
+            return numbers;
+        }
+
+        /// Draws @p numbers as the generic inspector draws the fields they stand for, so a mark, a default mark and the help stay with each
+        bool DrawInspectorNumbers(IComponent& component, Span<const InspectorNumber> numbers, ImGuiPropertyVisitor& visitor) {
+            bool changed = false;
+            // Ids of their own: a held item of the field by field view is never taken for the number drawn in its place
+            ImGui::PushID("##numbers");
+            for (const InspectorNumber& number : numbers) {
+                float value = number.get(component);
+                visitor.BeginField(FieldAttributes{});
+                if (visitor.Visit(number.field, value)) {
+                    number.set(component, value);
+                    changed = true;
+                }
+                visitor.EndField();
+            }
+            ImGui::PopID();
+            return changed;
         }
 
         /// The differences of a component whose inspector does not draw field by field, a line each; the field whose arrow was clicked, or empty
@@ -322,12 +367,19 @@ namespace BECore {
             }
         } else {
             ImGuiPropertyVisitor visitor(touches, differences, helpOfComponent);
-            changed = component->AcceptPropertyVisitor(visitor);
-            reset = visitor.ResetRequest();
-            // The visitor writes the fields past the setters, and the place of the node is cached from these two
-            if (changed && (component->Cast<TransformComponent>() != nullptr || component->Cast<RectComponent>() != nullptr)) {
-                component->OnPropertyWritten({});
+            if (const Span<const InspectorNumber> numbers = ChooseNumbers(*component); !numbers.empty()) {
+                if (touches) {
+                    DrawMarkLines(*touches, numbers);
+                }
+                changed = DrawInspectorNumbers(*component, numbers, visitor);
+            } else {
+                changed = component->AcceptPropertyVisitor(visitor);
+                // The visitor writes the fields past the setters, and the place of the node is cached from these two
+                if (changed && (component->Cast<TransformComponent>() != nullptr || component->Cast<RectComponent>() != nullptr)) {
+                    component->OnPropertyWritten({});
+                }
             }
+            reset = visitor.ResetRequest();
         }
 
         // After the inspector has run, which reads the differences and may hold references into the fields

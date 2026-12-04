@@ -49,6 +49,7 @@ There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shif
 
 Most rows of the inspector are a number, a checkbox, a line of text or a list. Some fields get an editor that knows what they mean:
 
+- **A transform** of a flat scene shows `x`, `y`, `rotation` in degrees, `scaleX` and `scaleY`. One with a depth (`z`), a depth scale or a turn out of the screen's plane shows every stored field, the rotation as a quaternion.
 - **A colour** is a swatch that opens a picker, with the four channels beside it. An edit of a colour that takes its value from the UI theme makes it a plain colour.
 - **A point, a size or a rectangle** is one row of numbers that you drag. The **anchor** of a UI element is a list that opens as a grid of the nine points and Stretch.
 - **A file** (a texture, a sound, a font) has a button before its text that opens a searchable list of the files of that kind. A texture shows its picture in the list and when you hover the button. You can also drag a file from the Asset Browser onto the field, or type a path (the sprite renderer's inspector only picks and takes a drop).
