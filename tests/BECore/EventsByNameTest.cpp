@@ -9,11 +9,13 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/Values/Context.h>
 #include <Common/AllocCheck.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Events/EventsByName.h>
+#include <Events/InputEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/EventsByNameTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -238,6 +240,29 @@ namespace BECore::Tests {
 
         EXPECT_FLOAT_EQ(seenDelta, 0.25f);
         EXPECT_NE(saved.find("deltaTime=\"0.25\""), String::npos) << saved.c_str();
+    }
+
+    TEST_F(EventsByNameTest, TheFieldsOfAnActionAreReadByTheirOffsetsFromADeliveryByName) {
+        ContextDecl declaration;
+        ASSERT_TRUE(declaration.Add("event", "ActionEvent").has_value());
+        const SlotRef action = Require(LinkSlot(declaration, "event.action", DescribeType<PoolString>()));
+        const SlotRef value = Require(LinkSlot(declaration, "event.value", DescribeType<PoolString>()));
+        PoolString seenAction;
+        PoolString seenValue;
+        EventSubscriptions subscriptions;
+        ASSERT_TRUE(subscriptions
+                        .Subscribe("ActionEvent",
+                                   [&](const EventView& view) {
+                                       const auto* bytes = static_cast<const char*>(view.Address());
+                                       seenAction = *reinterpret_cast<const PoolString*>(bytes + action.offset);
+                                       seenValue = *reinterpret_cast<const PoolString*>(bytes + value.offset);
+                                   })
+                        .has_value());
+
+        InputEvents::ActionEvent::Emit("ebn-action"_intern, "ebn-value"_intern);
+
+        EXPECT_EQ(seenAction, "ebn-action"_intern);
+        EXPECT_EQ(seenValue, "ebn-value"_intern);
     }
 
     TEST_F(EventsByNameTest, EveryGlobalSubscriptionIsLive) {

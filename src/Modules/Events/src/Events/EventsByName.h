@@ -41,6 +41,11 @@ namespace BECore {
             return *_type;
         }
 
+        /// The event itself, an object of `Type()`, for a reader that holds the offsets of its fields; valid only during the call
+        [[nodiscard]] const void* Address() const {
+            return _event;
+        }
+
         /// Writes the reflected fields of the event under their names; nothing for an event with none
         void Save(ISerializer& serializer) const {
             if (_type->serialize != nullptr) {

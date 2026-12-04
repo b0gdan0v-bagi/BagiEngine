@@ -257,6 +257,17 @@ namespace BECore {
         return true;
     }
 
+    void Context::Set(LevelIndex level, const TypedRef& object, const uint64_t* version) {
+        if (object) {
+            SetObject(level, object.ConstAddress(), object.type->meta, version, false);
+            return;
+        }
+        ASSERT(level < kMaxContextLevels);
+        if (level < kMaxContextLevels) {
+            Store(level, nullptr, version, false);
+        }
+    }
+
     void Context::SetObject(LevelIndex level, const void* object, const ClassMeta& type, const uint64_t* version, bool writable) {
         ASSERT(level < kMaxContextLevels);
         if (level >= kMaxContextLevels) {

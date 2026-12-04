@@ -112,17 +112,6 @@ namespace BECore {
             return nullptr;
         }
 
-        /// The width of a field of a type that does not say it (an enum's underlying type, a registered type's size); 0 for the other types
-        uint8_t FieldBytesOf(const ExprType& type) {
-            if (type.program == ProgramType::Enum && type.enumeration != nullptr) {
-                return static_cast<uint8_t>(type.enumeration->enumBytes);
-            }
-            if (type.program == ProgramType::Domain && type.domain != kNoDomainType) {
-                return static_cast<uint8_t>(ProgramDomain::Type(type.domain).size);
-            }
-            return 0;
-        }
-
         String DescribeParameter(const DomainValueType& type) {
             if (type.IsDomain()) {
                 return String(ProgramDomain::Type(type.domain).name.ToStringView());
@@ -318,7 +307,8 @@ namespace BECore {
                         return Refuse(statement.targetColumn, Format("{}: parameter {} has a type a formula cannot have", label, i + 1));
                     }
                     const ScriptRange range = _ast.arguments[statement.firstArgument + i];
-                    const auto value = Formula(FormulaText::Slice(_script, range, statement.column), *descriptor, FieldBytesOf(ExprType::Of(parameter)), Format("{} argument {}", label, i + 1));
+                    const auto value =
+                        Formula(FormulaText::Slice(_script, range, statement.column), *descriptor, EffectOperand::FieldBytesOf(ExprType::Of(parameter)), Format("{} argument {}", label, i + 1));
                     if (!value.has_value()) {
                         return std::unexpected(value.error());
                     }
@@ -356,7 +346,7 @@ namespace BECore {
                 if (!type.has_value()) {
                     return Refuse(column, Format("{}: '{}' cannot be written: {}", label, path, type.error().message));
                 }
-                return WriteTarget{linked->slot, linked->type, *type, FieldBytesOf(*type)};
+                return WriteTarget{linked->slot, linked->type, *type, EffectOperand::FieldBytesOf(*type)};
             }
 
             /// The message when @p path ends in a component of a field (`cell.pos.x`): a script stores whole fields

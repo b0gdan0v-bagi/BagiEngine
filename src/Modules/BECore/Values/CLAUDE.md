@@ -8,7 +8,7 @@
 
 ## Context
 
-`Context` (`Context.h`) is a fixed array of `kMaxContextLevels` pointers, one per level; each points to a reflected object of the type `ContextDecl` gives that level. Nothing is copied into it: the game writes its plain fields and a value reads them where they are. The objects and the declaration outlive the context. A null level is an `ASSERT` in `Get`, not a branch. An object of a derived type is stored at its base subobject, because the offsets are those of the declared type (`Context::Set` does it when it knows the declaration).
+`Context` (`Context.h`) is a fixed array of `kMaxContextLevels` pointers, one per level; each points to a reflected object of the type `ContextDecl` gives that level. Nothing is copied into it: the game writes its plain fields and a value reads them where they are. The objects and the declaration outlive the context. A null level is an `ASSERT` in `Get`, not a branch. An object of a derived type is stored at its base subobject, because the offsets are those of the declared type (`Context::Set` does it when it knows the declaration). A caller that learns the type only at run time sets a `TypedRef` (read only; an empty one leaves the level with no object).
 
 `ContextDecl` holds the levels, each a name and a registered `TypeInfo` (`Add(name, typeName)` checks the name against `TypeRegistry`; `Add<T>(name)` is for code).
 
