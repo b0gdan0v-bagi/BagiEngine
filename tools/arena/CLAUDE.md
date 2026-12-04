@@ -4,7 +4,7 @@ The runner of a game's bot arena: a program of the game plays participants on se
 
 **The boundary.** The folder knows no game: no game's word in any file of it, and its tests play an invented one (`tests/invented/`). To the runner a participant is a string and a metric is a name with numbers; what they mean, which program plays and how its answer reads is the game's **adapter**.
 
-`arena.py` is the command line and `arena_api.py` all an adapter imports; each other module says in its head what it holds. Tests, in the engine: `.venv/bin/python -m pytest tools/arena/tests`. A test never reaches the runs of the PC (`BAGI_ARENA_HOME` is a temp folder) and leaves no process behind; `tests/conftest.py` lays the invented game out as a checkout.
+`arena.py` is the command line, `arena_api.py` all an adapter imports; each other module's head says what it holds. Tests, in the engine: `.venv/bin/python -m pytest tools/arena/tests`. A test never reaches the runs of the PC (`BAGI_ARENA_HOME` is a temp folder) and leaves no process behind; `tests/conftest.py` lays the invented game out as a checkout.
 
 For a person, from the root of a game:
 
@@ -61,7 +61,7 @@ The agent calls one command, the checkout's **run tool** (`runTool`): from the r
 
 The exit codes are those above; the reason of a 1 or a 2 is on standard error.
 
-`list --json` answers `{"contract": 1, "tasks": [...], "runs": [...]}`; every key below is always there.
+`list --json` answers `{"contract": 1, "tasks": [...], "runs": [...]}`; every key below is there.
 
 A **task** (they are listed by name): `name`, what `start` takes; `title` and `description`, strings (the title is the name when the file gives none); `estimateSeconds`, the whole task at the speed the game's latest run measured, null before one has; `problem`, why it cannot start now (all `check` says, in one string), or null.
 
@@ -149,7 +149,7 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 | `tool/` | the runner's own copy (`tool/arena/`, `tool/alltests/alltests_host.py`) |
 | `register/`, `journal.jsonl`, `log.txt`, `report.md` | the game's `seedRanges` file, the portions played, what happened, the report |
 
-**After it is made a run reads nothing of the checkout**: a branch switch, a rebuild or an edit of the adapter or of the game's list of seeds does not reach it, and seeds the game adds to that list afterwards do not hold against it. A copy that changed or went fails the run, so a program writes nothing into its own files. Only the local list of seeds is shared, beside the runs.
+**After it is made a run reads nothing of the checkout**: no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. A copy that changed or went fails the run, so a program writes nothing into its own files. Only the local list of seeds is shared, beside the runs.
 
 **Portions and the journal.** `context.play` names a portion by the hash of its participants, first seed, seeds, `others` and fields: everything its answer depends on, so not the threads. A portion in the journal is answered from it; any other is claimed, played and appended as one line, flushed to the disk. Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped. A stop kills the portion in flight.
 
@@ -175,21 +175,21 @@ The `context` has `task`, `portion_cells` (fixed with the run), `scale`, `range(
 
 **Runners of other checkouts and versions share the home: a field may be added, never renamed.**
 
-States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose `alive.lock` is free reads as `stopped`, "the process is gone" (after a reboot all of them; a person resumes); just after a launch the time of it in the state counts as alive. `read_status` writes nothing. Every queued run has its own waiting worker, so none depends on another to be started: the smallest `ticket` among the live queued runs told to run takes `pc.lock`.
+States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose `alive.lock` is free reads as `stopped`, "the process is gone" (after a reboot all of them; a person resumes); a launched run no worker has taken yet counts as alive for some minutes; a later worker leaves it. `read_status` writes nothing. Every queued run has its own waiting worker; the smallest `ticket` among the live queued runs told to run takes `pc.lock`.
 
 | Command | Effect | Refused (and any unknown run) |
 |---------|--------|-------------------------------|
-| `start <task> [--scale s]` | returns once the worker has taken the run | a task with a problem or with a live run |
+| `start <task> [--scale s]` | returns once the worker has taken the run, or after a while without it: the run stays queued | a task with a problem or with a live run |
 | `pause <run>` | after the portion in flight. A run that was playing keeps `pc.lock` (a pause usually means the PC is wanted) and lets the PC sleep; one paused in the queue is passed over and keeps its ticket | stopped, failed, done |
 | `resume <run>` | goes on; a stopped, failed or gone run gets a new worker and ticket | done; another live run of the task |
-| `stop <run>` | kills the portion in flight; returns once the worker is gone | failed, done |
+| `stop <run>` | kills the portion in flight; returns once no worker holds the run | failed, done |
 | `threads <run> <n>` | from the next portion on; a new run leaves two processors free | done; `n` outside 1 .. processors |
 
 What a command finds already done is no error. `speed` is participant x seed pairs a second over the worker's latest portions, never journal replays.
 
 ## What a run does to the machine
 
-In `arena_host.py` what differs between systems takes the system and its calls as arguments, so every branch has a test on any of them. Worker and portions have a low priority, a stop ends a portion with all it started, the PC is kept awake only while a run plays (a failure costs a line of the log), and the load shown is the whole PC's.
+In `arena_host.py` what differs between systems takes the system and its calls as arguments, so every branch has a test on any of them. Portions have a low priority, a worker once it has taken its run (a low one could keep a busy PC from getting it there), a stop ends a portion with all it started, the PC is kept awake only while a run plays (a failure costs a line of the log), and the load shown is the whole PC's.
 
 - A worker gets no stream of its starter (a caller that reads the output of `start` would wait for the run), no terminal and, on Windows, leaves the starter's job when the job lets go. It reopens its stderr to append to the log: the handle it is passed would write over it on Windows.
 - The file of a lock holds no data: a lock of Windows is mandatory.

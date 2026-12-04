@@ -129,7 +129,8 @@ def test_a_detached_start_on_windows_leaves_the_job_when_the_job_lets_it(tmp_pat
     spawn = Recorded()
     assert arena_host.start_detached(["program"], tmp_path, tmp_path / "log.txt", "Windows", spawn) == "process"
     options = spawn.calls[0][1]
-    quiet = arena_host.CREATE_NO_WINDOW | arena_host.CREATE_NEW_PROCESS_GROUP | arena_host.BELOW_NORMAL_PRIORITY_CLASS
+    # Normal, whatever the starter's: the worker lowers its own once it is up
+    quiet = arena_host.CREATE_NO_WINDOW | arena_host.CREATE_NEW_PROCESS_GROUP | arena_host.NORMAL_PRIORITY_CLASS
     assert len(spawn.calls) == 1 and options["creationflags"] == quiet | arena_host.CREATE_BREAKAWAY_FROM_JOB
     assert (options["stdin"], options["stdout"]) == (subprocess.DEVNULL, subprocess.DEVNULL)
     assert options["stderr"].name == str(tmp_path / "log.txt")
@@ -153,7 +154,8 @@ def test_a_portion_is_quiet_and_low_on_windows_and_a_group_elsewhere():
 
 @WINDOWS_ONLY
 def test_the_flags_are_those_of_windows():
-    for name in ("CREATE_NEW_PROCESS_GROUP", "BELOW_NORMAL_PRIORITY_CLASS", "CREATE_BREAKAWAY_FROM_JOB", "CREATE_NO_WINDOW"):
+    for name in ("CREATE_NEW_PROCESS_GROUP", "NORMAL_PRIORITY_CLASS", "BELOW_NORMAL_PRIORITY_CLASS", "CREATE_BREAKAWAY_FROM_JOB",
+                 "CREATE_NO_WINDOW"):
         assert getattr(arena_host, name) == getattr(subprocess, name)
 
 
@@ -348,17 +350,19 @@ def test_only_a_mac_has_a_background_band():
     arena_host.leave_background_band(["python"], never, "Windows", priority=never)
 
 
-def test_the_priority_is_lowered_where_the_process_does_it_itself():
-    steps, lines = [], []
-    arena_host.lower_priority(lines.append, "Darwin", nice=steps.append)
-    arena_host.lower_priority(lines.append, "Windows", nice=steps.append)
-    assert steps == [arena_host.NICE_STEP] and lines == []
+def test_a_process_lowers_its_own_priority_by_the_means_of_the_system():
+    steps, classes, lines = [], [], []
+    arena_host.lower_priority(lines.append, "Darwin", nice=steps.append, set_class=classes.append)
+    assert steps == [arena_host.NICE_STEP] and classes == []
+    arena_host.lower_priority(lines.append, "Windows", nice=steps.append, set_class=classes.append)
+    assert steps == [arena_host.NICE_STEP] and classes == [arena_host.BELOW_NORMAL_PRIORITY_CLASS] and lines == []
 
-    def refuses(step):
+    def refuses(value):
         raise OSError("not allowed")
 
     arena_host.lower_priority(lines.append, "Darwin", nice=refuses)
-    assert len(lines) == 1 and "not allowed" in lines[0]
+    arena_host.lower_priority(lines.append, "Windows", set_class=refuses)
+    assert len(lines) == 2 and all("not allowed" in line for line in lines)
 
 
 @pytest.mark.parametrize("processors, threads", [(14, 12), (3, 1), (1, 1), (None, 1)])

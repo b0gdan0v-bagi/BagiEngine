@@ -2,6 +2,7 @@
 the runs of the invented game and portions that last until a test lets them end (`tests/invented/program.py`, `--gate`)."""
 
 import contextlib
+import ctypes
 import json
 import os
 import signal
@@ -519,12 +520,110 @@ def made_run(game: InventedGame, **state) -> Run:
     return Run(game, folder.name)
 
 
-def test_a_launched_run_counts_as_alive_until_its_worker_is_late(game):
-    run = made_run(game, state="queued", ticket=1, launchedAt=time.time())
+def test_a_launched_run_counts_as_alive_until_its_worker_is_too_late(game):
+    run = made_run(game, state="queued", ticket=1, launchedAt=time.time() - arena_worker.LAUNCH_SECONDS - 1)
     assert run.state() == "queued" and arena_worker.first_in_queue(arena_project.arena_home()) == run.folder
-    late = made_run(game, state="queued", ticket=0, launchedAt=time.time() - arena_worker.LAUNCH_SECONDS - 1)
+    late = made_run(game, state="queued", ticket=0, launchedAt=time.time() - arena_worker.TAKEOVER_SECONDS - 1)
     assert late.status()["state"] == "stopped" and late.status()["error"] == arena_worker.GONE
     assert arena_worker.first_in_queue(arena_project.arena_home()) == run.folder
+    # What has read as stopped stays so: a worker that comes after all leaves it.
+    written = (late.folder / "state.json").read_bytes()
+    assert arena_worker.take_over(late.folder) == 0
+    assert (late.folder / "state.json").read_bytes() == written and not (late.folder / "journal.jsonl").exists()
+    assert "leaves the run" in late.log()
+
+
+# Stays away until the file of its first argument is there, then is the worker of the other arguments. It comes by itself
+# after `WAIT_SECONDS`, whatever becomes of the test.
+HELD_BACK = f"""
+import os, runpy, sys, time
+come, sys.argv = sys.argv[1], sys.argv[2:]
+deadline = time.monotonic() + {WAIT_SECONDS}
+while not os.path.exists(come) and time.monotonic() < deadline:
+    time.sleep(0.05)
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+class HeldBack:
+    """The workers launched in this process, which a busy PC keeps from their runs until `come`."""
+
+    def __init__(self, signal_file: Path):
+        self.signal_file = signal_file
+        self.workers: list[subprocess.Popen] = []
+
+    def come(self) -> None:
+        self.signal_file.write_text("", encoding="utf-8")
+
+
+@pytest.fixture
+def held_back(tmp_path, monkeypatch):
+    """Holds every worker back past the time a command launched in this process waits for it."""
+    held = HeldBack(tmp_path / "come")
+    real = arena_host.start_detached
+
+    def start_late(argv, cwd, log):
+        held.workers.append(real([argv[0], "-c", HELD_BACK, str(held.signal_file), *argv[1:]], cwd, log))
+        return held.workers[-1]
+
+    monkeypatch.setattr(arena_host, "start_detached", start_late)
+    monkeypatch.setattr(arena_worker, "LAUNCH_SECONDS", 0.5)
+    yield held
+    held.come()
+    for worker in held.workers:
+        try:
+            worker.wait(WAIT_SECONDS)
+        except subprocess.TimeoutExpired:
+            arena_host.kill_tree(worker)
+
+
+def test_a_worker_that_is_late_leaves_its_run_queued_and_plays_it(game, held_back):
+    game.write_task("task", compare_task())
+    run = Run(game, arena_worker.start(game.catalog(), "task"))
+    worker, = held_back.workers
+    assert worker.poll() is None  # nobody ends it for being late
+    assert run.state() == "queued" and run.status()["pid"] is None and "stays queued" in run.log()
+    assert "has a run that is queued" in refused(game, "start", "task")
+    held_back.come()
+    run.wait("done")
+    assert results_of(run.folder) == uninterrupted(game, run)
+
+
+def test_a_stop_does_not_wait_for_a_worker_that_is_late(game, held_back):
+    game.write_task("task", compare_task())
+    run = Run(game, arena_worker.start(game.catalog(), "task"))
+    run.do("stop")
+    worker, = held_back.workers
+    assert worker.poll() is None and run.state() == "stopped" and run.status()["error"] is None
+    held_back.come()
+    assert worker.wait(WAIT_SECONDS) == 0
+    assert run.state() == "stopped" and not (run.folder / "journal.jsonl").exists()
+
+
+def gives_way(pid: int) -> bool:
+    """Whether the process runs at a lower priority than a process of the tests is started with."""
+    if os.name != "nt":
+        return os.getpriority(os.PRIO_PROCESS, pid) >= min(os.getpriority(os.PRIO_PROCESS, 0) + arena_host.NICE_STEP, 19)
+    query_limited_information = 0x1000
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.GetPriorityClass.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel32.OpenProcess(query_limited_information, False, pid)
+    assert handle, f"no process {pid}"
+    try:
+        return kernel32.GetPriorityClass(handle) == arena_host.BELOW_NORMAL_PRIORITY_CLASS
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def test_a_worker_and_its_portion_give_way_to_the_other_work_of_the_pc(game, gates):
+    gate = gates()
+    run = start(game, gate.task(portions=1))
+    portion = gate.wait_started()["pid"]
+    assert gives_way(run.status()["pid"]) and gives_way(portion)
+    gate.open()
+    run.wait("done")
 
 
 def test_a_stop_of_a_run_whose_worker_is_gone_writes_it(game):

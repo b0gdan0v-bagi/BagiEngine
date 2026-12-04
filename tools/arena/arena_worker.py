@@ -10,6 +10,7 @@ from __future__ import annotations
 import collections
 import contextlib
 import dataclasses
+import functools
 import json
 import math
 import os
@@ -18,6 +19,7 @@ import time
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 import arena_host
 import arena_project
@@ -46,8 +48,11 @@ HEARTBEAT_SECONDS = 1.5
 # How often a waiting or paused worker reads its control, and one that waits for its turn the queue
 LOOK_SECONDS = 0.25
 QUEUE_SECONDS = 1.0
-# How long a worker may take from its launch to taking its run; until then the run counts as alive
+# How long a command that has launched a worker waits for it to take its run
 LAUNCH_SECONDS = 30.0
+# How long a launched run counts as alive while no worker has taken it. A worker that comes later leaves the run: it has
+# read as stopped by then, and a command may have acted on that.
+TAKEOVER_SECONDS = 300.0
 # How often a command that has launched a worker looks whether it has taken its run
 TAKEOVER_LOOK_SECONDS = 0.05
 # A worker tries this long for the lock of its run, which a reader or the worker before it may hold for a moment
@@ -116,11 +121,14 @@ def _load_state(folder: Path) -> dict:
     return {**_blank(folder), **state}
 
 
-def _alive(folder: Path, state: dict) -> bool:
-    if arena_host.is_held(folder / ALIVE_LOCK):
-        return True
+def _awaited(state: dict) -> bool:
+    """Whether a launched worker may still come to take the run."""
     launched = state["launchedAt"]
-    return isinstance(launched, (int, float)) and abs(time.time() - launched) < LAUNCH_SECONDS
+    return isinstance(launched, (int, float)) and abs(time.time() - launched) < TAKEOVER_SECONDS
+
+
+def _alive(folder: Path, state: dict) -> bool:
+    return arena_host.is_held(folder / ALIVE_LOCK) or _awaited(state)
 
 
 def read_status(folder: Path) -> dict:
@@ -305,13 +313,18 @@ def worker_argv(folder: Path) -> list[str]:
     return [sys.executable, str(runner), "_worker", str(folder)]
 
 
-def take_over(folder: Path) -> int:
-    """Plays the launched run in `folder`, from its place in the queue to its end; the caller holds its `ALIVE_LOCK`."""
+def take_over(folder: Path, taken: Callable[[], None] = lambda: None) -> int:
+    """Plays the launched run in `folder`, from its place in the queue to its end; the caller holds its `ALIVE_LOCK`.
+    `taken` is called once the state says that this process has the run."""
     state = _load_state(folder)
     if state["state"] not in LIVE:  # it was stopped, or given up, before this worker came
         return 0
+    if state["launchedAt"] is not None and not _awaited(state):
+        arena_run.append_log(folder, f"the worker came more than {TAKEOVER_SECONDS:.0f} s after its launch: it leaves the run")
+        return 0
     state.update(state=QUEUED, pid=os.getpid(), launchedAt=None, updatedAt=_now(), speed=None, etaSeconds=None)
     _write(folder / STATE_FILE, state)
+    taken()
     return _Worker(folder, state).run()
 
 
@@ -325,12 +338,12 @@ def work(folder: Path) -> int:
 
     arena_host.append_errors(log_file)
     arena_host.leave_background_band(worker_argv(folder), log)  # before any lock: it may start this process again
-    arena_host.lower_priority(log)
     alive = arena_host.FileLock(folder / ALIVE_LOCK)
     if not alive.take(OWN_LOCK_SECONDS):
         raise ArenaError(f"{folder}: another worker has this run")
     with alive:
-        return take_over(folder)
+        # The priority is lowered only once the run is taken: on a busy PC a low one makes the way here much longer
+        return take_over(folder, taken=functools.partial(arena_host.lower_priority, log))
 
 
 # The commands
@@ -368,6 +381,8 @@ def _refuse_second_run(game_home: Path, task: str, besides: Path | None = None) 
 
 
 def _await_takeover(folder: Path, process) -> None:
+    """Returns once the launched worker has taken its run, or after `LAUNCH_SECONDS` with one that is still on its way,
+    which a busy PC may keep long: the run stays queued for it. Raises when it has ended without the run."""
     deadline = time.monotonic() + LAUNCH_SECONDS
     while True:
         ended = process.poll() is not None  # asked first: a short run may be over by the time its state is read
@@ -376,14 +391,14 @@ def _await_takeover(folder: Path, process) -> None:
         if ended:
             raise ArenaError(f"it ended with {process.returncode} before it took the run (see {arena_run.LOG_FILE})")
         if time.monotonic() >= deadline:
-            arena_host.kill_tree(process)
-            raise ArenaError(f"it has not taken the run within {LAUNCH_SECONDS:.0f} s")
+            arena_run.append_log(folder, f"the worker has not taken the run within {LAUNCH_SECONDS:.0f} s: the run stays queued")
+            return
         time.sleep(TAKEOVER_LOOK_SECONDS)
 
 
 def _launch(folder: Path, state: dict, threads: int) -> None:
-    """Makes the run a queued one with a new place in the queue and starts its worker; returns once the worker has taken
-    it. The caller holds the run's command lock."""
+    """Makes the run a queued one with a new place in the queue and starts its worker; returns as `_await_takeover` does.
+    The caller holds the run's command lock."""
     state = {**state, "state": QUEUED, "ticket": time.time_ns(), "launchedAt": time.time(), "pid": None,
              "startedAt": state["startedAt"] or _now(), "updatedAt": _now(), "threads": threads, "error": None, "speed": None,
              "etaSeconds": None, "cpuPercent": None}
@@ -398,10 +413,24 @@ def _launch(folder: Path, state: dict, threads: int) -> None:
         raise ArenaError(f"the run {folder.name}: {reason}") from error
 
 
+def _stop_unheld(folder: Path) -> None:
+    """Writes that a live run has stopped when no worker holds it: its worker is gone before it could say so, or has not
+    come yet and will find nothing to do."""
+    alive = arena_host.FileLock(folder / ALIVE_LOCK)
+    if not alive.take():
+        return
+    with alive:
+        state = _load_state(folder)
+        if state["state"] in LIVE:
+            _write(folder / STATE_FILE, {**state, "state": STOPPED, "launchedAt": None, "error": None, "etaSeconds": None,
+                                         "cpuPercent": None, "updatedAt": _now()})
+
+
 def _await_end(folder: Path) -> dict:
-    """The status of a run that was told to stop, once its worker is gone."""
+    """The status of a run that was told to stop, once no worker holds it."""
     deadline = time.monotonic() + END_SECONDS
     while True:
+        _stop_unheld(folder)
         status = read_status(folder)
         if status["state"] not in LIVE and not arena_host.is_held(folder / ALIVE_LOCK):
             return status
@@ -411,7 +440,7 @@ def _await_end(folder: Path) -> dict:
 
 
 def start(catalog: arena_tasks.Catalog, name: str, scale: float = 1.0) -> str:
-    """Makes a run of the task and starts its worker, which plays it at once or waits for its turn; returns the run's id."""
+    """Makes a run of the task and starts its worker, which plays it or waits for its turn; returns the run's id."""
     home = catalog.project.home
     with _locked(home / START_LOCK):
         found = arena_tasks.problems(catalog, name)
@@ -450,16 +479,12 @@ def resume(project: arena_project.Project, run: str) -> None:
 
 
 def stop(project: arena_project.Project, run: str) -> None:
-    """Stops a run and returns once its worker is gone."""
+    """Stops a run and returns once no worker holds it."""
     folder = run_folder(project, run)
     with _locked(folder / COMMAND_LOCK):
-        status = read_status(folder)
-        _refuse(status, "stop", DONE, FAILED)
+        _refuse(read_status(folder), "stop", DONE, FAILED)
         _write(folder / CONTROL_FILE, {**read_control(folder), "want": STOP})
-        if status["state"] in LIVE:
-            status = _await_end(folder)
-        if status["state"] == STOPPED and _load_state(folder)["state"] in LIVE:  # its worker was gone before it could say so
-            _write(folder / STATE_FILE, {**status, "launchedAt": None, "error": None, "updatedAt": _now()})
+        _await_end(folder)
 
 
 def set_threads(project: arena_project.Project, run: str, threads: int) -> None:

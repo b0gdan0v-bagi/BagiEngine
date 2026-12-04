@@ -36,6 +36,7 @@ KILL_SECONDS = 10.0
 
 # <winbase.h>; `subprocess` names these on Windows only
 CREATE_NEW_PROCESS_GROUP = 0x00000200
+NORMAL_PRIORITY_CLASS = 0x00000020
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 CREATE_NO_WINDOW = 0x08000000
@@ -166,15 +167,16 @@ def is_held(path: Path) -> bool:
 
 def start_detached(argv: list[str], cwd: Path, log: Path, system: str | None = None,
                    spawn: Callable[..., subprocess.Popen] = subprocess.Popen) -> subprocess.Popen:
-    """Starts a process that outlives its starter and the terminal it was started from, at a low priority on Windows. It
-    inherits no stream of the starter, so one that reads the starter's output gets its end when the starter ends; what it
-    writes to stderr goes to `log`."""
+    """Starts a process that outlives its starter and the terminal it was started from, on Windows at the normal priority
+    whatever the starter's: a busy PC may take very long to start a process of a low one, so it calls `lower_priority`
+    once it is up. It inherits no stream of the starter, so one that reads the starter's output gets its end when the
+    starter ends; what it writes to stderr goes to `log`."""
     log = Path(log)
     with log.open("ab") as errors:
         streams = {"cwd": cwd, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": errors}
         if _system(system) != WINDOWS:
             return spawn(argv, start_new_session=True, **streams)
-        flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | BELOW_NORMAL_PRIORITY_CLASS
+        flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS
         try:
             # Out of the job of whoever starts it, which may end everything in it
             return spawn(argv, creationflags=flags | CREATE_BREAKAWAY_FROM_JOB, **streams)
@@ -265,12 +267,22 @@ def leave_background_band(command: list[str], log: Callable[[str], None], system
         _alltests_host().leave_background_band(command, MACOS, prefix=LOG_PREFIX, **calls)
 
 
-def lower_priority(log: Callable[[str], None], system: str | None = None, nice: Callable[[int], int] | None = None) -> None:
-    """Gives the PC's other work the way, for this process and what it starts; on Windows whoever starts them says so."""
-    if _system(system) == WINDOWS:
-        return
+def _set_priority_class(priority: int) -> None:
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    if not kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), priority):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def lower_priority(log: Callable[[str], None], system: str | None = None, nice: Callable[[int], int] | None = None,
+                   set_class: Callable[[int], None] = _set_priority_class) -> None:
+    """Gives the PC's other work the way, for this process and what it starts from now on."""
     try:
-        (nice or os.nice)(NICE_STEP)
+        if _system(system) == WINDOWS:
+            set_class(BELOW_NORMAL_PRIORITY_CLASS)
+        else:
+            (nice or os.nice)(NICE_STEP)
     except OSError as error:
         log(f"{LOG_PREFIX}: the priority stays as it was: {error}")
 
