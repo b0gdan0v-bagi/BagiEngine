@@ -17,7 +17,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr const char* kBoard = "assets/board.png";
-        constexpr const char* kClick = "assets/click.wav";
+        constexpr const char* kNotes = "assets/notes.json";  // a file no inspector type takes
         constexpr const char* kBoardWindow = "board.png###AssetInspector/assets/board.png";
         constexpr const char* kSceneFile = "config/SceneConfig.xml";
 
@@ -34,7 +34,7 @@ namespace BECore::Tests {
             _dir = TestTempDirectory("assetinspectorcontrol");
             MakeEmptyDirectory(_dir);
             WriteFile(_dir / kBoard, "x");
-            WriteFile(_dir / kClick, "x");
+            WriteFile(_dir / kNotes, "x");
             WriteFile(_dir / kSceneFile, "<root/>");
             _fileSystem.AddContentRoot(_dir);
             _fileSystem.Initialize();
@@ -102,7 +102,7 @@ namespace BECore::Tests {
 
     TEST_F(AssetInspectorControlTest, TheListHoldsTheOpenWindowsByPathWithTheirUnsavedFlags) {
         EXPECT_EQ(Call("asset_inspectors").Result().Raw(), R"({"inspectors":[]})");
-        ASSERT_TRUE(Open(kClick).IsOk());
+        ASSERT_TRUE(Open(kNotes).IsOk());
         ASSERT_TRUE(Open(kBoard).IsOk());
         ProbeInspector* const board = _probes.Find(kBoard);
         ASSERT_NE(board, nullptr);
@@ -112,12 +112,12 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(reply.IsOk());
         EXPECT_EQ(reply.Result().Raw(), R"({"inspectors":[{"dirty":true,"inspector":"probe","kind":"Texture","path":"assets/board.png","window":"board.png###AssetInspector/assets/board.png"},)"
-                                        R"({"dirty":false,"inspector":"","kind":"Sound","path":"assets/click.wav","window":"click.wav###AssetInspector/assets/click.wav"}]})");
+                                        R"({"dirty":false,"inspector":"","kind":"Other","path":"assets/notes.json","window":"notes.json###AssetInspector/assets/notes.json"}]})");
 
         AssetInspectorHost::Close(Require(_widget->GetHost().Find(kBoard)));
 
         const ControlReply after = Call("asset_inspectors");
-        EXPECT_EQ(after.Result().Raw(), R"({"inspectors":[{"dirty":false,"inspector":"","kind":"Sound","path":"assets/click.wav","window":"click.wav###AssetInspector/assets/click.wav"}]})");
+        EXPECT_EQ(after.Result().Raw(), R"({"inspectors":[{"dirty":false,"inspector":"","kind":"Other","path":"assets/notes.json","window":"notes.json###AssetInspector/assets/notes.json"}]})");
     }
 
     TEST_F(AssetInspectorControlTest, APathThatIsNoStringIsInvalidParams) {

@@ -34,7 +34,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(TypeOf("assets/cards.deck.json", AssetKind::Other), "deck"_intern);
         EXPECT_EQ(TypeOf("assets/cards.json", AssetKind::Other), "data"_intern);
-        EXPECT_TRUE(TypeOf("assets/board.png", AssetKind::Texture).Empty());
+        EXPECT_NE(TypeOf("assets/board.png", AssetKind::Texture), "data"_intern);
     }
 
     TEST_F(AssetInspectorRegistryTest, TheLongestSuffixOfTheFileNameWinsWhateverTheCaseOfItsLetters) {

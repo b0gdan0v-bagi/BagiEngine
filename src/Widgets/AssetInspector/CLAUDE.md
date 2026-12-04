@@ -64,6 +64,13 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 - **The disk** is followed by the config manager's hot reload, as in the panel, never by the window's own notice: a reload on it would drop edits. A deleted file keeps the loaded config, so Save writes it again, and a Reload that discards the edits lets the window close.
 - **Refused, with a line saying why:** the sprite library's file (the Sprite Library edits it); a file that is not the loaded config of its name, since a config is known by its stem and another layer or folder may win it, or the file was made after the start; an editor with no Config Editor panel, which keeps the store.
 
+## The views
+
+They edit nothing, and what they cannot load is a warning line (`AssetInspectorText.h`) that the next change of the file takes back. Their tests drive the widget through `tests/BECore/AssetViewTestSupport.h`.
+
+- **Texture** (`TextureAssetInspector`): the picture on a checker, its size, and the sprites that use it (`ForEachSpriteOfTexture`: drawn from it, or packed into an atlas with it as the source). They are read from the live library in every frame, with no copy, so unsaved edits of the Sprite Library show. The handle is a `SpriteTextureCache`, which waits for the renderer before it lets go of an evicted picture.
+- **Sound** (`SoundAssetInspector`): length, rate and channels, Play and Stop on `AudioBus::Ui` of the core's `AudioManager`, and a line while that bus or the master is muted. It stops its sound on a change of the file and in its destructor.
+
 ## Control API
 
 `asset_open` and `asset_inspectors` (`AssetInspectorControl`, `AssetInspectorControlTest`; the protocol: `.claude/rules/control-editor-api.md`) live as long as the widget, which registers them. `asset_open` goes through `AssetInspectorWidget::Open`, as a double click does, so the two cannot differ.

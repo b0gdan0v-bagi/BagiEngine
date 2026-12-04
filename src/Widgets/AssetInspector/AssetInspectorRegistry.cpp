@@ -4,15 +4,23 @@
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
+#include <Widgets/AssetInspector/SoundAssetInspector.h>
+#include <Widgets/AssetInspector/TextureAssetInspector.h>
 
 namespace BECore {
 
     namespace {
 
+        template <typename TInspector>
+        void AddBuiltIn(Vector<AssetInspectorType>& types, AssetKind kind) {
+            types.push_back(AssetInspectorType{TInspector::kId, kind, String(), [](const AssetInspectorContext& context) -> UniquePtr<IAssetInspector> { return MakeUnique<TInspector>(context); }});
+        }
+
         /// The types of the editor itself. A function that the first lookup calls: a static initializer in a file nothing refers to is dropped by the linker
         void AddBuiltInInspectors(Vector<AssetInspectorType>& types) {
-            types.push_back(AssetInspectorType{ConfigAssetInspector::kId, AssetKind::Config, String(),
-                                               [](const AssetInspectorContext& context) -> UniquePtr<IAssetInspector> { return MakeUnique<ConfigAssetInspector>(context); }});
+            AddBuiltIn<ConfigAssetInspector>(types, AssetKind::Config);
+            AddBuiltIn<TextureAssetInspector>(types, AssetKind::Texture);
+            AddBuiltIn<SoundAssetInspector>(types, AssetKind::Sound);
         }
 
         bool TakesSameFiles(const AssetInspectorType& left, const AssetInspectorType& right) {
