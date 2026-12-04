@@ -75,7 +75,7 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 | finger down / motion / up (a touch screen of a window) | the same four mouse events, each finger with a `which` of its own (`BECore/Input/CLAUDE.md`, "Pointers and touch"); the mouse events SDL synthesizes from touch (`SDL_TOUCH_MOUSEID`) are dropped while SDL sends finger events | the same |
 | key down / up | `KeyDownEvent` (key, modifiers, repeat), `KeyUpEvent`; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()` | an ImGui context exists and `WantCaptureKeyboard` |
 | text input | `TextInputEvent` (UTF-8, copied: SDL frees its string) | the same keyboard rule; SDL sends it only between `SDL_StartTextInput` and `SDL_StopTextInput`, which nothing calls yet |
-| window resized, pixel size or display scale changed, moved, focus gained / lost, close requested | `WindowEvent` | |
+| window resized, pixel size or display scale changed, moved, focus gained / lost, close requested | `WindowEvent`; a close of the main window also emits `QuitEvent` | |
 | `SDL_EVENT_WINDOW_SAFE_AREA_CHANGED` | `SafeAreaChangedEvent` (no payload: read `IMainWindow::GetSafeArea()`) | |
 | `SDL_EVENT_DISPLAY_ORIENTATION` | `DisplayOrientationChangedEvent` (display id, `SDL_DisplayOrientation`) | |
 | render resets, app events, `SDLK_AC_BACK` | `DeviceResetEvent`; `AppLifecycle` (`mobile/CLAUDE.md`) | |

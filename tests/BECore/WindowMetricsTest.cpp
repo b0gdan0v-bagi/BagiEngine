@@ -138,6 +138,11 @@ namespace BECore::Tests {
         IntrusivePtr<SDLMainWindow> window;
     };
 
+    TEST_F(SDLWindowMetricsTest, TheWindowAnswersTheIdItsEventsCarry) {
+        EXPECT_NE(window->GetWindowId(), 0u);
+        EXPECT_EQ(window->GetWindowId(), SDL_GetWindowID(window->GetSDLWindow()));
+    }
+
     TEST_F(SDLWindowMetricsTest, ADummyDriverWindowIsOneToOneWithItsPixels) {
         EXPECT_FLOAT_EQ(window->GetPixelDensity(), 1.0f);
         EXPECT_FLOAT_EQ(window->GetDisplayScale(), 1.0f);

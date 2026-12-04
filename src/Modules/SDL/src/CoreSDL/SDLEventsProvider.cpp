@@ -50,6 +50,11 @@ namespace BECore {
             return window ? window->GetPixelDensity() : kNeutralDensity;
         }
 
+        bool IsMainWindow(SDL_WindowID id) {
+            const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+            return window && id != 0 && window->GetWindowId() == id;
+        }
+
         // SDL reports the mouse in window units; the engine's input is in the pixels of the output.
         SDL_MouseButtonEvent InOutputPixels(SDL_MouseButtonEvent e) {
             const float density = PixelDensity();
@@ -289,8 +294,16 @@ namespace BECore {
             case SDL_EVENT_WINDOW_MOVED:
             case SDL_EVENT_WINDOW_FOCUS_GAINED:
             case SDL_EVENT_WINDOW_FOCUS_LOST:
+                SDLEvents::WindowEvent::Emit(sdlEvent.window);
+                break;
+
+            // SDL adds SDL_EVENT_QUIT to a close request only when no other visible window without a parent is left, and the platform windows
+            // of ImGui are such windows: the close of the main window has to quit here
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 SDLEvents::WindowEvent::Emit(sdlEvent.window);
+                if (IsMainWindow(sdlEvent.window.windowID)) {
+                    ApplicationEvents::QuitEvent::Emit();
+                }
                 break;
 
             case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:

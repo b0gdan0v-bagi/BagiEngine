@@ -21,6 +21,11 @@ namespace BECore {
         virtual int GetWidth() const = 0;
         virtual int GetHeight() const = 0;
 
+        /// The id the window events of this window carry (SDL's window id), 0 when it has none
+        [[nodiscard]] virtual uint32_t GetWindowId() const {
+            return 0;
+        }
+
         /**
          * @brief Output pixels per window unit (1 on a standard display, 2 on a Retina one).
          *
