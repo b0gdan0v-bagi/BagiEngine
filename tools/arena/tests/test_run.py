@@ -140,9 +140,10 @@ def test_a_stop_inside_a_long_portion_ends_its_program_at_once(game, monkeypatch
     programs = []
 
     class Spied(subprocess.Popen):
-        def __init__(self, *arguments, **options):
-            super().__init__(*arguments, **options)
-            programs.append(self)
+        def __init__(self, arguments, **options):
+            super().__init__(arguments, **options)
+            if "--first" in arguments:  # a portion's program, not what is started to end it
+                programs.append(self)
 
     class Asks(arena_run.Control):
         def stop_requested(self):

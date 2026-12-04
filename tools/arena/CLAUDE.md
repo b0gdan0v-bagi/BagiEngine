@@ -15,7 +15,7 @@ The runner of a game's bot arena: a program of the game plays participants on se
 | `arena_run.py` | the folder of a run, its journal, the context a kind runs in, executing a run |
 | `arena_stats.py` | pooling of portions |
 | `arena_compare.py` | the kind `compare`, the verdict, the report |
-| `arena_host.py` | what asks the OS: reading and replacing files, running a portion's program |
+| `arena_host.py` | what asks the OS ("What a run does to the machine") |
 | `tests/` | pytest; `invented/` is the invented game's adapter, program and data, which `conftest.py` lays out as a checkout in a temp folder |
 
 ```bash
@@ -134,6 +134,24 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`. `arena_run.creat
 **A report is a function of the task, the scale and the cells:** no time, duration, thread count, run id or path, so an interrupted run ends with the bytes of an uninterrupted one.
 
 **Scale** `0 < s <= 1`. Below 1 the run is a rehearsal: `context.range` gives `first + scaleShift` and `max(2, round(seeds * s))` seeds, nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run, so a rehearsal never looks at a real seed.
+
+## What a run does to the machine
+
+All of it is `arena_host.py`; whatever differs between systems takes the system and its calls as arguments, so every branch has a test on any of them.
+
+| | Windows | macOS (and other POSIX) |
+|-|---------|-------------------------|
+| a detached start | a hidden console and a process group of its own, out of the starter's job when the job lets go | a session of its own |
+| priority | below normal, the worker and its portions | the worker adds niceness, which its portions inherit |
+| ending a portion | `taskkill /T /F`: it and what it started | its own process group |
+| awake | `SetThreadExecutionState`, kept per thread | macOS: `caffeinate`, through `alltests_host.py` |
+| load of the whole PC | `GetSystemTimes` between two samples | macOS: the `%cpu` of `ps` over the processors |
+
+- A detached process gets none of its starter's streams (a caller that reads the output of the starter gets its end at once); its stderr goes to a log, which it reopens to append (`append_errors`).
+- A lock is held until it is released or its process dies, however it dies. Its file holds no data: a lock of Windows is mandatory. Probing one writes nothing.
+- A process ended from outside does not take its portion with it; the portion ends by itself.
+- A Mac's worker first leaves the background band that the todo service's agent passes on (`tools/alltests/CLAUDE.md`, "What a run does to the machine"), before it takes a lock: the last resort replaces the process.
+- What cannot be done (awake, priority) costs a line of the log; a load that cannot be read is None.
 
 ## Pooling
 

@@ -1,6 +1,9 @@
+import ctypes
 import json
+import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -84,6 +87,43 @@ def finals_task(**changes) -> dict:
                                                 {"name": "final", "first": 2000, "seeds": 30, "judged": True}]}
     task.update(changes)
     return {key: value for key, value in task.items() if value is not None}
+
+
+# Whatever a test waits for happens at once or not at all; the limit is for a loaded PC.
+WAIT_SECONDS = 60
+
+
+def wait_until(condition, what: str, seconds: float = WAIT_SECONDS):
+    """The first true value of `condition`, which is asked again and again; fails the test after `seconds`."""
+    deadline = time.monotonic() + seconds
+    while True:
+        value = condition()
+        if value:
+            return value
+        assert time.monotonic() < deadline, f"waited {seconds} s for {what}"
+        time.sleep(0.05)
+
+
+def process_alive(pid: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+    # `os.kill(pid, 0)` is a Ctrl+C there
+    synchronize, still_running = 0x00100000, 0x00000102
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel32.OpenProcess(synchronize, False, pid)
+    if not handle:
+        return False
+    try:
+        return kernel32.WaitForSingleObject(handle, 0) == still_running
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def journal_of(folder: Path) -> list[dict]:
