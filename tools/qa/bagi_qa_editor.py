@@ -215,7 +215,7 @@ def widen_left_dock(session: Any) -> None:
     """Drags the splitter between the left column and the viewport to the right, until the Scene Editor shows its inspector next to its hierarchy.
 
     A press needs the pointer over the splitter in an earlier frame and a drag moves a step per frame, so each stage is its own call. The splitter is
-    found by the Scene Editor's window: how wide the column starts depends on the window's size and on the `imgui.ini` an earlier run left."""
+    found by the Scene Editor's window: how wide the column starts depends on the window's size and on the layout the editor starts with."""
     windows = session.imgui_find(kind="window", label=SCENE_EDITOR)["matches"]
     if not windows:
         raise SessionError(f"no '{SCENE_EDITOR}' window: the left dock cannot be widened")

@@ -4,16 +4,20 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <CoreSDL/SDLMainWindow.h>
+#include <CoreSDL/SDLRendererBackend.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/ImGuiWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -189,6 +193,33 @@ namespace BECore::Tests {
         ScopedEditorVariable::Set(chosen.CStr());
         UseWindow(MakeWindow(true, false));
         EXPECT_EQ(EditorUserDirectory(), chosen);
+    }
+
+    TEST_F(EditorUserFolderTest, TheImGuiOfAHeadlessRunHasNoIniFile) {
+        const IntrusivePtr<SDLMainWindow> window = MakeWindow(true, false);
+        if (!window->Initialize("config/SDLWindowConfig.xml")) {
+            GTEST_SKIP() << "no headless window: " << SDL_GetError();
+        }
+        const ScopeGuard destroyWindow([&window] { window->Destroy(); });
+        const IntrusivePtr<SDLRendererBackend> renderer = New<SDLRendererBackend>();
+        if (!renderer->Initialize(*window)) {
+            GTEST_SKIP() << "no software renderer: " << SDL_GetError();
+        }
+        const IntrusivePtr<IRenderer> previousRenderer = CoreManager::GetRenderer();
+        UseWindow(window);
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        const ScopeGuard destroyRenderer([&renderer, &previousRenderer] {
+            CoreManager::GetRendererManager().SetRenderer(previousRenderer);
+            renderer->Destroy();
+        });
+
+        const IntrusivePtr<ImGuiWidget> widget = New<ImGuiWidget>();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(widget->Initialize(deserializer));
+        const char* const iniFile = ImGui::GetIO().IniFilename;
+        // Before anything can end the case: a context that has a file writes it when the widget dies
+        ImGui::GetIO().IniFilename = nullptr;
+        EXPECT_EQ(iniFile, nullptr) << iniFile;
     }
 
     TEST_F(EditorUserFolderTest, TheReleaseRemovesOnlyTheFolderTheRunMade) {
