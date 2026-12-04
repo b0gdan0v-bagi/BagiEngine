@@ -14,7 +14,6 @@
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIControlAnswers.h>
 #include <BECore/UI/UIDropdown.h>
-#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIProgressBar.h>
@@ -301,15 +300,10 @@ namespace BECore {
                 BuildElement(*child, resolved, 1, answer.elements.back());
             }
 
-            if (resolved != nullptr) {
-                UILayoutValidatorOptions options;
-                options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
-                options.pixelDensity = layout.GetContext().pixelDensity;
-                const auto issues = layout.Validate(options);
-                answer.issues.reserve(issues.size());
-                for (const UILayoutIssue& issue : issues) {
-                    answer.issues.push_back(BuildIssue(issue));
-                }
+            const auto issues = canvas.ValidateLayout();
+            answer.issues.reserve(issues.size());
+            for (const UILayoutIssue& issue : issues) {
+                answer.issues.push_back(BuildIssue(issue));
             }
             return answer;
         }

@@ -16,7 +16,7 @@ namespace BECore {
     CORE_ENUM(ContentSeverity, uint8_t, Error, Warning)
 
     /// What a finding is about: `.claude/rules/control-validate-api.md`
-    CORE_ENUM(ContentFindingKind, uint8_t, Reference, Read, Unchecked)
+    CORE_ENUM(ContentFindingKind, uint8_t, Reference, Read, Dropped, SaveNote, Layout, Unchecked)
 
     /// One thing a check of content found wrong, or could not check. A text is empty, and `id` 0, where nothing applies
     struct ContentFinding {
@@ -24,7 +24,7 @@ namespace BECore {
 
         /// The type name of the component
         BE_REFLECT_FIELD String component;
-        /// The property path below the component or the document
+        /// The property path below the component or the document; the element's name in a finding of the layout
         BE_REFLECT_FIELD String field;
         /// The runtime id of the node
         BE_REFLECT_FIELD uint64_t id = 0;

@@ -1,18 +1,31 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Widgets/ContentReferences.h>
+
 namespace BECore {
 
+    class ConfigManager;
     class ContentFindings;
     class Scene;
-    struct ContentReferenceSources;
+
+    /// What a check of a scene reads besides the scene
+    struct SceneCheckSources {
+        ContentReferenceSources references;
+        /// The manager whose SceneConfig holds the scene; null: the file is not looked at
+        const ConfigManager* configs = nullptr;
+        /// The output size in pixels a canvas that has no layout is laid out for while the scene never drew; empty: there is none
+        Optional<Vec2> fallbackOutput;
+    };
 
     /**
-     * @brief Adds to @p findings what is wrong in the authored nodes of @p scene: broken references of their components and of the screens of their
-     * canvases, and instances whose node file does not load
+     * @brief Adds to @p findings what is wrong with @p scene: what its element in SceneConfig loses at a load, what a save of it could not keep, broken
+     * references of its authored nodes and of the screens of their canvases, instances whose node file does not load, and the layout of those canvases
      *
-     * Changes nothing in the scene. Generated subtrees are left out, and without `sources.files` everything that reads a file
-     * (`.claude/rules/control-validate-api.md`).
+     * Writes no file and leaves the cached SceneConfig as it is: the save runs on a copy. Of the scene it changes only what a draw and a save make
+     * again: the layout of its canvases and the list a save writes. What is checked: `.claude/rules/control-validate-api.md`.
      */
-    void ValidateSceneContent(Scene& scene, const ContentReferenceSources& sources, ContentFindings& findings);
+    void ValidateSceneContent(Scene& scene, const SceneCheckSources& sources, ContentFindings& findings);
 
 }  // namespace BECore

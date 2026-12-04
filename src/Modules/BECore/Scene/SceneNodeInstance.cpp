@@ -11,7 +11,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kNodeTypeAttribute = "type";
         constexpr StringView kNodeNameAttribute = "name";
 
         /// What a node or a component serializes to: its type and the XML of its fields

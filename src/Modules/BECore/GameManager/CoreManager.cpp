@@ -29,11 +29,13 @@
 #include <BECore/Logger/OutputSink.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/PoolString/PoolStringMonitor.h>
 #include <BECore/PoolString/PoolStringsControl.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -209,7 +211,14 @@ namespace BECore {
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
         RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });
-        RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }});
+        const auto rendererOutput = []() -> Optional<Vec2> {
+            const IntrusivePtr<IRenderer>& renderer = GetRenderer();
+            if (!renderer) {
+                return std::nullopt;
+            }
+            return Vec2{renderer->GetOutputWidth(), renderer->GetOutputHeight()};
+        };
+        RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput});
         RegisterInputControl(*_controlService);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);

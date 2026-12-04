@@ -1,12 +1,32 @@
 #pragma once
 
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstdint>
 #include <expected>
 
 namespace BECore {
 
     class ConfigManager;
     class Scene;
+    class SceneNode;
+
+    /// What a note of WriteSceneToConfig says: an instance written inline, the lost link of a nested one, an authored node that is not saved, the
+    /// element of the scene replaced whole
+    CORE_ENUM(SceneWriteNoteKind, uint8_t, WrittenInline, NestedLink, NotSaved, RewrittenWhole)
+
+    /// A note of WriteSceneToConfig with what it is about
+    struct SceneWriteNote {
+        SceneWriteNoteKind kind = SceneWriteNoteKind::WrittenInline;
+        /// The node of the written scene; null for the scene as a whole
+        const SceneNode* node = nullptr;
+        /// The line the string notes hold
+        String text;
+    };
+
+    /// The `<scene>` of @p configRoot, the document element of SceneConfig, whose `name` is @p sceneName (an absent attribute reads as empty), or an
+    /// invalid node
+    [[nodiscard]] pugi::xml_node FindSceneElement(pugi::xml_node configRoot, StringView sceneName);
 
     /**
      * @brief Writes @p scene into the document of SceneConfig, editing only its own `<scene>` element (matched by `name`;
@@ -43,9 +63,10 @@ namespace BECore {
      * @param loader Reads the node files of the instances; null writes every instance inline
      * @param notes Receives a line `node 'X': written inline, <reason>` for every instance written inline and `node 'X': not saved, its parent was made at run time` for every authored node under a
      * generated one, and the line of a whole rewrite; may be null
+     * @param details Receives the same notes with their kind and node; may be null
      * @return false when @p configRoot is not a valid node (nothing is written); true when the element was written
      */
-    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader = nullptr, Vector<String>* notes = nullptr);
+    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader = nullptr, Vector<String>* notes = nullptr, Vector<SceneWriteNote>* details = nullptr);
 
     /**
      * @brief The save of a scene that the editor's Save and `scene_save` share: WriteSceneToConfig into the `SceneConfig` document of @p configs, with the node files read through its file system,

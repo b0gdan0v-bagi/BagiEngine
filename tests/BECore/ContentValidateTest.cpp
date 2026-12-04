@@ -117,7 +117,8 @@ namespace BECore::Tests {
 
         const ContentValidateAnswer answer = Validate();
 
-        EXPECT_EQ(BriefsOf(answer), Vector<String>{"Error Reference Box||sourceRef"});
+        // The file as it is now: a load drops the reference, a save can only write the live instance inline
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Dropped ||", "Warning SaveNote Box||", "Error Reference Box||sourceRef"}));
     }
 
     TEST_F(ContentValidateTest, GeneratedNodesAndWhatIsBelowThemAreNotChecked) {
@@ -131,7 +132,8 @@ namespace BECore::Tests {
             node->AddComponent(sprite);
         }
 
-        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{});
+        // What a save cannot keep is said, what the nodes hold is not looked at
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error SaveNote Made/Below||"});
     }
 
     TEST_F(ContentValidateTest, WithoutAConfigManagerTheFilesAreOneUncheckedWarning) {

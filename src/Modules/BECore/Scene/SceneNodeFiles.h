@@ -37,6 +37,9 @@ namespace BECore {
     /// The type a cooked node file is stamped with (what the cook of the file reads it as)
     inline constexpr StringView kNodeRootType = "SceneNode";
 
+    /// Attribute of `<node>` that names its type; none is a plain SceneNode
+    inline constexpr StringView kNodeTypeAttribute = "type";
+
     /// Attribute of `<node>` that makes it a reference
     inline constexpr StringView kNodeRefAttribute = "ref";
 

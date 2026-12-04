@@ -15,19 +15,23 @@ namespace BECore {
 
     namespace {
 
-        /// What the references of a request are checked against; what is missing is a finding, so that an answer without errors does not claim more than was checked
-        ContentReferenceSources MakeReferenceSources(ContentValidateSources& sources, ContentFindings& findings) {
-            ContentReferenceSources references;
-            if (const ConfigManager* const configs = sources.configs ? sources.configs() : nullptr) {
-                references.files = &configs->GetFileSystem();
+        /// What a check of the request reads; what is missing is a finding, so that an answer without errors does not claim more than was checked
+        SceneCheckSources MakeCheckSources(ContentValidateSources& sources, ContentFindings& findings) {
+            SceneCheckSources check;
+            check.configs = sources.configs ? sources.configs() : nullptr;
+            if (check.configs != nullptr) {
+                check.references.files = &check.configs->GetFileSystem();
             } else {
                 findings.AddUnchecked("there is no config manager: no file was checked");
             }
-            references.library = sources.library ? sources.library() : nullptr;
-            if (references.library == nullptr) {
+            check.references.library = sources.library ? sources.library() : nullptr;
+            if (check.references.library == nullptr) {
                 findings.AddUnchecked("there is no TextureLibrary: no sprite name was checked");
             }
-            return references;
+            if (sources.fallbackOutput) {
+                check.fallbackOutput = sources.fallbackOutput();
+            }
+            return check;
         }
 
         void HandleContentValidate(ControlCall& call, ContentValidateSources& sources) {
@@ -41,7 +45,7 @@ namespace BECore {
                 return;
             }
             ContentFindings findings;
-            ValidateSceneContent(*scene, MakeReferenceSources(sources, findings), findings);
+            ValidateSceneContent(*scene, MakeCheckSources(sources, findings), findings);
 
             ContentValidateAnswer answer;
             answer.document = MakeDocumentRow(EditorDocumentKind::Scene, scene->GetName().ToStringView(), false).id;
@@ -57,7 +61,8 @@ namespace BECore {
 
     void RegisterContentValidateControl(ControlService& service, ContentValidateSources sources) {
         service.RegisterHandler("content_validate", [held = eastl::move(sources)](ControlCall& call) mutable { HandleContentValidate(call, held); });
-        service.DescribeMethod("content_validate", {"Checks the content of the active scene and writes nothing: broken references of its authored nodes", {}, true});
+        service.DescribeMethod("content_validate",
+                               {"Checks the content of the active scene and writes nothing: broken references, what its file loses at a load or a save, the layout of its canvases", {}, true});
     }
 
 }  // namespace BECore

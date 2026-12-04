@@ -42,7 +42,7 @@ namespace BECore::Tests {
             Write("assets/ui/ok.ui.xml", R"(<screen><elements>
   <element type="UIElement" name="Logo"><components><component type="UIImageComponent" sprite="ok"/></components></element>
 </elements></screen>)");
-            RegisterContentValidateControl(_service, {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }});
+            RegisterContentValidateControl(_service, {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }, [this] { return _fallbackOutput; }});
         }
 
         void TearDown() override {
@@ -63,10 +63,11 @@ namespace BECore::Tests {
             Write(Format("config/nodes/{}.xml", name).c_str(), Format(R"(<node name="{}" contentVersion="{}"><components>{}</components></node>)", name, kContentVersion, components));
         }
 
-        /// Writes SceneConfig with the scene Main of the node elements @p nodes, mounts the root and loads it. Use through ASSERT_NO_FATAL_FAILURE
-        void Start(StringView nodes) {
+        /// Writes SceneConfig with the scene Main of the node elements @p nodes, whose element has @p sceneAttributes besides, mounts the root and loads
+        /// it. Use through ASSERT_NO_FATAL_FAILURE
+        void Start(StringView nodes, StringView sceneAttributes = {}) {
             Write("config/SceneConfig.xml",
-                  Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main"><nodes>{}</nodes></scene></scenes></SceneManager>)", kContentVersion, nodes));
+                  Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main" {}><nodes>{}</nodes></scene></scenes></SceneManager>)", kContentVersion, sceneAttributes, nodes));
             _fileSystem.AddContentRoot(Root());
             _fileSystem.Initialize();
             _configs.Initialize();
@@ -130,6 +131,7 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> _manager;
         Scene* _active = nullptr;            // what the providers give
         ConfigManager* _provided = nullptr;  // the same
+        Optional<Vec2> _fallbackOutput = Vec2{1280.0f, 720.0f};
     };
 
 }  // namespace BECore::Tests

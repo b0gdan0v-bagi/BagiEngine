@@ -10,6 +10,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIDocument.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
@@ -190,6 +191,16 @@ namespace BECore {
         const UILayoutContext context = MakeCanvasContext(TryGetScene(), TryGetNode(), _space, outputWidth, outputHeight);
         NoteWindow(context);
         _layout.Update(context);
+    }
+
+    Vector<UILayoutIssue> UICanvasComponent::ValidateLayout() const {
+        if (!_layout.HasLayout()) {
+            return {};
+        }
+        UILayoutValidatorOptions options;
+        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
+        options.pixelDensity = _layout.GetContext().pixelDensity;
+        return _layout.Validate(options);
     }
 
     void UICanvasComponent::NoteWindow(const UILayoutContext& context) {

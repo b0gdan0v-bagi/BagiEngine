@@ -5,13 +5,12 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/ClassMeta.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneDetachedRead.h>
 #include <BECore/Scene/SceneElementPatch.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 
@@ -21,6 +20,7 @@ namespace BECore {
 
         constexpr StringView kNameAttribute = "name";
         constexpr const char* kTypeAttribute = "type";
+        constexpr const char* kScenesElement = "scenes";
         constexpr const char* kSceneElement = "scene";
         constexpr const char* kRewrittenNote = "the scene was rewritten whole: its element in the file cannot be edited to load as the scene does";
         constexpr const char* kNoLoaderReason = "no node file loader was given";
@@ -37,25 +37,26 @@ namespace BECore {
             return false;
         }
 
-        /// A line in @p notes for every written node below @p node that is an instance of a node file: nested nodes are written inline (a reference has no
+        /// A note for every written node below @p node that is an instance of a node file: nested nodes are written inline (a reference has no
         /// place among the children), so their link is lost
-        void NoteNestedLinks(const SceneNode& node, Vector<String>& notes) {
+        void NoteNestedLinks(const SceneNode& node, Vector<SceneWriteNote>& notes) {
             for (const auto& child : node.GetChildren()) {
                 if (child->IsGenerated()) {
                     continue;
                 }
                 if (!child->GetSourceRef().Empty()) {
-                    notes.push_back(Format("node '{}': written inline, it is nested and its link to the node file '{}' is not kept", child->GetName().CStr(), child->GetSourceRef().CStr()));
+                    notes.push_back({SceneWriteNoteKind::NestedLink, child.Get(),
+                                     Format("node '{}': written inline, it is nested and its link to the node file '{}' is not kept", child->GetName().CStr(), child->GetSourceRef().CStr())});
                 }
                 NoteNestedLinks(*child, notes);
             }
         }
 
-        /// A line in @p notes for the topmost authored node of every subtree whose parent was made at run time: the parent is not written, so neither is the node
-        void NoteOrphans(const SceneNode& node, bool underGenerated, Vector<String>& notes) {
+        /// A note for the topmost authored node of every subtree whose parent was made at run time: the parent is not written, so neither is the node
+        void NoteOrphans(const SceneNode& node, bool underGenerated, Vector<SceneWriteNote>& notes) {
             for (const auto& child : node.GetChildren()) {
                 if (!child->IsGenerated() && underGenerated) {
-                    notes.push_back(Format("node '{}': not saved, its parent was made at run time", child->GetName().CStr()));
+                    notes.push_back({SceneWriteNoteKind::NotSaved, child.Get(), Format("node '{}': not saved, its parent was made at run time", child->GetName().CStr())});
                 } else {
                     NoteOrphans(*child, child->IsGenerated(), notes);
                 }
@@ -63,7 +64,7 @@ namespace BECore {
         }
 
         /// The `<scene>` of @p scenesEl whose `name` is @p name, or an invalid node
-        pugi::xml_node FindSceneElement(pugi::xml_node scenesEl, StringView name) {
+        pugi::xml_node FindInScenes(pugi::xml_node scenesEl, StringView name) {
             for (pugi::xml_node el = scenesEl.child(kSceneElement); el; el = el.next_sibling(kSceneElement)) {
                 if (StringView{el.attribute("name").as_string()} == name) {
                     return el;
@@ -73,8 +74,8 @@ namespace BECore {
         }
 
         /// One top-level node into @p nodesEl: an instance of a node file as its `<node ref>` with the overrides, any other node (and an instance that
-        /// cannot be written that way, with a line in @p notes) inline. An instance with authored children is inline too: the override language has none
-        void AppendNode(pugi::xml_node nodesEl, const SceneNode& node, const NodeFileLoader* loader, Vector<String>* notes) {
+        /// cannot be written that way, with a note) inline. An instance with authored children is inline too: the override language has none
+        void AppendNode(pugi::xml_node nodesEl, const SceneNode& node, const NodeFileLoader* loader, Vector<SceneWriteNote>* notes) {
             if (!node.GetSourceRef().Empty()) {
                 String reason;
                 if (HasAuthoredChildren(node)) {
@@ -87,7 +88,7 @@ namespace BECore {
                     reason = kNoLoaderReason;
                 }
                 if (notes) {
-                    notes->push_back(Format("node '{}': written inline, {}", node.GetName().CStr(), reason.c_str()));
+                    notes->push_back({SceneWriteNoteKind::WrittenInline, &node, Format("node '{}': written inline, {}", node.GetName().CStr(), reason.c_str())});
                 }
             }
             AppendNodeElement(nodesEl, node, kWriteOptions);
@@ -148,21 +149,9 @@ namespace BECore {
             return true;
         }
 
-        /// A scene that read the fields of @p sceneEl but its nodes, of the type the element names (a plain Scene when there is no such type, as the loader makes)
+        /// The fields of @p sceneEl, without its nodes, as a load of it reads them
         IntrusivePtr<Scene> ReadSceneFields(pugi::xml_node sceneEl) {
-            pugi::xml_document copy;
-            pugi::xml_node fields = copy.append_copy(sceneEl);
-            while (fields.remove_child(kNodesElementName.data())) {
-            }
-            IntrusivePtr<Scene> scene = AbstractFactory<Scene>::GetInstance().Create(StringView{fields.attribute(kTypeAttribute).value()});
-            if (!scene) {
-                scene = New<Scene>();
-            }
-            XmlDeserializer deserializer;
-            if (deserializer.LoadFromXmlNode(XmlNode{fields})) {
-                scene->Deserialize(deserializer);
-            }
-            return scene;
+            return ReadSceneFieldsDetached(sceneEl, DiagnosticsMode::Off).scene;
         }
 
         /// Appends to @p parent the normal form of what the `<scene>` @p sceneEl of a file loads as
@@ -190,19 +179,37 @@ namespace BECore {
             return XmlFieldDiff::CompactText(AppendLoadedScene(result, sceneEl, loader, what)) == XmlFieldDiff::CompactText(current);
         }
 
+        /// Appends the text of @p collected to @p notes and the notes themselves to @p details, where each is given
+        void HandOutNotes(Vector<SceneWriteNote>& collected, Vector<String>* notes, Vector<SceneWriteNote>* details) {
+            for (SceneWriteNote& note : collected) {
+                if (notes) {
+                    notes->push_back(note.text);
+                }
+                if (details) {
+                    details->push_back(eastl::move(note));
+                }
+            }
+        }
+
     }  // namespace
 
-    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader, Vector<String>* notes) {
+    pugi::xml_node FindSceneElement(pugi::xml_node configRoot, StringView sceneName) {
+        return FindInScenes(configRoot.child(kScenesElement), sceneName);
+    }
+
+    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader, Vector<String>* notes, Vector<SceneWriteNote>* details) {
         if (!configRoot) {
             return false;
         }
 
         scene.PrepareForSave();
 
-        pugi::xml_node scenesEl = configRoot.child("scenes");
+        pugi::xml_node scenesEl = configRoot.child(kScenesElement);
         if (!scenesEl) {
-            scenesEl = configRoot.append_child("scenes");
+            scenesEl = configRoot.append_child(kScenesElement);
         }
+        Vector<SceneWriteNote> collected;
+        Vector<SceneWriteNote>* const wanted = notes || details ? &collected : nullptr;
 
         // The normal form: what is appended for a new scene, and what the element of the file has to load as
         pugi::xml_document normal;
@@ -210,28 +217,28 @@ namespace BECore {
         pugi::xml_node nodesEl = current.append_child(kNodesElementName.data());
         for (const auto& nodePtr : scene.GetRootNode().GetChildren()) {
             if (!nodePtr->IsGenerated()) {
-                AppendNode(nodesEl, *nodePtr.Get(), loader, notes);
+                AppendNode(nodesEl, *nodePtr.Get(), loader, wanted);
             }
         }
-        if (notes) {
-            NoteOrphans(scene.GetRootNode(), false, *notes);
+        if (wanted) {
+            NoteOrphans(scene.GetRootNode(), false, *wanted);
         }
 
-        const pugi::xml_node oldEl = FindSceneElement(scenesEl, scene.GetName().CStr());
+        const pugi::xml_node oldEl = FindInScenes(scenesEl, scene.GetName().CStr());
         if (!oldEl) {
             scenesEl.append_copy(current);
-            return true;
+        } else {
+            // A copy is edited and takes the place of the element only when it holds, so the document is never left half patched
+            pugi::xml_document edited;
+            const pugi::xml_node patched = edited.append_copy(oldEl);
+            const bool holds = PatchToLoadAs(patched, current, loader, Format("Scene save: scene '{}'", scene.GetName().CStr()));
+            if (!holds && wanted) {
+                wanted->push_back({SceneWriteNoteKind::RewrittenWhole, nullptr, String(kRewrittenNote)});
+            }
+            scenesEl.insert_copy_before(holds ? patched : current, oldEl);
+            scenesEl.remove_child(oldEl);
         }
-
-        // A copy is edited and takes the place of the element only when it holds, so the document is never left half patched
-        pugi::xml_document edited;
-        const pugi::xml_node patched = edited.append_copy(oldEl);
-        const bool holds = PatchToLoadAs(patched, current, loader, Format("Scene save: scene '{}'", scene.GetName().CStr()));
-        if (!holds && notes) {
-            notes->push_back(kRewrittenNote);
-        }
-        scenesEl.insert_copy_before(holds ? patched : current, oldEl);
-        scenesEl.remove_child(oldEl);
+        HandOutNotes(collected, notes, details);
         return true;
     }
 
