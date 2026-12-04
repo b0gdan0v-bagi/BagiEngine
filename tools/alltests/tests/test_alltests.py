@@ -336,6 +336,22 @@ def test_a_live_lock_refuses_a_second_run(rig, capsys):
     assert "another alltests run" in capsys.readouterr().err
 
 
+def test_show_output_prints_every_step_beside_its_log_file(rig, monkeypatch, capsys):
+    shown = []
+    real = alltests.run_logged
+    monkeypatch.setattr(alltests, "run_logged", lambda command, cwd, log, show=False: shown.append((log.stem, show)) or real(command, cwd, log, show))
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    assert rig.run("--show-output") == alltests.EXIT_RED
+    assert shown == [("configure", True), ("build", True), ("ctest", True), ("rerun", True)]
+
+    command = [sys.executable, "-c", "import sys; print('[1/2] one'); sys.stdout.flush(); print('two', file=sys.stderr); sys.exit(3)"]
+    for show in (False, True):
+        capsys.readouterr()
+        assert real(command, rig.tmp, rig.tmp / "step.log", show) == 3
+        assert (rig.tmp / "step.log").read_text(encoding="utf-8").splitlines() == ["[1/2] one", "two"]
+        assert capsys.readouterr().out.splitlines()[1:] == (["[1/2] one", "two"] if show else [])
+
+
 def test_a_run_with_wait_waits_for_the_live_lock_then_takes_the_result_it_recorded(rig, monkeypatch, capsys):
     rig.work.mkdir(parents=True)
     lock = rig.work / alltests.LOCK_FILE

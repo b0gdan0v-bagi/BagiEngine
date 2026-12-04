@@ -163,12 +163,19 @@ def tail(text: str, lines: int = FAILURE_TEXT_LINES) -> str:
 # --- The worktree --------------------------------------------------------------------------------------------------------------
 
 
-def run_logged(command: list[str], cwd: Path, log: Path) -> int:
+def run_logged(command: list[str], cwd: Path, log: Path, show: bool = False) -> int:
+    """`show`: the output goes line by line to this program's own too."""
     print(f"+ ({cwd}) {shlex.join(command)} > {log}", flush=True)
     log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("w", encoding="utf-8") as stream:
+    with log.open("wb") as stream:
         try:
-            return subprocess.run(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, check=False).returncode
+            if not show:
+                return subprocess.run(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, check=False).returncode
+            with subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+                for line in process.stdout:
+                    stream.write(line)
+                    print(line.decode("utf-8", "replace"), end="", flush=True)
+            return process.returncode
         except OSError as error:
             raise RunError(f"cannot start `{command[0]}`: {error}") from error
 
@@ -282,15 +289,15 @@ def read_junit(path: Path) -> Junit:
     return junit
 
 
-def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite: str = "") -> Outcome:
+def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite: str = "", show: bool = False) -> Outcome:
     for name in ("ctest.xml", "rerun.xml"):
         (logs / name).unlink(missing_ok=True)
     for step, command in (("configure", [*tools.cmake, "--preset", preset]), ("build", [*tools.cmake, "--build", "--preset", preset])):
-        if run_logged(command, worktree, logs / f"{step}.log"):
+        if run_logged(command, worktree, logs / f"{step}.log", show):
             text = (logs / f"{step}.log").read_text(encoding="utf-8", errors="replace")
             return Outcome(results.RED, [BUILD_FAILURE], [], 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [])
     test_preset = ctest_preset(preset, suite)
-    code = run_logged([*tools.ctest, "--preset", test_preset, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log")
+    code = run_logged([*tools.ctest, "--preset", test_preset, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log", show)
     first = read_junit(logs / "ctest.xml")
     # A suite is a filter a repository writes: one that matches nothing would be a green that tested nothing
     if suite and not first.tests:
@@ -302,7 +309,7 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     if not first.failed:
         return Outcome(results.RED if smoke else results.GREEN, list(smoke), [], first.tests, smoke, first.skipped)
     # Once more alone: a case that is only slow under the load of a full run passes here, and the second output is the one filed
-    run_logged([*tools.ctest, "--preset", test_preset, "--rerun-failed", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log")
+    run_logged([*tools.ctest, "--preset", test_preset, "--rerun-failed", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log", show)
     again = read_junit(logs / "rerun.xml")
     still = [name for name in first.failed if name in again.failed] + list(smoke)
     flaky = [name for name in first.failed if name not in again.failed]
@@ -630,6 +637,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--max-entries", type=int, default=DEFAULT_MAX_ENTRIES, help=f"more failing tests than this file one entry for all (default: {DEFAULT_MAX_ENTRIES})")
     parser.add_argument("--dry-run", action="store_true", help="run the build and the tests, but write nothing to the todo store or the results file")
     parser.add_argument("--wait", action="store_true", help="wait for a run that holds the work folder, and take the result it recorded for the commit instead of a second run")
+    parser.add_argument("--show-output", action="store_true", help="print the output of the build and the tests too, not only into the log files (a pipeline: its page shows the log and the percent)")
     parser.add_argument("--cmake", default="cmake", help=argparse.SUPPRESS)
     parser.add_argument("--ctest", default="ctest", help=argparse.SUPPRESS)
     parser.add_argument("--todo", default=shlex.join([sys.executable, str(TODO_SCRIPT)]), help=argparse.SUPPRESS)
@@ -686,7 +694,7 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
         unavailable = "" if started.refused else started.why
         try:
             update_worktree(repo, work / "worktree", commit)
-            outcome = build_and_test(tools, work / "worktree", args.preset, logs, suite)
+            outcome = build_and_test(tools, work / "worktree", args.preset, logs, suite, args.show_output)
         except (RunError, GitError, OSError) as error:
             # Else the page would show the commit's tests running for ever; nothing is recorded, so a red here names the error,
             # except over a green full run, which a suite that could not run does not take back
