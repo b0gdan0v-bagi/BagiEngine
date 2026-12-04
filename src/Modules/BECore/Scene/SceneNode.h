@@ -14,7 +14,9 @@
 namespace BECore {
 
     class NodeSnapshot;
+    class RectComponent;
     class Scene;
+    class TransformComponent;
 
     /// Editor-only state of a node (a bit set, so a plain enum with operators, not CORE_ENUM): never serialized, never saved, never copied by Scene::DuplicateNode
     enum class EditorFlags : uint8_t {
@@ -40,8 +42,8 @@ namespace BECore {
     public:
         BE_POOLED_SINGLE_THREAD(SceneNode)
 
-        /// Components a node keeps without a heap block: a transform and a renderer cover nearly every node a scene or a spawner builds
-        static constexpr size_t kInlineComponents = 2;
+        /// Components a node keeps without a heap block: a transform, a rect and a renderer cover nearly every node a scene or a spawner builds
+        static constexpr size_t kInlineComponents = 3;
         /// Children a node keeps without a heap block: nearly every node is a leaf and pays 8 B per slot, so one is all the inline list affords
         static constexpr size_t kInlineChildren = 1;
         /// The longest name an edit gives a node, in bytes (the Scene Editor's rename field, the control API); a file may hold a longer one
@@ -108,6 +110,16 @@ namespace BECore {
             return IntrusivePtr<T>(static_cast<T*>(base.Get()));
         }
 
+        /**
+         * @brief The TransformComponent and the RectComponent of the node (that exact class, as GetComponent<T>()), null without one
+         *
+         * Not owned: valid while the node holds the component. A node that has a scene answers without a lookup, from what its own changes of
+         * the components keep current before any component code runs; a node without a scene searches its list, which a load writes directly.
+         * So nothing may deserialize into a node that is in a scene.
+         */
+        [[nodiscard]] TransformComponent* FindTransform() const;
+        [[nodiscard]] RectComponent* FindRect() const;
+
         PoolString GetName() const;
         void SetName(PoolString name);
 
@@ -157,6 +169,16 @@ namespace BECore {
 
         void WireToScene(Scene* scene, SceneNode* parent);
 
+        /// The component of exactly this class in the list, or null
+        [[nodiscard]] IComponent* SearchComponent(StringView typeName) const;
+        template <typename T>
+        [[nodiscard]] T* SearchComponent() const {
+            return static_cast<T*>(SearchComponent(T::GetStaticTypeName()));
+        }
+
+        /// Reads _transform and _rect from the list again: after every change of it that the node makes itself
+        void RefreshGeometry();
+
         /// Clears the node of @p component unless it was attached to another node since it joined this one
         void Detach(IComponent& component) const;
 
@@ -172,6 +194,8 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString _sourceRef;
         Scene* _scene = nullptr;
         SceneNode* _parent = nullptr;
+        TransformComponent* _transform = nullptr;  // FindTransform() and FindRect(); read only while the node has a scene
+        RectComponent* _rect = nullptr;
         uint64_t _runtimeId = NextRuntimeId();
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ComponentList _components;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) ChildList _children;

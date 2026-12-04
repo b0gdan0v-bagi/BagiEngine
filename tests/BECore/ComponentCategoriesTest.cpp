@@ -7,6 +7,7 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -116,7 +117,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(afterTheGame.has_value());
     }
 
-    TEST_F(ComponentCategoriesTest, EveryComponentOfTheEngineButTheTransformNamesABuiltInCategory) {
+    TEST_F(ComponentCategoriesTest, EveryComponentOfTheEngineButTheNodeGeometryNamesABuiltInCategory) {
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         const TypeInfo& component = Require(registry.Find("IComponent"));
         Set<String> names;
@@ -131,7 +132,7 @@ namespace BECore::Tests {
                 continue;
             }
             ++components;
-            if (name == "TransformComponent") {
+            if (name == "TransformComponent" || name == "RectComponent") {
                 EXPECT_TRUE(info->meta.category.empty());
                 continue;
             }
@@ -146,6 +147,7 @@ namespace BECore::Tests {
         auto node = scene->CreateNode("Categories"_intern, nullptr);
         EXPECT_EQ(CategoryOfNode(*node), nullptr);
         node->AddComponent(New<TransformComponent>());
+        node->AddComponent(New<RectComponent>());
         EXPECT_EQ(CategoryOfNode(*node), nullptr);
         EXPECT_FALSE(CategoryColorOfNode(*node).has_value());
 

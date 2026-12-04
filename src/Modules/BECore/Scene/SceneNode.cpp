@@ -1,6 +1,8 @@
 #include "SceneNode.h"
 
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <Generated/SceneNode.gen.hpp>
 
@@ -91,6 +93,7 @@ namespace BECore {
 
         component->_node = this;
         _components.push_back(component);
+        RefreshGeometry();
         if (_scene) {
             _scene->ComponentsChanged({});
         }
@@ -106,6 +109,7 @@ namespace BECore {
         inserted._node = this;
         const size_t place = eastl::min(index, _components.size());
         _components.insert(_components.begin() + static_cast<ptrdiff_t>(place), eastl::move(component));
+        RefreshGeometry();
         if (_scene) {
             _scene->ComponentsChanged({});
         }
@@ -125,30 +129,55 @@ namespace BECore {
         auto it = eastl::find_if(_components.begin(), _components.end(), [&typeName](const IntrusivePtr<IComponent>& comp) { return PoolString::Intern(comp->GetTypeMeta().typeName) == typeName; });
 
         if (it != _components.end()) {
-            // Before the erase: it may drop the last reference
+            // The component may die with the list's reference, and its destructor must find the node as it is after the removal
+            const IntrusivePtr<IComponent> removed = *it;
             if (_scene) {
-                _scene->RemoveUpdaters(**it, {});
+                _scene->RemoveUpdaters(*removed, {});
             }
-            Detach(**it);
+            Detach(*removed);
             _components.erase(it);
+            RefreshGeometry();
             if (_scene) {
                 _scene->ComponentsChanged({});
             }
         }
     }
 
-    IntrusivePtr<IComponent> SceneNode::GetComponent(StringView typeName) const {
+    IComponent* SceneNode::SearchComponent(StringView typeName) const {
         auto it = eastl::find_if(_components.begin(), _components.end(), [&typeName](const IntrusivePtr<IComponent>& comp) { return comp->GetTypeMeta().typeName == typeName; });
+        return it != _components.end() ? it->Get() : nullptr;
+    }
 
-        if (it != _components.end()) {
-            return *it;
+    IntrusivePtr<IComponent> SceneNode::GetComponent(StringView typeName) const {
+        return IntrusivePtr<IComponent>(SearchComponent(typeName));
+    }
+
+    TransformComponent* SceneNode::FindTransform() const {
+        if (_scene == nullptr) {
+            return SearchComponent<TransformComponent>();
         }
-        return {};
+        ASSERT(_transform == SearchComponent<TransformComponent>(), "The components of a node in a scene were written past the node");
+        return _transform;
+    }
+
+    RectComponent* SceneNode::FindRect() const {
+        if (_scene == nullptr) {
+            return SearchComponent<RectComponent>();
+        }
+        ASSERT(_rect == SearchComponent<RectComponent>(), "The components of a node in a scene were written past the node");
+        return _rect;
+    }
+
+    void SceneNode::RefreshGeometry() {
+        _transform = SearchComponent<TransformComponent>();
+        _rect = SearchComponent<RectComponent>();
     }
 
     void SceneNode::WireToScene(Scene* scene, SceneNode* parent) {
         _scene = scene;
         _parent = parent;
+        // A load wrote the list directly, and the first OnAttached() may ask for a sibling listed after its component
+        RefreshGeometry();
 
         for (auto& comp : _components) {
             comp->_node = this;

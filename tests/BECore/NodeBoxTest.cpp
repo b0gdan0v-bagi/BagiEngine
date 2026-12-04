@@ -1,9 +1,21 @@
+#include "NodeBoxTest.h"
+
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeInstance.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Generated/NodeBoxTest.gen.hpp>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
+
+    void RectSeenOnAttachComponent::OnAttached() {
+        seen = GetNode().FindRect();
+    }
 
     namespace {
 
@@ -23,7 +35,89 @@ namespace BECore::Tests {
             }
         }
 
+        /// FindTransform() and FindRect() against the list of the node
+        void ExpectGeometryOfTheList(const SceneNode& node) {
+            EXPECT_EQ(node.FindTransform(), node.GetComponent<TransformComponent>().Get());
+            EXPECT_EQ(node.FindRect(), node.GetComponent<RectComponent>().Get());
+        }
+
+        /// A scene with no nodes, ready for edits
+        IntrusivePtr<Scene> MakeScene() {
+            EngineEnvironment::EnsureCoreServices();
+            auto scene = New<Scene>();
+            scene->Initialize();
+            return scene;
+        }
+
+        /// A node of @p components, read as a load reads it: in no scene yet
+        IntrusivePtr<SceneNode> LoadNode(const char* components) {
+            EngineEnvironment::EnsureCoreServices();
+            pugi::xml_document document;
+            document.load_string(Format(R"(<node name="Loaded"><components>{}</components></node>)", components).c_str());
+            return DeserializeNode(document.document_element(), "NodeBoxTest");
+        }
+
     }  // namespace
+
+    TEST(NodeBoxTest, ANodeInASceneFollowsEveryChangeOfItsTransformAndRect) {
+        const IntrusivePtr<Scene> scene = MakeScene();
+        const auto node = scene->CreateNode("Boxed"_intern, nullptr);
+        EXPECT_EQ(node->FindTransform(), nullptr);
+        EXPECT_EQ(node->FindRect(), nullptr);
+
+        const auto rect = New<RectComponent>();
+        const auto transform = New<TransformComponent>();
+        node->AddComponent(rect);
+        node->AddComponent(transform);
+        EXPECT_EQ(node->FindRect(), rect.Get());
+        EXPECT_EQ(node->FindTransform(), transform.Get());
+
+        const auto replacement = New<RectComponent>();
+        node->AddComponent(replacement);
+        EXPECT_EQ(node->FindRect(), replacement.Get());
+
+        node->RemoveComponent("RectComponent"_intern);
+        EXPECT_EQ(node->FindRect(), nullptr);
+        EXPECT_EQ(node->FindTransform(), transform.Get());
+
+        ASSERT_TRUE(node->InsertComponent(rect, 0));
+        EXPECT_EQ(node->FindRect(), rect.Get());
+        node->RemoveComponent("TransformComponent"_intern);
+        EXPECT_EQ(node->FindTransform(), nullptr);
+        EXPECT_EQ(node->FindRect(), rect.Get());
+    }
+
+    TEST(NodeBoxTest, ALoadedNodeAnswersForItsTransformAndRectBeforeAndAfterItEntersAScene) {
+        const IntrusivePtr<Scene> scene = MakeScene();
+        const auto node = LoadNode(R"(<component type="TransformComponent"/><component type="RectComponent" width="4" height="5"/>)");
+        ASSERT_NE(node->FindTransform(), nullptr);
+        ASSERT_NE(node->FindRect(), nullptr);
+        EXPECT_EQ(node->FindRect()->GetSize(), (Vec2{4.0f, 5.0f}));
+        ExpectGeometryOfTheList(*node);
+
+        ASSERT_TRUE(scene->InsertNode(node));
+        ASSERT_NE(node->FindRect(), nullptr);
+        ExpectGeometryOfTheList(*node);
+
+        const IntrusivePtr<SceneNode> copy = scene->DuplicateNode(*node);
+        ASSERT_TRUE(copy);
+        ASSERT_NE(copy->FindTransform(), nullptr);
+        ASSERT_NE(copy->FindRect(), nullptr);
+        EXPECT_NE(copy->FindRect(), node->FindRect());
+        ExpectGeometryOfTheList(*copy);
+    }
+
+    TEST(NodeBoxTest, AComponentAttachedByALoadFindsARectListedAfterIt) {
+        const IntrusivePtr<Scene> scene = MakeScene();
+        const auto node = LoadNode(R"(<component type="RectSeenOnAttachComponent"/><component type="RectComponent"/>)");
+        const auto probe = node->GetComponent<RectSeenOnAttachComponent>();
+        ASSERT_TRUE(probe);
+
+        ASSERT_TRUE(scene->InsertNode(node));
+
+        ASSERT_NE(node->FindRect(), nullptr);
+        EXPECT_EQ(probe->seen, node->FindRect());
+    }
 
     TEST(NodeBoxTest, TheUprightRectOfATurnedNodeIsItsFieldsExactly) {
         const auto node = New<SceneNode>();

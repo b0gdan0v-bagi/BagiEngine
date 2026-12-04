@@ -17,6 +17,10 @@
     <item component="ParticleEmitterComponent" field="playOnStart" text="Starts the effect when the component is attached; a one-shot effect then fires at the first update." />
     <item component="QuadRendererComponent" field="blend" text="How the quad blends with what is behind it; Alpha is straight alpha. A renderer may ignore it and draw with Alpha." />
     <item component="QuadRendererComponent" field="color" text="The fill colour of the node's rect, alpha included." />
+    <item component="RectComponent" field="height" text="The height of the node's box, in scene units." />
+    <item component="RectComponent" field="pivotX" text="The horizontal place of the rotation pivot in the node's box: 0 is the left edge, 1 the right edge." />
+    <item component="RectComponent" field="pivotY" text="The vertical place of the rotation pivot in the node's box: 0 is the top edge, 1 the bottom edge." />
+    <item component="RectComponent" field="width" text="The width of the node's box, in scene units." />
     <item component="RmlUiDocumentComponent" field="extendToOutput" text="SceneView only: the document covers the whole output, so it also lays out the bars around the view." />
     <item component="RmlUiDocumentComponent" field="inputEnabled" text="Whether a shown document takes mouse input." />
     <item component="RmlUiDocumentComponent" field="match" text="ScaleWithScreen only: 0 follows the width of the output, 1 its height, a value between them blends the two." />
