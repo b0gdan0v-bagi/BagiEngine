@@ -80,6 +80,12 @@ namespace BECore::Tests {
 </PanelAsset>)";
         constexpr const char* kPopupWindowName = "Sure?##dialog";
 
+        /// The host of `kWindowKindAsset` before it has its dialog
+        constexpr const char* kEmptyDialogsAsset = R"(<PanelAsset id="Hot" title="Kinds" window="Dialogs" open="true">
+  <sources><source name="a" model="DialogPanelModel"/></sources>
+  <elements/>
+</PanelAsset>)";
+
         constexpr const char* kBarHostName = "###BarHost";
         constexpr ImVec2 kBarHostSize{300.0f, 120.0f};
 
@@ -92,6 +98,51 @@ namespace BECore::Tests {
 </PanelAsset>)";
 
         constexpr int kSteadyFrames = 8;
+
+        /// Desktop coordinates of `FakeViewportPlatform`: its one monitor, and the main window before and after a move, away from the desktop's origin
+        constexpr ImVec2 kMonitorSize{4000.0f, 3000.0f};
+        constexpr ImVec2 kMainWindowPos{600.0f, 400.0f};
+        constexpr ImVec2 kMovedMainWindowPos{1500.0f, 900.0f};
+
+        /// ImGui's multi-viewport platform with no OS behind it, for the current context, which has had no `NewFrame` yet and outlives this object
+        class FakeViewportPlatform {
+        public:
+            FakeViewportPlatform() {
+                ImGuiIO& io = ImGui::GetIO();
+                io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+                io.BackendFlags |= ImGuiBackendFlags_PlatformHasViewports | ImGuiBackendFlags_RendererHasViewports;
+                ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+                ImGuiPlatformMonitor monitor;
+                monitor.MainSize = monitor.WorkSize = kMonitorSize;
+                platform.Monitors.push_back(monitor);
+                platform.Platform_CreateWindow = [](ImGuiViewport*) { ++Installed().createdWindows; };
+                platform.Platform_DestroyWindow = [](ImGuiViewport* viewport) { viewport->PlatformUserData = viewport->PlatformHandle = nullptr; };
+                platform.Platform_ShowWindow = [](ImGuiViewport*) {};
+                platform.Platform_SetWindowTitle = [](ImGuiViewport*, const char*) {};
+                platform.Platform_SetWindowPos = [](ImGuiViewport*, ImVec2) {};
+                platform.Platform_GetWindowPos = [](ImGuiViewport* viewport) { return viewport == ImGui::GetMainViewport() ? Installed().mainPos : viewport->Pos; };
+                platform.Platform_SetWindowSize = [](ImGuiViewport*, ImVec2) {};
+                platform.Platform_GetWindowSize = [](ImGuiViewport* viewport) { return viewport->Size; };
+                ImGui::GetMainViewport()->PlatformUserData = this;
+            }
+
+            FakeViewportPlatform(const FakeViewportPlatform&) = delete;
+            FakeViewportPlatform& operator=(const FakeViewportPlatform&) = delete;
+
+            /// ImGui refuses to end a context that still holds platform data
+            ~FakeViewportPlatform() {
+                ImGui::DestroyPlatformWindows();
+            }
+
+            /// Where the main window stands; the next `NewFrame` reads it
+            ImVec2 mainPos = kMainWindowPos;
+            int createdWindows = 0;
+
+        private:
+            static FakeViewportPlatform& Installed() {
+                return *static_cast<FakeViewportPlatform*>(ImGui::GetMainViewport()->PlatformUserData);
+            }
+        };
 
         String Asset(StringView title, StringView button, StringView model = "CountingPanelModel", StringView source = "a") {
             return Format(kAsset, title, source, model, button);
@@ -169,6 +220,10 @@ namespace BECore::Tests {
                 ImGui::End();
             }
             ImGui::Render();
+            // `NewFrame` asserts that the frame before it did this
+            if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+                ImGui::UpdatePlatformWindows();
+            }
         }
 
         static ImGuiWindow* Window() {
@@ -487,6 +542,40 @@ namespace BECore::Tests {
         Settle();
         EXPECT_TRUE(_widget->IsOpen());
         EXPECT_NE(Window(), nullptr);
+    }
+
+    TEST_F(PanelAssetHotReloadTest, ADialogsHostStaysInTheMainViewportWhereverTheMainWindowStands) {
+        FakeViewportPlatform platform;
+        ASSERT_NO_FATAL_FAILURE(Start(kEmptyDialogsAsset));
+        // As in the editor, the dialog opens after its host was drawn: ImGui centres such a modal on the viewport of the host
+        ASSERT_NO_FATAL_FAILURE(Edit(Format(kWindowKindAsset, "Dialogs", "view.fileChanges")));
+        ASSERT_TRUE(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) << "ImGui dropped the viewports, so nothing below is checked";
+        const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+        const ImGuiWindow* host = Window();
+        ASSERT_NE(host, nullptr);
+        EXPECT_EQ(host->ViewportId, mainViewport->ID);
+        EXPECT_EQ(host->Pos.x, kMainWindowPos.x);
+        EXPECT_EQ(host->Pos.y, kMainWindowPos.y);
+        EXPECT_EQ(ImGui::GetPlatformIO().Viewports.Size, 1);
+        EXPECT_EQ(platform.createdWindows, 0);
+
+        const ImGuiWindow* popup = ImGui::FindWindowByName(kPopupWindowName);
+        ASSERT_NE(popup, nullptr);
+        EXPECT_EQ(popup->ViewportId, mainViewport->ID);
+        const ImRect mainRect(mainViewport->Pos, ImVec2(mainViewport->Pos.x + mainViewport->Size.x, mainViewport->Pos.y + mainViewport->Size.y));
+        EXPECT_TRUE(mainRect.Contains(popup->Rect())) << "the modal at " << popup->Pos.x << ", " << popup->Pos.y << " is outside the main window";
+        const Optional<ImVec2> yes = TryLocate(ImHashStr("Yes", 0, ImHashStr("yes", 0, popup->ID)), popup);
+        ASSERT_TRUE(yes.has_value());
+        ClickAt(*yes);
+        EXPECT_EQ(DialogPanelModel::commands, 1);
+
+        platform.mainPos = kMovedMainWindowPos;
+        Settle();
+        EXPECT_EQ(host->ViewportId, mainViewport->ID);
+        EXPECT_EQ(host->Pos.x, kMovedMainWindowPos.x);
+        EXPECT_EQ(host->Pos.y, kMovedMainWindowPos.y);
+        EXPECT_EQ(ImGui::GetPlatformIO().Viewports.Size, 1);
+        EXPECT_EQ(platform.createdWindows, 0);
     }
 
     TEST_F(PanelAssetHotReloadTest, ADialogsAssetWithNoCommandHasItsModelsUpdatedEveryFrame) {
