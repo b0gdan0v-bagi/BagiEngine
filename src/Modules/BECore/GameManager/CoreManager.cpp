@@ -66,6 +66,7 @@
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
@@ -208,6 +209,7 @@ namespace BECore {
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
         RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });
+        RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }});
         RegisterInputControl(*_controlService);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);

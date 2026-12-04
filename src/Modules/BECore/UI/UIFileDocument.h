@@ -11,6 +11,13 @@ namespace BECore {
     class UIScreenContent;
 
     /**
+     * @brief Reads the text of a `.ui.xml` file into @p out, a new one, as a canvas reads its `source`
+     *
+     * @return A line for every part that did not load, `line N: ...`; what could be read is in @p out
+     */
+    [[nodiscard]] Vector<String> ReadScreenText(StringView text, UIScreenContent& out);
+
+    /**
      * @brief A `.ui.xml` screen edited as data, as a document of the `doc_*` methods: no canvas holds it and none follows its edits
      *
      * An address is a property path alone, into the screen (`elements[0].children[1].style.x.value`). What a save keeps and what a change of the file

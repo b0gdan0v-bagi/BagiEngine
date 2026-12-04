@@ -5,6 +5,9 @@
 
 namespace BECore {
 
+    /// `drawer(sprite)`: the field is a TextureLibrary name. A content check reads it so, whatever editor the name asks for
+    inline constexpr StringView kSpriteDrawerName = "sprite";
+
     /**
      * @brief What `BE_FIELD_ATTRS(...)` says about one reflected field
      *
@@ -31,7 +34,7 @@ namespace BECore {
         bool required = false;
         /// `asset(<Kind>)`: the string names a file of this kind, and the inspector takes a dropped asset of it; `None` otherwise
         AssetKind asset = AssetKind::None;
-        /// `drawer(<name>)`: the name of the editor the field asks for, an identifier the core gives no meaning; empty when the field has none
+        /// `drawer(<name>)`: the name of the editor the field asks for, empty when the field has none. The core gives a meaning to `kSpriteDrawerName` alone
         StringView drawer{};
 
         constexpr bool operator==(const FieldAttributes&) const = default;

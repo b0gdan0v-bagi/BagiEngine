@@ -578,6 +578,7 @@ namespace BECore::Fuzz {
             add("scene-pick.bin", Request("58", "scene_pick", R"({"x":0.5,"y":1})"));
             add("scene-pick-outside.bin", Request("59", "scene_pick", R"({"x":-1e999,"y":18446744073709551615})"));
             add("scene-save.bin", Request("60", "scene_save"));
+            add("content-validate.bin", Request("97", "content_validate"));
             add("scene-add-node.bin", Request("62", "scene_add_node", R"({"name":"Board","parent":null,"index":0})"));
             add("scene-add-node-interning.bin", Request("63", "scene_add_node", R"({"name":"fuzz_seed_node","parent":"Board"})"));
             add("scene-remove-node-by-id.bin", Request("64", "scene_remove_node", R"({"node":2})"));
