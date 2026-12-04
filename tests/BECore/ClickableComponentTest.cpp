@@ -8,9 +8,11 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
 #include <Common/UIInputEvents.h>
 #include <CoreSDL/SDLEvents.h>
 #include <Events/InputEvents.h>
@@ -527,6 +529,44 @@ namespace BECore::Tests {
         EXPECT_TRUE(Move(200.0f, 130.0f)) << "near the end of the long axis, which stands upright now";
         EXPECT_FALSE(Move(290.0f, 220.0f)) << "where the long axis was before the turn";
         EXPECT_FALSE(Move(185.0f, 125.0f)) << "a corner of the turned box";
+    }
+
+    TEST_F(ClickableComponentTest, AShapeIsScaledWithItsNode) {
+        // The circle in a square of 40 about (120, 220), five times as wide: it reaches from x 20 to 220
+        const String wide = R"(<node name="Wide"><components>
+  <component type="TransformComponent" x="100" y="200" scaleX="5"/>
+  <component type="RectComponent" width="40" height="40"/>
+  <component type="ClickableComponent" actionName="ActWide" shape="Ellipse"/>
+</components></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadNodes(wide));
+        Draw();
+
+        EXPECT_TRUE(Move(30.0f, 220.0f));
+        EXPECT_TRUE(Move(210.0f, 220.0f));
+        EXPECT_FALSE(Move(25.0f, 202.0f)) << "a corner of the scaled box";
+        EXPECT_FALSE(Move(230.0f, 220.0f));
+
+        Require(Node("Wide").FindTransform()).SetScale2D({0.0f, 1.0f});
+        Draw();
+        EXPECT_FALSE(Move(120.0f, 220.0f)) << "scaled to nothing";
+    }
+
+    TEST_F(ClickableComponentTest, AShearedNodeTakesThePressOnItsParallelogram) {
+        // A square of 20 turned by an eighth under a node four times as wide: a diamond about (440, 410), 113 wide and 28 high
+        const String sheared = R"(<node name="Stretcher"><components>
+  <component type="TransformComponent" x="400" y="400" scaleX="4"/>
+</components><children><node name="Diamond"><components>
+  <component type="TransformComponent"><rotation x="0" y="0" z="0.38268343" w="0.9238795"/></component>
+  <component type="RectComponent" width="20" height="20"/>
+  <component type="ClickableComponent" actionName="ActDiamond"/>
+</components></node></children></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadNodes(sheared));
+        Draw();
+
+        EXPECT_TRUE(Move(490.0f, 410.0f)) << "near the right tip";
+        EXPECT_TRUE(Move(440.0f, 398.0f)) << "under the top tip";
+        EXPECT_FALSE(Move(485.0f, 400.0f)) << "past the upper right edge";
+        EXPECT_FALSE(Move(500.0f, 410.0f));
     }
 
     TEST_F(ClickableComponentTest, ABlockingClickableWithNoActionShieldsWhatIsBelowAndEmitsNothing) {

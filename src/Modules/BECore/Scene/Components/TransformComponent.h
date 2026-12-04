@@ -21,6 +21,7 @@ namespace BECore {
         Vec2 scale{1.0f, 1.0f};        ///< the size of the upright rect against that of the box, never negative; (0, 0) where the world flattens the box
         bool flipX = false;            ///< the box is seen mirrored: its left side is on the right of the upright rect, and its pivot with it
         bool flipY = false;
+        bool sheared = false;  ///< the turned upright rect only stands in for the box, which is a parallelogram: GetWorld2D() says it
 
         /// True where the box has no area in the scene: nothing of it is drawn or hit
         [[nodiscard]] bool IsFlat() const {

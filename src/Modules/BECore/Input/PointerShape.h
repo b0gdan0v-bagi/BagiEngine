@@ -15,7 +15,7 @@ namespace BECore {
     /**
      * @brief The area of a scene target that takes a pointer, in scene units. Pure code.
      *
-     * An explicit rect is in scene space and never turns. A shape without one is in the node's box and turns with it: the caller asks Contains() in
+     * An explicit rect is in scene space and never turns. A shape without one is in the node's box and turns and scales with it: the caller asks Contains() in
      * the space where that box is a plain rect (NodeBox::Unturn).
      *
      * Edges count as inside, like the rect test of a clip. A shape of zero or negative size contains nothing, and so does a

@@ -10,7 +10,7 @@
 namespace BECore {
 
     /**
-     * @brief Draws text in the node's box (NodeBox.h), unturned.
+     * @brief Draws text in the node's box (NodeBox.h): in its upright rect, so a scale sizes the box and not the letters, and a turn is not followed.
      *
      * A width of 0 means no limit: no wrap, no cut on the width; the same for the height. The font size is in scene
      * units: the text is rasterized at that size times the scale of the view transform, so a scene fitted to a bigger

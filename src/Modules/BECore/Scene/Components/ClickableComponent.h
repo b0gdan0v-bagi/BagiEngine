@@ -20,7 +20,7 @@ namespace BECore {
      * so game code gets no raw down there and what is drawn below does not light up under it. While it holds its own press it takes every
      * motion of that pointer; the release of another button or pointer and a motion of another pointer pass over it, as does a motion
      * while a button of the game is held.
-     * The area turns with the node. A hidden node, a scene that is not active, a point outside the renderer's clip at its place and an empty
+     * The area turns and scales with the node. A hidden node, a scene that is not active, a point outside the renderer's clip at its place and an empty
      * action take nothing, unless _blocksInput is set.
      */
     class ClickableComponent : public PointerTargetComponent {

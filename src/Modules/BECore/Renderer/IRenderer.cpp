@@ -43,36 +43,7 @@ namespace BECore {
     }
 
     namespace {
-        // Two triangles over the corners in the order of MakeTransformedQuad(): top-left, top-right, bottom-left, bottom-right
-        constexpr Array<int, 6> kQuadIndices = {0, 1, 2, 2, 1, 3};
         constexpr size_t kQuadCorners = 4;
-
-        // The UVs of the four corners for the source rect over the texture size (the whole texture when the rect is null or empty), the flips
-        // swapping them. The one place both the immediate default and the batch take them from. Empty for a texture without size.
-        Optional<Array<Vec2, 4>> MakeQuadUvs(const ITexture& texture, const Rect* srcRect, bool flipX, bool flipY) {
-            const float textureWidth = texture.GetWidth();
-            const float textureHeight = texture.GetHeight();
-            if (textureWidth <= 0.0f || textureHeight <= 0.0f) {
-                return std::nullopt;
-            }
-            float u0 = 0.0f;
-            float v0 = 0.0f;
-            float u1 = 1.0f;
-            float v1 = 1.0f;
-            if (srcRect && !srcRect->IsEmpty()) {
-                u0 = srcRect->x / textureWidth;
-                v0 = srcRect->y / textureHeight;
-                u1 = (srcRect->x + srcRect->w) / textureWidth;
-                v1 = (srcRect->y + srcRect->h) / textureHeight;
-            }
-            if (flipX) {
-                std::swap(u0, u1);
-            }
-            if (flipY) {
-                std::swap(v0, v1);
-            }
-            return Array<Vec2, 4>{Vec2{u0, v0}, Vec2{u1, v0}, Vec2{u0, v1}, Vec2{u1, v1}};
-        }
 
         constexpr Array<Vec2, 4> kRectUvs = {Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{0.0f, 1.0f}, Vec2{1.0f, 1.0f}};
 
@@ -105,7 +76,7 @@ namespace BECore {
             GeometryVertex{corners[2].x, corners[2].y, color, kRectUvs[2].x, kRectUvs[2].y},
             GeometryVertex{corners[3].x, corners[3].y, color, kRectUvs[3].x, kRectUvs[3].y},
         };
-        DrawGeometry(nullptr, {vertices.data(), vertices.size()}, {kQuadIndices.data(), kQuadIndices.size()}, 0.0f, 0.0f);
+        DrawGeometry(nullptr, {vertices.data(), vertices.size()}, {kQuadIndexOrder.data(), kQuadIndexOrder.size()}, 0.0f, 0.0f);
     }
 
     void IRenderer::DrawTransformedTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint, const DrawTransform& transform) {
@@ -128,7 +99,7 @@ namespace BECore {
             GeometryVertex{corners[2].x, corners[2].y, tint, (*uvs)[2].x, (*uvs)[2].y},
             GeometryVertex{corners[3].x, corners[3].y, tint, (*uvs)[3].x, (*uvs)[3].y},
         };
-        DrawGeometry(&texture, {vertices.data(), vertices.size()}, {kQuadIndices.data(), kQuadIndices.size()}, 0.0f, 0.0f);
+        DrawGeometry(&texture, {vertices.data(), vertices.size()}, {kQuadIndexOrder.data(), kQuadIndexOrder.size()}, 0.0f, 0.0f);
     }
 
     void IRenderer::BatchRect(float x, float y, float w, float h, const Color& color) {
@@ -178,7 +149,7 @@ namespace BECore {
         for (size_t i = 0; i < kQuadCorners; ++i) {
             _batch.vertices.push_back(GeometryVertex{corners[i].x, corners[i].y, vertexColor, uvs[i].x, uvs[i].y});
         }
-        for (const int index : kQuadIndices) {
+        for (const int index : kQuadIndexOrder) {
             _batch.indices.push_back(first + index);
         }
         ++_batch.quads;

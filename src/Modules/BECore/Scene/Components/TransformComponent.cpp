@@ -13,6 +13,7 @@ namespace BECore {
         constexpr float kRadiansToDegrees = 180.0f / std::numbers::pi_v<float>;
         constexpr float kQuarterTurnDegrees = 90.0f;
         constexpr float kHalfTurnDegrees = 180.0f;
+        constexpr float kShearNoise = 1e-5f;  // what composing turns and scales leaves of a right angle; far under a pixel of any box
 
         /// The transform of the nearest node above @p node that has one, or null
         const TransformComponent* FindParentTransform(const SceneNode& node) {
@@ -85,6 +86,7 @@ namespace BECore {
                 }
             }
             place.corner = UprightCorner(place, center, rect);
+            place.sheared = std::abs(parts->shear) > kShearNoise;
             return place;
         }
 

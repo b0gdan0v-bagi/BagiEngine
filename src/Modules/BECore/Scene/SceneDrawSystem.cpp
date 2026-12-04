@@ -41,11 +41,14 @@ namespace BECore {
             return (end < low && otherEnd < low) || (end > high && otherEnd > high);
         }
 
-        // Whether the quad or the sprite of a node can touch @p area. Both draw inside the node's box (a Contain sprite is fitted into it),
-        // turned about the pivot.
-        bool CanReach(const NodeBoxValues& box, const VisibleArea& area) {
+        // Whether the quad or the sprite of a node can touch @p area. Both draw inside the node's box (a Contain sprite is fitted into it).
+        bool CanReach(const SceneDrawEntry& entry, const NodeBoxValues& box, const VisibleArea& area) {
             if (box.flat) {
                 return false;
+            }
+            if (box.sheared) {
+                const Rect bounds = NodeBox(box.size, box.rect, entry.transform->GetWorld2D(entry.rect)).GetBounds();
+                return !IsOutside(bounds.x, bounds.x + bounds.w, area.left, area.right) && !IsOutside(bounds.y, bounds.y + bounds.h, area.top, area.bottom);
             }
             float left = box.rect.x;
             float top = box.rect.y;
@@ -98,14 +101,32 @@ namespace BECore {
         }
 
         // The turn of a node: about the pivot of the node's box (not of the rect a Contain sprite is fitted into), as an absolute point
-        // in scene units, which is what DrawTransform wants. flipX / flipY are the sprite's.
+        // in scene units, which is what DrawTransform wants.
         DrawTransform MakeDrawTransform(const NodeBoxValues& box, bool flipX, bool flipY) {
             return DrawTransform{box.rotationDegrees, box.rect.x + box.pivot.x * box.rect.w, box.rect.y + box.pivot.y * box.rect.h, flipX, flipY};
         }
 
+        // A sheared box is no turned rect, so it is drawn as the geometry of its corners. @p part is a rect of box space, @p uvs go with its corners.
+        void DrawSheared(IRenderer& renderer, ITexture* texture, const SceneDrawEntry& entry, const Rect& part, const Array<Vec2, 4>& uvs, const Color& color) {
+            const Affine2D boxToScene = entry.transform->GetWorld2D(entry.rect);
+            const Array<Vec2, 4> corners = MakeTransformedQuad(part, {});
+            Array<GeometryVertex, 4> vertices;
+            for (size_t index = 0; index < vertices.size(); ++index) {
+                const Vec2 point = boxToScene.TransformPoint(corners[index]);
+                vertices[index] = {point.x, point.y, color, uvs[index].x, uvs[index].y};
+            }
+            renderer.DrawGeometry(texture, {vertices.data(), vertices.size()}, {kQuadIndexOrder.data(), kQuadIndexOrder.size()}, 0.0f, 0.0f);
+        }
+
         // The blend mode is the quad's alone: the guard puts the previous one back.
-        void DrawQuad(IRenderer& renderer, const QuadRendererComponent& quad, const NodeBoxValues& box) {
+        void DrawQuad(IRenderer& renderer, const SceneDrawEntry& entry, const NodeBoxValues& box) {
+            const auto& quad = static_cast<const QuadRendererComponent&>(*entry.component);
             const ScopedBlendMode blend(renderer, quad._blend);
+            if (box.sheared) {
+                DrawSheared(renderer, nullptr, entry, {0.0f, 0.0f, box.size.x, box.size.y}, {}, quad._color);
+                return;
+            }
+            // One colour all over: a mirrored box needs no flip
             const DrawTransform drawTransform = MakeDrawTransform(box, false, false);
             if (drawTransform.IsIdentity()) {
                 renderer.DrawFilledRect(box.rect.x, box.rect.y, box.rect.w, box.rect.h, quad._color);
@@ -114,8 +135,21 @@ namespace BECore {
             }
         }
 
+        // The rect of a sprite within the upright rect of its box. The sprite is fitted into the unscaled box and goes where the scale takes that;
+        // the fitted rect is centred, so a mirror of the box leaves it where it is.
+        Rect FitInUpright(float srcWidth, float srcHeight, const NodeBoxValues& box, SpriteFit fit) {
+            if (fit == SpriteFit::Stretch || !(box.size.x > 0.0f && box.size.y > 0.0f)) {
+                return box.rect;
+            }
+            const Rect part = FitSpriteRect(srcWidth, srcHeight, {0.0f, 0.0f, box.size.x, box.size.y}, fit);
+            const float scaleX = box.rect.w / box.size.x;
+            const float scaleY = box.rect.h / box.size.y;
+            return {box.rect.x + part.x * scaleX, box.rect.y + part.y * scaleY, part.w * scaleX, part.h * scaleY};
+        }
+
         // A sprite without a texture draws nothing. An empty source rect means the whole texture.
-        void DrawSprite(IRenderer& renderer, const SpriteRendererComponent& sprite, const NodeBoxValues& box) {
+        void DrawSprite(IRenderer& renderer, const SceneDrawEntry& entry, const NodeBoxValues& box) {
+            const auto& sprite = static_cast<const SpriteRendererComponent&>(*entry.component);
             const ResourceHandle<ITexture>& handle = sprite.GetTexture();
             if (!handle) {
                 return;
@@ -125,9 +159,17 @@ namespace BECore {
             const Rect* src = sprite._srcRect.IsEmpty() ? nullptr : &sprite._srcRect;
             const float srcWidth = src ? src->w : texture.GetWidth();
             const float srcHeight = src ? src->h : texture.GetHeight();
-            const Rect dst = FitSpriteRect(srcWidth, srcHeight, box.rect, sprite._fit);
             const ScopedBlendMode blend(renderer, sprite._blend);
-            const DrawTransform drawTransform = MakeDrawTransform(box, sprite._flipX, sprite._flipY);
+            if (box.sheared) {
+                // The map holds the mirror of the world: only the sprite's own flips are in the UVs
+                if (const Optional<Array<Vec2, 4>> uvs = MakeQuadUvs(texture, src, sprite._flipX, sprite._flipY)) {
+                    DrawSheared(renderer, &texture, entry, FitSpriteRect(srcWidth, srcHeight, {0.0f, 0.0f, box.size.x, box.size.y}, sprite._fit), *uvs, kNoTint);
+                }
+                return;
+            }
+            const Rect dst = FitInUpright(srcWidth, srcHeight, box, sprite._fit);
+            // A mirror of the world and one of the sprite undo each other
+            const DrawTransform drawTransform = MakeDrawTransform(box, sprite._flipX != box.flipX, sprite._flipY != box.flipY);
             if (drawTransform.IsIdentity()) {
                 renderer.DrawTexture(texture, src, dst.x, dst.y, dst.w, dst.h);
             } else {
@@ -274,7 +316,7 @@ namespace BECore {
             if (entry.kind != SceneDrawKind::Custom) {
                 box = ReadNodeBox(*entry.transform, entry.rect);
                 // Culled before the clip switch, so that a clip subtree off the output pushes nothing and splits no batch
-                if (!CanReach(box, visible)) {
+                if (!CanReach(entry, box, visible)) {
                     continue;
                 }
             }
@@ -284,12 +326,12 @@ namespace BECore {
             switch (entry.kind) {
                 case SceneDrawKind::Quad:
                     if (renderer != nullptr) {
-                        DrawQuad(*renderer, static_cast<const QuadRendererComponent&>(*entry.component), box);
+                        DrawQuad(*renderer, entry, box);
                     }
                     break;
                 case SceneDrawKind::Sprite:
                     if (renderer != nullptr) {
-                        DrawSprite(*renderer, static_cast<const SpriteRendererComponent&>(*entry.component), box);
+                        DrawSprite(*renderer, entry, box);
                     }
                     break;
                 case SceneDrawKind::Custom:

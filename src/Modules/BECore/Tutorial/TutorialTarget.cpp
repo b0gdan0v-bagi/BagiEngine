@@ -69,10 +69,10 @@ namespace BECore {
             return canvas->GetLayout().GetResolved().transform.ToOutput(rect.x, rect.y, rect.w, rect.h);
         }
 
-        /// The unturned rect around the node's box as it is turned
+        /// The unturned rect around the node's box as the scene has it
         Optional<Rect> FindNodeRect(const Scene& scene, const SceneNode& node) {
             const Optional<NodeBox> box = FindNodeBox(node);
-            if (!box || !(box->GetSize().x > 0.0f) || !(box->GetSize().y > 0.0f)) {
+            if (!box || box->IsFlat() || !(box->GetSize().x > 0.0f) || !(box->GetSize().y > 0.0f)) {
                 return {};
             }
             const Rect bounds = box->GetBounds();

@@ -21,20 +21,20 @@ namespace BECore {
      * the node and a sprite without a texture draw nothing); every other component with IComponent::HasOnDraw() draws itself through IComponent::OnDraw(), at the place of
      * the component in its node.
      *
-     * A quad or a sprite whose node box cannot touch the render output (with a rotation: a loose square about the pivot) is not drawn: no
+     * A quad or a sprite whose node box cannot touch the render output (with a rotation: a loose square about the pivot; sheared: the bounds of its corners) is not drawn: no
      * renderer call and no clip push for it. The test is against the output, so what lies in the bars of a letterbox is drawn, and an output
      * without a size culls nothing. OnDraw() is never culled: the system does not know what it draws.
      *
      * A hidden node (SceneNode::GetEditorFlags()) and everything below it keep their item and their rank but have no entry; they still update.
      * A disabled component (IComponent::IsEnabled()) keeps its entry, which the loop passes over.
      *
-     * A node with a rotation or a sprite flip is drawn with DrawTransformedRect() / DrawTransformedTexture() about the pivot of
-     * the node's box. The quad's or sprite's blend mode is set on the renderer
+     * A turned node, and a sprite that is mirrored (by its flips or the node's scale, not both), is drawn with DrawTransformedRect() /
+     * DrawTransformedTexture() about the pivot of the node's box; a sheared box is drawn as the geometry of its corners (DrawGeometry()). The quad's or sprite's blend mode is set on the renderer
      * around that one draw only (ScopedBlendMode), so the next node and every OnDraw() see Alpha again.
      *
      * A ClipRectComponent clips its node and the subtree, whatever the layers of the nodes in it: each entry names its clip owner by index
      * into SceneDrawList::clips, which chain to the enclosing owners. While the loop goes from entry to entry the system pushes the owner's chain on the
-     * renderer (outermost first, the owners' unturned boxes through the scene's view transform) and pops what no longer applies; the owner of a
+     * renderer (outermost first, the owners' upright rects through the scene's view transform) and pops what no longer applies; the owner of a
      * disabled ClipRectComponent is left out of the chain. Nothing stays pushed when Run() returns.
      */
     class SceneDrawSystem {

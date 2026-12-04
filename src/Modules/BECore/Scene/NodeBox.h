@@ -19,7 +19,9 @@ namespace BECore {
         Vec2 pivot;          ///< of the turn, a point of the rect from 0 to 1 on each axis
         bool flipX = false;  ///< the box is seen mirrored within the rect
         bool flipY = false;
-        bool flat = false;  ///< the world gives the box no area (a scale of zero): nothing of it is drawn
+        bool flat = false;     ///< the world gives the box no area (a scale of zero): nothing of it is drawn
+        bool sheared = false;  ///< the box is a parallelogram that the rect and the turn only stand in for: FindNodeBox() has its corners
+        Vec2 size;             ///< of the unscaled box
     };
 
     /**
@@ -32,8 +34,14 @@ namespace BECore {
         const TransformPlacement placement = transform.GetWorldPlacement(rect);
         const Vec2 size = rect != nullptr ? rect->GetSize() : Vec2{};
         const Vec2 pivot = rect != nullptr ? placement.PivotInUpright(rect->GetPivot()) : Vec2{};
-        return {
-            {placement.corner.x, placement.corner.y, size.x * placement.scale.x, size.y * placement.scale.y}, placement.rotationDegrees, pivot, placement.flipX, placement.flipY, placement.IsFlat()};
+        return {.rect = {placement.corner.x, placement.corner.y, size.x * placement.scale.x, size.y * placement.scale.y},
+                .rotationDegrees = placement.rotationDegrees,
+                .pivot = pivot,
+                .flipX = placement.flipX,
+                .flipY = placement.flipY,
+                .flat = placement.IsFlat(),
+                .sheared = placement.sheared,
+                .size = size};
     }
 
     /**
@@ -66,6 +74,11 @@ namespace BECore {
         /// The box scaled but not turned, placed so that the pivot is where the scene has it
         [[nodiscard]] const Rect& GetUprightRect() const {
             return _upright;
+        }
+
+        /// True where the box has no area in the scene (a scale of zero): nothing of it is drawn or hit
+        [[nodiscard]] bool IsFlat() const {
+            return !_boxToScene.Inverse().has_value();
         }
 
         /// True for a box that is only moved: a test then works in scene coordinates against the upright rect, with no inverse and so no rounding of the edges

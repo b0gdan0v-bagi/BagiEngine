@@ -6,6 +6,8 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIColor.h>
@@ -347,6 +349,20 @@ namespace BECore::Tests {
         ASSERT_EQ(calls.size(), 1u);
         EXPECT_NEAR(calls[0].rect.x + calls[0].rect.w * 0.5f, 100.0f, kTolerance) << "the center of the rect (96, 48, 8, 4)";
         EXPECT_NEAR(calls[0].rect.y + calls[0].rect.h * 0.5f, 50.0f, kTolerance);
+    }
+
+    TEST_F(ParticleEmitterComponentTest, TheEmissionAreaIsTheScaledRectOfTheNode) {
+        auto emitter = Emitter("Manual");
+        SceneNode& node = emitter->GetNode();
+        ASSERT_TRUE(SetNodePivot(node, {0.0f, 0.0f}));
+        Require(node.FindTransform()).SetScale2D({2.0f, 2.0f});
+
+        InputEvents::ActionEvent::Emit("Pop"_intern);
+
+        const auto calls = Draw();
+        ASSERT_EQ(calls.size(), 1u);
+        EXPECT_NEAR(calls[0].rect.x + calls[0].rect.w * 0.5f, 104.0f, kTolerance) << "the center of the rect (96, 48, 16, 8)";
+        EXPECT_NEAR(calls[0].rect.y + calls[0].rect.h * 0.5f, 52.0f, kTolerance);
     }
 
     TEST_F(ParticleEmitterComponentTest, AnInactiveSceneNeitherBurstsNorUpdatesNorDraws) {

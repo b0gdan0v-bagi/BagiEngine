@@ -313,6 +313,24 @@ namespace BECore::Tests {
         EXPECT_EQ(Pick(710.0f, 210.0f).node, nullptr);
     }
 
+    TEST_F(ScenePickTest, AShearedNodeIsHitInsideItsParallelogram) {
+        // A square of 20 turned by an eighth under a node four times as wide: a diamond about (490, 460), 113 wide and 28 high
+        const auto stretcher = GetScene("Main").CreateNode("Stretcher"_intern, nullptr);
+        AddNodeBox(*stretcher, {450.0f, 450.0f, 0.0f, 0.0f})->SetScale2D({4.0f, 1.0f});
+        const auto diamond = GetScene("Main").CreateNode("Sheared"_intern, stretcher.Get());
+        AddNodeBox(*diamond, {0.0f, 0.0f, 20.0f, 20.0f})->SetRotationDegrees(45.0f);
+        diamond->AddComponent(New<QuadRendererComponent>());
+        Draw("Main");
+
+        EXPECT_EQ(Pick(540.0f, 460.0f).node, diamond.Get());
+        EXPECT_EQ(Pick(490.0f, 448.0f).node, diamond.Get());
+        EXPECT_EQ(Pick(535.0f, 450.0f).node, nullptr);
+
+        Require(stretcher->FindTransform()).SetScale2D({0.0f, 1.0f});
+        Draw("Main");
+        EXPECT_EQ(Pick(450.0f, 460.0f).node, nullptr);
+    }
+
     TEST_F(ScenePickTest, ThePointMapsThroughTheViewTransformOfTheLastDraw) {
         Draw("Fit");
         Scene& fit = GetScene("Fit");

@@ -23,7 +23,7 @@ Font (.ttf/.otf bytes, CPU)  ->  TextLayout (pure: lines, glyph positions)  ->  
 | `TextSettings` | `config/TextConfig.xml`: `defaultFont`, `defaultFamily`, `pageSize`, the `families` table (family, faces of weight and path) with `ResolveFontPath(family, weight)` (the CSS nearest-weight rule, in the header), the `preload` code point ranges (Basic Latin, Latin-1, Cyrillic, the general punctuation by default; a range is cut at U+10FFFF with an error, one that starts past it is dropped) |
 | `TextRenderer::Draw` | Prepares the glyphs, then draws one quad each at a whole output pixel. With `TextEffects` (outline colour and width, hard shadow colour and offset, all in output pixels; paint, never layout) the whole layout is drawn in three passes: shadow (the outline pictures when there is an outline), outline, fill, so neighbours never paint over each other's effects. The caller passes the outline atlas of `QuantizeOutline(width)`; clipping stays the caller's |
 | `TextLayoutCache` | Keeps the last layout of one text and makes a new one only when the font, the text or an option changed (its result keeps its capacity across texts); `TextComponent` and the UI's `UITextPainter` each hold one |
-| `TextComponent` | A scene component: text in the node's box (`Scene/NodeBox.h`) |
+| `TextComponent` | A scene component: text in the upright rect of the node's box (`Scene/NodeBox.h`): a scale sizes the rect and not the letters, a turn is not followed, a box scaled to nothing shows no text |
 | `UITextComponent` (`UI/CLAUDE.md`) | The same path in a UI canvas: the effective size is the UI size times the canvas scale, with a vertical alignment of its own |
 
 ## Sizes and pixels

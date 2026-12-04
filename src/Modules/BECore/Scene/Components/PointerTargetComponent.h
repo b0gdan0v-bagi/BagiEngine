@@ -21,7 +21,7 @@ namespace BECore {
      * held by UIInput, and the base takes the release and the drag of that press only.
      *
      * Shape in scene units (SetShape): the box of the node by default, an explicit rect, a circle or an ellipse, or ContainsScenePoint
-     * overridden for a shape of the game's own. What is taken from the node's box turns with the node; an explicit rect does not.
+     * overridden for a shape of the game's own. What is taken from the node's box turns and scales with the node; an explicit rect does not.
      *
      * OnAttached(), OnDraw() and OnEnabledChanged() are final so a derived class cannot forget the base's work and lose its input
      * silently; it overrides OnTargetAttached(), OnTargetDraw() and OnTargetEnabledChanged(). A callback may destroy the component (a scene switch): the base touches no member after a

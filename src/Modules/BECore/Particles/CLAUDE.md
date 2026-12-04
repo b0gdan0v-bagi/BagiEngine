@@ -60,7 +60,7 @@ Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, cent
 
 ## The component (`ParticleEmitterComponent`)
 
-`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); the box is the emission area.
+`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); its upright rect (scaled, not turned) is the emission area.
 
 ```xml
 <node name="Sparks"><components>

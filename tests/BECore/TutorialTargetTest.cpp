@@ -2,6 +2,7 @@
 // every way a thing is not there, and the rect `tutorial_state` reports as a point to click.
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Tutorial/TutorialControl.h>
@@ -131,6 +132,17 @@ namespace BECore::Tests {
     TEST_F(TutorialTargetTest, ANodeIsTheBoxAroundItsTransformUnderTheViewFit) {
         ExpectRect(Require(Find(OnNode("Sprites/Gem"))), 300.0f, 100.0f, 80.0f, 40.0f);
         ExpectRect(Require(Find(OnNode("Sprites/TurnedGemWithANameTooLongToBeInline"))), 320.0f, 80.0f, 40.0f, 80.0f);
+    }
+
+    TEST_F(TutorialTargetTest, ANodeScaledIsTheBoxAroundItsCornersAndOneScaledToNothingIsNoTarget) {
+        TransformComponent& turned = Require(Node("TurnedGemWithANameTooLongToBeInline").FindTransform());
+        turned.SetScale2D({2.0f, 1.0f});
+        // 80 x 20 about (120, 60), turned by a quarter
+        ExpectRect(Require(Find(OnNode("Sprites/TurnedGemWithANameTooLongToBeInline"))), 320.0f, 40.0f, 40.0f, 160.0f);
+
+        turned.SetScale2D({0.0f, 1.0f});
+
+        EXPECT_FALSE(Find(OnNode("Sprites/TurnedGemWithANameTooLongToBeInline")).has_value());
     }
 
     TEST_F(TutorialTargetTest, ARectTheGameNamesIsInSceneUnits) {

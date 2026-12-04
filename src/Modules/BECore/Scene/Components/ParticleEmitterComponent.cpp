@@ -96,7 +96,7 @@ namespace BECore {
     }
 
     Rect ParticleEmitterComponent::NodeRect() const {
-        // The emission area does not turn with its node
+        // The emission area is scaled with its node and does not turn with it
         const Optional<NodeBox> box = FindNodeBox(GetNode());
         return box ? box->GetUprightRect() : Rect();
     }

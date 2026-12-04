@@ -355,6 +355,20 @@ namespace BECore::Tests {
         ExpectRect(find()->rect, 300.0f, 120.0f, 20.0f, 20.0f);
     }
 
+    TEST_F(UICanvasComponentTest, AWorldCanvasIsAsBigAsTheScaledBoxOfItsNodeAndKeepsItsUnits) {
+        auto world = Canvas("Fit", "WorldCanvas");
+        AddSquare(*world, "Mark", 0.0f, 0.0f, 10.0f, Color{7, 7, 7, 255});
+        Require(world->GetNode().FindTransform()).SetScale2D({2.0f, 2.0f});
+
+        Draw("Fit");
+
+        // The box about (140, 70) is 160 x 40 now
+        ExpectRect(world->GetLayout().GetResolved().bounds, 0.0f, 0.0f, 160.0f, 40.0f);
+        const auto mark = std::find_if(_renderer->calls.begin(), _renderer->calls.end(), [](const DrawCall& call) { return call.color.r == 7; });
+        ASSERT_NE(mark, _renderer->calls.end());
+        ExpectRect(mark->rect, 120.0f, 100.0f, 20.0f, 20.0f);
+    }
+
     // ---- a scene with view variants ---------------------------------------------------------------------------------------
 
     TEST_F(UICanvasComponentTest, ASceneViewCanvasIsAsBigAsTheActiveView) {

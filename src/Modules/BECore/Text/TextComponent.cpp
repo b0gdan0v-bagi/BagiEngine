@@ -50,8 +50,12 @@ namespace BECore {
             return;
         }
 
-        // The text does not turn with its node
+        // The text takes the size of the box as the scale leaves it, but does not turn with its node
         const Optional<NodeBox> nodeBox = FindNodeBox(GetNode());
+        // A box flattened to nothing shows no text: to the layout a width of 0 is no limit
+        if (nodeBox && nodeBox->IsFlat()) {
+            return;
+        }
         const Rect box = nodeBox ? nodeBox->GetUprightRect() : Rect{};
 
         // The text is laid out and rasterized in output pixels, so that a glyph lands on the pixels it was drawn for
