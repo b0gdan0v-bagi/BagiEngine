@@ -87,7 +87,7 @@ From `docs/guide/examples/prefab/config/SceneConfig.xml`.
 - `name` and `layer` on the instance replace the file's. The example gives each instance a `name` of its own, so the three can be told apart.
 - A `<component type="...">` is merged into the file's component of that type. An attribute you write replaces the file's value (or adds one the file did not have). Every attribute you leave out stays as the file has it: the three bars are 220 units wide, with a font of 32, because no instance says otherwise.
 - A part written as child elements, such as `<color .../>`, replaces the file's whole, not field by field. The third bar gives all four numbers of its colour for that reason.
-- The instance cannot add a component or a child node. It can only change the ones the file has.
+- The instance cannot add a component or a child node. It can only change the components the file has on its own node. A node file may hold `<children>`: every instance gets them as the file has them, each placed from the instance's corner, so what the instance writes into its `TransformComponent` moves, turns and stretches them with it.
 
 That last rule is checked. Say in `BadgeOne` that it overrides a component the file does not have, for example swap its `TextComponent` line for `<component type="SpriteRendererComponent" spriteId="DemoGem" />`, and run. The log says:
 
