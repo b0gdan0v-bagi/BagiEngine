@@ -12,8 +12,10 @@ The runner of a game's bot arena: a program of the game plays participants on se
 | `arena_schema.py` | the schema of a task file, the schema file, the validator |
 | `arena_tasks.py` | reading and checking task files |
 | `arena_seeds.py` | the register of seed ranges |
+| `arena_run.py` | the folder of a run, its journal, the context a kind runs in, executing a run |
+| `arena_stats.py` | pooling of portions |
 | `arena_compare.py` | the kind `compare` |
-| `arena_host.py` | what asks the OS: reading and replacing files |
+| `arena_host.py` | what asks the OS: reading and replacing files, running a portion's program |
 | `tests/` | pytest; `invented/` is the invented game's adapter, program and data, which `conftest.py` lays out as a checkout in a temp folder |
 
 ```bash
@@ -64,9 +66,9 @@ The module defines `class Arena(arena_api.Arena)`, made without arguments. The r
 - `task` is the parsed JSON object of the task file.
 - **`Call`:** one portion: `participants`, `first`, `seeds`, `others` (or None), `threads`, `fields` (the game's task fields, then the range's over them) and `root`, the folder it runs in, laid out like the checkout.
 - **`Cells`:** one `Entry` per participant, in the call's order. `own` and `paired` are dicts of metric name to `Cell(mean, half, seeds)`, `half` the half-width of the 95 % interval. `paired` is the difference to the first participant on the same seeds: None for the first, a dict for every other. Cells that do not answer the call (the count, `paired`, a number that is not finite, a negative `half` or `seeds`) are an error naming the field.
-- **`Kind`:** `fields()` (its task fields), `check(task)` (what a schema cannot say), `ranges(task)` (every `Range(name, first, seeds, judged, others, fields)` the task can play), `work(task, ranges)` (participant x seed pairs of the whole run; an upper estimate is fine) and `run(context)`. A kind is a deterministic function of the task and the answers it gets: a resumed run calls `run` again from the start.
-- **`Table(title, columns, rows)`:** results of a run so far, strings and numbers only.
-- **`Range.of(object)`** makes the `Range` of a task's range object.
+- **`Kind`:** `fields()` (its task fields), `check(task)` (what a schema cannot say), `ranges(task)` (every `Range(name, first, seeds, judged, others, fields)` the task can play), `work(task, ranges)` (participant x seed pairs of the whole run; an upper estimate is fine) and `run(context)` ("A kind in its run").
+- **`Table(title, columns, rows)`:** results of a run so far, strings and numbers only, every row as wide as the columns.
+- **`Range.of(object)`** makes the `Range` of a task's range object; **`pool(portions)`** pools cells ("Pooling").
 
 ## Task files
 
@@ -99,4 +101,40 @@ A verdict is only worth something on seeds nobody has looked at: a player tuned 
 | the ranges the other task files declare (a task that fails its own checks declares nothing) | that task file |
 | `<home>/<game>/seeds.json`: what runs of this PC have played | the **fingerprint** of the task that played |
 
-The fingerprint is the hash of the task without `$schema`, `title`, `description` and `portionCells`: the same task may be run again on its own judged seeds, a changed one is another task and needs fresh ones. A run claims each portion before it plays it (`Register.claim`): a portion outside every declared range is a bug of the kind, and one the game's file or the local list holds against the task is refused. Intervals of one owner that touch are joined. A list that cannot be read is an error, never an empty list.
+The fingerprint is the hash of the task without `$schema`, `title`, `description` and `portionCells`: the same task may be run again on its own judged seeds, a changed one is another task and needs fresh ones. An unscaled run claims each portion before it plays it (`Register.claim`, against its copy of the game's file and the local list): a portion outside every declared range is a bug of the kind, and one a list holds against the task fails the run. Intervals of one owner that touch are joined. A list that cannot be read is an error, never an empty list.
+
+## Runs
+
+A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`. `arena_run.create` makes it, `arena_run.execute` plays it in the calling process, **one process at a time**.
+
+| In it | What |
+|-------|------|
+| `run.json` | fixed when the run is made: format and version, the task and its fingerprint, scale, portion cells, seed limits, program and adapter, the hash of every copy. Written last: a folder without it is no run |
+| `files/` | the program, the `*.dll` / `*.dylib` / `*.so` beside it and the adapter's `files(task)`, each at its path from the root; the portions run here |
+| `adapter/` | the `.py` files of the adapter's folder, without `tests/` and `__pycache__`: **the folder must be self-contained** |
+| `tool/` | the runner's own copy (`tool/arena/`, `tool/alltests/alltests_host.py`) |
+| `register/` | the game's `seedRanges` file, when it has one |
+| `journal.jsonl`, `log.txt`, `report.md` | the portions played, what happened (each line with the time), the report |
+
+**After it is made a run reads nothing of the checkout**: a branch switch, a rebuild or an edit of the adapter or of the game's list of seeds does not reach it, and seeds the game adds to that list afterwards do not hold against it. A copy that changed or went fails the run, so a program writes nothing into its own files. Only the local list of seeds is shared, beside the runs.
+
+**Portions and the journal.** `context.play` names a portion by the hash of its participants, first seed, seeds, `others` and fields: everything its answer depends on, so not the threads. A portion in the journal is answered from it; any other is claimed, played and appended as one line, flushed to the disk. Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped. A stop kills the portion in flight.
+
+**A kind in its run.** A resumed run calls `Kind.run` again from the start and gets the journal's answers, so a kind is a deterministic function of the task and the answers: no clock, no unseeded random, no file besides what the context gives. A failed portion (a non-zero exit, an unreadable answer, a refused claim, an error of the adapter) ends the run past any `except Exception` of the kind; the log gets the end of the program's stderr.
+
+| `context` | |
+|-----------|-|
+| `task`, `portion_cells`, `scale` | the task object; the portion size, fixed with the run; the scale |
+| `range(name)` | the `Range` the run plays for a declared one |
+| `play(participants, first, seeds, others=None, fields=None)` | the `Cells` of a portion; `fields` are the range's, laid over the game's task fields in `Call.fields` |
+| `stage(name, index, count)` | what is being played, `index` from 1 |
+| `tables(list)`, `report(markdown)` | the results so far; the report is replaced whole |
+| `log(line)`, `progress` | a line of the log; participant x seed pairs asked for over `Kind.work`, 1 when done |
+
+**A report is a function of the task, the scale and the cells:** no time, duration, thread count, run id or path, so an interrupted run ends with the bytes of an uninterrupted one.
+
+**Scale** `0 < s <= 1`. Below 1 the run is a rehearsal: `context.range` gives `first + scaleShift` and `max(2, round(seeds * s))` seeds, nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run, so a rehearsal never looks at a real seed.
+
+## Pooling
+
+Per participant and metric, own and paired apart, over cells of `n_i` seeds in portion order: `N = sum n_i`, `mean = sum(m_i * n_i) / N`, `half = sqrt(sum((h_i * n_i)^2)) / N` (independent samples). A cell of no seeds is left out; with none left there is no cell.

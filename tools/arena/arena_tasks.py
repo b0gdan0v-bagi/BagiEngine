@@ -47,11 +47,15 @@ class Task:
     fingerprint: str
 
 
+def kinds_of(adapter: arena_api.Arena) -> dict[str, Kind]:
+    """Every kind of run of a game by name: the engine's and the adapter's own."""
+    return {"compare": arena_compare.Compare(arena_schema.range_object(adapter.range_fields())), **adapter.kinds()}
+
+
 def open_catalog(project: arena_project.Project) -> Catalog:
     adapter = arena_project.load_adapter(project.adapter)
     try:
-        ranges = arena_schema.range_object(adapter.range_fields())
-        kinds = {"compare": arena_compare.Compare(ranges), **adapter.kinds()}
+        kinds = kinds_of(adapter)
         game_fields = adapter.task_fields()
         schemas = {name: arena_schema.task_schema(name, kind.fields(), game_fields) for name, kind in kinds.items()}
     except Exception as error:  # whatever a game's methods raise is reported with its file

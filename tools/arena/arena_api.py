@@ -107,6 +107,25 @@ class Table:
     columns: list[str]
     rows: list[list[str | int | float]]
 
+    def check(self) -> None:
+        """Raises `ArenaError` for a table that cannot be shown: a row of another width, a cell that is neither a string nor
+        a finite number."""
+        if not isinstance(self.title, str) or not isinstance(self.columns, list) or not all(isinstance(name, str) for name in self.columns):
+            raise ArenaError("a table needs a title and a list of column names, all strings")
+        for row in self.rows:
+            if not isinstance(row, list) or len(row) != len(self.columns):
+                raise ArenaError(f"table '{self.title}': a row must be a list of {len(self.columns)} cells, not {row!r}")
+            for value in row:
+                if isinstance(value, bool) or not isinstance(value, (str, int, float)) or (isinstance(value, float) and not math.isfinite(value)):
+                    raise ArenaError(f"table '{self.title}': a cell must be a string or a finite number, not {value!r}")
+
+
+def pool(portions: list[Cells]) -> Cells:
+    """The answers of portions of the same participants on different seeds as one (`tools/arena/CLAUDE.md`, "Pooling")."""
+    import arena_stats  # it imports this module
+
+    return arena_stats.pool(portions)
+
 
 RANGE_KEYS = ("name", "first", "seeds", "judged", "others")
 

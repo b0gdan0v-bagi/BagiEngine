@@ -11,7 +11,9 @@ INVENTED_DIR = TESTS_DIR / "invented"
 
 sys.path.insert(0, str(ARENA_DIR))
 
+import arena_host  # noqa: E402
 import arena_project  # noqa: E402
+import arena_run  # noqa: E402
 import arena_tasks  # noqa: E402
 
 
@@ -54,6 +56,11 @@ class InventedGame:
     def catalog(self) -> arena_tasks.Catalog:
         return arena_tasks.open_catalog(arena_project.load_project(self.root))
 
+    def new_run(self, task: dict, name: str = "task", scale: float = 1.0) -> Path:
+        """Writes the task and makes a run of it."""
+        self.write_task(name, task)
+        return arena_run.create(self.catalog(), name, scale)
+
 
 def compare_task(**changes) -> dict:
     """A task of the kind `compare` that can start, with the keys of `changes` over its own; None removes a key."""
@@ -70,6 +77,25 @@ def one_range(first: int, seeds: int, judged: bool = False, name: str = "only") 
     return compare_task(ranges=[{"name": name, "first": first, "seeds": seeds, "judged": judged}], verdict=None)
 
 
+def finals_task(**changes) -> dict:
+    """A task of the invented game's own kind `finals`, of 4 portions in the first range and 2 in the second."""
+    task = {"title": "The finals of the invented game", "kind": "finals", "profile": "base", "portionCells": 30,
+            "crew": ["a", "b", "c"], "ranges": [{"name": "heats", "first": 1000, "seeds": 40, "judged": True},
+                                                {"name": "final", "first": 2000, "seeds": 30, "judged": True}]}
+    task.update(changes)
+    return {key: value for key, value in task.items() if value is not None}
+
+
+def journal_of(folder: Path) -> list[dict]:
+    """The lines of a run's journal."""
+    return [json.loads(line) for line in (folder / "journal.jsonl").read_bytes().splitlines()]
+
+
+def results_of(folder: Path) -> tuple:
+    """What a run has found: the portions with their cells in the order they were played, and the report's bytes."""
+    return [(line["key"], line["portion"], line["cells"]) for line in journal_of(folder)], (folder / "report.md").read_bytes()
+
+
 @pytest.fixture(autouse=True)
 def isolation(tmp_path, monkeypatch):
     """No test reaches the runs of this PC, and what loading an adapter adds to the interpreter is taken back."""
@@ -80,6 +106,20 @@ def isolation(tmp_path, monkeypatch):
         file = getattr(module, "__file__", None)
         if file and Path(file).is_relative_to(tmp_path):
             del sys.modules[name]
+
+
+@pytest.fixture
+def played(monkeypatch) -> list:
+    """The first seed and the seeds of every portion the runner starts the program for, in this process."""
+    started = []
+    real = arena_host.run_portion
+
+    def counted(argv, cwd, stop_requested):
+        started.append((int(argv[argv.index("--first") + 1]), int(argv[argv.index("--seeds") + 1])))
+        return real(argv, cwd, stop_requested)
+
+    monkeypatch.setattr(arena_host, "run_portion", counted)
+    return started
 
 
 @pytest.fixture
