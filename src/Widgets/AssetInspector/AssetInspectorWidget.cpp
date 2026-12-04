@@ -1,0 +1,142 @@
+#include "AssetInspectorWidget.h"
+
+#include <Generated/AssetInspectorWidget.gen.hpp>
+#include <Widgets/AssetBrowser/AssetEvents.h>
+#include <Widgets/AssetBrowser/AssetKindIcon.h>
+#include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/Icons/IconsLucide.h>
+#include <Widgets/ImGuiTheme.h>
+#include <imgui.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The window the Scene Editor begins
+        constexpr const char* kSceneEditorWindow = "Scene Editor";
+
+        // Sizes in em, so a window follows the font scale
+        constexpr float kWindowWidthEm = 30.0f;
+        constexpr float kWindowHeightEm = 34.0f;
+        constexpr float kFirstWindowEm = 6.0f;
+        constexpr float kCascadeEm = 2.0f;
+        constexpr float kValueColumnEm = 4.0f;
+        /// A new window beyond this many starts the cascade again, so none starts off the screen
+        constexpr uint32_t kCascadeLength = 8;
+
+        void DrawProperty(const char* name, StringView value) {
+            ImGui::TextDisabled("%s", name);
+            ImGui::SameLine(ImGui::GetFontSize() * kValueColumnEm);
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(value.data(), value.data() + value.size());
+            ImGui::PopTextWrapPos();
+        }
+
+    }  // namespace
+
+    bool AssetInspectorWidget::Initialize(IDeserializer& /*deserializer*/) {
+        Subscribe<AssetOpenRequestEvent, &AssetInspectorWidget::OnOpenRequest>(this);
+        return true;
+    }
+
+    AssetOpenResult AssetInspectorWidget::Open(StringView path) {
+        AssetOpenResult result = _host.Open(path);
+        _sceneEditorAsked = _sceneEditorAsked || result.outcome == AssetOpenOutcome::Scene;
+        return result;
+    }
+
+    void AssetInspectorWidget::OnOpenRequest(const AssetOpenRequestEvent& event) {
+        const AssetOpenResult result = Open(event.path.ToStringView());
+        if (result.outcome == AssetOpenOutcome::Refused) {
+            LOG_WARNING("Asset inspector: {}", result.refusal);
+        }
+    }
+
+    void AssetInspectorWidget::Update() {
+        // Nothing drawn in this frame names what a closed window drew
+        _host.ApplyPending();
+        if (_sceneEditorAsked) {
+            _sceneEditorAsked = false;
+            ShowSceneEditor();
+        }
+        PoolString focused;
+        // By index: what an inspector draws may open another asset, which adds a window
+        for (size_t i = 0; i < _host.GetWindows().size(); ++i) {
+            AssetInspectorWindow& window = *_host.GetWindows()[i];
+            if (!window.closing) {
+                DrawWindow(window, focused);
+            }
+        }
+        _focusedPath = focused;
+    }
+
+    void AssetInspectorWidget::DrawWindow(AssetInspectorWindow& window, PoolString& focused) {
+        const float em = ImGui::GetFontSize();
+        const ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
+        const float offset = em * (kFirstWindowEm + kCascadeEm * static_cast<float>(window.ordinal % kCascadeLength));
+        ImGui::SetNextWindowPos(ImVec2(corner.x + offset, corner.y + offset), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(em * kWindowWidthEm, em * kWindowHeightEm), ImGuiCond_FirstUseEver);
+        if (window.focusRequested) {
+            // Of a docked window this selects its tab too
+            ImGui::SetNextWindowFocus();
+            window.focusRequested = false;
+        }
+
+        bool open = true;
+        const bool shown = ImGui::Begin(window.title.c_str(), &open);
+        // Asked of a collapsed window too, which can have the focus
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+            focused = window.path;
+            if (window.inspector && _focusedPath != window.path) {
+                window.inspector->OnFocusGained();
+            }
+        }
+        if (shown) {
+            DrawCommonPart(window);
+            if (window.inspector) {
+                window.inspector->Draw();
+            }
+        }
+        ImGui::End();
+        if (!open) {
+            AssetInspectorHost::Close(window);
+        }
+    }
+
+    void AssetInspectorWidget::DrawCommonPart(AssetInspectorWindow& window) const {
+        DrawProperty("Path", window.path.ToStringView());
+        const StringView kind = EnumUtils<AssetKind>::ToString(window.kind);
+        ImGui::TextDisabled("Kind");
+        ImGui::SameLine(ImGui::GetFontSize() * kValueColumnEm);
+        ImGui::Text("%s %.*s", IconOfAssetKind(window.kind), static_cast<int>(kind.size()), kind.data());
+        DrawProperty("File", window.file.View());
+
+        ImGui::SeparatorText("Used by");
+        if (IconTextButton(ICON_LC_REFRESH_CW, "Check again", "Look through the saved content files for users of this file again")) {
+            _host.CheckReferences(window);
+        }
+        const AssetReferences& references = window.references;
+        for (const AssetUse& use : references.uses) {
+            ImGui::TextWrapped("%s, line %u", use.file.c_str(), use.line);
+        }
+        if (!references.unchecked.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
+            for (const String& name : references.unchecked) {
+                ImGui::TextWrapped("%s: could not be checked", name.c_str());
+            }
+            ImGui::PopStyleColor();
+        } else if (references.uses.empty()) {
+            ImGui::TextDisabled("No saved content file names it");
+        }
+        ImGui::Separator();
+    }
+
+    void AssetInspectorWidget::ShowSceneEditor() {
+        if (IEditorPanel* const panel = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kSceneEditor)) {
+            panel->SetOpen(true);
+            ImGui::SetWindowFocus(kSceneEditorWindow);
+        }
+    }
+
+}  // namespace BECore

@@ -49,6 +49,7 @@ namespace BECore {
         UniquePtr<AssetInspectorWindow> window = MakeUnique<AssetInspectorWindow>();
         window->path = file->path;
         window->kind = file->kind;
+        window->ordinal = _made++;
         window->title = Format("{}###AssetInspector/{}", PathFilename(path), path);
         ReadCommonPart(*window);
         if (AssetInspectorType* const type = Registry().Find(path, file->kind)) {

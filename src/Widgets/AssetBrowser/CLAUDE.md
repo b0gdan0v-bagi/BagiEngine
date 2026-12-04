@@ -32,6 +32,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 `AssetBrowserSlots` (ImGui, a member of the model; `AssetBrowserAssetTest` draws the shipped asset over a content root of its own).
 
 - **A slot notes, the model applies.** A click in the tree or on a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the shown list never changes while it is walked.
+- **A double click on a tile** selects it and asks for its window: `NoteAssetOpen`, sent in `EndUpdate` as `AssetOpenRequestEvent` (`AssetEvents.h`), which the asset inspectors answer (`src/Widgets/AssetInspector/CLAUDE.md`).
 - **The tree** starts with a root row, "All content" (the empty folder path), above the mounts; the root and the mounts start open. A tree node's ImGui id is the folder's path.
 - **Only a tile in view loads a texture**: the grid is clipped by rows, and a tile outside the clip rect draws and loads nothing. The thumbnails are a `SpriteTextureCache` (an evicted texture is loaded again; a failed load is remembered and shows a warning icon until the catalog is made again, by a file change or Rescan). Closing the panel lets every thumbnail go. A tile's id is the file's path under the label `##<file name>`, which the control API finds it by.
 

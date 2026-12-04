@@ -24,8 +24,11 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 | **Config Editor** | bottom left | any config the engine has loaded, as typed fields, or as its XML tree when the engine has no type for it | that config's own file, on Save |
 | **Sprite Library** | right | the sprites of the game: name, texture, the rectangle of the texture each one uses | the game's sprite library, on Save |
 | **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; it can also rename and delete a file |
+| **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, and the content files that name it | nothing |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **Game** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running game offers | nothing |
+
+A double click on a file in the Asset Browser opens a window about that file. It lists the saved content files that name it, with the line, and **Check again** looks again after you saved something. Dock several windows side by side to compare files. A double click on the scene file shows the Scene Editor instead.
 
 The Asset Browser is also the place to drag a file onto the viewport: that adds a node made from it. The Game panel shows what a running game marks for it (`BE_REFLECT_FIELD`, `BE_FUNCTION`). Before Play it says `No game is active`. The demo marks nothing, so while it plays the panel says `Demo (not controllable)`, with a Reset button and an empty list of fields.
 

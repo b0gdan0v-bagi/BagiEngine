@@ -1,6 +1,6 @@
 # Asset inspectors
 
-The window of one asset. Editor only: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`cmake/BagiEngine.cmake`). The host and the registry use no ImGui and are tested without it (`AssetInspectorHostTest`, `AssetInspectorRegistryTest`; `tests/BECore/AssetInspectorProbe.h` fakes an inspector).
+The window of one asset, opened by a double click in the Asset Browser. Editor only: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`cmake/BagiEngine.cmake`). The host and the registry use no ImGui and are tested without it (`AssetInspectorHostTest`, `AssetInspectorRegistryTest`); `AssetInspectorWidget` draws them (`AssetInspectorWidgetTest`, an ImGui context with no backend). `tests/BECore/AssetInspectorProbe.h` fakes an inspector.
 
 ## The inspector
 
@@ -31,3 +31,12 @@ A suffix whose extension the Asset Browser does not list (`.deck`) adds it to th
 - **`Open`** takes exactly a path the asset catalog lists, which is made again on the call: a text from a client is compared with the listed files and never interned before it matched one. It answers opened, raised, a scene file (no window: the one scene file holds every scene, so the caller shows the Scene Editor) or a refusal with a sentence.
 - **The common part** (the real file and the users of `FindAssetReferences`) is read on open and by `CheckReferences`, never per frame, because it reads every content source.
 - **`Close` only marks.** `ApplyPending`, between two frames, destroys: the draw data of the frame in which a window closed still names the textures of its inspector. An `Open` before that brings the window back with its inspector.
+
+## Windows
+
+`AssetInspectorWidget` (`<widget type="AssetInspectorWidget"/>` of `WidgetsConfig.xml`; a game with its own file adds the line, or a double click does nothing) draws them.
+
+- **Order in `WidgetsConfig.xml`:** after `ImGuiWidget`, the Config Editor and the Asset Browser. Widgets die last created first, so the inspectors die while the ImGui context and the Config Editor's model they use are alive.
+- **A window** docks like any other; a new one floats, cascaded. Its ImGui id is the asset's path (`###AssetInspector/<virtual path>`), so ImGui keeps its place per asset; open windows are not opened again after a restart or a mode switch. A second open brings it to the front, selecting its tab in a dock.
+- **Content:** the common part (path, kind, real file, the users with "Check again"), then the inspector's `Draw`, only while the window shows: a collapsed window or a tab behind another draws nothing of it.
+- **A scene file** shows and focuses the Scene Editor (`EditorPanelRegistry`, the window `Scene Editor`). No scene is switched and nothing is saved or discarded.

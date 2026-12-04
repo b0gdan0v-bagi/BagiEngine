@@ -3,12 +3,29 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <EASTL/algorithm.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetInspector/AssetInspector.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
 
 namespace BECore::Tests {
 
     class ProbeInspector;
+
+    /// The requests to open an asset sent while it lives
+    class OpenRequestProbe : public SubscriptionHolder {
+    public:
+        OpenRequestProbe() {
+            Subscribe<AssetOpenRequestEvent, &OpenRequestProbe::OnRequest>(this);
+        }
+
+        Vector<PoolString> paths;
+
+    private:
+        void OnRequest(const AssetOpenRequestEvent& event) {
+            paths.push_back(event.path);
+        }
+    };
 
     /// The probe inspectors of one case. It must outlive them
     struct InspectorProbes {

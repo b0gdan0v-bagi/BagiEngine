@@ -23,6 +23,7 @@ namespace BECore {
         String title;                          ///< what `ImGui::Begin` gets: `<file name>###AssetInspector/<virtual path>`
         Path file;                             ///< the real file
         AssetReferences references;            ///< who uses the file, as of the open or the last `CheckReferences`
+        uint32_t ordinal = 0;                  ///< how many windows the host made before this one
         bool focusRequested = true;            ///< the widget brings the window to the front and clears this
         bool closing = false;                  ///< no longer drawn; destroyed by the next `ApplyPending`
     };
@@ -88,6 +89,7 @@ namespace BECore {
         const FileSystem* _fileSystem = nullptr;
         AssetInspectorRegistry* _registry = nullptr;
         Vector<UniquePtr<AssetInspectorWindow>> _windows;
+        uint32_t _made = 0;
     };
 
 }  // namespace BECore

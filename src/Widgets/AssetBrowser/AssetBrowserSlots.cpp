@@ -138,8 +138,12 @@ namespace BECore {
 
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         ImGui::PushID(file.path.CStr());
-        if (ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, size)) {
+        // The first click of a double click selects, the second opens
+        if (ImGui::Selectable(label, selected, ImGuiSelectableFlags_AllowDoubleClick, size)) {
             _model.NoteAssetClick(file.path);
+            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                _model.NoteAssetOpen(file.path);
+            }
         }
         ImGui::PopID();
         // The clipper submits whole rows: a tile that does not show draws and loads nothing
