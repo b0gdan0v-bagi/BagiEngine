@@ -9,6 +9,7 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <Generated/TextureLibrary.gen.hpp>
+#include <bit>
 
 namespace BECore {
 
@@ -17,6 +18,12 @@ namespace BECore {
         struct Ids {
             static constexpr const char* sprites = "sprites";
         };
+
+        /// The levels whose texels are no wider than the gap of @p padding pixels between two sprites of an atlas: past them one texel
+        /// of a level covers both
+        TextureMips MipsKeptApartBy(int padding) {
+            return TextureMips::Limited(static_cast<uint32_t>(std::bit_width(static_cast<uint32_t>(eastl::max(padding, 1)))));
+        }
 
     }  // namespace
 
@@ -79,6 +86,27 @@ namespace BECore {
         }
         const uint32_t value = _slots[FindSlot(name)];
         return value == kFreeSlot ? nullptr : &_entries[value - 1];
+    }
+
+    TextureMips TextureLibrary::MipsFor(PoolString texturePath) const {
+        TextureMips mips = TextureMips::Full();
+        for (const SpriteEntry& entry : _entries) {
+            if (entry.texturePath != texturePath) {
+                continue;
+            }
+            if (entry.mipmaps.has_value() && !*entry.mipmaps) {
+                return TextureMips::None();
+            }
+            if (!entry.atlas.has_value() || !entry.atlas->source.has_value()) {
+                continue;
+            }
+            // A packed atlas without a record has gaps nobody knows
+            const TextureMips limit = MipsKeptApartBy(entry.atlas->pack.has_value() ? entry.atlas->pack->padding : 0);
+            if (limit.GetMaxLevels() < mips.GetMaxLevels()) {
+                mips = limit;
+            }
+        }
+        return mips;
     }
 
     void TextureLibrary::AddOrUpdate(SpriteEntry entry) {

@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanTexture.h>
@@ -47,7 +48,7 @@ namespace BECore {
             return texture;
         }
 
-        return VulkanTextureUpload::Upload(*backend, path, image->pixels.data(), image->width, image->height, TextureMips::Full());
+        return VulkanTextureUpload::Upload(*backend, path, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path));
     }
 
 }  // namespace BECore

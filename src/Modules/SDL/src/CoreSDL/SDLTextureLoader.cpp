@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLRendererBackend.h>
 #include <Generated/SDLTextureLoader.gen.hpp>
@@ -34,7 +35,7 @@ namespace BECore {
             return std::unexpected(Format("failed to load image '{}': {}", path.ToStringView(), image.error()));
         }
 
-        std::expected<SDLMipTextures, String> textures = SDLMipTextures::Upload(backend, image->pixels.data(), image->width, image->height, TextureMips::Full());
+        std::expected<SDLMipTextures, String> textures = SDLMipTextures::Upload(backend, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path));
         if (!textures) {
             return std::unexpected(Format("failed to create texture from '{}': {}", path.ToStringView(), textures.error()));
         }

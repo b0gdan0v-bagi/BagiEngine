@@ -6,6 +6,7 @@
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <Common/ControlTestSupport.h>
@@ -1771,6 +1772,31 @@ namespace BECore::Tests {
         renderer->DrawTexture(*texture, nullptr, 8.0f, 8.0f, kShrunkSide, kShrunkSide);
         ExpectPatternAverage(PresentAndRead(), 8, 8);
 
+        resources.Evict(file.CStr());
+        CoreManager::GetRendererManager().SetRenderer({});
+        RemoveDirectory(file.Parent());
+    }
+
+    TEST_F(SDLCaptureTest, AFileTheTextureLibraryOptsOutIsLoadedWithoutAChain) {
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        const Path file = TestTempPath("mips_opt_out") / "pattern.png";
+        const std::expected<PngImage, String> png = EncodePng(MakeBlockPattern(), 0);
+        ASSERT_TRUE(png) << png.error().c_str();
+        WriteFile(file, StringView(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
+        SpriteEntry sprite;
+        sprite.name = "SDLCaptureOptOut"_intern;
+        sprite.texturePath = PoolString::Intern(file.CStr());
+        sprite.mipmaps = false;
+        CoreManager::GetTextureLibrary().AddOrUpdate(sprite);
+        ResourceManager& resources = CoreManager::GetResourceManager();
+        const ResourceHandle<ITexture> texture = resources.Load<ITexture>(file.CStr());
+        ASSERT_TRUE(texture);
+
+        EXPECT_EQ(texture->GetMipLevelCount(), 1u);
+        RenderEvents::DeviceResetEvent::Emit(false);
+        EXPECT_EQ(texture->GetMipLevelCount(), 1u);
+
+        CoreManager::GetTextureLibrary().Remove(sprite.name);
         resources.Evict(file.CStr());
         CoreManager::GetRendererManager().SetRenderer({});
         RemoveDirectory(file.Parent());

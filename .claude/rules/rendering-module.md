@@ -63,6 +63,15 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 - The aspect of a sprite is the scene's business, not the backends': `SceneDrawSystem` fits the node's rect with `FitSpriteRect()` (`fit="Contain"`, in scene units, before the view transform) from the fields of the node's components and passes the result to `DrawTexture()` (or `DrawTransformedTexture()` for a rotated or flipped node, about the node's pivot), so a backend only ever sees a destination rect and a source rect. `SpriteRendererComponent::SetTexture()` gives a sprite a texture from pixels (`CreateTexture()`), which is how a test makes one draw.
 - **Culling is the scene's too:** `SceneDrawSystem` makes no call for a quad or a sprite whose node rect (with a rotation: a square about the pivot that holds every turn of it) lies wholly outside `GetOutputWidth()` x `GetOutputHeight()` grown by a pixel, so such a draw is not counted. It tests the output, not the view (the letterbox bars are drawn), culls nothing while the output has no size, and never culls an `OnDraw()`: a component that draws itself drops its own off-screen work.
 
+## Mipmaps
+
+- **Who builds them:** `MipChain` (`Renderer/MipChain.h`) on the CPU, for both backends, while the texture is made on the main thread: loading a large picture costs the filter too (profiler zone `MipChain::Build`). Level 0 is uploaded as given.
+- **Filter:** a box over the level before; colour averaged in linear light and weighted by alpha, alpha plainly, and a texel left without alpha takes its neighbours' colour, so straight-alpha filtering makes no fringe.
+- **Sampling:** Vulkan blends between two levels (trilinear). SDL takes the nearest level per draw or triangle, with no blend between levels (`src/Modules/SDL/CLAUDE.md`, "Mip levels"). Both leave a picture shown at more than half size on level 0 or close to it. Render targets have no levels.
+- **Opt-outs:** pixels in memory pass `TextureMips` to `CreateTexture()` ("Drawing primitives"). A file loader asks `TextureLibrary::MipsFor(path)`: a `<sprite>` of the file with `mipmaps="false"` turns the chain off (`src/Modules/BECore/Resource/CLAUDE.md`, "TextureLibrary").
+- **Atlases:** a file with packed sprites gets `1 + floor(log2(padding))` levels of its pack record, since a deeper level has texels wider than the gap and mixes neighbours; padding below 2, or no record, means level 0 alone. A sheet laid out by hand has no record and gets the full chain: opt it out when its neighbours bleed.
+- **Memory:** a full chain adds about a third, on the GPU and in `ITexture::GetMemoryUsage()`.
+
 ## Serialization and Components
 
 - Texture-related component fields must be serialization-friendly and stable: sprite id / path / source rect, never a backend runtime handle (see `SpriteRendererComponent`).

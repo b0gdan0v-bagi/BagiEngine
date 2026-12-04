@@ -3,6 +3,7 @@
 #include <BECore/Math/Rect.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Renderer/TextureMips.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
@@ -55,6 +56,8 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString texturePath;
         BE_REFLECT_FIELD Rect srcRect{};
         BE_REFLECT_FIELD Optional<SpriteAtlasLink> atlas;
+        /// False opts the whole file of `texturePath` out of mip chains (TextureLibrary::MipsFor); absent or true asks for nothing
+        BE_REFLECT_FIELD Optional<bool> mipmaps;
     };
 
     /**
@@ -98,6 +101,13 @@ namespace BECore {
         [[nodiscard]] const Vector<SpriteEntry>& GetAll() const {
             return _entries;
         }
+
+        /**
+         * @brief The mip levels the texture file at @p texturePath is loaded with, as the sprites cut from it say: none when one opts
+         * out, as many as the padding of its atlas keeps apart when sprites are packed into it, else the whole chain. The path is
+         * compared as written.
+         */
+        [[nodiscard]] TextureMips MipsFor(PoolString texturePath) const;
 
         void AddOrUpdate(SpriteEntry entry);
 
