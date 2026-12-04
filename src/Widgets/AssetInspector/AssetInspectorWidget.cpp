@@ -25,6 +25,8 @@ namespace BECore {
         constexpr float kValueColumnEm = 4.0f;
         /// A new window beyond this many starts the cascade again, so none starts off the screen
         constexpr uint32_t kCascadeLength = 8;
+        /// The list of users scrolls beyond this height, so a file many name keeps its view on screen; the cut line shows that the list goes on
+        constexpr float kUsesHeightLines = 5.5f;
 
         void DrawProperty(const char* name, StringView value) {
             ImGui::TextDisabled("%s", name);
@@ -32,6 +34,16 @@ namespace BECore {
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextUnformatted(value.data(), value.data() + value.size());
             ImGui::PopTextWrapPos();
+        }
+
+        void DrawUses(const Vector<AssetUse>& uses) {
+            ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetTextLineHeightWithSpacing() * kUsesHeightLines));
+            if (ImGui::BeginChild("##uses", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY)) {
+                for (const AssetUse& use : uses) {
+                    ImGui::TextWrapped("%s, line %u", use.file.c_str(), use.line);
+                }
+            }
+            ImGui::EndChild();
         }
 
     }  // namespace
@@ -174,8 +186,8 @@ namespace BECore {
             _host.CheckReferences(window);
         }
         const AssetReferences& references = window.references;
-        for (const AssetUse& use : references.uses) {
-            ImGui::TextWrapped("%s, line %u", use.file.c_str(), use.line);
+        if (!references.uses.empty()) {
+            DrawUses(references.uses);
         }
         if (!references.unchecked.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);

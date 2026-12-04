@@ -324,6 +324,29 @@ namespace BECore::Tests {
         EXPECT_EQ(At(Window(kClick).references.uses, 0).file, "config/SoundConfig.xml");
     }
 
+    TEST_F(AssetInspectorWidgetTest, ALongListOfUsersScrollsAndLeavesTheViewItsRoom) {
+        const auto writeUsers = [this](int count) {
+            String content = "<SoundConfig>\n";
+            for (int i = 0; i < count; ++i) {
+                content += "  <sound click=\"assets/click.wav\"/>\n";
+            }
+            content += "</SoundConfig>\n";
+            WriteFile(_dir / "config/SoundConfig.xml", content.c_str());
+        };
+        writeUsers(20);
+        Open(kClick);
+        ASSERT_EQ(Window(kClick).references.uses.size(), 20u);
+        const float height = Drawn(kClick)->ContentSize.y;
+
+        writeUsers(60);
+        _widget->GetHost().CheckReferences(Window(kClick));
+        Settle();
+
+        ASSERT_EQ(Window(kClick).references.uses.size(), 60u);
+        EXPECT_EQ(Drawn(kClick)->ContentSize.y, height);
+        EXPECT_LT(height, Drawn(kClick)->Size.y) << "what follows the list is still in the window";
+    }
+
     TEST_F(AssetInspectorWidgetTest, ARenamedAssetsWindowStandsWhereTheOldOneDid) {
         Open(kBoard);
         const String oldTitle = Window(kBoard).title;

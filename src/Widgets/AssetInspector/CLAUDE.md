@@ -51,7 +51,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 - **Order in `WidgetsConfig.xml`:** after `ImGuiWidget`, the Config Editor and the Asset Browser. Widgets die last created first, so the inspectors die while the ImGui context and the Config Editor's model they use are alive.
 - **A window** docks like any other; a new one floats, cascaded. Its ImGui id is the asset's path (`###AssetInspector/<virtual path>`), so ImGui keeps its place per asset; open windows are not opened again after a restart or a mode switch. A second open brings it to the front, selecting its tab in a dock.
-- **Content:** the common part (path, kind, real file, the users with "Check again"), then the inspector's `Draw`, only while the window shows: a collapsed window or a tab behind another draws nothing of it. Its inspector hears `OnHidden`, and the focus arrives anew when it shows. A window with unsaved edits carries ImGui's unsaved mark.
+- **Content:** the common part (path, kind, real file, the users, in a list that scrolls when long, with "Check again"), then the inspector's `Draw`, only while the window shows: a collapsed window or a tab behind another draws nothing of it. Its inspector hears `OnHidden`, and the focus arrives anew when it shows. A window with unsaved edits carries ImGui's unsaved mark.
 - **Commands:** `assetBrowser.rescan` is the widget's; any other goes to the inspectors until one takes it.
 - **A scene file** shows and focuses the Scene Editor (`EditorPanelRegistry`, the window `Scene Editor`). No scene is switched and nothing is saved or discarded.
 
