@@ -175,7 +175,7 @@ namespace BECore::Tests {
         Scene& main = Require(reloaded->GetSceneByName("Main"_intern));
         SceneNode& box = Require(FindNodeBelow(main.GetRootNode(), "Box"));
         EXPECT_EQ(box.GetLayer(), kEditedLayer);
-        EXPECT_EQ(Require(box.GetComponent<TransformComponent>())._x, kEditedX);
+        EXPECT_EQ(Require(box.GetComponent<TransformComponent>()).GetPosition2D().x, kEditedX);
         SceneNode& reloadedPanel = Require(FindNodeBelow(main.GetRootNode(), "Panel"));
         EXPECT_EQ(Require(Require(reloadedPanel.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Title"_intern)).style.rect.x, UILength::Px(kEditedTitleX));
     }

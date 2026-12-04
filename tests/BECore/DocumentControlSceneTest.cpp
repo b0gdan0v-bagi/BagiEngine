@@ -239,16 +239,16 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.Undo(*_active), EditResult::Applied);
         EXPECT_TRUE(Transform().IsEnabled());
         EXPECT_EQ(_history.Undo(*_active), EditResult::Applied);
-        EXPECT_EQ(Transform()._x, 77.0f);
+        EXPECT_EQ(Transform().GetPosition2D().x, 77.0f);
         EXPECT_TRUE(_history.IsDirty());
         EXPECT_EQ(_history.Undo(*_active), EditResult::Applied);
-        EXPECT_EQ(Transform()._x, 10.0f);
+        EXPECT_EQ(Transform().GetPosition2D().x, 10.0f);
         EXPECT_FALSE(_history.IsDirty());
         const ControlReply listed = Call("doc_list");
         EXPECT_NE(RawOf(listed.Result(), "documents").find("\"dirty\":false"), String::npos) << listed.Text().data();
 
         EXPECT_EQ(_history.Redo(*_active), EditResult::Applied);
-        EXPECT_EQ(Transform()._x, 77.0f);
+        EXPECT_EQ(Transform().GetPosition2D().x, 77.0f);
         EXPECT_TRUE(_history.IsDirty());
     }
 
@@ -274,7 +274,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(Call("doc_set", R"({"document":"scene:Main","node":"Box/Spawned","component":"TransformComponent","path":"x","value":5})").IsOk());
         ASSERT_TRUE(Call("doc_set", R"({"document":"scene:Main","node":"Box/Spawned","path":"layer","value":2})").IsOk());
 
-        EXPECT_EQ(Require(spawned.GetComponent<TransformComponent>())._x, 5.0f);
+        EXPECT_EQ(Require(spawned.GetComponent<TransformComponent>()).GetPosition2D().x, 5.0f);
         EXPECT_EQ(spawned.GetLayer(), 2);
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
         EXPECT_FALSE(_history.IsDirty());

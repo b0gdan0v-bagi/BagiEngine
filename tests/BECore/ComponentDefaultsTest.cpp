@@ -8,6 +8,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
 #include <Generated/ComponentDefaultsTest.gen.hpp>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <gtest/gtest.h>
@@ -159,7 +160,7 @@ namespace BECore::Tests {
     TEST_F(ComponentDefaultsTest, TheTransformAndTheSpriteAreComparedAndReset) {
         const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
         const IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
-        transform->_x = 12.0f;
+        MoveToX(*transform, 12.0f);
         transform->_width = 40.0f;
         sprite->_srcRect = Rect{1.0f, 2.0f, 3.0f, 4.0f};
         sprite->_flipX = true;
@@ -169,7 +170,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_defaults.Reset(*transform, "x"));
         EXPECT_TRUE(_defaults.ResetAll(*sprite));
 
-        EXPECT_FLOAT_EQ(transform->_x, 0.0f);
+        EXPECT_FLOAT_EQ(transform->GetPosition2D().x, 0.0f);
         EXPECT_FLOAT_EQ(transform->_width, 40.0f);
         EXPECT_EQ(Differing(*sprite), "");
     }
@@ -178,7 +179,7 @@ namespace BECore::Tests {
         const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
         const IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
         ChangeEverything();
-        transform->_x = 12.0f;
+        MoveToX(*transform, 12.0f);
         const auto compare = [&] {
             EXPECT_EQ(_defaults.Compare(*_probe).size(), 9u);
             EXPECT_EQ(_defaults.Compare(*transform).size(), 1u);

@@ -3,6 +3,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -126,8 +127,8 @@ namespace BECore::Tests {
         ASSERT_EQ(node->GetComponents().size(), 3u);
         const auto transform = node->GetComponent<TransformComponent>();
         ASSERT_TRUE(transform);
-        EXPECT_EQ(transform->_x, 1.0f);
-        EXPECT_EQ(transform->_width, 30.0f);
+        EXPECT_EQ(transform->GetPosition2D().x, 1.0f);
+        EXPECT_EQ(GetNodeSize(*node).value_or(Vec2{}).x, 30.0f);
         for (const auto& component : node->GetComponents()) {
             EXPECT_EQ(&component->GetNode(), node.Get());
             EXPECT_EQ(&component->GetScene(), &scene);
@@ -168,8 +169,8 @@ namespace BECore::Tests {
         EXPECT_EQ(node->GetSourceRef(), expectedSource);
         EXPECT_EQ(ComponentTexts(*node), expectedTexts);
         EXPECT_EQ(scene.GetDrawRank(*node), expectedRank);
-        EXPECT_EQ(Require(node->GetComponent<TransformComponent>())._x, 100.0f);
-        EXPECT_EQ(Require(node->GetComponent<TransformComponent>())._y, 2.0f);
+        EXPECT_EQ(Require(node->GetComponent<TransformComponent>()).GetPosition2D().x, 100.0f);
+        EXPECT_EQ(Require(node->GetComponent<TransformComponent>()).GetPosition2D().y, 2.0f);
     }
 
     TEST_F(SceneInstantiateTest, AnInstanceUnderAParentThatIsNotTheRoot) {
@@ -214,8 +215,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(b);
         EXPECT_NE(a.Get(), b.Get());
         EXPECT_NE(a->GetComponent<TransformComponent>().Get(), b->GetComponent<TransformComponent>().Get());
-        EXPECT_EQ(Require(a->GetComponent<TransformComponent>())._x, 50.0f);
-        EXPECT_EQ(Require(b->GetComponent<TransformComponent>())._x, 1.0f);
+        EXPECT_EQ(Require(a->GetComponent<TransformComponent>()).GetPosition2D().x, 50.0f);
+        EXPECT_EQ(Require(b->GetComponent<TransformComponent>()).GetPosition2D().x, 1.0f);
         EXPECT_EQ(a->GetLayer(), 2);
         EXPECT_EQ(b->GetLayer(), 9);
     }

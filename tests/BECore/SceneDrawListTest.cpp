@@ -8,6 +8,7 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneDrawSystem.h>
 #include <BECore/Scene/SceneNodeFiles.h>
@@ -16,6 +17,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Generated/SceneDrawListTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -94,7 +96,7 @@ namespace BECore::Tests {
             auto node = scene.CreateNode(PoolString::Intern(name), parent);
             node->SetLayer(layer);
             auto transform = BECore::New<TransformComponent>();
-            transform->_x = id;
+            transform->SetPosition2D({id, 0.0f});
             node->AddComponent(transform);
             node->AddComponent(BECore::New<QuadRendererComponent>());
             return node;
@@ -200,7 +202,7 @@ namespace BECore::Tests {
         ASSERT_EQ(At(_renderer->calls, 1).texture, first.Get());
         const uint32_t builds = _scene->GetDrawListBuilds();
 
-        Require(quad->GetComponent<TransformComponent>())._x = 30.0f;
+        MoveToX(Require(quad->GetComponent<TransformComponent>()), 30.0f);
         Require(quad->GetComponent<QuadRendererComponent>())._color = kGreen;
         Require(quad->GetComponent<QuadRendererComponent>())._blend = BlendMode::Add;
         sprite->SetTexture(second);
@@ -290,7 +292,7 @@ namespace BECore::Tests {
     TEST_F(SceneDrawListBuildTest, AnOnDrawComponentStaysInItsPlaceAmongTheQuadOfItsNodeAndAcrossLayers) {
         auto node = _scene->CreateNode("Mixed"_intern, nullptr);
         auto transform = BECore::New<TransformComponent>();
-        transform->_x = 1.0f;
+        transform->SetPosition2D({1.0f, 0.0f});
         node->AddComponent(transform);
         node->AddComponent(MakeMarker(kMarkerBase));
         auto plain = BECore::New<PlainTestComponent>();
@@ -317,13 +319,9 @@ namespace BECore::Tests {
 
     TEST_F(SceneDrawListBuildTest, AClipRectComponentAddedOrRemovedBetweenTwoDrawsChangesTheClip) {
         auto owner = _scene->CreateNode("Owner"_intern, nullptr);
-        auto ownerTransform = BECore::New<TransformComponent>();
-        ownerTransform->_width = kClipSize;
-        ownerTransform->_height = kClipSize;
-        owner->AddComponent(ownerTransform);
+        AddNodeBox(*owner, {0.0f, 0.0f, kClipSize, kClipSize});
         auto child = AddQuad(*_scene, owner.Get(), "Child", 2.0f);
-        Require(child->GetComponent<TransformComponent>())._width = kClipSize * 5.0f;
-        Require(child->GetComponent<TransformComponent>())._height = kClipSize * 5.0f;
+        ASSERT_TRUE(SetNodeSize(*child, {kClipSize * 5.0f, kClipSize * 5.0f}));
 
         ASSERT_EQ(Draw().size(), 1u);
         EXPECT_FALSE(At(_renderer->calls, 0).clip.has_value());
@@ -356,7 +354,7 @@ namespace BECore::Tests {
 
         ExpectNoAllocations([&] {
             for (int frame = 0; frame < kSteadyFrames; ++frame) {
-                Require(first->GetComponent<TransformComponent>())._x = static_cast<float>(frame);
+                MoveToX(Require(first->GetComponent<TransformComponent>()), static_cast<float>(frame));
                 Require(first->GetComponent<QuadRendererComponent>())._color = kGreen;
                 _renderer->ClearCalls();
                 _scene->Draw();

@@ -5,6 +5,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -171,10 +172,8 @@ namespace BECore::Tests {
                 const auto transformB = b.GetComponent<TransformComponent>();
                 ASSERT_EQ(static_cast<bool>(transformA), static_cast<bool>(transformB));
                 if (transformA) {
-                    EXPECT_EQ(transformA->_x, transformB->_x);
-                    EXPECT_EQ(transformA->_y, transformB->_y);
-                    EXPECT_EQ(transformA->_width, transformB->_width);
-                    EXPECT_EQ(transformA->_height, transformB->_height);
+                    EXPECT_EQ(transformA->GetPosition2D(), transformB->GetPosition2D());
+                    EXPECT_EQ(GetNodeSize(a).value_or(Vec2{}), GetNodeSize(b).value_or(Vec2{}));
                 }
                 const auto canvasA = a.GetComponent<UICanvasComponent>();
                 const auto canvasB = b.GetComponent<UICanvasComponent>();
@@ -433,10 +432,10 @@ namespace BECore::Tests {
         const auto& nodes = Main(split).GetRootNode().GetChildren();
         EXPECT_EQ(nodes[0]->GetLayer(), 7);
         EXPECT_EQ(nodes[1]->GetLayer(), 2);
-        EXPECT_EQ(Require(nodes[0]->GetComponent<TransformComponent>())._x, 100.0f);
-        EXPECT_EQ(Require(nodes[0]->GetComponent<TransformComponent>())._y, 20.0f);
-        EXPECT_EQ(Require(nodes[1]->GetComponent<TransformComponent>())._x, 10.0f);
-        EXPECT_EQ(Require(nodes[1]->GetComponent<TransformComponent>())._y, 55.0f);
+        EXPECT_EQ(Require(nodes[0]->GetComponent<TransformComponent>()).GetPosition2D().x, 100.0f);
+        EXPECT_EQ(Require(nodes[0]->GetComponent<TransformComponent>()).GetPosition2D().y, 20.0f);
+        EXPECT_EQ(Require(nodes[1]->GetComponent<TransformComponent>()).GetPosition2D().x, 10.0f);
+        EXPECT_EQ(Require(nodes[1]->GetComponent<TransformComponent>()).GetPosition2D().y, 55.0f);
     }
 
     /// A node with overrides, also under another name, keeps the reference of its file
@@ -497,8 +496,8 @@ namespace BECore::Tests {
         EXPECT_EQ(nodes[0]->GetLayer(), 9);
         EXPECT_EQ(nodes[1]->GetLayer(), 4);
         EXPECT_NE(nodes[0].Get(), nodes[1].Get());
-        EXPECT_EQ(Require(nodes[0]->GetComponent<TransformComponent>())._x, 10.0f);
-        EXPECT_EQ(Require(nodes[1]->GetComponent<TransformComponent>())._x, 10.0f);
+        EXPECT_EQ(Require(nodes[0]->GetComponent<TransformComponent>()).GetPosition2D().x, 10.0f);
+        EXPECT_EQ(Require(nodes[1]->GetComponent<TransformComponent>()).GetPosition2D().x, 10.0f);
         EXPECT_EQ(Require(nodes[0]->GetComponent<UICanvasComponent>())._elements.size(), 2u);
     }
 

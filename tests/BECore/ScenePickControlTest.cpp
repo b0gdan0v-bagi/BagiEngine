@@ -5,6 +5,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneManager.h>
@@ -181,12 +182,7 @@ namespace BECore::Tests {
         const IntrusivePtr<SceneNode> wide = _active->CreateNode(PoolString::Intern(longName));
         float x = 100.0f;
         for (SceneNode* node : {parent, wide.Get()}) {
-            auto transform = New<TransformComponent>();
-            transform->_x = x;
-            transform->_y = 400.0f;
-            transform->_width = 50.0f;
-            transform->_height = 50.0f;
-            node->AddComponent(transform);
+            AddNodeBox(*node, {x, 400.0f, 50.0f, 50.0f});
             node->AddComponent(New<QuadRendererComponent>());
             x += 100.0f;
         }

@@ -4,6 +4,7 @@
 #include <BECore/Format/Format.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -11,6 +12,16 @@
 #include <pugixml.hpp>
 
 namespace BECore::Tests {
+
+    /// Writes the x of @p transform alone, as a typed x does
+    inline void MoveToX(TransformComponent& transform, float x) {
+        transform.SetPosition2D({x, transform.GetPosition2D().y});
+    }
+
+    /// Writes the y of @p transform alone
+    inline void MoveToY(TransformComponent& transform, float y) {
+        transform.SetPosition2D({transform.GetPosition2D().x, y});
+    }
 
     /// The names of the tree below @p root, depth first, each followed by one dot per level ("A B B1. B1a.. B2. C")
     [[nodiscard]] inline String TreeOf(const SceneNode& root) {

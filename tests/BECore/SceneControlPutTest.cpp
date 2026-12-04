@@ -10,6 +10,7 @@
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITextComponent.h>
 #include <Common/FreshText.h>
+#include <Common/SceneTestSupport.h>
 #include <Generated/SceneControlPutTest.gen.hpp>
 
 namespace BECore::Tests {
@@ -196,14 +197,14 @@ namespace BECore::Tests {
     TEST_F(SceneControlPutTest, AValueNoReaderTakesStaysUntilTheClientReplacesItEvenWithTheDefault) {
         TransformComponent& transform = Require(Node("Box").GetComponent<TransformComponent>());
         // Saved as null
-        transform._x = std::numeric_limits<float>::quiet_NaN();
+        MoveToX(transform, std::numeric_limits<float>::quiet_NaN());
 
         EXPECT_FALSE(PutChanges("Box", Snapshot("Box")));
         ASSERT_TRUE(PutChanges("Box", With(Snapshot("Box"), R"("y":20.0)", R"("y":21.0)")));
-        EXPECT_TRUE(std::isnan(transform._x));
+        EXPECT_TRUE(std::isnan(transform.GetPosition2D().x));
 
         ASSERT_TRUE(PutChanges("Box", With(Snapshot("Box"), R"("x":null)", R"("x":0.0)")));
-        EXPECT_EQ(transform._x, 0.0f);
+        EXPECT_EQ(transform.GetPosition2D().x, 0.0f);
     }
 
     TEST_F(SceneControlPutTest, AFieldTheLiveEntryLeavesOutComesFromTheGivenEntry) {

@@ -15,6 +15,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
 #include <CoreSDL/SDLEvents.h>
@@ -345,7 +346,7 @@ namespace BECore::Tests {
 
         auto transform = world->GetNode().GetComponent<TransformComponent>();
         ASSERT_TRUE(transform);
-        transform->_x = 150.0f;  // the node moved
+        MoveToX(*transform, 150.0f);  // the node moved
         Draw("Fit");
         ExpectRect(find()->rect, 300.0f, 120.0f, 20.0f, 20.0f);
     }

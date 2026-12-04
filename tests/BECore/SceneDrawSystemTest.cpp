@@ -7,11 +7,13 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneDrawSystem.h>
 #include <Common/AllocCheck.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Generated/SceneDrawSystemTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -47,7 +49,7 @@ namespace BECore::Tests {
             auto node = scene.CreateNode(PoolString::Intern(name), parent);
             node->SetLayer(layer);
             auto transform = BECore::New<TransformComponent>();
-            transform->_x = id;
+            transform->SetPosition2D({id, 0.0f});
             node->AddComponent(transform);
             node->AddComponent(BECore::New<QuadRendererComponent>());
             return node;
@@ -56,15 +58,8 @@ namespace BECore::Tests {
         /// Adds a node at (@p x, @p y) of 100 x 50 with a quad turned by @p rotation about the pivot (@p pivotX, @p pivotY) of its rect.
         IntrusivePtr<SceneNode> AddTurnedQuad(Scene& scene, float x, float y, float rotation, float pivotX = 0.5f, float pivotY = 0.5f) {
             auto node = scene.CreateNode("Turned"_intern, nullptr);
-            auto transform = BECore::New<TransformComponent>();
-            transform->_x = x;
-            transform->_y = y;
-            transform->_width = kNodeWidth;
-            transform->_height = kNodeHeight;
-            transform->_rotation = rotation;
-            transform->_pivotX = pivotX;
-            transform->_pivotY = pivotY;
-            node->AddComponent(transform);
+            AddNodeBox(*node, {x, y, kNodeWidth, kNodeHeight})->SetRotationDegrees(rotation);
+            SetNodePivot(*node, {pivotX, pivotY});
             node->AddComponent(BECore::New<QuadRendererComponent>());
             return node;
         }
@@ -190,11 +185,7 @@ namespace BECore::Tests {
         /// Adds a node of 100 x 50 at the origin turned by @p rotation with a sprite (a white square texture); returns the node, the sprite is its component.
         IntrusivePtr<SceneNode> AddSprite(float rotation) {
             auto node = _scene->CreateNode("Sprite"_intern, nullptr);
-            auto transform = BECore::New<TransformComponent>();
-            transform->_width = kNodeWidth;
-            transform->_height = kNodeHeight;
-            transform->_rotation = rotation;
-            node->AddComponent(transform);
+            AddNodeBox(*node, {0.0f, 0.0f, kNodeWidth, kNodeHeight})->SetRotationDegrees(rotation);
             auto sprite = BECore::New<SpriteRendererComponent>();
             SetWhiteTexture(*sprite);
             node->AddComponent(sprite);
@@ -210,12 +201,7 @@ namespace BECore::Tests {
         /// Adds a node of 10 x 10 at (@p x, 0) under @p parent with a sprite of @p texture, drawn with @p blend
         IntrusivePtr<SceneNode> AddSharedSprite(const IntrusivePtr<ITexture>& texture, float x, SceneNode* parent = nullptr, BlendMode blend = BlendMode::Alpha, float rotation = 0.0f) {
             auto node = _scene->CreateNode("Shared"_intern, parent);
-            auto transform = BECore::New<TransformComponent>();
-            transform->_x = x;
-            transform->_width = kSpriteSize;
-            transform->_height = kSpriteSize;
-            transform->_rotation = rotation;
-            node->AddComponent(transform);
+            AddNodeBox(*node, {x, 0.0f, kSpriteSize, kSpriteSize})->SetRotationDegrees(rotation);
             auto sprite = BECore::New<SpriteRendererComponent>();
             sprite->SetTexture(texture);
             sprite->_blend = blend;
@@ -226,10 +212,7 @@ namespace BECore::Tests {
         /// A node of @p size at the origin that clips its subtree
         IntrusivePtr<SceneNode> AddClip(float size) {
             auto node = _scene->CreateNode("Clip"_intern, nullptr);
-            auto transform = BECore::New<TransformComponent>();
-            transform->_width = size;
-            transform->_height = size;
-            node->AddComponent(transform);
+            AddNodeBox(*node, {0.0f, 0.0f, size, size});
             node->AddComponent(BECore::New<ClipRectComponent>());
             return node;
         }
@@ -383,7 +366,7 @@ namespace BECore::Tests {
         marker->marker = kMarkerId;
         auto before = _scene->CreateNode("MarkerFirst"_intern, nullptr);
         auto beforeTransform = BECore::New<TransformComponent>();
-        beforeTransform->_x = 1.0f;
+        beforeTransform->SetPosition2D({1.0f, 0.0f});
         before->AddComponent(beforeTransform);
         before->AddComponent(marker);
         before->AddComponent(BECore::New<QuadRendererComponent>());
@@ -417,7 +400,7 @@ namespace BECore::Tests {
     TEST_F(SceneDrawSystemTest, AQuadAndASpriteAreOrderedTogetherByLayer) {
         auto spriteNode = _scene->CreateNode("Sprite"_intern, nullptr);
         auto transform = BECore::New<TransformComponent>();
-        transform->_x = 1.0f;
+        transform->SetPosition2D({1.0f, 0.0f});
         spriteNode->AddComponent(transform);
         auto sprite = BECore::New<SpriteRendererComponent>();
         SetWhiteTexture(*sprite);
@@ -483,10 +466,7 @@ namespace BECore::Tests {
         // A square texture in a 100 x 50 node: the fitted rect is (25, 0, 50, 50)
         auto node = AddSprite(kQuarterTurn);
         Require(node->GetComponent<SpriteRendererComponent>())._fit = SpriteFit::Contain;
-        auto transform = node->GetComponent<TransformComponent>();
-        ASSERT_TRUE(transform);
-        transform->_pivotX = 0.0f;
-        transform->_pivotY = 0.0f;
+        ASSERT_TRUE(SetNodePivot(*node, {0.0f, 0.0f}));
 
         Draw();
 
@@ -588,12 +568,12 @@ namespace BECore::Tests {
         ASSERT_EQ(_renderer->calls.size(), 1u);
         EXPECT_EQ(At(_renderer->calls, 0).kind, DrawKind::Rect);
 
-        Require(node->GetComponent<TransformComponent>())._rotation = kQuarterTurn;
+        Require(node->GetComponent<TransformComponent>()).SetRotationDegrees(kQuarterTurn);
         Draw();
         ASSERT_EQ(_renderer->calls.size(), 1u);
         EXPECT_EQ(At(_renderer->calls, 0).kind, DrawKind::Geometry);
 
-        Require(node->GetComponent<TransformComponent>())._rotation = 0.0f;
+        Require(node->GetComponent<TransformComponent>()).SetRotationDegrees(0.0f);
         Draw();
         ASSERT_EQ(_renderer->calls.size(), 1u);
         EXPECT_EQ(At(_renderer->calls, 0).kind, DrawKind::Rect);
@@ -692,7 +672,7 @@ namespace BECore::Tests {
         auto node = AddQuad(*_scene, nullptr, "A", 1.0f);
         node->SetEditorFlags(EditorFlags::Hidden);
 
-        Require(node->GetComponent<TransformComponent>())._x = 7.0f;
+        MoveToX(Require(node->GetComponent<TransformComponent>()), 7.0f);
         EXPECT_TRUE(Draw().empty());
 
         node->SetEditorFlags(EditorFlags::None);

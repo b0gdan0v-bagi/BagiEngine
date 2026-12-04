@@ -199,10 +199,10 @@ namespace BECore::Tests {
         const auto transform = node->GetComponent<TransformComponent>();
         ASSERT_TRUE(transform);
 
-        transform->_rotation = 90.0f;
+        transform->SetRotationDegrees(90.0f);
         EXPECT_NE(Written(*node, true).find("rotation=\"90\""), String::npos);
 
-        transform->_rotation = 0.0f;
+        transform->SetRotationDegrees(0.0f);
         EXPECT_EQ(Written(*node, true).find("rotation"), String::npos);
         // Without the option every field is still written
         EXPECT_NE(Written(*node, false).find("rotation=\"0\""), String::npos);

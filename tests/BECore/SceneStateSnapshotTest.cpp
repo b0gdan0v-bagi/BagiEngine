@@ -166,7 +166,7 @@ namespace BECore::Tests {
 
         /// Changes of every kind a running game or an editor makes
         void ChangeEverything() {
-            Require(Node("A").GetComponent<TransformComponent>())._x = kChangedX;
+            MoveToX(Require(Node("A").GetComponent<TransformComponent>()), kChangedX);
             Node("A").SetEditorFlags(EditorFlags::Hidden);
             Node("C").SetName("Renamed"_intern);
             Node("B").SetLayer(-5);
@@ -177,7 +177,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(Main().MoveNode(Node("A"), &Node("B")));
             LaidOutElement("Hud").style.rect.x = UILength::Px(kChangedX);
             Canvas("Hud").Invalidate();
-            Require(Node("Foreign", "Other"_intern).GetComponent<TransformComponent>())._x = kChangedX;
+            MoveToX(Require(Node("Foreign", "Other"_intern).GetComponent<TransformComponent>()), kChangedX);
             _manager->SetActiveScene("Other"_intern);
         }
 

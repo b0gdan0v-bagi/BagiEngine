@@ -3,9 +3,11 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -25,12 +27,7 @@ namespace BECore::Tests {
         /// Adds a node with a transform at x = @p x and, when @p withQuad is set, a quad, under the root.
         IntrusivePtr<SceneNode> AddNode(Scene& scene, const char* name, float x, bool withQuad) {
             auto node = scene.CreateNode(PoolString::Intern(name), nullptr);
-            auto transform = BECore::New<TransformComponent>();
-            transform->_x = x;
-            transform->_y = x + 1.0f;
-            transform->_width = x + 2.0f;
-            transform->_height = x + 3.0f;
-            node->AddComponent(transform);
+            AddNodeBox(*node, {x, x + 1.0f, x + 2.0f, x + 3.0f});
             if (withQuad) {
                 node->AddComponent(BECore::New<QuadRendererComponent>());
             }
@@ -79,7 +76,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(IsGreen(At(calls, 0).color));
         }
 
-        Require(node->GetComponent<TransformComponent>())._x = 40.0f;
+        MoveToX(Require(node->GetComponent<TransformComponent>()), 40.0f);
         Require(node->GetComponent<QuadRendererComponent>())._color = kGreen;
 
         const Vector<DrawCall>& calls = Draw();
@@ -92,7 +89,7 @@ namespace BECore::Tests {
         auto node = AddNode(*_scene, "Quad", 5.0f, true);
         EXPECT_EQ(At(Draw(), 0).kind, DrawKind::Rect);
 
-        Require(node->GetComponent<TransformComponent>())._rotation = 30.0f;
+        Require(node->GetComponent<TransformComponent>()).SetRotationDegrees(30.0f);
 
         EXPECT_EQ(At(Draw(), 0).kind, DrawKind::Geometry);
     }

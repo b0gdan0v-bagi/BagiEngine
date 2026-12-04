@@ -11,6 +11,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -165,13 +166,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(ComponentCardTest, ResetGivesTheDefaultsAndDropsTheMarksOfTheComponent) {
-        _transform->_x = 12.0f;
+        MoveToX(*_transform, 12.0f);
         _service.ReportTouch(_agent.Get(), kNode, _transform->GetTypeMeta().typeName, "x");
         _highlights.Update(0.0f);
 
         Choose("Reset");
 
-        EXPECT_FLOAT_EQ(_transform->_x, 0.0f);
+        EXPECT_FLOAT_EQ(_transform->GetPosition2D().x, 0.0f);
         EXPECT_TRUE(_changed);
         EXPECT_EQ(_highlights.FindMark(kNode, _transform->GetTypeMeta().typeName, "x"), nullptr);
         EXPECT_EQ(Find("Reset"), nullptr) << "the menu closed";
@@ -188,7 +189,7 @@ namespace BECore::Tests {
         const IntrusivePtr<FakeClipboard> clipboard = New<FakeClipboard>();
         const ScopedClipboardBackend scope{IntrusivePtr<IClipboardBackend>(clipboard)};
         const ToastRecorder toasts;
-        _transform->_x = 12.0f;
+        MoveToX(*_transform, 12.0f);
 
         Choose("Copy");
 

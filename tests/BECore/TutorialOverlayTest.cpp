@@ -639,7 +639,7 @@ namespace BECore::Tests {
         Node("Gem").SetEditorFlags(EditorFlags::None);
         Frame();
         EXPECT_FALSE(ReachesOther());
-        Require(Node("Gem").GetComponent<TransformComponent>())._x = -500.0f;
+        MoveToX(Require(Node("Gem").GetComponent<TransformComponent>()), -500.0f);
         Frame();
         EXPECT_TRUE(ReachesOther()) << "off the output";
     }

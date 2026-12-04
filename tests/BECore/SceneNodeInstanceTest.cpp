@@ -4,6 +4,7 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -153,15 +154,15 @@ namespace BECore::Tests {
 
     TEST_F(SceneNodeInstanceTest, OneChangedFieldIsOneAttributeInOneComponent) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box"/>)");
-        Require(node.GetComponent<TransformComponent>())._x = 7.0f;
+        MoveToX(Require(node.GetComponent<TransformComponent>()), 7.0f);
 
         ExpectBuilt(node, R"(<node ref="nodes/Box"><components><component type="TransformComponent" x="7"/></components></node>)");
     }
 
     TEST_F(SceneNodeInstanceTest, AValueChangedBackIsNoOverride) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box" name="Crate"/>)");
-        Require(node.GetComponent<TransformComponent>())._x = 7.0f;
-        Require(node.GetComponent<TransformComponent>())._x = 1.0f;
+        MoveToX(Require(node.GetComponent<TransformComponent>()), 7.0f);
+        MoveToX(Require(node.GetComponent<TransformComponent>()), 1.0f);
         node.SetName("Box"_intern);
 
         ExpectBuilt(node, R"(<node ref="nodes/Box"/>)");
@@ -202,8 +203,8 @@ namespace BECore::Tests {
 
     TEST_F(SceneNodeInstanceTest, ChangesInTwoComponentsAreTwoComponentElements) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box"/>)");
-        Require(node.GetComponent<TransformComponent>())._y = 9.0f;
-        Require(node.GetComponent<TransformComponent>())._width = 31.0f;
+        MoveToY(Require(node.GetComponent<TransformComponent>()), 9.0f);
+        ASSERT_TRUE(SetNodeSize(node, {31.0f, GetNodeSize(node).value_or(Vec2{}).y}));
         Require(node.GetComponent<QuadRendererComponent>())._color = Color{9, 8, 7, 255};
 
         String result;
@@ -347,7 +348,7 @@ namespace BECore::Tests {
     TEST_F(SceneNodeInstanceTest, AnEditOfAnUntidyFileIsStillOneOverride) {
         WriteFile(_dir / "nodes" / "Box.xml", kUntidyBoxNode);
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box"/>)");
-        Require(node.GetComponent<TransformComponent>())._rotation = 45.0f;
+        Require(node.GetComponent<TransformComponent>()).SetRotationDegrees(45.0f);
 
         ExpectBuilt(node, R"(<node ref="nodes/Box"><components><component type="TransformComponent" rotation="45"/></components></node>)");
     }

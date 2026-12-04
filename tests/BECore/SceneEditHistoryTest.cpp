@@ -153,7 +153,7 @@ namespace BECore::Tests {
 
         check("add node", [&] { ASSERT_TRUE(_history.AddNode(*_scene, "New"_intern, &Node("B"))); });
         check("add component", [&] { ASSERT_TRUE(_history.AddComponent(*_scene, Node("New"), New<TransformComponent>())); });
-        check("edit component", [&] { ASSERT_TRUE(EditComponent(Transform("New"), [&] { Transform("New")._x = kMovedX; })); });
+        check("edit component", [&] { ASSERT_TRUE(EditComponent(Transform("New"), [&] { MoveToX(Transform("New"), kMovedX); })); });
         check("replace component", [&] { ASSERT_TRUE(_history.AddComponent(*_scene, Node("A"), New<TransformComponent>())); });
         check("remove component", [&] { ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("A"), "SceneEventCounter")); });
         check("rename", [&] { ASSERT_TRUE(_history.RenameNode(*_scene, Node("B1"), "Renamed"_intern)); });
@@ -185,8 +185,8 @@ namespace BECore::Tests {
         const String before = Written();
         IComponent* const both[] = {&Transform("A"), &Transform("B")};
         _history.BeginEdit(*_scene, _capture, both);
-        Transform("A")._x = kMovedX;
-        Transform("B")._x = kMovedX;
+        MoveToX(Transform("A"), kMovedX);
+        MoveToX(Transform("B"), kMovedX);
         ASSERT_TRUE(_history.CommitEdit(*_scene, _capture, "Move two"));
 
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
@@ -196,12 +196,12 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditHistoryTest, AnEditThatIsNotOpenOrChangedNothingRecordsNothing) {
         EXPECT_FALSE(EditComponent(Transform("A"), [] {}));
-        Transform("A")._x = kMovedX;
+        MoveToX(Transform("A"), kMovedX);
         EXPECT_FALSE(_history.CommitEdit(*_scene, _capture, "Twice"));
         IComponent* const components[] = {&Transform("A")};
         _history.BeginEdit(*_scene, _capture, components);
         _capture.Release();
-        Transform("A")._x = 0.0f;
+        MoveToX(Transform("A"), 0.0f);
         EXPECT_FALSE(_history.CommitEdit(*_scene, _capture, "Released"));
 
         EXPECT_FALSE(_history.RenameNode(*_scene, Node("A"), "A"_intern));
@@ -279,7 +279,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditHistoryTest, AStepWhoseNodeIsGoneIsDroppedAndTheSceneStaysDirty) {
         ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Doomed"_intern));
-        ASSERT_TRUE(EditComponent(Transform("A"), [&] { Transform("A")._x = kMovedX; }));
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { MoveToX(Transform("A"), kMovedX); }));
         _history.MarkSaved();
         _scene->GetRootNode().RemoveChild(&Node("Doomed"));
         Node("A").RemoveComponent("TransformComponent"_intern);
@@ -310,7 +310,7 @@ namespace BECore::Tests {
         Scene& other = Require(_manager->GetSceneByName("Other"_intern));
         IComponent* const components[] = {&Transform("A")};
         _history.BeginEdit(*_scene, _capture, components);
-        Transform("A")._x = kMovedX;
+        MoveToX(Transform("A"), kMovedX);
 
         EXPECT_FALSE(_history.CommitEdit(other, _capture, "Late"));
 
@@ -415,14 +415,14 @@ namespace BECore::Tests {
         const String start = Written();
         ASSERT_TRUE(_history.RenameNode(*_scene, Node("A"), "Edited"_intern));
         _history.MarkSaved();
-        ASSERT_TRUE(EditComponent(Transform("Edited"), [&] { Transform("Edited")._x = kMovedX; }));
+        ASSERT_TRUE(EditComponent(Transform("Edited"), [&] { MoveToX(Transform("Edited"), kMovedX); }));
         const String edited = Written();
         const SceneStateSnapshot snapshot = SceneStateSnapshot::Capture(*_manager);
 
         _history.OpenTrial();
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
         ASSERT_TRUE(_history.RemoveNode(*_scene, Node("B")));
-        ASSERT_TRUE(EditComponent(Transform("Edited"), [&] { Transform("Edited")._y = kMovedX; }));
+        ASSERT_TRUE(EditComponent(Transform("Edited"), [&] { MoveToY(Transform("Edited"), kMovedX); }));
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied) << "a trial has steps of its own";
         ASSERT_TRUE(snapshot.Restore(*_manager));
         _history.DropTrial();
@@ -607,7 +607,7 @@ namespace BECore::Tests {
         _history.BeginGroup(*_scene, "Several");
         ASSERT_TRUE(_history.MoveNode(*_scene, Node("A"), &Node("B"), 1));
         ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Renamed"_intern, "name"));
-        ASSERT_TRUE(EditComponent(Transform("A"), [&] { Transform("A")._x = kMovedX; }, "drag"));
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { MoveToX(Transform("A"), kMovedX); }, "drag"));
         ASSERT_TRUE(_history.InsertListElement(*_scene, Canvas(), "elements[0].children", {}, "UIElement").has_value());
         ASSERT_TRUE(EditComponent(Canvas(), [&] { Panel().children.front()->name = "Inner"_intern; }));
         ASSERT_TRUE(_history.AddComponent(*_scene, Node("A"), New<QuadRendererComponent>()));
@@ -628,7 +628,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(_history.IsDirty());
         }
         // The next edit of a gesture of the group joins nothing
-        ASSERT_TRUE(EditComponent(Transform("A"), [&] { Transform("A")._x = 0.0f; }, "drag"));
+        ASSERT_TRUE(EditComponent(Transform("A"), [&] { MoveToX(Transform("A"), 0.0f); }, "drag"));
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
     }
 

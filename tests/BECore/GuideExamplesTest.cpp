@@ -4,6 +4,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -249,8 +250,8 @@ namespace BECore::Tests {
         const auto oneTransform = one->GetComponent<TransformComponent>();
         const auto oneText = one->GetComponent<TextComponent>();
         ASSERT_TRUE(oneTransform && oneText);
-        EXPECT_FLOAT_EQ(oneTransform->_x, 100.0f);
-        EXPECT_FLOAT_EQ(oneTransform->_width, 220.0f);
+        EXPECT_FLOAT_EQ(oneTransform->GetPosition2D().x, 100.0f);
+        EXPECT_FLOAT_EQ(GetNodeSize(*one).value_or(Vec2{}).x, 220.0f);
         EXPECT_EQ(oneText->_text, "One");
         EXPECT_FLOAT_EQ(oneText->_fontSize, 32.0f);
 
