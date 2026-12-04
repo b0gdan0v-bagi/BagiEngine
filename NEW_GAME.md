@@ -100,7 +100,7 @@ The rules are the game's own files, with the same headings as the engine's, beca
 
 | File | Template | What to fill in |
 |------|----------|-----------------|
-| `.claude/settings.json` | Mahjong's | as it is: the SessionStart hook that gives a hand session the machine's pool of build jobs |
+| `.claude/settings.json` | [.claude/settings.json](.claude/settings.json) of the engine | `cp engine/.claude/settings.json .claude/settings.json`: the SessionStart hook that gives a hand session the machine's pool of build jobs. Copied, not linked, so the game may add settings of its own; the hook's logic is a script of the engine and comes with `Update engine` |
 | `.claude/rules/build-project.md` | [.claude/rules/build-project.md](.claude/rules/build-project.md) of the engine (Chess has a filled one) | Product `Bagi<Name>`, Tests `<Name>Tests`, source paths `src tests`, the extra configure trigger "the pointer of `engine` moved", `--root .` everywhere, format scope `src/`, `config/`, `tests/` |
 | `.claude/rules/todo-project.md` | Chess's | two areas: game (`<area>`, `<R>` = `.`, base `main`) and engine (`engine`, `<R>` = `engine`, base `games/<area>`); the zones nobody edits (the vendored code of `engine/`); the classifier's `needs engine change` |
 | `.claude/rules/engine-and-todo.md` | Chess's | the names of the game and of the branch `games/<area>` |
@@ -143,6 +143,7 @@ ctest --preset macos-debug
 - Release path: the sources stay XML; build the release preset, run `<Name>Cook` (`engine/src/Modules/BECore/Cook/CLAUDE.md`) and ship `cooked/<Name>/layer*/config` in place of `config/`. `be_add_game_cook_test(Bagi<Name>)` puts the check into `ctest`.
 - A game with a control API adds `be_add_game_control_tests(Bagi<Name> ...)`. ctest skips it (77) when the executable is not built.
 - `ctest --preset <p>` runs 8 tests at once (`execution.jobs` of `test-base` in the included presets; `-j1` switches it off), so the game's own tests must be safe side by side: temp names from `<Common/TempPath.h>` (`engine/tests/Common/TempPath.h`), port 0, polling instead of fixed sleeps, or `RUN_SERIAL` / `RESOURCE_LOCK` on the one that cannot (`.claude/rules/tests-module.md`).
+- `python3 engine/CI/scripts/check_session_hook.py --root .` exits 0: `.claude/settings.json` holds the engine's SessionStart hook (section 4; ctest `BagiSessionHookCheck` of `<p>-all` is the same check).
 - `python3 engine/tools/todo/todo.py list --area <area>` works (empty at first). This check alone needs the store.
 
 ### The editor in a browser (optional)

@@ -25,7 +25,7 @@ namespace BECore::Tests {
         constexpr StringView kLibraryXml = R"(<root>
   <sprites>
     <sprite name="Plain" texturePath="assets/a.png"><srcRect x="1" y="2" w="3" h="4"/></sprite>
-    <sprite name="Grouped" texturePath="assets/b.png"><srcRect x="0" y="0" w="8" h="8"/><atlas name="ui"/></sprite>
+    <sprite name="Grouped" texturePath="assets/b.png" mipmaps="false"><srcRect x="0" y="0" w="8" h="8"/><atlas name="ui"/></sprite>
     <sprite name="PackedBare" texturePath="assets/atlas.png"><srcRect x="5" y="6" w="7" h="8"/>
       <atlas name="ui"><source texturePath="assets/c.png"><rect x="1" y="1" w="2" h="2"/></source></atlas></sprite>
     <sprite name="Packed" texturePath="assets/atlas.png"><srcRect x="9" y="9" w="4" h="4"/>
@@ -141,6 +141,10 @@ namespace BECore::Tests {
         const SpriteEntry* plain = fromBin.GetSprite("Plain"_intern);
         ASSERT_NE(plain, nullptr);
         EXPECT_FALSE(plain->atlas.has_value());
+        EXPECT_FALSE(plain->mipmaps.has_value());
+        const SpriteEntry* grouped = fromBin.GetSprite("Grouped"_intern);
+        ASSERT_NE(grouped, nullptr);
+        EXPECT_EQ(grouped->mipmaps, Optional<bool>(false));
         EXPECT_EQ(plain->texturePath.ToStringView(), "assets/a2.png") << "the later of two entries of one name is what the file carries";
     }
 

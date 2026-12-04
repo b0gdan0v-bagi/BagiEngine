@@ -2,7 +2,6 @@
 // read back from the draw data, by the handle of the texture it made.
 
 #include <BECore/FakeControlEndpoint.h>
-#include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -45,8 +44,9 @@ namespace BECore::Tests {
         /// Keeps every texture it made, so a test sees whether somebody else still holds one
         class TextureTrackingRenderer final : public RecordingRenderer {
         public:
-            IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override {
-                made.emplace_back(New<HandleTexture>(Vector<uint8_t>(rgba, rgba + size_t{width} * height * 4), width, height));
+            using IRenderer::CreateTexture;
+            IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override {
+                made.emplace_back(New<HandleTexture>(Vector<uint8_t>(rgba, rgba + size_t{width} * height * 4), width, height, mips));
                 return made.back();
             }
 
@@ -233,6 +233,14 @@ namespace BECore::Tests {
         EXPECT_GT(_renderer->waitIdleCalls, 0u);
         EXPECT_TRUE(Drawn(1).has_value());
         EXPECT_TRUE(_renderer->calls.empty()) << "a scene of this process was drawn";
+    }
+
+    TEST_F(RemoteViewportTest, ThePictureTextureAsksForNoMipChain) {
+        ASSERT_NO_FATAL_FAILURE(AttachAndShow());
+
+        const auto* picture = dynamic_cast<const RecordedTexture*>(At(_renderer->made, 0).Get());
+        ASSERT_NE(picture, nullptr);
+        EXPECT_EQ(picture->GetRequestedMips(), TextureMips::None());
     }
 
     TEST_F(RemoteViewportTest, AClickOnThePictureSelectsWhatTheProgramShowsThereAndAClickOnABarAsksNothing) {

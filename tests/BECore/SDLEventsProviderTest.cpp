@@ -120,6 +120,18 @@ namespace BECore::Tests {
             }
         };
 
+        struct QuitRecorder : public SubscriptionHolder {
+            int quits = 0;
+
+            QuitRecorder() {
+                Subscribe<ApplicationEvents::QuitEvent, &QuitRecorder::OnQuit>(this);
+            }
+
+            void OnQuit() {
+                ++quits;
+            }
+        };
+
         /// Registers a handler in the global UIInput for its own lifetime, so a case that returns early leaves no dangling handler behind
         class ScopedUIInputHandler {
         public:
@@ -155,6 +167,8 @@ namespace BECore::Tests {
             int motions = 0;
         };
 
+        constexpr SDL_WindowID kWindowId = 1;  // DensityWindow
+
         /// A window that only has a pixel density (2 is a Retina display)
         class DensityWindow : public IMainWindow {
         public:
@@ -176,6 +190,10 @@ namespace BECore::Tests {
 
             int GetHeight() const override {
                 return 600;
+            }
+
+            uint32_t GetWindowId() const override {
+                return kWindowId;
             }
 
             float GetPixelDensity() const override {
@@ -245,6 +263,13 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(PushEvent(event));
         }
 
+        void PushCloseRequest(SDL_WindowID window) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+            event.window.windowID = window;
+            ASSERT_NO_FATAL_FAILURE(PushEvent(event));
+        }
+
         void PushText(const char* text) {
             SDL_Event event{};
             event.type = SDL_EVENT_TEXT_INPUT;
@@ -253,8 +278,7 @@ namespace BECore::Tests {
         }
 
         constexpr SDL_TouchID kScreenTouch = 77;  // a touch screen: neither the trackpad nor the pen id
-        constexpr SDL_WindowID kWindowId = 1;
-        constexpr float kWindowWidth = 800.0f;  // DensityWindow
+        constexpr float kWindowWidth = 800.0f;    // DensityWindow
         constexpr float kWindowHeight = 600.0f;
 
         void PushFinger(SDL_EventType type, SDL_FingerID finger, float x, float y, float dx = 0.0f, float dy = 0.0f, SDL_TouchID touch = kScreenTouch, SDL_WindowID window = kWindowId) {
@@ -792,6 +816,37 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.safeAreaChanges, 0);
     }
 
+    TEST_F(SDLEventsProviderTest, ACloseRequestOfTheMainWindowQuitsEvenAPausedGame) {
+        InstallWindow(1.0f);
+        CoreManager::GetPause().SetPaused(true);
+        InputRecorder recorder;
+        QuitRecorder quit;
+        ASSERT_NO_FATAL_FAILURE(PushCloseRequest(kWindowId));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(quit.quits, 1);
+        EXPECT_EQ(recorder.windowEvents, Vector<SDL_EventType>{SDL_EVENT_WINDOW_CLOSE_REQUESTED});
+    }
+
+    TEST_F(SDLEventsProviderTest, ACloseRequestOfAnotherWindowQuitsNothing) {
+        InstallWindow(1.0f);
+        InputRecorder recorder;
+        QuitRecorder quit;
+        ASSERT_NO_FATAL_FAILURE(PushCloseRequest(kWindowId + 1));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(quit.quits, 0);
+        EXPECT_EQ(recorder.windowEvents, Vector<SDL_EventType>{SDL_EVENT_WINDOW_CLOSE_REQUESTED});
+    }
+
+    TEST_F(SDLEventsProviderTest, ACloseRequestWithNoMainWindowQuitsNothing) {
+        QuitRecorder quit;
+        ASSERT_NO_FATAL_FAILURE(PushCloseRequest(kWindowId));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(quit.quits, 0);
+    }
+
     TEST_F(SDLEventsProviderTest, ASafeAreaChangeIsItsOwnEvent) {
         InputRecorder recorder;
         SDL_Event event{};
@@ -1128,22 +1183,6 @@ namespace BECore::Tests {
 
         EXPECT_EQ(downs.clicks.size(), 1u + kMaxFingerPointers);
     }
-
-    namespace {
-
-        struct QuitRecorder : public SubscriptionHolder {
-            int quits = 0;
-
-            QuitRecorder() {
-                Subscribe<ApplicationEvents::QuitEvent, &QuitRecorder::OnQuit>(this);
-            }
-
-            void OnQuit() {
-                ++quits;
-            }
-        };
-
-    }  // namespace
 
     TEST_F(SDLEventsProviderTest, BackGoesToTheLifecycleNotToTheGameAsAKey) {
         InputRecorder recorder;

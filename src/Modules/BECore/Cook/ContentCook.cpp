@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/DocumentCook.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Reflection/BinarySerializer.h>
@@ -9,7 +10,6 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeFiles.h>
-#include <BECore/Scene/SceneNodeInstance.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -138,41 +138,6 @@ namespace BECore {
             manager->Serialize(writer);
         }
 
-        /// A node file as `Scene::InstantiateNode` reads it: the node of the file, its children inline (a node file has no references of its own)
-        void CookNode(StringView stem, const XmlNode& root, BinarySerializer& writer, Vector<String>& findings) {
-            if (const auto version = CheckContentVersion(root.GetPugiNode(), Format("Config '{}'", stem)); !version) {
-                findings.push_back(version.error());
-                return;
-            }
-            if (root.GetPugiNode().attribute(kNodeRefAttribute.data())) {
-                findings.push_back("the node of a node file cannot be a reference itself");
-                return;
-            }
-            XmlDeserializer reader;
-            if (!reader.LoadFromXmlNode(root)) {
-                findings.push_back("the document cannot be read");
-                return;
-            }
-            reader.SetDiagnostics(DiagnosticsMode::Error);
-            reader.NoteKnownKey(kContentVersionAttribute);
-            const IntrusivePtr<SceneNode> node = DeserializeNode(reader, stem);
-            reader.FinishLoad();
-            AppendFindings(reader, findings);
-            if (!findings.empty()) {
-                return;
-            }
-            // The binary form of the root node carries no type, so a subclass would load as a plain SceneNode
-            if (node->GetTypeMeta() != SceneNode::GetStaticTypeMeta()) {
-                findings.push_back(Format("the node is a '{}', and a node file cooks only as a SceneNode", node->GetTypeMeta().typeName));
-                return;
-            }
-            if (!WriteContentStamp(writer, kNodeRootType)) {
-                findings.push_back(Format("the type '{}' is not reflected in this program", kNodeRootType));
-                return;
-            }
-            node->Serialize(writer);
-        }
-
         /// Cooks the XML file @p source into @p target when its root element or its stem says how; false (nothing written, @p findings empty) when it is to be copied
         bool CookXml(const FileSystem& fs, const ContentCookRegistry& registry, const Path& source, const Path& target, Vector<String>& findings) {
             const String stem(PathStem(source.View()));
@@ -191,7 +156,8 @@ namespace BECore {
             if (rootName == kSceneConfigRootName) {
                 CookScene(fs, stem, root, writer, findings);
             } else if (rootName == kNodeFileRootName) {
-                CookNode(stem, root, writer, findings);
+                // A node file as `Scene::InstantiateNode` reads it: the node of the file, its children inline (it has no references of its own)
+                CookNodeDocument(stem, root, writer, findings);
             } else if (cooker != nullptr) {
                 CookWith(*cooker, root, writer, findings);
             } else {

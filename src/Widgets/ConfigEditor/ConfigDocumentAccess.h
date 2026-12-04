@@ -9,6 +9,8 @@
 namespace BECore {
 
     class ConfigDocumentSession;
+    class ContentFindings;
+    struct ContentReferenceSources;
 
     /**
      * @brief A config document by property path, for a client of the control API
@@ -36,5 +38,14 @@ namespace BECore {
      * map, a pair or a variant is `not_a_value` and read with the value around it. Nothing is written on an error.
      */
     [[nodiscard]] std::expected<void, ControlError> WriteConfigSnapshot(ConfigDocumentSession& session, StringView path, JsonWriter& writer);
+
+    /**
+     * @brief Adds to @p findings the broken references of the root's object and of every element of its lists, disabled ones too, each at the property
+     * path of the field, and one `Unchecked` warning for what a config is not checked for
+     *
+     * The objects of the document are visited as they are, with the unsaved edits: nothing is read anew, because a new object of a config runs hooks.
+     * `not_editable`, with the note of the session, for a config that is edited as text.
+     */
+    [[nodiscard]] std::expected<void, ControlError> ValidateConfigSession(ConfigDocumentSession& session, const ContentReferenceSources& references, ContentFindings& findings);
 
 }  // namespace BECore

@@ -19,8 +19,9 @@ namespace BECore {
         constexpr size_t kBannerIssues = 3;
         constexpr const char* kBannerId = "banner";
 
-        /// The host of a `Dialogs` asset: a window that draws nothing and takes nothing, so only the modals opened from it show. It must stay a window (a popup is opened from one),
-        /// and one pixel is enough: a modal is a window of its own, placed on the display
+        /// The host of a `Dialogs` asset: a window that draws nothing and takes nothing, so only the modals opened from it show. It must stay a window (a popup is opened from one)
+        /// and be bound to the main viewport: with viewports on, positions are desktop coordinates, and a window outside the main one gets a platform window of its own, drawn black,
+        /// where its modals then open too. ImGui clamps the size up to `style.WindowMinSize`, which does not matter for such a window
         constexpr ImGuiWindowFlags kDialogsHostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
                                                        ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs |
                                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
@@ -289,7 +290,9 @@ namespace BECore {
         ImGuiWindowFlags flags = ImGuiWindowFlags_None;
         if (dialogs) {
             flags = kDialogsHostFlags;
-            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+            ImGui::SetNextWindowPos(mainViewport->Pos);
+            ImGui::SetNextWindowViewport(mainViewport->ID);
             ImGui::SetNextWindowSize(kDialogsHostSize);
         } else {
             flags = PanelWindowFlags(asset);

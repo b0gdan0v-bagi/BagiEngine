@@ -108,20 +108,31 @@ namespace BECore {
         }
     }
 
-    void AppendSceneNodeSegment(String& path, const SceneNode& node) {
-        const StringView name = node.GetName().ToStringView();
-        for (const char symbol : name) {
-            if (IsEscaped(symbol)) {
-                path.push_back(kEscape);
+    namespace {
+
+        void AppendEscapedName(String& path, const SceneNode& node) {
+            for (const char symbol : node.GetName().ToStringView()) {
+                if (IsEscaped(symbol)) {
+                    path.push_back(kEscape);
+                }
+                path.push_back(symbol);
             }
-            path.push_back(symbol);
         }
-        const SceneNode* parent = node.GetParent();
-        if (parent == nullptr) {
-            return;
+
+    }  // namespace
+
+    void AppendSceneNodeSegment(String& path, const SceneNode& node) {
+        if (const SceneNode* parent = node.GetParent()) {
+            AppendSceneNodeSegment(path, *parent, node);
+        } else {
+            AppendEscapedName(path, node);
         }
+    }
+
+    void AppendSceneNodeSegment(String& path, const SceneNode& parent, const SceneNode& node) {
+        AppendEscapedName(path, node);
         uint32_t earlier = 0;
-        for (const auto& sibling : parent->GetChildren()) {
+        for (const auto& sibling : parent.GetChildren()) {
             if (sibling.Get() == &node) {
                 break;
             }

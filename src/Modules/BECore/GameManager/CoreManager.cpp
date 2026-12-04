@@ -29,11 +29,13 @@
 #include <BECore/Logger/OutputSink.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/PoolString/PoolStringMonitor.h>
 #include <BECore/PoolString/PoolStringsControl.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -66,6 +68,7 @@
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
@@ -208,6 +211,16 @@ namespace BECore {
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
         RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });
+        const auto rendererOutput = []() -> Optional<Vec2> {
+            const IntrusivePtr<IRenderer>& renderer = GetRenderer();
+            if (!renderer) {
+                return std::nullopt;
+            }
+            return Vec2{renderer->GetOutputWidth(), renderer->GetOutputHeight()};
+        };
+        const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
+        RegisterContentValidateControl(
+            *_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterInputControl(*_controlService);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);
@@ -217,7 +230,7 @@ namespace BECore {
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
-        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, [] { return GetWidgetManager().GetMode() == RunMode::Editor; });
+        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
         _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
         _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);

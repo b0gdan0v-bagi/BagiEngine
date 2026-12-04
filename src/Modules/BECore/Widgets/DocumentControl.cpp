@@ -36,11 +36,10 @@ namespace BECore {
         }
 
         /// Why nothing reaches the document of which @p matches picks the editor row: its kind has no source, or it is unknown, as @p unknown says
-        template <typename TMatches>
-        std::unexpected<ControlError> RefuseMissing(const DocumentContext& context, const TMatches& matches, String unknown) {
-            const Vector<EditorDocumentState> rows = context.panels.Collect();
-            const auto row = eastl::find_if(rows.begin(), rows.end(), matches);
-            if (row != rows.end() && !context.documents.Supports(row->kind)) {
+        std::unexpected<ControlError> RefuseMissing(const ContentDocuments& documents, const EditorDocuments& panels, FunctionRef<bool(const EditorDocumentState&)> matches, String unknown) {
+            const Vector<EditorDocumentState> rows = panels.Collect();
+            const auto row = eastl::find_if(rows.begin(), rows.end(), [&matches](const EditorDocumentState& state) { return matches(state); });
+            if (row != rows.end() && !documents.Supports(row->kind)) {
                 return Refused(ContentDocumentErrors::kUnsupportedKind, Format("the '{}' documents are not edited through the doc methods", EditorDocumentKindName(row->kind).ToStringView()));
             }
             return Refused(ContentDocumentErrors::kUnknownDocument, std::move(unknown));
@@ -51,14 +50,11 @@ namespace BECore {
             if (!id) {
                 return std::unexpected(std::move(id.error()));
             }
-            ContentDocument* const document = context.documents.Find(*id);
-            if (document == nullptr) {
-                const StringView wanted(*id);
-                return RefuseMissing(
-                    context, [wanted](const EditorDocumentState& row) { return StringView(row.id) == wanted; },
-                    Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(wanted)));
+            const std::expected<ContentDocument*, ControlError> document = RequireOpenDocument(context.documents, context.panels, *id);
+            if (!document) {
+                return std::unexpected(document.error());
             }
-            return RequestedDocument{std::move(*id), document};
+            return RequestedDocument{std::move(*id), *document};
         }
 
         /// `path`, which may be left out unless @p needsPath, and `node`, `component` and `index`, which the document takes or refuses
@@ -171,7 +167,7 @@ namespace BECore {
             if (*opened == nullptr) {
                 const StringView wanted(*path);
                 call.Fail(RefuseMissing(
-                              context, [wanted](const EditorDocumentState& row) { return StringView(row.path) == wanted; },
+                              context.documents, context.panels, [wanted](const EditorDocumentState& row) { return StringView(row.path) == wanted; },
                               Format("no document has the file '{}': doc_list lists them", ShownClientText(wanted)))
                               .error());
                 return;
@@ -290,8 +286,8 @@ namespace BECore {
 
         void Register(ControlService& service, StringView method, const IntrusivePtr<DocumentContext>& context, void (*handle)(ControlCall&, DocumentContext&)) {
             service.RegisterHandler(method, [context, handle](ControlCall& call) {
-                if (!context->editorRuns || !context->editorRuns()) {
-                    call.Fail(EditorControlErrors::kNotEditor, "the documents are those of the editor: they exist only in the Editor run mode");
+                if (const auto runs = RequireEditorRuns(context->editorRuns); !runs) {
+                    call.Fail(runs.error());
                     return;
                 }
                 handle(call, *context);
@@ -299,6 +295,22 @@ namespace BECore {
         }
 
     }  // namespace
+
+    std::expected<void, ControlError> RequireEditorRuns(EditorRunsProvider& editorRuns) {
+        if (!editorRuns || !editorRuns()) {
+            return Refused(EditorControlErrors::kNotEditor, "the documents are those of the editor: they exist only in the Editor run mode");
+        }
+        return {};
+    }
+
+    std::expected<ContentDocument*, ControlError> RequireOpenDocument(ContentDocuments& documents, const EditorDocuments& panels, StringView id) {
+        if (ContentDocument* const document = documents.Find(id)) {
+            return document;
+        }
+        return RefuseMissing(
+            documents, panels, [id](const EditorDocumentState& row) { return StringView(row.id) == id; },
+            Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(id)));
+    }
 
     void RegisterDocumentControl(ControlService& service, ContentDocuments& documents, const EditorDocuments& panels, EditorRunsProvider editorRuns) {
         const IntrusivePtr<DocumentContext> context = New<DocumentContext>(documents, panels, std::move(editorRuns));

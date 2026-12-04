@@ -184,7 +184,8 @@ namespace BECore {
                 }
             }
 
-            IntrusivePtr<ITexture> texture = renderer.CreateTexture(pixels.data(), width, height);
+            // No mips: a glyph is drawn 1:1, so the levels would only cost memory
+            IntrusivePtr<ITexture> texture = renderer.CreateTexture(pixels.data(), width, height, TextureMips::None());
             const auto pageIndex = static_cast<int32_t>(_pages.size());
             const bool uploaded = static_cast<bool>(texture);
             if (uploaded) {

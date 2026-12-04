@@ -1,15 +1,57 @@
 #include "SDLTexture.h"
 
+#include <BECore/Renderer/MipChain.h>
+#include <CoreSDL/SDLRendererBackend.h>
 #include <Generated/SDLTexture.gen.hpp>
 #include <SDL3/SDL.h>
 
 namespace BECore {
 
-    SDLTexture::~SDLTexture() {
-        if (_texture) {
-            SDL_DestroyTexture(_texture);
-            _texture = nullptr;
+    SDLMipTextures::~SDLMipTextures() {
+        Destroy();
+    }
+
+    SDLMipTextures::SDLMipTextures(SDLMipTextures&& other) noexcept : _handles(std::exchange(other._handles, {})), _count(std::exchange(other._count, 0)) {}
+
+    SDLMipTextures& SDLMipTextures::operator=(SDLMipTextures&& other) noexcept {
+        if (this != &other) {
+            Destroy();
+            _handles = std::exchange(other._handles, {});
+            _count = std::exchange(other._count, 0);
         }
+        return *this;
+    }
+
+    std::expected<SDLMipTextures, String> SDLMipTextures::Upload(SDLRendererBackend& backend, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+        const MipChain chain(rgba, width, height, mips);
+        SDLMipTextures textures;
+        for (uint32_t level = 0; level < chain.GetLevelCount(); ++level) {
+            const int levelWidth = static_cast<int>(chain.GetWidth(level));
+            const int levelHeight = static_cast<int>(chain.GetHeight(level));
+            // RGBA32 is the byte order R,G,B,A on any endianness, which is what the caller hands over
+            SDL_Texture* handle = SDL_CreateTexture(backend.GetSDLRenderer(), SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, levelWidth, levelHeight);
+            if (!handle) {
+                return std::unexpected(Format("cannot create a {}x{} texture: {}", levelWidth, levelHeight, SDL_GetError()));
+            }
+            textures._handles[textures._count++] = handle;
+            const uint8_t* pixels = level == 0 ? rgba : chain.GetLevel(level).data();
+            if (!SDL_UpdateTexture(handle, nullptr, pixels, levelWidth * static_cast<int>(MipChain::kTexelBytes))) {
+                return std::unexpected(Format("cannot fill a {}x{} texture: {}", levelWidth, levelHeight, SDL_GetError()));
+            }
+            SDL_SetTextureBlendMode(handle, SDL_BLENDMODE_BLEND);
+        }
+        for (uint32_t level = 0; level < textures._count; ++level) {
+            backend.CountTextureUpload(chain.GetWidth(level), chain.GetHeight(level));
+        }
+        return textures;
+    }
+
+    void SDLMipTextures::Destroy() {
+        for (uint32_t level = 0; level < _count; ++level) {
+            SDL_DestroyTexture(_handles[level]);
+        }
+        _handles = {};
+        _count = 0;
     }
 
     ResourceState SDLTexture::GetState() const {
@@ -21,7 +63,7 @@ namespace BECore {
     }
 
     uint64_t SDLTexture::GetMemoryUsage() const {
-        return static_cast<uint64_t>(_width * _height * 4);
+        return MipChain::ChainBytes(static_cast<uint32_t>(_width), static_cast<uint32_t>(_height), _levels.GetCount());
     }
 
     PoolString SDLTexture::GetTypeName() const {
@@ -36,9 +78,13 @@ namespace BECore {
         return _height;
     }
 
-    void SDLTexture::SetLoaded(PoolString path, SDL_Texture* texture, float width, float height) {
+    uint32_t SDLTexture::GetMipLevelCount() const {
+        return std::max(_levels.GetCount(), 1u);
+    }
+
+    void SDLTexture::SetLoaded(PoolString path, SDLMipTextures levels, float width, float height) {
         _path = path;
-        _texture = texture;
+        _levels = std::move(levels);
         _width = width;
         _height = height;
         _state = ResourceState::Loaded;

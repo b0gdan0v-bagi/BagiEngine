@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
@@ -56,6 +57,10 @@ namespace BECore {
                 return taken;
             }
             return WriteConfigSnapshot(Session(), address.path, writer);
+        }
+
+        [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override {
+            return ValidateConfigSession(Session(), sources.references, findings);
         }
 
         [[nodiscard]] std::expected<Vector<String>, ControlError> Save() override {

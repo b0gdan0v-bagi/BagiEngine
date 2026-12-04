@@ -30,6 +30,9 @@ namespace BECore {
     /// Appends to @p path the segment of @p node, with no separator: its name escaped, and `[n]` when n earlier children of its parent have the name
     void AppendSceneNodeSegment(String& path, const SceneNode& node);
 
+    /// The same for @p node among the children of @p parent, which need not be wired to it: a tree that was read and is in no scene
+    void AppendSceneNodeSegment(String& path, const SceneNode& parent, const SceneNode& node);
+
     /// Appends to @p path the path of @p node from below the root of its tree; nothing for the root itself
     void AppendSceneNodePath(String& path, const SceneNode& node);
 

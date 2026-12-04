@@ -75,6 +75,15 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(FontAtlasTest, APageAsksForNoMipChain) {
+        const uint32_t glyphs[] = {Glyph(U'H')};
+        ASSERT_TRUE(atlas->Prepare(*renderer, glyphs));
+
+        const RecordedTexture* page = AsRecorded(atlas->GetPage(Require(atlas->Find(glyphs[0])).page));
+        ASSERT_NE(page, nullptr);
+        EXPECT_EQ(page->GetRequestedMips(), TextureMips::None());
+    }
+
     TEST_F(FontAtlasTest, AGlyphPictureHasTheCoverageOfTheGlyph) {
         const uint32_t glyphs[] = {Glyph(U'H')};
         atlas->Prepare(*renderer, glyphs);
@@ -254,7 +263,8 @@ namespace BECore::Tests {
     TEST_F(FontAtlasTest, AFailedUploadLeavesTheGlyphsBlankAndSaysSo) {
         class FailingRenderer : public RecordingRenderer {
         public:
-            IntrusivePtr<ITexture> CreateTexture(const uint8_t*, uint32_t, uint32_t) override {
+            using IRenderer::CreateTexture;
+            IntrusivePtr<ITexture> CreateTexture(const uint8_t*, uint32_t, uint32_t, TextureMips) override {
                 return {};
             }
         };

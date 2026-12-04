@@ -35,6 +35,9 @@ namespace BECore {
         entry.name = sprite;
         entry.texturePath = texturePath;
         entry.srcRect = Rect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
+        if (existing != nullptr) {
+            entry.mipmaps = existing->mipmaps;
+        }
         SpriteAtlasLink link;
         link.name = PoolString::Intern(group);
         entry.atlas = link;

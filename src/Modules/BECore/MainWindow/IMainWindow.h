@@ -21,6 +21,11 @@ namespace BECore {
         virtual int GetWidth() const = 0;
         virtual int GetHeight() const = 0;
 
+        /// The id the window events of this window carry (SDL's window id), 0 when it has none
+        [[nodiscard]] virtual uint32_t GetWindowId() const {
+            return 0;
+        }
+
         /**
          * @brief Output pixels per window unit (1 on a standard display, 2 on a Retina one).
          *
@@ -50,6 +55,15 @@ namespace BECore {
 
         /// A window without a person and a display (the SDL dummy driver) that the control API may resize; a real window belongs to the OS
         virtual bool IsHeadless() const {
+            return false;
+        }
+
+        /**
+         * @brief A real window that the run started hidden (`--hidden-window`), so nobody sees it.
+         *
+         * False for a headless window (IsHeadless() answers that one) and for a window the person hides or minimises later.
+         */
+        virtual bool IsHidden() const {
             return false;
         }
 

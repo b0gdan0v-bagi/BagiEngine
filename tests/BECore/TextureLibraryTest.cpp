@@ -621,6 +621,77 @@ namespace BECore::Tests {
         ExpectSameRect(copy.atlas->source->rect, Rect(1, 2, 3, 4));
     }
 
+    TEST(TextureLibraryTest, TheMipmapsAttributeRoundTripsAndIsWrittenOnlyWhenGiven) {
+        TextureLibrary library;
+        ASSERT_NO_FATAL_FAILURE(LoadInto(library, R"(<root><sprites>
+            <sprite name="Off" texturePath="a.png" mipmaps="false"/>
+            <sprite name="Silent" texturePath="b.png"/>
+        </sprites></root>)"));
+        const String written = WriteToString(library);
+        const size_t first = written.find("mipmaps=\"false\"");
+        ASSERT_NE(first, String::npos) << written.c_str();
+        EXPECT_EQ(written.find("mipmaps", first + 1), String::npos) << written.c_str();
+
+        TextureLibrary copy;
+        ASSERT_NO_FATAL_FAILURE(LoadInto(copy, written));
+        EXPECT_EQ(copy.GetSprite("Off"_intern)->mipmaps, Optional<bool>(false));
+        EXPECT_FALSE(copy.GetSprite("Silent"_intern)->mipmaps.has_value());
+    }
+
+    TEST(TextureLibraryTest, OneSpriteThatSaysNoMipmapsSpeaksForItsWholeFile) {
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("Silent", "assets/pixels.png", Rect(0, 0, 8, 8)));
+        SpriteEntry off = MakeEntry("Off", "assets/pixels.png", Rect(8, 0, 8, 8));
+        off.mipmaps = false;
+        library.AddOrUpdate(off);
+        SpriteEntry on = MakeEntry("On", "assets/photo.png", Rect(0, 0, 8, 8));
+        on.mipmaps = true;
+        library.AddOrUpdate(on);
+
+        EXPECT_EQ(library.MipsFor("assets/pixels.png"_intern), TextureMips::None());
+        EXPECT_EQ(library.MipsFor("assets/photo.png"_intern), TextureMips::Full());
+        EXPECT_EQ(library.MipsFor("assets/unnamed.png"_intern), TextureMips::Full());
+    }
+
+    TEST(TextureLibraryTest, APackedAtlasHasAsManyLevelsAsItsPaddingKeepsApart) {
+        /// The padding of the pack record and the levels the atlas may have
+        constexpr Array<Pair<int, uint32_t>, 7> kCases{{{-1, 1}, {0, 1}, {1, 1}, {2, 2}, {3, 2}, {4, 3}, {8, 4}}};
+        for (const auto& [padding, levels] : kCases) {
+            TextureLibrary library;
+            SpriteEntry packed = MakePacked("Packed", "ui", Rect(0, 0, 8, 8), "assets/a.png", Rect(0, 0, 8, 8));
+            AtlasPackRecord record;
+            record.padding = padding;
+            packed.atlas->pack = record;
+            library.AddOrUpdate(packed);
+            EXPECT_EQ(library.MipsFor(packed.texturePath), TextureMips::Limited(levels)) << "padding " << padding;
+            EXPECT_EQ(library.MipsFor(packed.atlas->source->texturePath), TextureMips::Full()) << "the source file is no atlas";
+        }
+    }
+
+    TEST(TextureLibraryTest, TheSmallestLimitOfTheSpritesOfAFileWins) {
+        TextureLibrary library;
+        SpriteEntry wide = MakePacked("Wide", "ui", Rect(0, 0, 8, 8), "assets/a.png", Rect(0, 0, 8, 8));
+        AtlasPackRecord record;
+        record.padding = 8;
+        wide.atlas->pack = record;
+        library.AddOrUpdate(wide);
+        const PoolString atlas = wide.texturePath;
+
+        // A member of the group that is not packed into the file says nothing about its gaps
+        library.AddOrUpdate(MakeGroupMember("Waiting", "assets/atlases/ui.png", Rect(8, 0, 8, 8), "ui"));
+        EXPECT_EQ(library.MipsFor(atlas), TextureMips::Limited(4));
+
+        SpriteEntry narrow = wide;
+        narrow.name = "Narrow"_intern;
+        narrow.atlas->pack->padding = 2;
+        library.AddOrUpdate(narrow);
+        EXPECT_EQ(library.MipsFor(atlas), TextureMips::Limited(2));
+
+        // Packed without a record: the gaps are unknown
+        library.AddOrUpdate(MakePacked("Unrecorded", "ui", Rect(16, 0, 8, 8), "assets/b.png", Rect(0, 0, 8, 8)));
+        EXPECT_EQ(library.MipsFor(atlas), TextureMips::None());
+    }
+
     /// Initialize and Save go through the config manager, which needs the engine services. The engine ships no TextureLibrary.xml
     /// in config/ (the active game does), so the library is empty here; if the engine ever ships one, drop the "empty" expectations.
     class TextureLibraryConfigTest : public ::testing::Test {

@@ -37,7 +37,7 @@ namespace BECore {
         }
         // Cocoa activates the process and gives it a Dock icon inside SDL_Init, which pulls the owner out of a full-screen Space even
         // when the window is hidden; the background policy has to be chosen before that. Other platforms ignore the hint.
-        if (_hidden && !_headless) {
+        if (IsHidden()) {
             SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, kHintEnabled);
         }
 
@@ -78,7 +78,7 @@ namespace BECore {
             flags = SDLUtils::ParseWindowFlags(StringView(windowConfig._windowFlags));
         }
         // A headless window loses SDL_WINDOW_VULKAN: the dummy driver has no Vulkan surface, the software renderer draws instead
-        flags = SDLUtils::ApplyStartOptions(flags, {.headless = _headless, .hidden = _hidden && !_headless, .backend = _backend});
+        flags = SDLUtils::ApplyStartOptions(flags, {.headless = _headless, .hidden = IsHidden(), .backend = _backend});
 #ifdef __EMSCRIPTEN__
         // The browser renderer is SDL's GLES2 one, which recreates a window that lacks SDL_WINDOW_OPENGL. The recreation unregisters
         // every page handler of resize, fullscreenchange and orientationchange (Emscripten removes them by type, not by owner),
@@ -110,7 +110,7 @@ namespace BECore {
             return false;
         }
 
-        if (_hidden && !_headless) {
+        if (IsHidden()) {
             // A window the OS considers hidden gets its drawables at the refresh rate of the display (Metal, MoltenVK), whatever the present
             // mode: a shown window that no display covers is composited like any other but never seen, and its present is not paced
             SDL_SetWindowPosition(_window, kOffscreenPosition, kOffscreenPosition);
@@ -171,6 +171,10 @@ namespace BECore {
             return height;
         }
         return _height;
+    }
+
+    uint32_t SDLMainWindow::GetWindowId() const {
+        return _window != nullptr ? SDL_GetWindowID(_window) : 0;
     }
 
     float SDLMainWindow::GetPixelDensity() const {

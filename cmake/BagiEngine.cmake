@@ -950,6 +950,14 @@ if(ENGINE_BUILD_TESTS)
     # BagiEngineTestSupport: main(), the engine environment and the assert bridge shared by every gtest executable
     add_subdirectory(${BAGI_ENGINE_DIR}/tests/Common)
 
+    # The .claude/settings.json of the top-level checkout against the engine's SessionStart hook, registered here so that a game
+    # has the check too. extended: a game that takes a new engine fails the full run, not the everyday one, until it copies the entry.
+    if(Python3_FOUND)
+        add_test(NAME BagiSessionHookCheck
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_session_hook.py --root ${CMAKE_SOURCE_DIR})
+        set_tests_properties(BagiSessionHookCheck PROPERTIES SKIP_RETURN_CODE 77 LABELS extended)
+    endif()
+
     # The helpers below label their entries: unit (the gtest cases), smoke (the control smoke test), scenario (the scenario
     # files and their QA replays). The test presets select by label (.claude/rules/build-project.md, "Tests"): the default one
     # leaves out extended, the label of an entry that only the full run (<preset>-all) needs; a game marks its own entry so in

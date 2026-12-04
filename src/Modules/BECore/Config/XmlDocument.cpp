@@ -114,7 +114,12 @@ namespace BECore {
         return result;
     }
 
-    String XmlDocument::Serialize() const {
+    void XmlDocument::LoadFromNode(pugi::xml_node root) {
+        Clear();
+        _doc.append_copy(root);
+    }
+
+    String XmlDocument::ToText() const {
         return SerializeCanonical(_doc, _hasByteOrderMark);
     }
 

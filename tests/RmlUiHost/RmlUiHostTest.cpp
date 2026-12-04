@@ -168,7 +168,7 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         /// A texture that tells its renderer how many times the GPU had been waited for when it was freed
         class WatchedTexture : public RecordedTexture {
         public:
-            WatchedTexture(WaitProbeRenderer& owner, Vector<uint8_t> rgba, uint32_t width, uint32_t height) : RecordedTexture(std::move(rgba), width, height), _owner(&owner) {}
+            WatchedTexture(WaitProbeRenderer& owner, Vector<uint8_t> rgba, uint32_t width, uint32_t height, TextureMips mips) : RecordedTexture(std::move(rgba), width, height, mips), _owner(&owner) {}
             ~WatchedTexture() override;
 
         private:
@@ -178,11 +178,12 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         /// Records the order of WaitIdle() and the end of the textures it made, and keeps the last texture it made (a second holder) until the test lets it go
         class WaitProbeRenderer : public RecordingRenderer {
         public:
-            IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override {
+            using IRenderer::CreateTexture;
+            IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override {
                 if (!rgba || width == 0 || height == 0) {
                     return {};
                 }
-                lastMade = New<WatchedTexture>(*this, Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height);
+                lastMade = New<WatchedTexture>(*this, Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, mips);
                 return lastMade;
             }
 
@@ -388,6 +389,22 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         EXPECT_TRUE(textured);
         EXPECT_GE(_renderer->texturesCreated, 1u);
         EXPECT_GT(BoxOf(*doc, "t").w, 0.0f);
+    }
+
+    TEST_F(RmlUiHostTest, AGeneratedTextureAsksForNoMipChain) {
+        auto doc = Doc("Main");
+        ASSERT_TRUE(doc->SetMarkup(Document(R"(<p id="t">Hello</p>)")));
+
+        Draw("Main");
+
+        size_t textured = 0;
+        for (const DrawCall& call : _renderer->calls) {
+            if (const auto* texture = dynamic_cast<const RecordedTexture*>(call.texture)) {
+                ++textured;
+                EXPECT_EQ(texture->GetRequestedMips(), TextureMips::None());
+            }
+        }
+        EXPECT_GT(textured, 0u);
     }
 
     // The glyphs of the text sit on pages of the font engine; each quad is four vertices and six indices, with its UV inside the page

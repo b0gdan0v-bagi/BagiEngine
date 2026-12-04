@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
@@ -19,6 +20,7 @@
 #include <BECore/Scene/ScenePickControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Fuzz/FuzzProbeAccess.h>
@@ -112,6 +114,7 @@ namespace BECore::Fuzz {
 
         IntrusivePtr<SceneManager> scenes;  // before the service: its handlers ask for it. Made on the first request that does
         SceneEditHistory history;           // before the service too, for the same reason
+        const TextureLibrary library;       // empty: every sprite name of the scene is a finding of `content_validate`
 
         // Before the service too: the documents behind the doc methods. One is open, one is not, one refuses to open; none has a file
         ProbeState documentState = MakeFilledProbe();
@@ -149,6 +152,8 @@ namespace BECore::Fuzz {
         // No config manager: a request must never write a file
         RegisterSceneSaveControl(service, activeScene, []() -> ConfigManager* { return nullptr; });
         RegisterDocumentControl(service, documents, panels, [] { return true; });
+        RegisterContentValidateControl(service, {activeScene, []() -> ConfigManager* { return nullptr; }, [&library] { return &library; }, []() -> Optional<Vec2> { return Vec2{1280.0f, 720.0f}; },
+                                                 &documents, &panels, [] { return true; }});
         // The scene of the scene methods as a document: no config manager and never authoring, for the reasons above
         SceneDocumentSource sceneDocuments(activeScene, [] { return false; }, history, []() -> ConfigManager* { return nullptr; }, service);
         const ContentDocumentsHandle sceneHandle = documents.Add(sceneDocuments);

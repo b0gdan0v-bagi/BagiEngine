@@ -82,7 +82,8 @@ namespace BECore {
 
         BE_PROFILE_SCOPE("UIBoxTextureCache::Make");
         const Vector<uint8_t> pixels = UIBoxTexture::Render(layout);
-        IntrusivePtr<ITexture> texture = renderer.CreateTexture(pixels.data(), static_cast<uint32_t>(layout.Width()), static_cast<uint32_t>(layout.Height()));
+        // No mips: the picture is made for the pixels it covers and only its flat middle is stretched
+        IntrusivePtr<ITexture> texture = renderer.CreateTexture(pixels.data(), static_cast<uint32_t>(layout.Width()), static_cast<uint32_t>(layout.Height()), TextureMips::None());
         if (!texture) {
             _rendererFailed = true;
             return nullptr;

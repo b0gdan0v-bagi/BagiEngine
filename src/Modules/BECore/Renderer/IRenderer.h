@@ -10,6 +10,7 @@
 #include <BECore/Renderer/GeometryVertex.h>
 #include <BECore/Renderer/RenderBatch.h>
 #include <BECore/Renderer/RenderCounters.h>
+#include <BECore/Renderer/TextureMips.h>
 #include <BECore/Renderer/ViewTransform.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -112,7 +113,14 @@ namespace BECore {
         // Makes a texture from pixels in memory: RGBA8 (red first), straight alpha, rows packed from the top, so
         // @p rgba holds `width * height * 4` bytes. The pixels are copied. Empty when the size is zero or the backend fails.
         // Main thread only, like every GPU call (a loader running on a pool thread must not call it).
-        [[nodiscard]] virtual IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) = 0;
+        // @p mips limits the levels of its mip chain (MipChain): a full chain costs about a third more memory, so a texture that is only
+        // drawn 1:1 asks for TextureMips::None().
+        [[nodiscard]] virtual IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) = 0;
+
+        // A texture with the whole chain. A backend that overrides the one above adds `using IRenderer::CreateTexture;`.
+        [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+            return CreateTexture(rgba, width, height, TextureMips::Full());
+        }
 
         // Offscreen target shown via ImGui::Image: SetRenderTarget() before drawing the content, UnsetRenderTarget() after.
         // Only while no other render pass is active (before the first draw into the back buffer).
@@ -189,8 +197,8 @@ namespace BECore {
         void PauseCounters();
         void ResumeCounters();
 
-        /// Counts a texture of @p width by @p height RGBA8 pixels as uploaded (RenderCounters::textureUploadBytes), unless the counters are
-        /// paused. A backend or its texture loader calls it once the texture is filled, on the main thread like every GPU call.
+        /// Counts @p width by @p height RGBA8 pixels of a texture as uploaded (RenderCounters::textureUploadBytes), unless the counters are
+        /// paused. A backend or its texture loader calls it for every mip level it filled, on the main thread like every GPU call.
         void CountTextureUpload(uint32_t width, uint32_t height) {
             if (_countersPaused == 0) {
                 _counters.textureUploadBytes += static_cast<uint64_t>(width) * height * kTextureBytesPerPixel;
