@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/UI/UICanvasLayout.h>
@@ -96,6 +97,54 @@ namespace BECore::Tests {
             return image;
         }
 
+        // The picture of the cases of the mip chain, and the side it is shrunk to: an eighth, which is level 3
+        constexpr uint32_t kLargeSide = 64;
+        constexpr uint32_t kLargeLevels = 7;
+        constexpr float kShrunkSide = 8.0f;
+        constexpr uint32_t kPatternBlock = 8;
+        const Color kWhite{255, 255, 255, 255};
+        const Color kBlack{0, 0, 0, 255};
+        const Pixel kPatternAverage{225, 225, 225, 255};  // three quarters of white in linear light
+
+        PixelBuffer MakeLargeImage(FunctionRef<Color(uint32_t column, uint32_t row)> texel) {
+            PixelBuffer image = MakeImage(kLargeSide, kLargeSide, kBlack);
+            for (uint32_t row = 0; row < kLargeSide; ++row) {
+                for (uint32_t column = 0; column < kLargeSide; ++column) {
+                    const Color color = texel(column, row);
+                    const size_t offset = (static_cast<size_t>(row) * kLargeSide + column) * 4;
+                    image.rgba[offset] = color.r;
+                    image.rgba[offset + 1] = color.g;
+                    image.rgba[offset + 2] = color.b;
+                    image.rgba[offset + 3] = color.a;
+                }
+            }
+            return image;
+        }
+
+        /// Blocks of 8 by 8 texels, white with a black middle of 4 by 4: a picture shrunk to an eighth without a chain reads one or the other, not their average
+        PixelBuffer MakeBlockPattern() {
+            return MakeLargeImage([](uint32_t column, uint32_t row) {
+                const uint32_t x = column % kPatternBlock;
+                const uint32_t y = row % kPatternBlock;
+                return x >= 2 && x < 6 && y >= 2 && y < 6 ? kBlack : kWhite;
+            });
+        }
+
+        /// Four solid quadrants of 32 by 32 texels: top-left, top-right, bottom-left, bottom-right
+        PixelBuffer MakeLargeQuadrants(const Array<Color, 4>& colors) {
+            return MakeLargeImage([&colors](uint32_t column, uint32_t row) { return colors[(row / (kLargeSide / 2)) * 2 + column / (kLargeSide / 2)]; });
+        }
+
+        /// Appends the rectangle at (x, y) of @p side by @p side with the whole texture over it
+        void AppendSquare(Vector<GeometryVertex>& vertices, Vector<int>& indices, float x, float y, float side) {
+            const GeometryQuad quad = Quad(x, y, x + side, y + side, kWhite);
+            const int first = static_cast<int>(vertices.size());
+            vertices.insert(vertices.end(), quad.vertices.begin(), quad.vertices.end());
+            for (const int index : quad.indices) {
+                indices.push_back(first + index);
+            }
+        }
+
         /// The size that the IHDR chunk of a PNG file gives (big-endian, at bytes 16 to 23)
         Pair<uint32_t, uint32_t> PngSize(const Vector<uint8_t>& png) {
             const auto read = [&png](size_t at) {
@@ -136,6 +185,18 @@ namespace BECore::Tests {
                 height = 0.0f;
             }
         };
+
+        /// True when every channel is within @p tolerance (a software blend rounds differently from the exact value)
+        bool IsNear(const Pixel& actual, const Pixel& expected, int tolerance) {
+            for (size_t i = 0; i < actual.size(); ++i) {
+                if (std::abs(static_cast<int>(actual[i]) - static_cast<int>(expected[i])) > tolerance) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        constexpr int kBlendTolerance = 4;
 
         /// A headless window with the SDL renderer on it. A machine without the dummy video driver skips the test.
         class SDLCaptureTest : public ::testing::Test {
@@ -191,25 +252,21 @@ namespace BECore::Tests {
                 return renderer->CreateTexture(image.rgba.data(), width, height);
             }
 
-            IntrusivePtr<ITexture> MakeTexture(const PixelBuffer& image) {
-                return renderer->CreateTexture(image.rgba.data(), image.width, image.height);
+            IntrusivePtr<ITexture> MakeTexture(const PixelBuffer& image, TextureMips mips = TextureMips::Full()) {
+                return renderer->CreateTexture(image.rgba.data(), image.width, image.height, mips);
+            }
+
+            /// The square of side kShrunkSide at (@p x, @p y) shows the average of the block pattern
+            static void ExpectPatternAverage(const PixelBuffer& image, uint32_t x, uint32_t y) {
+                for (const auto& [dx, dy] : {Pair<uint32_t, uint32_t>{1, 1}, {4, 4}, {6, 2}}) {
+                    const Pixel actual = PixelAt(image, x + dx, y + dy);
+                    EXPECT_TRUE(IsNear(actual, kPatternAverage, kBlendTolerance)) << "at (" << x + dx << ", " << y + dy << "): " << static_cast<int>(actual[0]);
+                }
             }
 
             IntrusivePtr<SDLMainWindow> window;
             IntrusivePtr<SDLRendererBackend> renderer;
         };
-
-        /// True when every channel is within @p tolerance (a software blend rounds differently from the exact value)
-        bool IsNear(const Pixel& actual, const Pixel& expected, int tolerance) {
-            for (size_t i = 0; i < actual.size(); ++i) {
-                if (std::abs(static_cast<int>(actual[i]) - static_cast<int>(expected[i])) > tolerance) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        constexpr int kBlendTolerance = 4;
 
         /// A ControlService of its own with the `screenshot` method, answering from the window and renderer of SDLCaptureTest
         class ScreenshotControlTest : public SDLCaptureTest {
@@ -1384,7 +1441,7 @@ namespace BECore::Tests {
         EXPECT_EQ(counters.GetBatchBreaks(BatchBreak::Unbatched), 1u);
         EXPECT_EQ(counters.GetBatchBreaks(BatchBreak::Clip), 1u);
         EXPECT_EQ(counters.geometryUploadBytes, 3 * kQuadBytes);
-        EXPECT_EQ(counters.textureUploadBytes, 8u * 4u * 4u);
+        EXPECT_EQ(counters.textureUploadBytes, (8u * 4u + 4u * 2u + 2u * 1u + 1u * 1u) * 4u);
     }
 
     TEST_F(SDLBatchCaptureTest, BatchingDoesNotChangeTheCountOfPrimitives) {
@@ -1546,6 +1603,173 @@ namespace BECore::Tests {
         renderer->DrawTexture(*texture, nullptr, 100.0f, 50.0f, 64.0f, 64.0f);
         const PixelBuffer image = PresentAndRead();
         EXPECT_EQ(PixelAt(image, 130, 80), AsPixel(kRed)) << "the handle the holders keep draws the file again (it was " << before << ")";
+
+        resources.Evict(file.CStr());
+        CoreManager::GetRendererManager().SetRenderer({});
+        RemoveDirectory(file.Parent());
+    }
+
+    TEST_F(SDLCaptureTest, ATextureHasItsWholeMipChainUnlessItAsksForNone) {
+        const PixelBuffer pattern = MakeBlockPattern();
+        renderer->TakeRenderCounters();
+        const IntrusivePtr<ITexture> full = MakeTexture(pattern);
+        const IntrusivePtr<ITexture> single = MakeTexture(pattern, TextureMips::None());
+        ASSERT_TRUE(full);
+        ASSERT_TRUE(single);
+
+        EXPECT_EQ(full->GetMipLevelCount(), kLargeLevels);
+        EXPECT_EQ(single->GetMipLevelCount(), 1u);
+        const uint64_t fullBytes = MipChain::ChainBytes(kLargeSide, kLargeSide, kLargeLevels);
+        EXPECT_EQ(full->GetMemoryUsage(), fullBytes);
+        EXPECT_EQ(single->GetMemoryUsage(), pattern.rgba.size());
+        EXPECT_EQ(renderer->TakeRenderCounters().textureUploadBytes, fullBytes + pattern.rgba.size());
+    }
+
+    TEST_F(SDLCaptureTest, AShrunkTextureShowsTheAverageOfItsTexels) {
+        const IntrusivePtr<ITexture> texture = MakeTexture(MakeBlockPattern());
+        ASSERT_TRUE(texture);
+        const GeometryQuad quad = Quad(72.0f, 8.0f, 72.0f + kShrunkSide, 8.0f + kShrunkSide, kWhite);
+
+        renderer->Clear(kBackground);
+        renderer->DrawTexture(*texture, nullptr, 8.0f, 8.0f, kShrunkSide, kShrunkSide);
+        renderer->DrawTransformedTexture(*texture, nullptr, 40.0f, 8.0f, kShrunkSide, kShrunkSide, kWhite, DrawTransform{90.0f, 44.0f, 12.0f});
+        renderer->DrawGeometry(texture.Get(), {quad.vertices.data(), quad.vertices.size()}, {quad.indices.data(), quad.indices.size()}, 0.0f, 0.0f);
+        renderer->SetViewTransform(ViewTransform{0.125f, 0.0f, 0.0f});  // the size on the output counts, not the size of the call
+        renderer->DrawTexture(*texture, nullptr, 832.0f, 64.0f, 64.0f, 64.0f);
+        renderer->SetViewTransform({});
+        const PixelBuffer image = PresentAndRead();
+
+        ASSERT_FALSE(image.rgba.empty());
+        ExpectPatternAverage(image, 8, 8);
+        ExpectPatternAverage(image, 40, 8);
+        ExpectPatternAverage(image, 72, 8);
+        ExpectPatternAverage(image, 104, 8);
+    }
+
+    TEST_F(SDLCaptureTest, ASourceRectIsCutFromTheLevelTheDrawIsMadeFrom) {
+        const Array<Color, 4> colors = {kRed, Color{0, 255, 0, 255}, Color{0, 0, 255, 255}, kWhite};
+        const IntrusivePtr<ITexture> texture = MakeTexture(MakeLargeQuadrants(colors));
+        ASSERT_TRUE(texture);
+        const Rect quadrant{32.0f, 32.0f, 32.0f, 32.0f};
+        // Less than a texel high on the level its width asks for, so it is drawn from a level where it still holds one
+        const Rect strip{0.0f, 36.0f, 64.0f, 4.0f};
+        const float v0 = strip.y / kLargeSide;
+        const float v1 = (strip.y + strip.h) / kLargeSide;
+        const Array<GeometryVertex, 4> vertices{{{72.0f, 8.0f, kWhite, 0.0f, v0}, {80.0f, 8.0f, kWhite, 1.0f, v0}, {80.0f, 9.0f, kWhite, 1.0f, v1}, {72.0f, 9.0f, kWhite, 0.0f, v1}}};
+        const Array<int, 6> indices{0, 1, 2, 0, 2, 3};
+
+        renderer->Clear(kBackground);
+        renderer->DrawTexture(*texture, &quadrant, 8.0f, 8.0f, 4.0f, 4.0f);
+        renderer->DrawTexture(*texture, &strip, 40.0f, 8.0f, 8.0f, 1.0f);
+        renderer->DrawGeometry(texture.Get(), {vertices.data(), vertices.size()}, {indices.data(), indices.size()}, 0.0f, 0.0f);
+        const PixelBuffer image = PresentAndRead();
+
+        ASSERT_FALSE(image.rgba.empty());
+        EXPECT_TRUE(IsNear(PixelAt(image, 9, 9), AsPixel(colors[3]), kBlendTolerance));
+        for (const uint32_t x : {40u, 72u}) {
+            EXPECT_TRUE(IsNear(PixelAt(image, x + 1, 8), AsPixel(colors[2]), kBlendTolerance)) << "at " << x;
+            EXPECT_TRUE(IsNear(PixelAt(image, x + 6, 8), AsPixel(colors[3]), kBlendTolerance)) << "at " << x;
+        }
+    }
+
+    TEST_F(SDLCaptureTest, AGeometryDrawTakesEachTriangleFromItsLevelAndKeepsTheOrder) {
+        const IntrusivePtr<ITexture> texture = MakeTexture(MakeBlockPattern());
+        ASSERT_TRUE(texture);
+        Vector<GeometryVertex> vertices;
+        Vector<int> indices;
+        AppendSquare(vertices, indices, 8.0f, 8.0f, kShrunkSide);
+        AppendSquare(vertices, indices, 40.0f, 8.0f, static_cast<float>(kLargeSide));
+        AppendSquare(vertices, indices, 40.0f, 8.0f, kShrunkSide);  // over the corner of the large one
+
+        renderer->Clear(kBackground);
+        renderer->TakeRenderCounters();
+        renderer->DrawGeometry(texture.Get(), {vertices.data(), vertices.size()}, {indices.data(), indices.size()}, 0.0f, 0.0f);
+        const RenderCounters counters = renderer->TakeRenderCounters();
+        const PixelBuffer image = PresentAndRead();
+
+        ASSERT_FALSE(image.rgba.empty());
+        ExpectPatternAverage(image, 8, 8);
+        ExpectPatternAverage(image, 40, 8);
+        EXPECT_EQ(PixelAt(image, 40 + 48, 8 + 48), AsPixel(kWhite));
+        EXPECT_EQ(PixelAt(image, 40 + 52, 8 + 52), AsPixel(kBlack));
+        // One draw to the counters, however many runs of levels SDL got
+        EXPECT_EQ(counters.drawCalls, 1u);
+        EXPECT_EQ(counters.geometryUploadBytes, vertices.size() * 8 * sizeof(float) + indices.size() * sizeof(int));
+    }
+
+    TEST_F(SDLCaptureTest, ABatchOfOneTextureTakesEachQuadFromItsLevel) {
+        const IntrusivePtr<ITexture> texture = MakeTexture(MakeBlockPattern());
+        ASSERT_TRUE(texture);
+        renderer->SetBatchOnlyExactDraws(false);  // as a GPU driver, where textured quads are batched
+
+        renderer->Clear(kBackground);
+        renderer->TakeRenderCounters();
+        renderer->DrawTexture(*texture, nullptr, 40.0f, 8.0f, static_cast<float>(kLargeSide), static_cast<float>(kLargeSide));
+        renderer->DrawTexture(*texture, nullptr, 8.0f, 8.0f, kShrunkSide, kShrunkSide);
+        renderer->Flush();
+        const RenderCounters counters = renderer->TakeRenderCounters();
+        const PixelBuffer image = PresentAndRead();
+
+        ASSERT_FALSE(image.rgba.empty());
+        EXPECT_EQ(counters.drawCalls, 1u);
+        ExpectPatternAverage(image, 8, 8);
+        EXPECT_EQ(PixelAt(image, 40 + 48, 8 + 48), AsPixel(kWhite));
+        EXPECT_EQ(PixelAt(image, 40 + 52, 8 + 52), AsPixel(kBlack));
+    }
+
+    TEST_F(SDLCaptureTest, AShrunkCheckerOfTransparentTexelsIsNotDarkened) {
+        const IntrusivePtr<ITexture> texture = MakeTexture(MakeLargeImage([](uint32_t column, uint32_t row) { return (column + row) % 2 == 0 ? kRed : Color{0, 0, 0, 0}; }));
+        ASSERT_TRUE(texture);
+
+        renderer->Clear(Color{0, 0, 255, 255});
+        renderer->DrawTexture(*texture, nullptr, 8.0f, 8.0f, kShrunkSide, kShrunkSide);
+        const PixelBuffer image = PresentAndRead();
+
+        // Red at half alpha over blue; the black of the transparent texels is no part of it
+        EXPECT_TRUE(IsNear(PixelAt(image, 9, 9), {128, 0, 127, 255}, kBlendTolerance));
+        EXPECT_TRUE(IsNear(PixelAt(image, 12, 12), {128, 0, 127, 255}, kBlendTolerance));
+    }
+
+    TEST_F(SDLCaptureTest, ADrawAtMoreThanHalfSizeIsTheSameAsWithoutAChain) {
+        const PixelBuffer pattern = MakeBlockPattern();
+        const IntrusivePtr<ITexture> full = MakeTexture(pattern);
+        const IntrusivePtr<ITexture> single = MakeTexture(pattern, TextureMips::None());
+        ASSERT_TRUE(full);
+        ASSERT_TRUE(single);
+        const auto draw = [this](ITexture& texture) {
+            const Rect part{8.0f, 8.0f, 40.0f, 40.0f};
+            const GeometryQuad quad = Quad(200.0f, 8.0f, 240.0f, 48.0f, kWhite);
+            renderer->Clear(kBackground);
+            renderer->DrawTexture(texture, nullptr, 8.0f, 8.0f, 40.0f, 40.0f);
+            renderer->DrawTexture(texture, &part, 60.0f, 8.0f, 24.0f, 24.0f);
+            renderer->DrawTransformedTexture(texture, nullptr, 120.0f, 8.0f, 40.0f, 40.0f, kWhite, DrawTransform{30.0f, 140.0f, 28.0f});
+            renderer->DrawGeometry(&texture, {quad.vertices.data(), quad.vertices.size()}, {quad.indices.data(), quad.indices.size()}, 0.0f, 0.0f);
+            return PresentAndRead();
+        };
+
+        const PixelBuffer withChain = draw(*full);
+        const PixelBuffer without = draw(*single);
+
+        ASSERT_FALSE(withChain.rgba.empty());
+        EXPECT_TRUE(withChain.rgba == without.rgba);
+    }
+
+    TEST_F(SDLCaptureTest, ADeviceResetMakesEveryLevelOfAFileTextureAgain) {
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        const Path file = TestTempPath("device_reset_levels") / "pattern.png";
+        const std::expected<PngImage, String> png = EncodePng(MakeBlockPattern(), 0);
+        ASSERT_TRUE(png) << png.error().c_str();
+        WriteFile(file, StringView(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
+        ResourceManager& resources = CoreManager::GetResourceManager();
+        const ResourceHandle<ITexture> texture = resources.Load<ITexture>(file.CStr());
+        ASSERT_TRUE(texture);
+
+        RenderEvents::DeviceResetEvent::Emit(false);
+
+        EXPECT_EQ(texture->GetMipLevelCount(), kLargeLevels);
+        renderer->Clear(kBackground);
+        renderer->DrawTexture(*texture, nullptr, 8.0f, 8.0f, kShrunkSide, kShrunkSide);
+        ExpectPatternAverage(PresentAndRead(), 8, 8);
 
         resources.Evict(file.CStr());
         CoreManager::GetRendererManager().SetRenderer({});

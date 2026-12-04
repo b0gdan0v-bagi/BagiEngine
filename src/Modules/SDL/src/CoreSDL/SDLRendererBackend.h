@@ -11,6 +11,7 @@ struct ImDrawData;
 namespace BECore {
 
     class SDLRenderTarget;
+    class SDLTexture;
 
     class SDLRendererBackend : public IRenderer {
         BE_CLASS(SDLRendererBackend)
@@ -78,7 +79,7 @@ namespace BECore {
         /// Hands the clip rect to SDL; the draw calls skip everything while the clip is empty
         void OnClipRectChanged() override;
 
-        /// One SDL_RenderGeometryRaw for the whole batch (the vertices are already in output pixels)
+        /// One submission for the whole batch (the vertices are already in output pixels)
         void SubmitBatch(const RenderBatch& batch) override;
 
         /// Only an SDLTexture with a live handle
@@ -97,9 +98,16 @@ namespace BECore {
         void ServeCapture();
 
         /// Fills the scratch arrays from @p vertices (position moved by the translation and mapped by @p view, the color faded by the opacity
-        /// when @p fade) and queues one SDL_RenderGeometryRaw; false when SDL refused it. The indices are checked by the caller.
-        bool QueueGeometry(SDL_Texture* handle, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY, const ViewTransform& view, bool fade,
+        /// when @p fade) and queues them: one SDL_RenderGeometryRaw, or one per run of equal mip level of @p texture (null: untextured);
+        /// false when SDL refused one. The indices are checked by the caller.
+        bool QueueGeometry(const SDLTexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY, const ViewTransform& view, bool fade,
                            BlendMode blend);
+        /// Queues the whole triangles of @p indices over the scratch arrays, in order, each run of equal level from that level's texture
+        bool RenderByLevel(const SDLTexture& texture, Span<const GeometryVertex> vertices, Span<const int> indices, float viewScale, BlendMode blend);
+        /// A part of a draw: SDL reads every vertex it is handed on each call, so it gets only the span of those @p indices name
+        bool RenderRun(SDL_Texture* handle, Span<const int> indices, BlendMode blend);
+        /// One SDL_RenderGeometryRaw over @p vertexCount vertices of the scratch arrays from @p firstVertex on, which @p indices count from
+        bool RenderTriangles(SDL_Texture* handle, size_t firstVertex, size_t vertexCount, Span<const int> indices, BlendMode blend);
 
         bool _uncapped = false;  // SetUncapped(): vsync stays off
         bool _software = false;  // SDL's own software renderer: every blended triangle costs a surface and a blit
@@ -112,10 +120,11 @@ namespace BECore {
         /// Whether DrawFilledRect() of this rect and color may be appended under the gate above
         [[nodiscard]] bool BatchesRect(float x, float y, float w, float h, const Color& color) const;
 
-        // Scratch of DrawGeometry(): the vertices in the planar layout SDL_RenderGeometryRaw takes, kept between calls so a draw does not allocate
+        // Scratch of DrawGeometry(): the vertices in the planar layout SDL_RenderGeometryRaw takes and the indices of a run, kept between calls so a draw does not allocate
         Vector<float> _geometryPositions;
         Vector<float> _geometryColors;
         Vector<float> _geometryTexCoords;
+        Vector<int> _geometryRunIndices;
 
         void OnImGuiInit();
         void OnImGuiShutdown();
