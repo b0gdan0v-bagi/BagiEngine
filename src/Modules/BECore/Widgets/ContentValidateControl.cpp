@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneValidate.h>
@@ -14,6 +15,8 @@
 namespace BECore {
 
     namespace {
+
+        constexpr StringView kCookParam = "cook";
 
         /// What a check of the request reads; what is missing is a finding, so that an answer without errors does not claim more than was checked
         SceneCheckSources MakeCheckSources(ContentValidateSources& sources, ContentFindings& findings) {
@@ -34,9 +37,28 @@ namespace BECore {
             return check;
         }
 
+        /// The param `cook`, false without it. Any other member is refused: a misspelled one must not pass for a check that was asked for
+        std::expected<bool, ControlError> ReadCookParam(JsonView params) {
+            for (const JsonMember& member : params.Members()) {
+                if (!member.key.TextEquals(kCookParam)) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("content_validate takes the param '{}' alone", kCookParam)));
+                }
+            }
+            const Optional<JsonView> cook = FindParam(params, kCookParam);
+            if (!cook) {
+                return false;
+            }
+            const Optional<bool> value = cook->AsBool();
+            if (!value) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a boolean", kCookParam)));
+            }
+            return *value;
+        }
+
         void HandleContentValidate(ControlCall& call, ContentValidateSources& sources) {
-            if (call.Params().Size() != 0) {
-                call.Fail(ControlErrors::kInvalidParams, "content_validate takes no params");
+            const auto cook = ReadCookParam(call.Params());
+            if (!cook) {
+                call.Fail(cook.error());
                 return;
             }
             Scene* const scene = sources.activeScene ? sources.activeScene() : nullptr;
@@ -45,7 +67,9 @@ namespace BECore {
                 return;
             }
             ContentFindings findings;
-            ValidateSceneContent(*scene, MakeCheckSources(sources, findings), findings);
+            SceneCheckSources check = MakeCheckSources(sources, findings);
+            check.cook = *cook;
+            ValidateSceneContent(*scene, check, findings);
 
             ContentValidateAnswer answer;
             answer.document = MakeDocumentRow(EditorDocumentKind::Scene, scene->GetName().ToStringView(), false).id;
@@ -61,8 +85,10 @@ namespace BECore {
 
     void RegisterContentValidateControl(ControlService& service, ContentValidateSources sources) {
         service.RegisterHandler("content_validate", [held = eastl::move(sources)](ControlCall& call) mutable { HandleContentValidate(call, held); });
-        service.DescribeMethod("content_validate",
-                               {"Checks the content of the active scene and writes nothing: broken references, what its file loses at a load or a save, the layout of its canvases", {}, true});
+        service.DescribeMethod("content_validate", {"Checks the content of the active scene and writes nothing: broken references, what its file loses at a load or a save, what a load of the save "
+                                                    "would not give back, the layout of its canvases",
+                                                    {{"cook", "boolean", false, "Also cooks in memory the form a save writes; false without it"}},
+                                                    /*quiet=*/true});
     }
 
 }  // namespace BECore

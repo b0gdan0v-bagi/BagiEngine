@@ -25,6 +25,8 @@ namespace BECore {
     struct DetachedNode {
         /// Null for a reference that cannot be used, which a load drops
         IntrusivePtr<SceneNode> node;
+        /// The segment of the node in a node path (SceneNodePath.h), `[n]` for the n-th namesake read before it; empty for a dropped reference
+        String path;
         /// The `ref` of the element, empty for a node written inline
         String ref;
         /// Why the reference cannot be used
@@ -37,7 +39,8 @@ namespace BECore {
     [[nodiscard]] DetachedSceneFields ReadSceneFieldsDetached(pugi::xml_node sceneEl, DiagnosticsMode diagnostics);
 
     /**
-     * @brief The nodes of @p sceneEl, one entry per `<node>` of its `<nodes>` in their order, references expanded with the source marked
+     * @brief The nodes of @p sceneEl, one entry per element of its `<nodes>` in their order (a load makes a node of any of them), references expanded with
+     * the source marked
      *
      * @param what Names the scene in the log messages
      */

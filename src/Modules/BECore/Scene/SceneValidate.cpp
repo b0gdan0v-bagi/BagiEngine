@@ -5,6 +5,7 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Cook/DocumentCook.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -14,11 +15,11 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/SceneRoundTrip.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <BECore/Widgets/ContentFindings.h>
-#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -57,16 +58,22 @@ namespace BECore {
             }
         }
 
-        /// What the `<scene>` @p sceneEl of the file holds that a load of it refuses, does not know or drops
-        void CheckSceneElement(pugi::xml_node sceneEl, const Scene& scene, const FileSystem& files, ContentFindings& findings) {
+        /// What the `<scene>` @p sceneEl of the file holds that a load of it refuses, does not know or drops. Returns the errors among the findings of the reads
+        Vector<SceneReadError> CheckSceneElement(pugi::xml_node sceneEl, const Scene& scene, const FileSystem& files, ContentFindings& findings) {
             const DiagnosticsMode diagnostics = ConfigManager::GetDiagnostics();
+            Vector<SceneReadError> errors;
+            const auto add = [&findings, &errors](StringView node, const Vector<DeserializeError>& readErrors, const Vector<DeserializeError>& readWarnings) {
+                AddReadFindings(findings, node, readErrors, ContentSeverity::Error);
+                AddReadFindings(findings, node, readWarnings, ContentSeverity::Warning);
+                for (const DeserializeError& error : readErrors) {
+                    errors.push_back({String(node), error});
+                }
+            };
             const DetachedSceneFields fields = ReadSceneFieldsDetached(sceneEl, diagnostics);
-            AddReadFindings(findings, {}, fields.errors, ContentSeverity::Error);
-            AddReadFindings(findings, {}, fields.warnings, ContentSeverity::Warning);
+            add({}, fields.errors, fields.warnings);
 
             const NodeFileLoader loader = MakeFileSystemNodeLoader(files);
             const String what = Format("Content check: scene '{}'", scene.GetName().CStr());
-            Vector<PoolString> names;  // of the nodes read so far, for the index in the path of a namesake
             for (const DetachedNode& read : ReadSceneNodesDetached(sceneEl, loader, diagnostics, StringView(what))) {
                 if (!read.node) {
                     ContentFinding finding;
@@ -75,23 +82,43 @@ namespace BECore {
                     findings.Add(eastl::move(finding));
                     continue;
                 }
-                String path;
-                AppendSceneNodeSegment(path, *read.node);
-                if (const auto earlier = eastl::count(names.begin(), names.end(), read.node->GetName()); earlier > 0) {
-                    path += Format("[{}]", earlier);
+                add(StringView(read.path), read.errors, read.warnings);
+            }
+            return errors;
+        }
+
+        /// What is wrong with @p text, SceneConfig as a save of @p scene writes it: what a load of it does not give back and, with `cook`, what its cook finds
+        void CheckSavedText(Scene& scene, StringView text, const FileSystem& files, bool cook, const Vector<SceneReadError>& reported, ContentFindings& findings) {
+            XmlDocument saved;
+            const pugi::xml_node rootEl = saved.LoadFromString(text) ? saved.GetRoot().GetPugiNode() : pugi::xml_node{};
+            const pugi::xml_node sceneEl = FindSceneElement(rootEl, scene.GetName().ToStringView());
+            if (!sceneEl) {
+                ContentFinding finding;
+                finding.kind = ContentFindingKind::RoundTrip;
+                finding.message = "the text a save writes does not load as a file that holds the scene";
+                findings.Add(eastl::move(finding));
+                return;
+            }
+            const NodeFileLoader loader = MakeFileSystemNodeLoader(files);
+            CheckSceneRoundTrip(scene, sceneEl, loader, ConfigManager::GetDiagnostics(), reported, findings);
+            if (cook) {
+                for (SceneCookFinding& found : CookSceneElement(rootEl, sceneEl, loader, kSceneConfigName)) {
+                    ContentFinding finding;
+                    finding.node = eastl::move(found.node);
+                    finding.kind = ContentFindingKind::Cook;
+                    finding.message = eastl::move(found.message);
+                    findings.Add(eastl::move(finding));
                 }
-                names.push_back(read.node->GetName());
-                AddReadFindings(findings, StringView(path), read.errors, ContentSeverity::Error);
-                AddReadFindings(findings, StringView(path), read.warnings, ContentSeverity::Warning);
             }
         }
 
-        /// The notes a save of @p scene into a copy of @p configRoot would write
-        void CheckSave(Scene& scene, pugi::xml_node configRoot, const FileSystem& files, ContentFindings& findings) {
-            pugi::xml_document copy;
+        /// A save of @p scene into a copy of @p configRoot: the notes it would write, and the check of what it writes
+        void CheckSave(Scene& scene, pugi::xml_node configRoot, const FileSystem& files, bool cook, const Vector<SceneReadError>& reported, ContentFindings& findings) {
+            XmlDocument copy;
+            copy.LoadFromNode(configRoot);
             const NodeFileLoader loader = MakeFileSystemNodeLoader(files);
             Vector<SceneWriteNote> notes;
-            WriteSceneToConfig(copy.append_copy(configRoot), scene, &loader, nullptr, &notes);
+            WriteSceneToConfig(copy.GetRoot().GetPugiNode(), scene, &loader, nullptr, &notes);
             for (SceneWriteNote& note : notes) {
                 const ContentSeverity severity = note.kind == SceneWriteNoteKind::NotSaved ? ContentSeverity::Error : ContentSeverity::Warning;
                 ContentFinding finding;
@@ -104,10 +131,11 @@ namespace BECore {
                 finding.message = eastl::move(note.text);
                 findings.Add(eastl::move(finding));
             }
+            CheckSavedText(scene, StringView(copy.ToText()), files, cook, reported, findings);
         }
 
         /// The checks of @p scene against its file
-        void CheckSceneFile(Scene& scene, const ConfigManager& configs, ContentFindings& findings) {
+        void CheckSceneFile(Scene& scene, const ConfigManager& configs, bool cook, ContentFindings& findings) {
             XmlNode root = configs.GetConfig(ConfigNames::scene);
             if (configs.IsBinaryConfig(ConfigNames::scene) || !root) {
                 findings.AddUnchecked("there is no SceneConfig in XML (a cooked one is read only): neither what it holds nor what a save keeps was checked");
@@ -121,10 +149,11 @@ namespace BECore {
                 findings.Add(eastl::move(finding));
                 return;
             }
+            Vector<SceneReadError> reported;
             if (const pugi::xml_node sceneEl = FindSceneElement(rootEl, scene.GetName().ToStringView())) {
-                CheckSceneElement(sceneEl, scene, configs.GetFileSystem(), findings);
+                reported = CheckSceneElement(sceneEl, scene, configs.GetFileSystem(), findings);
             }
-            CheckSave(scene, rootEl, configs.GetFileSystem(), findings);
+            CheckSave(scene, rootEl, configs.GetFileSystem(), cook, reported, findings);
         }
 
         /// The walk of the authored nodes of a live scene
@@ -255,7 +284,7 @@ namespace BECore {
 
     void ValidateSceneContent(Scene& scene, const SceneCheckSources& sources, ContentFindings& findings) {
         if (sources.configs != nullptr) {
-            CheckSceneFile(scene, *sources.configs, findings);
+            CheckSceneFile(scene, *sources.configs, sources.cook, findings);
         }
         SceneCheck check(scene, sources, findings);
         check.CheckChildren(scene.GetRootNode());

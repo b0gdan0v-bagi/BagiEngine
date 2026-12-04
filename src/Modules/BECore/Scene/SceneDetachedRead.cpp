@@ -4,6 +4,8 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneNodePath.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -40,7 +42,8 @@ namespace BECore {
             DetachedNode read;
             pugi::xml_document expanded;
             pugi::xml_node element = nodeEl;
-            if (const pugi::xml_attribute ref = nodeEl.attribute(kNodeRefAttribute.data())) {
+            // Only a `<node>` can be a reference (ExpandNodeReferences)
+            if (const pugi::xml_attribute ref = nodeEl.attribute(kNodeRefAttribute.data()); ref && StringView(nodeEl.name()) == kNodeElementName) {
                 read.ref = ref.value();
                 if (!ExpandNodeReference(nodeEl, loader, true, expanded, read.expansionError)) {
                     return read;
@@ -92,9 +95,20 @@ namespace BECore {
 
     Vector<DetachedNode> ReadSceneNodesDetached(pugi::xml_node sceneEl, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what) {
         Vector<DetachedNode> nodes;
+        Vector<PoolString> names;  // of the nodes read so far
         const pugi::xml_node nodesEl = sceneEl.child(kNodesElementName.data());
-        for (pugi::xml_node node = nodesEl.child(kNodeElementName.data()); node; node = node.next_sibling(kNodeElementName.data())) {
-            nodes.push_back(ReadNodeDetached(node, loader, diagnostics, what));
+        for (const pugi::xml_node node : nodesEl.children()) {
+            if (node.type() != pugi::node_element) {
+                continue;
+            }
+            DetachedNode& read = nodes.emplace_back(ReadNodeDetached(node, loader, diagnostics, what));
+            if (read.node) {
+                AppendSceneNodeSegment(read.path, *read.node);
+                if (const auto earlier = eastl::count(names.begin(), names.end(), read.node->GetName()); earlier > 0) {
+                    read.path += Format("[{}]", earlier);
+                }
+                names.push_back(read.node->GetName());
+            }
         }
         return nodes;
     }
