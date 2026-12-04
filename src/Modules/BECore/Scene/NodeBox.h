@@ -1,0 +1,100 @@
+#pragma once
+
+#include <BECore/Math/Affine2D.h>
+#include <BECore/Math/Rect.h>
+#include <BECore/Math/Vec2.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Types/Types.h>
+
+namespace BECore {
+
+    class SceneNode;
+
+    /**
+     * @brief Where the box of a node is in scene space. Code reads a node's geometry through this, not through the fields of its components.
+     *
+     * Box space has (0, 0) at the top left corner of the unturned box, x right and y down in scene units, so the box is {0, 0, size.x, size.y} there.
+     * It is a snapshot of values: it holds no node and does not follow a later change. A size that is zero or negative is reported as it is.
+     */
+    class NodeBox {
+    public:
+        using Corners = Array<Vec2, 4>;  ///< top left, top right, bottom right, bottom left of the unturned box
+
+        /// The box as a plain rect, and a point in the space of that rect
+        struct Unturned {
+            Rect rect;
+            Vec2 point;
+        };
+
+        /// The box @p upright turned by @p rotationDegrees (clockwise on the screen) about @p pivot, a point of the rect from 0 to 1 on each axis
+        NodeBox(const Rect& upright, float rotationDegrees, Vec2 pivot);
+
+        /// The unscaled size
+        [[nodiscard]] Vec2 GetSize() const {
+            return {_upright.w, _upright.h};
+        }
+
+        /// The box without its turn, placed so that the pivot is where the scene has it
+        [[nodiscard]] const Rect& GetUprightRect() const {
+            return _upright;
+        }
+
+        /// True without a turn: a test then works in scene coordinates against the upright rect, with no inverse and so no rounding of the edges
+        [[nodiscard]] bool IsUpright() const {
+            return _boxToScene.IsTranslation();
+        }
+
+        [[nodiscard]] const Affine2D& GetBoxToScene() const {
+            return _boxToScene;
+        }
+
+        /// `nullopt` when the map cannot be inverted
+        [[nodiscard]] Optional<Affine2D> GetSceneToBox() const {
+            return _boxToScene.Inverse();
+        }
+
+        /// The corners in scene space
+        [[nodiscard]] Corners GetCorners() const;
+
+        /// The smallest unturned rect in scene space around the corners
+        [[nodiscard]] Rect GetBounds() const;
+
+        /**
+         * @brief What a point test needs: the rect to test against and @p scenePoint in the same space
+         *
+         * Scene space and the upright rect for an upright box, box space for a turned one; `nullopt` when the map cannot be inverted, where no point is in the box.
+         * Whether the edges belong to the box is the caller's rule.
+         */
+        [[nodiscard]] Optional<Unturned> Unturn(Vec2 scenePoint) const;
+
+    private:
+        Rect _upright;
+        Affine2D _boxToScene;
+    };
+
+    /// The box of @p node, `nullopt` for a node without a TransformComponent
+    [[nodiscard]] Optional<NodeBox> FindNodeBox(const SceneNode& node);
+
+    /// @name Writes of a box, in the node's own values (what its file holds)
+    /// @{
+
+    /// Gives @p node the box @p rect: its TransformComponent, added when it has none, takes the position and the size (an existing one keeps its rotation and pivot)
+    /// @return the transform of the node
+    IntrusivePtr<TransformComponent> AddNodeBox(SceneNode& node, const Rect& rect);
+
+    /// `nullopt` for a node without a TransformComponent
+    [[nodiscard]] Optional<Vec2> GetNodeSize(const SceneNode& node);
+
+    /// @return false, with nothing changed, for a node without a TransformComponent
+    bool SetNodeSize(SceneNode& node, Vec2 size);
+
+    /// The pivot of the rotation, a point of the box from 0 (left, top) to 1 (right, bottom) on each axis; `nullopt` for a node without a TransformComponent
+    [[nodiscard]] Optional<Vec2> GetNodePivot(const SceneNode& node);
+
+    /// @return false, with nothing changed, for a node without a TransformComponent
+    bool SetNodePivot(SceneNode& node, Vec2 pivot);
+
+    /// @}
+
+}  // namespace BECore

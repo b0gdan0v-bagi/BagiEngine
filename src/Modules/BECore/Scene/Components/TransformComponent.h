@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/Scene/IComponent.h>
 
@@ -22,6 +23,25 @@ namespace BECore {
         /// Other components read its fields whatever the flag says
         bool CanBeDisabled() const override {
             return false;
+        }
+
+        /// The top left corner of the unturned rect
+        [[nodiscard]] Vec2 GetPosition2D() const {
+            return {_x, _y};
+        }
+
+        void SetPosition2D(Vec2 position) {
+            _x = position.x;
+            _y = position.y;
+        }
+
+        [[nodiscard]] float GetRotationDegrees() const {
+            return _rotation;
+        }
+
+        /// Clockwise on the screen
+        void SetRotationDegrees(float degrees) {
+            _rotation = degrees;
         }
 
         BE_REFLECT_FIELD float _x = 0.0f;
