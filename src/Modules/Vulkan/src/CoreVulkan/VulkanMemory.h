@@ -17,8 +17,8 @@ namespace BECore {
     /// A buffer of @p size bytes (not zero) with memory of @p properties of its own. Both handles are null when it cannot be made.
     [[nodiscard]] VulkanBufferMemory CreateBufferWithMemory(const VulkanDevice& device, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties);
 
-    /// A host-visible transfer source of @p size bytes: @p content first (at most @p size bytes), the rest zero. Both handles are null when it
-    /// cannot be made.
-    [[nodiscard]] VulkanBufferMemory CreateStagingBuffer(const VulkanDevice& device, Span<const std::byte> content, VkDeviceSize size);
+    /// A host-visible transfer source of @p size bytes: @p content first, @p appended right after it (together at most @p size bytes), the rest
+    /// zero. Both handles are null when it cannot be made.
+    [[nodiscard]] VulkanBufferMemory CreateStagingBuffer(const VulkanDevice& device, Span<const std::byte> content, Span<const std::byte> appended, VkDeviceSize size);
 
 }  // namespace BECore

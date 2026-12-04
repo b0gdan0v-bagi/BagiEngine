@@ -47,7 +47,7 @@ namespace BECore {
             return texture;
         }
 
-        return VulkanTextureUpload::Upload(*backend, path, image->pixels.data(), image->width, image->height);
+        return VulkanTextureUpload::Upload(*backend, path, image->pixels.data(), image->width, image->height, TextureMips::Full());
     }
 
 }  // namespace BECore

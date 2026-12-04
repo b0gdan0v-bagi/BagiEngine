@@ -35,8 +35,8 @@ namespace BECore {
         return result;
     }
 
-    VulkanBufferMemory CreateStagingBuffer(const VulkanDevice& device, Span<const std::byte> content, VkDeviceSize size) {
-        ASSERT(content.size() <= size);
+    VulkanBufferMemory CreateStagingBuffer(const VulkanDevice& device, Span<const std::byte> content, Span<const std::byte> appended, VkDeviceSize size) {
+        ASSERT(content.size() + appended.size() <= size);
         const VulkanBufferMemory staging = CreateBufferWithMemory(device, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         if (staging.buffer == VK_NULL_HANDLE) {
             return {};
@@ -50,10 +50,14 @@ namespace BECore {
             return {};
         }
         auto* bytes = static_cast<std::byte*>(mapped);
-        if (!content.empty()) {  // an empty span may have no data pointer, which memcpy must not get
-            std::memcpy(bytes, content.data(), content.size());
+        size_t filled = 0;
+        for (const Span<const std::byte> part : {content, appended}) {
+            if (!part.empty()) {  // an empty span may have no data pointer, which memcpy must not get
+                std::memcpy(bytes + filled, part.data(), part.size());
+                filled += part.size();
+            }
         }
-        std::memset(bytes + content.size(), 0, static_cast<size_t>(size) - content.size());
+        std::memset(bytes + filled, 0, static_cast<size_t>(size) - filled);
         vkUnmapMemory(vkDevice, staging.memory);
         return staging;
     }

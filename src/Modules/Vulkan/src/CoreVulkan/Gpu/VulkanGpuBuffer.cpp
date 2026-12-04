@@ -40,7 +40,7 @@ namespace BECore {
         }
 
         const VkBufferUsageFlags usage = desc.usage == BufferUsage::Vertex ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT : VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-        const VulkanBufferMemory staging = CreateStagingBuffer(device, initial, desc.size);
+        const VulkanBufferMemory staging = CreateStagingBuffer(device, initial, {}, desc.size);
         VulkanBufferMemory target;
         if (staging.buffer != VK_NULL_HANDLE) {
             target = CreateBufferWithMemory(device, desc.size, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);

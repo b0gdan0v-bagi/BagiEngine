@@ -1,5 +1,6 @@
 #include "VulkanTextureUpload.h"
 
+#include <BECore/Renderer/MipChain.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
@@ -10,7 +11,10 @@ namespace BECore {
 
     namespace {
 
-        void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout) {
+        // A side of 32 bits halves at most this many times, level 0 included
+        constexpr size_t kMaxMipLevels = 32;
+
+        void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, uint32_t levels, VkImageLayout oldLayout, VkImageLayout newLayout) {
             VkImageMemoryBarrier barrier{};
             barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
             barrier.oldLayout = oldLayout;
@@ -20,7 +24,7 @@ namespace BECore {
             barrier.image = image;
             barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             barrier.subresourceRange.baseMipLevel = 0;
-            barrier.subresourceRange.levelCount = 1;
+            barrier.subresourceRange.levelCount = levels;
             barrier.subresourceRange.baseArrayLayer = 0;
             barrier.subresourceRange.layerCount = 1;
 
@@ -44,20 +48,26 @@ namespace BECore {
 
     }  // namespace
 
-    IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height) {
+    IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         BE_PROFILE_SCOPE("VulkanTextureUpload::Upload");
         auto texture = New<VulkanTexture>();
 
         const uint32_t texWidth = width;
         const uint32_t texHeight = height;
-        const VkDeviceSize imageSize = static_cast<VkDeviceSize>(texWidth) * texHeight * 4;
+        // Built on the CPU and not by GPU blits, so both backends show the same levels (a blit cannot weight the colour by alpha)
+        const MipChain chain(rgba, texWidth, texHeight, mips);
+        const uint32_t levels = chain.GetLevelCount();
+        const VkDeviceSize baseSize = MipChain::ChainBytes(texWidth, texHeight, 1);
+        const VkDeviceSize chainSize = MipChain::ChainBytes(texWidth, texHeight, levels);
 
         VkDevice vkDevice = backend.GetVkDevice();
         const VulkanDevice& deviceObj = backend.GetVulkanDevice();
         VkCommandPool commandPool = backend.GetCommandPool();
         VulkanTexturePipeline& pipeline = backend.GetTexturePipeline();
 
-        const VulkanBufferMemory staging = CreateStagingBuffer(deviceObj, {reinterpret_cast<const std::byte*>(rgba), static_cast<size_t>(imageSize)}, imageSize);
+        const Span<const std::byte> baseBytes{reinterpret_cast<const std::byte*>(rgba), static_cast<size_t>(baseSize)};
+        const Span<const std::byte> mipBytes{reinterpret_cast<const std::byte*>(chain.GetPixels().data()), chain.GetPixels().size()};
+        const VulkanBufferMemory staging = CreateStagingBuffer(deviceObj, baseBytes, mipBytes, chainSize);
 
         if (staging.buffer == VK_NULL_HANDLE) {
             LOG_ERROR("VulkanTextureUpload: failed to create staging buffer for '{}'", path.ToStringView());
@@ -70,7 +80,7 @@ namespace BECore {
         imageInfo.imageType = VK_IMAGE_TYPE_2D;
         imageInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
         imageInfo.extent = {texWidth, texHeight, 1};
-        imageInfo.mipLevels = 1;
+        imageInfo.mipLevels = levels;
         imageInfo.arrayLayers = 1;
         imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -136,22 +146,22 @@ namespace BECore {
                 return texture;
             }
 
-            TransitionImageLayout(cmd, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            TransitionImageLayout(cmd, image, levels, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
-            VkBufferImageCopy copyRegion{};
-            copyRegion.bufferOffset = 0;
-            copyRegion.bufferRowLength = 0;
-            copyRegion.bufferImageHeight = 0;
-            copyRegion.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            copyRegion.imageSubresource.mipLevel = 0;
-            copyRegion.imageSubresource.baseArrayLayer = 0;
-            copyRegion.imageSubresource.layerCount = 1;
-            copyRegion.imageOffset = {0, 0, 0};
-            copyRegion.imageExtent = {texWidth, texHeight, 1};
+            // The levels lie in the staging buffer one after another, each with its rows packed
+            Array<VkBufferImageCopy, kMaxMipLevels> copyRegions{};
+            for (uint32_t level = 0; level < levels; ++level) {
+                VkBufferImageCopy& region = copyRegions[level];
+                region.bufferOffset = MipChain::ChainBytes(texWidth, texHeight, level);
+                region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                region.imageSubresource.mipLevel = level;
+                region.imageSubresource.layerCount = 1;
+                region.imageExtent = {chain.GetWidth(level), chain.GetHeight(level), 1};
+            }
 
-            vkCmdCopyBufferToImage(cmd, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
+            vkCmdCopyBufferToImage(cmd, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, copyRegions.data());
 
-            TransitionImageLayout(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            TransitionImageLayout(cmd, image, levels, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
             copied = deviceObj.EndSingleTimeCommands(commandPool, cmd);
         }
@@ -173,7 +183,7 @@ namespace BECore {
         viewInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
         viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         viewInfo.subresourceRange.baseMipLevel = 0;
-        viewInfo.subresourceRange.levelCount = 1;
+        viewInfo.subresourceRange.levelCount = levels;
         viewInfo.subresourceRange.baseArrayLayer = 0;
         viewInfo.subresourceRange.layerCount = 1;
 
@@ -195,10 +205,12 @@ namespace BECore {
             return texture;
         }
 
-        texture->SetLoaded(path, backend.GetTexturePipeline(), vkDevice, allocation.pool, image, imageMemory, imageView, allocation.set, static_cast<float>(texWidth), static_cast<float>(texHeight));
-        backend.CountTextureUpload(texWidth, texHeight);
+        texture->SetLoaded(path, backend.GetTexturePipeline(), vkDevice, allocation.pool, image, imageMemory, imageView, allocation.set, texWidth, texHeight, levels);
+        for (uint32_t level = 0; level < levels; ++level) {
+            backend.CountTextureUpload(chain.GetWidth(level), chain.GetHeight(level));
+        }
 
-        LOG_INFO("VulkanTextureUpload: uploaded texture '{}' ({}x{})", path.ToStringView(), texWidth, texHeight);
+        LOG_INFO("VulkanTextureUpload: uploaded texture '{}' ({}x{}, {} mip levels)", path.ToStringView(), texWidth, texHeight, levels);
         return texture;
     }
 

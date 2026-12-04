@@ -1,5 +1,6 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/MipChain.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <Vulkan/VulkanTestSupport.h>
 
@@ -13,6 +14,22 @@ namespace BECore::Tests {
         const Color kBackground{40, 90, 200, 255};
         const Color kOrange{220, 120, 30, 255};
         const Color kGreen{20, 200, 60, 255};
+
+        // The picture of the cases of the mip chain, and the side it is shrunk to: an eighth, which is level 3
+        constexpr uint32_t kLargeSide = 64;
+        constexpr float kShrunkSide = 8.0f;
+
+        IntrusivePtr<ITexture> MakeLargeTexture(VulkanRendererBackend& backend, FunctionRef<Color(uint32_t column, uint32_t row)> texel) {
+            Vector<uint8_t> pixels;
+            pixels.reserve(size_t{kLargeSide} * kLargeSide * kPixelChannels);
+            for (uint32_t row = 0; row < kLargeSide; ++row) {
+                for (uint32_t column = 0; column < kLargeSide; ++column) {
+                    const Color color = texel(column, row);
+                    pixels.insert(pixels.end(), {color.r, color.g, color.b, color.a});
+                }
+            }
+            return backend.CreateTexture(pixels.data(), kLargeSide, kLargeSide);
+        }
 
     }  // namespace
 
@@ -72,6 +89,55 @@ namespace BECore::Tests {
             ExpectPixel(image, 16, 32, Color{0, 0, 255, 255});
             ExpectPixel(image, 32, 32, Color{255, 128, 255, 255});
             ExpectPixel(image, 48, 24, kBackground);
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, ATextureHasItsWholeMipChainUnlessItAsksForNone) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const Vector<uint8_t> pixels(size_t{kLargeSide} * kLargeSide * kPixelChannels, 255);
+            backend.TakeRenderCounters();
+            const IntrusivePtr<ITexture> full = backend.CreateTexture(pixels.data(), kLargeSide, kLargeSide);
+            const IntrusivePtr<ITexture> single = backend.CreateTexture(pixels.data(), kLargeSide, kLargeSide, TextureMips::None());
+            ASSERT_TRUE(full);
+            ASSERT_TRUE(single);
+
+            EXPECT_EQ(full->GetMipLevelCount(), 7u);
+            EXPECT_EQ(single->GetMipLevelCount(), 1u);
+            const uint64_t fullBytes = MipChain::ChainBytes(kLargeSide, kLargeSide, 7);
+            EXPECT_EQ(full->GetMemoryUsage(), fullBytes);
+            EXPECT_EQ(single->GetMemoryUsage(), pixels.size());
+            EXPECT_EQ(backend.TakeRenderCounters().textureUploadBytes, fullBytes + pixels.size());
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, AShrunkTextureShowsTheAverageOfItsTexels) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            // Blocks of 8 x 8 texels, white with a black middle of 4 x 4: the one bilinear tap in the middle of a block reads black
+            const IntrusivePtr<ITexture> texture = MakeLargeTexture(backend, [](uint32_t column, uint32_t row) {
+                const bool middle = column % 8 >= 2 && column % 8 < 6 && row % 8 >= 2 && row % 8 < 6;
+                return middle ? Color{0, 0, 0, 255} : Color{255, 255, 255, 255};
+            });
+            ASSERT_TRUE(texture);
+
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] { backend.DrawTexture(*texture, nullptr, 8.0f, 8.0f, kShrunkSide, kShrunkSide); });
+            // Three quarters of white in linear light
+            const Color average{225, 225, 225, 255};
+            ExpectPixel(image, 9, 9, average);
+            ExpectPixel(image, 12, 12, average);
+            ExpectPixel(image, 14, 10, average);
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, AShrunkCheckerOfTransparentTexelsIsNotDarkened) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const IntrusivePtr<ITexture> texture = MakeLargeTexture(backend, [](uint32_t column, uint32_t row) { return (column + row) % 2 == 0 ? Color{255, 0, 0, 255} : Color{0, 0, 0, 0}; });
+            ASSERT_TRUE(texture);
+
+            const PixelBuffer image = CaptureFrame(backend, Color{0, 0, 255, 255}, [&] { backend.DrawTexture(*texture, nullptr, 8.0f, 8.0f, kShrunkSide, kShrunkSide); });
+            // Red at half alpha over blue, blended in linear light; the black of the transparent texels is no part of it
+            const Color half{188, 0, 187, 255};
+            ExpectPixel(image, 9, 9, half);
+            ExpectPixel(image, 12, 12, half);
         });
     }
 

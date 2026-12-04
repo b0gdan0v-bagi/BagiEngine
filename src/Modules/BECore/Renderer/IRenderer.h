@@ -197,8 +197,8 @@ namespace BECore {
         void PauseCounters();
         void ResumeCounters();
 
-        /// Counts a texture of @p width by @p height RGBA8 pixels as uploaded (RenderCounters::textureUploadBytes), unless the counters are
-        /// paused. A backend or its texture loader calls it once the texture is filled, on the main thread like every GPU call.
+        /// Counts @p width by @p height RGBA8 pixels of a texture as uploaded (RenderCounters::textureUploadBytes), unless the counters are
+        /// paused. A backend or its texture loader calls it for every mip level it filled, on the main thread like every GPU call.
         void CountTextureUpload(uint32_t width, uint32_t height) {
             if (_countersPaused == 0) {
                 _counters.textureUploadBytes += static_cast<uint64_t>(width) * height * kTextureBytesPerPixel;

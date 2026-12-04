@@ -45,6 +45,8 @@ namespace BECore {
         samplerInfo.unnormalizedCoordinates = VK_FALSE;
         samplerInfo.compareEnable = VK_FALSE;
         samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        // A texture's own level count bounds the read; the default of zero would never leave level 0
+        samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
 
         if (vkCreateSampler(device, &samplerInfo, nullptr, &_sampler) != VK_SUCCESS) {
             LOG_ERROR("VulkanTexturePipeline: failed to create sampler");
