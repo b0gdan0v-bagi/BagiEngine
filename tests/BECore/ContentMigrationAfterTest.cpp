@@ -615,6 +615,23 @@ namespace BECore::Tests {
                                         {"Tilted/Chip", {420.0f, 340.0f, 8.0f, 8.0f}, -15.5f}});
     }
 
+    TEST_F(ContentMigrationBoxTest, AReferenceInsideChildrenIsTheInlineNodeItLoadsAsAndStandsWhereTheSceneHadIt) {
+        ExpectBoxes("nested_ref", {{"Parent", {100.0f, 50.0f, 1.0f, 1.0f}},
+                                   {"Parent/Placed", {120.0f, 60.0f, 1.0f, 1.0f}},
+                                   {"Parent/Sized", {30.0f, 0.0f, 48.0f, 1.0f}},
+                                   {"Parent/Sized/Leaf", {130.0f, 70.0f, 1.0f, 1.0f}},
+                                   {"Wheel/Level", {100.0f, 100.0f, 80.0f, 40.0f}}});
+
+        ASSERT_NE(_manager, nullptr);
+        Scene* const scene = _manager->GetSceneByName("Main"_intern);
+        ASSERT_NE(scene, nullptr);
+        // The node file the references name has a child and components of its own: none of it is read
+        const SceneNode* const bare = FindNodeBelow(scene->GetRootNode(), "Bare");
+        ASSERT_NE(bare, nullptr);
+        EXPECT_TRUE(bare->GetComponents().empty());
+        EXPECT_TRUE(bare->GetChildren().empty());
+    }
+
     TEST_F(ContentMigrationBoxTest, ATurnWrittenInDegreesComesOutTheSameAsAQuaternion) {
         ExpectBoxes("rotation", {{"Level", {10.0f, 20.0f, 1.0f, 1.0f}},
                                  {"Back", {30.0f, 0.0f, 20.0f, 10.0f}, -90.0f},

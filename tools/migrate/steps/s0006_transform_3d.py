@@ -7,6 +7,8 @@ becomes
     <component type="RectComponent" width="64" height="32" pivotX="0"/>
 
 It matches a TransformComponent in the `components` of a `node` (an inline node, a node of `<children>`, a node file, an override of a `<node ref>`).
+A `<node ref>` inside `<children>` is no reference to the engine, which expands none there: it loads as an inline node of what is written, and its node file plays no part. It is
+converted by the rules of a node, with what is below it, and noted, since an instance was probably meant. Every rule below about a `<node ref>` is about the others.
 
 - A node: `width`, `height`, `pivotX` and `pivotY` move into a RectComponent added after the transform, also when none of them is written: a transform without them was a box of 1 by 1
   about its centre, which is what an empty RectComponent says, and an override of a reference needs the component to be in the node file. A node that already has a RectComponent keeps
@@ -115,6 +117,11 @@ def _move_in_an_override(components, transform, fields, ctx) -> None:
         components.remove_child(transform)
 
 
+def _is_instance(node) -> bool:
+    """A `<node ref>` the engine expands: one inside `<children>` loads as an inline node of what is written."""
+    return node.has("ref") and (node.parent is None or node.parent.name != "children")
+
+
 def _entries(node, kind: str) -> list:
     components = node.child("components")
     return _components_of_type(components, kind) if components is not None else []
@@ -214,9 +221,11 @@ def _note_instance(node, ctx) -> None:
 
 def _nest(node, above, ctx) -> None:
     """Converts `node` and what is below it; `above` is the box of the nearest node above that has a transform, or None."""
-    if node.has("ref"):
+    if _is_instance(node):
         _note_instance(node, ctx)
         return
+    if node.has("ref"):
+        ctx.report(node, f'<node ref="{node.get("ref")}"> inside <children>: the engine expands no reference there, so it is converted as the inline node it loads as. An instance has to stand directly in <nodes>')
     rects = _entries(node, RECT)
     boxes = [_Box(transform, rects[0] if rects else None) for transform in _entries(node, TRANSFORM)]
     if above is not None:
@@ -263,7 +272,7 @@ def _make_quaternion(transform, is_override: bool, ctx) -> None:
 @step(6, "transform-3d")
 def run(doc, ctx):
     for components in doc.find_all(_is_components_of_a_node):
-        move = _move_in_an_override if components.parent.has("ref") else _move_in_a_node
+        move = _move_in_an_override if _is_instance(components.parent) else _move_in_a_node
         for transform in _components_of_type(components, TRANSFORM):
             fields = [(name, value) for name, value in transform.items() if name in RECT_FIELDS]
             move(components, transform, fields, ctx)
@@ -273,4 +282,4 @@ def run(doc, ctx):
     # The turns are still degrees until here: the relative places are computed from them
     for components in doc.find_all(_is_components_of_a_node):
         for transform in _components_of_type(components, TRANSFORM):
-            _make_quaternion(transform, components.parent.has("ref"), ctx)
+            _make_quaternion(transform, _is_instance(components.parent), ctx)

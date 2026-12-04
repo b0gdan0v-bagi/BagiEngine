@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("s0006_transform_3d_under_test", 
 step_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(step_module)
 
-PAIRS = ("scene_config", "node_file", "has_rect", "override", "nothing_to_move", "nested", "turned_ancestor", "rotation")
+PAIRS = ("scene_config", "node_file", "has_rect", "override", "nothing_to_move", "nested", "turned_ancestor", "rotation", "nested_ref")
 
 
 def read(case: str, side: str = "before") -> str:
@@ -60,6 +60,12 @@ def test_an_override_without_a_rect_entry_is_noted_to_be_checked_and_one_with_it
 def test_every_override_that_places_or_sizes_an_instance_is_noted_for_the_nodes_nested_in_it():
     notes = notes_of("override", start="<node ref=")
     assert [note.split("the override sets ")[1].split(".")[0] for note in notes] == ["x, width, pivotX", "width, height", "y", "x, height", "pivotX"]
+
+
+def test_a_reference_inside_children_is_noted_as_the_inline_node_it_loads_as_also_one_that_writes_nothing():
+    notes = notes_of("nested_ref", start="<node ref=")
+    assert ["inside <children>" in note for note in notes] == [True, True, True, True]
+    assert not any("check the instance" in note for note in notes_of("nested_ref"))
 
 
 def test_every_node_under_a_transform_is_noted_also_one_whose_numbers_stay():

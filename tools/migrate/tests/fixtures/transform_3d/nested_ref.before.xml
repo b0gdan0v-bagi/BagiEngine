@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="6">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Parent">
+          <components>
+            <component type="TransformComponent" x="100" y="50"/>
+          </components>
+          <children>
+            <node ref="nodes/node_file" name="Placed">
+              <components>
+                <component type="TransformComponent" x="120" y="60"/>
+              </components>
+            </node>
+            <node ref="nodes/node_file" name="Sized">
+              <components>
+                <component type="TransformComponent" x="30" width="48"/>
+              </components>
+              <children>
+                <node name="Leaf">
+                  <components>
+                    <component type="TransformComponent" x="130" y="70"/>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node ref="nodes/node_file" name="Bare"/>
+          </children>
+        </node>
+        <node name="Wheel">
+          <components>
+            <component type="TransformComponent" x="100" y="100" width="80" height="40" rotation="90"/>
+          </components>
+          <children>
+            <node ref="nodes/node_file" name="Level">
+              <components>
+                <component type="TransformComponent" x="100" y="100" width="80" height="40" rotation="0"/>
+              </components>
+            </node>
+          </children>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>
