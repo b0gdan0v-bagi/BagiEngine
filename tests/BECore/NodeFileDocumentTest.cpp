@@ -23,7 +23,8 @@ namespace BECore::Tests {
 <node name="Box" layer="1" contentVersion="{}">
   <components>
     <!-- where it is -->
-    <component type="TransformComponent" y="20" x="10" width="30" height="40" rotation="0" />
+    <component type="TransformComponent" y="20" x="10" rotation="0" />
+    <component type="RectComponent" width="30" height="40" />
     <component type="QuadRendererComponent">
       <color r="1" g="2" b="3" a="4" />
     </component>
@@ -206,7 +207,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(File()), _original);
 
         EXPECT_TRUE(Save().empty());
-        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" width="30" height="40" rotation="0" />)"}));
+        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" rotation="0" />)"}));
         EXPECT_FALSE(_document->HasUnsavedEdits());
     }
 
@@ -216,7 +217,7 @@ namespace BECore::Tests {
         ASSERT_EQ(Write(At("x", kTransform), Number(0)), "");
         EXPECT_TRUE(Save().empty());
 
-        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" width="30" height="40" rotation="0" />)"}));
+        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" rotation="0" />)"}));
     }
 
     TEST_F(NodeFileDocumentTest, ChildNodesLayersEnabledAndCanvasRectsAreSaved) {
@@ -297,7 +298,8 @@ namespace BECore::Tests {
         const String saved = ReadFile(File());
         EXPECT_NE(saved.find(Format(R"(contentVersion="{}")", kContentVersion)), String::npos) << saved.c_str();
         // The normal form: the order of reflection, no explicit default
-        EXPECT_NE(saved.find(R"(<component type="TransformComponent" x="77" y="20" width="30" height="40" />)"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find(R"(<component type="TransformComponent" x="77" y="20" />)"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find(R"(<component type="RectComponent" width="30" height="40" />)"), String::npos) << saved.c_str();
         NodeFileDocument fresh(_fileSystem, "nodes/Box"_intern);
         String freshNode;
         String documentNode;

@@ -10,12 +10,14 @@ namespace BECore::Tests {
     namespace {
 
         constexpr const char* kHudNode = R"(<node name="Hud" layer="10"><components>
-  <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent"><color r="9" g="8" b="7" a="255"/></component>
 </components></node>)";
 
         constexpr const char* kPlainNode = R"(<node name="B"><components>
-  <component type="TransformComponent" x="5" y="6" width="7" height="8"/>
+  <component type="TransformComponent" x="5" y="6"/>
+  <component type="RectComponent" width="7" height="8"/>
 </components></node>)";
 
         pugi::xml_document Parse(const char* text) {
@@ -164,8 +166,8 @@ namespace BECore::Tests {
         pugi::xml_node components = hud.child("components");
         ASSERT_TRUE(components);
         EXPECT_STREQ(components.first_child().attribute("type").as_string(), "TransformComponent");
-        EXPECT_STREQ(components.first_child().attribute("width").as_string(), "3");
-        EXPECT_STREQ(components.first_child().next_sibling().child("color").attribute("r").as_string(), "9");
+        EXPECT_STREQ(components.first_child().next_sibling().attribute("width").as_string(), "3");
+        EXPECT_STREQ(components.first_child().next_sibling().next_sibling().child("color").attribute("r").as_string(), "9");
     }
 
     TEST_F(SceneNodeFilesTest, ReferencesKeepTheOrderOfTheReferences) {
@@ -195,7 +197,7 @@ namespace BECore::Tests {
     TEST_F(SceneNodeFilesTest, DocumentWithoutReferencesIsUnchanged) {
         const char* text = R"(<SceneManager><scenes>
   <scene type="Scene" name="Main" viewWidth="10" viewHeight="20"><nodes>
-    <node name="A" layer="2"><components><component type="TransformComponent" x="1" y="2" width="3" height="4"/></components></node>
+    <node name="A" layer="2"><components><component type="TransformComponent" x="1" y="2"/><component type="RectComponent" width="3" height="4"/></components></node>
     <node name="B"/>
   </nodes></scene>
 </scenes></SceneManager>)";
@@ -615,10 +617,11 @@ namespace BECore::Tests {
         const pugi::xml_node transform = ComponentOf(FirstNode(doc), "TransformComponent");
         EXPECT_STREQ(transform.attribute("x").as_string(), "40");
         EXPECT_STREQ(transform.attribute("y").as_string(), "2");
-        EXPECT_STREQ(transform.attribute("width").as_string(), "3");
-        EXPECT_STREQ(transform.attribute("height").as_string(), "4");
         EXPECT_STREQ(transform.attribute("rotation").as_string(), "15");
         EXPECT_STREQ(transform.attribute("type").as_string(), "TransformComponent");
+        const pugi::xml_node rect = ComponentOf(FirstNode(doc), "RectComponent");
+        EXPECT_STREQ(rect.attribute("width").as_string(), "3");
+        EXPECT_STREQ(rect.attribute("height").as_string(), "4");
     }
 
     TEST_F(SceneNodeFilesTest, ChildElementOverrideReplacesTheFilesElementWhole) {
@@ -724,14 +727,14 @@ namespace BECore::Tests {
         pugi::xml_document doc;
         ASSERT_TRUE(Expand(SceneConfigText(R"(<node name="A"/><node ref="nodes/Hud" name="H"><components>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="4"/></component>
-  <component type="TransformComponent" width="30"/>
+  <component type="RectComponent" width="30"/>
 </components></node><node name="C"/>)"),
                            doc)
                         .Ok());
 
         EXPECT_EQ(NodeNames(doc.document_element(), "Main"), (Vector<String>{"A", "H", "C"}));
         const pugi::xml_node hud = FirstNode(doc).next_sibling("node");
-        EXPECT_STREQ(ComponentOf(hud, "TransformComponent").attribute("width").as_string(), "30");
+        EXPECT_STREQ(ComponentOf(hud, "RectComponent").attribute("width").as_string(), "30");
         EXPECT_STREQ(ComponentOf(hud, "QuadRendererComponent").child("color").attribute("a").as_string(), "4");
         // The order of the components is the file's, not the reference's
         EXPECT_STREQ(hud.child("components").first_child().attribute("type").as_string(), "TransformComponent");

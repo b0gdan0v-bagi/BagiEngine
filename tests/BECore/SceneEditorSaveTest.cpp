@@ -41,27 +41,31 @@ namespace BECore::Tests {
         constexpr float kSavedPivotY = 0.75f;
 
         // Three scenes in the order Menu, Game, Credits. Menu has no view size, Game has two nodes (one on layer -1) and a
-        // TransformComponent whose width is 0 (not the default 1), Credits has a node of its own.
+        // RectComponent whose width is 0 (not the default 1), Credits has a node of its own.
         constexpr const char* kScenesXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Menu"><nodes>
     <node name="Title"><components>
-      <component type="TransformComponent" x="10" y="20" width="300" height="50"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="300" height="50"/>
       <component type="QuadRendererComponent"><color r="10" g="20" b="30" a="255"/></component>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Game" viewWidth="840" viewHeight="800"><nodes>
     <node name="Board" layer="-1"><components>
-      <component type="TransformComponent" x="100" y="80" width="0" height="640"/>
+      <component type="TransformComponent" x="100" y="80"/>
+      <component type="RectComponent" width="0" height="640"/>
       <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
     </components></node>
     <node name="Piece"><components>
-      <component type="TransformComponent" x="5" y="6" width="7" height="8"/>
+      <component type="TransformComponent" x="5" y="6"/>
+      <component type="RectComponent" width="7" height="8"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Credits"><nodes>
     <node name="Names"><components>
-      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
       <component type="QuadRendererComponent"><color r="200" g="100" b="50" a="128"/></component>
     </components></node>
   </nodes></scene>
@@ -119,12 +123,14 @@ namespace BECore::Tests {
         }
 
         constexpr const char* kBoxFile = R"(<node name="Box" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2" width="30" height="40"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="30" height="40"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
 </components></node>)";
 
         constexpr const char* kPanelFile = R"(<node name="Panel"><components>
-  <component type="TransformComponent" x="10" y="20" width="200" height="100"/>
+  <component type="TransformComponent" x="10" y="20"/>
+  <component type="RectComponent" width="200" height="100"/>
   <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
     <elements>
       <element type="UIElement" name="Title" x="8" y="8" width="184" height="30" fontSize="24">
@@ -144,7 +150,8 @@ namespace BECore::Tests {
   <scene type="Scene" name="Main"><nodes>
     <node ref="nodes/Box"/>
     <node name="Plain"><components>
-      <component type="TransformComponent" x="5" y="6" width="7" height="8"/>
+      <component type="TransformComponent" x="5" y="6"/>
+      <component type="RectComponent" width="7" height="8"/>
     </components></node>
     <node ref="nodes/Box" name="BoxB" layer="3"><components><component type="TransformComponent" x="100"/></components></node>
     <node ref="nodes/Panel"/>
@@ -173,7 +180,8 @@ namespace BECore::Tests {
         <!-- behind everything -->
         <node layer="-1" name="Back">
           <components>
-            <component type="TransformComponent" y="0" x="0" width="800" height="600" />
+            <component type="TransformComponent" y="0" x="0" />
+            <component type="RectComponent" width="800" height="600" />
             <component type="SpriteRendererComponent" spriteId="EditorSaveProbe" />
           </components>
         </node>
@@ -206,7 +214,8 @@ namespace BECore::Tests {
   <scene type="Scene" name="Main"><nodes>
     <node name="Left"><children>
       <node name="Inner" layer="2"><components>
-        <component type="TransformComponent" x="123.5" y="6" width="7" height="8"/>
+        <component type="TransformComponent" x="123.5" y="6"/>
+        <component type="RectComponent" width="7" height="8"/>
       </components><children>
         <node name="Deep"/>
       </children></node>
@@ -610,10 +619,10 @@ namespace BECore::Tests {
       <view name="Portrait" when="orientation:portrait" width="720" height="1280"/>
       <view when="minAspect:2;maxHeight:600" width="1600" height="500"/>
     </viewVariants>
-    <nodes><node name="Piece"><components><component type="TransformComponent" x="5" y="6" width="7" height="8"/></components></node></nodes>
+    <nodes><node name="Piece"><components><component type="TransformComponent" x="5" y="6"/><component type="RectComponent" width="7" height="8"/></components></node></nodes>
   </scene>
   <scene type="Scene" name="Plain" viewWidth="400" viewHeight="300"><nodes>
-    <node name="Piece"><components><component type="TransformComponent" x="1" y="2" width="3" height="4"/></components></node>
+    <node name="Piece"><components><component type="TransformComponent" x="1" y="2"/><component type="RectComponent" width="3" height="4"/></components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
         ASSERT_NO_FATAL_FAILURE(LoadOwnScenes(xml));
@@ -980,7 +989,8 @@ namespace BECore::Tests {
 <!-- The panel: keep these comments. -->
 <node name="Panel">
   <components>
-    <component type="TransformComponent" x="10" y="20" width="200" height="100"/>
+    <component type="TransformComponent" x="10" y="20"/>
+    <component type="RectComponent" width="200" height="100"/>
     <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
       <elements>
         <!-- the title -->
@@ -1050,7 +1060,8 @@ namespace BECore::Tests {
 <!-- The panel: keep these comments. -->
 <node name="Panel">
   <components>
-    <component type="TransformComponent" x="10" y="20" width="200" height="100"/>
+    <component type="TransformComponent" x="10" y="20"/>
+    <component type="RectComponent" width="200" height="100"/>
     <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
       <elements>
         <!-- the title -->
@@ -1335,14 +1346,15 @@ namespace BECore::Tests {
     namespace {
 
         // The canonical spelling of Save's output: fields in reflection order, none of them a default, no view size on the scene
-        constexpr const char* kCanonicalScenesXml = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>)"
-                                                    R"(<node name="Hero" layer="2"><components>)"
-                                                    R"(<component type="TransformComponent" x="10" y="20" width="300" height="50" rotation="45"/>)"
-                                                    R"(<component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>)"
-                                                    R"(<component type="SpriteRendererComponent" spriteId="Hero" flipX="true"/>)"
-                                                    R"(</components><children><node name="Shadow"><components><component type="TransformComponent" width="5"/></components></node></children></node>)"
-                                                    R"(<node name="Empty"/>)"
-                                                    R"(</nodes></scene></scenes></SceneManager>)";
+        constexpr const char* kCanonicalScenesXml =
+            R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>)"
+            R"(<node name="Hero" layer="2"><components>)"
+            R"(<component type="TransformComponent" x="10" y="20" rotation="45"/><component type="RectComponent" width="300" height="50"/>)"
+            R"(<component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>)"
+            R"(<component type="SpriteRendererComponent" spriteId="Hero" flipX="true"/>)"
+            R"(</components><children><node name="Shadow"><components><component type="TransformComponent"/><component type="RectComponent" width="5"/></components></node></children></node>)"
+            R"(<node name="Empty"/>)"
+            R"(</nodes></scene></scenes></SceneManager>)";
 
         constexpr const char* kMakerScenesXml = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>)"
                                                 R"(<node name="Maker"><components><component type="GeneratingTestComponent" count="3"/></components></node>)"

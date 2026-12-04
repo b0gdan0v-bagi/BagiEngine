@@ -22,9 +22,10 @@ namespace BECore::Tests {
 
     namespace {
 
-        // The node file of the instances: a box at layer 2 with a transform, a quad and a counter that subscribes in OnAttached
+        // The node file of the instances: a box at layer 2 with a transform, a rect, a quad and a counter that subscribes in OnAttached
         constexpr const char* kBoxNode = R"(<node name="Box" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2" width="30" height="40"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="30" height="40"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
   <component type="SceneEventCounter"/>
 </components></node>)";
@@ -124,7 +125,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(scene.MoveNode(*node, node->GetParent()));  // a live node of the scene, already last
         EXPECT_EQ(scene.GetRootNode().GetChildren().size(), before + 1);
         EXPECT_EQ(scene.GetRootNode().GetChildren().back().Get(), node.Get());
-        ASSERT_EQ(node->GetComponents().size(), 3u);
+        ASSERT_EQ(node->GetComponents().size(), 4u);
         const auto transform = node->GetComponent<TransformComponent>();
         ASSERT_TRUE(transform);
         EXPECT_EQ(transform->GetPosition2D().x, 1.0f);

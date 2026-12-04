@@ -25,7 +25,8 @@ namespace BECore::Tests {
     namespace {
 
         constexpr const char* kBoxNode = R"(<node name="Box" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2" width="30" height="40"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="30" height="40"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
 </components></node>)";
 
@@ -33,7 +34,8 @@ namespace BECore::Tests {
         constexpr const char* kUntidyBoxNode = R"(<node   layer="2"   name="Box"  >
 
   <components>
-      <component   height="40" width="30" y="2.0" x="1" rotation="0" pivotX="0" type="TransformComponent"   />
+      <component y="2.0" x="1" rotation="0" type="TransformComponent"   />
+      <component   height="40" width="30" pivotX="0" type="RectComponent"   />
       <component type="QuadRendererComponent">
          <color a="255" b="3" g="2" r="1"/>
       </component>
@@ -42,7 +44,8 @@ namespace BECore::Tests {
 
         // The colour of the quad is an attribute here (`r,g,b,a`) and an element in kBoxNode: the serializer writes one spelling for both
         constexpr const char* kAttributeBoxNode = R"(<node name="Box" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2" width="30" height="40"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="30" height="40"/>
   <component type="QuadRendererComponent" color="1,2,3,255"/>
 </components></node>)";
 
@@ -201,7 +204,7 @@ namespace BECore::Tests {
         ExpectBuilt(node, R"(<node ref="nodes/Box" name=""/>)");
     }
 
-    TEST_F(SceneNodeInstanceTest, ChangesInTwoComponentsAreTwoComponentElements) {
+    TEST_F(SceneNodeInstanceTest, ChangesInThreeComponentsAreThreeComponentElements) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box"/>)");
         MoveToY(Require(node.GetComponent<TransformComponent>()), 9.0f);
         ASSERT_TRUE(SetNodeSize(node, {31.0f, GetNodeSize(node).value_or(Vec2{}).y}));
@@ -213,11 +216,13 @@ namespace BECore::Tests {
         ExpectRoundTrip(node);
         // A field is written once, in one spelling, and a component that did not change is not named
         const pugi::xml_node components = _out.child("nodes").child("node").child("components");
-        EXPECT_EQ(std::distance(components.children("component").begin(), components.children("component").end()), 2);
+        EXPECT_EQ(std::distance(components.children("component").begin(), components.children("component").end()), 3);
         const pugi::xml_node transform = components.find_child_by_attribute("component", "type", "TransformComponent");
         EXPECT_STREQ(transform.attribute("y").value(), "9");
-        EXPECT_STREQ(transform.attribute("width").value(), "31");
         EXPECT_FALSE(transform.attribute("x"));
+        const pugi::xml_node rect = components.find_child_by_attribute("component", "type", "RectComponent");
+        EXPECT_STREQ(rect.attribute("width").value(), "31");
+        EXPECT_FALSE(rect.attribute("height"));
         EXPECT_TRUE(components.find_child_by_attribute("component", "type", "QuadRendererComponent"));
     }
 
@@ -308,7 +313,7 @@ namespace BECore::Tests {
         const IntrusivePtr<IComponent> transform = node.GetComponent("TransformComponent");
         node.RemoveComponent("TransformComponent"_intern);
         node.AddComponent(transform);
-        ASSERT_EQ(node.GetComponents().size(), 2u);
+        ASSERT_EQ(node.GetComponents().size(), 3u);
 
         String result;
         String reason;
@@ -362,7 +367,7 @@ namespace BECore::Tests {
         AppendComponentElement(alone, Require(transform.Get()), NodeWriteOptions{.skipDefaults = true});
         AppendNodeElement(inNode, node, NodeWriteOptions{.skipDefaults = true});
 
-        EXPECT_EQ(XmlText(alone.first_child()), String(R"(<component type="TransformComponent" x="1" y="2" width="30" height="40"/>)"));
+        EXPECT_EQ(XmlText(alone.first_child()), String(R"(<component type="TransformComponent" x="1" y="2"/>)"));
         EXPECT_EQ(XmlText(inNode.child("node").child("components").first_child()), XmlText(alone.first_child()));
     }
 

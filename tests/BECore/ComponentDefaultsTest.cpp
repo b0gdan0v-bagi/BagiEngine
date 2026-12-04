@@ -3,6 +3,7 @@
 #include "ComponentDefaultsTest.h"
 
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <Common/AllocCheck.h>
@@ -157,21 +158,25 @@ namespace BECore::Tests {
         EXPECT_EQ(_probe->secret, 2);
     }
 
-    TEST_F(ComponentDefaultsTest, TheTransformAndTheSpriteAreComparedAndReset) {
+    TEST_F(ComponentDefaultsTest, TheTransformTheRectAndTheSpriteAreComparedAndReset) {
         const IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+        const IntrusivePtr<RectComponent> rect = New<RectComponent>();
         const IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
         MoveToX(*transform, 12.0f);
-        transform->_width = 40.0f;
+        rect->SetSize({40.0f, 50.0f});
         sprite->_srcRect = Rect{1.0f, 2.0f, 3.0f, 4.0f};
         sprite->_flipX = true;
 
-        EXPECT_EQ(Differing(*transform), "x width");
+        EXPECT_EQ(Differing(*transform), "x");
+        EXPECT_EQ(Differing(*rect), "width height");
         EXPECT_EQ(Differing(*sprite), "srcRect flipX");
         EXPECT_TRUE(_defaults.Reset(*transform, "x"));
+        EXPECT_TRUE(_defaults.Reset(*rect, "width"));
         EXPECT_TRUE(_defaults.ResetAll(*sprite));
 
         EXPECT_FLOAT_EQ(transform->GetPosition2D().x, 0.0f);
-        EXPECT_FLOAT_EQ(transform->_width, 40.0f);
+        EXPECT_EQ(Differing(*rect), "height");
+        EXPECT_FLOAT_EQ(rect->GetSize().y, 50.0f);
         EXPECT_EQ(Differing(*sprite), "");
     }
 

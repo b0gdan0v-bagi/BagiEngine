@@ -36,7 +36,8 @@ namespace BECore::Tests {
       <nodes>
         <node name="Box">
           <components>
-            <component type="TransformComponent" x="10" y="20" width="30" height="40" />
+            <component type="TransformComponent" x="10" y="20" />
+            <component type="RectComponent" width="30" height="40" />
           </components>
         </node>
         <node ref="nodes/Panel" />

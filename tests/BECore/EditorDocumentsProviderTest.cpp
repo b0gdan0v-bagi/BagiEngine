@@ -38,7 +38,8 @@ namespace BECore::Tests {
 </scenes></SceneManager>)";
 
         constexpr const char* kPanelFile = R"(<node name="Panel" contentVersion="@VER@"><components>
-  <component type="TransformComponent" x="10" y="20" width="200" height="100"/>
+  <component type="TransformComponent" x="10" y="20"/>
+  <component type="RectComponent" width="200" height="100"/>
   <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
     <elements>
       <element type="UIElement" name="Title" x="8" y="8" width="184" height="30"/>

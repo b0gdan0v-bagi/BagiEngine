@@ -58,14 +58,16 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="A"><nodes>
     <node name="Probe"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="SceneEventCounter"/>
       <component type="ClickableComponent" actionName="ActionA"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="B"><nodes>
     <node name="Probe"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="SceneEventCounter"/>
       <component type="ClickableComponent" actionName="ActionB"/>
     </components></node>
@@ -77,14 +79,16 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="A"><nodes>
     <node name="Quad"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
       <component type="ChangeToRandomColorDebugComponent"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="B"><nodes>
     <node name="Quad"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
       <component type="ChangeToRandomColorDebugComponent"/>
     </components></node>

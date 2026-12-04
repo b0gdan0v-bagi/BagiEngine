@@ -16,7 +16,6 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
-#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -71,7 +70,7 @@ namespace BECore::Tests {
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
 
         constexpr StringView kNodes =
-            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/><node name="Token"><components><component type="TransformComponent" x="200" width="20" height="20"/></components></node>)";
+            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10"/><component type="RectComponent" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/><node name="Token"><components><component type="TransformComponent" x="200"/><component type="RectComponent" width="20" height="20"/></components></node>)";
         constexpr StringView kPanelFile =
             R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>)";
 
@@ -909,7 +908,6 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, AScaleDragOfANodeWithARectIsOneStepThatRestoresItsSizeAndDropsTheMarksOfWhatItMoved) {
         SceneNode& token = Node("Token");
-        AddNodeBox(token, {200.0f, 0.0f, 20.0f, 20.0f});
         const String loaded = SceneText();
         const uint64_t id = token.GetRuntimeId();
         const StringView rectType = RectComponent::GetStaticTypeName();

@@ -31,9 +31,10 @@ namespace BECore::Tests {
     namespace {
 
         // A scene "Main" of three nodes, written inline and as references. Hud (layer 10) and Menu (layer 5) are UI canvases; Menu holds a button of 20 units, below the touch size, so the
-        // validator has something to find on the matrix. Board is a plain node with a transform and a quad.
+        // validator has something to find on the matrix. Board is a plain node with a transform, a rect and a quad.
         constexpr const char* kBoardNode = R"(<node name="Board"><components>
-  <component type="TransformComponent" x="3" y="4" width="50" height="60"/>
+  <component type="TransformComponent" x="3" y="4"/>
+  <component type="RectComponent" width="50" height="60"/>
   <component type="QuadRendererComponent"/>
 </components></node>)";
 
@@ -112,7 +113,7 @@ namespace BECore::Tests {
         }
 
         String PanelNode(const String& name, int layer, int x, int y, const String& elements) {
-            return Format("<node name=\"{}\" layer=\"{}\"><components><component type=\"TransformComponent\" x=\"{}\" y=\"{}\" width=\"200\" height=\"100\"/>"
+            return Format("<node name=\"{}\" layer=\"{}\"><components><component type=\"TransformComponent\" x=\"{}\" y=\"{}\"/><component type=\"RectComponent\" width=\"200\" height=\"100\"/>"
                           "<component type=\"UICanvasComponent\" space=\"Screen\" scaleMode=\"ConstantPixelSize\">{}</component></components></node>",
                           name, layer, x, y, elements);
         }
