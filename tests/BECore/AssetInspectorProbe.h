@@ -1,0 +1,75 @@
+#pragma once
+
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Types/Types.h>
+#include <EASTL/algorithm.h>
+#include <Widgets/AssetInspector/AssetInspector.h>
+#include <Widgets/AssetInspector/AssetInspectorRegistry.h>
+
+namespace BECore::Tests {
+
+    class ProbeInspector;
+
+    /// The probe inspectors of one case. It must outlive them
+    struct InspectorProbes {
+        Vector<ProbeInspector*> alive;  ///< in the order they were made
+        int made = 0;
+        int destroyed = 0;
+
+        /// The inspector alive for @p path, or null
+        [[nodiscard]] ProbeInspector* Find(StringView path) const;
+        /// A factory of inspectors that report here
+        [[nodiscard]] AssetInspectorFactory Factory();
+    };
+
+    /// An inspector that only counts what the host and the widget ask of it
+    class ProbeInspector : public IAssetInspector {
+    public:
+        ProbeInspector(InspectorProbes& probes, const AssetInspectorContext& context) : path(context.path), kind(context.kind), _probes(probes) {
+            ++_probes.made;
+            _probes.alive.push_back(this);
+        }
+
+        ~ProbeInspector() override {
+            ++_probes.destroyed;
+            _probes.alive.erase(eastl::remove(_probes.alive.begin(), _probes.alive.end(), this), _probes.alive.end());
+        }
+
+        void Draw() override {
+            ++draws;
+        }
+        void OnFileChanged() override {
+            ++changes;
+        }
+        [[nodiscard]] bool HasUnsavedEdits() const override {
+            return unsaved;
+        }
+        void OnFocusGained() override {
+            ++focuses;
+        }
+
+        const PoolString path;
+        const AssetKind kind;
+        int draws = 0;
+        int changes = 0;
+        int focuses = 0;
+        bool unsaved = false;
+
+    private:
+        InspectorProbes& _probes;
+    };
+
+    inline ProbeInspector* InspectorProbes::Find(StringView path) const {
+        for (ProbeInspector* const probe : alive) {
+            if (probe->path.ToStringView() == path) {
+                return probe;
+            }
+        }
+        return nullptr;
+    }
+
+    inline AssetInspectorFactory InspectorProbes::Factory() {
+        return [this](const AssetInspectorContext& context) -> UniquePtr<IAssetInspector> { return MakeUnique<ProbeInspector>(*this, context); };
+    }
+
+}  // namespace BECore::Tests
