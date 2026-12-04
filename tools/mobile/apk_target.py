@@ -171,6 +171,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help=f"also upload the APK to this app page of the site (gated by the test suite {TEST_SUITE} where the repository declares it, else the full run)")
     parser.add_argument("--publish-file", nargs="?", const="", metavar="APK",
                         help=f"publish this ready APK (no path: ${PUBLISH_FILE_VARIABLE}) instead of building one; needs --publish")
+    parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
     parser.add_argument("--area", default="engine", help="the todo area of the test run a build or --publish-file starts (a game names its own)")
     parser.add_argument("--site", default=DEFAULT_SITE)
     parser.add_argument("--package", help="the Android package name (default dev.bagi.<game>)")
@@ -209,7 +210,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.publish:
             answer = publish(apk, args.site, args.publish, env_dir)
             print(f"published: https://{args.site}/{args.publish}/ ({answer.get('versionName', code)})")
-        else:
+        elif not args.no_tests:
             print(start_background_tests(root, args.area, suite=declared_suite(root, TEST_SUITE)), flush=True)
     except android_apk.MissingTool as error:
         print(f"skip: {error}", file=sys.stderr)

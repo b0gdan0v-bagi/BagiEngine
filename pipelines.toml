@@ -1,0 +1,97 @@
+# What the owner's CI may build of this repository: graphs of jobs on the owner's Mac and Windows PC. The format and the program
+# that runs it are outside this repository (tools/CLAUDE.md, "pipelines.toml").
+# A step is one command without a shell. A job runs in a clean worktree at the commit; the key and the tokens stay in the .env of
+# the main checkout, which the scripts find through git.
+version = 1
+
+# The demo for the browser and Android: built, tested, tried by the owner, and then the same files go to the engine's site.
+# A todo/ branch gets the two builds only: it is never published.
+[pipelines.demo]
+title = "BagiDemo: web and APK, to the site after the tests"
+
+[pipelines.demo.jobs.web]
+title = "The demo with the editor for the browser"
+runs-on = ["macos"]
+timeout-minutes = 120
+steps = ["${python} tools/web/web_target.py --target engine-demo --no-tests"]
+artifacts = { package = "build/web-target/engine-demo.tar" }
+
+[pipelines.demo.jobs.apk]
+title = "The signed APK"
+runs-on = ["macos"]
+timeout-minutes = 120
+steps = ["${python} tools/mobile/apk_target.py --target BagiDemo --no-tests"]
+artifacts = { apk = "build/android-release/apk/BagiDemo.apk" }
+
+[pipelines.demo.jobs.tests]
+title = "Every test of the commit"
+runs-on = ["macos"]
+branches = ["main"]
+timeout-minutes = 180
+# --wait takes the result of a commit that was tested before
+steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} --wait"]
+
+[pipelines.demo.jobs.owner]
+needs = ["web", "apk", "tests"]
+branches = ["main"]
+gate = "Tried the APK on the phone? Publish it and the web demo?"
+
+# The variables have the names BagiTodo's page Builds gives to the same scripts
+[pipelines.demo.jobs.publish-web]
+title = "To the page demo"
+needs = ["owner"]
+runs-on = ["macos"]
+branches = ["main"]
+env = { TODO_PUBLISH_FILE = "${artifacts.web.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
+steps = ["${python} tools/web/web_target.py --target engine-demo --publish-file"]
+
+[pipelines.demo.jobs.publish-apk]
+title = "To the page demo-android"
+needs = ["owner"]
+runs-on = ["macos"]
+branches = ["main"]
+env = { TODO_PUBLISH_FILE = "${artifacts.apk.apk}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
+steps = ["${python} tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file"]
+
+# The demo as a program for the desktop, one job per system. On one machine: --job macos or --job windows.
+[pipelines.desktop]
+title = "BagiDemo for macOS and Windows"
+
+[pipelines.desktop.params.config]
+default = "release"
+options = ["debug", "release"]
+
+[pipelines.desktop.jobs.macos]
+runs-on = ["macos"]
+timeout-minutes = 90
+steps = [
+    "${python} -m venv .venv",
+    "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
+    "${python} tools/export/export.py build --project . --target BagiDemo --config ${params.config} --out dist/BagiDemo-macos",
+]
+artifacts = { package = "dist/BagiDemo-macos" }
+
+[pipelines.desktop.jobs.windows]
+runs-on = ["windows"]
+timeout-minutes = 90
+steps = [
+    "${python} -m venv .venv",
+    "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
+    "${python} tools/export/export.py build --project . --target BagiDemo --config ${params.config} --out dist/BagiDemo-windows",
+]
+artifacts = { package = "dist/BagiDemo-windows" }
+
+# Every test on Windows, which nothing runs by itself today.
+[pipelines.windows-tests]
+title = "Every test on Windows"
+
+[pipelines.windows-tests.jobs.tests]
+runs-on = ["windows"]
+timeout-minutes = 180
+steps = [
+    "${python} -m venv .venv",
+    "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt -r tools/control/requirements.txt",
+    "cmake --preset windows-clang-debug",
+    "cmake --build --preset windows-clang-debug",
+    "ctest --preset windows-clang-debug-all",
+]

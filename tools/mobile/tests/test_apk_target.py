@@ -459,6 +459,8 @@ def test_a_build_starts_the_run_that_gates_its_apk(repo: Path, tmp_path: Path, d
     monkeypatch.setattr(apk_target, "start_background_tests", lambda root, area, suite: started.append(suite) or "alltests: x")
     assert apk_target.main(["--target", "BagiDemo", "--root", str(repo)]) == 0
     assert started == [suite]
+    assert apk_target.main(["--target", "BagiDemo", "--root", str(repo), "--no-tests"]) == 0
+    assert started == [suite]
 
 
 def test_the_background_run_of_a_suite_has_its_command_and_its_log(repo: Path, alltests_home) -> None:

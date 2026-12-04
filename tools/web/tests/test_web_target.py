@@ -198,6 +198,12 @@ class BuildTest(WebTargetTestCase):
         self.assertIn("alltests: not started: no checkout", out)
         self.assertTrue(out.splitlines()[-1].startswith("BUILD_VERSION="))
 
+    def test_a_build_of_a_pipeline_starts_no_test_run(self):
+        code, out, err, _ = self.run_target(self.main, "--no-tests")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.tests_asked, [])
+        self.assertTrue(out.splitlines()[-1].startswith("BUILD_VERSION="))
+
     def test_an_unknown_target_is_one_error_line_and_a_bad_name_a_bad_argument(self):
         for argv, expected in ((["--target", "nothing"], 1), (["--target", "../x"], 2)):
             with self.subTest(argv):

@@ -88,7 +88,7 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 - **Never link `external/emsdk` to another folder.** BagiTodo cleans its worktree with `git submodule foreach --recursive "git clean -ffdx"`, which through such a link would delete the owner's installed SDK. The main checkout's SDK is used where it is, so its Emscripten cache fills there.
 - **The venvs** of the main checkout are linked into a worktree before the configure, as `alltests` does, and after the tree's state is read: such a link can itself show as a change of the submodule.
 - **What it leaves:** an earlier tar and package folder of the target go first; `package.py` writes `build/web-target/<name>-dist` (never `dist/`) and `build/web-target/<name>.tar` holds its files, written under a temporary name, with the count, bytes and sha256 printed. A failed step leaves no tar. A tree with uncommitted changes records **no commits** in the manifest, and the run says that such a package cannot be published.
-- **The end:** the full test run of HEAD starts in the background (`tools/alltests/publish_gate.py`, the target's `area`; none on a `todo/` branch; a run that cannot start is one line, not a failed build), and the last line is `BUILD_VERSION=<commit count>-<short sha>`.
+- **The end:** the full test run of HEAD starts in the background (`tools/alltests/publish_gate.py`, the target's `area`; none on a `todo/` branch; a run that cannot start is one line, not a failed build; `--no-tests` starts none, for a pipeline that has the run as a job), and the last line is `BUILD_VERSION=<commit count>-<short sha>`.
 
 ## Publish of a kept build (`web_target.py --publish-file`)
 

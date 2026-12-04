@@ -425,6 +425,7 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
     parser.add_argument("--publish-file", nargs="?", const="", metavar="TAR",
                         help=f"build nothing and publish this tar (without a path: {publish_gate.PUBLISH_FILE_VARIABLE})")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; nothing is run, sent or written and no secret is read")
+    parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="the project (default the current folder)")
     args = parser.parse_args(argv)
     if not deploy_targets.NAME_PATTERN.fullmatch(args.target):
@@ -457,7 +458,8 @@ def run(argv: Sequence[str] | None = None, runner: Callable[..., subprocess.Comp
         print(f"error: {one_line(error)}", file=sys.stderr, flush=True)
         return EXIT_FAIL
     try:
-        print(background(root, target.area, environ), flush=True)
+        if not args.no_tests:
+            print(background(root, target.area, environ), flush=True)
     except (publish_gate.PublishError, alltests_results.GitError, OSError) as error:
         # The tar is made and the run is only a head start: Publish runs the tests of a commit that has no result
         print(f"alltests: not started: {one_line(error)}", flush=True)

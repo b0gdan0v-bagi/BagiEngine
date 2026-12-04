@@ -301,6 +301,14 @@ def test_the_venv_of_the_repository_and_of_its_engine_is_linked_so_the_configure
         assert link.is_symlink() and link.resolve() == (rig.repo / folder).resolve()
 
 
+def test_a_run_started_in_a_worktree_takes_the_venv_of_the_main_checkout_when_told(rig, tmp_path):
+    (rig.repo / ".venv" / "bin").mkdir(parents=True)
+    worktree = tmp_path / "pipeline-tests"
+    git(rig.repo, "worktree", "add", "-q", "--detach", str(worktree))
+    assert rig.run("--repo", str(worktree), "--main-checkout") == alltests.EXIT_GREEN
+    assert (rig.work / "worktree" / ".venv").resolve() == (rig.repo / ".venv").resolve()
+
+
 def test_a_venv_the_worktree_has_is_kept_and_a_dangling_link_is_made_again(rig):
     (rig.repo / ".venv").mkdir()
     rig.run()

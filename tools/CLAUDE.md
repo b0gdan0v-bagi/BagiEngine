@@ -28,3 +28,9 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `fuzz` | `run_fuzzers.py`, the long libFuzzer runs (`tests/Fuzz/CLAUDE.md`) |
 | `natvis` | debugger views of EASTL |
 | `vscode` | the `bagi-dev` panel (the Todo Workers panel comes from the BagiTodo service: `todo/CLAUDE.md`) |
+
+## pipelines.toml
+
+The root's `pipelines.toml` is what the owner's CI builds of this repository (`demo`, `desktop`, `windows-tests`): jobs, what they need, the gate where the owner says yes, the files they hand on. The CI reads it from the commit it builds, so a branch can change its own pipeline. It is a service of the owner's outside this repository, so the file names no address and no secret: the scripts read the `.env` of the main checkout. A step is one command without a shell, the same on macOS and Windows.
+
+A job's worktree is cleaned before each run and has no `.venv`: `alltests.py` takes `--main-checkout`, the build targets link the venv themselves and take `--no-tests`, since the tests are a job. The rows of `## Build targets` (`.claude/rules/todo-project.md`) start the same scripts from BagiTodo until its page Builds goes: a change of a script's arguments changes both.

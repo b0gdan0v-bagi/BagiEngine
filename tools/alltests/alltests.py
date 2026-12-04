@@ -620,6 +620,7 @@ def suite_name(text: str) -> str:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run every test of a repository on a commit of its base branch and record the result.")
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="the repository to test (default: the current folder); a game names its root")
+    parser.add_argument("--main-checkout", action="store_true", help="test from the main checkout of the repository --repo is a worktree of: a pipeline's worktree has no .venv and no .env")
     parser.add_argument("--base", default=DEFAULT_BASE, help=f"the local base branch whose tip is tested (default: {DEFAULT_BASE})")
     parser.add_argument("--commit", help="test this commit instead of the base tip (the deploy gate: the commit to deploy)")
     parser.add_argument("--preset", default=DEFAULT_PRESETS.get(platform.system()), help="the configure preset; the tests run with <preset>-all, or <preset>-<suite> (default: macos-debug on macOS)")
@@ -654,6 +655,9 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
     # First, so that a restart repeats nothing and every process of the run inherits the priority
     host.leave_background_band(restart)
     repo = Path(git(args.repo.resolve(), "rev-parse", "--show-toplevel")).resolve()
+    if args.main_checkout:
+        # The main worktree is always the first one listed
+        repo = Path(git(repo, "worktree", "list", "--porcelain").splitlines()[0].removeprefix("worktree ")).resolve()
     revision = args.commit or f"refs/heads/{args.base}"
     try:
         commit = git(repo, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}")

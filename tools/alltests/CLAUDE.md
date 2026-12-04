@@ -5,6 +5,7 @@ The **full test run**: every test of a repository, the `extended` ones the every
 ```bash
 python3 tools/alltests/alltests.py                                # the tip of the local main of this repository
 python3 tools/alltests/alltests.py --commit HEAD                  # another commit (the deploy gate's hint)
+python3 tools/alltests/alltests.py --main-checkout --commit <sha> --wait   # in a worktree of a pipeline: the .venv and .env are the main checkout's
 python3 engine/tools/alltests/alltests.py --repo . --area <area>  # a game, for itself, from its root
 python3 tools/alltests/alltests.py --dry-run                      # the same run; neither the store nor the results file is written
 python3 tools/alltests/alltests.py --suite apk                    # a smaller set the repository declares, recorded apart
