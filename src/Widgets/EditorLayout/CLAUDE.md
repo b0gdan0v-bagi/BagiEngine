@@ -30,3 +30,12 @@ A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `E
 - **Clipboard.** ImGui's callbacks go to `CoreManager::GetClipboard()` through `BrowserClipboardBridge`. A browser read answers later, so the paste asks first and the bridge presses the chord again when the text is there; a refusal changes nothing in the field.
 - **Limits.** Ctrl+W, T, N and Q (with or without Shift) belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`); so do some Cmd chords of a Mac, which no page can take. A phone is not a target.
 - **Left as on a desktop.** File > Quit ends the game and leaves the page stopped until a reload. The Profiler's notes name desktop presets.
+
+## Whose folder
+
+The order is in the contract of `EditorUserDirectory()` (`EditorSettings.h`). A run behind a window nobody sees is an agent's, a test's or a tool's: its saves would replace the person's window layouts and preferences, with nothing to show who did.
+
+- **The caller needs to remember nothing.** `BAGI_EDITOR_DIR` is for a caller that wants to seed the folder or read it afterwards: the run's own folder starts empty and is removed at a clean exit (`RemoveEditorRunDirectory`), with the logs in it.
+- **Never fall back to the person's folder.** When the run's folder cannot be made, nothing is stored.
+- **A visible window is the person's,** also while an agent drives it (`--control`, `--manual-clock`).
+- **A test that may reach the folder** replaces the person's one first (`SetEditorPersonDirectory`) and keeps it replaced for the whole case, so that a broken rule still writes nowhere real (`tests/BECore/EditorUserFolderTest.cpp`).

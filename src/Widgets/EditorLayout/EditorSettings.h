@@ -51,9 +51,24 @@ namespace BECore {
     /// Name of the environment variable that moves the editor folder (tests, CI)
     inline constexpr const char* kEditorDirectoryEnvironmentVariable = "BAGI_EDITOR_DIR";
 
-    /// The per-user folder of the editor files: the environment variable BAGI_EDITOR_DIR when it is set and not empty,
-    /// else SDL_GetPrefPath of the engine's organization and "Editor". Empty when SDL gives no folder.
+    /**
+     * The folder of the editor files of this run, the first of:
+     * - the environment variable BAGI_EDITOR_DIR, when it is set and not empty;
+     * - behind a main window no person sees (IMainWindow::IsUnattended), a folder of the run's own under the system temp folder: made at the
+     *   first call, empty then, the same for every later call, so the run neither reads nor writes the person's files;
+     * - else the person's folder: SDL_GetPrefPath of the engine's organization and "Editor".
+     *
+     * Empty, so nothing is stored, when the run's folder cannot be made (the person's is never the substitute) or SDL gives no folder.
+     * Main thread only.
+     */
     [[nodiscard]] Path EditorUserDirectory();
+
+    /// Removes the run's own folder with everything in it and forgets it. Only a folder EditorUserDirectory() made is removed, never the one of
+    /// BAGI_EDITOR_DIR or the person's; a failure is a warning. Call it after the last widget that stores into the folder is gone.
+    void RemoveEditorRunDirectory();
+
+    /// For tests: @p directory stands for the person's folder instead of SDL's answer; an empty one gives SDL's answer back
+    void SetEditorPersonDirectory(Path directory);
 
     /**
      * @brief The preferences and the hotkeys of the editor, stored per user, never in the repository.

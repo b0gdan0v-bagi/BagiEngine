@@ -4,8 +4,14 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/File.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <SDL3/SDL_filesystem.h>
 #include <Widgets/EditorLayout/EditorUserFile.h>
+#include <filesystem>
+#include <random>
+#include <system_error>
 
 namespace BECore {
 
@@ -14,6 +20,10 @@ namespace BECore {
         constexpr int kFileVersion = 1;
         constexpr const char* kEditorOrganization = "BagiEngine";
         constexpr const char* kEditorApplication = "Editor";
+        /// The start of the name of a run's own folder in the system temp folder; a drawn number follows
+        constexpr StringView kRunFolderPrefix = "BagiEditorRun_";
+        /// Names drawn before giving up: a taken one is another run's, and several in a row mean the temp folder is not usable
+        constexpr int kRunFolderAttempts = 8;
 
         constexpr StringView kVersionKey = "version";
         constexpr StringView kFontScaleKey = "fontScale";
@@ -242,6 +252,57 @@ namespace BECore {
             return object;
         }
 
+        /// What SetEditorPersonDirectory gave; empty stands for SDL's answer
+        Path& PersonDirectoryOverride() {
+            static Path directory;
+            return directory;
+        }
+
+        /// The run's own folder once EditorUserDirectory() made it
+        Path& RunDirectory() {
+            static Path directory;
+            return directory;
+        }
+
+        Path PersonDirectory() {
+            if (!PersonDirectoryOverride().Empty()) {
+                return PersonDirectoryOverride();
+            }
+            char* prefPath = SDL_GetPrefPath(kEditorOrganization, kEditorApplication);
+            if (prefPath == nullptr) {
+                LOG_WARNING("Editor settings: no per-user folder: {}", SDL_GetError());
+                return {};
+            }
+            Path directory(prefPath);
+            SDL_free(prefPath);
+            return directory;
+        }
+
+        // The file layer knows no temp folder of the OS, and its CreateDirectories takes an existing folder for a success, while a run must not
+        // share its folder: create_directory says whether this call made it
+        Path MakeRunDirectory() {
+            std::error_code error;
+            const std::filesystem::path temp = std::filesystem::temp_directory_path(error);  //-NoStd: the system temp folder, which the file layer has no call for
+            if (error) {
+                LOG_WARNING("Editor settings: no system temp folder ({}); the editor files of this run are not stored", error.message().c_str());
+                return {};
+            }
+            std::random_device random;
+            for (int attempt = 0; attempt < kRunFolderAttempts; ++attempt) {
+                const String name = Format("{}{:08x}", kRunFolderPrefix, random());
+                const std::filesystem::path folder = temp / name.c_str();  //-NoStd: a folder under the system temp folder
+                if (std::filesystem::create_directory(folder, error)) {
+                    const auto utf8 = folder.u8string();
+                    return Path(StringView(reinterpret_cast<const char*>(utf8.data()), utf8.size()));
+                }
+                if (error) {
+                    break;
+                }
+            }
+            LOG_WARNING("Editor settings: cannot make a folder in the system temp folder ({}); the editor files of this run are not stored", error ? error.message().c_str() : "every name is taken");
+            return {};
+        }
+
     }  // namespace
 
     EditorPreferences ClampPreferences(EditorPreferences preferences) {
@@ -278,14 +339,32 @@ namespace BECore {
         if (const char* overridden = std::getenv(kEditorDirectoryEnvironmentVariable); overridden != nullptr && overridden[0] != '\0') {
             return Path(overridden);
         }
-        char* prefPath = SDL_GetPrefPath(kEditorOrganization, kEditorApplication);
-        if (prefPath == nullptr) {
-            LOG_WARNING("Editor settings: no per-user folder: {}", SDL_GetError());
-            return {};
+        if (const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow(); !window || !window->IsUnattended()) {
+            return PersonDirectory();
         }
-        Path directory(prefPath);
-        SDL_free(prefPath);
-        return directory;
+        Path& run = RunDirectory();
+        if (run.Empty()) {
+            run = MakeRunDirectory();
+            if (!run.Empty()) {
+                LOG_INFO("Editor settings: no window is on the screen and {} is not set; the editor files of this run are in '{}'", kEditorDirectoryEnvironmentVariable, run.View());
+            }
+        }
+        return run;
+    }
+
+    void RemoveEditorRunDirectory() {
+        Path& run = RunDirectory();
+        if (run.Empty()) {
+            return;
+        }
+        if (const auto removed = RemoveTree(run); !removed) {
+            LOG_WARNING("Editor settings: the folder of this run stays: {}", removed.error());
+        }
+        run.Clear();
+    }
+
+    void SetEditorPersonDirectory(Path directory) {
+        PersonDirectoryOverride() = std::move(directory);
     }
 
     EditorSettings::EditorSettings(Path directory) : _directory(std::move(directory)) {}

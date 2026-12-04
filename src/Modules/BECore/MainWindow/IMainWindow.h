@@ -53,6 +53,12 @@ namespace BECore {
             return false;
         }
 
+        /// A window no person sees: a headless one, or a real one that is kept hidden. A run behind it is not the person's, so what the program
+        /// keeps for the person (the editor's own files, `imgui.ini`) is left alone
+        virtual bool IsUnattended() const {
+            return IsHeadless();
+        }
+
         /**
          * @brief Makes a headless window pretend to be @p simulation: the size, the pixel density and the safe area the getters answer.
          *
