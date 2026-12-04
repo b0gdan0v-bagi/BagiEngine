@@ -108,6 +108,9 @@ class Table:
     rows: list[list[str | int | float]]
 
 
+RANGE_KEYS = ("name", "first", "seeds", "judged", "others")
+
+
 @dataclass(frozen=True)
 class Range:
     """Seeds a task may play. A `judged` range gives a verdict, so its seeds must be ones nobody has looked at before."""
@@ -118,6 +121,12 @@ class Range:
     judged: bool = False
     others: str | None = None
     fields: dict = field(default_factory=dict)  # the game's fields of the range
+
+    @classmethod
+    def of(cls, declared: dict) -> Range:
+        """The range of a task's range object: the keys that are not an attribute here are the game's fields."""
+        common = {key: value for key, value in declared.items() if key in RANGE_KEYS}
+        return cls(**common, fields={key: value for key, value in declared.items() if key not in RANGE_KEYS})
 
 
 def no_fields() -> dict:
