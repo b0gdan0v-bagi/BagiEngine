@@ -2,6 +2,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -32,10 +33,11 @@ namespace BECore::Tests {
         }
 
         void ExpectCentred(const SceneNode& node) {
-            const IntrusivePtr<TransformComponent> transform = node.GetComponent<TransformComponent>();
-            ASSERT_TRUE(transform);
-            EXPECT_FLOAT_EQ(transform->_x + transform->_width * 0.5f, kAt.x);
-            EXPECT_FLOAT_EQ(transform->_y + transform->_height * 0.5f, kAt.y);
+            const Optional<NodeBox> box = FindNodeBox(node);
+            ASSERT_TRUE(box);
+            const Rect& rect = box->GetUprightRect();
+            EXPECT_FLOAT_EQ(rect.x + rect.w * 0.5f, kAt.x);
+            EXPECT_FLOAT_EQ(rect.y + rect.h * 0.5f, kAt.y);
         }
 
     }  // namespace
@@ -105,12 +107,12 @@ namespace BECore::Tests {
         const auto& nodes = Main(_reloaded).GetRootNode().GetChildren();
         ASSERT_EQ(nodes.size(), 1u);
         EXPECT_EQ(nodes[0]->GetName(), "drop_probe_rook"_intern);
-        const IntrusivePtr<TransformComponent> transform = nodes[0]->GetComponent<TransformComponent>();
+        const Optional<Vec2> size = GetNodeSize(*nodes[0]);
         const IntrusivePtr<SpriteRendererComponent> sprite = nodes[0]->GetComponent<SpriteRendererComponent>();
-        ASSERT_TRUE(transform);
+        ASSERT_TRUE(size);
         ASSERT_TRUE(sprite);
-        EXPECT_FLOAT_EQ(transform->_width, kPicture.x);
-        EXPECT_FLOAT_EQ(transform->_height, kPicture.y);
+        EXPECT_FLOAT_EQ(size->x, kPicture.x);
+        EXPECT_FLOAT_EQ(size->y, kPicture.y);
         EXPECT_EQ(sprite->_texturePath, "assets/pieces/drop_probe_rook.png"_intern);
         ASSERT_NO_FATAL_FAILURE(ExpectCentred(*nodes[0]));
     }

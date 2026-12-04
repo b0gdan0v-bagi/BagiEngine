@@ -3,6 +3,7 @@
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -86,18 +87,26 @@ namespace BECore {
         return frame;
     }
 
-    Gizmo::Item ItemOf(const TransformComponent& transform) {
-        return {transform._x, transform._y, transform._width, transform._height, transform._rotation, transform._pivotX, transform._pivotY};
+    Gizmo::Item ItemOf(const SceneNode& node) {
+        const auto transform = node.GetComponent<TransformComponent>();
+        const Optional<Vec2> size = GetNodeSize(node);
+        const Optional<Vec2> pivot = GetNodePivot(node);
+        if (!transform || !size || !pivot) {
+            return {};
+        }
+        const Vec2 position = transform->GetPosition2D();
+        return {position.x, position.y, size->x, size->y, transform->GetRotationDegrees(), pivot->x, pivot->y};
     }
 
-    void ApplyItem(TransformComponent& transform, const Gizmo::Item& item) {
-        transform._x = item.x;
-        transform._y = item.y;
-        transform._width = item.width;
-        transform._height = item.height;
-        transform._rotation = item.rotation;
-        transform._pivotX = item.pivotX;
-        transform._pivotY = item.pivotY;
+    void ApplyItem(SceneNode& node, const Gizmo::Item& item) {
+        const auto transform = node.GetComponent<TransformComponent>();
+        if (!transform) {
+            return;
+        }
+        transform->SetPosition2D({item.x, item.y});
+        transform->SetRotationDegrees(item.rotation);
+        SetNodeSize(node, {item.width, item.height});
+        SetNodePivot(node, {item.pivotX, item.pivotY});
     }
 
     bool IsMovable(const SceneNode& node) {
@@ -110,7 +119,7 @@ namespace BECore {
         for (SceneNode* const node : live) {
             if (IsMovable(*node)) {
                 nodes.push_back(node);
-                items.push_back(ItemOf(*node->GetComponent<TransformComponent>()));
+                items.push_back(ItemOf(*node));
             }
         }
     }
@@ -124,7 +133,7 @@ namespace BECore {
             return false;
         }
         for (size_t i = 0; i < nodes.size(); ++i) {
-            ApplyItem(*nodes[i]->GetComponent<TransformComponent>(), items[i]);
+            ApplyItem(*nodes[i], items[i]);
         }
         return true;
     }
@@ -296,9 +305,7 @@ namespace BECore {
         size_t kept = 0;
         for (const NodeTransformEdit& edit : _edits) {
             if (sameScene && HierarchyModel::FindNode(activeScene->GetRootNode(), edit.node)) {
-                if (const auto transform = edit.node->GetComponent<TransformComponent>()) {
-                    ApplyItem(*transform, edit.before);
-                }
+                ApplyItem(*edit.node, edit.before);
                 _edits[kept++] = edit;
             }
         }

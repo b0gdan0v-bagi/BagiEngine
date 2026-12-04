@@ -18,7 +18,6 @@ namespace BECore {
 
     class Scene;
     class SceneNode;
-    class TransformComponent;
     struct ViewTransform;
 
     /**
@@ -46,9 +45,11 @@ namespace BECore {
     /// The frame of the image when @p camera looks at it: the panel is at @p panelMin and @p panelSize on the screen, the target is @p targetSize pixels and fits the panel at @p baseZoom
     [[nodiscard]] ViewportFrame MakeViewportFrame(const ViewportCamera& camera, const ImVec2& panelMin, const ImVec2& panelSize, const ImVec2& targetSize, float baseZoom);
 
-    /// The fields of @p transform as a gizmo item, and back
-    [[nodiscard]] Gizmo::Item ItemOf(const TransformComponent& transform);
-    void ApplyItem(TransformComponent& transform, const Gizmo::Item& item);
+    /// The geometry of @p node as a gizmo item, in the node's own values; a default item for a node without a TransformComponent
+    [[nodiscard]] Gizmo::Item ItemOf(const SceneNode& node);
+
+    /// Writes @p item back into @p node; nothing for a node without a TransformComponent
+    void ApplyItem(SceneNode& node, const Gizmo::Item& item);
 
     /// True when the gizmo may move @p node: it has a TransformComponent and the editor has not locked it. A canvas-only node has no gizmo
     [[nodiscard]] bool IsMovable(const SceneNode& node);

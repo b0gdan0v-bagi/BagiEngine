@@ -391,7 +391,7 @@ namespace BECore::Tests {
         }
 
         [[nodiscard]] float BoardX() {
-            return Require(Node("Board").GetComponent<TransformComponent>())._x;
+            return Require(Node("Board").GetComponent<TransformComponent>()).GetPosition2D().x;
         }
 
         [[nodiscard]] Scene& ActiveScene() {
@@ -449,7 +449,7 @@ namespace BECore::Tests {
         void MoveWithGizmo(GizmoEditSession& session, Span<SceneNode* const> nodes) {
             Vector<Gizmo::Item> items;
             for (SceneNode* const node : nodes) {
-                items.push_back(ItemOf(Require(node->GetComponent<TransformComponent>())));
+                items.push_back(ItemOf(*node));
             }
             ASSERT_TRUE(session.Begin(ActiveScene(), nodes, items, Gizmo::Tool::Translate, Gizmo::Space::World, Gizmo::Handle::Free, Vec2{}, Gizmo::SnapSettings{}));
             session.Update(ActiveScene(), Vec2{kDragPixels, 0.0f}, false, false);

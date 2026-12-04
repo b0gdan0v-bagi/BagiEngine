@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/TextComponent.h>
@@ -27,17 +28,14 @@ namespace BECore {
             return path.substr(mount.size() + 1, path.size() - mount.size() - 1 - kNodeFileExtension.size());
         }
 
-        void Centre(TransformComponent& transform, Vec2 position) {
-            transform._x = position.x - transform._width * 0.5f;
-            transform._y = position.y - transform._height * 0.5f;
+        /// The top left corner of a box of @p size whose middle is at @p middle
+        Vec2 CornerAround(Vec2 middle, Vec2 size) {
+            return middle - size * 0.5f;
         }
 
-        IntrusivePtr<TransformComponent> MakeTransform(Vec2 position, Vec2 size) {
-            IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
-            transform->_width = size.x;
-            transform->_height = size.y;
-            Centre(*transform, position);
-            return transform;
+        void AddCentredBox(SceneNode& node, Vec2 middle, Vec2 size) {
+            const Vec2 corner = CornerAround(middle, size);
+            AddNodeBox(node, {corner.x, corner.y, size.x, size.y});
         }
 
         /// An empty authored node at the top of @p scene, named after the file
@@ -67,7 +65,7 @@ namespace BECore {
             }
             node->SetGenerated(false);
             if (const IntrusivePtr<TransformComponent> transform = node->GetComponent<TransformComponent>()) {
-                Centre(*transform, drop.position);
+                transform->SetPosition2D(CornerAround(drop.position, GetNodeSize(*node).value_or(Vec2{})));
             }
             return node.Get();
         }
@@ -106,12 +104,12 @@ namespace BECore {
         const IntrusivePtr<SceneNode> node = MakeNode(scene, path);
         // The fields are set before AddComponent: attaching is where a component loads its file
         if (drop.kind == AssetKind::Texture) {
-            node->AddComponent(MakeTransform(drop.position, drop.textureSize));
+            AddCentredBox(*node, drop.position, drop.textureSize);
             IntrusivePtr<SpriteRendererComponent> sprite = New<SpriteRendererComponent>();
             sprite->_texturePath = drop.path;
             node->AddComponent(std::move(sprite));
         } else if (drop.kind == AssetKind::Font) {
-            node->AddComponent(MakeTransform(drop.position, Vec2{kTextBoxWidth, kTextBoxHeight}));
+            AddCentredBox(*node, drop.position, Vec2{kTextBoxWidth, kTextBoxHeight});
             IntrusivePtr<TextComponent> text = New<TextComponent>();
             text->_text = String(PathStem(path));
             text->_fontPath = drop.path;
