@@ -36,11 +36,13 @@ namespace BECore::Tests {
       </component>
     </components></node>
     <node name="Pad" layer="5"><components>
-      <component type="TransformComponent" x="20" y="300" width="100" height="100"/>
+      <component type="TransformComponent" x="20" y="300"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="ClickableComponent" actionName="Padded"/>
     </components></node>
     <node name="Dial" layer="4"><components>
-      <component type="TransformComponent" x="400" y="300" width="100" height="100"/>
+      <component type="TransformComponent" x="400" y="300"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="PointerTargetTestComponent"/>
     </components></node>
   </nodes></scene>

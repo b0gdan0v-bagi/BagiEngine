@@ -22,7 +22,8 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Plain"><nodes>
     <node name="Label"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Hello" fontSize="24">
         <color r="255" g="128" b="0" a="200"/>
       </component>
@@ -30,13 +31,15 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="300"><nodes>
     <node name="Label"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Hello" fontSize="24"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Styled"><nodes>
     <node name="Label"><components>
-      <component type="TransformComponent" x="0" y="0" width="200" height="80"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="200" height="80"/>
       <component type="TextComponent" text="Привет, мир" fontSize="20" align="Center" overflow="Ellipsis" wrap="false" lineSpacing="1.5" minFontSize="9"/>
     </components></node>
   </nodes></scene>

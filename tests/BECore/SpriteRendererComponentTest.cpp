@@ -32,25 +32,30 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Plain"><nodes>
     <node name="Stretch"><components>
-      <component type="TransformComponent" x="10" y="20" width="80" height="80"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="80" height="80"/>
       <component type="SpriteRendererComponent"><srcRect x="583.33" y="0" w="116.67" h="190.5"/></component>
     </components></node>
     <node name="Contain"><components>
-      <component type="TransformComponent" x="10" y="20" width="80" height="80"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="80" height="80"/>
       <component type="SpriteRendererComponent" fit="Contain"><srcRect x="583.33" y="0" w="116.67" h="190.5"/></component>
     </components></node>
     <node name="StretchWhole"><components>
-      <component type="TransformComponent" x="100" y="100" width="80" height="80"/>
+      <component type="TransformComponent" x="100" y="100"/>
+      <component type="RectComponent" width="80" height="80"/>
       <component type="SpriteRendererComponent"/>
     </components></node>
     <node name="ContainWhole"><components>
-      <component type="TransformComponent" x="100" y="100" width="80" height="80"/>
+      <component type="TransformComponent" x="100" y="100"/>
+      <component type="RectComponent" width="80" height="80"/>
       <component type="SpriteRendererComponent" fit="Contain"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="200"><nodes>
     <node name="Contain"><components>
-      <component type="TransformComponent" x="20" y="10" width="100" height="60"/>
+      <component type="TransformComponent" x="20" y="10"/>
+      <component type="RectComponent" width="100" height="60"/>
       <component type="SpriteRendererComponent" fit="Contain"><srcRect x="0" y="0" w="50" h="50"/></component>
     </components></node>
   </nodes></scene>

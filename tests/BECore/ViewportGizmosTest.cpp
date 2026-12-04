@@ -28,15 +28,18 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="A"><components>
-      <component type="TransformComponent" x="10" y="20" width="100" height="50" rotation="30" pivotX="0.25" pivotY="0.75"/>
+      <component type="TransformComponent" x="10" y="20" rotation="30"/>
+      <component type="RectComponent" width="100" height="50" pivotX="0.25" pivotY="0.75"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="B"><components>
-      <component type="TransformComponent" x="200" y="40" width="60" height="60"/>
+      <component type="TransformComponent" x="200" y="40"/>
+      <component type="RectComponent" width="60" height="60"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Locked"><components>
-      <component type="TransformComponent" x="300" y="40" width="60" height="60"/>
+      <component type="TransformComponent" x="300" y="40"/>
+      <component type="RectComponent" width="60" height="60"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Hud" layer="3"><components>
@@ -45,17 +48,20 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Other"><nodes>
     <node name="Elsewhere"><components>
-      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="200"><nodes>
     <node name="Box"><components>
-      <component type="TransformComponent" x="50" y="50" width="100" height="100"/>
+      <component type="TransformComponent" x="50" y="50"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Box2"><components>
-      <component type="TransformComponent" x="200" y="60" width="50" height="40"/>
+      <component type="TransformComponent" x="200" y="60"/>
+      <component type="RectComponent" width="50" height="40"/>
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>
@@ -186,7 +192,14 @@ namespace BECore::Tests {
     // ---- the targets of a gizmo -----------------------------------------------------------------------------------------
 
     TEST_F(ViewportGizmosTest, AnItemIsTheFieldsOfTheTransformAndBack) {
+        // Without a rect the size and the pivot are the transform's own fields
         SceneNode& node = Node("Main", "A");
+        node.RemoveComponent("RectComponent"_intern);
+        TransformComponent& transform = TransformOf("A");
+        transform._width = 100.0f;
+        transform._height = 50.0f;
+        transform._pivotX = 0.25f;
+        transform._pivotY = 0.75f;
         const Gizmo::Item item = ItemOf(node);
 
         EXPECT_EQ(item, (Gizmo::Item{10.0f, 20.0f, 100.0f, 50.0f, 30.0f, 0.25f, 0.75f}));
@@ -207,8 +220,8 @@ namespace BECore::Tests {
         EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
         EXPECT_EQ(rect.GetSize(), (Vec2{3.0f, 4.0f}));
         EXPECT_EQ(rect.GetPivot(), (Vec2{0.1f, 0.2f}));
-        EXPECT_EQ(TransformOf("A")._width, 100.0f);
-        EXPECT_EQ(TransformOf("A")._pivotX, 0.25f);
+        EXPECT_EQ(TransformOf("A")._width, TransformComponent()._width);
+        EXPECT_EQ(TransformOf("A")._pivotX, TransformComponent()._pivotX);
     }
 
     TEST_F(ViewportGizmosTest, ANodeIsMovableWithATransformAndNotLocked) {

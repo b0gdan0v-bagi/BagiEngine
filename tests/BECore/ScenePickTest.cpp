@@ -29,60 +29,73 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="Back"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Front"><components>
-      <component type="TransformComponent" x="50" y="50" width="100" height="100"/>
+      <component type="TransformComponent" x="50" y="50"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="High" layer="1"><components>
-      <component type="TransformComponent" x="500" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="500" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Low" layer="0"><components>
-      <component type="TransformComponent" x="520" y="20" width="100" height="100"/>
+      <component type="TransformComponent" x="520" y="20"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Under" layer="1"><components>
-      <component type="TransformComponent" x="0" y="300" width="200" height="100"/>
+      <component type="TransformComponent" x="0" y="300"/>
+      <component type="RectComponent" width="200" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Hud" layer="3"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
     </components></node>
     <node name="Over" layer="5"><components>
-      <component type="TransformComponent" x="150" y="300" width="100" height="100"/>
+      <component type="TransformComponent" x="150" y="300"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Turned"><components>
-      <component type="TransformComponent" x="700" y="200" width="200" height="20" rotation="90"/>
+      <component type="TransformComponent" x="700" y="200" rotation="90"/>
+      <component type="RectComponent" width="200" height="20"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Plain"><components>
-      <component type="TransformComponent" x="0" y="500" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="500"/>
+      <component type="RectComponent" width="100" height="100"/>
     </components></node>
     <node name="Both"><components>
-      <component type="TransformComponent" x="600" y="400" width="100" height="100"/>
+      <component type="TransformComponent" x="600" y="400"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
     </components></node>
     <node name="Diamond"><components>
-      <component type="TransformComponent" x="300" y="100" width="100" height="100" rotation="45"/>
+      <component type="TransformComponent" x="300" y="100" rotation="45"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Ghost"><components>
-      <component type="TransformComponent" x="300" y="500" width="50" height="50"/>
+      <component type="TransformComponent" x="300" y="500"/>
+      <component type="RectComponent" width="50" height="50"/>
       <component type="QuadRendererComponent"/>
     </components><children>
       <node name="GhostChild"><components>
-        <component type="TransformComponent" x="350" y="500" width="50" height="50"/>
+        <component type="TransformComponent" x="350" y="500"/>
+        <component type="RectComponent" width="50" height="50"/>
         <component type="QuadRendererComponent"/>
       </components></node>
     </children></node>
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="200"><nodes>
     <node name="Box"><components>
-      <component type="TransformComponent" x="50" y="50" width="100" height="100"/>
+      <component type="TransformComponent" x="50" y="50"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>

@@ -66,7 +66,7 @@ namespace BECore::Tests {
         </elements>
       </component>
     </components></node>
-    <node name="Gem"><components><component type="TransformComponent" x="900" y="200" width="40" height="40"/></components></node>
+    <node name="Gem"><components><component type="TransformComponent" x="900" y="200"/><component type="RectComponent" width="40" height="40"/></components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
 

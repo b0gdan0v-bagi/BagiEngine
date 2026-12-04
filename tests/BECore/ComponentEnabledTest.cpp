@@ -75,20 +75,24 @@ namespace BECore::Tests {
         // Nodes of each thing a draw pass makes of a component: a quad, a sprite, an OnDraw() and clips, one inside another
         constexpr StringView kNodes = R"(
 <node name="Quad"><components>
-  <component type="TransformComponent" x="0" y="0" width="10" height="10"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="10" height="10"/>
   <component type="QuadRendererComponent"/>
 </components></node>
 <node name="Sprite"><components>
-  <component type="TransformComponent" x="20" y="0" width="10" height="10"/>
+  <component type="TransformComponent" x="20" y="0"/>
+  <component type="RectComponent" width="10" height="10"/>
   <component type="SpriteRendererComponent"/>
 </components></node>
 <node name="Probe"><components><component type="EnabledProbeComponent"/></components></node>
 <node name="Outer"><components>
-  <component type="TransformComponent" x="100" y="100" width="40" height="40"/>
+  <component type="TransformComponent" x="100" y="100"/>
+  <component type="RectComponent" width="40" height="40"/>
   <component type="ClipRectComponent"/>
 </components><children>
   <node name="Inner"><components>
-    <component type="TransformComponent" x="110" y="110" width="50" height="50"/>
+    <component type="TransformComponent" x="110" y="110"/>
+    <component type="RectComponent" width="50" height="50"/>
     <component type="ClipRectComponent"/>
     <component type="QuadRendererComponent"/>
   </components></node>

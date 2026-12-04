@@ -45,7 +45,8 @@ namespace BECore::Tests {
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" modal="true" visible="false"/>
     </components></node>
     <node name="Board" layer="5"><components>
-      <component type="TransformComponent" x="0" y="0" width="50" height="50"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="50" height="50"/>
       <component type="QuadRendererComponent"><color r="255" g="0" b="0" a="255"/></component>
     </components></node>
   </nodes></scene>
@@ -57,11 +58,13 @@ namespace BECore::Tests {
       <component type="UICanvasComponent" space="SceneView"/>
     </components></node>
     <node name="WorldCanvas"><components>
-      <component type="TransformComponent" x="100" y="60" width="80" height="20"/>
+      <component type="TransformComponent" x="100" y="60"/>
+      <component type="RectComponent" width="80" height="20"/>
       <component type="UICanvasComponent" space="World"/>
     </components></node>
     <node name="Quad" layer="1"><components>
-      <component type="TransformComponent" x="10" y="10" width="20" height="20"/>
+      <component type="TransformComponent" x="10" y="10"/>
+      <component type="RectComponent" width="20" height="20"/>
       <component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>
     </components></node>
   </nodes></scene>
@@ -86,7 +89,8 @@ namespace BECore::Tests {
         </component>
       </components></node>
       <node name="WorldCanvas"><components>
-        <component type="TransformComponent" x="100" y="60" width="80" height="20"/>
+        <component type="TransformComponent" x="100" y="60"/>
+        <component type="RectComponent" width="80" height="20"/>
         <component type="UICanvasComponent" space="World"/>
       </components></node>
     </nodes>

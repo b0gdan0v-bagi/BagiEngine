@@ -36,7 +36,8 @@ namespace BECore::Tests {
         /// A node with a rect of 100 x 100 at (@p x, 0) and a clickable of @p action
         String ClickableNode(const char* name, const char* action, float x, int layer = 0) {
             return Format(R"(<node name="{}" layer="{}"><components>
-  <component type="TransformComponent" x="{}" y="0" width="{}" height="{}"/>
+  <component type="TransformComponent" x="{}" y="0"/>
+  <component type="RectComponent" width="{}" height="{}"/>
   <component type="ClickableComponent" actionName="{}"/>
 </components></node>)",
                           name, layer, x, kBoxSize, kBoxSize, action);
@@ -282,7 +283,8 @@ namespace BECore::Tests {
     TEST_F(ClickableComponentTest, TheAreaOutsideAClipPushedBeforeItIsNoTargetAndTheLowerOneTakesIt) {
         const String clipped = Format(R"(<node name="Clipped"><components>
   <component type="ClipPushTestComponent" x="0" y="0" width="{}" height="{}"/>
-  <component type="TransformComponent" x="0" y="0" width="{}" height="{}"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="{}" height="{}"/>
   <component type="ClickableComponent" actionName="ActClipped"/>
   <component type="ClipPopTestComponent"/>
 </components></node>)",
@@ -302,7 +304,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, AnEmptyActionTakesNothing) {
         const String silent = R"(<node name="Silent"><components>
-  <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="100" height="100"/>
   <component type="ClickableComponent"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(Format("{}{}", ClickableNode("Under", "ActUnder", 0.0f), silent)));
@@ -440,7 +443,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, ANodeWrittenBeforeTheShapeAndBlocksInputFieldsBehavesAsBefore) {
         const String old = R"(<node name="Old"><components>
-  <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="100" height="100"/>
   <component type="ClickableComponent" actionName="ActOld"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(old));
@@ -460,7 +464,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, AnEllipseTakesTheCentreAndLeavesTheCornersToWhatIsBelow) {
         const String ellipse = R"(<node name="Round" layer="1"><components>
-  <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="100" height="100"/>
   <component type="ClickableComponent" actionName="ActRound" shape="Ellipse"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(Format("{}{}", ClickableNode("Under", "ActUnder", 0.0f), ellipse)));
@@ -479,7 +484,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, AnEllipseOfANonSquareRectFollowsBothSides) {
         const String wide = R"(<node name="Wide"><components>
-  <component type="TransformComponent" x="0" y="0" width="200" height="40"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="200" height="40"/>
   <component type="ClickableComponent" actionName="ActWide" shape="Ellipse"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(wide));
@@ -492,7 +498,8 @@ namespace BECore::Tests {
     TEST_F(ClickableComponentTest, ATurnedNodeTakesThePressOnItsTurnedBox) {
         // A strip of 200 x 20 turned by a quarter about its centre (200, 210): it stands from y 110 to 310
         const String strip = R"(<node name="Strip"><components>
-  <component type="TransformComponent" x="100" y="200" width="200" height="20" rotation="90"/>
+  <component type="TransformComponent" x="100" y="200" rotation="90"/>
+  <component type="RectComponent" width="200" height="20"/>
   <component type="ClickableComponent" actionName="ActStrip"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(strip));
@@ -510,7 +517,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, AnEllipseTurnsWithItsNode) {
         const String wide = R"(<node name="Wide"><components>
-  <component type="TransformComponent" x="100" y="200" width="200" height="40" rotation="90"/>
+  <component type="TransformComponent" x="100" y="200" rotation="90"/>
+  <component type="RectComponent" width="200" height="40"/>
   <component type="ClickableComponent" actionName="ActWide" shape="Ellipse"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(wide));
@@ -523,7 +531,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, ABlockingClickableWithNoActionShieldsWhatIsBelowAndEmitsNothing) {
         const String shield = R"(<node name="Shield" layer="1"><components>
-  <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="100" height="100"/>
   <component type="ClickableComponent" blocksInput="true"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(Format("{}{}", ClickableNode("Under", "ActUnder", 0.0f), shield)));
@@ -542,7 +551,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, ABlockingClickableOfAnEllipseShieldsOnlyTheEllipse) {
         const String shield = R"(<node name="Shield"><components>
-  <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="100" height="100"/>
   <component type="ClickableComponent" blocksInput="true" shape="Ellipse"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(shield));
@@ -554,7 +564,8 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, ANodeWithNoActionAndNoBlocksInputStillTakesNothing) {
         const String silent = R"(<node name="Silent"><components>
-  <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="100" height="100"/>
   <component type="ClickableComponent" shape="Ellipse"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(silent));

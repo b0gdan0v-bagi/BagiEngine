@@ -79,7 +79,8 @@ namespace BECore::Tests {
     namespace {
 
         constexpr const char* kBoxFile = R"(<node name="Box"><components>
-  <component type="TransformComponent" x="1" y="1" width="2" height="2"/>
+  <component type="TransformComponent" x="1" y="1"/>
+  <component type="RectComponent" width="2" height="2"/>
   <component type="QuadRendererComponent"/>
 </components></node>)";
 

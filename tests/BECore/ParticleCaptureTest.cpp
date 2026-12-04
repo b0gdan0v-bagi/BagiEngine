@@ -58,7 +58,8 @@ namespace BECore::Tests {
         String SceneXml() {
             return Format(R"(<SceneManager><scenes><scene type="Scene" name="Sparks"><nodes>
   <node name="Emitter"><components>
-    <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+    <component type="TransformComponent" x="0" y="0"/>
+    <component type="RectComponent" width="0" height="0"/>
     <component type="ParticleEmitterComponent" playOnStart="false">{}</component></components></node></nodes></scene></scenes></SceneManager>)",
                           kExampleEffect);
         }

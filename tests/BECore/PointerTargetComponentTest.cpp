@@ -87,7 +87,8 @@ namespace BECore::Tests {
 
         String TargetNode(const char* name, float x, float y, float width, float height, int layer = 0) {
             return Format(R"(<node name="{}" layer="{}"><components>
-  <component type="TransformComponent" x="{}" y="{}" width="{}" height="{}"/>
+  <component type="TransformComponent" x="{}" y="{}"/>
+  <component type="RectComponent" width="{}" height="{}"/>
   <component type="PointerTargetTestComponent"/>
 </components></node>)",
                           name, layer, x, y, width, height);
@@ -596,7 +597,8 @@ namespace BECore::Tests {
 
     TEST_F(PointerTargetComponentTest, AShapeWithItsOwnRectDoesNotTurnWithTheNode) {
         const String turned = R"(<node name="A"><components>
-  <component type="TransformComponent" x="100" y="200" width="200" height="20" rotation="90"/>
+  <component type="TransformComponent" x="100" y="200" rotation="90"/>
+  <component type="RectComponent" width="200" height="20"/>
   <component type="PointerTargetTestComponent"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(turned));
@@ -663,7 +665,8 @@ namespace BECore::Tests {
 
     TEST_F(PointerTargetComponentTest, ABareBaseTakesTheMotionOverItsShapeAndNoPress) {
         const String bare = R"(<node name="Bare"><components>
-  <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="100" height="100"/>
   <component type="PointerTargetComponent"/>
 </components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadNodes(bare));
@@ -760,7 +763,8 @@ namespace BECore::Tests {
     TEST_F(PointerTargetComponentTest, TheAreaOutsideAClipPushedBeforeTheTargetIsNoTargetAndTheLowerOneTakesIt) {
         const String clipped = Format(R"(<node name="Clipped"><components>
   <component type="ClipPushTestComponent" x="0" y="0" width="{}" height="{}"/>
-  <component type="TransformComponent" x="0" y="0" width="{}" height="{}"/>
+  <component type="TransformComponent" x="0" y="0"/>
+  <component type="RectComponent" width="{}" height="{}"/>
   <component type="PointerTargetTestComponent"/>
   <component type="ClipPopTestComponent"/>
 </components></node>)",
