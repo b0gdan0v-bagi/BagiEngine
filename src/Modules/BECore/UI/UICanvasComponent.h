@@ -141,6 +141,10 @@ namespace BECore {
         /// Lays the canvas out for an output of this size now, as the next draw would. Draw() does it itself; this is for a caller that needs the rects before one
         void UpdateLayout(float outputWidth, float outputHeight);
 
+        /// The findings of UILayoutValidator for the layout the canvas has, with the options of the program (`UISettings::minTouchSize`, the density of
+        /// the layout's context); none before the first layout
+        [[nodiscard]] Vector<UILayoutIssue> ValidateLayout() const;
+
         /// How many times the draw list was made: a steady canvas makes it once, a tree edit with `Invalidate()` once more (tests read it)
         [[nodiscard]] uint32_t GetDrawListBuilds() const {
             return _drawListBuilds;

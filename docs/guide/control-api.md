@@ -58,6 +58,8 @@ You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`
 
 A new name is accepted only in the editor run mode (`--editor`). In the Game mode a name has to be one the game already knows, else the call is refused with `interning`. So you build new content in the editor, and keep it with `scene_save`.
 
+After your edits, `content_validate` checks the scene as a whole and writes nothing: a sprite or a file that is not there, what a save would lose, a layout that does not fit. In the editor it can also check a file you edit with the `doc_*` methods: pass its id as `document`.
+
 ## Click and look
 
 <!-- source: docs/guide/scripts/drive_the_demo.py -->

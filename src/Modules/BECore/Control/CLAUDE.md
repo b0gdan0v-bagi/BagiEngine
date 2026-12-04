@@ -54,7 +54,7 @@ Error codes are strings and part of the protocol (`ControlErrors`): `parse_error
 - The handler table, the event sink and the hooks hold `MoveOnlyFunction`s. The handler that runs is moved out of its entry for the call and goes back after it unless the call replaced or removed it: a handler may do both, even to its own name, and its capture must outlive the call that is using it. A frame end hook is held the same way.
 - A handler ends in exactly one of `Reply()`, `Fail()`, `DeferFrames()`; one that does none gets `internal_error` and an error log line.
 - `DeferFrames(n, done)` answers later: `done` runs at the end of the frame in which the counter (starting at `n`, at least 1) reaches zero. `DeferFrames(n, secondsPerFrame, done)` also says how long each frame lasts, which only the manual clock uses (negative or not a number is zero; the default is `kDefaultStepSeconds`). While a call is deferred it is a **barrier**: the requests behind it wait, so a pipelined `step` + `get_state` gives the state after the step. A method registered with `bypassBarrier` (`quit`) still runs, but cannot defer itself.
-- `SetFrameEndHook(name, hook)` runs `hook` at every `EndFrame()`, before a deferred call completes (the state-change push uses it). Setting a name again replaces its hook, so a module that registers twice adds nothing. A hook that sets another one is fine: the new one runs in the same frame.
+- `SetFrameEndHook(name, hook)` runs `hook` at every `EndFrame()`, before a deferred call completes. A hook that sets another one is fine: the new one runs in the same frame.
 - `Shutdown()` (from `OnApplicationDeinit`) answers everything queued or deferred with `shutting_down`; a request posted later is answered at once on the posting thread. Stop the transport before it.
 - No `ASSERT` / `EXPECT` / `FATALERROR` on client data: a bad request is an error response, not an engine bug.
 - Method names live in a `HashMap<String, ...>`, not in `PoolString`: a client must not be able to grow the pool.
@@ -113,6 +113,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/FileSystem/FileWatchControl` | `files_rescan` (to `{changes}`), `files_apply` (`{paths?}` to `{applied}`); codes `not_watching`, `invalid_params`; `FileSystem/CLAUDE.md` |
 | `BECore/Widgets/EditorStateControl` | `editor_state` (to `{anyDirty, documents}`); code `not_editor` in the Game mode; `.claude/rules/control-editor-api.md` |
 | `BECore/Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save` (content files as documents; Editor mode; `.claude/rules/control-document-api.md`) |
+| `BECore/Widgets/ContentValidateControl` | `content_validate` (`control-validate-api.md`) |
 | `BECore/Audio/AudioControl` | `audio_state`, `audio_set` (`{bus, volume?, muted?}`); `Audio/CLAUDE.md` |
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |

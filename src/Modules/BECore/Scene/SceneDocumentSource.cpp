@@ -7,6 +7,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneDocumentAccess.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneValidate.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 
 namespace BECore {
@@ -116,6 +117,15 @@ namespace BECore {
             }
             writer.EndArray();
             writer.EndObject();
+            return {};
+        }
+
+        [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override {
+            const auto scene = RequireActiveScene(_activeScene);
+            if (!scene) {
+                return std::unexpected(scene.error());
+            }
+            ValidateSceneContent(**scene, sources, findings);
             return {};
         }
 

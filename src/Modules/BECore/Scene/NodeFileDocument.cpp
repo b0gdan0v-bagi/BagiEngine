@@ -7,6 +7,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneValidate.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 
 namespace BECore {
@@ -134,6 +135,16 @@ namespace BECore {
         pugi::xml_document form;
         ParseForm(form, FormOf(*loaded->root));
         Commit(FormOf(form.document_element(), LogName()), Format("Set {}", address.path));
+        return {};
+    }
+
+    std::expected<void, ControlError> NodeFileDocument::Validate(const ContentCheckSources& sources, ContentFindings& findings) {
+        // The text a save leaves, not the normal form: that holds nothing a load of the file drops or does not know
+        const std::expected<String, ControlError> text = DryRunSave(findings);
+        if (!text) {
+            return std::unexpected(text.error());
+        }
+        ValidateNodeFileContent(_ref, StringView(*text), sources, findings);
         return {};
     }
 

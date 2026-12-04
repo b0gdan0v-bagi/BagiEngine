@@ -35,6 +35,12 @@ namespace BECore {
         /// @return false for an empty string or one that does not parse
         bool LoadFromString(StringView xmlContent);
 
+        /// Makes the document a copy of the element @p root and what is below it, as its document element; the source is not changed
+        void LoadFromNode(pugi::xml_node root);
+
+        /// The text SaveToFile writes for the document when no file lends it a layout; LoadFromString reads it back
+        [[nodiscard]] String ToText() const;
+
         /**
          * @brief Creates the missing parent folders and replaces the file by the document, laid out like the file that is there
          *
@@ -62,9 +68,6 @@ namespace BECore {
         bool IsLoaded() const;
 
     private:
-        /// The text SaveToFile writes
-        String Serialize() const;
-
         pugi::xml_document _doc;
         bool _hasByteOrderMark = false;
     };

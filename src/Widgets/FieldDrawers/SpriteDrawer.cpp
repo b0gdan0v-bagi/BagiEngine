@@ -6,8 +6,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr const char* kSpriteDrawerName = "sprite";
-
         /// The sprite picker and the name as free text: a sprite may not be in the library yet
         bool EditSprite(const FieldDrawerContext& context, PoolString& value) {
             const Optional<PoolString> name =

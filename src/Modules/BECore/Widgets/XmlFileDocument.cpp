@@ -4,6 +4,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Widgets/ContentFindings.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -93,19 +94,14 @@ namespace BECore {
             return std::exchange(_pendingNotes, {});
         }
         XmlDocument document;
-        [[maybe_unused]] const bool parsed = document.LoadFromString(_fileText);
-        ASSERT(parsed);
-        const pugi::xml_node root = document.GetRoot().GetPugiNode();
-        PatchRoot(root, _current, _base);
+        std::expected<Optional<String>, ControlError> rewritten = PatchCopy(document);
+        if (!rewritten) {
+            return std::unexpected(std::move(rewritten.error()));
+        }
         Vector<String> notes;
-        // The patch reads the file as the writers spell it, the loader may take more: only its own reading says that nothing is lost
-        if (const std::expected<String, String> patched = LoadForm(root, _fileText); !patched || *patched != _current) {
-            Optional<String> rewritten = RewriteRoot(root, _current);
-            if (!rewritten) {
-                return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does", ClientName())));
-            }
-            LOG_WARNING("{}: {}", LogName(), *rewritten);
-            notes.push_back(std::move(*rewritten));
+        if (*rewritten) {
+            LOG_WARNING("{}: {}", LogName(), **rewritten);
+            notes.push_back(std::move(**rewritten));
         }
         const Path target = PrepareConfigWrite(_fileSystem, *file);
         if (!document.SaveToFile(target)) {
@@ -123,6 +119,48 @@ namespace BECore {
         _pendingNotes.clear();
         AppendSaveNotes(notes);
         return notes;
+    }
+
+    std::expected<Optional<String>, ControlError> XmlFileDocument::PatchCopy(XmlDocument& document) {
+        [[maybe_unused]] const bool parsed = document.LoadFromString(_fileText);
+        ASSERT(parsed);
+        const pugi::xml_node root = document.GetRoot().GetPugiNode();
+        PatchRoot(root, _current, _base);
+        // The patch reads the file as the writers spell it, the loader may take more: only its own reading says that nothing is lost
+        if (const std::expected<String, String> patched = LoadForm(root, _fileText); patched && *patched == _current) {
+            return Optional<String>();
+        }
+        Optional<String> rewritten = RewriteRoot(root, _current);
+        if (!rewritten) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does", ClientName())));
+        }
+        return rewritten;
+    }
+
+    std::expected<String, ControlError> XmlFileDocument::DryRunSave(ContentFindings& findings) {
+        if (auto fresh = Refresh(); !fresh) {
+            return std::unexpected(std::move(fresh.error()));
+        }
+        if (!HasUnsavedEdits()) {
+            return _fileText;
+        }
+        XmlDocument document;
+        std::expected<Optional<String>, ControlError> rewritten = PatchCopy(document);
+        if (!rewritten) {
+            ContentFinding finding;
+            finding.kind = ContentFindingKind::RoundTrip;
+            finding.message = std::move(rewritten.error().message);
+            findings.Add(std::move(finding));
+            return _current;
+        }
+        if (*rewritten) {
+            ContentFinding finding;
+            finding.kind = ContentFindingKind::SaveNote;
+            finding.severity = ContentSeverity::Warning;
+            finding.message = std::move(**rewritten);
+            findings.Add(std::move(finding));
+        }
+        return document.ToText();
     }
 
     std::expected<EditResult, ControlError> XmlFileDocument::Undo() {

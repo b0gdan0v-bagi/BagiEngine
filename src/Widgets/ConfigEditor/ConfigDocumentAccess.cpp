@@ -2,6 +2,8 @@
 
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonStreamSerializer.h>
+#include <BECore/Widgets/ContentFindings.h>
+#include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentSnapshot.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSession.h>
@@ -245,6 +247,33 @@ namespace BECore {
             return std::unexpected(leaf.error());
         }
         return WriteInnerSnapshot(*target, path, writer);
+    }
+
+    std::expected<void, ControlError> ValidateConfigSession(ConfigDocumentSession& session, const ContentReferenceSources& references, ContentFindings& findings) {
+        const auto document = RequireDocument(session);
+        if (!document) {
+            return std::unexpected(document.error());
+        }
+        const auto check = [&references, &findings](const ReflectedConfigDocument::Object& object, StringView prefix) {
+            FindBrokenReferences([&object](IPropertyVisitor& visitor) { object.type->acceptVisitor(object.object.Get(), visitor); }, references,
+                                 [&findings, prefix](StringView field, StringView message) {
+                                     ContentFinding finding;
+                                     finding.field = Format("{}{}", prefix, field);
+                                     finding.message = String(message);
+                                     findings.Add(eastl::move(finding));
+                                 });
+        };
+        if (const ReflectedConfigDocument::Object* const root = (*document)->GetRoot()) {
+            check(*root, {});
+        }
+        for (const ReflectedConfigDocument::List& list : (*document)->GetLists()) {
+            for (size_t i = 0; i < list.elements.size(); ++i) {
+                const String prefix = Format("{}[{}].", list.name, i);
+                check(list.elements[i], StringView(prefix));
+            }
+        }
+        findings.AddUnchecked("a config of a running program is checked for its references alone: it has no round trip and no cook here, `<exe> --cook` cooks it");
+        return {};
     }
 
 }  // namespace BECore

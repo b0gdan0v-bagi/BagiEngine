@@ -1,0 +1,133 @@
+// What `content_validate` says about the file of the active scene, what a save of it would lose and the layout of its canvases.
+
+#include <BECore/ContentValidateFixture.h>
+#include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/SceneNode.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        class ContentValidateSceneTest : public ContentValidateFixture {
+        protected:
+            /// The bytes of SceneConfig and the text of the document the program holds
+            Pair<String, String> SceneConfigNow() const {
+                XmlNode root = _configs.GetConfig(ConfigNames::scene);
+                return {ReadFile(Root() / "config/SceneConfig.xml"), XmlFieldDiff::CompactText(root.GetPugiNode())};
+            }
+        };
+
+        constexpr StringView kCanvas = R"(
+<node name="Hud"><components>
+  <component type="UICanvasComponent" scaleMode="ConstantPixelSize"><elements>
+    <element type="UIElement" name="Tiny" x="10" y="10" width="8" height="8"><components><component type="UIInputClicker" action="ContentValidateTiny"/></components></element>
+    <element type="UIElement" name="Orphan" region="nowhere" width="80" height="80"/>
+  </elements></component>
+</components></node>
+)";
+
+    }  // namespace
+
+    TEST_F(ContentValidateSceneTest, AReferenceOfTheFileThatCannotBeUsedIsWhatASaveRemoves) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Gone"/><node name="Hero"/>)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), Vector<String>{"Error Dropped ||"});
+        const String message = MessageOf(answer, "Error Dropped ||");
+        EXPECT_NE(message.find("nodes/Gone"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("a save removes it"), String::npos) << message.c_str();
+    }
+
+    TEST_F(ContentValidateSceneTest, WhatTheReaderRefusesOrDoesNotKnowStandsAtTheNodeOfTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(
+<node name="Hero"/>
+<node name="Hero"><components>
+  <component type="ContentValidateNoSuchComponent"/>
+  <component type="TransformComponent" contentValidateNoSuchKey="1"/>
+</components><children><node type="ContentValidateNoSuchNode" name="Under"/></children></node>
+)",
+                                      R"(contentValidateSceneKey="1")"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Warning Read ||", "Error Read Hero[1]||", "Error Read Hero[1]||", "Warning Read Hero[1]||"}));
+        EXPECT_NE(MessageOf(answer, "Error Read Hero[1]||").find("components[0].type: Unknown factory type: 'ContentValidateNoSuchComponent'"), String::npos);
+        EXPECT_NE(String(Call().Result().Raw()).find("children[0].type: Unknown factory type: 'ContentValidateNoSuchNode'"), String::npos);
+        EXPECT_NE(MessageOf(answer, "Warning Read Hero[1]||").find("contentValidateNoSuchKey"), String::npos);
+        EXPECT_NE(MessageOf(answer, "Warning Read ||").find("contentValidateSceneKey"), String::npos);
+
+        const auto& components = At(_active->GetRootNode().GetChildren(), 1)->GetComponents();
+        ASSERT_EQ(components.size(), 2u);
+        EXPECT_EQ(components.front()->GetTypeMeta(), IComponent::GetStaticTypeMeta()) << "the message of the finding says what a load makes";
+    }
+
+    TEST_F(ContentValidateSceneTest, AnAuthoredNodeUnderAGeneratedOneIsAnError) {
+        ASSERT_NO_FATAL_FAILURE(Start(""));
+        const IntrusivePtr<SceneNode> made = _active->CreateNode("Made"_intern);
+        const IntrusivePtr<SceneNode> kept = _active->CreateNode("Kept"_intern, made.Get());
+        kept->SetGenerated(false);
+
+        const ContentValidateAnswer answer = Validate();
+
+        ASSERT_EQ(BriefsOf(answer), Vector<String>{"Error SaveNote Made/Kept||"});
+        EXPECT_EQ(answer.findings.front().id, kept->GetRuntimeId());
+        EXPECT_FALSE(answer.ok);
+    }
+
+    TEST_F(ContentValidateSceneTest, AnInstanceThatASaveWritesInlineIsAWarning) {
+        WriteNodeFile("Box", R"(<component type="TransformComponent"/>)");
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Box"/>)"));
+        SceneNode& box = Require(FindNodeBelow(_active->GetRootNode(), "Box"));
+        const IntrusivePtr<SceneNode> added = box.AddChild("Added"_intern);
+        const IntrusivePtr<SceneNode> nested = added->AddChild("Nested"_intern);
+        added->SetGenerated(false);
+        nested->SetGenerated(false);
+        nested->SetSourceRef("nodes/Box"_intern);
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Warning SaveNote Box||", "Warning SaveNote Box/Added/Nested||"}));
+        EXPECT_TRUE(answer.ok);
+        EXPECT_EQ(answer.warnings, 2u);
+    }
+
+    TEST_F(ContentValidateSceneTest, TheLayoutOfAnAuthoredCanvasIsValidated) {
+        ASSERT_NO_FATAL_FAILURE(Start(kCanvas));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Layout Hud|UICanvasComponent|Tiny", "Warning Layout Hud|UICanvasComponent|Orphan"}));
+        EXPECT_NE(MessageOf(answer, "Error Layout Hud|UICanvasComponent|Tiny").find("TouchTargetTooSmall at x 10"), String::npos);
+        EXPECT_NE(MessageOf(answer, "Warning Layout Hud|UICanvasComponent|Orphan").find("'nowhere'"), String::npos);
+    }
+
+    TEST_F(ContentValidateSceneTest, WithoutAnOutputSizeTheLayoutIsOneUncheckedWarning) {
+        ASSERT_NO_FATAL_FAILURE(Start(kCanvas));
+        _fallbackOutput.reset();
+
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Warning Unchecked ||"});
+    }
+
+    TEST_F(ContentValidateSceneTest, ASceneConfigOfAnotherContentVersionIsNotRead) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Gone"/>)"));
+        const XmlNode root = _configs.GetConfig(ConfigNames::scene);
+        ASSERT_TRUE(root.GetPugiNode().attribute(kContentVersionAttribute.data()).set_value(kContentVersion + 1));
+
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Read ||"});
+    }
+
+    TEST_F(ContentValidateSceneTest, NothingIsWritten) {
+        WriteNodeFile("Box", R"(<component type="TransformComponent"/>)");
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<!-- kept --><node ref="nodes/Box"/><node ref="nodes/Gone"/>)"));
+        _active->CreateNode("New"_intern)->SetGenerated(false);
+        const auto before = SceneConfigNow();
+
+        EXPECT_FALSE(Validate().ok);
+
+        EXPECT_EQ(SceneConfigNow(), before);
+    }
+
+}  // namespace BECore::Tests

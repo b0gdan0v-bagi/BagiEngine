@@ -7,6 +7,8 @@
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/UI/UIScreenContent.h>
+#include <BECore/Widgets/ContentCheck.h>
+#include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentSnapshot.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
@@ -23,30 +25,49 @@ namespace BECore {
         constexpr const char* kComponentName = "component";
         constexpr const char* kTypeName = "type";
 
-        /// Remembers where in the document the first error of a load is
+        /// Remembers where in the document each error of a load is
         class PlacingDeserializer final : public XmlDeserializer {
         public:
-            /// The offset of the element the first error is in, as pugixml counts it; negative while there is none
-            [[nodiscard]] ptrdiff_t GetErrorOffset() const {
-                return _errorOffset;
+            /// The offset of the element the error @p index is in, as pugixml counts it
+            [[nodiscard]] ptrdiff_t GetErrorOffset(size_t index) const {
+                return _errorOffsets[index];
             }
 
         protected:
             void AddError(StringView path, StringView message, int32_t line) override {
-                if (_errorOffset < 0) {
-                    _errorOffset = GetCurrentNode().offset_debug();
-                }
+                const size_t before = GetErrors().size();
                 XmlDeserializer::AddError(path, message, line);
+                if (GetErrors().size() > before) {
+                    _errorOffsets.push_back(GetCurrentNode().offset_debug());
+                }
             }
 
         private:
-            ptrdiff_t _errorOffset = -1;
+            Vector<ptrdiff_t> _errorOffsets;  // one per recorded error
         };
 
         /// The line, from 1, of the byte @p offset of @p text
         size_t LineAt(StringView text, ptrdiff_t offset) {
             const size_t end = eastl::min(static_cast<size_t>(eastl::max(offset, ptrdiff_t{0})), static_cast<size_t>(text.size()));
             return 1 + static_cast<size_t>(eastl::count(text.begin(), text.begin() + end, '\n'));
+        }
+
+        String DescribeScreenParseError(StringView text, const pugi::xml_parse_result& parsed) {
+            return Format("it does not parse: line {}: {}", LineAt(text, parsed.offset), parsed.description());
+        }
+
+        /// ReadScreenText() of the parsed @p root of @p text
+        Vector<String> ReadScreenRoot(pugi::xml_node root, StringView text, UIScreenContent& out) {
+            PlacingDeserializer deserializer;
+            if (deserializer.LoadFromXmlNode(XmlNode{root})) {
+                out.Deserialize(deserializer);
+            }
+            Vector<String> errors;
+            for (size_t i = 0; i < deserializer.GetErrors().size(); ++i) {
+                const DeserializeError& error = deserializer.GetErrors()[i];
+                errors.push_back(Format("line {}: {} ({})", LineAt(text, deserializer.GetErrorOffset(i)), error.errorMessage, error.path));
+            }
+            return errors;
         }
 
         String FormOf(const UIScreenContent& content) {
@@ -130,6 +151,24 @@ namespace BECore {
 
     }  // namespace
 
+    Vector<String> ReadScreenText(StringView text, UIScreenContent& out) {
+        pugi::xml_document document;
+        const pugi::xml_parse_result parsed = document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8);
+        if (!parsed) {
+            return Vector<String>{DescribeScreenParseError(text, parsed)};
+        }
+        return ReadScreenRoot(document.document_element(), text, out);
+    }
+
+    void FindScreenFaults(StringView text, const ContentReferenceSources& references, ScreenFaultFn report) {
+        UIScreenContent content;
+        for (const String& error : ReadScreenText(text, content)) {
+            report(ContentFindingKind::Read, {}, StringView(error));
+        }
+        FindBrokenReferences([&content](IPropertyVisitor& visitor) { content.AcceptPropertyVisitor(visitor); }, references,
+                             [&report](StringView field, StringView message) { report(ContentFindingKind::Reference, field, message); });
+    }
+
     String UIFileDocument::LogName() const {
         return Format("Screen file '{}'", _path.ToStringView());
     }
@@ -149,19 +188,14 @@ namespace BECore {
     String UIFileDocument::DescribeParseError(StringView text) const {
         pugi::xml_document document;
         const pugi::xml_parse_result parsed = document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8);
-        return Format("it does not parse: line {}: {}", LineAt(text, parsed.offset), parsed.description());
+        return DescribeScreenParseError(text, parsed);
     }
 
     std::expected<String, String> UIFileDocument::LoadForm(pugi::xml_node root, StringView text) const {
-        PlacingDeserializer deserializer;
         UIScreenContent content;
-        if (deserializer.LoadFromXmlNode(XmlNode{root})) {
-            content.Deserialize(deserializer);
-        }
         // A part that did not load is not in the form, so no edit of the file could be checked against it
-        if (deserializer.HasErrors()) {
-            const DeserializeError& first = deserializer.GetErrors().front();
-            return std::unexpected(Format("it loads with an error: line {}: {} ({})", LineAt(text, deserializer.GetErrorOffset()), first.errorMessage, first.path));
+        if (const Vector<String> errors = ReadScreenRoot(root, text, content); !errors.empty()) {
+            return std::unexpected(Format("it loads with an error: {}", errors.front()));
         }
         return FormOf(content);
     }
@@ -237,6 +271,22 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
         }
         Commit(FormOf(reloaded), Format("Set {}", address.path));
+        return {};
+    }
+
+    std::expected<void, ControlError> UIFileDocument::Validate(const ContentCheckSources& sources, ContentFindings& findings) {
+        const std::expected<String, ControlError> text = DryRunSave(findings);
+        if (!text) {
+            return std::unexpected(text.error());
+        }
+        FindScreenFaults(StringView(*text), sources.references, [&findings](ContentFindingKind kind, StringView field, StringView message) {
+            ContentFinding finding;
+            finding.field = String(field);
+            finding.kind = kind;
+            finding.message = String(message);
+            findings.Add(eastl::move(finding));
+        });
+        findings.AddUnchecked("the layout of a screen is checked on the canvases that use it: validate a scene that holds one");
         return {};
     }
 
