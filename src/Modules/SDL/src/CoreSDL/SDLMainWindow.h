@@ -20,6 +20,7 @@ namespace BECore {
         bool IsValid() const override;
         int GetWidth() const override;
         int GetHeight() const override;
+        [[nodiscard]] uint32_t GetWindowId() const override;
         float GetPixelDensity() const override;
         float GetDisplayScale() const override;
         Rect GetSafeArea() const override;

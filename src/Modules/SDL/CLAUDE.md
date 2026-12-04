@@ -79,14 +79,14 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 | finger down / motion / up (a touch screen of a window) | the same four mouse events, each finger with a `which` of its own (`BECore/Input/CLAUDE.md`, "Pointers and touch"); the mouse events SDL synthesizes from touch (`SDL_TOUCH_MOUSEID`) are dropped while SDL sends finger events | the same |
 | key down / up | `KeyDownEvent` (key, modifiers, repeat), `KeyUpEvent`; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()` | an ImGui context exists and `WantCaptureKeyboard` |
 | text input | `TextInputEvent` (UTF-8, copied: SDL frees its string) | the same keyboard rule; SDL sends it only between `SDL_StartTextInput` and `SDL_StopTextInput`, which nothing calls yet |
-| window resized, pixel size or display scale changed, moved, focus gained / lost, close requested | `WindowEvent` | |
+| window resized, pixel size or display scale changed, moved, focus gained / lost, close requested | `WindowEvent`; a close of the main window also emits `QuitEvent` | |
 | `SDL_EVENT_WINDOW_SAFE_AREA_CHANGED` | `SafeAreaChangedEvent` (no payload: read `IMainWindow::GetSafeArea()`) | |
 | `SDL_EVENT_DISPLAY_ORIENTATION` | `DisplayOrientationChangedEvent` (display id, `SDL_DisplayOrientation`) | |
 | render resets, app events, `SDLK_AC_BACK` | `DeviceResetEvent`; `AppLifecycle` (`mobile/CLAUDE.md`) | |
 
 Mouse positions are in output pixels, not scene units (`Scene::ScreenToSceneX/Y` maps them): SDL reports window units, and the provider multiplies the position of a button, motion (`x`, `y`, `xrel`, `yrel`) and wheel event (`mouse_x`, `mouse_y`; the scroll amount stays) by `IMainWindow::GetPixelDensity()` (1 with no window) before `UIInput` sees it, read per event because a window can move to another display. The raw `SDLEventWrapper` that ImGui reads stays in window units (ImGui scales itself), and so does the viewport-local position of `ViewportWidget` in the editor.
 
-**`UIInput`** (`BECore/Input/UIInput.h`) is the one door for mouse input: the provider and `ViewportWidget` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel` and only an event nobody consumed is emitted for game code. The order, the shapes, the capture and the reentrancy rules: `BECore/Input/CLAUDE.md`.
+**`UIInput`** (`BECore/Input/UIInput.h`) is the one door for mouse input: the provider and `ViewportWidget` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel` and only an event nobody consumed is emitted for game code. Its rules: `BECore/Input/CLAUDE.md`.
 
 **While the game is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the game-bound branches: mouse (so `UIInput` sees nothing), key and text; dropped, not queued, so such a click never fires later. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` does the same and forgets a press begun before.
 

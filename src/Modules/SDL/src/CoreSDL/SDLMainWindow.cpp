@@ -173,6 +173,10 @@ namespace BECore {
         return _height;
     }
 
+    uint32_t SDLMainWindow::GetWindowId() const {
+        return _window != nullptr ? SDL_GetWindowID(_window) : 0;
+    }
+
     float SDLMainWindow::GetPixelDensity() const {
         if (IsSimulated()) {
             return _simulation.density;
