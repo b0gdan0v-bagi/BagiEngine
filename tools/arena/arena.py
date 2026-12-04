@@ -2,6 +2,9 @@
 
     python3 <engine>/tools/arena/arena.py [--root DIR] check <task>
     python3 <engine>/tools/arena/arena.py [--root DIR] schema [--check]
+    python3 <engine>/tools/arena/arena.py [--root DIR] start <task> [--scale S]
+    python3 <engine>/tools/arena/arena.py [--root DIR] pause|resume|stop <run>
+    python3 <engine>/tools/arena/arena.py [--root DIR] threads <run> <n>
 
 Exit code: 0 done, 2 refused (wrong arguments, an invalid task, a refused command; nothing was changed), 1 an error
 (also `schema --check` of a stale schema file).
@@ -17,6 +20,7 @@ import arena_host  # noqa: E402
 import arena_project  # noqa: E402
 import arena_schema  # noqa: E402
 import arena_tasks  # noqa: E402
+import arena_worker  # noqa: E402
 from arena_api import ArenaError, Refused  # noqa: E402
 
 EXIT_DONE = 0
@@ -32,14 +36,24 @@ def say(text: str, stream=None) -> None:
     stream.buffer.flush()
 
 
-def command_check(catalog: arena_tasks.Catalog, options) -> int:
+def project_of(options) -> arena_project.Project:
+    return arena_project.load_project(Path(options.root))
+
+
+def catalog_of(options) -> arena_tasks.Catalog:
+    return arena_tasks.open_catalog(project_of(options))
+
+
+def command_check(options) -> int:
+    catalog = catalog_of(options)
     found = arena_tasks.problems(catalog, options.task)
     for line in found or ["ok"]:
         say(line)
     return EXIT_REFUSED if found else EXIT_DONE
 
 
-def command_schema(catalog: arena_tasks.Catalog, options) -> int:
+def command_schema(options) -> int:
+    catalog = catalog_of(options)
     path = catalog.project.schema
     text = arena_schema.schema_text(catalog.schemas)
     if not options.check:
@@ -54,24 +68,55 @@ def command_schema(catalog: arena_tasks.Catalog, options) -> int:
     return EXIT_DONE
 
 
+def command_start(options) -> int:
+    say(arena_worker.start(catalog_of(options), options.task, options.scale))
+    return EXIT_DONE
+
+
+def command_control(options) -> int:
+    """A command to a run: it needs the rules block only, so a broken adapter in the checkout cannot keep a run going."""
+    options.act(project_of(options), options.id, *([options.threads] if "threads" in options else []))
+    say("ok")
+    return EXIT_DONE
+
+
+def command_worker(options) -> int:
+    return arena_worker.work(Path(options.folder))
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="arena", description="The runner of a game's bot arena.")
     top.add_argument("--root", default=".", help="the checkout of the game (default: the current folder)")
-    commands = top.add_subparsers(dest="command", required=True)
+    commands = top.add_subparsers(dest="command", required=True, metavar="<command>")
     check = commands.add_parser("check", help="say whether a task can start, with every reason when it cannot")
     check.add_argument("task")
     check.set_defaults(run=command_check)
     schema = commands.add_parser("schema", help="write the schema file of the task files")
     schema.add_argument("--check", action="store_true", help="only say whether the file is up to date")
     schema.set_defaults(run=command_schema)
+    start = commands.add_parser("start", help="start a run of a task in the background, or queue it; prints the run's id")
+    start.add_argument("task")
+    start.add_argument("--scale", type=float, default=1.0, help="below 1: a rehearsal on fewer seeds, far from the real ones")
+    start.set_defaults(run=command_start)
+    for name, act, text in (("pause", arena_worker.pause, "pause a run after the portion in flight"),
+                            ("resume", arena_worker.resume, "go on with a paused, stopped or failed run"),
+                            ("stop", arena_worker.stop, "stop a run at once"),
+                            ("threads", arena_worker.set_threads, "say how many threads a run may take, from its next portion on")):
+        control = commands.add_parser(name, help=text)
+        control.add_argument("id", metavar="run")
+        if name == "threads":
+            control.add_argument("threads", type=int)
+        control.set_defaults(run=command_control, act=act)
+    worker = commands.add_parser("_worker")  # what `start` and `resume` run from a run's own copy of the runner
+    worker.add_argument("folder")
+    worker.set_defaults(run=command_worker)
     return top
 
 
 def main(argv: list[str] | None = None) -> int:
     options = parser().parse_args(argv)
     try:
-        catalog = arena_tasks.open_catalog(arena_project.load_project(Path(options.root)))
-        return options.run(catalog, options)
+        return options.run(options)
     except Refused as error:
         say(f"arena: {error}", sys.stderr)
         return EXIT_REFUSED

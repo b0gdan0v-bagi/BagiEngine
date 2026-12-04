@@ -16,11 +16,13 @@ The runner of a game's bot arena: a program of the game plays participants on se
 | `arena_stats.py` | pooling of portions |
 | `arena_compare.py` | the kind `compare`, the verdict, the report |
 | `arena_host.py` | what asks the OS ("What a run does to the machine") |
+| `arena_worker.py` | the background worker, the queue, the commands to a run |
 | `tests/` | pytest; `invented/` is the invented game's adapter, program and data, which `conftest.py` lays out as a checkout in a temp folder |
 
 ```bash
 python3 <engine>/tools/arena/arena.py [--root DIR] check <task>      # "ok", or every reason why it cannot start
 python3 <engine>/tools/arena/arena.py [--root DIR] schema [--check]  # writes the schema file; --check only compares
+python3 <engine>/tools/arena/arena.py [--root DIR] start <task>      # and pause, resume, stop, threads ("The worker")
 .venv/bin/python -m pytest tools/arena/tests                         # in the engine
 ```
 
@@ -105,7 +107,7 @@ The fingerprint is the hash of the task without `$schema`, `title`, `description
 
 ## Runs
 
-A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`. `arena_run.create` makes it, `arena_run.execute` plays it in the calling process, **one process at a time**.
+A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`. `arena_run.create` makes it, `arena_run.execute` plays it in the calling process, for a started run its worker, **one process at a time**.
 
 | In it | What |
 |-------|------|
@@ -135,23 +137,40 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`. `arena_run.creat
 
 **Scale** `0 < s <= 1`. Below 1 the run is a rehearsal: `context.range` gives `first + scaleShift` and `max(2, round(seeds * s))` seeds, nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run, so a rehearsal never looks at a real seed.
 
+## The worker
+
+`start` makes a run and its worker, a detached process of the run's own copy of the runner. The other commands talk to it through files only and need the rules block, not the adapter. **One run of the whole PC plays at a time**, whatever its game.
+
+| File | Contract |
+|------|----------|
+| `<run>/state.json` | written by the worker, also every 1 to 2 s while it waits or plays; by a command only while the run has no worker |
+| `<run>/control.json` | `want` (`run`, `pause`, `stop`) and `threads`; written by the commands, under `command.lock` |
+| `<run>/alive.lock` | held by the worker for its life |
+| `<home>/pc.lock` | held by the run that plays |
+| `<home>/<game>/speed.json`, `start.lock` | the latest measured speed; held while it is decided that a run may start to live |
+
+**Runners of other checkouts and versions share the home: a field may be added, never renamed.**
+
+States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose `alive.lock` is free reads as `stopped`, "the process is gone" (after a reboot all of them; a person resumes); just after a launch the time of it in the state counts as alive. `read_status` writes nothing. Every queued run has its own waiting worker, so none depends on another to be started: the smallest `ticket` among the live queued runs told to run takes `pc.lock`.
+
+| Command | Effect | Refused (and any unknown run) |
+|---------|--------|-------------------------------|
+| `start <task> [--scale s]` | prints the run's id alone; returns once the worker has taken the run | a task with a problem or with a live run |
+| `pause <run>` | after the portion in flight. A run that was playing keeps `pc.lock` (a pause usually means the PC is wanted) and lets the PC sleep; one paused in the queue is passed over and keeps its ticket | stopped, failed, done |
+| `resume <run>` | goes on; a stopped, failed or gone run gets a new worker and ticket | done; another live run of the task |
+| `stop <run>` | kills the portion in flight; returns once the worker is gone | failed, done |
+| `threads <run> <n>` | from the next portion on; a new run leaves two processors free | done; `n` outside 1 .. processors |
+
+What a command finds already done is no error. `speed` is participant x seed pairs a second over the worker's latest portions, never journal replays, and gives `etaSeconds`.
+
 ## What a run does to the machine
 
-All of it is `arena_host.py`; whatever differs between systems takes the system and its calls as arguments, so every branch has a test on any of them.
+`arena_host.py`; what differs between systems takes the system and its calls as arguments, so every branch has a test on any of them. Worker and portions have a low priority, a stop ends a portion with all it started, the PC is kept awake only while a run plays (a failure costs a line of the log), and the load shown is the whole PC's.
 
-| | Windows | macOS (and other POSIX) |
-|-|---------|-------------------------|
-| a detached start | a hidden console and a process group of its own, out of the starter's job when the job lets go | a session of its own |
-| priority | below normal, the worker and its portions | the worker adds niceness, which its portions inherit |
-| ending a portion | `taskkill /T /F`: it and what it started | its own process group |
-| awake | `SetThreadExecutionState`, kept per thread | macOS: `caffeinate`, through `alltests_host.py` |
-| load of the whole PC | `GetSystemTimes` between two samples | macOS: the `%cpu` of `ps` over the processors |
-
-- A detached process gets none of its starter's streams (a caller that reads the output of the starter gets its end at once); its stderr goes to a log, which it reopens to append (`append_errors`).
-- A lock is held until it is released or its process dies, however it dies. Its file holds no data: a lock of Windows is mandatory. Probing one writes nothing.
-- A process ended from outside does not take its portion with it; the portion ends by itself.
-- A Mac's worker first leaves the background band that the todo service's agent passes on (`tools/alltests/CLAUDE.md`, "What a run does to the machine"), before it takes a lock: the last resort replaces the process.
-- What cannot be done (awake, priority) costs a line of the log; a load that cannot be read is None.
+- A worker gets no stream of its starter (a caller that reads the output of `start` would wait for the run), no terminal and, on Windows, leaves the starter's job when the job lets go. It reopens its stderr to append to the log: the handle it is passed would write over it on Windows.
+- A lock lives until it is released or its process dies. Its file holds no data: a lock of Windows is mandatory.
+- A worker ended from outside does not take its portion with it; the portion ends by itself.
+- On macOS a worker leaves the background band that the todo service's agent passes on before it takes a lock, as the last resort replaces the process (`tools/alltests/CLAUDE.md`, "What a run does to the machine").
 
 ## Pooling
 

@@ -68,6 +68,9 @@ class Control:
         """Asked again and again while a portion plays; true kills it."""
         return False
 
+    def played(self, context: Context, pairs: int, seconds: float) -> None:
+        """A portion of `pairs` participant x seed pairs was played in `seconds` and kept; never one the journal answers."""
+
 
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -256,7 +259,8 @@ class Journal:
 
 class Context:
     """What a kind runs in. `task` is the task's object, `portion_cells` the participant x seed pairs of a portion, `scale`
-    the run's. `current_stage`, `current_tables` and `progress` are what the run shows of itself."""
+    the run's. `current_stage`, `current_tables`, `progress`, `remaining` and `unit`, that of the speed, are what the run
+    shows of itself."""
 
     def __init__(self, folder: Path, info: dict, adapter: arena_api.Arena, kind: Kind, control: Control):
         self.folder = folder
@@ -266,6 +270,7 @@ class Context:
         self.current_stage: dict | None = None
         self.current_tables: list[Table] = []
         self.done = False
+        self.unit = adapter.unit
         self._info = info
         self._adapter = adapter
         self._control = control
@@ -285,6 +290,11 @@ class Context:
         if self.done:
             return 1.0
         return min(1.0, max(0.0, self._pairs_asked / self._work)) if self._work > 0 else 0.0
+
+    @property
+    def remaining(self) -> int:
+        """The participant x seed pairs of the kind's work that have not been asked for."""
+        return max(0, self._work - self._pairs_asked)
 
     def range(self, name: str) -> Range:
         """The seeds the run plays for the task's range `name`: the declared ones, or for a scaled run fewer of them, far
@@ -352,6 +362,7 @@ class Context:
             raise ArenaError(f"the answer of the program cannot be read: {_described(error)}{said}") from error
         cells = self._journal.append(portion, cells, seconds, threads)
         self.log(f"played {','.join(call.participants)} on {seeds} seeds from {first} in {seconds:.1f} s")
+        self._control.played(self, len(call.participants) * seeds, seconds)
         return cells
 
     def stage(self, name: str, index: int, count: int) -> None:

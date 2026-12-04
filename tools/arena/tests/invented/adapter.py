@@ -6,7 +6,7 @@ from pathlib import Path
 import arena_api
 
 # A game field of a task or of a range, and the flag of the program it becomes.
-SWITCHES = (("sleepSeconds", "--sleep"), ("failFrom", "--fail-from"), ("boost", "--boost"))
+SWITCHES = (("sleepSeconds", "--sleep"), ("failFrom", "--fail-from"), ("gate", "--gate"), ("boost", "--boost"))
 
 
 class Finals(arena_api.Kind):
@@ -85,7 +85,8 @@ class Arena(arena_api.Arena):
     def task_fields(self):
         return {"properties": {"profile": {"type": "string", "pattern": "^[a-z]+$"},
                                "sleepSeconds": {"type": "number", "minimum": 0},
-                               "failFrom": {"type": "integer", "minimum": 0}},
+                               "failFrom": {"type": "integer", "minimum": 0},
+                               "gate": {"type": "string", "minLength": 1}},
                 "required": ["profile"]}
 
     def range_fields(self):

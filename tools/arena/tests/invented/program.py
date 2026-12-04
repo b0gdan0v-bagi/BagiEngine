@@ -1,16 +1,21 @@
 """The program of the invented game: what a participant gets on a seed is a function of (participant, seed, others) and of its
-strength in the profile, so equal arguments give equal output. `--sleep` and `--fail-from` make a slow or a failing portion."""
+strength in the profile, so equal arguments give equal output. `--sleep` and `--fail-from` make a slow or a failing portion,
+`--gate` one that lasts until a test lets it end."""
 
 import argparse
 import hashlib
 import json
 import math
+import os
 import sys
 import time
+from pathlib import Path
 
 REACH_ABOVE = 0.6
 OWN_NOISE = 0.2
 TALLY_SCALE = 10.0
+# A portion nobody lets through ends by itself, whatever became of the test.
+GATE_SECONDS = 60.0
 
 
 def draw(*parts) -> float:
@@ -28,6 +33,20 @@ def interval(values: list) -> dict:
     return {"mean": mean, "half": 1.96 * math.sqrt(variance / count)}
 
 
+def wait_at(gate: Path, first: int, threads: int) -> bool:
+    """Says in `<first>.started` which process plays the portion from `first` on how many threads, and waits for the file
+    `open` or `<first>.open`; false when none came."""
+    note = gate / f"{first}.tmp"
+    note.write_text(json.dumps({"pid": os.getpid(), "threads": threads}), encoding="utf-8")
+    os.replace(note, gate / f"{first}.started")
+    deadline = time.monotonic() + GATE_SECONDS
+    while not (gate / "open").exists() and not (gate / f"{first}.open").exists():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--participants", required=True)
@@ -39,8 +58,12 @@ def main() -> int:
     parser.add_argument("--boost", type=float, default=0.0)
     parser.add_argument("--sleep", type=float, default=0.0)
     parser.add_argument("--fail-from", type=int)
+    parser.add_argument("--gate", type=Path)
     options = parser.parse_args()
     time.sleep(options.sleep)
+    if options.gate and not wait_at(options.gate, options.first, options.threads):
+        print("invented: nobody opened the gate", file=sys.stderr)
+        return 4
     if options.fail_from is not None and options.first + options.seeds > options.fail_from:
         print(f"invented: the seeds from {options.fail_from} on cannot be played", file=sys.stderr)
         return 3
