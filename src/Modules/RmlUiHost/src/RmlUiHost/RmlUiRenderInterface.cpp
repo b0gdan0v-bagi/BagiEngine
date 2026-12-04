@@ -95,7 +95,8 @@ namespace BECore {
             pixels[i + 1] = Straight(pixels[i + 1], alpha);
             pixels[i + 2] = Straight(pixels[i + 2], alpha);
         }
-        auto texture = renderer->CreateTexture(pixels.data(), static_cast<uint32_t>(sourceDimensions.x), static_cast<uint32_t>(sourceDimensions.y));
+        // No mips: what RmlUi generates (the glyph pages) is made for the pixels it covers
+        auto texture = renderer->CreateTexture(pixels.data(), static_cast<uint32_t>(sourceDimensions.x), static_cast<uint32_t>(sourceDimensions.y), TextureMips::None());
         if (!texture) {
             return 0;
         }

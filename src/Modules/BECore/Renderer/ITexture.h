@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Resource/IResource.h>
+#include <cstdint>
 
 namespace BECore {
 
@@ -17,6 +18,11 @@ namespace BECore {
 
         [[nodiscard]] virtual float GetWidth() const = 0;
         [[nodiscard]] virtual float GetHeight() const = 0;
+
+        /// The levels of the mip chain the texture has, level 0 included: 1 for a texture without one
+        [[nodiscard]] virtual uint32_t GetMipLevelCount() const {
+            return 1;
+        }
 
         [[nodiscard]] virtual void* GetNativeHandle() const = 0;
     };

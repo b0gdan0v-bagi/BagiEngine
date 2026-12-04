@@ -314,7 +314,7 @@ namespace BECore {
         CountDraw(&texture, kQuadTriangles);  // the identity branch above is counted by DrawTexture
     }
 
-    IntrusivePtr<ITexture> SDLRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+    IntrusivePtr<ITexture> SDLRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips /*mips*/) {
         BE_PROFILE_SCOPE("SDLRenderer::CreateTexture");
         if (!_renderer || !rgba || width == 0 || height == 0) {
             return {};
