@@ -50,15 +50,15 @@ namespace BECore::Stress::Tests {
         }
 
         void ExpectOneStepToMoveEveryNode(size_t count) const {
-            Vector<Pair<float, float>> before;
+            Vector<Vec2> before;
             for (size_t i = 0; i < count; ++i) {
-                before.emplace_back(Transform(i)._x, Transform(i)._y);
+                before.push_back(Transform(i).GetPosition2D());
             }
 
             Tweens().Advance(kStep);
 
             for (size_t i = 0; i < count; ++i) {
-                EXPECT_TRUE(Transform(i)._x != before[i].first || Transform(i)._y != before[i].second) << i;
+                EXPECT_TRUE(Transform(i).GetPosition2D() != before[i]) << i;
             }
         }
     };
@@ -131,8 +131,9 @@ namespace BECore::Stress::Tests {
         const FieldView view{GetScene("StressEntities").GetViewWidth(), GetScene("StressEntities").GetViewHeight()};
         for (uint32_t i = 0; i < 20; ++i) {
             const EntityOrbit orbit = OrbitOf(i, view);
-            const float dx = Transform(i)._x - orbit.centerX;
-            const float dy = Transform(i)._y - orbit.centerY;
+            const Vec2 position = Transform(i).GetPosition2D();
+            const float dx = position.x - orbit.centerX;
+            const float dy = position.y - orbit.centerY;
             EXPECT_NEAR(std::sqrt(dx * dx + dy * dy), orbit.radius, 0.01f) << i;
         }
     }
@@ -174,9 +175,9 @@ namespace BECore::Stress::Tests {
 
         for (size_t i = 0; i < 40; ++i) {
             if (i % kSpinEvery == 0) {
-                EXPECT_GT(Transform(i)._rotation, 0.0f) << i;
+                EXPECT_GT(Transform(i).GetRotationDegrees(), 0.0f) << i;
             } else {
-                EXPECT_EQ(Transform(i)._rotation, 0.0f) << i;
+                EXPECT_EQ(Transform(i).GetRotationDegrees(), 0.0f) << i;
             }
         }
     }

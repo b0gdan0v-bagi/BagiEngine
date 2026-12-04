@@ -4,7 +4,7 @@
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
-#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
@@ -74,13 +74,14 @@ namespace BECore::Demo {
             return {};
         }
         SceneNode* fountain = FindFountain();
-        const auto transform = fountain != nullptr ? fountain->GetComponent<TransformComponent>() : IntrusivePtr<TransformComponent>();
-        if (!transform) {
+        const Optional<NodeBox> box = fountain != nullptr ? FindNodeBox(*fountain) : Optional<NodeBox>();
+        if (!box) {
             return {};
         }
         // The emitter stands at the centre of its node's rect and throws upwards
-        const float x = transform->_x + transform->_width * 0.5f;
-        const float y = transform->_y + transform->_height * 0.5f;
+        const Rect& rect = box->GetUprightRect();
+        const float x = rect.x + rect.w * 0.5f;
+        const float y = rect.y + rect.h * 0.5f;
         return Rect{x - _sprayWidth * 0.5f, y - _sprayHeight, _sprayWidth, _sprayHeight};
     }
 

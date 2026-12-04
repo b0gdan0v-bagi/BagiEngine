@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Generated/StressShapeComponent.gen.hpp>
 #include <cmath>
@@ -32,11 +33,12 @@ namespace BECore::Stress {
 
     void StressShapeComponent::OnAttached() {
         _transform = GetNode().GetComponent<TransformComponent>();
-        if (!_transform) {
+        const Optional<Vec2> size = GetNodeSize(GetNode());
+        if (!size) {
             return;
         }
-        const float halfWidth = _transform->_width * kHalf;
-        const float halfHeight = _transform->_height * kHalf;
+        const float halfWidth = size->x * kHalf;
+        const float halfHeight = size->y * kHalf;
         constexpr float kCornerAngle = 2.0f * std::numbers::pi_v<float> / static_cast<float>(kCorners);
         _vertices[0] = GeometryVertex{halfWidth, halfHeight, kShapeColor};
         for (size_t corner = 0; corner < kCorners; ++corner) {
@@ -48,7 +50,8 @@ namespace BECore::Stress {
     void StressShapeComponent::OnDraw() {
         const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
         if (renderer && _transform) {
-            renderer->DrawGeometry(nullptr, {_vertices.data(), _vertices.size()}, {kFanIndices.data(), kFanIndices.size()}, _transform->_x, _transform->_y);
+            const Vec2 position = _transform->GetPosition2D();
+            renderer->DrawGeometry(nullptr, {_vertices.data(), _vertices.size()}, {kFanIndices.data(), kFanIndices.size()}, position.x, position.y);
         }
     }
 

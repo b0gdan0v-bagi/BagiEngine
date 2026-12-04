@@ -38,11 +38,11 @@ namespace BECore::Stress {
 
         const float step = kSpinDegreesPerSecond * event.deltaTime;
         for (size_t i = 0; i < _entities.size(); i += kSpinEvery) {
-            float rotation = _entities[i].transform->_rotation + step;
+            float rotation = _entities[i].transform->GetRotationDegrees() + step;
             if (rotation >= kFullTurnDegrees) {
                 rotation -= kFullTurnDegrees;
             }
-            _entities[i].transform->_rotation = rotation;
+            _entities[i].transform->SetRotationDegrees(rotation);
         }
     }
 
@@ -73,8 +73,7 @@ namespace BECore::Stress {
         _entities[index].tween.Reset(
             CoreManager::GetTweens().Loop<float>(0.0f, 1.0f, {.duration = orbit.seconds, .ease = EaseType::Linear}, [transform = _entities[index].transform, orbit](const float& turn) {
                 const OrbitPoint point = PointOn(orbit, turn);
-                transform->_x = point.x;
-                transform->_y = point.y;
+                transform->SetPosition2D({point.x, point.y});
             }));
     }
 
