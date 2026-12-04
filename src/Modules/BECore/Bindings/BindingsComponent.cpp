@@ -100,6 +100,15 @@ namespace BECore {
             _runner->Detach();
         }
         _runner = std::move(next);
+        const Vector<LinkedMachine>& machines = _runner->Bindings().machines;
+        _machines.clear();
+        _machines.reserve(machines.size());
+        for (size_t i = 0; i < machines.size(); ++i) {
+            BindingCurrentState current;
+            current.machine = machines[i].id;
+            current.state = _runner->MachineStatus(i).state;
+            _machines.push_back(current);
+        }
         _ui.Reset(_runner->Bindings().documentName);
         _found.fill({});
         _checkLevels = true;
@@ -114,6 +123,7 @@ namespace BECore {
             if (_document.Empty() && _runner) {
                 _runner->Detach();
                 _runner.Reset();
+                _machines.clear();
             }
             Load();
         }
@@ -180,7 +190,8 @@ namespace BECore {
         return scene != nullptr && IsInTree(TryGetNode(), scene->GetRootNode());
     }
 
-    void BindingsComponent::OnStateEntered(size_t /*machine*/) {
+    void BindingsComponent::OnStateEntered(size_t machine) {
+        _machines[machine].state = _runner->MachineStatus(machine).state;
         RequestFrame();
     }
 

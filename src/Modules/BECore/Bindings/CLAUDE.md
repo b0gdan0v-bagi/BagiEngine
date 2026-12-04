@@ -11,6 +11,7 @@ A game writes "on this event, when this holds, call this method" in a `<Bindings
 | `BindingSources.h/.cpp` | `GetBindingSources()`: the objects registered under the names of levels |
 | `BindingsComponent.h/.cpp` | the host of a runner in a scene |
 | `BindingUi.h/.cpp` | `BindingUi`: the engine's object every document can call |
+| `BindingsControl.h/.cpp` | the control method `bindings_state` |
 
 ## The format
 
@@ -119,6 +120,11 @@ A canvas or element name that finds nothing is one warning.
 ## Sources
 
 `GetBindingSources()` is a `PanelDataSources` of its own (`Widgets/PanelAssets/CLAUDE.md`, "Reading a bound value"): the owner of an object registers it under the name a document uses for the level and keeps the handle. The runner does not read it: its host decides where the object of a level comes from. The engine registers one source, `game`: the active game by its most derived type (`Games/CLAUDE.md`).
+
+## Seeing the state
+
+- The control method `bindings_state` answers `{sets: [{node, document, loaded, machines: [{id, started, state?, transitions, ignored}], bindings: [{id?, calls, skips}]}]}`: one set per `BindingsComponent` of the active scene, `node` being its node's path. No scene or no component is an empty `sets`.
+- The read-only field `machines` of the component (`{machine, state}`) shows the same states to the inspector, `scene_get` and `get_property`. It is written as a state is entered, so it is current without an update, and it is no part of a scene file.
 
 ## Checking a game's files
 

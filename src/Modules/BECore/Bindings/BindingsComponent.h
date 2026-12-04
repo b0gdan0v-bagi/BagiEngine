@@ -19,6 +19,15 @@ namespace BECore {
         struct ConfigChangedEvent;
     }  // namespace ConfigEvents
 
+    /// Where one state machine of a `BindingsComponent` is, as its field `machines` shows it
+    struct BindingCurrentState {
+        BE_CLASS(BindingCurrentState)
+
+        BE_REFLECT_FIELD PoolString machine;
+        /// Empty before the start
+        BE_REFLECT_FIELD PoolString state;
+    };
+
     /**
      * @brief Runs a bindings document in a scene (`Bindings/CLAUDE.md`, "The component")
      *
@@ -32,6 +41,8 @@ namespace BECore {
         ~BindingsComponent() override;
 
         BE_REFLECT_FIELD PoolString _document;  ///< the name of a bindings config
+        /// For the inspector and a tool to read: one per machine of what runs. The component writes it when a state changes, and no scene file holds it
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) Vector<BindingCurrentState> _machines;
 
         bool HasOnDraw() const override {
             return false;
@@ -40,6 +51,10 @@ namespace BECore {
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
 
+        bool IsFieldSaved(StringView field) const override {
+            return field != "machines";
+        }
+
         /// Runs @p bindings from now on, in the place of what runs; the machines of a document of the same name go on where they were. For a test, whose environment
         /// mounts no config of a game. Between the calls of the runner
         void Use(IntrusivePtr<const LinkedBindings> bindings);
@@ -47,6 +62,11 @@ namespace BECore {
         /// Reads `document` from @p configs from now on, in the place of the program's; @p configs outlives the component. For a test with a folder of its own
         void UseConfigs(const ConfigManager& configs) {
             _configs = &configs;
+        }
+
+        /// The field `machines`
+        [[nodiscard]] const Vector<BindingCurrentState>& MachineStates() const {
+            return _machines;
         }
 
         /// What runs; null while no document was accepted
