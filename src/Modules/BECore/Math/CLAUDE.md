@@ -4,6 +4,8 @@ Small value types, header-only except `Color`: `Vec2`, `IVec2`, `Vec3`, `Vec4`, 
 
 `Affine2D::Compose` and `Decompose` go between a map and its `Parts` (translation, turn, scale, shear). The shear is there because an uneven scale over a turn makes one, which a turn and a scale cannot say. A map has one answer from `Decompose` (the x scale is positive, a mirror is a negative y scale), so compare maps or decomposed parts, never the parts a map was built from.
 
+`MakeSinCos` (`SinCos.h`) is the sine and the cosine inline, for code that turns very many things a frame; elsewhere `std::sin` and `std::cos` do.
+
 `Color::ParseColorFromString` reads the text `r,g,b,a` (four whole numbers 0..255) and gives nothing for any other text: a bad channel is never read as 0.
 
 ## 3D conventions

@@ -3,6 +3,7 @@
 #include <BECore/Math/Affine2D.h>
 #include <BECore/Math/Mat4.h>
 #include <BECore/Math/Quat.h>
+#include <BECore/Math/SinCos.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Memory/Pooled.h>
@@ -23,14 +24,17 @@ namespace BECore {
         bool flipY = false;
         bool sheared = false;  ///< the turned upright rect only stands in for the box, which is a parallelogram: GetWorld2D() says it
 
+        Vec2 size;   ///< of the unscaled box, kept here with the pivot so that a pass over many nodes reads one component of each and not two
+        Vec2 pivot;  ///< of the turn, a point of the upright rect from 0 to 1 on each axis
+
         /// True where the box has no area in the scene: nothing of it is drawn or hit
         [[nodiscard]] bool IsFlat() const {
             return scale.x == 0.0f;
         }
 
-        /// @p pivot, a point of the box from 0 to 1 on each axis, as the same point of the upright rect
-        [[nodiscard]] Vec2 PivotInUpright(Vec2 pivot) const {
-            return {flipX ? 1.0f - pivot.x : pivot.x, flipY ? 1.0f - pivot.y : pivot.y};
+        /// @p pivotInBox, a point of the box from 0 to 1 on each axis, as the same point of the upright rect
+        [[nodiscard]] Vec2 PivotInUpright(Vec2 pivotInBox) const {
+            return {flipX ? 1.0f - pivotInBox.x : pivotInBox.x, flipY ? 1.0f - pivotInBox.y : pivotInBox.y};
         }
     };
 
@@ -50,6 +54,9 @@ namespace BECore {
      * nothing and a write to a stale one costs nothing. The setters, those of the RectComponent, Initialize(), OnPropertyWritten() and the
      * edits of the tree invalidate it; a write of the fields past all of these (reflection) has to call OnPropertyWritten(). A component
      * without a node, one whose node has no scene and one in a subtree taken out of its scene cache nothing.
+     *
+     * A flat node (nothing above but a move, no scale, a turn about Z only) caches only that move and its box: the place is put together from its own
+     * numbers at each read, so a move or a turn of one leaves the cache clean and reaches neither the node nor the rect.
      */
     class TransformComponent : public IComponent {
         BE_CLASS(TransformComponent, ICON = move)
@@ -83,7 +90,7 @@ namespace BECore {
                 _x = position.x;
                 _y = position.y;
                 _z = position.z;
-                InvalidateWorld();
+                OwnNumbersWritten();
             }
         }
 
@@ -104,6 +111,7 @@ namespace BECore {
         void SetRotation(const Quat& rotation) {
             if (rotation != _rotation) {
                 _rotation = rotation;
+                _degreesKnown = false;
                 InvalidateWorld();
             }
         }
@@ -114,10 +122,11 @@ namespace BECore {
          * For a rotation written another way, the heading of the turned X axis in the XY plane, in (-180, 180].
          */
         [[nodiscard]] float GetRotationDegrees() const {
-            if (_rotation != _degreesOf) {
-                ReadDegrees();
+            // A component in no scene is always stale, and its fields are written past the setters and the hooks (a load, a document)
+            if (_worldStale) {
+                CheckDegrees();
             }
-            return _degrees;
+            return DegreesOfRotation();
         }
 
         /// A turn about Z, clockwise on a 2D screen for positive @p degrees; replaces the whole rotation
@@ -125,12 +134,11 @@ namespace BECore {
             if (IsAboutZ() && degrees == GetRotationDegrees()) {
                 return;
             }
-            const float half = degrees * kHalfRadiansPerDegree;
-            _rotation = {0.0f, 0.0f, std::sin(half), std::cos(half)};
+            const SinCos half = MakeSinCos(degrees * kHalfRadiansPerDegree);
+            _rotation = {0.0f, 0.0f, half.sine, half.cosine};
             // Kept beside the quaternion made of it: the degrees read back exactly, and a node that spins pays no atan2
-            _degrees = degrees;
-            _degreesOf = _rotation;
-            InvalidateWorld();
+            KeepDegrees(degrees);
+            OwnNumbersWritten();
         }
 
         /// The scale against the parent, about the pivot of the box; negative mirrors
@@ -161,7 +169,7 @@ namespace BECore {
             if (_worldStale) {
                 ResolveWorld(loose);
             }
-            return _world;
+            return PlaceOfWorld();
         }
 
         /// The map from the box space of the node (the top left corner of its unturned, unscaled box is (0, 0) there) to scene space as 2D sees it; @p loose as for GetWorldPlacement()
@@ -180,21 +188,79 @@ namespace BECore {
             return _rotation.x == 0.0f && _rotation.y == 0.0f;
         }
 
+        /// After a write of the position or of the degrees: the cache of a clean flat node holds neither
+        void OwnNumbersWritten() {
+            if (_worldStale || !_flat) {
+                InvalidateWorld();
+                return;
+            }
+            _mapStale = true;
+            _matrixStale = true;
+            InvalidateBelow();
+        }
+
+        /// The place of a world just resolved
+        [[nodiscard]] TransformPlacement PlaceOfWorld() const {
+            TransformPlacement place = _world;
+            if (_flat) {
+                place.corner = _above + Vec2{_x, _y};
+                place.rotationDegrees = DegreesOfRotation();
+            }
+            return place;
+        }
+
+        /// Marks the cached places below this node stale, when there are any
+        void InvalidateBelow() {
+            if (_cachedBelow) {
+                WalkBelow();
+            }
+        }
+        void WalkBelow();
+
+        void KeepDegrees(float degrees) const {
+            _degrees = degrees;
+            _degreesZ = _rotation.z;
+            _degreesW = _rotation.w;
+            _degreesKnown = true;
+        }
+
+        /// Forgets degrees the rotation does not belong to. Those it does stay: 370 is not read back as 10
+        void CheckDegrees() const {
+            _degreesKnown = _degreesKnown && IsAboutZ() && _rotation.z == _degreesZ && _rotation.w == _degreesW;
+        }
+
+        /// The degrees once checked: of a world just resolved, or after CheckDegrees()
+        [[nodiscard]] float DegreesOfRotation() const {
+            if (!_degreesKnown) {
+                ReadDegrees();
+            }
+            return _degrees;
+        }
+
         /// The degrees of a rotation that was not written as degrees
         void ReadDegrees() const;
 
         /// Composes the place from the parents, the nearest first resolved, and keeps it where every later change reaches it
         void ResolveWorld(const RectComponent* loose) const;
 
-        /// Writes _world and the flags of the chain; @p parent is resolved here, @p rect is the node's own
+        /// Writes _world but for its box, and the flags of the chain; @p parent is resolved here, @p rect is the node's own
         void ComposeWorld(const TransformComponent* parent, const RectComponent* rect) const;
 
         /// The 2D map of a world just resolved, with @p rect as the node's box
-        const Affine2D& MapOfWorld(const RectComponent* rect) const;
+        Affine2D MapOfWorld(const RectComponent* rect) const;
 
         /// The matrix of a world just resolved; @p parent and @p rect as for ComposeWorld()
         const Mat4& MatrixOfWorld(const TransformComponent* parent, const RectComponent* rect) const;
 
+        struct WorldMaps {
+            Affine2D map;
+            Mat4 matrix;
+        };
+
+        [[nodiscard]] WorldMaps& GetMaps() const;
+
+        // A frame that moves very many nodes walks these objects in the order of the pool, and the hardware fetches ahead of it only while an object is
+        // small: past about 190 bytes (Apple M4) such a frame takes twice as long. The .cpp asserts the size
         BE_REFLECT_FIELD float _x = 0.0f;
         BE_REFLECT_FIELD float _y = 0.0f;
         BE_REFLECT_FIELD float _z = 0.0f;
@@ -202,16 +268,20 @@ namespace BECore {
         BE_REFLECT_FIELD float _scaleX = 1.0f;
         BE_REFLECT_FIELD float _scaleY = 1.0f;
         BE_REFLECT_FIELD float _scaleZ = 1.0f;
-        mutable Quat _degreesOf;  ///< the rotation _degrees belongs to; any other has them read anew
-        mutable float _degrees = 0.0f;
+        mutable float _degrees = 0.0f;   ///< of _rotation, when _degreesKnown
+        mutable float _degreesZ = 0.0f;  ///< with _degreesW: the turn about Z that _degrees were kept for
+        mutable float _degreesW = 1.0f;
+        mutable bool _degreesKnown = true;
         mutable bool _worldStale = true;
-        mutable bool _mapStale = true;     ///< of _worldMap, which an unscaled planar chain makes on demand
-        mutable bool _matrixStale = true;  ///< of _worldMatrix
-        mutable bool _planar = true;       ///< no turn off the Z axis here or above: the 2D maps compose on their own
-        mutable bool _rigid = true;        ///< planar, with no scale here or above: the turns sum
-        mutable TransformPlacement _world;
-        mutable Affine2D _worldMap;
-        mutable UniquePtr<Mat4> _worldMatrix;  ///< apart from the component: most nodes are never asked for it
+        mutable bool _mapStale = true;       ///< of WorldMaps::map
+        mutable bool _matrixStale = true;    ///< of WorldMaps::matrix
+        mutable bool _planar = true;         ///< no turn off the Z axis here or above: the 2D maps compose on their own
+        mutable bool _rigid = true;          ///< planar, with no scale here or above: the turns sum
+        mutable bool _flat = false;          ///< rigid with a move at most above, which is _above
+        mutable bool _cachedBelow = false;   ///< a place below was composed from this one and kept since the last walk: without one a write has nobody to tell
+        mutable Vec2 _above;                 ///< the corner of the parent in the scene, which cannot move without making this one stale
+        mutable TransformPlacement _world;   ///< of a flat one without the corner and the degrees: PlaceOfWorld()
+        mutable UniquePtr<WorldMaps> _maps;  ///< apart from the component: most nodes are only moved or never asked for one
     };
 
 }  // namespace BECore
