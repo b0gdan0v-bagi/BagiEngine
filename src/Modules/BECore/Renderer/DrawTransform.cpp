@@ -1,6 +1,6 @@
+#include <BECore/Math/SinCos.h>
 #include <BECore/Renderer/DrawTransform.h>
 #include <BECore/Renderer/ITexture.h>
-#include <cmath>
 #include <numbers>
 
 namespace BECore {
@@ -10,9 +10,7 @@ namespace BECore {
     }  // namespace
 
     Array<Vec2, 4> MakeTransformedQuad(const Rect& rect, const DrawTransform& transform) {
-        const float radians = transform.rotation * kDegreesToRadians;
-        const float cosine = std::cos(radians);
-        const float sine = std::sin(radians);
+        const auto [sine, cosine] = MakeSinCos(transform.rotation * kDegreesToRadians);
 
         // x grows right and y grows down, so this matrix turns clockwise on the screen
         auto turn = [&](float x, float y) {

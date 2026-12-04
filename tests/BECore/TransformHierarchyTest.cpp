@@ -593,8 +593,42 @@ namespace BECore::Tests {
         Frame();
         Frame();
 
-        // The parent and the child, not the sibling
-        EXPECT_EQ(_scene->GetWorldResolves(), resolves + 2);
+        // The child, not the sibling; the place of the parent, which has nothing above it, is its own numbers
+        EXPECT_EQ(_scene->GetWorldResolves(), resolves + 1);
+    }
+
+    TEST_F(TransformHierarchyDrawTest, AFlatNodeThatMovesAndTurnsIsNotRecomputed) {
+        TransformOf(*_parent).SetRotationDegrees(0.0f);
+        Frame();
+        const uint64_t resolves = _scene->GetWorldResolves();
+
+        TransformOf(*_child).SetPosition2D({20.0f, 5.0f});
+        TransformOf(*_child).SetRotationDegrees(370.0f);
+        Frame();
+
+        ExpectAt(*_child, {120.0f, 105.0f}, 370.0f);
+        EXPECT_EQ(_scene->GetWorldResolves(), resolves);
+        // Under a turned parent it is flat no more, and back
+        TransformOf(*_parent).SetRotationDegrees(90.0f);
+        EXPECT_EQ(TransformOf(*_child).GetWorldPlacement().rotationDegrees, 460.0f);
+        TransformOf(*_parent).SetRotationDegrees(0.0f);
+        ExpectAt(*_child, {120.0f, 105.0f}, 370.0f);
+        // A child moved while its parent waits to be resolved
+        TransformOf(*_parent).SetPosition2D({200.0f, 100.0f});
+        TransformOf(*_child).SetPosition2D({1.0f, 2.0f});
+        ExpectAt(*_child, {201.0f, 102.0f}, 370.0f);
+    }
+
+    TEST_F(TransformHierarchyDrawTest, TheBoxOfACleanNodeFollowsItsRect) {
+        TransformOf(*_child).SetPosition2D({10.0f, 0.0f});
+        Frame();
+
+        RectOf(*_child).SetSize({33.0f, 44.0f});
+        RectOf(*_child).SetPivot({0.25f, 0.75f});
+
+        const NodeBoxValues box = ReadNodeBox(TransformOf(*_child), _child->FindRect());
+        EXPECT_EQ(box.size, (Vec2{33.0f, 44.0f}));
+        EXPECT_EQ(box.pivot, (Vec2{0.25f, 0.75f}));
     }
 
     TEST_F(TransformHierarchyDrawTest, AFrameThatRecomputesAScaledOrADeepChainAllocatesNothing) {

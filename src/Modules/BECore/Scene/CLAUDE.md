@@ -95,10 +95,10 @@ Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a 
 A `TransformComponent` holds a position, a rotation (`Quat`) and a scale against the nearest ancestor node that has one (a node without passes through; none: the scene). The position is the top left corner of the unturned, unscaled box, counted from the parent's box corner; rotation and scale act about the pivot of the node's `RectComponent`, and the nodes below follow both. In a file position and scale are flat attributes (an override replaces a child element whole), the rotation is the child `<rotation x y z w/>`. The accessors are local; scene values come from `NodeBox.h` or `GetWorldPlacement()`.
 
 - **Seen in 2D** as the XY projection of the world matrix: an upright rect (scaled, not turned), a turn and mirror flags. An uneven scale above a turn shears, which only `GetWorld2D()` says. A scale of zero leaves no area: quad, sprite, text and node shapes show and hit nothing.
-- **Cached** per transform and composed at the first read after a change, parents first: a clean read walks nothing, a steady frame composes nothing (`Scene::GetWorldResolves()`).
+- **Cached** per transform and composed at the first read after a change, parents first: a steady frame composes nothing (`Scene::GetWorldResolves()`). A **flat** node (only a move above, no scale, a turn about Z) stays clean when it moves or turns.
 - **Invalidated**, with all below, by a changing setter of the transform or the rect, their `Initialize()` and `OnPropertyWritten()`, adding, inserting or removing either, and a node entering, leaving or moving in the tree. A write by reflection that calls no hook leaves the old place.
 - **Invariant:** below a stale transform all are stale, so a write to a stale one walks nothing. A transform that is added is stale over clean ones, so that walk goes past it.
-- A component without a node, or without a scene, composes at every read: a load writes fields directly and links no parents. A node `RemoveChild()` took out still names the scene and is measured from the top of its own subtree.
+- A component without a node or a scene composes at every read: a load writes fields directly. A node `RemoveChild()` took out is measured from the top of its own subtree.
 
 ## Object model
 

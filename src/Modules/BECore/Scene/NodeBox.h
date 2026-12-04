@@ -32,16 +32,14 @@ namespace BECore {
      */
     [[nodiscard]] inline NodeBoxValues ReadNodeBox(const TransformComponent& transform, const RectComponent* rect) {
         const TransformPlacement placement = transform.GetWorldPlacement(rect);
-        const Vec2 size = rect != nullptr ? rect->GetSize() : Vec2{};
-        const Vec2 pivot = rect != nullptr ? placement.PivotInUpright(rect->GetPivot()) : Vec2{};
-        return {.rect = {placement.corner.x, placement.corner.y, size.x * placement.scale.x, size.y * placement.scale.y},
+        return {.rect = {placement.corner.x, placement.corner.y, placement.size.x * placement.scale.x, placement.size.y * placement.scale.y},
                 .rotationDegrees = placement.rotationDegrees,
-                .pivot = pivot,
+                .pivot = placement.pivot,
                 .flipX = placement.flipX,
                 .flipY = placement.flipY,
                 .flat = placement.IsFlat(),
                 .sheared = placement.sheared,
-                .size = size};
+                .size = placement.size};
     }
 
     /**
