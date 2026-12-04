@@ -24,13 +24,22 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 | **Config Editor** | bottom left | any config the engine has loaded, as typed fields, or as its XML tree when the engine has no type for it | that config's own file, on Save |
 | **Sprite Library** | right | the sprites of the game: name, texture, the rectangle of the texture each one uses | the game's sprite library, on Save |
 | **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; it can also rename and delete a file |
-| **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and for a config its fields or XML tree | nothing; a config's window writes that config's file, on Save |
+| **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen | nothing; a config's window writes that config's file, on Save |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **Game** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running game offers | nothing |
 
 A double click on a file in the Asset Browser opens a window about that file. It lists the saved content files that name it, with the line, and **Check again** looks again after you saved something. Dock several windows side by side to compare files. A double click on the scene file shows the Scene Editor instead.
 
 The window of a config edits it as the Config Editor does, and it is the same edit: what you change in one shows in the other, and closing the window keeps it, unsaved. It has its own Save and Reload. Where it cannot edit, for example the sprite library's file, a line says why.
+
+The other windows only show their file, and show it again when it changes on disk:
+
+- **A texture:** the picture, its size, and the sprites of the Sprite Library that use it.
+- **A sound:** its length, rate and channels, with Play and Stop. A line says so when the bus it plays on is muted.
+- **A font:** the family and a sample text, which you can change, at a few sizes, drawn as the game draws text.
+- **A UI screen** (`.ui.xml` or `.ui.html`): the screen as a canvas with the default settings draws it, with the variables, the strings and the theme the editor has now. **Portrait** turns it from 1280 x 720 to 720 x 1280. It is never shown larger than that, and nothing on it can be clicked. A region that only a running game publishes is not there, so an element placed in one lies in its parent.
+
+Any other file, a node file too, has a window with no more than the common part.
 
 The Asset Browser is also the place to drag a file onto the viewport: that adds a node made from it. The Game panel shows what a running game marks for it (`BE_REFLECT_FIELD`, `BE_FUNCTION`). Before Play it says `No game is active`. The demo marks nothing, so while it plays the panel says `Demo (not controllable)`, with a Reset button and an empty list of fields.
 

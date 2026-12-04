@@ -7,6 +7,7 @@
 #include <Widgets/AssetInspector/FontAssetInspector.h>
 #include <Widgets/AssetInspector/SoundAssetInspector.h>
 #include <Widgets/AssetInspector/TextureAssetInspector.h>
+#include <Widgets/AssetInspector/UIDocumentAssetInspector.h>
 
 namespace BECore {
 
@@ -23,6 +24,7 @@ namespace BECore {
             AddBuiltIn<TextureAssetInspector>(types, AssetKind::Texture);
             AddBuiltIn<SoundAssetInspector>(types, AssetKind::Sound);
             AddBuiltIn<FontAssetInspector>(types, AssetKind::Font);
+            AddBuiltIn<UIDocumentAssetInspector>(types, AssetKind::UiDocument);
         }
 
         bool TakesSameFiles(const AssetInspectorType& left, const AssetInspectorType& right) {

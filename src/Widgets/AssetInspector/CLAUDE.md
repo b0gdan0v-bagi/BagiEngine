@@ -66,11 +66,14 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 ## The views
 
-They edit nothing, and what they cannot load is a warning line (`AssetInspectorText.h`) that the next change of the file takes back. Their tests drive the widget through `tests/BECore/AssetViewTestSupport.h`.
+They edit nothing, and what they cannot load is a warning line (`AssetInspectorText.h`) that the next change of the file takes back; a screen read with errors shows what could be read under the line. Their tests drive the widget through `tests/BECore/AssetViewTestSupport.h`.
 
 - **Texture** (`TextureAssetInspector`): the picture on a checker, its size, and the sprites that use it (`ForEachSpriteOfTexture`: drawn from it, or packed into an atlas with it as the source). They are read from the live library in every frame, with no copy, so unsaved edits of the Sprite Library show. The handle is a `SpriteTextureCache`, which waits for the renderer before it lets go of an evicted picture.
 - **Sound** (`SoundAssetInspector`): length, rate and channels, Play and Stop on `AudioBus::Ui` of the core's `AudioManager`, and a line while that bus or the master is muted. It stops its sound on a change of the file and in its destructor.
 - **Font** (`FontAssetInspector`): the family and a sample the person can change, at a few sizes, laid out and rasterized in output pixels as a game's text is, one `ImDrawList::AddImage` per glyph. Its `FontAtlas`es are its own, because `FontAtlasLibrary` keeps an atlas as long as the renderer: a closed window and a changed file free their pages, after `IRenderer::WaitIdle`. A lost device (`RenderEvents::DeviceResetEvent`) and another renderer free them too, since nothing else makes a page again; another pixel density only adds atlases. With no renderer there is no sample.
+- **UI document** (`UIDocumentAssetInspector` over the pure `UIDocumentPreview`): the screen of a `.ui.xml` or `.ui.html`, landscape or portrait, fitted and never above 100%. The preview is a `UICanvasLayout` with the default canvas settings (a document names no canvas) and the engine's `UIEnvironment` with no window: no scene, component or input, so what the screen reads (`UIVars`, `UIStrings`, the theme, the user scale) is the editor's, and a region no one publishes leaves its element to the parent. It shows the screen settled, so a paused or unmoved game clock cannot freeze a transition half way.
+  - It draws into an `IRenderTarget` of its own, in every frame in which the window shows, from the widget's `Update`: there nothing has drawn into the back buffer yet, which Vulkan requires of an offscreen pass. The view transform and the opacity are put back.
+  - A target is released only before the frame names it (a change of shape or renderer in `Render`) or between frames (the inspector's destructor), so no draw data keeps a dead one. A renderer that makes none is asked once per shape.
 
 ## Control API
 
