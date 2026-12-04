@@ -32,6 +32,10 @@ namespace BECore {
             return IsFileAt(files, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension)) || IsFileAt(files, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeBinaryExtension));
         }
 
+        bool IsTextureThere(const FileSystem& files, PoolString texturePath) {
+            return !texturePath.Empty() && ContentFileExists(files, texturePath.ToStringView());
+        }
+
         /// Reads the reference fields of an object and keeps the property path of the place it is at; changes nothing
         class ReferenceVisitor final : public IPropertyVisitor {
         public:
@@ -134,7 +138,7 @@ namespace BECore {
                 const SpriteEntry* const entry = _sources.library->GetSprite(sprite);
                 if (entry == nullptr) {
                     Report(name, Format("the sprite '{}' is not in the TextureLibrary", ShownClientText(sprite.ToStringView())));
-                } else if (_sources.files != nullptr && (entry->texturePath.Empty() || !ContentFileExists(*_sources.files, entry->texturePath.ToStringView()))) {
+                } else if (_sources.files != nullptr && !IsTextureThere(*_sources.files, entry->texturePath)) {
                     Report(name, Format("the texture file '{}' of the sprite '{}' does not exist", ShownClientText(entry->texturePath.ToStringView()), ShownClientText(sprite.ToStringView())));
                 }
             }
@@ -173,6 +177,24 @@ namespace BECore {
     void FindBrokenReferences(FunctionRef<void(IPropertyVisitor&)> visit, const ContentReferenceSources& sources, BrokenReferenceFn report) {
         ReferenceVisitor visitor(sources, report);
         visit(visitor);
+    }
+
+    void FindMissingSpriteFiles(const TextureLibrary& library, const FileSystem& files, BrokenReferenceFn report) {
+        const Vector<SpriteEntry>& sprites = library.GetAll();
+        for (size_t i = 0; i < sprites.size(); ++i) {
+            const SpriteEntry& sprite = sprites[i];
+            const auto check = [&](StringView property, PoolString texturePath) {
+                if (!IsTextureThere(files, texturePath)) {
+                    const String field = Format("sprites[{}].{}", i, property);
+                    const String message = Format("the texture file '{}' of the sprite '{}' does not exist", ShownClientText(texturePath.ToStringView()), ShownClientText(sprite.name.ToStringView()));
+                    report(StringView(field), StringView(message));
+                }
+            };
+            check("texturePath", sprite.texturePath);
+            if (sprite.atlas && sprite.atlas->source) {
+                check("atlas.source.texturePath", sprite.atlas->source->texturePath);
+            }
+        }
     }
 
 }  // namespace BECore

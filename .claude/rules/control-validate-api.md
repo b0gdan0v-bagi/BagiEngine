@@ -5,6 +5,7 @@ paths:
   - "src/Modules/BECore/Scene/SceneDetachedRead*"
   - "src/Modules/BECore/Scene/SceneRoundTrip*"
   - "src/Modules/BECore/Cook/DocumentCook*"
+  - "src/Widgets/ConfigEditor/ConfigDocumentAccess*"
   - "tests/BECore/ContentValidate*"
 ---
 
@@ -31,7 +32,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 | `Layout` | A finding of `UILayoutValidator` for an authored canvas, its kind and rect in the message, with the options of `ui_tree`. `MissingRegion` is `Warning` (a game publishes regions while it runs) | `Error`, `MissingRegion` `Warning` |
 | `RoundTrip` | What a load of the form a save writes would not give back ("The round trip"); a save of a node file or a screen that would fail | `Error` |
 | `Cook` | With `cook`: what the cook finds in that form ("The cook") | `Error` |
-| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas | `Warning` |
+| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library | `Warning` |
 
 | Code | When |
 |------|------|
@@ -48,6 +49,8 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 - **`nodeFile` and `uiDocument`:** what is read is the text a save would leave in the file (the normal form a document keeps holds nothing a load drops or does not know). A save that would fail is a `RoundTrip` error, and the current form is read instead; an element a save would rewrite is a `SaveNote` warning.
 - **A node file:** read detached: what the reader refuses or does not know (`node` empty, the place in the message); references, instances and canvas screens of its nodes, `node` the path below the file's node (empty for that node) and `id` 0; with `cook` the cook of the file (`CookNodeDocument`). It is in no scene, so no canvas is laid out: one `Unchecked` warning when there is one. No round trip.
 - **A screen:** what does not load and the broken references, `field` the property path in the screen; one `Unchecked` warning, since a layout is that of a canvas: validate a scene that holds one. A screen is not cooked, so `cook` adds nothing.
+- **A config** (`ValidateConfigSession`): the references of the objects the Config Editor's session holds, the root's and those of every list element, disabled ones too; `field` is the path `doc_get` takes (`sinks[0].minLevel`). One `Unchecked` warning for the rest: a round trip or a cook would read new objects of a config of the running program, whose elements run `Initialize`; `<exe> --cook` cooks it in a process of its own. A config edited as text is `not_editable`.
+- **`library:sprites`:** every sprite of the `TextureLibrary` the program holds, which is what the panel edits, whose texture file, or the file a packed sprite came from (`sprites[i].atlas.source.texturePath`), is not there. With `cook`, one `Unchecked` warning.
 
 ## What is checked in a scene
 

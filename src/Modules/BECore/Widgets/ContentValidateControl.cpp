@@ -92,6 +92,23 @@ namespace BECore {
             return RequireOpenDocument(*sources.documents, *sources.panels, id);
         }
 
+        /// The library document belongs to a panel, and what it edits is the TextureLibrary the check reads, so it is checked here
+        void CheckSpriteLibrary(const ContentCheckSources& check, ContentFindings& findings) {
+            if (check.cook) {
+                findings.AddUnchecked("the sprite library is not cooked in a running program: `<exe> --cook` does that");
+            }
+            // What is missing is reported already
+            if (check.references.library == nullptr || check.references.files == nullptr) {
+                return;
+            }
+            FindMissingSpriteFiles(*check.references.library, *check.references.files, [&findings](StringView field, StringView message) {
+                ContentFinding finding;
+                finding.field = String(field);
+                finding.message = String(message);
+                findings.Add(eastl::move(finding));
+            });
+        }
+
         void CheckOpenDocument(ControlCall& call, ContentValidateSources& sources, String id, bool cook) {
             const std::expected<ContentDocument*, ControlError> document = RequireDocument(sources, id);
             if (!document) {
@@ -101,7 +118,9 @@ namespace BECore {
             ContentFindings findings;
             ContentCheckSources check = MakeCheckSources(sources, findings);
             check.cook = cook;
-            if (const auto checked = (*document)->Validate(check, findings); !checked) {
+            if ((*document)->GetInfo().kind == EditorDocumentKind::Library) {
+                CheckSpriteLibrary(check, findings);
+            } else if (const auto checked = (*document)->Validate(check, findings); !checked) {
                 call.Fail(checked.error());
                 return;
             }

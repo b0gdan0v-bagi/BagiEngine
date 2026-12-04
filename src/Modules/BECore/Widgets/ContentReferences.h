@@ -29,4 +29,8 @@ namespace BECore {
      */
     void FindBrokenReferences(FunctionRef<void(IPropertyVisitor&)> visit, const ContentReferenceSources& sources, BrokenReferenceFn report);
 
+    /// Calls @p report for every sprite of @p library whose texture file, or the file a packed sprite came from, is not in @p files; the field is the
+    /// path the `doc_*` methods give it in `library:sprites`
+    void FindMissingSpriteFiles(const TextureLibrary& library, const FileSystem& files, BrokenReferenceFn report);
+
 }  // namespace BECore

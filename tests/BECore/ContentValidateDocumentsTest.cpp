@@ -1,6 +1,8 @@
 // What `content_validate` says about an open document, its unsaved edits included.
 
 #include <BECore/ContentValidateFixture.h>
+#include <BECore/ContentValidateTypes.h>
+#include <BECore/Cook/ContentCooker.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/NodeFileDocument.h>
@@ -12,7 +14,12 @@
 #include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <Common/ShippedConfig.h>
 #include <Fuzz/MemoryDocuments.h>
+#include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
+#include <Widgets/ConfigEditor/ConfigDocumentSession.h>
+#include <Widgets/ConfigEditor/ConfigDocumentSource.h>
+#include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 
 namespace BECore::Tests {
 
@@ -138,6 +145,58 @@ namespace BECore::Tests {
         EXPECT_EQ(answer.document, "scene:Main");
         EXPECT_EQ(BriefsOf(answer), Vector<String>{"Error Reference Hero|SpriteRendererComponent|spriteId"});
         EXPECT_EQ(BriefsOf(Validate()), BriefsOf(answer));
+    }
+
+    TEST_F(ContentValidateDocumentsTest, TheReferencesOfAConfigAreCheckedAsItsObjectsHoldThem) {
+        Write(
+            "config/ContentProbeConfig.xml",
+            R"(<ContentProbeConfig chime="assets/ok.wav"><items><item type="ContentProbeIcon" sprite="ok"/><item type="ContentProbeIcon" sprite="gone" enabled="false"/></items></ContentProbeConfig>)");
+        ASSERT_NO_FATAL_FAILURE(Start(""));
+        ContentCookRegistry registry;
+        const CookableConfig<ContentProbeConfig> cookable{"ContentProbeConfig", false, registry};
+        ConfigDocumentSession session(_configs, "ContentProbeConfig"_intern, registry);
+        ASSERT_NE(session.GetDocument(), nullptr) << session.GetTextModeNote().c_str();
+        ASSERT_TRUE(WriteConfigValue(session, "chime", PropertyValue(std::in_place_type<String>, "assets/gone.wav")).has_value());
+        ContentFindings findings;
+
+        ASSERT_TRUE(ValidateConfigSession(session, {&_fileSystem, &_library}, findings).has_value());
+
+        Vector<String> briefs;
+        for (const ContentFinding& finding : findings.GetKept()) {
+            briefs.push_back(Brief(finding));
+        }
+        EXPECT_EQ(briefs, (Vector<String>{"Error Reference ||chime", "Error Reference ||items[1].sprite", "Warning Unchecked ||"}));
+    }
+
+    TEST_F(ContentValidateDocumentsTest, AnOpenConfigIsADocumentThatCanBeChecked) {
+        Write("config/LoggerConfig.xml", ReadShippedConfig("LoggerConfig.xml"));
+        ASSERT_NO_FATAL_FAILURE(Start(""));
+        ConfigDocumentStore store;
+        store.Initialize();
+        store.UseConfigManager(&_configs);
+        ConfigDocumentSource source(store, [] {});
+        const ContentDocumentsHandle handle = _documents.Add(source);
+        ASSERT_TRUE(CallControlText(_service, 1, "doc_open", R"({"path":"config/LoggerConfig.xml"})").IsOk());
+
+        EXPECT_EQ(BriefsOf(Validate(R"({"document":"config:LoggerConfig"})")), Vector<String>{"Warning Unchecked ||"});
+    }
+
+    TEST_F(ContentValidateDocumentsTest, TheSpriteLibraryReportsTheSpritesWhoseFilesAreGone) {
+        ASSERT_NO_FATAL_FAILURE(Start(""));
+        SpriteEntry packed;
+        packed.name = "packed"_intern;
+        packed.texturePath = "assets/ok.png"_intern;
+        packed.atlas.emplace();
+        packed.atlas->source.emplace();
+        packed.atlas->source->texturePath = "assets/unpacked.png"_intern;
+        _library.AddOrUpdate(std::move(packed));
+        Fuzz::MemoryDocumentSource libraries(EditorDocumentKind::Library);
+        libraries.Add("sprites", TypedRef{}).opened = true;
+        const ContentDocumentsHandle handle = _documents.Add(libraries);
+
+        const ContentValidateAnswer answer = Validate(R"({"document":"library:sprites"})");
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference ||sprites[1].texturePath", "Error Reference ||sprites[2].atlas.source.texturePath"}));
     }
 
     TEST_F(ContentValidateDocumentsTest, ADocumentIsRefusedAsTheDocMethodsRefuseIt) {

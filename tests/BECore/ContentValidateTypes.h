@@ -1,6 +1,8 @@
 #pragma once
 
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
@@ -22,6 +24,26 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD Vector<ContentProbePart> parts;
         BE_REFLECT_FIELD Optional<ContentProbePart> spare;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden, drawer(sprite)) PoolString secret;
+    };
+
+    class ContentProbeItem : public RefCountedAtomic {
+        BE_CLASS(ContentProbeItem, FACTORY_BASE, ELEMENT = item)
+    public:
+        ~ContentProbeItem() override = default;
+    };
+
+    class ContentProbeIcon : public ContentProbeItem {
+        BE_CLASS(ContentProbeIcon)
+    public:
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(sprite)) PoolString sprite;
+    };
+
+    /// The root of a config with a reference of its own and a factory list whose elements hold references
+    struct ContentProbeConfig {
+        BE_CLASS(ContentProbeConfig)
+
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Sound)) PoolString chime;
+        BE_REFLECT_FIELD Vector<IntrusivePtr<ContentProbeItem>> items;
     };
 
     /// Loses its `lost` at every load while `isLossy` is set. A test that sets it resets it, because other tests load every type of the factory
