@@ -29,7 +29,7 @@ Exit code 0 green, 3 red, 1 an error (nothing recorded), 2 a wrong argument. `--
 
 ## What a run does to the machine
 
-`alltests_host.py`, macOS only; every starter of a full run starts the script, so the run does it for itself.
+`alltests_host.py`, macOS only; every starter of a full run starts the script, so the run does it for itself. The arena runner uses it too, from a copy of this one file in a run's folder, so it imports no neighbour (`tools/arena/CLAUDE.md`).
 
 - **It leaves the background band** before anything else. A launchd job of `ProcessType` `Background`, as BagiTodo's agent is, hands the band to every process under it: the build and the tests then stay on the efficiency cores and test shards hit their timeouts. One `alltests:` line says the priority (`ps -o pri`) it had and has. Each origin of the band yields to its own call only: `setpriority` clears a state inherited from the parent (`taskpolicy -b`), `taskpolicy -B -p` one set from outside, and launchd's only a restart of the script through `taskpolicy -a`. The restart keeps the pid (the lock holds it) and happens once. It reads the script from disk again, so it comes before any work. A call that fails is named in the line and the run goes on, slow but not wrong.
 - **It keeps the Mac awake** from before it takes the lock until it ends, a `--wait` for the run ahead and a dry run included: `caffeinate -i -w <pid of the run>`, which ends with the run even when the run is killed. Idle sleep only: a closed lid still sleeps.

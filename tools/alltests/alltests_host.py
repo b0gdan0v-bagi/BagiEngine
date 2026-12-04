@@ -71,10 +71,10 @@ def leave_background_band(command: list[str] | None = None, system: str | None =
                           priority: Callable[[int], int] = read_priority, own: Callable[[], None] = clear_own_background,
                           outside: Callable[[], None] = clear_outside_background,
                           restart: Callable[[list[str]], None] = restart_as_application,
-                          environ: MutableMapping[str, str] = os.environ) -> None:
-    """Take this process, and so every process it starts from now on, out of the macOS background band, and print one `alltests:`
-    line with the priority it had and has. `command` runs this process again for the last resort, a restart that keeps the pid;
-    without it the process is never replaced. Never raises: a run in the band is slow, not wrong."""
+                          environ: MutableMapping[str, str] = os.environ, prefix: str = "alltests") -> None:
+    """Take this process, and so every process it starts from now on, out of the macOS background band, and print one line, led
+    by `prefix:`, with the priority it had and has. `command` runs this process again for the last resort, a restart that keeps
+    the pid; without it the process is never replaced. Never raises: a run in the band is slow, not wrong."""
     if (system or platform.system()) != MACOS:
         return
     failures: list[str] = []
@@ -95,7 +95,7 @@ def leave_background_band(command: list[str] | None = None, system: str | None =
         else:
             end = "whether it left the background band is unknown" if after == UNKNOWN else "still in the background band"
         reasons = f" ({'; '.join(dict.fromkeys(failures))})" if failures else ""
-        print(f"alltests: priority {before} before, {after} after: {end}{reasons}", flush=True)
+        print(f"{prefix}: priority {before} before, {after} after: {end}{reasons}", flush=True)
 
     # Taken out of the environment, so the build and the tests do not inherit it
     pid, _, restarted_from = environ.pop(RESTARTED_VARIABLE, "").partition(" ")
@@ -104,7 +104,7 @@ def leave_background_band(command: list[str] | None = None, system: str | None =
         return
     before = read()
     if left(before):
-        print(f"alltests: priority {before}, not in the background band", flush=True)
+        print(f"{prefix}: priority {before}, not in the background band", flush=True)
         return
     # Each state keeps the process in the band by itself, nothing tells which a parent left, and each call clears only its own
     for clear in (own, outside):
@@ -125,9 +125,11 @@ def leave_background_band(command: list[str] | None = None, system: str | None =
 
 
 @contextlib.contextmanager
-def keep_awake(system: str | None = None, spawn: Callable[..., subprocess.Popen] = subprocess.Popen) -> Iterator[None]:
+def keep_awake(system: str | None = None, spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
+               prefix: str = "alltests") -> Iterator[None]:
     """Hold off the idle sleep of a Mac while the block runs, through a `caffeinate` process that lives no longer than the block,
-    or than this process when it is killed inside it. A `caffeinate` that cannot be started costs only that: one `alltests:` line."""
+    or than this process when it is killed inside it. A `caffeinate` that cannot be started costs only that: one line led by
+    `prefix:`."""
     helper = None
     if (system or platform.system()) == MACOS:
         try:
@@ -135,7 +137,7 @@ def keep_awake(system: str | None = None, spawn: Callable[..., subprocess.Popen]
             helper = spawn([CAFFEINATE, "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
         except OSError as error:
-            print(f"alltests: the Mac is not kept awake: cannot start {CAFFEINATE}: {error}", flush=True)
+            print(f"{prefix}: the Mac is not kept awake: cannot start {CAFFEINATE}: {error}", flush=True)
     try:
         yield
     finally:

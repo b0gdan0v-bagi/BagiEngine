@@ -41,6 +41,16 @@ Entry: `transform-3d`. Bump: minor. Content version: 7.
 
 - `python3 engine/tools/migrate/migrate.py <game folder>`: step `s0006_transform_3d` (6 to 7) moves size and pivot into a `RectComponent`, makes the positions of nested nodes relative and the rotation a quaternion. Read its notes: they name the nested nodes whose positions code may write. Inline scene XML in a game's tests is changed by hand.
 
+## 0.36.7 - 2026-12-04 - Tools: a shared runner for a game's bot arena: task files, portions, pause and progress of runs of hours
+
+Entry: `arena-runner`. Bump: patch.
+
+### Added
+
+- `tools/arena/arena.py`: long runs of a game's bot arena from a JSON task file (`check`, `schema`, `start`, `pause`, `resume`, `stop`, `threads`, `list`, `report`). A run is a detached process of low priority that plays in portions kept in a journal, so it goes on after a stop or a reboot with the same result; one run plays on a PC at a time, the rest wait in a queue.
+- A game plugs in with an adapter (`arena_api.Arena`) and a block `## Arena` in its `.claude/rules/arena-project.md` (`tools/arena/CLAUDE.md`, "Plugging a game in"). The kind `compare` (players on the same seeds, paired differences, a verdict) is the engine's; a game adds kinds of its own.
+- `arena.py list --json`: the tasks and runs by contract 1, for a page that shows them.
+
 ## 0.36.6 - 2026-12-04 - Editor: a black square covers the window's close button at launch (the host of a Dialogs panel asset becomes a desktop window)
 
 Entry: `bug-editor-dialogs-host-square`. Bump: patch.

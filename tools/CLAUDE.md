@@ -8,6 +8,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `control` | control API client, smoke test, scenario player, MCP server |
 | `rooms` | BagiRoomServer smoke test, BagiRoomClientProbe, `load.py` (traced load run), `docker_check.py`, `Dockerfile` |
 | `perf` | benchmarks, trace summary (skills `perf`, `perf-investigate`) |
+| `arena` | the game-neutral runner of a bot arena; the game's adapter is named in its `.claude/rules/arena-project.md` |
 | `qa` | the QA player and monkey (skills `qa`, `qa-loop`) |
 | `stress` | `BagiStress`, the stress app: benchmarks and a control smoke |
 | `demo` | `BagiDemo`, the demo scene of the engine's components, to look at and edit |
