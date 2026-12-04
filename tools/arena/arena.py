@@ -5,6 +5,8 @@
     python3 <engine>/tools/arena/arena.py [--root DIR] start <task> [--scale S]
     python3 <engine>/tools/arena/arena.py [--root DIR] pause|resume|stop <run>
     python3 <engine>/tools/arena/arena.py [--root DIR] threads <run> <n>
+    python3 <engine>/tools/arena/arena.py [--root DIR] list [--json]
+    python3 <engine>/tools/arena/arena.py [--root DIR] report <run>
 
 Exit code: 0 done, 2 refused (wrong arguments, an invalid task, a refused command; nothing was changed), 1 an error
 (also `schema --check` of a stale schema file).
@@ -17,7 +19,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import arena_host  # noqa: E402
+import arena_list  # noqa: E402
 import arena_project  # noqa: E402
+import arena_run  # noqa: E402
 import arena_schema  # noqa: E402
 import arena_tasks  # noqa: E402
 import arena_worker  # noqa: E402
@@ -80,6 +84,24 @@ def command_control(options) -> int:
     return EXIT_DONE
 
 
+def command_list(options) -> int:
+    answer = arena_list.collect(project_of(options))
+    for line in [arena_list.encoded(answer)] if options.json else arena_list.text_lines(answer):
+        say(line)
+    return EXIT_DONE
+
+
+def command_report(options) -> int:
+    folder = arena_worker.run_folder(project_of(options), options.id)
+    try:
+        report = arena_host.read_head(folder / arena_run.REPORT_FILE)
+    except FileNotFoundError as error:
+        raise Refused(f"report: the run '{options.id}' has no report yet") from error
+    sys.stdout.buffer.write(report)  # as the run wrote it, whatever the console's code page is
+    sys.stdout.buffer.flush()
+    return EXIT_DONE
+
+
 def command_worker(options) -> int:
     return arena_worker.work(Path(options.folder))
 
@@ -107,6 +129,12 @@ def parser() -> argparse.ArgumentParser:
         if name == "threads":
             control.add_argument("threads", type=int)
         control.set_defaults(run=command_control, act=act)
+    listed = commands.add_parser("list", help="the tasks of the game and its runs")
+    listed.add_argument("--json", action="store_true", help="as one JSON object of contract 1, for another program")
+    listed.set_defaults(run=command_list)
+    report = commands.add_parser("report", help="print the report of a run")
+    report.add_argument("id", metavar="run")
+    report.set_defaults(run=command_report)
     worker = commands.add_parser("_worker")  # what `start` and `resume` run from a run's own copy of the runner
     worker.add_argument("folder")
     worker.set_defaults(run=command_worker)

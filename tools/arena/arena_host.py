@@ -364,6 +364,28 @@ def read_text(path: Path) -> str:
     return _while_busy(lambda: Path(path).read_text(encoding="utf-8"))
 
 
+def read_head(path: Path, size: int = -1) -> bytes:
+    """The first `size` bytes, or all, of a file that another process may be replacing."""
+
+    def read() -> bytes:
+        with Path(path).open("rb") as file:
+            return file.read(size)
+
+    return _while_busy(read)
+
+
+def read_tail(path: Path, size: int) -> tuple[bytes, bool]:
+    """The last `size` bytes of a file, and whether that is all of it."""
+
+    def read() -> tuple[bytes, bool]:
+        with Path(path).open("rb") as file:
+            start = max(0, file.seek(0, os.SEEK_END) - size)
+            file.seek(start)
+            return file.read(size), start == 0
+
+    return _while_busy(read)
+
+
 def write_atomic(path: Path, text: str) -> None:
     """Replaces `path` by `text` in UTF-8 with the line ends as given: a reader sees the old file or the new one, whole."""
     path = Path(path)

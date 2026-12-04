@@ -70,9 +70,9 @@ def fingerprint(data: dict) -> str:
     return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def task_names(catalog: Catalog) -> list[str]:
-    project = catalog.project
-    return sorted(path.stem for path in project.tasks.glob("*.json") if TASK_NAME_RE.fullmatch(path.stem) and path != project.schema)
+def task_names(project: arena_project.Project) -> list[str]:
+    return sorted(path.stem for path in project.tasks.glob("*.json")
+                  if TASK_NAME_RE.fullmatch(path.stem) and path != project.schema and path.is_file())
 
 
 def _range_problems(project: arena_project.Project, ranges: tuple[Range, ...]) -> list[str]:
@@ -125,15 +125,26 @@ def register_of(project: arena_project.Project) -> arena_seeds.Register:
     return arena_seeds.Register(project.home / arena_seeds.LOCAL_NAME, project.seed_ranges)
 
 
-def _seed_problems(catalog: Catalog, task: Task) -> list[str]:
-    declared = {}
-    for name in task_names(catalog):
-        if name == task.name:
-            continue
-        try:
-            declared[name] = list(load_task(catalog, name).ranges)
-        except InvalidTask:
-            continue  # it cannot be played, and shows its own problems
+@dataclass(frozen=True)
+class Checked:
+    """A task file as it can be played now: `task` is None when the file makes no task."""
+
+    task: Task | None
+    problems: list[str]  # every reason why it cannot start; empty when it can
+
+
+def _loaded(catalog: Catalog, name: str) -> Task | InvalidTask:
+    try:
+        return load_task(catalog, name)
+    except InvalidTask as error:
+        return error
+    except Exception as error:  # one file must not take the others with it
+        return InvalidTask([f"{name}.json: cannot be read: {type(error).__name__}: {error}"])
+
+
+def _seed_problems(catalog: Catalog, task: Task, others: dict[str, Task | InvalidTask]) -> list[str]:
+    # A task that cannot be played declares nothing, and shows its own problems.
+    declared = {name: list(other.ranges) for name, other in others.items() if name != task.name and isinstance(other, Task)}
     try:
         return register_of(catalog.project).conflicts(list(task.ranges), task.fingerprint, declared)
     except ArenaError as error:
@@ -150,10 +161,20 @@ def _program_problems(catalog: Catalog) -> list[str]:
     return []
 
 
+def check_tasks(catalog: Catalog, names: list[str]) -> dict[str, Checked]:
+    """What stands against starting each of the tasks `names` now, with every task file of the game read once."""
+    held = {name: _loaded(catalog, name) for name in dict.fromkeys([*task_names(catalog.project), *names])}
+    program = _program_problems(catalog)
+    checked = {}
+    for name in names:
+        task = held[name]
+        if isinstance(task, Task):
+            checked[name] = Checked(task, _seed_problems(catalog, task, held) + program)
+        else:
+            checked[name] = Checked(None, task.problems + program)
+    return checked
+
+
 def problems(catalog: Catalog, name: str) -> list[str]:
     """Every reason why the task cannot start now; empty when it can."""
-    try:
-        found = _seed_problems(catalog, load_task(catalog, name))
-    except InvalidTask as error:
-        found = list(error.problems)
-    return found + _program_problems(catalog)
+    return check_tasks(catalog, [name])[name].problems
