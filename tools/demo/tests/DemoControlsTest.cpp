@@ -27,15 +27,19 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoControlsTest, TheAnimateToggleStopsAndStartsTheTweens) {
         LoadScene();
         Update();
+        ASSERT_EQ(TweensState(), "running"_intern);
+        EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
         ASSERT_GT(CoreManager::GetTweens().GetActiveCount(), 0u);
 
         ASSERT_NO_FATAL_FAILURE(Click("Animate"));
         Update();
+        EXPECT_EQ(TweensState(), "stopped"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::off);
         EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
 
         ASSERT_NO_FATAL_FAILURE(Click("Animate"));
         Update();
+        EXPECT_EQ(TweensState(), "running"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
         EXPECT_GT(CoreManager::GetTweens().GetActiveCount(), 0u);
     }

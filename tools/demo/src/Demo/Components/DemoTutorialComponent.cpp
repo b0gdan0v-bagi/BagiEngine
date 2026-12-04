@@ -64,7 +64,8 @@ namespace BECore::Demo {
         if (!HasTutorialSituation(name)) {
             return false;
         }
-        CoreManager::GetUIVars().Set(DemoNames::animateVar, DemoNames::on);
+        // Asked for as the toggle asks: the variable has an owner (config/DemoBindings.xml), and a write behind its back would leave its state wrong
+        InputEvents::ActionEvent::Emit(DemoNames::animateAction, PoolString::Intern(DemoNames::on));
         return true;
     }
 

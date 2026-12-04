@@ -259,6 +259,12 @@
             </node>
           </children>
         </node>
+        <!-- The answer to the panel's Animate toggle, in data (DemoBindings.xml) -->
+        <node name="Bindings">
+          <components>
+            <component type="BindingsComponent" document="DemoBindings" />
+          </components>
+        </node>
         <node name="Panel" layer="10">
           <components>
             <component type="UICanvasComponent" space="SceneView">

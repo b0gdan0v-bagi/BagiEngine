@@ -141,9 +141,11 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(StepText(), "This fountain is a looping emitter: 40 particles a second.");
 
         // The next step asks the host for running tweens, whatever the player left behind
-        CoreManager::GetUIVars().Set(DemoNames::animateVar, DemoNames::off);
+        InputEvents::ActionEvent::Emit(DemoNames::animateAction, PoolString::Intern(DemoNames::off));
+        ASSERT_EQ(TweensState(), "stopped"_intern);
         ASSERT_NO_FATAL_FAILURE(Press(kNext));
         ASSERT_EQ(ActiveStep(), "animate");
+        EXPECT_EQ(TweensState(), "running"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
         EXPECT_TRUE(FramesATarget());
         {
@@ -156,6 +158,7 @@ namespace BECore::Demo::Tests {
         Settle();
 
         ASSERT_EQ(ActiveStep(), "bye");
+        EXPECT_EQ(TweensState(), "running"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
         ASSERT_NO_FATAL_FAILURE(Press(kNext));
 

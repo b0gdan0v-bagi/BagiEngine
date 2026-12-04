@@ -1,6 +1,8 @@
 #pragma once
 
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/Bindings/BindingsComponent.h>
+#include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -13,6 +15,7 @@
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
 #include <Demo/DemoNames.h>
@@ -35,6 +38,7 @@ namespace BECore::Demo::Tests {
         /// The output is the scene's view, so a canvas unit and a scene unit are a pixel
         static constexpr float kOutputWidth = 1280.0f;
         static constexpr float kOutputHeight = 720.0f;
+        static constexpr const char* kBindingsNode = "Bindings";
 
         static void SetUpTestSuite() {
             BECore::Tests::EngineEnvironment::EnsureCoreServices();
@@ -62,10 +66,25 @@ namespace BECore::Demo::Tests {
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
             BECore::Tests::EngineEnvironment::UseSceneManager(_manager);
+            ASSERT_NO_FATAL_FAILURE(UseBindings());
 
             GameManager::GetInstance().Initialize();
             ASSERT_NE(GameManager::GetInstance().GetActive(), nullptr);
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
+        }
+
+        /// The bindings of the scene's node, when it has one, from the source folder: the test environment mounts no config of the demo
+        void UseBindings() {
+            SceneNode* node = BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kBindingsNode);
+            if (node == nullptr) {
+                return;
+            }
+            XmlDeserializer deserializer;
+            const Path file = DemoRoot() / "config" / "DemoBindings.xml";
+            ASSERT_TRUE(deserializer.LoadFromFile(file)) << file.CStr();
+            const auto linked = ReadBindings(deserializer, DemoNames::bindingsConfig);
+            ASSERT_TRUE(linked.has_value()) << linked.error().front().c_str();
+            BECore::Tests::Require(node->GetComponent<BindingsComponent>()).Use(*linked);
         }
 
         static void LoadSpriteLibrary(TextureLibrary& library) {
@@ -143,6 +162,12 @@ namespace BECore::Demo::Tests {
             }
             ADD_FAILURE() << "no node " << String(name).c_str();
             return GetScene().GetRootNode();
+        }
+
+        /// The current state of the demo's one state machine, the tweens'; empty before its start
+        PoolString TweensState() const {
+            const auto& machines = Component<BindingsComponent>(kBindingsNode).MachineStates();
+            return machines.size() == 1 ? machines.front().state : PoolString();
         }
 
         template <typename T>

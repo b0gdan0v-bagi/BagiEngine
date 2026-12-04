@@ -1,6 +1,6 @@
 # Input actions
 
-You will make a click do something with no C++: a round pad on a scene that, when pressed, sends the name `Pop`, and a burst of sparks that waits for that name. Then you will read the few lines of C++ that listen to the same name, and press the pad from a Python script. Every block below is an excerpt of a real file: the example folder `docs/guide/examples/input-actions/`, the demo's own source, or a file that a test runs.
+You will make a click do something with no C++: a round pad on a scene that, when pressed, sends the name `Pop`, and a burst of sparks that waits for that name. Then you will read the few lines of C++ that listen to a name, see an answer written in data instead, and press the pad from a Python script. Every block below is an excerpt of a real file: the example folder `docs/guide/examples/input-actions/`, the demo's own source, or a file that a test runs.
 
 You need the build from [Run the demo](run-the-demo.md). The first half is data.
 
@@ -8,7 +8,7 @@ You need the build from [Run the demo](run-the-demo.md). The first half is data.
 
 An **action** is a name. A press, a toggle or a slider sends it; whoever wants it listens for it. The sender knows nobody, and the listener knows no sender. That is the point: a button on the screen, a click on a node and a script can all make the same thing happen, because they all send the same name, and a screen holds no game state of its own, since it only says "the player asked for `Pop`" and the game decides what that means.
 
-The name travels as an `InputEvents::ActionEvent`, with two texts: the `action` and a `value` (empty for a plain press; a toggle sends `on` or `off`, a slider the number under the pointer, a choice the option picked).
+The name travels as an `InputEvents::ActionEvent`, with two texts: the `action` and a `value` (empty for a plain press; a toggle sends `true` or `false`, a slider the number under the pointer, a choice the option picked).
 
 ## Make a click do something without C++
 
@@ -53,33 +53,58 @@ A `ClickableComponent` is for a node of the scene. A button, a toggle or a slide
 <component type="UISliderComponent" bind="demoEmission" action="DemoEmission" minValue="0" maxValue="120" step="5" partShape="Round" />
 ```
 
-The button sends `DemoBurst` with an empty value. The toggle sends `DemoAnimate` with `on` or `off`, the opposite of what it shows now. The slider sends `DemoEmission` with the number under the pointer, snapped to `step`. A group of choices (a row of segments, or a dropdown) sends one action and the `value` of the option picked.
+The button sends `DemoBurst` with an empty value. The toggle sends `DemoAnimate` with `true` or `false`, the opposite of what it shows now. The slider sends `DemoEmission` with the number under the pointer, snapped to `step`. A group of choices (a row of segments, or a dropdown) sends one action and the `value` of the option picked.
 
-A widget owns no state: it does not remember that the toggle is on. The game does, and it writes the answer into a variable (`bind` names it) that the widget reads. So the screen cannot disagree with the game: if the game refuses the change, the widget stays where it was. The demo's panel is the real case, and the next section shows its listener.
+A widget owns no state: it does not remember that the toggle is on. The game does, and it writes the answer into a variable (`bind` names it) that the widget reads. So the screen cannot disagree with the game: if the game refuses the change, the widget stays where it was. The demo's panel is the real case, and the next two sections show who answers it.
 
 ## The same in C++
 
-A component listens in `OnAttached`, with one line, and the handler gets the event. This is the demo's `DemoControlsComponent`, the part of the demo that answers the toggle and the slider above:
+A component listens in `OnAttached`, with one line, and the handler gets the event. This is the demo's `DemoControlsComponent`, the part of the demo that answers the slider above:
 
 <!-- source: tools/demo/src/Demo/Components/DemoControlsComponent.cpp -->
 ```cpp
 SubscribeInScene<InputEvents::ActionEvent, &DemoControlsComponent::OnAction>(this);
 ...
 void DemoControlsComponent::OnAction(const InputEvents::ActionEvent& e) {
-    const StringView value = e.value.ToStringView();
-    if (e.action == DemoNames::animateAction) {
-        if (value == DemoNames::on || value == DemoNames::off) {
-            CoreManager::GetUIVars().Set(DemoNames::animateVar, value);
-        }
-    } else if (e.action == DemoNames::emissionAction) {
-        const Optional<float> rate = UIText::ParseFiniteFloat(value);
+    if (e.action == DemoNames::emissionAction) {
+        const Optional<float> rate = UIText::ParseFiniteFloat(e.value.ToStringView());
+        const auto emitter = FindEmitter();
+        if (rate && emitter) {
+            emitter->_effect.rate = *rate;
 ```
 
-From `tools/demo/src/Demo/Components/DemoControlsComponent.cpp`; the engine's tests run it (`DemoControlsTest`, in `DemoTests`). The handler compares the action with a name it knows, checks the value (a toggle's text is only `on` or `off`, so anything else is dropped), and writes the answer into `UIVars`, which the toggle then shows. Names are `PoolString`s, so a compare is one number against another.
+From `tools/demo/src/Demo/Components/DemoControlsComponent.cpp`; the engine's tests run it (`DemoControlsTest`, in `DemoTests`). The handler compares the action with a name it knows, checks the value (a slider's text is a number, so anything else is dropped), and writes the answer into the emitter; the component then tells `UIVars` the new rate, which the slider shows. Names are `PoolString`s, so a compare is one number against another.
 
 `SubscribeInScene` and a plain `Subscribe` differ in one thing: an action is a global event, and a plain `Subscribe` hears it even while the component's scene is not the active one. `SubscribeInScene` skips the call then. Use it unless you mean to listen from a scene that is asleep.
 
 The event comes in the first stage of the frame (`src/Modules/BECore/CLAUDE.md`, "Frame order and time"), from the mouse the engine has just read. A handler changes state and does not draw: drawing runs later in the same frame and reads what you set. The emitter above works the same way; it is a listener like yours.
+
+## The same in data
+
+An answer that only calls a method needs no C++. The demo answers its toggle with a file of its own. A node of the scene runs it:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<component type="BindingsComponent" document="DemoBindings" />
+```
+
+`document` names the file `tools/demo/config/DemoBindings.xml`, without its folder and its ending. The file holds a **state machine**: a list of states, one of them current, and for each the events that lead out of it. This is the state in which the tweens run:
+
+<!-- source: tools/demo/config/DemoBindings.xml -->
+```xml
+<state id="running">
+  <enter><action call="ui.SetVar" args="'demoAnimate', 'true'"/></enter>
+  <transitions>
+    <transition to="stopped" on="ActionEvent" when="event.action == 'DemoAnimate' &amp;&amp; event.value == 'false'"/>
+  </transitions>
+</state>
+```
+
+Read it as a sentence: on entering, call `ui.SetVar`, which writes the variable that the toggle shows; when an `ActionEvent` comes whose action is `DemoAnimate` and whose value is `false`, go to `stopped`. The state `stopped` is the mirror of it. `ui` is an object of the engine that the file asks for in its first line, `event` is the event that just came, and `&amp;&amp;` is how XML writes `&&`.
+
+A file like this may also hold plain bindings, "on this event, when this holds, call this method", and its calls may go to the active game or to a component of the scene, to any method that is marked as callable. The names of events, objects, methods and states are checked when the file is read: a misspelt one refuses the whole file with a message that says where. A text you compare with or pass on, such as `DemoAnimate`, is not. The full description is `src/Modules/BECore/Bindings/CLAUDE.md`.
+
+Write C++ when the answer has to work something out, as the slider's does with its text.
 
 ## Raw input
 
@@ -155,6 +180,6 @@ DemoBurst '' element
 
 ## What you did
 
-You made a pad send a name and an emitter listen for it, in two nodes and two words, and saw that a press beside the pad sends nothing. You read what else sends a name (a button, a toggle, a slider, a choice), why a widget holds no state, how a component listens in C++, and where raw mouse and key events fit. You pressed the pad from a script.
+You made a pad send a name and an emitter listen for it, in two nodes and two words, and saw that a press beside the pad sends nothing. You read what else sends a name (a button, a toggle, a slider, a choice), why a widget holds no state, how a component listens in C++, how a file in data answers instead, and where raw mouse and key events fit. You pressed the pad from a script.
 
 Next: [A save](save-game.md), how a game writes what the player did to a file and reads it back.

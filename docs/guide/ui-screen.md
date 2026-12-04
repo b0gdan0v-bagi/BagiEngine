@@ -182,7 +182,7 @@ Save it as a file and run it from the root of the repository with `python3`. It 
 checked: False
 ```
 
-The click was taken by the element and it answered with the action name, `SettingsSound`, and a value. The toggle is still unchecked after the frames that followed, because no game code answered it. The demo's own panel does: `DemoControlsComponent` listens for the action of its toggle and sets the variable (`tools/demo/CLAUDE.md`). A screen of your game gets such a component of your game. It is C++ and is not on this page.
+The click was taken by the element and it answered with the action name, `SettingsSound`, and a value. The toggle is still unchecked after the frames that followed, because no game code answered it. The demo's own panel does: the file `tools/demo/config/DemoBindings.xml` answers the action of its toggle and sets the variable ([Input actions](input-actions.md) shows it). A screen of your game gets such an answer of your game, in data or in C++; this page has none.
 
 ## Words
 

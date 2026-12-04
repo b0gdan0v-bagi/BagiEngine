@@ -1,6 +1,6 @@
 # Bindings: events that call methods, described in data
 
-A game writes "on this event, when this holds, call this method" in a `<Bindings>` document instead of a C++ handler. Nothing here knows a game: the levels, the events and the methods are found by the reflection.
+A game writes "on this event, when this holds, call this method" in a `<Bindings>` document instead of a C++ handler. Nothing here knows a game: the levels, the events and the methods are found by the reflection. The shipped example is the demo's `tools/demo/config/DemoBindings.xml`.
 
 | File | Holds |
 |------|-------|
