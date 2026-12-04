@@ -2,6 +2,8 @@
 
 Small value types, header-only except `Color`: `Vec2`, `IVec2`, `Vec3`, `Vec4`, `Mat4`, `Quat`, `Rect`, `Affine2D`, `Color`. `Vec2`, `Rect` and `Affine2D` (a 2D affine map; `a * b` applies `b` first, a positive turn takes +X toward +Y) are the 2D scene's; `IVec2` is its integer grid twin (explicit conversions to and from `Vec2`, truncating toward zero); `Vec3`, `Vec4`, `Mat4` and `Quat` are the 3D renderer's (`Renderer/Render3D/`, `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). Every type but `Mat4` and `Affine2D` (a transform is built, never stored in a config) has the `Serialize` / `Deserialize` / `VisitProperties` templates; a new type with a `Serialize` also needs a `WriteMath` overload in `Control/JsonWriteMath.h` (the JSON writer of a reflected field), or its fields write through the slower bridge (`WriteSerializedMember`: a scratch `String`).
 
+`Affine2D::Compose` and `Decompose` go between a map and its `Parts` (translation, turn, scale, shear). The shear is there because an uneven scale over a turn makes one, which a turn and a scale cannot say. A map has one answer from `Decompose` (the x scale is positive, a mirror is a negative y scale), so compare maps or decomposed parts, never the parts a map was built from.
+
 `Color::ParseColorFromString` reads the text `r,g,b,a` (four whole numbers 0..255) and gives nothing for any other text: a bad channel is never read as 0.
 
 ## 3D conventions
