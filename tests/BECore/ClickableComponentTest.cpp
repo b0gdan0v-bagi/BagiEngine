@@ -498,7 +498,7 @@ namespace BECore::Tests {
     TEST_F(ClickableComponentTest, ATurnedNodeTakesThePressOnItsTurnedBox) {
         // A strip of 200 x 20 turned by a quarter about its centre (200, 210): it stands from y 110 to 310
         const String strip = R"(<node name="Strip"><components>
-  <component type="TransformComponent" x="100" y="200" rotation="90"/>
+  <component type="TransformComponent" x="100" y="200"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component>
   <component type="RectComponent" width="200" height="20"/>
   <component type="ClickableComponent" actionName="ActStrip"/>
 </components></node>)";
@@ -517,7 +517,7 @@ namespace BECore::Tests {
 
     TEST_F(ClickableComponentTest, AnEllipseTurnsWithItsNode) {
         const String wide = R"(<node name="Wide"><components>
-  <component type="TransformComponent" x="100" y="200" rotation="90"/>
+  <component type="TransformComponent" x="100" y="200"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component>
   <component type="RectComponent" width="200" height="40"/>
   <component type="ClickableComponent" actionName="ActWide" shape="Ellipse"/>
 </components></node>)";

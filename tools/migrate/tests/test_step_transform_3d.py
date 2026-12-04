@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("s0006_transform_3d_under_test", 
 step_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(step_module)
 
-PAIRS = ("scene_config", "node_file", "has_rect", "override", "nothing_to_move", "nested", "turned_ancestor")
+PAIRS = ("scene_config", "node_file", "has_rect", "override", "nothing_to_move", "nested", "turned_ancestor", "rotation")
 
 
 def read(case: str, side: str = "before") -> str:
@@ -46,8 +46,9 @@ def test_the_after_file_has_no_box_left_to_move(case):
     assert all("measured from" in note or note.startswith("<node ref=") for note in notes_of(case, "after"))
 
 
-def test_an_after_file_without_nested_nodes_migrates_to_itself():
-    assert apply(read("override", "after"))[0] == read("override", "after")
+@pytest.mark.parametrize("case", ("override", "rotation"))
+def test_an_after_file_without_nested_nodes_migrates_to_itself(case):
+    assert apply(read(case, "after"))[0] == read(case, "after")
 
 
 def test_an_override_without_a_rect_entry_is_noted_to_be_checked_and_one_with_it_says_its_values_were_ignored():
@@ -73,6 +74,21 @@ def test_a_position_that_cannot_be_computed_is_refused_and_the_file_left(tmp_pat
     assert migrate.main([str(tmp_path)]) == 2
     assert 'x="left" is not a number' in capsys.readouterr().err
     assert target.read_bytes() == (FIXTURES / "refused_value.before.xml").read_bytes()
+
+
+def test_a_rotation_that_is_no_number_is_refused_also_where_nothing_is_computed_from_it(tmp_path, capsys):
+    target = tmp_path / "config" / "nodes" / "Panel.xml"
+    target.parent.mkdir(parents=True)
+    target.write_bytes((FIXTURES / "refused_rotation.before.xml").read_bytes())
+    assert migrate.main([str(tmp_path)]) == 2
+    assert 'rotation="quarter" is not a number' in capsys.readouterr().err
+    assert target.read_bytes() == (FIXTURES / "refused_rotation.before.xml").read_bytes()
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "1e39", ""])
+def test_a_rotation_the_engine_cannot_hold_is_refused(text):
+    _, ctx = apply(f'<node name="N"><components><component type="TransformComponent" rotation="{text}"/></components></node>')
+    assert len(ctx.failures) == 1
 
 
 def test_a_value_nothing_is_computed_from_is_not_judged():
@@ -106,7 +122,7 @@ def test_the_tool_runs_step_6_on_a_file_stamped_6_stamps_it_and_a_second_run_fin
     target.write_bytes((FIXTURES / "scene_config.before.xml").read_bytes())
     latest = migrate.build_registry().latest(migrate.ENGINE_TRACK)
     assert migrate.main([str(tmp_path)]) == 0
-    assert "config/SceneConfig.xml: 6 to 7 (transform-3d): 5 elements" in capsys.readouterr().out
+    assert "config/SceneConfig.xml: 6 to 7 (transform-3d): 6 elements" in capsys.readouterr().out
     assert target.read_text(encoding="utf-8") == read("scene_config", "after").replace('contentVersion="6"', f'contentVersion="{latest}"', 1)
     assert migrate.main([str(tmp_path)]) == 0
     assert "SceneConfig.xml" not in capsys.readouterr().out

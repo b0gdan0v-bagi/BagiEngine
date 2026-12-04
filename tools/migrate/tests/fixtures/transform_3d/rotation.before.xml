@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="6">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Level">
+          <components>
+            <component type="TransformComponent" x="10" y="20" rotation="0"/>
+          </components>
+        </node>
+        <node name="Back">
+          <components>
+            <component type="TransformComponent" rotation="-90" x="30" />
+            <component type="RectComponent" width="20" height="10"/>
+          </components>
+        </node>
+        <node name="Round">
+          <components>
+            <component type="TransformComponent" rotation="360"/>
+            <component type="RectComponent"/>
+          </components>
+        </node>
+        <node name="Half"><components><component type="TransformComponent" rotation=" 180 "/><component type="RectComponent"/></components></node>
+        <node name="Spread">
+          <components>
+            <component
+              type="TransformComponent"
+              x="100"
+              rotation="30.5"
+              width="40"/>
+          </components>
+        </node>
+        <node ref="nodes/node_file" name="Straightened">
+          <components>
+            <component type="TransformComponent" rotation="0"/>
+          </components>
+        </node>
+        <node ref="nodes/node_file" name="Tipped"><components><component type="TransformComponent" x="5" rotation="15" height="9"/></components></node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

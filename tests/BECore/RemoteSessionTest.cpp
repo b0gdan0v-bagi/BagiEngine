@@ -49,7 +49,8 @@ namespace BECore::Tests {
             using NullPropertyVisitor::Visit;
 
             bool Visit(StringView name, float& value) override {
-                if (name == "x") {
+                // The first: the rotation has an x of its own, further down
+                if (name == "x" && !x) {
                     x = value;
                 }
                 return false;

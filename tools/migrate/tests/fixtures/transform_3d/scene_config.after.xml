@@ -5,7 +5,9 @@
       <nodes>
         <node name="Box">
           <components>
-            <component type="TransformComponent" x="10" y="20" rotation="90" />
+            <component type="TransformComponent" x="10" y="20">
+              <rotation x="0" y="0" z="0.70710678" w="0.70710678"/>
+            </component>
             <component type="RectComponent" width="64" height="32" pivotX="0" pivotY="1" />
             <component type="QuadRendererComponent">
               <color r="255" g="0" b="0" a="255" />

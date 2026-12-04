@@ -216,7 +216,7 @@ namespace BECore::Tests {
     }
 
     TEST(NodeBoxTest, ANodeWithoutARectHasABoxOfNoSizeThatTurnsAboutItsPosition) {
-        const auto node = LoadNode(R"(<component type="TransformComponent" x="10" y="20" rotation="90"/>)");
+        const auto node = LoadNode(R"(<component type="TransformComponent" x="10" y="20"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component>)");
 
         const Optional<NodeBox> box = FindNodeBox(*node);
 

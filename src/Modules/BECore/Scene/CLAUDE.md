@@ -43,10 +43,10 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
     <component type="TransformComponent" x="40"/></components></node>
   ```
   `name` and `layer` (`kNodeOverrideAttributes`) replace the node's; any other attribute but `ref` is an error. The one child is `<components>` of `<component type>`, each merged into the file's component of that type: an attribute replaces or adds, child elements replace the file's of that name whole. **A field is overridden whole in either spelling** (`color="1,2,3,4"` or `<color .../>`); both in one override, or a `type` the file lacks or a repeated one, is an error. A migration that rewrites components must treat a reference's `<component>` elements too.
-- **Where the file is found:** `MakeFileSystemNodeLoader` walks the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error. A `.bin` (a stamped `SceneNode`, `Config/CLAUDE.md`, "Binary configs") becomes the same `<node>` element; it has no `contentVersion` and no node `type` (the cook refuses a subclass).
+- **Where the file is found:** `MakeFileSystemNodeLoader` walks the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error. A `.bin` is a stamped `SceneNode` (`Config/CLAUDE.md`, "Binary configs").
 - **Errors never stop a game:** a bad reference, override or node file is one `LOG_ERROR`; the element is dropped, the rest loads.
 - **The expansion is done on a copy:** the cached document of `ConfigManager` keeps its references. To read the **file**: `LoadSceneDocument`.
-- **A cooked `SceneConfig.bin`** is read as it is by `LoadSceneManagerFromBinary` (stamp `SceneManager`, else one `LOG_ERROR` and an empty manager): the cook expanded the `<node ref>` and checked the version.
+- **A cooked `SceneConfig.bin`** is read as it is (`LoadSceneManagerFromBinary`; `Config/CLAUDE.md`, "Binary configs").
 - **`sourceRef`:** `SceneNode::GetSourceRef()` names the node file of an instance (empty for an inline node); only the loader and `InstantiateNode` set it.
 - **Runtime instantiation:** `Scene::InstantiateNode(reference, loader, parent, index)` (`Scene.h`) expands as the load does and wires the node as `Initialize` does.
 
@@ -58,11 +58,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 ## Node file documents
 
-`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`). State, history, save and re-read are `XmlFileDocument`'s (`BECore/Widgets/`), the base of the documents over one XML file.
-
-- A request loads a detached node from the current normal form.
-- A save patches the file as "Saving" does (a changed field whole).
-- A file changed on disk is read again with the unsaved fields moved onto it (`PatchNodeElement`: neither writer undoes the other).
+`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument` (`BECore/Widgets/`). A save patches the file as "Saving" does, and a file changed on disk is read again with the unsaved fields moved onto it (`PatchNodeElement`).
 
 ## Editing the tree
 
@@ -92,12 +88,13 @@ Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a 
 - `Scene::GetDrawRank(node)` is a node's position in this order (O(1) after any pass); `GetInputOrder(component)` = rank times `kMaxComponentsPerNode` plus the component's index, the key of every `UIInput` handler; `GetDrawPass()` counts the `Draw()` calls, so a target takes input only for a node that drew; a `ClipRectComponent`'s clip is pushed around the entries that name its node as clip owner.
 - **Editor flags** (`Hidden`, `Locked`; `SceneNode.h`): a hidden node and its subtree have no draw entry but keep item and rank and still update.
 
-**Rotation, flip and blend** (renderer side: `.claude/rules/rendering-module.md`): `TransformComponent::_rotation` (degrees, clockwise, added to the parents') about the pivot of the box (`RectComponent`), **normalized in the box** (0.5 = center), also for a `Contain` sprite; `_flipX` / `_flipY` mirror the UVs. `_blend` (`Alpha`, `Add`, `Multiply`) is scoped to that one draw. Hit shapes taken from the node's box turn with it (`Input/CLAUDE.md`). Not rotated: `TextComponent`, particle areas, UI canvases, clips.
+**Rotation, flip and blend** (renderer side: `.claude/rules/rendering-module.md`): the node's turn in the scene is about the pivot of the box (`RectComponent`), **normalized in the box** (0.5 = center), also for a `Contain` sprite; `_flipX` / `_flipY` mirror the UVs. `_blend` (`Alpha`, `Add`, `Multiply`) is scoped to that one draw. Hit shapes taken from the node's box turn with it (`Input/CLAUDE.md`). Not rotated: `TextComponent`, particle areas, UI canvases, clips.
 
 ## Transform hierarchy
 
-A `TransformComponent` is measured from the nearest ancestor node that has one (a node without passes through; none: the scene): `x`, `y` count from that box's top left corner, and the node turns with it about its pivot. The components' accessors are local; scene values come from `NodeBox.h` or `GetWorldPlacement()`.
+A `TransformComponent` holds a position, a rotation (`Quat`) and a scale against the nearest ancestor node that has one (a node without passes through; none: the scene). The position is the top left corner of the unturned, unscaled box, counted from the parent's box corner; rotation and scale act about the pivot of the node's `RectComponent`, and the nodes below follow both. In a file position and scale are flat attributes (an override replaces a child element whole), the rotation is the child `<rotation x y z w/>`. The accessors are local; scene values come from `NodeBox.h` or `GetWorldPlacement()`.
 
+- **Seen in 2D** as the XY projection of the world matrix: an upright rect (scaled, not turned), a turn and mirror flags. An uneven scale above a turn shears, which only `GetWorld2D()` says. A scale of zero draws and hits nothing.
 - **Cached** per transform and composed at the first read after a change, parents first: a clean read walks nothing, a steady frame composes nothing (`Scene::GetWorldResolves()`).
 - **Invalidated**, with all below, by a changing setter of the transform or the rect, their `Initialize()` and `OnPropertyWritten()`, adding, inserting or removing either, and a node entering, leaving or moving in the tree. A write by reflection that calls no hook leaves the old place.
 - **Invariant:** below a stale transform all are stale, so a write to a stale one walks nothing. A transform that is added is stale over clean ones, so that walk goes past it.
@@ -134,7 +131,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 
 | Component | Fields | Behavior |
 |-----------|--------|----------|
-| `TransformComponent` | `_x`, `_y`, `_rotation` | Position in view units (pixels when the scene has no view size) and turn: "Transform hierarchy" |
+| `TransformComponent` | `_x`, `_y`, `_z`, `_rotation`, `_scale[XYZ]` | Position in view units (pixels when the scene has no view size), turn and scale: "Transform hierarchy" |
 | `RectComponent` | `_width`, `_height`, `_pivotX`, `_pivotY` | The size of the node's box and the pivot of its turn (`NodeBox`) |
 | `QuadRendererComponent` | `_color`, `_blend` | `HasOnDraw()` is false: `SceneDrawSystem` fills the node's box; one quad per node counts |
 | `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit` (`SpriteFit`): `Stretch` (default, covers the box) or `Contain` (keeps the aspect of `_srcRect` or the texture, centered; `FitSpriteRect()`). |
@@ -142,7 +139,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 | `ClickableComponent` | `_actionName`, `_shape`, `_blocksInput` | A `PointerTargetComponent`: a press in the node's box (or its ellipse) emits `InputEvents::ActionEvent` |
 | `ClipRectComponent` | none | The node's unturned box clips the node and its subtree, what they draw and what they hit (`Input/CLAUDE.md`) |
 | `TextComponent` | `_text`, `_fontPath`, `_fontSize`, `_color`, `_align`, ... | Draws text in the node's box in `OnDraw()` (`Text/CLAUDE.md`) |
-| `UICanvasComponent` | `_space`, `_scaleMode`, `_modal`, `_visible`, `_inputEnabled`, `_elements`, ... | A canvas of in-game UI: owns an element tree, lays it out for the output, draws it with its own view transform and takes mouse input through `UIInput` (`UI/CLAUDE.md`) |
+| `UICanvasComponent` | `_space`, `_visible`, `_elements`, ... | A canvas of in-game UI (`UI/CLAUDE.md`) |
 | `ParticleEmitterComponent` | `_effect`, `_playOnStart`, `_burstAction` | Plays a `ParticleEffect` at the node, one `DrawGeometry` batch (`Particles/CLAUDE.md`) |
 | `RenderProbeComponent`, `ChangeToRandomColorDebugComponent` | | Debug: cells of the renderer primitives; recolors the node's quad on an action |
 

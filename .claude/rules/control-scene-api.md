@@ -73,7 +73,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 
 - `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be (so is a `node` given by id that is one). Every listed `path` and `id` names its node.
 - `component` is a type name (`TransformComponent`); `index` picks among several of that type on one node, from 0.
-- `path` of `scene_get` and `scene_set` is a property path as in `get_property` (`color.r`, `viewWidth`) with its rules (`Reflection/CLAUDE.md`, "Reflection methods"); `fields` is every reflected field of the component as saved.
+- `path` of `scene_get` and `scene_set` is a property path as in `get_property` (`color.r`, `viewWidth`; a transform's `rotation` is a quaternion, an object of `x y z w` written a leaf at a time) with its rules (`Reflection/CLAUDE.md`, "Reflection methods"); `fields` is every reflected field of the component as saved.
 - An answer names the node both ways, `id` and the string `node`: the text of a request by path, the node's path now for a request by id.
 
 ## Writing (`scene_set`)

@@ -105,7 +105,10 @@ namespace BECore {
             return;
         }
         transform->SetPosition2D({item.x, item.y});
-        transform->SetRotationDegrees(item.rotation);
+        // Only a drag that turns writes the turn: SetRotationDegrees() replaces a rotation off the Z axis, which the item's heading does not say
+        if (item.rotation != transform->GetRotationDegrees()) {
+            transform->SetRotationDegrees(item.rotation);
+        }
         SetNodeSize(node, {item.width, item.height});
         SetNodePivot(node, {item.pivotX, item.pivotY});
     }

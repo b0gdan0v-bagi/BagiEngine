@@ -277,7 +277,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Get("Board/Cell[2]", "TransformComponent").ErrorCode(), "node_not_found");
         EXPECT_EQ(Call("scene_tree", R"({"node":"Nowhere"})").ErrorCode(), "node_not_found");
         EXPECT_EQ(Get("Board", "SpriteRendererComponent").ErrorCode(), "component_not_found");
-        EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"z")").ErrorCode(), "not_found");
+        EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"depth")").ErrorCode(), "not_found");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"x..y")").ErrorCode(), "invalid_path");
         EXPECT_EQ(Get("Board", "QuadRendererComponent", R"(,"path":"color")").ErrorCode(), "not_a_value");
     }

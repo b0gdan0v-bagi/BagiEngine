@@ -36,6 +36,8 @@ namespace BECore {
         for (const auto& child : _children) {
             if (child->_parent == this) {
                 child->_parent = nullptr;
+                // Left on its own by a node that was taken out of the scene, it is as much out of it
+                child->_takenOut = child->_scene != nullptr;
                 child->InvalidateWorlds();
             }
         }
@@ -79,6 +81,7 @@ namespace BECore {
                 _scene->NodeRemoved(**it, {});
             }
             (*it)->_parent = nullptr;
+            (*it)->_takenOut = (*it)->_scene != nullptr;
             (*it)->InvalidateWorlds();
             _children.erase(it);
         }
@@ -222,6 +225,15 @@ namespace BECore {
         for (auto& child : _children) {
             child->AttachSubtree(scene, this);
         }
+    }
+
+    bool SceneNode::IsTakenOut() const {
+        for (const SceneNode* node = this; node != nullptr; node = node->_parent) {
+            if (node->_takenOut) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void SceneNode::InvalidateWorlds() {

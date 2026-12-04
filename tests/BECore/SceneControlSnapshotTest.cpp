@@ -209,7 +209,7 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(entry, "children"), "[]");  // the generated child is not there
         const JsonView components = MemberOf(entry, "components");
         ASSERT_EQ(components.Size(), 4u);
-        EXPECT_EQ(KeysOf(ItemOf(components, 0)), "enabled rotation type x y");
+        EXPECT_EQ(KeysOf(ItemOf(components, 0)), "enabled rotation scaleX scaleY scaleZ type x y z");
         EXPECT_EQ(RawOf(ItemOf(components, 0), "y"), "20.5");
         EXPECT_EQ(StringOf(ItemOf(components, 2), "type"), "QuadRendererComponent");
         EXPECT_EQ(BoolOf(ItemOf(components, 2), "enabled"), Optional<bool>(false));

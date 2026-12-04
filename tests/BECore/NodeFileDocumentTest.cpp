@@ -23,7 +23,7 @@ namespace BECore::Tests {
 <node name="Box" layer="1" contentVersion="{}">
   <components>
     <!-- where it is -->
-    <component type="TransformComponent" y="20" x="10" rotation="0" />
+    <component type="TransformComponent" y="20" x="10" z="0" />
     <component type="RectComponent" width="30" height="40" />
     <component type="QuadRendererComponent">
       <color r="1" g="2" b="3" a="4" />
@@ -207,7 +207,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(File()), _original);
 
         EXPECT_TRUE(Save().empty());
-        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" rotation="0" />)"}));
+        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" x="77" z="0" />)"}));
         EXPECT_FALSE(_document->HasUnsavedEdits());
     }
 
@@ -217,7 +217,7 @@ namespace BECore::Tests {
         ASSERT_EQ(Write(At("x", kTransform), Number(0)), "");
         EXPECT_TRUE(Save().empty());
 
-        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" rotation="0" />)"}));
+        EXPECT_EQ(ChangedLines(_original, ReadFile(File())), (Vector<String>{R"(    <component type="TransformComponent" y="20" z="0" />)"}));
     }
 
     TEST_F(NodeFileDocumentTest, ChildNodesLayersEnabledAndCanvasRectsAreSaved) {

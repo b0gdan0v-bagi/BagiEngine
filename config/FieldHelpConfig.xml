@@ -57,9 +57,13 @@
     <item component="TextComponent" field="shadowOffsetY" text="How far the shadow is below the text, in scene units; two zero offsets draw no shadow." />
     <item component="TextComponent" field="text" text="The text drawn in the node's rect." />
     <item component="TextComponent" field="wrap" text="Breaks a long line at the width of the rect." />
-    <item component="TransformComponent" field="rotation" text="Turns the node's quad, sprite and hit area about the pivot of its RectComponent (about its position without one), in degrees, clockwise on the screen. Text, UI and clips ignore it." />
-    <item component="TransformComponent" field="x" text="The left edge of the node's rect, in scene units." />
-    <item component="TransformComponent" field="y" text="The top edge of the node's rect, in scene units; y grows downwards." />
+    <item component="TransformComponent" field="rotation" text="The turn against the parent, a quaternion about the pivot of the RectComponent (about the position without one). On a 2D screen a turn about Z is clockwise for positive angles. The nodes below turn with it; text, UI and clips ignore it." />
+    <item component="TransformComponent" field="scaleX" text="Stretches the node and the nodes below it from left to right about the pivot of the box; 1 leaves them as they are, a negative value mirrors." />
+    <item component="TransformComponent" field="scaleY" text="Stretches the node and the nodes below it from top to bottom about the pivot of the box; 1 leaves them as they are, a negative value mirrors." />
+    <item component="TransformComponent" field="scaleZ" text="The scale along the depth, which a 2D scene does not see." />
+    <item component="TransformComponent" field="x" text="The left edge of the node's unturned, unscaled box, in the space of the nearest node above that has a transform (the scene's without one)." />
+    <item component="TransformComponent" field="y" text="The top edge of the node's unturned, unscaled box, in the same space as x; y grows downwards." />
+    <item component="TransformComponent" field="z" text="The depth, in the same space as x; a 2D scene does not see it." />
     <item component="TutorialOverlayComponent" field="arrowSize" text="The length of the arrow that points at the target and the width of its base, in units of the canvas of the node." />
     <item component="TutorialOverlayComponent" field="dimColor" text="What a step that dims draws over the screen around its target; the alpha says how dark." />
     <item component="TutorialOverlayComponent" field="frameColor" text="The colour of the frame around the target and of the arrow." />

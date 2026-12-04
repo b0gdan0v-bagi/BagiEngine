@@ -17,7 +17,9 @@
               <children>
                 <node name="Mark">
                   <components>
-                    <component type="TransformComponent" x="2.5" y="0" rotation="45"/>
+                    <component type="TransformComponent" x="2.5" y="0">
+                      <rotation x="0" y="0" z="0.38268343" w="0.9238795"/>
+                    </component>
                     <component type="RectComponent" width="4" height="4"/>
                   </components>
                 </node>

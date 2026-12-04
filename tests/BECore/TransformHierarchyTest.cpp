@@ -83,6 +83,29 @@ namespace BECore::Tests {
             ASSERT_TRUE(SetProperty(TypedRef::Of(component), field, PropertyValue(std::in_place_type<double>, value)).has_value());
         }
 
+        /// The corners of the box of @p node in the scene, in box space order: top left, top right, bottom right, bottom left
+        void ExpectCornersAt(const SceneNode& node, const NodeBox::Corners& wanted) {
+            const Optional<NodeBox> box = FindNodeBox(node);
+            ASSERT_TRUE(box) << node.GetName().CStr();
+            const NodeBox::Corners actual = box->GetCorners();
+            for (size_t index = 0; index < actual.size(); ++index) {
+                EXPECT_NEAR(actual[index].x, wanted[index].x, kTolerance) << node.GetName().CStr() << " " << index;
+                EXPECT_NEAR(actual[index].y, wanted[index].y, kTolerance) << node.GetName().CStr() << " " << index;
+            }
+        }
+
+        /// The values of the box of @p node: the upright rect, its turn and its mirror
+        void ExpectBox(const SceneNode& node, const Rect& upright, float degrees = 0.0f, bool flipX = false, bool flipY = false) {
+            const NodeBoxValues box = ReadNodeBox(TransformOf(node), node.FindRect());
+            EXPECT_NEAR(box.rect.x, upright.x, kTolerance) << node.GetName().CStr();
+            EXPECT_NEAR(box.rect.y, upright.y, kTolerance) << node.GetName().CStr();
+            EXPECT_NEAR(box.rect.w, upright.w, kTolerance) << node.GetName().CStr();
+            EXPECT_NEAR(box.rect.h, upright.h, kTolerance) << node.GetName().CStr();
+            EXPECT_NEAR(box.rotationDegrees, degrees, kTolerance) << node.GetName().CStr();
+            EXPECT_EQ(box.flipX, flipX) << node.GetName().CStr();
+            EXPECT_EQ(box.flipY, flipY) << node.GetName().CStr();
+        }
+
         /// A node of @p text, read as a load reads it: in no scene yet
         IntrusivePtr<SceneNode> Load(const char* text) {
             pugi::xml_document document;
@@ -351,10 +374,210 @@ namespace BECore::Tests {
         EXPECT_EQ(transform->GetWorldPlacement().corner.x, 5.0f);
     }
 
+    TEST_F(TransformHierarchyTest, AScaleStretchesABoxAboutItsPivot) {
+        const auto node = AddBoxed(*_scene, nullptr, "Scaled", {10.0f, 20.0f, 40.0f, 20.0f});
+
+        TransformOf(*node).SetScale2D({2.0f, 3.0f});
+
+        ExpectBox(*node, {-10.0f, 0.0f, 80.0f, 60.0f});
+        ExpectCornersAt(*node, {Vec2{-10.0f, 0.0f}, Vec2{70.0f, 0.0f}, Vec2{70.0f, 60.0f}, Vec2{-10.0f, 60.0f}});
+        // The size is that of the box: the scale is the world's
+        const Optional<NodeBox> stretched = FindNodeBox(*node);
+        ASSERT_TRUE(stretched);
+        EXPECT_EQ(stretched->GetSize(), (Vec2{40.0f, 20.0f}));
+        TransformOf(*node).SetRotationDegrees(kQuarterTurn);
+        ExpectBox(*node, {-10.0f, 0.0f, 80.0f, 60.0f}, kQuarterTurn);
+        ExpectCornersAt(*node, {Vec2{60.0f, -10.0f}, Vec2{60.0f, 70.0f}, Vec2{0.0f, 70.0f}, Vec2{0.0f, -10.0f}});
+    }
+
+    TEST_F(TransformHierarchyTest, TheNodesBelowAreStretchedWithTheirPlaces) {
+        TransformOf(*_parent).SetPosition2D({100.0f, 100.0f});
+        RectOf(*_parent).SetPivot({0.0f, 0.0f});
+        TransformOf(*_child).SetPosition2D({10.0f, 5.0f});
+        ExpectBox(*_child, {110.0f, 105.0f, 4.0f, 4.0f});
+
+        TransformOf(*_parent).SetScale2D({2.0f, 2.0f});
+
+        ExpectBox(*_child, {120.0f, 110.0f, 8.0f, 8.0f});
+        const auto grandChild = AddBoxed(*_scene, _child.Get(), "GrandChild", {1.0f, 1.0f, 2.0f, 2.0f});
+        TransformOf(*grandChild).SetScale2D({0.5f, 1.0f});
+        // About its own centre, which the scale above takes from (12, 7) to (124, 114)
+        ExpectBox(*grandChild, {123.0f, 112.0f, 2.0f, 4.0f});
+    }
+
+    TEST_F(TransformHierarchyTest, AnUnevenScaleAboveATurnShearsTheBox) {
+        RectOf(*_parent).SetPivot({0.0f, 0.0f});
+        TransformOf(*_parent).SetScale2D({2.0f, 1.0f});
+        RectOf(*_child).SetSize({10.0f, 10.0f});
+
+        TransformOf(*_child).SetRotationDegrees(45.0f);
+
+        // A diamond about (5, 5), twice as wide
+        constexpr float kHalfDiagonal = 7.0710678f;
+        ExpectCornersAt(*_child, {Vec2{10.0f, 5.0f - kHalfDiagonal}, Vec2{10.0f + 2.0f * kHalfDiagonal, 5.0f}, Vec2{10.0f, 5.0f + kHalfDiagonal}, Vec2{10.0f - 2.0f * kHalfDiagonal, 5.0f}});
+    }
+
+    TEST_F(TransformHierarchyTest, ANegativeScaleMirrorsTheBoxWhereItsPivotHoldsIt) {
+        const auto node = AddBoxed(*_scene, nullptr, "Mirrored", {100.0f, 100.0f, 40.0f, 20.0f});
+        RectOf(*node).SetPivot({0.0f, 0.0f});
+
+        TransformOf(*node).SetScale2D({-1.0f, 1.0f});
+
+        ExpectBox(*node, {60.0f, 100.0f, 40.0f, 20.0f}, 0.0f, true, false);
+        EXPECT_EQ(ReadNodeBox(TransformOf(*node), node->FindRect()).pivot, (Vec2{1.0f, 0.0f}));
+        ExpectCornersAt(*node, {Vec2{100.0f, 100.0f}, Vec2{60.0f, 100.0f}, Vec2{60.0f, 120.0f}, Vec2{100.0f, 120.0f}});
+        TransformOf(*node).SetScale2D({-1.0f, -1.0f});
+        ExpectBox(*node, {60.0f, 80.0f, 40.0f, 20.0f}, 0.0f, true, true);
+    }
+
+    TEST_F(TransformHierarchyTest, AMirrorUnderOtherNodesIsSaidWithTheSmallerTurn) {
+        TransformOf(*_parent).SetPosition2D({100.0f, 100.0f});
+        TransformOf(*_parent).SetScale2D({-1.0f, 1.0f});
+        // Mirrored about the parent's centre (140, 120): the child at its left edge is at its right one
+        ExpectBox(*_child, {176.0f, 100.0f, 4.0f, 4.0f}, 0.0f, true, false);
+
+        TransformOf(*_parent).SetScale2D({1.0f, -1.0f});
+        ExpectBox(*_child, {100.0f, 136.0f, 4.0f, 4.0f}, 0.0f, false, true);
+
+        TransformOf(*_child).SetRotationDegrees(30.0f);
+        ExpectBox(*_child, {100.0f, 136.0f, 4.0f, 4.0f}, -30.0f, false, true);
+    }
+
+    TEST_F(TransformHierarchyTest, AScaleOfZeroFlattensTheBoxAndThoseBelow) {
+        RectOf(*_parent).SetPivot({0.0f, 0.0f});
+
+        TransformOf(*_parent).SetScale2D({0.0f, 1.0f});
+
+        for (const SceneNode* node : {_parent.Get(), _child.Get()}) {
+            EXPECT_TRUE(ReadNodeBox(TransformOf(*node), node->FindRect()).flat) << node->GetName().CStr();
+            const Optional<NodeBox> box = FindNodeBox(*node);
+            ASSERT_TRUE(box);
+            EXPECT_FALSE(box->Unturn({0.0f, 1.0f})) << node->GetName().CStr();
+        }
+        TransformOf(*_parent).SetScale2D({1.0f, 1.0f});
+        EXPECT_FALSE(ReadNodeBox(TransformOf(*_child), _child->FindRect()).flat);
+        ExpectAt(*_child, {0.0f, 0.0f});
+    }
+
+    TEST_F(TransformHierarchyTest, ATurnOffTheScreenIsSeenAlongZ) {
+        RectOf(*_parent).SetPivot({0.0f, 0.0f});
+        TransformOf(*_child).SetPosition({10.0f, 2.0f, 10.0f});
+        RectOf(*_child).SetSize({10.0f, 4.0f});
+
+        // About the Y axis by a sixth of a turn: widths halve, and what is deep comes sideways
+        TransformOf(*_parent).SetRotation(Quat::FromAxisAngle({0.0f, 1.0f, 0.0f}, std::numbers::pi_v<float> / 3.0f));
+
+        const float deep = 10.0f * std::sqrt(3.0f) / 2.0f;
+        ExpectBox(*_child, {5.0f + deep, 2.0f, 5.0f, 4.0f});
+        const Vec3 corner = TransformOf(*_child).GetWorldMatrix().TransformPoint({});
+        EXPECT_NEAR(corner.x, 5.0f + deep, kTolerance);
+        EXPECT_NEAR(corner.y, 2.0f, kTolerance);
+        EXPECT_NEAR(corner.z, 5.0f - deep, kTolerance);
+        // Edge on, no width is left to see
+        TransformOf(*_parent).SetRotation(Quat::FromAxisAngle({0.0f, 1.0f, 0.0f}, std::numbers::pi_v<float> / 2.0f));
+        EXPECT_NEAR(ReadNodeBox(TransformOf(*_child), _child->FindRect()).rect.w, 0.0f, kTolerance);
+        TransformOf(*_parent).SetRotationDegrees(0.0f);
+        ExpectBox(*_child, {10.0f, 2.0f, 10.0f, 4.0f});
+    }
+
+    TEST_F(TransformHierarchyTest, TheMatrixAndThe2DMapAgreeForAScaledAndTurnedChain) {
+        TransformOf(*_parent).SetPosition({30.0f, 40.0f, 5.0f});
+        TransformOf(*_parent).SetRotationDegrees(30.0f);
+        TransformOf(*_parent).SetScale({2.0f, 0.5f, 3.0f});
+        TransformOf(*_child).SetPosition({7.0f, -3.0f, 2.0f});
+        TransformOf(*_child).SetRotationDegrees(-70.0f);
+
+        const Mat4 matrix = TransformOf(*_child).GetWorldMatrix();
+        const Affine2D map = TransformOf(*_child).GetWorld2D();
+
+        for (const Vec2 point : {Vec2{}, Vec2{4.0f, 0.0f}, Vec2{1.0f, 3.0f}}) {
+            const Vec3 deep = matrix.TransformPoint({point.x, point.y, 0.0f});
+            EXPECT_NEAR(deep.x, map.TransformPoint(point).x, kTolerance);
+            EXPECT_NEAR(deep.y, map.TransformPoint(point).y, kTolerance);
+        }
+        // The depth: the parent's, and the child's stretched by it
+        EXPECT_NEAR(matrix.TransformPoint({}).z, 5.0f + 3.0f * 2.0f, kTolerance);
+    }
+
+    TEST_F(TransformHierarchyTest, TheDegreesReadBackAsTheyWereSetThroughAComponentThatIsAdded) {
+        const auto transform = New<TransformComponent>();
+        transform->SetRotationDegrees(370.0f);
+
+        _group->AddComponent(transform);
+
+        EXPECT_EQ(transform->GetRotationDegrees(), 370.0f);
+        EXPECT_EQ(transform->GetWorldPlacement().rotationDegrees, 370.0f);
+        transform->SetRotationDegrees(0.0f);
+        EXPECT_EQ(transform->GetRotation(), Quat{});
+    }
+
+    TEST_F(TransformHierarchyTest, ARotationWrittenAnotherWayReadsAsTheHeadingOfItsXAxis) {
+        TransformComponent& transform = TransformOf(*_parent);
+
+        // Not of unit length, as a file may have it
+        transform.SetRotation({0.0f, 0.0f, 3.0f, 3.0f});
+        EXPECT_EQ(transform.GetRotationDegrees(), kQuarterTurn);
+        ExpectAt(*_child, {56.0f, -20.0f}, kQuarterTurn);
+        transform.SetRotation({0.0f, 0.0f, 0.0f, -1.0f});
+        EXPECT_EQ(transform.GetRotationDegrees(), 0.0f);
+        transform.SetRotation({0.0f, 0.0f, -1.0f, 0.0f});
+        EXPECT_EQ(transform.GetRotationDegrees(), 180.0f);
+        transform.SetRotation(Quat::FromAxisAngle({1.0f, 0.0f, 0.0f}, 1.0f));
+        EXPECT_NEAR(transform.GetRotationDegrees(), 0.0f, kTolerance);
+        // The degrees it reads are written over the whole rotation
+        transform.SetRotationDegrees(transform.GetRotationDegrees());
+        EXPECT_EQ(transform.GetRotation(), Quat{});
+    }
+
+    TEST_F(TransformHierarchyTest, ATurnAndAScaleComeBackFromASave) {
+        TransformOf(*_parent).SetRotationDegrees(-135.0f);
+        TransformOf(*_parent).SetScale({2.0f, -1.0f, 4.0f});
+        TransformOf(*_parent).SetPosition({1.0f, 2.0f, 3.0f});
+        pugi::xml_document document;
+        AppendNodeElement(document, *_parent, NodeWriteOptions{.skipDefaults = true});
+
+        const IntrusivePtr<SceneNode> loaded = DeserializeNode(document.first_child(), "TransformHierarchyTest");
+
+        ASSERT_TRUE(loaded);
+        const TransformComponent& transform = Require(loaded->FindTransform());
+        EXPECT_NEAR(transform.GetRotationDegrees(), -135.0f, kTolerance);
+        EXPECT_EQ(transform.GetScale(), (Vec3{2.0f, -1.0f, 4.0f}));
+        EXPECT_EQ(transform.GetPosition(), (Vec3{1.0f, 2.0f, 3.0f}));
+        // In no scene yet, the components know no node: the box is read with the rect at hand
+        const NodeBoxValues alone = ReadNodeBox(transform, loaded->FindRect());
+        const NodeBoxValues wanted = ReadNodeBox(TransformOf(*_parent), _parent->FindRect());
+        EXPECT_NEAR(alone.rect.x, wanted.rect.x, kTolerance);
+        EXPECT_NEAR(alone.rect.y, wanted.rect.y, kTolerance);
+        EXPECT_NEAR(alone.rect.w, wanted.rect.w, kTolerance);
+        EXPECT_EQ(alone.flipY, wanted.flipY);
+    }
+
+    TEST_F(TransformHierarchyTest, ASubtreeTakenOutIsPlacedOnItsOwnAndNeverTellsItsScene) {
+        TransformOf(*_parent).SetPosition2D({100.0f, 100.0f});
+        TransformOf(*_child).SetPosition2D({10.0f, 0.0f});
+        ExpectAt(*_child, {110.0f, 100.0f});
+
+        _parent->GetParent()->RemoveChild(_parent.Get());
+        const uint64_t resolves = _scene->GetWorldResolves();
+
+        ExpectAt(*_child, {110.0f, 100.0f});
+        EXPECT_EQ(_scene->GetWorldResolves(), resolves);
+        // The scene goes first: a read that wrote into it would show under a sanitizer
+        _scene = nullptr;
+        TransformOf(*_parent).SetPosition2D({200.0f, 100.0f});
+        ExpectAt(*_child, {210.0f, 100.0f});
+        // Left by its parents, the child stands alone
+        _parent = nullptr;
+        _group = nullptr;
+        ExpectAt(*_child, {10.0f, 0.0f});
+    }
+
     TEST_F(TransformHierarchyDrawTest, ASteadyFrameRecomputesNothing) {
         const uint64_t resolves = _scene->GetWorldResolves();
 
         TransformOf(*_parent).SetPosition2D(TransformOf(*_parent).GetPosition2D());
+        TransformOf(*_parent).SetScale2D(TransformOf(*_parent).GetScale2D());
+        TransformOf(*_parent).SetRotation(TransformOf(*_parent).GetRotation());
         TransformOf(*_parent).SetRotationDegrees(TransformOf(*_parent).GetRotationDegrees());
         RectOf(*_parent).SetSize(RectOf(*_parent).GetSize());
         RectOf(*_parent).SetPivot(RectOf(*_parent).GetPivot());
@@ -372,6 +595,22 @@ namespace BECore::Tests {
 
         // The parent and the child, not the sibling
         EXPECT_EQ(_scene->GetWorldResolves(), resolves + 2);
+    }
+
+    TEST_F(TransformHierarchyDrawTest, AFrameThatRecomputesAScaledOrADeepChainAllocatesNothing) {
+        TransformOf(*_parent).SetScale2D({2.0f, 1.0f});
+        Frame();
+        ExpectNoAllocations([this] {
+            TransformOf(*_parent).SetPosition2D({120.0f, 100.0f});
+            Frame();
+        });
+        TransformOf(*_parent).SetRotation(Quat::FromAxisAngle({1.0f, 0.0f, 0.0f}, 0.5f));
+        // The first frame makes the room for the matrices
+        Frame();
+        ExpectNoAllocations([this] {
+            TransformOf(*_parent).SetPosition2D({130.0f, 100.0f});
+            Frame();
+        });
     }
 
     TEST_F(TransformHierarchyDrawTest, AFrameThatRecomputesAllocatesNothing) {

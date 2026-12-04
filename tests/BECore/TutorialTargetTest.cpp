@@ -56,7 +56,7 @@ namespace BECore::Tests {
     </components></node>
     <node name="Sprites"><components/><children>
       <node name="Gem"><components><component type="TransformComponent" x="100" y="50"/><component type="RectComponent" width="40" height="20"/></components></node>
-      <node name="TurnedGemWithANameTooLongToBeInline"><components><component type="TransformComponent" x="100" y="50" rotation="90"/><component type="RectComponent" width="40" height="20"/></components></node>
+      <node name="TurnedGemWithANameTooLongToBeInline"><components><component type="TransformComponent" x="100" y="50"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component><component type="RectComponent" width="40" height="20"/></components></node>
       <node name="Flat"><components><component type="TransformComponent" x="100" y="50"/><component type="RectComponent" width="0" height="20"/></components></node>
       <node name="Bare"><components/></node>
     </children></node>

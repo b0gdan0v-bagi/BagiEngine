@@ -1349,7 +1349,7 @@ namespace BECore::Tests {
         constexpr const char* kCanonicalScenesXml =
             R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>)"
             R"(<node name="Hero" layer="2"><components>)"
-            R"(<component type="TransformComponent" x="10" y="20" rotation="45"/><component type="RectComponent" width="300" height="50"/>)"
+            R"(<component type="TransformComponent" x="10" y="20"><rotation x="0" y="0" z="0.38268343" w="0.9238795"/></component><component type="RectComponent" width="300" height="50"/>)"
             R"(<component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>)"
             R"(<component type="SpriteRendererComponent" spriteId="Hero" flipX="true"/>)"
             R"(</components><children><node name="Shadow"><components><component type="TransformComponent"/><component type="RectComponent" width="5"/></components></node></children></node>)"
@@ -1480,7 +1480,7 @@ namespace BECore::Tests {
         transform->SetEnabled(false);
         String expected = XmlText(FindSceneElement(ConfigRoot(), "Main"));
         // An attribute that the element did not have is written after its last one
-        constexpr StringView kLastAttribute = "rotation=\"45\"";
+        constexpr StringView kLastAttribute = "y=\"20\"";
         const size_t at = expected.find(kLastAttribute.data());
         ASSERT_NE(at, String::npos);
         expected.insert(at + kLastAttribute.size(), " enabled=\"false\"");

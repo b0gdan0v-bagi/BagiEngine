@@ -609,7 +609,7 @@ namespace BECore::Tests {
     TEST_F(SceneNodeFilesTest, ComponentAttributeOverrideChangesOneValueAndAddsNewOnes) {
         pugi::xml_document doc;
         const auto result = Expand(SceneConfigText(R"(<node ref="nodes/Hud"><components>
-  <component type="TransformComponent" x="40" rotation="15"/>
+  <component type="TransformComponent" x="40" scaleX="2"/>
 </components></node>)"),
                                    doc);
 
@@ -617,7 +617,7 @@ namespace BECore::Tests {
         const pugi::xml_node transform = ComponentOf(FirstNode(doc), "TransformComponent");
         EXPECT_STREQ(transform.attribute("x").as_string(), "40");
         EXPECT_STREQ(transform.attribute("y").as_string(), "2");
-        EXPECT_STREQ(transform.attribute("rotation").as_string(), "15");
+        EXPECT_STREQ(transform.attribute("scaleX").as_string(), "2");
         EXPECT_STREQ(transform.attribute("type").as_string(), "TransformComponent");
         const pugi::xml_node rect = ComponentOf(FirstNode(doc), "RectComponent");
         EXPECT_STREQ(rect.attribute("width").as_string(), "3");

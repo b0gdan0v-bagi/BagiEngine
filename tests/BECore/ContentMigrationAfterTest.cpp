@@ -615,6 +615,16 @@ namespace BECore::Tests {
                                         {"Tilted/Chip", {420.0f, 340.0f, 8.0f, 8.0f}, -15.5f}});
     }
 
+    TEST_F(ContentMigrationBoxTest, ATurnWrittenInDegreesComesOutTheSameAsAQuaternion) {
+        ExpectBoxes("rotation", {{"Level", {10.0f, 20.0f, 1.0f, 1.0f}},
+                                 {"Back", {30.0f, 0.0f, 20.0f, 10.0f}, -90.0f},
+                                 {"Round", {0.0f, 0.0f, 1.0f, 1.0f}},
+                                 {"Half", {0.0f, 0.0f, 1.0f, 1.0f}, 180.0f},
+                                 {"Spread", {100.0f, 0.0f, 40.0f, 1.0f}, 30.5f},
+                                 {"Straightened", {100.0f, 100.0f, 32.0f, 24.0f}},
+                                 {"Tipped", {5.0f, 100.0f, 32.0f, 9.0f}, 15.0f}});
+    }
+
     TEST_F(ContentMigrationBoxTest, ANodeWhoseTransformSaidNothingOfItsBoxKeepsTheBoxOfOneByOne) {
         EXPECT_EQ(MigratedBoxes("nothing_to_move"), (Vector<String>{"Marker: 0 0 1 1, 0, 0.5 0.5", "Marker/Placed: 5 6 1 1, 45, 0.5 0.5", "Marker/Boxed: 1 0 2 3, 0, 0.5 0.5"}));
     }

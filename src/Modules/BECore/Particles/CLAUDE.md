@@ -12,7 +12,7 @@ A 2D particle effect in three layers; this folder holds the first two (`Particle
 
 Reflected like `SpriteEntry`: the field names have no underscore, so they are the attribute names of the file. `BE_CLASS` gives the struct and its helpers a vptr, so none is an aggregate (`ParticleCurve` has a constructor for that). Helpers: `ParticleCurve` (`from`, `to`, `ease` of a float), `ParticleColorCurve` (the same for a `Color`) and `ParticleFlipbook` (a grid of frames in the sprite, "The simulation"), all written as child elements; the enums `ParticleShape` (`Point`, `Rect`, `Circle`) and `ParticleFrameClass` (`Interactive`, `FiniteEffect`, `DecorativeLoop`) are attributes. The defaults are a usable small burst: a one-shot of 24 white squares flying out in all directions and fading in about half a second.
 
-- **Units:** scene units and seconds; angles in degrees, 0 is right and positive is clockwise (the direction of `TransformComponent::_rotation`, y points down). `spread` is the full width of the cone around `direction`, 360 is all around.
+- **Units:** scene units and seconds; angles in degrees, 0 is right and positive is clockwise (the direction of `TransformComponent::SetRotationDegrees`, y points down). `spread` is the full width of the cone around `direction`, 360 is all around.
 - **Sprite:** `spriteId` (a `TextureLibrary` entry) wins over `texturePath` (the whole texture); neither draws plain squares.
 - **`frameClass`** is the rate class the effect asks the main loop for ("The component", "Frames"): a looping effect that only decorates says `DecorativeLoop`.
 

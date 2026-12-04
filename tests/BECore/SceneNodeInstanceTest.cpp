@@ -34,7 +34,7 @@ namespace BECore::Tests {
         constexpr const char* kUntidyBoxNode = R"(<node   layer="2"   name="Box"  >
 
   <components>
-      <component y="2.0" x="1" rotation="0" type="TransformComponent"   />
+      <component y="2.0" x="1" scaleX="1.0" type="TransformComponent"  ><rotation w="1" z="0" y="0" x="0"/></component>
       <component   height="40" width="30" pivotX="0" type="RectComponent"   />
       <component type="QuadRendererComponent">
          <color a="255" b="3" g="2" r="1"/>
@@ -355,7 +355,7 @@ namespace BECore::Tests {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box"/>)");
         Require(node.GetComponent<TransformComponent>()).SetRotationDegrees(45.0f);
 
-        ExpectBuilt(node, R"(<node ref="nodes/Box"><components><component type="TransformComponent" rotation="45"/></components></node>)");
+        ExpectBuilt(node, R"(<node ref="nodes/Box"><components><component type="TransformComponent"><rotation x="0" y="0" z="0.38268346" w="0.9238795"/></component></components></node>)");
     }
 
     TEST_F(SceneNodeInstanceTest, AComponentElementIsTheOneItsNodeElementHolds) {

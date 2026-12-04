@@ -1,5 +1,5 @@
-"""Step 6 to 7: the TransformComponent of a scene node places it in the space of its parent; the size and the pivot of its box are the
-RectComponent's alone.
+"""Step 6 to 7: the TransformComponent of a scene node places it in the space of its parent, with a quaternion as its rotation; the size and
+the pivot of its box are the RectComponent's alone.
 
     <component type="TransformComponent" x="10" y="20" width="64" height="32" pivotX="0"/>
 becomes
@@ -28,7 +28,18 @@ Every such node is noted, changed or not: code that wrote scene numbers into it 
 `<node ref>` that sets the position, the turn, the size or the pivot is noted too: the nodes below the instance's root follow it now, and the
 step reads one file, so it cannot tell whether the node file has any.
 
-Refused: a value this needs that is no finite number.
+Last, the attribute `rotation`, degrees about the Z axis (clockwise on the screen), becomes the child element of the quaternion:
+
+    <component type="TransformComponent" rotation="90"/>
+becomes
+    <component type="TransformComponent">
+      <rotation x="0" y="0" z="0.70710677" w="0.70710677"/>
+    </component>
+
+Each number is the shortest text that reads back as the same single precision value; what is nearer to zero than the sine and cosine of a double can say is 0. A rotation of 0 is
+dropped from a node, where it is the default; in an override it replaces the rotation of the node file, so it is written as the element of no turn.
+
+Refused: a rotation that is no finite number, and a value the relative position needs that is none.
 
 A relative position cannot be told from a scene one, so unlike the other steps this one must not meet its own output: the version stamp
 holds that.
@@ -49,6 +60,11 @@ RECT_FIELDS = ("width", "height", "pivotX", "pivotY")
 DEFAULTS = {"x": "0", "y": "0", "rotation": "0", "width": "1", "height": "1", "pivotX": "0.5", "pivotY": "0.5"}
 # A position computed through a turn that is nearer to zero than this is the sine and cosine's own error
 ZERO_BELOW = 1e-6
+# The same for a component of a quaternion, computed straight from the angle: a real turn of a millionth of a degree is far above it
+QUATERNION_ZERO_BELOW = 1e-12
+NO_TURN = '<rotation x="0" y="0" z="0" w="1"/>'
+# The largest finite single precision value: what is past it, the engine cannot read as a number
+FLOAT32_MAX = 3.4028234663852886e38
 # Enough significant digits to name any single precision value
 FLOAT32_DIGITS = 9
 
@@ -141,9 +157,9 @@ def _float32(value: float) -> float:
     return struct.unpack("f", struct.pack("f", value))[0]
 
 
-def _computed_text(value: float) -> str:
+def _computed_text(value: float, zero_below: float = ZERO_BELOW) -> str:
     """The shortest text that the engine reads as the same float as `value`."""
-    if abs(value) < ZERO_BELOW:
+    if abs(value) < zero_below:
         return "0"
     for digits in range(1, FLOAT32_DIGITS + 1):
         text = f"{value:.{digits}g}"
@@ -213,6 +229,37 @@ def _nest(node, above, ctx) -> None:
                 _nest(child, boxes[0] if boxes else above, ctx)
 
 
+def _degrees_of(text: str):
+    """The number `text` writes, or None for what is no finite single precision number."""
+    try:
+        value = Decimal(text.strip())
+    except InvalidOperation:
+        return None
+    return float(value) if value.is_finite() and abs(value) <= FLOAT32_MAX else None
+
+
+def _quaternion_of(degrees: float) -> str:
+    half = math.radians(degrees) / 2
+    z, w = (_computed_text(value, QUATERNION_ZERO_BELOW) for value in (math.sin(half), math.cos(half)))
+    return f'<rotation x="0" y="0" z="{z}" w="{w}"/>'
+
+
+def _make_quaternion(transform, is_override: bool, ctx) -> None:
+    text = transform.get("rotation")
+    if text is None:
+        return
+    degrees = _degrees_of(text)
+    if degrees is None:
+        ctx.fail(transform, f'{TRANSFORM}: rotation="{text}" is not a number')
+        return
+    transform.remove("rotation")
+    if degrees == 0 and not is_override:
+        ctx.report(transform, f"{TRANSFORM}: removed rotation {text}, the default")
+        return
+    transform.add_child(NO_TURN if degrees == 0 else _quaternion_of(degrees), 0)
+    ctx.report(transform, f"{TRANSFORM}: rotation {text} is a quaternion now")
+
+
 @step(6, "transform-3d")
 def run(doc, ctx):
     for components in doc.find_all(_is_components_of_a_node):
@@ -223,3 +270,7 @@ def run(doc, ctx):
     # The boxes are whole in the rects now
     for node in doc.find_all(lambda e: e.name == "node" and (e.parent is None or e.parent.name == "nodes")):
         _nest(node, None, ctx)
+    # The turns are still degrees until here: the relative places are computed from them
+    for components in doc.find_all(_is_components_of_a_node):
+        for transform in _components_of_type(components, TRANSFORM):
+            _make_quaternion(transform, components.parent.has("ref"), ctx)

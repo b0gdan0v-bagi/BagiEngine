@@ -597,7 +597,7 @@ namespace BECore::Tests {
 
     TEST_F(PointerTargetComponentTest, AShapeWithItsOwnRectDoesNotTurnWithTheNode) {
         const String turned = R"(<node name="A"><components>
-  <component type="TransformComponent" x="100" y="200" rotation="90"/>
+  <component type="TransformComponent" x="100" y="200"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component>
   <component type="RectComponent" width="200" height="20"/>
   <component type="PointerTargetTestComponent"/>
 </components></node>)";

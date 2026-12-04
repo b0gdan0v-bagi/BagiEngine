@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<node contentVersion="6" name="Panel">
+  <components>
+    <component type="TransformComponent" x="4" rotation="quarter"/>
+  </components>
+</node>

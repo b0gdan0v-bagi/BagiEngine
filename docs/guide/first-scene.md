@@ -77,7 +77,7 @@ From `docs/guide/examples/first-scene/config/SceneConfig.xml`. (In the demo's fi
 
 Run it: the window is a dark blue now.
 
-- `TransformComponent` places the node: `x`, `y` is the top left corner of its box, in view units. A node nested inside another one is placed from that node's corner, so it moves and turns with it. A group node with no `TransformComponent` of its own changes nothing.
+- `TransformComponent` places the node: `x`, `y` is the top left corner of its box, in view units; it can also turn the node (`<rotation>`) and stretch it (`scaleX`, `scaleY`). A node nested inside another one is placed from that node's corner, so it moves, turns and stretches with it. A group node with no `TransformComponent` of its own changes nothing.
 - `RectComponent` gives the box its size: `width` and `height`, in the same units. This box covers the whole 1280 by 720 view.
 - `QuadRendererComponent` fills that box with `color`: red, green, blue and alpha (opacity), each from 0 to 255.
 - `layer` orders drawing. A lower layer is drawn first, and the default is 0. A node with no layer that comes later in the file draws on top of an earlier one, so a background gets a lower layer to stay behind whatever you add, wherever it stands in the file.

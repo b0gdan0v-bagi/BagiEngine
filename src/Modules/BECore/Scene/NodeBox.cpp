@@ -5,11 +5,10 @@
 namespace BECore {
 
     NodeBox::NodeBox(const Rect& upright, float rotationDegrees, Vec2 pivot)
-        : _upright(upright), _boxToScene(MakeBoxMap({upright.x, upright.y}, rotationDegrees, {pivot.x * upright.w, pivot.y * upright.h})) {}
+        : _size(upright.w, upright.h), _upright(upright), _boxToScene(MakeBoxMap({upright.x, upright.y}, rotationDegrees, {pivot.x * upright.w, pivot.y * upright.h})) {}
 
     NodeBox::Corners NodeBox::GetCorners() const {
-        return {_boxToScene.TransformPoint({0.0f, 0.0f}), _boxToScene.TransformPoint({_upright.w, 0.0f}), _boxToScene.TransformPoint({_upright.w, _upright.h}),
-                _boxToScene.TransformPoint({0.0f, _upright.h})};
+        return {_boxToScene.TransformPoint({0.0f, 0.0f}), _boxToScene.TransformPoint({_size.x, 0.0f}), _boxToScene.TransformPoint(_size), _boxToScene.TransformPoint({0.0f, _size.y})};
     }
 
     Rect NodeBox::GetBounds() const {
@@ -31,7 +30,7 @@ namespace BECore {
         if (!sceneToBox) {
             return std::nullopt;
         }
-        return Unturned{{0.0f, 0.0f, _upright.w, _upright.h}, sceneToBox->TransformPoint(scenePoint)};
+        return Unturned{{0.0f, 0.0f, _size.x, _size.y}, sceneToBox->TransformPoint(scenePoint)};
     }
 
     Optional<NodeBox> FindNodeBox(const SceneNode& node) {
@@ -39,12 +38,9 @@ namespace BECore {
         if (transform == nullptr) {
             return std::nullopt;
         }
-        const NodeBoxValues values = ReadNodeBox(*transform, node.FindRect());
-        // A node in a scene keeps its map. The components of one that was only loaded do not know their node, so its transform cannot tell the pivot
-        if (transform->TryGetScene() != nullptr) {
-            return NodeBox(values.rect, transform->GetWorld2D());
-        }
-        return NodeBox(values.rect, values.rotationDegrees, values.pivot);
+        const RectComponent* const rect = node.FindRect();
+        const NodeBoxValues values = ReadNodeBox(*transform, rect);
+        return NodeBox(rect != nullptr ? rect->GetSize() : Vec2{}, values.rect, transform->GetWorld2D(rect));
     }
 
     IntrusivePtr<TransformComponent> AddNodeBox(SceneNode& node, const Rect& rect) {

@@ -174,6 +174,9 @@ namespace BECore {
         void LinkSubtree();
         void AttachSubtree(Scene* scene, SceneNode* parent);
 
+        /// True in a subtree RemoveChild() took out: its nodes still name their scene, which may be gone by now
+        [[nodiscard]] bool IsTakenOut() const;
+
         /// The cached places (TransformComponent) of this node and of those below it are stale
         void InvalidateWorlds();
         void InvalidateWorldsBelow();
@@ -199,6 +202,7 @@ namespace BECore {
         // The members that are not reflected sit where the alignment of their neighbours would leave padding: nodes are many
         EditorFlags _editorFlags = EditorFlags::None;
         bool _generated = false;
+        bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
         BE_REFLECT_FIELD PoolString _name;
         BE_REFLECT_FIELD int32_t _layer = 0;
         int32_t _drawRank = 0;  // index of the node in SceneDrawList::items, written by Scene::DrawRanksWritten(); read through Scene::GetDrawRank() only

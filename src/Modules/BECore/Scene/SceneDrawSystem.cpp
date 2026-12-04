@@ -44,6 +44,9 @@ namespace BECore {
         // Whether the quad or the sprite of a node can touch @p area. Both draw inside the node's box (a Contain sprite is fitted into it),
         // turned about the pivot.
         bool CanReach(const NodeBoxValues& box, const VisibleArea& area) {
+            if (box.flat) {
+                return false;
+            }
             float left = box.rect.x;
             float top = box.rect.y;
             float right = box.rect.x + box.rect.w;

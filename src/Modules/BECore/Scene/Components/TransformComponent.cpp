@@ -4,13 +4,15 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Generated/TransformComponent.gen.hpp>
-#include <numbers>
 
 namespace BECore {
 
     namespace {
 
         constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
+        constexpr float kRadiansToDegrees = 180.0f / std::numbers::pi_v<float>;
+        constexpr float kQuarterTurnDegrees = 90.0f;
+        constexpr float kHalfTurnDegrees = 180.0f;
 
         /// The transform of the nearest node above @p node that has one, or null
         const TransformComponent* FindParentTransform(const SceneNode& node) {
@@ -22,15 +24,68 @@ namespace BECore {
             return nullptr;
         }
 
-        /// The pivot of the turn of @p node in its box space: the corner for no node and for one without a rect
-        Vec2 PivotInBox(const SceneNode* node) {
-            const RectComponent* const rect = node != nullptr ? node->FindRect() : nullptr;
+        const TransformComponent* FindParentOf(const TransformComponent& transform) {
+            const SceneNode* const node = transform.TryGetNode();
+            return node != nullptr ? FindParentTransform(*node) : nullptr;
+        }
+
+        const RectComponent* FindRectOf(const TransformComponent& transform) {
+            const SceneNode* const node = transform.TryGetNode();
+            return node != nullptr ? node->FindRect() : nullptr;
+        }
+
+        /// The size of the box of @p rect: none without one
+        Vec2 SizeOfBox(const RectComponent* rect) {
+            return rect != nullptr ? rect->GetSize() : Vec2{};
+        }
+
+        /// The pivot of the turn and the scale in box space: the corner without a rect
+        Vec2 PivotInBox(const RectComponent* rect) {
             if (rect == nullptr) {
                 return {};
             }
             const Vec2 size = rect->GetSize();
             const Vec2 pivot = rect->GetPivot();
             return {pivot.x * size.x, pivot.y * size.y};
+        }
+
+        /// The top left corner of the upright rect of @p place, whose scale and flips are set, around @p center, where the scene has the pivot
+        Vec2 UprightCorner(const TransformPlacement& place, Vec2 center, const RectComponent* rect) {
+            const Vec2 size = SizeOfBox(rect);
+            const Vec2 pivot = PivotInBox(rect);
+            return {center.x - (place.flipX ? size.x - pivot.x : pivot.x) * place.scale.x, center.y - (place.flipY ? size.y - pivot.y : pivot.y) * place.scale.y};
+        }
+
+        /// A scaled box with nothing above it but a move, whose unscaled corner is at @p corner: its own values say the place, with nothing to take apart
+        TransformPlacement PlaceScaled(Vec2 corner, float degrees, Vec2 scale, const RectComponent* rect) {
+            const Vec2 center = corner + PivotInBox(rect);
+            if (scale.x == 0.0f || scale.y == 0.0f) {
+                return {center, 0.0f, {}};
+            }
+            TransformPlacement place{{}, degrees, {std::abs(scale.x), std::abs(scale.y)}, scale.x < 0.0f, scale.y < 0.0f};
+            place.corner = UprightCorner(place, center, rect);
+            return place;
+        }
+
+        /// The place a box has under @p map, taken apart
+        TransformPlacement PlaceOfMap(const Affine2D& map, const RectComponent* rect) {
+            const Vec2 center = map.TransformPoint(PivotInBox(rect));
+            const Optional<Affine2D::Parts> parts = map.Decompose();
+            if (!parts) {
+                return {center, 0.0f, {}};
+            }
+            TransformPlacement place{{}, parts->radians * kRadiansToDegrees, {parts->scale.x, std::abs(parts->scale.y)}};
+            if (parts->scale.y < 0.0f) {
+                // Of the two ways to say a mirror the one with the smaller turn: a box mirrored left to right is not one upside down and turned round
+                if (std::abs(place.rotationDegrees) > kQuarterTurnDegrees) {
+                    place.flipX = true;
+                    place.rotationDegrees -= std::copysign(kHalfTurnDegrees, place.rotationDegrees);
+                } else {
+                    place.flipY = true;
+                }
+            }
+            place.corner = UprightCorner(place, center, rect);
+            return place;
         }
 
     }  // namespace
@@ -44,13 +99,50 @@ namespace BECore {
         return Affine2D::RotationAbout(corner + pivot, rotationDegrees * kDegreesToRadians) * moved;
     }
 
-    Affine2D TransformComponent::GetWorld2D() const {
-        const TransformPlacement world = GetWorldPlacement();
+    void TransformComponent::ReadDegrees() const {
+        // The heading of the turned X axis, for a turn about Z the turn itself; neither side depends on the length of the quaternion
+        const double x = _rotation.x;
+        const double y = _rotation.y;
+        const double z = _rotation.z;
+        const double w = _rotation.w;
+        const auto degrees = static_cast<float>(std::atan2(2.0 * (x * y + z * w), w * w + x * x - y * y - z * z) * (static_cast<double>(kHalfTurnDegrees) / std::numbers::pi));
+        _degrees = degrees <= -kHalfTurnDegrees ? kHalfTurnDegrees : degrees;
+        _degreesOf = _rotation;
+    }
+
+    Affine2D TransformComponent::GetWorld2D(const RectComponent* loose) const {
+        static_cast<void>(GetWorldPlacement(loose));
+        const RectComponent* const own = FindRectOf(*this);
+        return MapOfWorld(own != nullptr ? own : loose);
+    }
+
+    Mat4 TransformComponent::GetWorldMatrix() const {
+        static_cast<void>(GetWorldPlacement());
+        return MatrixOfWorld(FindParentOf(*this), FindRectOf(*this));
+    }
+
+    const Affine2D& TransformComponent::MapOfWorld(const RectComponent* rect) const {
         if (_mapStale) {
-            _worldMap = MakeBoxMap(world.corner, world.rotationDegrees, PivotInBox(TryGetNode()));
-            _mapStale = _worldStale;
+            // Only an unscaled planar chain leaves its map to be made: the others compose it
+            _worldMap = MakeBoxMap(_world.corner, _world.rotationDegrees, PivotInBox(rect));
+            _mapStale = false;
         }
         return _worldMap;
+    }
+
+    const Mat4& TransformComponent::MatrixOfWorld(const TransformComponent* parent, const RectComponent* rect) const {
+        if (_matrixStale) {
+            const Vec2 pivot = PivotInBox(rect);
+            const Vec3 toPivot{pivot.x, pivot.y, 0.0f};
+            const Mat4 local = Mat4::Translation(GetPosition() + toPivot) * _rotation.Normalized().ToMat4() * Mat4::Scale(GetScale()) * Mat4::Translation(-toPivot);
+            if (!_worldMatrix) {
+                _worldMatrix = MakeUnique<Mat4>();
+            }
+            // The parent was resolved by whoever resolved this node
+            *_worldMatrix = parent != nullptr ? parent->MatrixOfWorld(FindParentOf(*parent), FindRectOf(*parent)) * local : local;
+            _matrixStale = false;
+        }
+        return *_worldMatrix;
     }
 
     void TransformComponent::InvalidateWorld() {
@@ -64,29 +156,59 @@ namespace BECore {
         }
     }
 
-    void TransformComponent::ResolveWorld() const {
+    void TransformComponent::ResolveWorld(const RectComponent* loose) const {
         const SceneNode* const node = TryGetNode();
         const TransformComponent* const parent = node != nullptr ? FindParentTransform(*node) : nullptr;
-        const Vec2 local{_x, _y};
-        // With no parent the numbers are the node's own, with no arithmetic on them
-        _world = {local, _rotation};
-        if (parent != nullptr) {
-            const TransformPlacement above = parent->GetWorldPlacement();
-            if (above.rotationDegrees == 0.0f) {
-                _world.corner = above.corner + local;
-            } else {
-                // The pivot goes where the parent takes it, and the box stands around it whatever its own turn
-                const Vec2 pivot = PivotInBox(node);
-                _world = {parent->GetWorld2D().TransformPoint(local + pivot) - pivot, above.rotationDegrees + _rotation};
-            }
-        }
-        _mapStale = true;
+        ComposeWorld(parent, node != nullptr ? node->FindRect() : loose);
         Scene* const scene = TryGetScene();
-        // Kept only where every later change reaches it: in a scene, below a transform that is kept itself
-        _worldStale = scene == nullptr || (parent != nullptr && parent->_worldStale);
-        if (scene != nullptr) {
+        // Kept only where every later change reaches it: in a scene, below a transform that is kept itself. A subtree taken out of its scene keeps
+        // nothing and does not tell the scene, which it may outlive
+        const bool kept = scene != nullptr && (parent != nullptr ? !parent->_worldStale : !node->IsTakenOut());
+        _worldStale = !kept;
+        if (kept) {
             scene->WorldResolved({});
         }
+    }
+
+    void TransformComponent::ComposeWorld(const TransformComponent* parent, const RectComponent* rect) const {
+        const TransformPlacement above = parent != nullptr ? parent->GetWorldPlacement() : TransformPlacement{};
+        const Vec2 local{_x, _y};
+        const bool unscaled = _scaleX == 1.0f && _scaleY == 1.0f;
+        const bool aboveRigid = parent == nullptr || parent->_rigid;
+        _planar = IsAboutZ() && (parent == nullptr || parent->_planar);
+        _rigid = _planar && aboveRigid && unscaled;
+        _mapStale = true;
+        _matrixStale = true;
+        // Above is a move at most, which nearly every node has: the numbers add up
+        if (_planar && aboveRigid && above.rotationDegrees == 0.0f) {
+            // With no parent the numbers are the node's own, with no arithmetic on them
+            const Vec2 corner = parent != nullptr ? above.corner + local : local;
+            if (unscaled) {
+                _world = {corner, GetRotationDegrees()};
+                return;
+            }
+            const Vec2 pivot = PivotInBox(rect);
+            _world = PlaceScaled(corner, GetRotationDegrees(), GetScale2D(), rect);
+            _worldMap = MakeBoxMap(corner, GetRotationDegrees(), pivot) * Affine2D::ScaleAbout(pivot, GetScale2D());
+            _mapStale = false;
+            return;
+        }
+        const RectComponent* const aboveRect = parent != nullptr ? FindRectOf(*parent) : nullptr;
+        const Vec2 pivot = PivotInBox(rect);
+        if (_rigid) {
+            // The pivot goes where the parent takes it, and the box stands around it whatever its own turn
+            _world = {parent->MapOfWorld(aboveRect).TransformPoint(local + pivot) - pivot, above.rotationDegrees + GetRotationDegrees()};
+            return;
+        }
+        if (_planar) {
+            _worldMap = parent->MapOfWorld(aboveRect) * MakeBoxMap(local, GetRotationDegrees(), pivot) * Affine2D::ScaleAbout(pivot, GetScale2D());
+        } else {
+            // Seen in 2D: the XY of the matrix, looked at along Z
+            const Mat4& world = MatrixOfWorld(parent, rect);
+            _worldMap = {{world(0, 0), world(1, 0)}, {world(0, 1), world(1, 1)}, {world(0, 3), world(1, 3)}};
+        }
+        _mapStale = false;
+        _world = PlaceOfMap(_worldMap, rect);
     }
 
 }  // namespace BECore

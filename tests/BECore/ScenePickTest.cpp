@@ -62,7 +62,7 @@ namespace BECore::Tests {
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Turned"><components>
-      <component type="TransformComponent" x="700" y="200" rotation="90"/>
+      <component type="TransformComponent" x="700" y="200"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component>
       <component type="RectComponent" width="200" height="20"/>
       <component type="QuadRendererComponent"/>
     </components></node>
@@ -76,7 +76,7 @@ namespace BECore::Tests {
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
     </components></node>
     <node name="Diamond"><components>
-      <component type="TransformComponent" x="300" y="100" rotation="45"/>
+      <component type="TransformComponent" x="300" y="100"><rotation x="0" y="0" z="0.38268343" w="0.9238795"/></component>
       <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>

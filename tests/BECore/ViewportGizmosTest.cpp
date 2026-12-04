@@ -28,7 +28,7 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="A"><components>
-      <component type="TransformComponent" x="10" y="20" rotation="30"/>
+      <component type="TransformComponent" x="10" y="20"><rotation x="0" y="0" z="0.25881905" w="0.9659258"/></component>
       <component type="RectComponent" width="100" height="50" pivotX="0.25" pivotY="0.75"/>
       <component type="QuadRendererComponent"/>
     </components></node>

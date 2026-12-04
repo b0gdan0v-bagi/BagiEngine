@@ -37,7 +37,7 @@ namespace BECore::Fuzz {
         /// A scene that references the node file with overrides of the node and of one component
         constexpr StringView kSceneWithOverrides = R"(<SceneManager><scenes><scene type="Scene" name="Main" viewWidth="800" viewHeight="600"><nodes>
   <node name="Plain"/>
-  <node ref="nodes/Fuzz" name="Renamed" layer="3"><components><component type="TransformComponent" x="40"/></components></node>
+  <node ref="nodes/Fuzz" name="Renamed" layer="3"><components><component type="TransformComponent" x="40"><rotation x="0" y="0" z="1" w="1"/></component></components></node>
 </nodes></scene></scenes></SceneManager>)";
 
         /// A scene with a reference and no override, and one that the node file cannot satisfy
@@ -46,7 +46,7 @@ namespace BECore::Fuzz {
 
         /// A node file of the built-in components
         constexpr StringView kBoxNodeFile = R"(<node name="Box" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2"/>
+  <component type="TransformComponent" x="1" y="2" scaleX="2"><rotation x="0.5" y="0" z="0" w="1"/></component>
   <component type="RectComponent" width="30" height="40"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
   <component type="ClickableComponent" actionName="box"/>
