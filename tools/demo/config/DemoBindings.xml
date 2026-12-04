@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The game side of the demo's Animate toggle, in data (tools/demo/CLAUDE.md). The node Bindings of SceneConfig.xml runs it: the machine writes the variable that the
+     toggle shows and the tweens read, and the toggle's action moves it. The grammar: src/Modules/BECore/Bindings/CLAUDE.md. -->
+<Bindings>
+  <context ui="BindingUi"/>
+  <machines>
+    <machine id="tweens" initial="running">
+      <states>
+        <state id="running">
+          <enter><action call="ui.SetVar" args="'demoAnimate', 'true'"/></enter>
+          <transitions>
+            <transition to="stopped" on="ActionEvent" when="event.action == 'DemoAnimate' &amp;&amp; event.value == 'false'"/>
+          </transitions>
+        </state>
+        <state id="stopped">
+          <enter><action call="ui.SetVar" args="'demoAnimate', 'false'"/></enter>
+          <transitions>
+            <transition to="running" on="ActionEvent" when="event.action == 'DemoAnimate' &amp;&amp; event.value == 'true'"/>
+          </transitions>
+        </state>
+      </states>
+    </machine>
+  </machines>
+</Bindings>

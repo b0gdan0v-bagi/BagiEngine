@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<node name="Marker" contentVersion="6">
+  <components>
+    <component type="TransformComponent"/>
+  </components>
+  <children>
+    <node name="Placed">
+      <components>
+        <component type="TransformComponent" x="5" y="6" rotation="45" />
+        <component type="QuadRendererComponent"/>
+      </components>
+    </node>
+    <node name="Boxed">
+      <components>
+        <component type="TransformComponent" x="1"/>
+        <component type="RectComponent" width="2" height="3"/>
+      </components>
+    </node>
+  </children>
+</node>

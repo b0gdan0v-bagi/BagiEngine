@@ -1,8 +1,5 @@
 #include "EffectRunner.h"
 
-#include <BECore/Values/Programs/Interpreter.h>
-#include <BECore/Values/Programs/Kernels.h>
-
 namespace BECore {
 
     namespace {
@@ -29,40 +26,6 @@ namespace BECore {
                 default: {
                     const uint64_t value = index;
                     std::memcpy(out, &value, sizeof(value));
-                    return;
-                }
-            }
-        }
-
-        /// @p image takes the value of the operand: the bytes of a constant, of a field (an enum zero-extends to its index, a registered type is zero-padded) or the result of a program
-        void Evaluate(const EffectOperand& operand, const Context& context, RegisterImage& image) {
-            image = RegisterImage{};
-            switch (operand.kind) {
-                case CompiledKind::Constant:
-                    image = operand.constant;
-                    return;
-                case CompiledKind::Slot: {
-                    const void* object = context.Object(operand.slot.level);
-                    ASSERT(object != nullptr, "RunEffects: the context has no object at the level the script reads from");
-                    if (object == nullptr) {
-                        return;
-                    }
-                    const auto* field = static_cast<const uint8_t*>(object) + operand.slot.offset;
-                    if (operand.type == ProgramType::Enum) {
-                        const ProgramEnum index{Kernel::LoadEnumIndex(field, operand.bytes)};
-                        std::memcpy(image.bytes.data(), &index, sizeof(index));
-                    } else {
-                        std::memcpy(image.bytes.data(), field, std::min<size_t>(operand.bytes, kProgramRegisterBytes));
-                    }
-                    return;
-                }
-                case CompiledKind::Program: {
-                    const NativeProgramFn native = ProgramPool::Native(operand.program);
-                    if (native == nullptr) {
-                        Run(ProgramPool::Get(operand.program), context, image.bytes.data());
-                    } else {
-                        native(context, image.bytes.data());
-                    }
                     return;
                 }
             }
@@ -103,7 +66,7 @@ namespace BECore {
                     if (object == nullptr) {
                         ++result.refused;
                     } else {
-                        Evaluate(step.operands[0], context, image);
+                        step.operands[0].Evaluate(context, image);
                         ++result.stores;
                         result.changed += Store(step, image, context, object) ? 1U : 0U;
                     }
@@ -111,7 +74,7 @@ namespace BECore {
                     break;
                 }
                 case EffectOp::JumpIfNot:
-                    Evaluate(step.operands[0], context, image);
+                    step.operands[0].Evaluate(context, image);
                     pc = image.bytes[0] != 0 ? pc + 1 : step.jump;
                     break;
                 case EffectOp::Jump:
@@ -122,7 +85,7 @@ namespace BECore {
                     command.id = step.command;
                     command.count = step.count;
                     for (size_t i = 0; i < step.count; ++i) {
-                        Evaluate(step.operands[i], context, command.arguments[i]);
+                        step.operands[i].Evaluate(context, command.arguments[i]);
                     }
                     if (emitted.Push(command)) {
                         ++result.emitted;

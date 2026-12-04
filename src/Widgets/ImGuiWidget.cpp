@@ -78,10 +78,15 @@ namespace BECore {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
-        // Store imgui.ini in config/ (project root), so it survives clean builds.
-        _iniFilePath = CoreManager::GetFileSystem().GetRootPath() / "config" / "imgui.ini";
-        io.IniFilename = _iniFilePath.CStr();
-        MigrateLegacyIniWindowNames(_iniFilePath);
+        // The ini is the dock layout the person left, which a run behind a window nobody sees neither restores nor replaces
+        if (CoreManager::GetMainWindow()->IsUnattended()) {
+            io.IniFilename = nullptr;
+        } else {
+            // Store imgui.ini in config/ (project root), so it survives clean builds.
+            _iniFilePath = CoreManager::GetFileSystem().GetRootPath() / "config" / "imgui.ini";
+            io.IniFilename = _iniFilePath.CStr();
+            MigrateLegacyIniWindowNames(_iniFilePath);
+        }
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;

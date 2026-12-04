@@ -563,16 +563,19 @@ namespace BECore::Tests {
         ASSERT_TRUE(made);
         const TypedRef ref{made.Get(), info, false};
 
-        EXPECT_EQ(Read(ref, "width"), Num(1.0));
-        EXPECT_EQ(Read(ref, "pivotX"), Num(0.5));
+        EXPECT_EQ(Read(ref, "y"), Num(0.0));
+        EXPECT_EQ(Read(ref, "rotation.w"), Num(1.0));
+        EXPECT_EQ(Read(ref, "scaleX"), Num(1.0));
         ExpectWritten(ref, "x", Num(2.5), Num(2.5));
-        ExpectWritten(ref, "rotation", Int(90), Num(90.0));
+        // Half a turn about Z, a component at a time
+        ExpectWritten(ref, "rotation.z", Int(1), Num(1.0));
+        ExpectWritten(ref, "rotation.w", Int(0), Num(0.0));
         ExpectRefused(ref, "x", Text("far"), PropertyErrorCode::type_mismatch);
         ExpectReadError(ref, "_x", PropertyErrorCode::not_found);
 
         const auto* transform = static_cast<const TransformComponent*>(made.Get());
-        EXPECT_FLOAT_EQ(transform->_x, 2.5f);
-        EXPECT_FLOAT_EQ(transform->_rotation, 90.0f);
+        EXPECT_FLOAT_EQ(transform->GetPosition2D().x, 2.5f);
+        EXPECT_FLOAT_EQ(transform->GetRotationDegrees(), 180.0f);
     }
 
     // -------------------------------------------------------------------------

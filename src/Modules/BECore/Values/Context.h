@@ -4,6 +4,7 @@
 #include <BECore/Reflection/TypeDesc.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <bit>
@@ -127,6 +128,9 @@ namespace BECore {
         void SetMutable(LevelIndex level, T& object, uint64_t* version = nullptr) {
             SetObject(level, std::addressof(object), T::GetStaticTypeMeta(), version, true);
         }
+
+        /// Puts the object @p object refers to at @p level like `Set`, for a caller that learns its type only at run time; the level is read only, and an empty reference leaves it with no object
+        void Set(LevelIndex level, const TypedRef& object, const uint64_t* version = nullptr);
 
         /// The object of the level as the declared type, null while none is set
         [[nodiscard]] const void* Object(LevelIndex level) const {

@@ -48,7 +48,8 @@ namespace BECore::Tests {
         constexpr const char* kScenes = R"(<SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="A"><components>
-      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
       <component type="PlainListenerComponent"/>
     </components></node>
     <node name="B" layer="3"><components><component type="GeneratingTestComponent" count="2"/></components><children>
@@ -166,7 +167,7 @@ namespace BECore::Tests {
 
         /// Changes of every kind a running game or an editor makes
         void ChangeEverything() {
-            Require(Node("A").GetComponent<TransformComponent>())._x = kChangedX;
+            MoveToX(Require(Node("A").GetComponent<TransformComponent>()), kChangedX);
             Node("A").SetEditorFlags(EditorFlags::Hidden);
             Node("C").SetName("Renamed"_intern);
             Node("B").SetLayer(-5);
@@ -177,7 +178,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(Main().MoveNode(Node("A"), &Node("B")));
             LaidOutElement("Hud").style.rect.x = UILength::Px(kChangedX);
             Canvas("Hud").Invalidate();
-            Require(Node("Foreign", "Other"_intern).GetComponent<TransformComponent>())._x = kChangedX;
+            MoveToX(Require(Node("Foreign", "Other"_intern).GetComponent<TransformComponent>()), kChangedX);
             _manager->SetActiveScene("Other"_intern);
         }
 

@@ -9,6 +9,7 @@
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
@@ -76,18 +77,26 @@ namespace BECore {
 
         /// A drag of the gizmo is the user's edit of the fields it moved, so their marks go
         void DismissMovedFieldMarks(const NodeTransformEdit& edit) {
-            const IntrusivePtr<TransformComponent> transform = edit.node->GetComponent<TransformComponent>();
-            if (!transform) {
+            const IComponent* const transform = edit.node->FindTransform();
+            if (transform == nullptr) {
                 return;
             }
+            const IComponent* const rect = edit.node->FindRect();
+            const NodeGeometry& before = edit.storedBefore;
+            const NodeGeometry& after = edit.storedAfter;
             struct MovedField {
+                const IComponent* holder;
                 StringView name;
-                float Gizmo::Item::* value;
+                bool moved;
             };
-            constexpr MovedField kFields[] = {{"x", &Gizmo::Item::x}, {"y", &Gizmo::Item::y}, {"width", &Gizmo::Item::width}, {"height", &Gizmo::Item::height}, {"rotation", &Gizmo::Item::rotation}};
-            for (const MovedField& field : kFields) {
-                if (edit.before.*field.value != edit.after.*field.value) {
-                    TouchHighlights::GetInstance().Dismiss(edit.node->GetRuntimeId(), transform->GetTypeMeta().typeName, field.name);
+            const MovedField fields[] = {{transform, "x", before.position.x != after.position.x},
+                                         {transform, "y", before.position.y != after.position.y},
+                                         {rect, "width", before.size.x != after.size.x},
+                                         {rect, "height", before.size.y != after.size.y},
+                                         {transform, "rotation", before.rotation != after.rotation}};
+            for (const MovedField& field : fields) {
+                if (field.holder != nullptr && field.moved) {
+                    TouchHighlights::GetInstance().Dismiss(edit.node->GetRuntimeId(), field.holder->GetTypeMeta().typeName, field.name);
                 }
             }
         }
@@ -517,14 +526,18 @@ namespace BECore {
         switch (event.phase) {
             case NodeTransformEditPhase::Begin:
                 if (local) {
-                    Vector<IComponent*> transforms;
-                    transforms.reserve(event.edits.size());
+                    // Both components of a node's geometry: the gizmo writes the size and the pivot into the rect of a node that has one
+                    Vector<IComponent*> geometry;
+                    geometry.reserve(event.edits.size() * 2);
                     for (const NodeTransformEdit& edit : event.edits) {
-                        if (const IntrusivePtr<TransformComponent> transform = edit.node->GetComponent<TransformComponent>()) {
-                            transforms.push_back(transform.Get());
+                        if (TransformComponent* const transform = edit.node->FindTransform()) {
+                            geometry.push_back(transform);
+                        }
+                        if (RectComponent* const rect = edit.node->FindRect()) {
+                            geometry.push_back(rect);
                         }
                     }
-                    History().BeginEdit(*scene, _gizmoCapture, transforms);
+                    History().BeginEdit(*scene, _gizmoCapture, geometry);
                 }
                 break;
             case NodeTransformEditPhase::Change:

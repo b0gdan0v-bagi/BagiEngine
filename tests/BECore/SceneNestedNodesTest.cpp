@@ -20,7 +20,8 @@ namespace BECore::Tests {
       <component type="SceneEventCounter"/>
     </components><children>
       <node name="Inner" layer="3"><components>
-        <component type="TransformComponent" x="5" y="6" width="7" height="8"/>
+        <component type="TransformComponent" x="5" y="6"/>
+        <component type="RectComponent" width="7" height="8"/>
         <component type="SceneEventCounter"/>
       </components><children>
         <node name="Deep"/>

@@ -9,18 +9,18 @@
 
 namespace BECore {
 
-    /// The area of a ClickableComponent inside the node's rect: the rect itself, or the ellipse inscribed in it (a circle for a square)
+    /// The area of a ClickableComponent inside the node's box: the box itself, or the ellipse inscribed in it (a circle for a square)
     CORE_ENUM(ClickableShape, uint8_t, Rect, Ellipse)
 
     /**
-     * @brief A rect of the node's TransformComponent that emits InputEvents::ActionEvent(_actionName) when it is pressed.
+     * @brief The box of a node that emits InputEvents::ActionEvent(_actionName) when it is pressed.
      *
      * A PointerTargetComponent at its place in the draw order (Scene::GetInputOrder()): a canvas drawn above it takes the press first,
      * and it takes the press before a canvas or a component below it. The press, its release and the motion over the rect are consumed,
      * so game code gets no raw down there and what is drawn below does not light up under it. While it holds its own press it takes every
      * motion of that pointer; the release of another button or pointer and a motion of another pointer pass over it, as does a motion
      * while a button of the game is held.
-     * The rect is not rotated. A hidden node, a scene that is not active, a point outside the renderer's clip at its place and an empty
+     * The area turns and scales with the node. A hidden node, a scene that is not active, a point outside the renderer's clip at its place and an empty
      * action take nothing, unless _blocksInput is set.
      */
     class ClickableComponent : public PointerTargetComponent {

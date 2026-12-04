@@ -1,7 +1,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/ScenePick.h>
@@ -27,60 +29,73 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="Back"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Front"><components>
-      <component type="TransformComponent" x="50" y="50" width="100" height="100"/>
+      <component type="TransformComponent" x="50" y="50"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="High" layer="1"><components>
-      <component type="TransformComponent" x="500" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="500" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Low" layer="0"><components>
-      <component type="TransformComponent" x="520" y="20" width="100" height="100"/>
+      <component type="TransformComponent" x="520" y="20"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Under" layer="1"><components>
-      <component type="TransformComponent" x="0" y="300" width="200" height="100"/>
+      <component type="TransformComponent" x="0" y="300"/>
+      <component type="RectComponent" width="200" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Hud" layer="3"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
     </components></node>
     <node name="Over" layer="5"><components>
-      <component type="TransformComponent" x="150" y="300" width="100" height="100"/>
+      <component type="TransformComponent" x="150" y="300"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Turned"><components>
-      <component type="TransformComponent" x="700" y="200" width="200" height="20" rotation="90"/>
+      <component type="TransformComponent" x="700" y="200"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component>
+      <component type="RectComponent" width="200" height="20"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Plain"><components>
-      <component type="TransformComponent" x="0" y="500" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="500"/>
+      <component type="RectComponent" width="100" height="100"/>
     </components></node>
     <node name="Both"><components>
-      <component type="TransformComponent" x="600" y="400" width="100" height="100"/>
+      <component type="TransformComponent" x="600" y="400"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
     </components></node>
     <node name="Diamond"><components>
-      <component type="TransformComponent" x="300" y="100" width="100" height="100" rotation="45"/>
+      <component type="TransformComponent" x="300" y="100"><rotation x="0" y="0" z="0.38268343" w="0.9238795"/></component>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Ghost"><components>
-      <component type="TransformComponent" x="300" y="500" width="50" height="50"/>
+      <component type="TransformComponent" x="300" y="500"/>
+      <component type="RectComponent" width="50" height="50"/>
       <component type="QuadRendererComponent"/>
     </components><children>
       <node name="GhostChild"><components>
-        <component type="TransformComponent" x="350" y="500" width="50" height="50"/>
+        <component type="TransformComponent" x="50"/>
+        <component type="RectComponent" width="50" height="50"/>
         <component type="QuadRendererComponent"/>
       </components></node>
     </children></node>
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="200"><nodes>
     <node name="Box"><components>
-      <component type="TransformComponent" x="50" y="50" width="100" height="100"/>
+      <component type="TransformComponent" x="50" y="50"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>
@@ -255,6 +270,17 @@ namespace BECore::Tests {
         EXPECT_EQ(Pick(50.0f, 550.0f).node, nullptr);
     }
 
+    TEST_F(ScenePickTest, ANodeWithNothingButItsTransformAndRectIsNotPicked) {
+        auto group = GetScene("Main").CreateNode("Group"_intern, nullptr);
+        AddNodeBox(*group, {700.0f, 500.0f, 50.0f, 50.0f});
+        Draw("Main");
+        EXPECT_EQ(Pick(720.0f, 520.0f).node, nullptr);
+
+        group->AddComponent(New<QuadRendererComponent>());
+        Draw("Main");
+        EXPECT_EQ(Pick(720.0f, 520.0f).node, group.Get());
+    }
+
     TEST_F(ScenePickTest, AHiddenNodeAndTheNodesUnderItAreSkipped) {
         ASSERT_EQ(Pick(320.0f, 520.0f).node, &Node("Main", "Ghost"));
         ASSERT_EQ(Pick(370.0f, 520.0f).node, &Node("Main", "GhostChild"));
@@ -285,6 +311,24 @@ namespace BECore::Tests {
         EXPECT_EQ(Pick(800.0f, 300.0f).node, &Node("Main", "Turned"));
         EXPECT_EQ(Pick(890.0f, 210.0f).node, nullptr);  // the end of the strip before the turn
         EXPECT_EQ(Pick(710.0f, 210.0f).node, nullptr);
+    }
+
+    TEST_F(ScenePickTest, AShearedNodeIsHitInsideItsParallelogram) {
+        // A square of 20 turned by an eighth under a node four times as wide: a diamond about (490, 460), 113 wide and 28 high
+        const auto stretcher = GetScene("Main").CreateNode("Stretcher"_intern, nullptr);
+        AddNodeBox(*stretcher, {450.0f, 450.0f, 0.0f, 0.0f})->SetScale2D({4.0f, 1.0f});
+        const auto diamond = GetScene("Main").CreateNode("Sheared"_intern, stretcher.Get());
+        AddNodeBox(*diamond, {0.0f, 0.0f, 20.0f, 20.0f})->SetRotationDegrees(45.0f);
+        diamond->AddComponent(New<QuadRendererComponent>());
+        Draw("Main");
+
+        EXPECT_EQ(Pick(540.0f, 460.0f).node, diamond.Get());
+        EXPECT_EQ(Pick(490.0f, 448.0f).node, diamond.Get());
+        EXPECT_EQ(Pick(535.0f, 450.0f).node, nullptr);
+
+        Require(stretcher->FindTransform()).SetScale2D({0.0f, 1.0f});
+        Draw("Main");
+        EXPECT_EQ(Pick(450.0f, 460.0f).node, nullptr);
     }
 
     TEST_F(ScenePickTest, ThePointMapsThroughTheViewTransformOfTheLastDraw) {

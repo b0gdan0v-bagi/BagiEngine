@@ -20,8 +20,8 @@ namespace BECore {
      * @brief Plays a `ParticleEffect` at its node: the glue between the effect, the scene and the renderer (`Particles/CLAUDE.md`).
      *
      * Updates by game time (the sum of `SceneUpdateEvent::deltaTime`, so a held frame moves nothing) and draws all its live particles
-     * as one `DrawGeometry` batch under the effect's blend mode. Emission is centered on the node's `TransformComponent` rect (`Rect`
-     * fills it). The particles keep the place they were born at when the node moves later. The effect is read on every update, so an
+     * as one `DrawGeometry` batch under the effect's blend mode. Emission is centered on the upright rect of the node's box (`NodeBox.h`;
+     * scaled, not turned; the shape `Rect` fills it). The particles keep the place they were born at when the node moves later. The effect is read on every update, so an
      * edit in the inspector takes effect at once without a restart. It asks the main loop for frames while it has something to move
      * (`Particles/CLAUDE.md`, "The component").
      */

@@ -16,8 +16,7 @@ The core of the external control API: a program or a model sends commands, the e
 | `ReflectionControl` | `RegisterReflectionControl()`: the by-name methods, called by `RegisterControlBuiltins` |
 | `EventControl` | `RegisterEventControl()`, called by `RegisterReflectionControl`: the global events by type name, a client emits only what opted in; contract in `EventControl.h` |
 | `SchemaExport` | The type registry as JSON; pure over a `TypeRegistry`; its rules: `Reflection/CLAUDE.md`, "Schema export" |
-| `ControlBuiltins` | `RegisterControlBuiltins()`: the methods of its row in "Methods" |
-| `ControlBuiltinAnswers.h` | The reflected answers of `ControlBuiltins` and of `EventControl` |
+| `ControlBuiltins` | `RegisterControlBuiltins()`; its and `EventControl`'s answers: `ControlBuiltinAnswers.h` |
 | `ControlClock` | Reflected clock (`frame`, `totalTime`, ...); the parent of every answer that carries it |
 | `ControlSettings` | `ResolveControlSettings(args, ApplicationConfigLoad)`: the start-up flags and the reflected `ApplicationConfig`; pure |
 | `ControlTypes.h` | `ControlError`, `ControlErrors::k*` (error codes), `ControlReplyFn`, `ControlServerStatus`, `ControlMethodInfo` (what a module says about a method) |
@@ -115,6 +114,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save` (content files as documents; Editor mode; `.claude/rules/control-document-api.md`) |
 | `BECore/Widgets/ContentValidateControl` | `content_validate` (`control-validate-api.md`) |
 | `BECore/Audio/AudioControl` | `audio_state`, `audio_set` (`{bus, volume?, muted?}`); `Audio/CLAUDE.md` |
+| `BECore/Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Games/GameControl` | `list_games`, `switch_game`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay` (`Games/CLAUDE.md`; shape of `run_until`: `.claude/rules/control-qa-api.md`) |
@@ -127,11 +127,7 @@ The game methods describe only what `GameControl` itself reads; the parameters o
 2. Read `call.Params()` with `ControlParams.h`; answer with `call.Reply(writer)` (a `JsonWriter` callback, keys alphabetical), `call.ReplyObject(answer)` or `call.Fail(code, message)`. For an answer that needs frames to pass (step, screenshot) use `call.DeferFrames(...)`.
 3. Register it with `CoreManager::GetControlService().RegisterHandler("name", handler)` where the owning module starts up (registering again replaces the handler). A method that lasts shorter than the service is taken away by `UnregisterHandler("name")`, its description too.
 4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, so `list_methods` and the editor's console can offer and complete it. For people only, never checked against the handler; a method without one still runs. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal.
-5. Test it with a `ControlService` of its own: no transport needed.
+5. Test it with a `ControlService` of its own, no transport (`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`).
 6. Write the method and its codes into the protocol description of the owning module.
 
 An object a client may read or write by name is offered as a root: `service.Roots().Register("name", {provider})` where the owning module starts up (`RegisterGameControl` registers `game`). The provider is called on every request and its `TypedRef` is not kept past the handler.
-
-## Tests
-
-`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`.

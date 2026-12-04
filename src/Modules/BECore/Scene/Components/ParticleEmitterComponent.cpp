@@ -4,7 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
-#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
 #include <Events/ApplicationEvents.h>
@@ -96,10 +96,9 @@ namespace BECore {
     }
 
     Rect ParticleEmitterComponent::NodeRect() const {
-        if (const auto transform = GetNode().GetComponent<TransformComponent>()) {
-            return Rect(transform->_x, transform->_y, transform->_width, transform->_height);
-        }
-        return Rect();
+        // The emission area is scaled with its node and does not turn with it
+        const Optional<NodeBox> box = FindNodeBox(GetNode());
+        return box ? box->GetUprightRect() : Rect();
     }
 
     void ParticleEmitterComponent::ResolveSprite() {

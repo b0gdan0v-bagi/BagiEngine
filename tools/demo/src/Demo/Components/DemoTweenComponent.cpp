@@ -11,13 +11,13 @@
 
 namespace BECore::Demo {
 
-    void DemoTweenComponent::Addition::Apply(float& value, float newAmount) {
-        if (value != written) {
-            under = value - amount;
+    float DemoTweenComponent::Addition::Apply(float current, float newAmount) {
+        if (current != written) {
+            under = current - amount;
         }
         amount = newAmount;
-        value = under + amount;
-        written = value;
+        written = under + amount;
+        return written;
     }
 
     void DemoTweenComponent::OnAttached() {
@@ -34,9 +34,9 @@ namespace BECore::Demo {
         }
 
         if (const auto transform = GetNode().GetComponent<TransformComponent>()) {
-            _x.Apply(transform->_x, _running.offsetX * _progress);
-            _y.Apply(transform->_y, _running.offsetY * _progress);
-            _rotation.Apply(transform->_rotation, _running.turn * _progress);
+            const Vec2 position = transform->GetPosition2D();
+            transform->SetPosition2D({_x.Apply(position.x, _running.offsetX * _progress), _y.Apply(position.y, _running.offsetY * _progress)});
+            transform->SetRotationDegrees(_rotation.Apply(transform->GetRotationDegrees(), _running.turn * _progress));
         }
     }
 

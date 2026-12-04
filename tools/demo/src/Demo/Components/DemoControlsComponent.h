@@ -18,12 +18,11 @@ namespace BECore {
 namespace BECore::Demo {
 
     /**
-     * @brief The state behind the demo's panel: whether the tweens run (DemoNames::animateVar) and how much the looping emitter emits
-     * (DemoNames::emissionVar).
+     * @brief The state behind the emission slider of the demo's panel: how much the looping emitter emits (DemoNames::emissionVar).
      *
-     * A widget only asks: this component answers the toggle's action by setting the variable and the slider's by setting the emitter's rate.
-     * The emission variable follows the emitter, not the slider, so a rate edited in the inspector shows on the panel too. The emitter is
-     * looked up by its node's name at every use: a node the editor removed or renamed is simply not found.
+     * A widget only asks: this component answers the slider's action by setting the emitter's rate. The panel's toggle needs no code
+     * (config/DemoBindings.xml). The emission variable follows the emitter, not the slider, so a rate edited in the inspector shows on the panel
+     * too. The emitter is looked up by its node's name at every use: a node the editor removed or renamed is simply not found.
      */
     class DemoControlsComponent : public IComponent {
         BE_CLASS(DemoControlsComponent, ICON = sliders - horizontal)

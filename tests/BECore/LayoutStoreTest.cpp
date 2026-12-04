@@ -79,6 +79,25 @@ namespace BECore::Tests {
         EXPECT_EQ(Joined(store.List()), "a");
     }
 
+    TEST_F(LayoutStoreTest, AnOverwrittenLayoutLeavesItsPreviousTextBeside) {
+        LayoutStore store(_directory);
+        const Path copy = _directory / "layouts" / "a.ini.bak";
+        ASSERT_TRUE(store.Save("a", "first").has_value());
+        EXPECT_FALSE(PathExists(copy));
+        ASSERT_TRUE(store.Save("a", "second").has_value());
+        EXPECT_EQ(ReadFile(copy), "first");
+        // Saving what is there already must not replace the copy by the same text
+        ASSERT_TRUE(store.Save("a", "second").has_value());
+        EXPECT_EQ(ReadFile(copy), "first");
+        ASSERT_TRUE(store.Save("a", "third").has_value());
+        EXPECT_EQ(ReadFile(copy), "second");
+
+        EXPECT_EQ(Joined(store.List()), "a");
+        ASSERT_TRUE(store.Delete("a").has_value());
+        EXPECT_EQ(ReadFile(copy), "second");
+        EXPECT_TRUE(store.List().empty());
+    }
+
     TEST_F(LayoutStoreTest, SaveRefusesABadNameAndAnEmptyText) {
         LayoutStore store(_directory);
         EXPECT_EQ(store.Save("..", "x").error().kind, LayoutErrorKind::InvalidName);

@@ -75,6 +75,9 @@
     <widget
       type="AssetPanelWidget"
       asset="AssetBrowserPanel" />
+    <!-- After ImGuiWidget, the Config Editor and the Asset Browser: its inspectors use the first two, so it dies before them -->
+    <widget
+      type="AssetInspectorWidget" />
     <widget
       type="AssetPanelWidget"
       asset="ExportPanel" />

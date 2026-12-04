@@ -18,7 +18,8 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="A"><components>
-      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
       <component type="SceneEventCounter"/>
     </components></node>
     <node name="B"><children>
@@ -220,10 +221,10 @@ namespace BECore::Tests {
 
         auto copyTransform = copy->GetComponent<TransformComponent>();
         ASSERT_TRUE(copyTransform);
-        EXPECT_FLOAT_EQ(copyTransform->_x, kOriginalX);
-        copyTransform->_x = kEditedX;
+        EXPECT_FLOAT_EQ(copyTransform->GetPosition2D().x, kOriginalX);
+        MoveToX(*copyTransform, kEditedX);
         copy->SetLayer(7);
-        EXPECT_FLOAT_EQ(Require(a.GetComponent<TransformComponent>())._x, kOriginalX);
+        EXPECT_FLOAT_EQ(Require(a.GetComponent<TransformComponent>()).GetPosition2D().x, kOriginalX);
         EXPECT_EQ(a.GetLayer(), 0);
         EXPECT_TRUE(_scene->MoveNode(*copy, nullptr));
     }

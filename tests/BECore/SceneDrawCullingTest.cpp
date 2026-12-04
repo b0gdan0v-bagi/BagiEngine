@@ -6,11 +6,13 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/SceneDrawSystemTest.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -58,13 +60,7 @@ namespace BECore::Tests {
 
         IntrusivePtr<TransformComponent> AddNode(Scene& scene, float x, float y, float w, float h, SceneNode* parent = nullptr) {
             auto node = scene.CreateNode("Node"_intern, parent);
-            auto transform = BECore::New<TransformComponent>();
-            transform->_x = x;
-            transform->_y = y;
-            transform->_width = w;
-            transform->_height = h;
-            node->AddComponent(transform);
-            return transform;
+            return AddNodeBox(*node, {x, y, w, h});
         }
 
         IntrusivePtr<TransformComponent> AddQuad(float x, float y, float w = kSide, float h = kSide) {
@@ -129,32 +125,31 @@ namespace BECore::Tests {
     TEST_F(SceneDrawCullingTest, ATurnThatBringsARectOntoTheOutputDrawsIt) {
         constexpr float kHalfTurn = 180.0f;
         auto aboutItsEdge = AddQuad(-110.0f, 300.0f, 100.0f, kSide);
-        aboutItsEdge->_pivotX = 1.0f;
+        SetNodePivot(aboutItsEdge->GetNode(), {1.0f, 0.5f});
         auto aboutAFarPoint = AddSprite(*_scene, -300.0f, 100.0f);
-        aboutAFarPoint->_pivotX = 31.0f;  // at x = 10
+        SetNodePivot(aboutAFarPoint->GetNode(), {31.0f, 0.5f});  // at x = 10
         ASSERT_EQ(DrawCalls(), 0u);
 
-        aboutItsEdge->_rotation = kHalfTurn;
-        aboutAFarPoint->_rotation = kHalfTurn;
+        aboutItsEdge->SetRotationDegrees(kHalfTurn);
+        aboutAFarPoint->SetRotationDegrees(kHalfTurn);
 
         EXPECT_EQ(DrawCalls(), 2u);
     }
 
     TEST_F(SceneDrawCullingTest, NoTurnedQuadThatMeetsTheOutputIsCulled) {
-        auto transform = AddQuad(0.0f, 0.0f, 120.0f, 40.0f);
+        constexpr Vec2 kSize{120.0f, 40.0f};
+        auto transform = AddQuad(0.0f, 0.0f, kSize.x, kSize.y);
         const Vec2 pivots[] = {{0.0f, 0.0f}, {0.5f, 0.5f}, {1.0f, 1.0f}, {-2.0f, 3.0f}};
         size_t met = 0;
         for (const Vec2& pivot : pivots) {
             for (float rotation = 15.0f; rotation < 360.0f; rotation += 30.0f) {
                 for (float x = -400.0f; x <= kOutputWidth + 400.0f; x += 85.0f) {
                     for (float y = -400.0f; y <= kOutputHeight + 400.0f; y += 85.0f) {
-                        transform->_x = x;
-                        transform->_y = y;
-                        transform->_pivotX = pivot.x;
-                        transform->_pivotY = pivot.y;
-                        transform->_rotation = rotation;
-                        const DrawTransform turn{rotation, x + pivot.x * transform->_width, y + pivot.y * transform->_height, false, false};
-                        if (MeetsOutput(MakeTransformedQuad(Rect{x, y, transform->_width, transform->_height}, turn))) {
+                        transform->SetPosition2D({x, y});
+                        SetNodePivot(transform->GetNode(), pivot);
+                        transform->SetRotationDegrees(rotation);
+                        const DrawTransform turn{rotation, x + pivot.x * kSize.x, y + pivot.y * kSize.y, false, false};
+                        if (MeetsOutput(MakeTransformedQuad(Rect{x, y, kSize.x, kSize.y}, turn))) {
                             ++met;
                             ASSERT_EQ(DrawCalls(), 1u) << "at " << x << ", " << y << " turned " << rotation << " about " << pivot.x << ", " << pivot.y;
                         }
@@ -194,7 +189,7 @@ namespace BECore::Tests {
         constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
         AddQuad(kNan, 100.0f);
         AddQuad(100.0f, 100.0f, kNan, kSide);
-        AddQuad(100.0f, kNan)->_rotation = 30.0f;
+        AddQuad(100.0f, kNan)->SetRotationDegrees(30.0f);
 
         EXPECT_EQ(DrawCalls(), 3u);
     }
@@ -213,7 +208,7 @@ namespace BECore::Tests {
         AddSprite(*_scene, 0.0f, 0.0f);
         auto clip = AddNode(*_scene, kFarAway, 0.0f, kSide, kSide);
         clip->GetNode().AddComponent(BECore::New<ClipRectComponent>());
-        AddSprite(*_scene, kFarAway, 0.0f, kSide, kSide, &clip->GetNode());
+        AddSprite(*_scene, 0.0f, 0.0f, kSide, kSide, &clip->GetNode());
         AddSprite(*_scene, 20.0f, 0.0f);
 
         ASSERT_EQ(DrawCalls(), 1u);
@@ -221,12 +216,21 @@ namespace BECore::Tests {
         EXPECT_FALSE(At(_renderer->calls, 0).clip.has_value());
     }
 
+    TEST_F(SceneDrawCullingTest, TheRectDecidesWhetherANodeReachesTheOutput) {
+        auto transform = AddQuad(-3.0f * kSide, 100.0f);
+        ASSERT_EQ(DrawCalls(), 0u);
+
+        ASSERT_TRUE(SetNodeSize(transform->GetNode(), {4.0f * kSide, kSide}));
+
+        EXPECT_EQ(DrawCalls(), 1u);
+    }
+
     TEST_F(SceneDrawCullingTest, ANodeMovedBackIsDrawnInTheNextFrameWithTheSameList) {
         auto transform = AddQuad(kFarAway, 100.0f);
         ASSERT_EQ(DrawCalls(), 0u);
         const uint32_t builds = _scene->GetDrawListBuilds();
 
-        transform->_x = 100.0f;
+        MoveToX(*transform, 100.0f);
 
         EXPECT_EQ(DrawCalls(), 1u);
         EXPECT_EQ(_scene->GetDrawListBuilds(), builds);

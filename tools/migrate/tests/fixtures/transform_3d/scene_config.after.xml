@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="6">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Box">
+          <components>
+            <component type="TransformComponent" x="10" y="20">
+              <rotation x="0" y="0" z="0.70710678" w="0.70710678"/>
+            </component>
+            <component type="RectComponent" width="64" height="32" pivotX="0" pivotY="1" />
+            <component type="QuadRendererComponent">
+              <color r="255" g="0" b="0" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Spread">
+          <components>
+            <component
+              type="TransformComponent"
+              x="100"
+              y="50"/>
+            <component type="RectComponent" width="40" pivotY="0.25"/>
+            <component type="TextComponent" text="Hello"/>
+          </components>
+          <children>
+            <node name="Leaf">
+              <components>
+                <component type="TransformComponent" x="-97" y="-46"/>
+                <component type="RectComponent" height="8"/>
+              </components>
+            </node>
+            <node name="Unplaced">
+              <components>
+                <component type="QuadRendererComponent"/>
+              </components>
+            </node>
+          </children>
+        </node>
+        <node name="Inline"><components><component type="TransformComponent"/><component type="RectComponent" width="5" height="6"/></components></node>
+        <node name="Hud">
+          <components>
+            <component type="UICanvasComponent">
+              <canvas referenceWidth="1280" referenceHeight="720">
+                <elements>
+                  <element type="UIElement" name="Title" width="200" height="40"/>
+                </elements>
+              </canvas>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

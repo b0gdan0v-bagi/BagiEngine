@@ -22,7 +22,8 @@ namespace BECore::Tests {
   <scene type="Scene" name="Main"><nodes>
     <node name="A"/>
     <node name="B" layer="3"><components>
-      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
       <component type="SceneEventCounter" enabled="false"/>
       <component type="GeneratingTestComponent" count="2"/>
     </components><children>

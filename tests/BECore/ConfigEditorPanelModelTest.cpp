@@ -9,8 +9,10 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <EASTL/sort.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -168,6 +170,79 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().hasStaged);
         Run(EditorCommandIds::kConfigEditorSwitchDiscard);
         EXPECT_EQ(View().configName, "PanelConfig") << "a discard after a cancel has nothing pending";
+    }
+
+    TEST_F(ConfigEditorPanelModelTest, SwitchingFromAConfigAWindowShowsAsksNothingAndKeepsItsEdits) {
+        Select(kPanelConfig);
+        _model->GetStore().Show(kPanelConfig);
+        StageNewValue("two");
+
+        Select(kOtherPanelConfig);
+
+        EXPECT_FALSE(View().switchConfirmOpen);
+        EXPECT_EQ(View().configName, "OtherPanelConfig");
+        EXPECT_FALSE(View().hasStaged);
+        const ConfigDocumentSession* const left = _model->GetStore().Find(kPanelConfig);
+        ASSERT_NE(left, nullptr);
+        EXPECT_TRUE(left->HasUnsavedEdits());
+    }
+
+    TEST_F(ConfigEditorPanelModelTest, TheDocumentsListEverySessionWithUnsavedEditsHoweverItIsKept) {
+        Select(kPanelConfig);
+        _model->GetStore().Show(kPanelConfig);
+        StageNewValue("two");
+        Select(kOtherPanelConfig);
+        const auto rows = [this] {
+            Vector<EditorDocumentState> documents;
+            _model->AppendDocuments(documents);
+            eastl::sort(documents.begin(), documents.end(), [](const EditorDocumentState& left, const EditorDocumentState& right) { return left.id < right.id; });
+            String listed;
+            for (const EditorDocumentState& document : documents) {
+                listed += Format("{}={};", document.id, document.dirty);
+            }
+            return listed;
+        };
+
+        EXPECT_EQ(rows(), "config:OtherPanelConfig=false;config:PanelConfig=true;") << "shown in a window";
+        _model->GetStore().Unshow(kPanelConfig);
+        EXPECT_EQ(rows(), "config:OtherPanelConfig=false;config:PanelConfig=true;") << "left by a closed one";
+        _model->GetStore().Find(kPanelConfig)->Reset();
+        EXPECT_EQ(rows(), "config:OtherPanelConfig=false;") << "a clean one the panel does not show is no document";
+    }
+
+    TEST_F(ConfigEditorPanelModelTest, AClaimedSaveIsLeftToTheClaimant) {
+        /// Stands for a window of a config
+        class Claimant : public IUndoTarget {
+        public:
+            [[nodiscard]] const CommandHistory& GetHistory() const override {
+                return history;
+            }
+            [[nodiscard]] bool TakesSteps() const override {
+                return true;
+            }
+            EditResult JumpTo(size_t /*position*/) override {
+                return EditResult::NothingToDo;
+            }
+            [[nodiscard]] StringView GetDocumentName() const override {
+                return {};
+            }
+
+            CommandHistory history;
+        };
+        Claimant claimant;
+        Select(kPanelConfig);
+        StageNewValue("two");
+        _model->GetStore().ClaimSave(claimant);
+        EditorUndoRegistry::GetInstance().Focus(claimant);
+
+        EXPECT_FALSE(_model->RunCommand(PoolString(EditorCommandIds::kConfigSave).ToStringView(), ""));
+        EXPECT_EQ(ValueOnDisk(), kPanelText);
+
+        _model->OnFocusGained();
+        Run(EditorCommandIds::kConfigSave);
+        EXPECT_NE(ValueOnDisk().find("two"), String::npos) << "the panel is the target again";
+        _model->GetStore().ReleaseSave(claimant);
+        EditorUndoRegistry::GetInstance().FocusScene();
     }
 
     TEST_F(ConfigEditorPanelModelTest, ReloadWithNothingStagedReadsTheFileAgain) {

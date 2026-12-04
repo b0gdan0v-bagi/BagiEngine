@@ -1,33 +1,18 @@
 #include "ScenePick.h"
 
-#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/UI/UIPreviewOverlay.h>
-#include <numbers>
 
 namespace BECore::ScenePick {
 
     namespace {
 
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
-        constexpr size_t kNodeComponentsNeeded = 2;  // the transform and something that is drawn or runs
-
-        /// A point turned about (@p centerX, @p centerY) by @p degrees, clockwise on a screen whose y points down
-        Vec2 Turn(float x, float y, float centerX, float centerY, float degrees) {
-            const float radians = degrees * kDegreesToRadians;
-            const float sine = std::sin(radians);
-            const float cosine = std::cos(radians);
-            const float dx = x - centerX;
-            const float dy = y - centerY;
-            return {centerX + dx * cosine - dy * sine, centerY + dx * sine + dy * cosine};
-        }
-
-        /// The transform of a node that can be picked or outlined: a positive size, and for picking one more component
-        IntrusivePtr<TransformComponent> SizedTransform(const SceneNode& node) {
-            auto transform = node.GetComponent<TransformComponent>();
-            if (!transform || !(transform->_width > 0.0f) || !(transform->_height > 0.0f)) {
+        /// The box of a node that can be outlined: one with a positive size
+        Optional<NodeBox> SizedBox(const SceneNode& node) {
+            const Optional<NodeBox> box = FindNodeBox(node);
+            if (!box || !(box->GetSize().x > 0.0f) || !(box->GetSize().y > 0.0f)) {
                 return {};
             }
-            return transform;
+            return box;
         }
 
         struct Best {
@@ -55,12 +40,27 @@ namespace BECore::ScenePick {
             }
         }
 
-        /// The transform of a node whose own rect can be picked: a positive size and one more component
-        IntrusivePtr<TransformComponent> PickableTransform(const SceneNode& node) {
-            if (node.GetComponents().size() < kNodeComponentsNeeded) {
+        /// The box of a node that can be picked: a positive size and something that is drawn or runs
+        Optional<NodeBox> PickableBox(const SceneNode& node) {
+            // The transform and the rect only place the node: a group that has just a size is no target
+            const IComponent* const transform = node.FindTransform();
+            const IComponent* const rect = node.FindRect();
+            const auto& components = node.GetComponents();
+            if (eastl::all_of(components.begin(), components.end(), [transform, rect](const IntrusivePtr<IComponent>& component) { return component.Get() == transform || component.Get() == rect; })) {
                 return {};
             }
-            return SizedTransform(node);
+            return SizedBox(node);
+        }
+
+        /// The left and top edges belong to the box
+        bool PointInBox(const NodeBox& box, float x, float y) {
+            const Optional<NodeBox::Unturned> test = box.Unturn({x, y});
+            if (!test) {
+                return false;
+            }
+            const Rect& rect = test->rect;
+            const Vec2 point = test->point;
+            return point.x >= rect.x && point.y >= rect.y && point.x < rect.x + rect.w && point.y < rect.y + rect.h;
         }
 
         /// The canvas of a node that is drawn and has been laid out, or null
@@ -69,21 +69,14 @@ namespace BECore::ScenePick {
             return canvas && canvas->IsEnabled() && canvas->_visible && canvas->GetLayout().HasLayout() ? canvas : IntrusivePtr<UICanvasComponent>{};
         }
 
-        Quad TurnedCorners(const Rect& rect, float rotationDegrees, float pivotX, float pivotY) {
-            const float centerX = rect.x + pivotX * rect.w;
-            const float centerY = rect.y + pivotY * rect.h;
-            return {Turn(rect.x, rect.y, centerX, centerY, rotationDegrees), Turn(rect.x + rect.w, rect.y, centerX, centerY, rotationDegrees),
-                    Turn(rect.x + rect.w, rect.y + rect.h, centerX, centerY, rotationDegrees), Turn(rect.x, rect.y + rect.h, centerX, centerY, rotationDegrees)};
-        }
-
         Quad RectCorners(const Rect& rect) {
             return {Vec2{rect.x, rect.y}, Vec2{rect.x + rect.w, rect.y}, Vec2{rect.x + rect.w, rect.y + rect.h}, Vec2{rect.x, rect.y + rect.h}};
         }
 
-        /// The rect of @p transform with its rotation applied, taken to output pixels by the view of @p scene
-        Quad OutputQuad(const Scene& scene, const TransformComponent& transform) {
+        /// The corners of @p box taken to output pixels by the view of @p scene
+        Quad OutputQuad(const Scene& scene, const NodeBox& box) {
             const ViewTransform& view = scene.GetViewTransform();
-            Quad quad = TurnedCorners({transform._x, transform._y, transform._width, transform._height}, transform._rotation, transform._pivotX, transform._pivotY);
+            Quad quad = box.GetCorners();
             for (Vec2& corner : quad) {
                 const Rect output = view.ToOutput(corner.x, corner.y, 0.0f, 0.0f);
                 corner = {output.x, output.y};
@@ -151,9 +144,7 @@ namespace BECore::ScenePick {
     }  // namespace
 
     bool PointInRotatedRect(const Rect& rect, float rotationDegrees, float pivotX, float pivotY, float x, float y) {
-        // Turn the point back instead of the rect forward: the test is then the plain one of an unturned rect
-        const Vec2 local = Turn(x, y, rect.x + pivotX * rect.w, rect.y + pivotY * rect.h, -rotationDegrees);
-        return local.x >= rect.x && local.y >= rect.y && local.x < rect.x + rect.w && local.y < rect.y + rect.h;
+        return PointInBox(NodeBox(rect, rotationDegrees, {pivotX, pivotY}), x, y);
     }
 
     Hit PickAt(Scene& scene, float outputX, float outputY) {
@@ -170,11 +161,8 @@ namespace BECore::ScenePick {
                 }
             }
             if (!picked) {
-                if (auto transform = PickableTransform(node)) {
-                    const Rect rect{transform->_x, transform->_y, transform->_width, transform->_height};
-                    if (PointInRotatedRect(rect, transform->_rotation, transform->_pivotX, transform->_pivotY, sceneX, sceneY)) {
-                        Offer(scene, best, node, nullptr);
-                    }
+                if (const Optional<NodeBox> nodeBox = PickableBox(node); nodeBox && PointInBox(*nodeBox, sceneX, sceneY)) {
+                    Offer(scene, best, node, nullptr);
                 }
             }
         };
@@ -191,8 +179,8 @@ namespace BECore::ScenePick {
                 touched = QuadTouchesBox(RectCorners(UIPreviewOverlay::CanvasBounds(canvas->GetLayout().GetResolved())), box);
             }
             if (!touched) {
-                if (auto transform = PickableTransform(node)) {
-                    touched = QuadTouchesBox(OutputQuad(scene, *transform), box);
+                if (const Optional<NodeBox> nodeBox = PickableBox(node)) {
+                    touched = QuadTouchesBox(OutputQuad(scene, *nodeBox), box);
                 }
             }
             if (touched) {
@@ -204,8 +192,8 @@ namespace BECore::ScenePick {
 
     Outlines SelectionOutlines(const Scene& scene, const SceneNode& node) {
         Outlines outlines;
-        if (auto transform = SizedTransform(node)) {
-            outlines.quads[outlines.count++] = OutputQuad(scene, *transform);
+        if (const Optional<NodeBox> nodeBox = SizedBox(node)) {
+            outlines.quads[outlines.count++] = OutputQuad(scene, *nodeBox);
         }
         if (auto canvas = node.GetComponent<UICanvasComponent>(); canvas && canvas->IsEnabled() && canvas->GetLayout().HasLayout()) {
             outlines.quads[outlines.count++] = RectCorners(UIPreviewOverlay::CanvasBounds(canvas->GetLayout().GetResolved()));

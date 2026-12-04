@@ -34,7 +34,8 @@ namespace BECore::Tests {
 
         constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node name="Box"><components>
-    <component type="TransformComponent" x="10" y="20.5" width="30" height="40" />
+    <component type="TransformComponent" x="10" y="20.5" />
+    <component type="RectComponent" width="30" height="40" />
     <component type="QuadRendererComponent" enabled="false"><color r="1" g="2" b="3" a="4" /></component>
     <component type="SpriteRendererComponent" spriteId="SnapshotTestSprite" />
   </components></node>
@@ -207,14 +208,14 @@ namespace BECore::Tests {
         EXPECT_EQ(KeysOf(entry), "children components id layer name");
         EXPECT_EQ(RawOf(entry, "children"), "[]");  // the generated child is not there
         const JsonView components = MemberOf(entry, "components");
-        ASSERT_EQ(components.Size(), 3u);
-        EXPECT_EQ(KeysOf(ItemOf(components, 0)), "enabled height pivotX pivotY rotation type width x y");
+        ASSERT_EQ(components.Size(), 4u);
+        EXPECT_EQ(KeysOf(ItemOf(components, 0)), "enabled rotation scaleX scaleY scaleZ type x y z");
         EXPECT_EQ(RawOf(ItemOf(components, 0), "y"), "20.5");
-        EXPECT_EQ(StringOf(ItemOf(components, 1), "type"), "QuadRendererComponent");
-        EXPECT_EQ(BoolOf(ItemOf(components, 1), "enabled"), Optional<bool>(false));
-        EXPECT_EQ(RawOf(ItemOf(components, 1), "color"), R"({"a":4,"b":3,"g":2,"r":1})");
+        EXPECT_EQ(StringOf(ItemOf(components, 2), "type"), "QuadRendererComponent");
+        EXPECT_EQ(BoolOf(ItemOf(components, 2), "enabled"), Optional<bool>(false));
+        EXPECT_EQ(RawOf(ItemOf(components, 2), "color"), R"({"a":4,"b":3,"g":2,"r":1})");
         // A sprite with an id does not save what the library gives it
-        EXPECT_EQ(KeysOf(ItemOf(components, 2)), "blend enabled fit flipX flipY spriteId type");
+        EXPECT_EQ(KeysOf(ItemOf(components, 3)), "blend enabled fit flipX flipY spriteId type");
     }
 
     TEST_F(SceneControlSnapshotTest, AGeneratedNodeIsWrittenWhenItIsTheOneAskedFor) {

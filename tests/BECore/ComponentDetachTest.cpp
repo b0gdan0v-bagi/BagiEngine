@@ -44,11 +44,13 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main" viewWidth="800" viewHeight="600"><nodes>
     <node name="Target"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="PointerTargetTestComponent"/>
     </components></node>
     <node name="Hud"><components>
-      <component type="TransformComponent" x="20" y="30" width="200" height="100"/>
+      <component type="TransformComponent" x="20" y="30"/>
+      <component type="RectComponent" width="200" height="100"/>
       <component type="UICanvasComponent" space="World"/>
     </components></node>
   </nodes></scene>

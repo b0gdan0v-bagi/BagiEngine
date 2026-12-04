@@ -27,7 +27,8 @@ namespace BECore::Tests {
 -->
 <node name="Hud" layer="10">
   <components>
-    <component type="TransformComponent" x="0" y="0" width="10" height="10"/>
+    <component type="TransformComponent" x="0" y="0"/>
+    <component type="RectComponent" width="10" height="10"/>
     <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
       <elements>
         <!-- the score, top left -->

@@ -1,4 +1,5 @@
 #include <BECore/AssetBrowserTestModel.h>
+#include <BECore/AssetInspectorProbe.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -8,6 +9,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/AssetBrowserTestModel.gen.hpp>
@@ -30,6 +32,8 @@ namespace BECore::Tests {
         constexpr int kSteadyFrames = 8;
         /// Longer than ImGui waits before a tooltip: its window is made by then
         constexpr int kTooltipFrames = 60;
+        /// Longer than two clicks may lie apart to count as a double click
+        constexpr int kApartFrames = 40;
         /// More tiles than the window shows at once
         constexpr int kManyFiles = 200;
         constexpr StringView kPanelConfigName = "AssetBrowserPanel";
@@ -231,6 +235,25 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("All content"));
         EXPECT_EQ(View().folder, "");
         EXPECT_TRUE(View().showEmpty);
+    }
+
+    TEST_F(AssetBrowserAssetTest, ADoubleClickOnATileAsksForItsWindowAndASingleClickDoesNot) {
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        const OpenRequestProbe requests;
+
+        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_click.wav"));
+        for (int i = 0; i < kApartFrames; ++i) {
+            Frame();
+        }
+        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_board.png"));
+        EXPECT_TRUE(requests.paths.empty());
+
+        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_board.png"));
+
+        ASSERT_EQ(requests.paths.size(), 1u);
+        EXPECT_EQ(At(requests.paths, 0).ToStringView(), kBoard);
+        EXPECT_EQ(View().selectedPath, kBoard);
     }
 
     TEST_F(AssetBrowserAssetTest, ASearchTypedIntoTheToolbarThatMatchesNothingLeavesNoTile) {

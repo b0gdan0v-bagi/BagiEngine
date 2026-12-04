@@ -3,7 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
-#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Text/TextRenderer.h>
@@ -50,16 +50,13 @@ namespace BECore {
             return;
         }
 
-        float boxX = 0.0f;
-        float boxY = 0.0f;
-        float boxWidth = 0.0f;
-        float boxHeight = 0.0f;
-        if (auto transform = GetNode().GetComponent<TransformComponent>()) {
-            boxX = transform->_x;
-            boxY = transform->_y;
-            boxWidth = transform->_width;
-            boxHeight = transform->_height;
+        // The text takes the size of the box as the scale leaves it, but does not turn with its node
+        const Optional<NodeBox> nodeBox = FindNodeBox(GetNode());
+        // A box flattened to nothing shows no text: to the layout a width of 0 is no limit
+        if (nodeBox && nodeBox->IsFlat()) {
+            return;
         }
+        const Rect box = nodeBox ? nodeBox->GetUprightRect() : Rect{};
 
         // The text is laid out and rasterized in output pixels, so that a glyph lands on the pixels it was drawn for
         const float scale = renderer->GetViewTransform().scale;
@@ -69,8 +66,8 @@ namespace BECore {
         TextLayoutOptions options;
         options.fontSize = static_cast<float>(FontAtlasLibrary::QuantizeSize(_fontSize * scale));
         options.minFontSize = _minFontSize * scale;
-        options.maxWidth = boxWidth * scale;
-        options.maxHeight = boxHeight * scale;
+        options.maxWidth = box.w * scale;
+        options.maxHeight = box.h * scale;
         options.align = _align;
         options.overflow = _overflow;
         options.wrap = _wrap;
@@ -101,9 +98,9 @@ namespace BECore {
 
         const bool clip = layout.overflowed && _overflow == TextOverflow::Clip;
         if (clip) {
-            renderer->PushClipRect(renderer->GetViewTransform().ToOutput(boxX, boxY, boxWidth, boxHeight));
+            renderer->PushClipRect(renderer->GetViewTransform().ToOutput(box.x, box.y, box.w, box.h));
         }
-        TextRenderer::Draw(*renderer, *atlas, outlineAtlas.Get(), layout, boxX, boxY, _color, effects);
+        TextRenderer::Draw(*renderer, *atlas, outlineAtlas.Get(), layout, box.x, box.y, _color, effects);
         if (clip) {
             renderer->PopClipRect();
         }

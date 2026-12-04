@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<SceneManager contentVersion="6">
+<SceneManager contentVersion="7">
   <scenes>
     <scene
       type="Scene"
@@ -11,9 +11,8 @@
             <component
               type="TransformComponent"
               x="167.300003"
-              y="107.699997"
-              width="42.5"
-              height="71.6999969" />
+              y="107.699997" />
+            <component type="RectComponent" width="42.5" height="71.6999969" />
             <component
               type="QuadRendererComponent">
               <color
@@ -36,9 +35,8 @@
             <component
               type="TransformComponent"
               x="86.0999985"
-              y="24.2000008"
-              width="19"
-              height="233" />
+              y="24.2000008" />
+            <component type="RectComponent" width="19" height="233" />
             <component
               type="QuadRendererComponent">
               <color
@@ -55,9 +53,8 @@
             <component
               type="TransformComponent"
               x="182.899994"
-              y="21.3999996"
-              width="20.2000008"
-              height="20.1000004" />
+              y="21.3999996" />
+            <component type="RectComponent" width="20.2000008" height="20.1000004" />
             <component
               type="QuadRendererComponent">
               <color

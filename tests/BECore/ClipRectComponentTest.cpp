@@ -46,7 +46,8 @@ namespace BECore::Tests {
         /// A node of @p width x @p height at (@p x, @p y) with the components @p extra after the transform and the nodes @p children below it
         String Node(const char* name, float x, float y, float width, float height, int layer, const char* extra, const String& children = {}) {
             return Format(R"(<node name="{}" layer="{}"><components>
-  <component type="TransformComponent" x="{}" y="{}" width="{}" height="{}"/>{}
+  <component type="TransformComponent" x="{}" y="{}"/>
+  <component type="RectComponent" width="{}" height="{}"/>{}
 </components><children>{}</children></node>)",
                           name, layer, x, y, width, height, extra, children);
         }

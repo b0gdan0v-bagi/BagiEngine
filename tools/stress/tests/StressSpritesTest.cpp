@@ -1,4 +1,5 @@
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Text/TextComponent.h>
 #include <Common/AllocCheck.h>
 #include <Stress/Components/StressLifeComponent.h>
@@ -47,7 +48,7 @@ namespace BECore::Stress::Tests {
 
         Vec2 PositionOf(size_t i) const {
             const auto transform = Field().GetChildren()[i]->GetComponent<TransformComponent>();
-            return Vec2(transform->_x, transform->_y);
+            return transform->GetPosition2D();
         }
 
         Vector<IntrusivePtr<SceneNode>> Nodes() const {
@@ -174,20 +175,18 @@ namespace BECore::Stress::Tests {
         StartSprites();
         SetCount(100);
         Update();
-        const auto transform = Field().GetChildren()[7]->GetComponent<TransformComponent>();
-        const float x = transform->_x;
-        const float y = transform->_y;
-        const float width = transform->_width;
-        const float height = transform->_height;
+        const IntrusivePtr<SceneNode> node = Field().GetChildren()[7];
+        const auto transform = node->GetComponent<TransformComponent>();
+        const Vec2 position = transform->GetPosition2D();
+        const Optional<Vec2> size = GetNodeSize(*node);
+        ASSERT_TRUE(size);
 
         SetCount(600);
         Update();
 
         EXPECT_EQ(Field().GetChildren()[7]->GetComponent<TransformComponent>().Get(), transform.Get());
-        EXPECT_EQ(transform->_x, x);
-        EXPECT_EQ(transform->_y, y);
-        EXPECT_EQ(transform->_width, width);
-        EXPECT_EQ(transform->_height, height);
+        EXPECT_EQ(transform->GetPosition2D(), position);
+        EXPECT_EQ(GetNodeSize(*node).value_or(Vec2{}), *size);
     }
 
     TEST_F(StressSpritesTest, TheSizeFlagGivesEverySpriteThatSide) {
@@ -199,9 +198,10 @@ namespace BECore::Stress::Tests {
 
         ASSERT_EQ(Field().GetChildren().size(), 80u);
         for (const auto& node : Field().GetChildren()) {
-            const auto transform = node->GetComponent<TransformComponent>();
-            EXPECT_EQ(transform->_width, 300.0f);
-            EXPECT_EQ(transform->_height, 300.0f);
+            const Optional<Vec2> size = GetNodeSize(*node);
+            ASSERT_TRUE(size);
+            EXPECT_EQ(size->x, 300.0f);
+            EXPECT_EQ(size->y, 300.0f);
         }
     }
 
@@ -561,15 +561,15 @@ namespace BECore::Stress::Tests {
         auto transform = [&](size_t i) { return Field().GetChildren()[i]->GetComponent<TransformComponent>(); };
         Vector<float> before;
         for (size_t i = 0; i < 20; ++i) {
-            before.push_back(transform(i)->_rotation);
+            before.push_back(transform(i)->GetRotationDegrees());
         }
 
         Update();
 
         for (size_t i = 0; i < 20; ++i) {
-            EXPECT_NE(transform(i)->_rotation, before[i]) << i;
-            EXPECT_GE(transform(i)->_rotation, 0.0f);
-            EXPECT_LT(transform(i)->_rotation, 360.0f);
+            EXPECT_NE(transform(i)->GetRotationDegrees(), before[i]) << i;
+            EXPECT_GE(transform(i)->GetRotationDegrees(), 0.0f);
+            EXPECT_LT(transform(i)->GetRotationDegrees(), 360.0f);
         }
     }
 
@@ -580,7 +580,7 @@ namespace BECore::Stress::Tests {
             Update();
         }
         for (const auto& node : Field().GetChildren()) {
-            const float rotation = node->GetComponent<TransformComponent>()->_rotation;
+            const float rotation = node->GetComponent<TransformComponent>()->GetRotationDegrees();
             EXPECT_GE(rotation, 0.0f);
             EXPECT_LT(rotation, 360.0f);
         }

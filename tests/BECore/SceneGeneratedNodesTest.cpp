@@ -185,12 +185,13 @@ namespace BECore::Tests {
     TEST_F(SceneNodeDefaultsTest, ADefaultFieldIsLeftOutAndTheRestIsKept) {
         const IntrusivePtr<SceneNode> node = Load(
             R"(<node name="N"><components>
-  <component type="TransformComponent" x="0" y="0" width="50" height="20" rotation="0" pivotX="0.5" pivotY="0.5"/>
+  <component type="TransformComponent" x="0" y="0" scaleX="1"><rotation x="0" y="0" z="0" w="1"/></component>
+  <component type="RectComponent" width="50" height="20" pivotX="0.5" pivotY="0.5"/>
   <component type="QuadRendererComponent" blend="Alpha"/>
   <component type="SpriteRendererComponent" blend="Alpha" flipX="true"/>
 </components></node>)");
 
-        EXPECT_EQ(Written(*node, true), R"(<node name="N"><components><component type="TransformComponent" width="50" height="20"/>)"
+        EXPECT_EQ(Written(*node, true), R"(<node name="N"><components><component type="TransformComponent"/><component type="RectComponent" width="50" height="20"/>)"
                                         R"(<component type="QuadRendererComponent"/><component type="SpriteRendererComponent" flipX="true"/></components></node>)");
     }
 
@@ -199,19 +200,20 @@ namespace BECore::Tests {
         const auto transform = node->GetComponent<TransformComponent>();
         ASSERT_TRUE(transform);
 
-        transform->_rotation = 90.0f;
-        EXPECT_NE(Written(*node, true).find("rotation=\"90\""), String::npos);
+        transform->SetRotationDegrees(90.0f);
+        EXPECT_NE(Written(*node, true).find("<rotation "), String::npos);
 
-        transform->_rotation = 0.0f;
+        transform->SetRotationDegrees(0.0f);
         EXPECT_EQ(Written(*node, true).find("rotation"), String::npos);
         // Without the option every field is still written
-        EXPECT_NE(Written(*node, false).find("rotation=\"0\""), String::npos);
+        EXPECT_NE(Written(*node, false).find(R"(<rotation x="0" y="0" z="0" w="1"/>)"), String::npos);
     }
 
     TEST_F(SceneNodeDefaultsTest, TheWrittenTextLoadsBackToTheSameComponents) {
         const IntrusivePtr<SceneNode> node = Load(
             R"(<node name="N"><components>
-  <component type="TransformComponent" x="3" width="50" height="1" rotation="90" pivotX="0"/>
+  <component type="TransformComponent" x="3"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component>
+  <component type="RectComponent" width="50" height="1" pivotX="0"/>
   <component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>
   <component type="SpriteRendererComponent" spriteId="Hero" flipY="true" blend="Add"/>
 </components></node>)");

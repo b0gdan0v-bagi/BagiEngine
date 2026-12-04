@@ -7,6 +7,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/AssetBrowserPanelModel.gen.hpp>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -102,6 +103,11 @@ namespace BECore {
         if (_clickedAsset) {
             SelectAsset(_clickedAsset->ToStringView());
             _clickedAsset.reset();
+        }
+        if (_openedAsset) {
+            const PoolString opened = *_openedAsset;
+            _openedAsset.reset();
+            AssetOpenRequestEvent::Emit(opened);
         }
     }
 
@@ -341,6 +347,7 @@ namespace BECore {
         if (done->lowerLayerShows) {
             ShowMessage(Format("'{}' still leads to a file of a lower layer", oldPath));
         }
+        AssetMovedEvent::Emit(PoolString::Intern(oldPath), PoolString::Intern(done->newPath));
     }
 
     void AssetBrowserPanelModel::ShowProblem(String problem) {

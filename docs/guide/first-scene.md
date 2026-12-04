@@ -33,7 +33,7 @@ Make `$HOME/bagi-first-scene/config/SceneConfig.xml`. Write the skeleton; where 
 <!-- source: docs/guide/examples/first-scene/config/SceneConfig.xml -->
 ```xml
 <?xml version="1.0"?>
-<SceneManager contentVersion="6">
+<SceneManager contentVersion="7">
   <scenes>
 ...
     <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
@@ -64,7 +64,8 @@ A node is a named thing in the scene with components on it. A component is data:
 ```xml
 <node name="Sky" layer="-1">
   <components>
-    <component type="TransformComponent" x="0" y="0" width="1280" height="720" />
+    <component type="TransformComponent" x="0" y="0" />
+    <component type="RectComponent" width="1280" height="720" />
     <component type="QuadRendererComponent">
       <color r="24" g="30" b="50" a="255" />
     </component>
@@ -76,8 +77,9 @@ From `docs/guide/examples/first-scene/config/SceneConfig.xml`. (In the demo's fi
 
 Run it: the window is a dark blue now.
 
-- `TransformComponent` is the rectangle of the node: `x`, `y` is the top left corner, then `width` and `height`, in view units. This one covers the whole 1280 by 720 view.
-- `QuadRendererComponent` fills that rectangle with `color`: red, green, blue and alpha (opacity), each from 0 to 255.
+- `TransformComponent` places the node: `x`, `y` is the top left corner of its box, in view units; it can also turn the node (`<rotation>`) and stretch it (`scaleX`, `scaleY`). A node nested inside another one is placed from that node's corner, so it moves, turns and stretches with it. A group node with no `TransformComponent` of its own changes nothing.
+- `RectComponent` gives the box its size: `width` and `height`, in the same units. This box covers the whole 1280 by 720 view.
+- `QuadRendererComponent` fills that box with `color`: red, green, blue and alpha (opacity), each from 0 to 255.
 - `layer` orders drawing. A lower layer is drawn first, and the default is 0. A node with no layer that comes later in the file draws on top of an earlier one, so a background gets a lower layer to stay behind whatever you add, wherever it stands in the file.
 
 To see why, cut the `Sky` node, paste it after the last node you will write in step 4, and delete `layer="-1"`: the sky now covers everything. Put the layer back and it goes behind again.
@@ -90,7 +92,8 @@ Add this node after `Sky`:
 ```xml
 <node name="Title">
   <components>
-    <component type="TransformComponent" x="24" y="14" width="912" height="62" />
+    <component type="TransformComponent" x="24" y="14" />
+    <component type="RectComponent" width="912" height="62" />
     <component type="TextComponent" text="BagiEngine demo scene" fontFamily="Russo One" fontSize="46" align="Center" wrap="false" overflow="AutoFit" outlineWidth="2" shadowOffsetX="3" shadowOffsetY="4">
       <color r="255" g="226" b="140" a="255" />
       <outlineColor r="90" g="45" b="10" a="255" />
@@ -104,7 +107,7 @@ From `docs/guide/examples/first-scene/config/SceneConfig.xml`.
 
 Run it: a yellow title with a dark outline and a shadow appears at the top.
 
-- The text is drawn inside the rectangle of the node's `TransformComponent`, so the box decides where it sits: `align="Center"` centres the line inside the 912 units of the box.
+- The text is drawn inside the box of the node, so the box decides where it sits: `align="Center"` centres the line inside the 912 units of the box.
 - `text` is what is written, `fontSize` is the height in view units and `color` is the colour of the letters. `fontFamily` picks a font by the name the engine knows; leave it out and you get the default font (PT Sans).
 - `wrap="false"` keeps the text on one line, and `overflow="AutoFit"` makes it smaller when it does not fit the box.
 - `outlineWidth`, `outlineColor`, `shadowOffsetX`, `shadowOffsetY` and `shadowColor` are decoration. Delete them and the title is plain.
@@ -117,7 +120,8 @@ A sprite is a part of a picture that has a name:
 ```xml
 <node name="Gem">
   <components>
-    <component type="TransformComponent" x="88" y="150" width="120" height="112" />
+    <component type="TransformComponent" x="88" y="150" />
+    <component type="RectComponent" width="120" height="112" />
     <component type="SpriteRendererComponent" spriteId="DemoGem" fit="Contain" />
   </components>
 </node>
@@ -146,12 +150,12 @@ The scene of the four steps, as the demo draws it:
 
 The engine does not stop at a typo in a file; it starts and tells you in the log. Add `fontsize="46"` to the `TextComponent` of the title, next to the real `fontSize`, and run again. The terminal where you started the demo shows:
 
-<!-- illustration: the warning the engine writes for an unknown attribute; the time of day is whenever you run it, the numbers show where the mistake is (scenes[0], the second node, its second component) -->
+<!-- illustration: the warning the engine writes for an unknown attribute; the time of day is whenever you run it, the numbers show where the mistake is (scenes[0], the second node, its third component) -->
 ```text
-[Warning] [12:00:00.000] Config 'SceneConfig': scenes[0].nodes[1].components[1].fontsize: Unknown attribute 'fontsize', did you mean 'fontSize'?
+[Warning] [12:00:00.000] Config 'SceneConfig': scenes[0].nodes[1].components[2].fontsize: Unknown attribute 'fontsize', did you mean 'fontSize'?
 ```
 
-Read it from the left: the level (`Warning`), the time of day (the second bracket; yours differs), the file (`SceneConfig`), the path to the place (the first scene, the second node, the second component) and the attribute. The title looks the same, because the engine did not know the key and skipped it. Start with `--strict-config` and the same findings are written as errors.
+Read it from the left: the level (`Warning`), the time of day (the second bracket; yours differs), the file (`SceneConfig`), the path to the place (the first scene, the second node, the third component) and the attribute. The title looks the same, because the engine did not know the key and skipped it. Start with `--strict-config` and the same findings are written as errors.
 
 ## 6. See it in the editor
 
@@ -166,6 +170,6 @@ Open `Root` in the hierarchy of the Scene Editor tab: `Sky`, `Title` and `Gem` a
 
 ## What you did
 
-You wrote the data of a scene: nodes with a rectangle, and a quad, a text or a sprite on each. The layer sets the order, the view units make it independent of the window, and a game's own `config/` files replace the engine's of the same name.
+You wrote the data of a scene: nodes with a place and a box, and a quad, a text or a sprite on each. The layer sets the order, the view units make it independent of the window, and a game's own `config/` files replace the engine's of the same name.
 
 Next: [A UI screen](ui-screen.md), which uses the same nodes for buttons and panels.

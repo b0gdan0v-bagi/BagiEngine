@@ -459,7 +459,8 @@ namespace BECore::Tests {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="S"><nodes>
   <node name="Pad"><components>
-    <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+    <component type="TransformComponent" x="0" y="0"/>
+    <component type="RectComponent" width="100" height="100"/>
     <component type="ClickableComponent" actionName="ProviderPad"/>
   </components></node>
 </nodes></scene></scenes></SceneManager>)"));

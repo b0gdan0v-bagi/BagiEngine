@@ -211,7 +211,7 @@ namespace BECore::Tests {
         ASSERT_EQ(MemberOf(saved.Result(), "notes").Size(), 1u) << saved.Text().data();
         EXPECT_NE(RawOf(saved.Result(), "notes").find("1 instance"), String::npos) << saved.Text().data();
         SceneNode& instance = Require(FindNodeBelow(_active->GetRootNode(), "Box"));
-        EXPECT_EQ(Require(instance.GetComponent<TransformComponent>())._x, 10.0f);
+        EXPECT_EQ(Require(instance.GetComponent<TransformComponent>()).GetPosition2D().x, 10.0f);
         // With nothing to write there is nothing to say
         EXPECT_EQ(MemberOf(Call("doc_save", kDocument).Result(), "notes").Size(), 0u);
     }

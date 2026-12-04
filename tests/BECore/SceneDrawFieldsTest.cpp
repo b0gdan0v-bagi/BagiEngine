@@ -1,11 +1,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -25,12 +28,7 @@ namespace BECore::Tests {
         /// Adds a node with a transform at x = @p x and, when @p withQuad is set, a quad, under the root.
         IntrusivePtr<SceneNode> AddNode(Scene& scene, const char* name, float x, bool withQuad) {
             auto node = scene.CreateNode(PoolString::Intern(name), nullptr);
-            auto transform = BECore::New<TransformComponent>();
-            transform->_x = x;
-            transform->_y = x + 1.0f;
-            transform->_width = x + 2.0f;
-            transform->_height = x + 3.0f;
-            node->AddComponent(transform);
+            AddNodeBox(*node, {x, x + 1.0f, x + 2.0f, x + 3.0f});
             if (withQuad) {
                 node->AddComponent(BECore::New<QuadRendererComponent>());
             }
@@ -79,7 +77,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(IsGreen(At(calls, 0).color));
         }
 
-        Require(node->GetComponent<TransformComponent>())._x = 40.0f;
+        MoveToX(Require(node->GetComponent<TransformComponent>()), 40.0f);
         Require(node->GetComponent<QuadRendererComponent>())._color = kGreen;
 
         const Vector<DrawCall>& calls = Draw();
@@ -88,11 +86,37 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsGreen(At(calls, 0).color));
     }
 
+    TEST_F(SceneDrawFieldsTest, ARectSizeWrittenBetweenTwoDrawsShowsInTheSecondWithTheSameList) {
+        auto node = AddNode(*_scene, "Quad", 1.0f, true);
+        EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
+        const uint32_t builds = _scene->GetDrawListBuilds();
+
+        Require(node->GetComponent<RectComponent>()).SetSize({20.0f, 30.0f});
+
+        const Vector<DrawCall>& calls = Draw();
+        EXPECT_EQ(At(calls, 0).rect.w, 20.0f);
+        EXPECT_EQ(At(calls, 0).rect.h, 30.0f);
+        EXPECT_EQ(_scene->GetDrawListBuilds(), builds);
+    }
+
+    TEST_F(SceneDrawFieldsTest, ARemovedRectLeavesTheQuadNoSize) {
+        auto node = AddNode(*_scene, "Quad", 1.0f, true);
+        const auto rect = node->GetComponent<RectComponent>();
+        EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
+
+        node->RemoveComponent("RectComponent"_intern);
+        EXPECT_EQ(At(Draw(), 0).rect.w, 0.0f);
+        EXPECT_EQ(At(Draw(), 0).rect.h, 0.0f);
+
+        node->AddComponent(rect);
+        EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
+    }
+
     TEST_F(SceneDrawFieldsTest, ARotationSetBetweenTwoDrawsTurnsTheQuad) {
         auto node = AddNode(*_scene, "Quad", 5.0f, true);
         EXPECT_EQ(At(Draw(), 0).kind, DrawKind::Rect);
 
-        Require(node->GetComponent<TransformComponent>())._rotation = 30.0f;
+        Require(node->GetComponent<TransformComponent>()).SetRotationDegrees(30.0f);
 
         EXPECT_EQ(At(Draw(), 0).kind, DrawKind::Geometry);
     }
@@ -195,7 +219,7 @@ namespace BECore::Tests {
     TEST_F(SceneDrawFieldsTest, ARemovedNodeAndItsSubtreeAreNotDrawnAnyMore) {
         auto removed = AddNode(*_scene, "Removed", 1.0f, true);
         auto child = _scene->CreateNode("Child"_intern, removed.Get());
-        child->AddComponent(BECore::New<TransformComponent>());
+        AddNodeBox(*child, {2.0f, 0.0f, 3.0f, 3.0f});
         child->AddComponent(BECore::New<QuadRendererComponent>());
         AddNode(*_scene, "Kept", 4.0f, true);
         EXPECT_EQ(Draw().size(), 3u);

@@ -1,3 +1,4 @@
+#include <BECore/AssetInspectorProbe.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -380,6 +381,25 @@ namespace BECore::Tests {
 
         Command(EditorCommandIds::kAssetBrowserConfirm);
         EXPECT_FALSE(OnDisk("assets/board.png"));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, AConfirmedRenameAndDeleteTellWhereTheFileWentAndARefusedOneTellsNothing) {
+        const AssetMovedProbe moved;
+        Open();
+        _model.SelectAsset("assets/board.png");
+        Command(EditorCommandIds::kAssetBrowserRename);
+        View().change.newName = "table";
+        _model.Update();
+        _sceneDirty = true;
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        EXPECT_TRUE(moved.moves.empty());
+
+        _sceneDirty = false;
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        Command(EditorCommandIds::kAssetBrowserDelete);
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+
+        EXPECT_EQ(moved.moves, (Vector<String>{"assets/board.png -> assets/table.png", "assets/table.png -> "}));
     }
 
     TEST_F(AssetBrowserPanelModelTest, ClosingThePanelDropsTheQuestion) {

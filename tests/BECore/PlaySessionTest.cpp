@@ -47,19 +47,19 @@ namespace BECore::Tests {
                 ++starts;
                 EXPECT_EQ(test._session.GetState(), PlayState::Play);
                 // A change at once: only a capture taken before this call takes it back
-                test.Transform()._x = kPlayedX;
+                MoveToX(test.Transform(), kPlayedX);
             }
 
             void StopPlay() override {
                 ++stops;
                 test._order.push_back("stop");
                 EXPECT_EQ(test._session.GetState(), PlayState::Edit);
-                EXPECT_FLOAT_EQ(test.Transform()._x, kPlayedX) << "the scenes are restored after the game stopped";
+                EXPECT_FLOAT_EQ(test.Transform().GetPosition2D().x, kPlayedX) << "the scenes are restored after the game stopped";
                 blockedWhileStopping = test._session.IsSaveBlocked();
                 // Neither starts nor ends anything from inside a Stop
                 test._session.Play(true);
                 test._session.Stop();
-                test.Transform()._x = kStoppingX;
+                MoveToX(test.Transform(), kStoppingX);
             }
 
             PlaySessionTest& test;
@@ -78,7 +78,7 @@ namespace BECore::Tests {
 
             void OnCaptured() {
                 test._order.push_back("captured");
-                EXPECT_FLOAT_EQ(test.Transform()._x, kAuthoredX) << "ahead of the game";
+                EXPECT_FLOAT_EQ(test.Transform().GetPosition2D().x, kAuthoredX) << "ahead of the game";
             }
 
             void OnWillRestore() {
@@ -91,7 +91,7 @@ namespace BECore::Tests {
             void OnRestored() {
                 test._order.push_back("restored");
                 EXPECT_EQ(test._session.GetState(), PlayState::Edit);
-                EXPECT_FLOAT_EQ(test.Transform()._x, kAuthoredX);
+                EXPECT_FLOAT_EQ(test.Transform().GetPosition2D().x, kAuthoredX);
             }
 
             PlaySessionTest& test;
@@ -182,7 +182,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(_order, (Vector<String>{"captured", "will restore", "stop", "restored"}));
         EXPECT_EQ(_session.GetState(), PlayState::Edit);
-        EXPECT_FLOAT_EQ(Transform()._x, kAuthoredX);
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kAuthoredX);
         EXPECT_EQ(Node().GetRuntimeId(), id);
         EXPECT_EQ(host.starts, 1);
         EXPECT_EQ(host.stops, 1);

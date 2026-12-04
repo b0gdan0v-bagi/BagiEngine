@@ -58,7 +58,8 @@ namespace BECore::Demo {
             float amount = 0.0f;   ///< what is added now
             float written = 0.0f;  ///< what was written last; another value in the transform is somebody else's edit
 
-            void Apply(float& value, float newAmount);
+            /// @return the value to write over @p current, which the caller read from the transform
+            [[nodiscard]] float Apply(float current, float newAmount);
         };
 
         void OnUpdate(const SceneEvents::SceneUpdateEvent& e);

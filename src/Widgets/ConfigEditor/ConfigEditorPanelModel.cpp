@@ -5,8 +5,6 @@
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/ConfigEditorPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <imgui.h>
-#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -18,6 +16,7 @@ namespace BECore {
 
     void ConfigEditorPanelModel::Initialize() {
         _store.Initialize();
+        _storeHandle = ConfigDocumentStoreRegistry::GetInstance().Register(_store);
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         // The closure keeps `this` only: it is called inside the frame and the handle ends with the model
@@ -30,7 +29,6 @@ namespace BECore {
 
     void ConfigEditorPanelModel::UseConfigManager(ConfigManager* manager) {
         _store.UseConfigManager(manager);
-        _drawnOpenCount = 0;
         _viewDirty = true;
     }
 
@@ -40,8 +38,8 @@ namespace BECore {
         if (!selected.Empty()) {
             append(selected, HasUnsavedEdits());
         }
-        // A client edits configs the panel does not show
-        _store.ForEachHeld([selected, &append](ConfigDocumentSession& session) {
+        // A client and the window of an asset edit configs the panel does not show
+        _store.ForEachSession([selected, &append](ConfigDocumentSession& session) {
             if (session.GetName() != selected && session.HasUnsavedEdits()) {
                 append(session.GetName(), true);
             }
@@ -55,8 +53,6 @@ namespace BECore {
 
     void ConfigEditorPanelModel::SelectConfig(PoolString name) {
         _store.Select(name);
-        // Every session counts its openings alone, so the drawers are made again after any switch
-        _drawnOpenCount = 0;
         _viewDirty = true;
     }
 
@@ -99,43 +95,17 @@ namespace BECore {
         if (session == nullptr) {
             return EditResult::NothingToDo;
         }
-        const EditResult result = session->JumpTo(position, [this](StringView key) { _tree.Forget(key); });
+        // The view of the session sees the step by the version of the history, so nothing of its fields is forgotten here
+        const EditResult result = session->JumpTo(position, [](StringView) {});
         if (result != EditResult::NothingToDo) {
-            if (const ReflectedConfigDocument* document = session->GetDocument()) {
-                // The headers name the types of the elements
-                _objects.Prepare(*document);
-            }
             RebuildView();
         }
         return result;
     }
 
-    void ConfigEditorPanelModel::SyncDrawers(ConfigDocumentSession& session) {
-        if (_drawnOpenCount == session.GetOpenCount()) {
-            return;
-        }
-        _drawnOpenCount = session.GetOpenCount();
-        _tree.Clear();
-        if (const ReflectedConfigDocument* document = session.GetDocument()) {
-            _objects.Prepare(*document);
-        }
-    }
-
     void ConfigEditorPanelModel::DrawConfig() {
-        // Asked every frame, ahead of what the slot draws, which records the edits of this one
-        const bool gestureEnded = _gesture.Ended(ImGui::GetActiveID());
-        ConfigDocumentSession* const session = _store.GetSelected();
-        if (session == nullptr) {
-            return;
-        }
-        if (gestureEnded) {
-            session->GetHistory().Seal();
-        }
-        SyncDrawers(*session);
-        if (ReflectedConfigDocument* const document = session->GetDocument()) {
-            _objects.Draw(*document);
-        } else if (const XmlNode root = _store.GetConfigManager().GetConfig(session->GetName())) {
-            _tree.Draw(root, session->GetStagedChanges(), [session](const ConfigTextAddress& address, StringView value) { session->StageText(address, value); });
+        if (ConfigDocumentSession* const session = _store.GetSelected()) {
+            _sessionView.Draw(*session);
         }
     }
 
@@ -146,7 +116,8 @@ namespace BECore {
                 continue;
             }
             if (config != _store.GetSelectedName()) {
-                if (!HasUnsavedEdits()) {
+                // A window that shows the config left keeps its edits, so nothing is asked
+                if (!HasUnsavedEdits() || _store.IsShown(_store.GetSelectedName())) {
                     SelectConfig(config);
                 } else {
                     _pendingSwitchConfig = config;
@@ -175,7 +146,10 @@ namespace BECore {
     }
 
     void ConfigEditorPanelModel::OnOpenChanged(bool open) {
-        if (!open) {
+        if (open) {
+            // A window may have saved while the panel was not updated
+            _viewDirty = true;
+        } else {
             EditorUndoRegistry::GetInstance().Release(*this);
         }
     }
@@ -195,6 +169,10 @@ namespace BECore {
             return true;
         }
         if (is(EditorCommandIds::kConfigSave)) {
+            // Another editor of the configs is what the person looks at, and saves its own
+            if (_store.IsSaveClaimed()) {
+                return false;
+            }
             // The rule of the Save button: a config is selected and has unsaved edits
             if (HasUnsavedEdits()) {
                 SaveSelectedConfig();

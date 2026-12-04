@@ -3,6 +3,7 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/ClipRectComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -20,9 +21,10 @@ namespace BECore::Tests {
         constexpr size_t kSpilledComponents = SceneNode::kInlineComponents + 2;
         constexpr size_t kSpilledChildren = SceneNode::kInlineChildren + 2;
 
-        // Four distinct types, in the order a node lists them: a node holds one component of each type
+        // Five distinct types, in the order a node lists them: a node holds one component of each type
         constexpr StringView kComponentXml[] = {
-            R"(<component type="TransformComponent" x="1" y="2" width="3" height="4"/>)",
+            R"(<component type="TransformComponent" x="1" y="2"/>)",
+            R"(<component type="RectComponent" width="3" height="4"/>)",
             R"(<component type="ClipRectComponent"/>)",
             R"(<component type="ClickableComponent" actionName="Tap"/>)",
             R"(<component type="QuadRendererComponent"/>)",
@@ -102,13 +104,15 @@ namespace BECore::Tests {
         // One round is the warm-up: the pool of nodes holds its page and the registry its free entity afterwards
         const auto buildAndDrop = [&]() {
             const auto transform = New<TransformComponent>();
+            const auto rect = New<RectComponent>();
             const auto clip = New<ClipRectComponent>();
-            static_assert(SceneNode::kInlineComponents == 2, "the two components below are the inline count");
+            static_assert(SceneNode::kInlineComponents == 3, "the three components below are the inline count");
             static_assert(SceneNode::kInlineChildren == 1, "the one child below is the inline count");
 
             const AllocCount made = CountAllocations([&] {
                 const IntrusivePtr<SceneNode> node = parent->AddChild("Node"_intern);
                 node->AddComponent(transform);
+                node->AddComponent(rect);
                 node->AddComponent(clip);
                 node->AddChild("Child"_intern);
                 EXPECT_EQ(node->GetComponents().size(), SceneNode::kInlineComponents);
@@ -133,7 +137,7 @@ namespace BECore::Tests {
 
         ASSERT_EQ(wide.GetComponents().size(), kSpilledComponents);
         ASSERT_EQ(wide.GetChildren().size(), kSpilledChildren);
-        EXPECT_EQ(ComponentNames(wide), "TransformComponent ClipRectComponent ClickableComponent QuadRendererComponent");
+        EXPECT_EQ(ComponentNames(wide), "TransformComponent RectComponent ClipRectComponent ClickableComponent QuadRendererComponent");
         EXPECT_EQ(TreeOf(wide), "C0 C1 C2");
         EXPECT_EQ(wide.GetChildren()[2]->GetParent(), &wide);
     }
@@ -145,7 +149,7 @@ namespace BECore::Tests {
         wide.RemoveComponent("ClipRectComponent"_intern);
         wide.RemoveChild(&Node("C1"));
 
-        EXPECT_EQ(ComponentNames(wide), "TransformComponent ClickableComponent QuadRendererComponent");
+        EXPECT_EQ(ComponentNames(wide), "TransformComponent RectComponent ClickableComponent QuadRendererComponent");
         EXPECT_EQ(TreeOf(wide), "C0 C2");
 
         // The spilled list went back under the inline count of children and still takes new entries at the end
@@ -175,17 +179,17 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Load(WideSceneText(kSpilledComponents, kSpilledChildren)));
 
         constexpr StringView kExpected =
-            R"(<root name="Main" viewWidth="0" viewHeight="0"><nodes><item type="SceneNode" name="Wide" layer="3" sourceRef=""><components><item type="TransformComponent" enabled="true" x="1" y="2" width="3" height="4" rotation="0" pivotX="0.5" pivotY="0.5"/><item type="ClipRectComponent" enabled="true"/><item type="ClickableComponent" enabled="true" actionName="Tap" shape="Rect" blocksInput="false"/><item type="QuadRendererComponent" enabled="true" blend="Alpha"><color r="255" g="0" b="0" a="255"/></item></components><children><item type="SceneNode" name="C0" layer="0" sourceRef=""><components/><children/></item><item type="SceneNode" name="C1" layer="0" sourceRef=""><components/><children/></item><item type="SceneNode" name="C2" layer="0" sourceRef=""><components/><children/></item></children></item></nodes></root>)";
+            R"(<root name="Main" viewWidth="0" viewHeight="0"><nodes><item type="SceneNode" name="Wide" layer="3" sourceRef=""><components><item type="TransformComponent" enabled="true" x="1" y="2" z="0" scaleX="1" scaleY="1" scaleZ="1"><rotation x="0" y="0" z="0" w="1"/></item><item type="RectComponent" enabled="true" width="3" height="4" pivotX="0.5" pivotY="0.5"/><item type="ClipRectComponent" enabled="true"/><item type="ClickableComponent" enabled="true" actionName="Tap" shape="Rect" blocksInput="false"/><item type="QuadRendererComponent" enabled="true" blend="Alpha"><color r="255" g="0" b="0" a="255"/></item></components><children><item type="SceneNode" name="C0" layer="0" sourceRef=""><components/><children/></item><item type="SceneNode" name="C1" layer="0" sourceRef=""><components/><children/></item><item type="SceneNode" name="C2" layer="0" sourceRef=""><components/><children/></item></children></item></nodes></root>)";
         EXPECT_EQ(SavedScene(), kExpected);
     }
 
     TEST_F(SceneNodeInlineListsTest, ANodeWithinTheInlineCountsIsSavedAsTheTextTheVectorFormWrote) {
         constexpr StringView kNode =
-            R"(<node name="Small" layer="1"><components><component type="TransformComponent" x="1" y="2" width="3" height="4"/><component type="ClipRectComponent"/></components><children><node name="Leaf"/></children></node>)";
+            R"(<node name="Small" layer="1"><components><component type="TransformComponent" x="1" y="2"/><component type="RectComponent" width="3" height="4"/><component type="ClipRectComponent"/></components><children><node name="Leaf"/></children></node>)";
         ASSERT_NO_FATAL_FAILURE(Load(SceneConfigText(kNode)));
 
         constexpr StringView kExpected =
-            R"(<root name="Main" viewWidth="0" viewHeight="0"><nodes><item type="SceneNode" name="Small" layer="1" sourceRef=""><components><item type="TransformComponent" enabled="true" x="1" y="2" width="3" height="4" rotation="0" pivotX="0.5" pivotY="0.5"/><item type="ClipRectComponent" enabled="true"/></components><children><item type="SceneNode" name="Leaf" layer="0" sourceRef=""><components/><children/></item></children></item></nodes></root>)";
+            R"(<root name="Main" viewWidth="0" viewHeight="0"><nodes><item type="SceneNode" name="Small" layer="1" sourceRef=""><components><item type="TransformComponent" enabled="true" x="1" y="2" z="0" scaleX="1" scaleY="1" scaleZ="1"><rotation x="0" y="0" z="0" w="1"/></item><item type="RectComponent" enabled="true" width="3" height="4" pivotX="0.5" pivotY="0.5"/><item type="ClipRectComponent" enabled="true"/></components><children><item type="SceneNode" name="Leaf" layer="0" sourceRef=""><components/><children/></item></children></item></nodes></root>)";
         EXPECT_EQ(SavedScene(), kExpected);
     }
 

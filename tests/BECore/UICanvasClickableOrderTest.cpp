@@ -23,14 +23,16 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="Under" layer="5"><components>
-      <component type="TransformComponent" x="0" y="0" width="300" height="300"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="300" height="300"/>
       <component type="ClickableComponent" actionName="ActUnder"/>
     </components></node>
     <node name="Canvas" layer="10"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
     </components></node>
     <node name="Over" layer="15"><components>
-      <component type="TransformComponent" x="400" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="400" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="ClickableComponent" actionName="ActOver"/>
     </components></node>
   </nodes></scene>

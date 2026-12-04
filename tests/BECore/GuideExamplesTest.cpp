@@ -4,6 +4,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -242,15 +243,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(sky->GetSourceRef().Empty());
         for (const SceneNode* badge : {one, two, three}) {
             EXPECT_EQ(badge->GetSourceRef(), "nodes/Badge"_intern) << badge->GetName().CStr();
-            EXPECT_EQ(badge->GetComponents().size(), 3u) << "the prefab's Transform, Quad and Text, an override adds none";
+            EXPECT_EQ(badge->GetComponents().size(), 4u) << "the prefab's Transform, Rect, Quad and Text, an override adds none";
         }
 
         // what an instance names changes; what it leaves out is the prefab's
         const auto oneTransform = one->GetComponent<TransformComponent>();
         const auto oneText = one->GetComponent<TextComponent>();
         ASSERT_TRUE(oneTransform && oneText);
-        EXPECT_FLOAT_EQ(oneTransform->_x, 100.0f);
-        EXPECT_FLOAT_EQ(oneTransform->_width, 220.0f);
+        EXPECT_FLOAT_EQ(oneTransform->GetPosition2D().x, 100.0f);
+        EXPECT_FLOAT_EQ(GetNodeSize(*one).value_or(Vec2{}).x, 220.0f);
         EXPECT_EQ(oneText->_text, "One");
         EXPECT_FLOAT_EQ(oneText->_fontSize, 32.0f);
 

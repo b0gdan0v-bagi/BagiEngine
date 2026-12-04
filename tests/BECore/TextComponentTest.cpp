@@ -1,6 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
@@ -22,7 +23,8 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Plain"><nodes>
     <node name="Label"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Hello" fontSize="24">
         <color r="255" g="128" b="0" a="200"/>
       </component>
@@ -30,13 +32,15 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="300"><nodes>
     <node name="Label"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Hello" fontSize="24"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Styled"><nodes>
     <node name="Label"><components>
-      <component type="TransformComponent" x="0" y="0" width="200" height="80"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="200" height="80"/>
       <component type="TextComponent" text="Привет, мир" fontSize="20" align="Center" overflow="Ellipsis" wrap="false" lineSpacing="1.5" minFontSize="9"/>
     </components></node>
   </nodes></scene>
@@ -218,6 +222,24 @@ namespace BECore::Tests {
         const TextLayoutResult& layout = Label("Styled")->GetLastLayout();
         ASSERT_EQ(layout.lines.size(), 1u);
         EXPECT_NEAR(layout.lines[0].x + layout.lines[0].width * 0.5f, 100.0f, 0.1f);
+    }
+
+    TEST_F(TextComponentTest, TheTextIsLaidOutInTheScaledBoxAndNotItselfScaled) {
+        Draw("Styled");
+        const float height = Label("Styled")->GetLastLayout().lineHeight;
+
+        TransformComponent& transform = Require(Label("Styled")->GetNode().FindTransform());
+        transform.SetScale2D({2.0f, 1.0f});
+        Draw("Styled");
+
+        // 400 wide from x -100: the line is centred where it was
+        const TextLayoutResult& layout = Label("Styled")->GetLastLayout();
+        EXPECT_NEAR(layout.lines.front().x + layout.lines.front().width * 0.5f, 200.0f, 0.1f);
+        EXPECT_FLOAT_EQ(layout.lineHeight, height);
+
+        transform.SetScale2D({0.0f, 1.0f});
+        Draw("Styled");
+        EXPECT_TRUE(_renderer->calls.empty());
     }
 
     TEST_F(TextComponentTest, ClipPushesTheBoxAroundATextThatOverflows) {

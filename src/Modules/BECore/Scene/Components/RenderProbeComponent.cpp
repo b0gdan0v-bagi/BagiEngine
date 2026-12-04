@@ -3,7 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/DrawTransform.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/RenderProbeComponent.gen.hpp>
@@ -145,9 +145,9 @@ namespace BECore {
 
         float originX = 0.0f;
         float originY = 0.0f;
-        if (auto transform = GetNode().GetComponent<TransformComponent>()) {
-            originX = transform->_x;
-            originY = transform->_y;
+        if (const Optional<NodeBox> box = FindNodeBox(GetNode())) {
+            originX = box->GetUprightRect().x;
+            originY = box->GetUprightRect().y;
         }
         const auto cellX = [originX](int index) { return originX + static_cast<float>(index) * (kCell + kGap); };
 

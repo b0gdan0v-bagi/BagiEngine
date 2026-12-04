@@ -6,6 +6,8 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIColor.h>
@@ -40,33 +42,40 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="A"><nodes>
     <node name="OneShot"><components>
-      <component type="TransformComponent" x="96" y="48" width="8" height="4"/>
+      <component type="TransformComponent" x="96" y="48"/>
+      <component type="RectComponent" width="8" height="4"/>
       <component type="ParticleEmitterComponent"><effect burstCount="8" maxParticles="32" lifetimeMin="0.5" lifetimeMax="0.5"/></component>
     </components></node>
     <node name="Glow"><components>
-      <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent"><effect burstCount="3" blend="Add" lifetimeMin="0.5" lifetimeMax="0.5"/></component>
     </components></node>
     <node name="Manual"><components>
-      <component type="TransformComponent" x="96" y="48" width="8" height="4"/>
+      <component type="TransformComponent" x="96" y="48"/>
+      <component type="RectComponent" width="8" height="4"/>
       <component type="ParticleEmitterComponent" playOnStart="false" burstAction="Pop">
         <effect burstCount="5" maxParticles="16" lifetimeMin="1" lifetimeMax="1" speedMin="0" speedMax="0"><size from="10" to="10"/></effect>
       </component>
     </components></node>
     <node name="Loop"><components>
-      <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false"><effect looping="true" rate="32" maxParticles="64" lifetimeMin="1" lifetimeMax="1"/></component>
     </components></node>
     <node name="Spark"><components>
-      <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false"><effect burstCount="2" spriteId="ParticleTestSpark" speedMin="0" speedMax="0"/></component>
     </components></node>
     <node name="Unknown"><components>
-      <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false"><effect burstCount="2" spriteId="NoSuchSprite"/></component>
     </components></node>
     <node name="Serial"><components>
-      <component type="TransformComponent" x="40" y="30" width="0" height="0"/>
+      <component type="TransformComponent" x="40" y="30"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false">
         <effect burstCount="3000" maxParticles="4096" seed="5" lifetimeMin="6" lifetimeMax="10" speedMin="10" speedMax="60" spread="360" sizeJitter="0.4" rotationJitter="90" spriteId="ParticleTestSpark">
           <size from="6" to="14"/><rotation from="0" to="200"/>
@@ -75,7 +84,8 @@ namespace BECore::Tests {
       </component>
     </components></node>
     <node name="Parallel"><components>
-      <component type="TransformComponent" x="40" y="30" width="0" height="0"/>
+      <component type="TransformComponent" x="40" y="30"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false">
         <effect burstCount="3000" maxParticles="4096" seed="5" lifetimeMin="6" lifetimeMax="10" speedMin="10" speedMax="60" spread="360" sizeJitter="0.4" rotationJitter="90" spriteId="ParticleTestSpark">
           <size from="6" to="14"/><rotation from="0" to="200"/>
@@ -86,7 +96,8 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="B"><nodes>
     <node name="Manual"><components>
-      <component type="TransformComponent" x="96" y="48" width="8" height="4"/>
+      <component type="TransformComponent" x="96" y="48"/>
+      <component type="RectComponent" width="8" height="4"/>
       <component type="ParticleEmitterComponent" burstAction="Pop"><effect burstCount="5"/></component>
     </components></node>
   </nodes></scene>
@@ -338,6 +349,20 @@ namespace BECore::Tests {
         ASSERT_EQ(calls.size(), 1u);
         EXPECT_NEAR(calls[0].rect.x + calls[0].rect.w * 0.5f, 100.0f, kTolerance) << "the center of the rect (96, 48, 8, 4)";
         EXPECT_NEAR(calls[0].rect.y + calls[0].rect.h * 0.5f, 50.0f, kTolerance);
+    }
+
+    TEST_F(ParticleEmitterComponentTest, TheEmissionAreaIsTheScaledRectOfTheNode) {
+        auto emitter = Emitter("Manual");
+        SceneNode& node = emitter->GetNode();
+        ASSERT_TRUE(SetNodePivot(node, {0.0f, 0.0f}));
+        Require(node.FindTransform()).SetScale2D({2.0f, 2.0f});
+
+        InputEvents::ActionEvent::Emit("Pop"_intern);
+
+        const auto calls = Draw();
+        ASSERT_EQ(calls.size(), 1u);
+        EXPECT_NEAR(calls[0].rect.x + calls[0].rect.w * 0.5f, 104.0f, kTolerance) << "the center of the rect (96, 48, 16, 8)";
+        EXPECT_NEAR(calls[0].rect.y + calls[0].rect.h * 0.5f, 52.0f, kTolerance);
     }
 
     TEST_F(ParticleEmitterComponentTest, AnInactiveSceneNeitherBurstsNorUpdatesNorDraws) {

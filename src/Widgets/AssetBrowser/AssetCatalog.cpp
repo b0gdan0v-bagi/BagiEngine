@@ -61,8 +61,14 @@ namespace BECore {
             return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
         }
 
-        bool EndsWithIgnoreCase(StringView text, StringView suffix) {
-            return text.size() >= suffix.size() && EqualsIgnoreAsciiCase(text.substr(text.size() - suffix.size()), suffix);
+        /// The extensions of `AddAssetExtension`. A function-local static: additions come from static initializers of other files
+        Vector<String>& AddedExtensions() {
+            static Vector<String> extensions;
+            return extensions;
+        }
+
+        bool IsAddedExtension(StringView extension) {
+            return eastl::any_of(AddedExtensions().begin(), AddedExtensions().end(), [extension](const String& added) { return EqualsIgnoreAsciiCase(extension, added); });
         }
 
         /// What the file of the top layer says a `.xml` under `config` is
@@ -77,6 +83,10 @@ namespace BECore {
 
     bool EqualsIgnoreAsciiCase(StringView left, StringView right) {
         return left.size() == right.size() && eastl::equal(left.begin(), left.end(), right.begin(), [](char a, char b) { return ToLowerAscii(a) == ToLowerAscii(b); });
+    }
+
+    bool EndsWithIgnoreAsciiCase(StringView text, StringView suffix) {
+        return text.size() >= suffix.size() && EqualsIgnoreAsciiCase(text.substr(text.size() - suffix.size()), suffix);
     }
 
     bool ContainsIgnoreAsciiCase(StringView text, StringView part) {
@@ -94,7 +104,7 @@ namespace BECore {
     }
 
     bool IsAssetSidecar(StringView virtualPath) {
-        return EndsWithIgnoreCase(PathFilename(virtualPath), kSidecarSuffix);
+        return EndsWithIgnoreAsciiCase(PathFilename(virtualPath), kSidecarSuffix);
     }
 
     Span<const StringView> GetTextureExtensions() {
@@ -106,7 +116,7 @@ namespace BECore {
         if (IsAssetSidecar(name)) {
             return AssetKind::None;
         }
-        if (EndsWithIgnoreCase(name, kUiXmlSuffix)) {
+        if (EndsWithIgnoreAsciiCase(name, kUiXmlSuffix)) {
             return AssetKind::UiDocument;
         }
         const StringView extension = PathExtension(name);
@@ -119,7 +129,15 @@ namespace BECore {
             }
             return listed.kind;
         }
-        return AssetKind::None;
+        return IsAddedExtension(extension) ? AssetKind::Other : AssetKind::None;
+    }
+
+    void AddAssetExtension(StringView extension) {
+        const bool listed =
+            eastl::any_of(eastl::begin(kAssetExtensions), eastl::end(kAssetExtensions), [extension](const AssetExtension& row) { return EqualsIgnoreAsciiCase(extension, row.extension); });
+        if (!listed && !IsAddedExtension(extension)) {
+            AddedExtensions().push_back(String(extension));
+        }
     }
 
     AssetKind AssetKindOfConfigXml(StringView virtualPath, StringView rootElementName) {
@@ -135,9 +153,13 @@ namespace BECore {
     }
 
     void AssetCatalog::Rebuild(const FileSystem& fileSystem) {
-        Array<StringView, eastl::size(kAssetExtensions)> extensions;
-        for (size_t i = 0; i < extensions.size(); ++i) {
-            extensions[i] = kAssetExtensions[i].extension;
+        Vector<StringView> extensions;
+        extensions.reserve(eastl::size(kAssetExtensions) + AddedExtensions().size());
+        for (const AssetExtension& listed : kAssetExtensions) {
+            extensions.push_back(listed.extension);
+        }
+        for (const String& added : AddedExtensions()) {
+            extensions.push_back(added);
         }
 
         _files.clear();

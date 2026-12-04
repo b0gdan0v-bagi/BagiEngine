@@ -1,7 +1,6 @@
 #pragma once
 
 #include <BECore/Edit/CommandHistory.h>
-#include <BECore/Edit/EditGesture.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
@@ -10,8 +9,7 @@
 #include <Widgets/ConfigEditor/ConfigDocumentSource.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/ConfigEditor/ConfigEditCommands.h>
-#include <Widgets/ConfigEditor/ConfigTreeDrawer.h>
-#include <Widgets/ConfigEditor/ReflectedConfigDrawer.h>
+#include <Widgets/ConfigEditor/ConfigSessionView.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
@@ -60,8 +58,9 @@ namespace BECore {
      * @brief The model of the Config Editor asset: the selection and the questions of Reload and of a switch behind a reflected view
      *
      * The panel is a view over the session of the selected config in a `ConfigDocumentStore` of its own: the edits, their steps and the save rules are
-     * the session's. The `doc_*` control methods edit the same sessions (`ConfigDocumentSource`). Typed objects are drawn by `ReflectedConfigDrawer` and the XML tree of a text config by
-     * `ConfigTreeDrawer`, both in the slot `configTree`, registered by `Initialize`. Edits stay in memory until Save; Reload and switching configs ask first when there are some. The model is an undo
+     * the session's. The `doc_*` control methods edit the same sessions (`ConfigDocumentSource`), and so does whoever finds the store in
+     * `ConfigDocumentStoreRegistry`. The session is drawn by a `ConfigSessionView` in the slot `configTree`, registered by `Initialize`. Edits stay in
+     * memory until Save; Reload and switching configs ask first when there are some, unless a window keeps showing the config left. The model is an undo
      * target (`EditorUndoRegistry`): it takes the focus with its window, gives it back when the panel closes, and runs `edit.undo` and `edit.redo` only while it has it.
      *
      * Commands (`EditorCommandIds`): `config.save`, `configEditor.select` (the argument is the name of a loaded config; any other text does nothing),
@@ -73,7 +72,7 @@ namespace BECore {
     public:
         ConfigEditorPanelModel() = default;
 
-        /// Starts the store and registers the `editor_state` source, the document source and the slot; called once by the widget that hosts the model
+        /// Starts the store and registers it, the `editor_state` source, the document source and the slot; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
@@ -101,7 +100,7 @@ namespace BECore {
             return session != nullptr && session->HasUnsavedEdits();
         }
 
-        /// For `editor_state` (`.claude/rules/control-editor-api.md`): the selected config with its unsaved flag, and every other held one with unsaved edits
+        /// For `editor_state` (`.claude/rules/control-editor-api.md`): the selected config with its unsaved flag, and every other session with unsaved edits
         void AppendDocuments(Vector<EditorDocumentState>& out);
 
         /// What `Initialize` registers for the `doc_*` methods: the configs over the store of this model
@@ -112,7 +111,7 @@ namespace BECore {
         /**
          * @brief What a click on the list does without unsaved edits: shows the session of @p name, a new one unless the store keeps one
          *
-         * Asks nothing. The session left stays when it is held or unsaved (`ConfigDocumentStore`).
+         * Asks nothing. The session left stays when it is held, shown or unsaved (`ConfigDocumentStore`).
          */
         void SelectConfig(PoolString name);
 
@@ -169,8 +168,6 @@ namespace BECore {
         void RequestReload();
         void ReloadSelectedConfig();
         void DrawConfig();
-        /// Makes the drawers fit @p session when its document is not the one they were made for
-        void SyncDrawers(ConfigDocumentSession& session);
         void RebuildView();
 
         ConfigDocumentStore _store;
@@ -178,11 +175,8 @@ namespace BECore {
         ConfigDocumentSource _documentSource{_store, [this] { _viewDirty = true; }};
         PoolString _pendingSwitchConfig;  // config to switch to after confirming discard
 
-        ConfigTreeDrawer _tree;
-        ReflectedConfigDrawer _objects;
-        uint32_t _drawnOpenCount = 0;  // `GetOpenCount` of the selected session the drawers were made for; 0: for none
-        CommandHistory _noHistory;     // what `GetHistory` answers with no selection
-        EditGesture _gesture;
+        ConfigSessionView _sessionView;  // of the selected session, in the slot
+        CommandHistory _noHistory;       // what `GetHistory` answers with no selection
         bool _showReloadConfirm = false;
         bool _showSwitchConfirm = false;
 
@@ -193,6 +187,7 @@ namespace BECore {
         bool _viewDirty = true;
 
         // The registrations come last: they end first, while the members their callbacks read are alive
+        ConfigDocumentStoreHandle _storeHandle;
         EditorDocumentsHandle _documents;  // the source of `editor_state`
         ContentDocumentsHandle _contentDocuments;
         PanelSlotHandle _treeSlot;

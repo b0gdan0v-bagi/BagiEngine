@@ -569,9 +569,9 @@ namespace BECore::Tests {
         constexpr size_t kSceneGroups = 600;
         constexpr StringView kSceneHudRef = "nodes/AssetLoadHud";
 
-        /// The node file the scene references: two components and a child, overridden by name at each use
+        /// The node file the scene references: three components and a child, overridden by name at each use
         String SceneHudFile() {
-            return Format(R"(<node contentVersion="{}" name="Hud" layer="10"><components><component type="TransformComponent" x="1" y="2" width="3" height="4"/>)"
+            return Format(R"(<node contentVersion="{}" name="Hud" layer="10"><components><component type="TransformComponent" x="1" y="2"/><component type="RectComponent" width="3" height="4"/>)"
                           R"(<component type="QuadRendererComponent"><color r="9" g="8" b="7" a="255"/></component></components><children><node name="Child" layer="1"/></children></node>)",
                           kContentVersion);
         }
@@ -738,7 +738,7 @@ namespace BECore::Tests {
                 const String effect = i % 2 == 0
                                           ? Format(R"(<effect looping="true" rate="{}" maxParticles="{}" lifetimeMin="1" lifetimeMax="1" seed="{}"/>)", kLoopingRate, kLoopingMaxParticles, i + 1)
                                           : Format(R"(<effect burstCount="{}" maxParticles="{}" lifetimeMin="0.5" lifetimeMax="0.5" seed="{}"/>)", kBurstCount, kBurstMaxParticles, i + 1);
-                nodes.append(Format(R"(<node name="Emitter{0}"><components><component type="TransformComponent" x="{0}" y="6" width="4" height="4"/>)"
+                nodes.append(Format(R"(<node name="Emitter{0}"><components><component type="TransformComponent" x="{0}" y="6"/><component type="RectComponent" width="4" height="4"/>)"
                                     R"(<component type="ParticleEmitterComponent">{1}</component></components></node>)",
                                     i, effect));
             }

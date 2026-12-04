@@ -5,6 +5,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneDrawSystem.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Time/Time.h>
@@ -15,6 +16,10 @@ namespace BECore {
 
     Scene::~Scene() {
         const auto forget = [](auto&& self, SceneNode& node) -> void {
+            // A node without a scene has no cached place
+            if (TransformComponent* const transform = node.FindTransform()) {
+                transform->InvalidateWorld();
+            }
             node._scene = nullptr;
             for (const auto& child : node._children) {
                 self(self, *child);
@@ -176,6 +181,14 @@ namespace BECore {
             _drawList.items[rank].node->_drawRank = static_cast<int32_t>(rank);
         }
         _drawRanksValid = true;
+    }
+
+    void Scene::WorldResolved(PassKey<TransformComponent>) {
+        ++_worldResolves;
+    }
+
+    uint64_t Scene::GetWorldResolves() const {
+        return _worldResolves;
     }
 
     uint32_t Scene::GetDrawListBuilds() const {
@@ -354,7 +367,10 @@ namespace BECore {
         node->WireToScene(this, target);
         // Counted after the wiring: a component may have made children of the target meanwhile
         const size_t place = eastl::min(index, target->_children.size());
+        SceneNode& inserted = *node;
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), eastl::move(node));
+        // A write above it during the wiring did not find it among the children
+        inserted.InvalidateWorlds();
         return true;
     }
 
@@ -379,6 +395,7 @@ namespace BECore {
         const size_t place = eastl::min(index, target->_children.size());
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), held);
         node._parent = target;
+        node.InvalidateWorlds();
         return true;
     }
 
@@ -418,6 +435,7 @@ namespace BECore {
         copy->WireToScene(this, parent);
         const auto at = eastl::find_if(parent->_children.begin(), parent->_children.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
         parent->_children.insert(at == parent->_children.end() ? at : at + 1, copy);
+        copy->InvalidateWorlds();
         return copy;
     }
 

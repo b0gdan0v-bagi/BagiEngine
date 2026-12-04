@@ -13,6 +13,7 @@
 namespace BECore {
 
     class ConfigManager;
+    class XmlNode;
 
     /**
      * @brief The edit state of one config: its document, the history of its steps and the rules of Save, Reload and discard
@@ -47,6 +48,9 @@ namespace BECore {
             return _textModeNote;
         }
 
+        /// The document element of the config as the manager holds it now; invalid for a config it does not hold as XML
+        [[nodiscard]] XmlNode GetXmlRoot() const;
+
         /// The unsaved edits of a config edited as text: `StageText` and the steps stage into it
         [[nodiscard]] StagedChanges& GetStagedChanges() {
             return _staged;
@@ -63,7 +67,8 @@ namespace BECore {
         /// Whether there are edits a Save would write
         [[nodiscard]] bool HasUnsavedEdits() const;
 
-        /// Moves each time the config is opened anew: whatever was made of the document before is stale then. Never zero
+        /// Moves each time the config is opened anew: whatever was made of the document before is stale then. Never zero, and no other session answers the
+        /// same, so a view that keeps it needs no pointer to know that it sees another one
         [[nodiscard]] uint32_t GetOpenCount() const {
             return _openCount;
         }

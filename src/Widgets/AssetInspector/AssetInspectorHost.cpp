@@ -1,0 +1,190 @@
+#include "AssetInspectorHost.h"
+
+#include <BECore/Control/ControlParams.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <EASTL/algorithm.h>
+#include <Widgets/AssetBrowser/AssetCatalog.h>
+#include <Widgets/AssetInspector/AssetInspectorRegistry.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The name of the host's watches in a rescan of the file watcher
+        constexpr StringView kWatchConsumer = "AssetInspector";
+
+        bool IsStyleSheet(StringView path) {
+            return EndsWithIgnoreAsciiCase(path, ".css") || EndsWithIgnoreAsciiCase(path, ".rcss");
+        }
+
+    }  // namespace
+
+    void AssetInspectorHost::SetFileSystem(const FileSystem& fileSystem) {
+        _fileSystem = &fileSystem;
+    }
+
+    void AssetInspectorHost::SetRegistry(AssetInspectorRegistry& registry) {
+        _registry = &registry;
+    }
+
+    void AssetInspectorHost::SetWatcher(FileWatcher& watcher) {
+        _watcher = &watcher;
+    }
+
+    void AssetInspectorHost::SetEviction(Eviction eviction) {
+        _eviction = std::move(eviction);
+    }
+
+    FileWatcher& AssetInspectorHost::Watcher() const {
+        return _watcher != nullptr ? *_watcher : CoreManager::GetFileWatcher();
+    }
+
+    const FileSystem& AssetInspectorHost::Files() const {
+        return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
+    }
+
+    AssetInspectorRegistry& AssetInspectorHost::Registry() const {
+        return _registry != nullptr ? *_registry : AssetInspectorRegistry::GetInstance();
+    }
+
+    AssetOpenResult AssetInspectorHost::Open(StringView path) {
+        // The path may be a client's: it is compared with the listed files, and only a listed one is kept
+        AssetCatalog catalog;
+        catalog.Rebuild(Files());
+        const AssetFile* const file = catalog.Find(path);
+        if (file == nullptr) {
+            // A window that stays for its unsaved edits is still reached by the path of the file that is gone
+            if (AssetInspectorWindow* const kept = Find(path); kept != nullptr && kept->missing && !kept->closing) {
+                kept->focusRequested = true;
+                return {AssetOpenOutcome::Raised, kept, {}};
+            }
+            return {AssetOpenOutcome::Refused, nullptr, Format("'{}' is not an asset of the content", ShownClientText(path))};
+        }
+        if (file->kind == AssetKind::Scene) {
+            return {AssetOpenOutcome::Scene, nullptr, {}};
+        }
+        if (AssetInspectorWindow* const open = Find(path)) {
+            open->focusRequested = true;
+            // The file is listed, so one that was gone is back and its inspector has not heard yet
+            open->changed = open->changed || open->missing;
+            if (!open->closing) {
+                return {AssetOpenOutcome::Raised, open, {}};
+            }
+            // Closed and not destroyed yet: it comes back with its inspector, and so with what that holds
+            open->closing = false;
+            ReadCommonPart(*open);
+            return {AssetOpenOutcome::Opened, open, {}};
+        }
+
+        UniquePtr<AssetInspectorWindow> window = MakeUnique<AssetInspectorWindow>();
+        window->path = file->path;
+        window->kind = file->kind;
+        window->ordinal = _made++;
+        window->title = Format("{}###AssetInspector/{}", PathFilename(path), path);
+        ReadCommonPart(*window);
+        if (AssetInspectorType* const type = Registry().Find(path, file->kind)) {
+            window->inspectorId = type->id;
+            window->inspector = type->create(AssetInspectorContext{file->path, file->kind, Files()});
+        }
+        _windows.push_back(std::move(window));
+        return {AssetOpenOutcome::Opened, _windows.back().get(), {}};
+    }
+
+    AssetInspectorWindow* AssetInspectorHost::Find(StringView path) const {
+        for (const UniquePtr<AssetInspectorWindow>& window : _windows) {
+            if (window->path.ToStringView() == path) {
+                return window.get();
+            }
+        }
+        return nullptr;
+    }
+
+    void AssetInspectorHost::CheckReferences(AssetInspectorWindow& window) const {
+        window.references = FindAssetReferences(Files(), window.path.ToStringView());
+    }
+
+    void AssetInspectorHost::ReadCommonPart(AssetInspectorWindow& window) const {
+        window.file = Files().ResolvePath(window.path.ToStringView());
+        CheckReferences(window);
+    }
+
+    void AssetInspectorHost::Watch() {
+        for (const PoolString mount : GetAssetMounts()) {
+            _watches.push_back(Watcher().WatchFolder(mount.ToStringView(), [this](FileChange& change) { OnFileNotice(change.virtualPath.ToStringView()); }, kWatchConsumer));
+        }
+    }
+
+    void AssetInspectorHost::OnFileNotice(StringView virtualPath) {
+        // An HTML document is read with the style sheets it links, whichever they are
+        const bool style = IsStyleSheet(virtualPath);
+        for (const UniquePtr<AssetInspectorWindow>& window : _windows) {
+            const StringView own = window->path.ToStringView();
+            // A folder that was renamed or moved may be reported as itself and not file by file
+            if (PathIsUnder(own, virtualPath) || (style && EndsWithIgnoreAsciiCase(own, ".ui.html"))) {
+                window->changed = true;
+            }
+        }
+    }
+
+    void AssetInspectorHost::CheckFiles() {
+        for (const UniquePtr<AssetInspectorWindow>& window : _windows) {
+            window->changed = true;
+        }
+    }
+
+    void AssetInspectorHost::Move(StringView oldPath, StringView newPath) {
+        AssetInspectorWindow* const old = Find(oldPath);
+        if (old == nullptr || old->closing) {
+            return;
+        }
+        // The inspector was made for the old path, so a window with unsaved edits stays there
+        if (newPath.empty() || (old->inspector && old->inspector->HasUnsavedEdits())) {
+            old->changed = true;
+            return;
+        }
+        const AssetOpenResult moved = Open(newPath);
+        if (moved.outcome == AssetOpenOutcome::Opened) {
+            moved.window->placeLike = old->title;
+        }
+        Close(*old);
+    }
+
+    void AssetInspectorHost::ApplyChange(AssetInspectorWindow& window) {
+        Evict(window.path.ToStringView());
+        window.missing = !Files().Exists(window.path.ToStringView());
+        if (!window.missing) {
+            if (window.inspector) {
+                window.inspector->OnFileChanged();
+            }
+            ReadCommonPart(window);
+        } else if (!window.inspector || !window.inspector->HasUnsavedEdits()) {
+            Close(window);
+        }
+    }
+
+    void AssetInspectorHost::Evict(StringView virtualPath) {
+        if (_eviction) {
+            _eviction(virtualPath);
+        } else {
+            CoreManager::GetResourceManager().Evict(virtualPath);
+        }
+    }
+
+    void AssetInspectorHost::ApplyPending() {
+        // By index: an inspector told of its file may open another asset, which adds a window
+        for (size_t i = 0; i < _windows.size(); ++i) {
+            AssetInspectorWindow& window = *_windows[i];
+            if (window.inspector && window.inspector->TakeFileWritten()) {
+                window.changed = true;
+            }
+            if (window.changed && !window.closing) {
+                window.changed = false;
+                ApplyChange(window);
+            }
+        }
+        eastl::erase_if(_windows, [](const UniquePtr<AssetInspectorWindow>& window) { return window->closing; });
+    }
+
+}  // namespace BECore

@@ -15,8 +15,8 @@ a `reset` to the scene `sprites` at a small count.
 
 What is kept out of the pictures, so that two runs of one build are the same pixels (the diff's tolerance is 0): the status bar (it draws the control port,
 which is a free one each run, the frame rate and the GPU numbers), the pointer is parked outside the window (no
-hover colour, no tooltip), the editor's own folder is a temporary one (no `imgui.ini` of an earlier run), the clock is the manual one (no caret blink, no fade),
-and no panel that draws a clock or a counter (the Profiler, the Console, the Game panel) is a scene.
+hover colour, no tooltip), the editor's own folder is a temporary one and a headless run reads no `imgui.ini` (no layout of an earlier run),
+the clock is the manual one (no caret blink, no fade), and no panel that draws a clock or a counter (the Profiler, the Console, the Game panel) is a scene.
 
 The editor's layout is built for one window size, `LAYOUT_WINDOW`: the dock constants of `bagi_qa_editor` are its output pixels. Any other `--window` is refused.
 The command never clicks Save, and the editor runs with a content overlay (`QaSession`'s default), so the checkout is not written; a write of it is a finding.

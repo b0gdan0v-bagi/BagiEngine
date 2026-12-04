@@ -132,6 +132,11 @@ namespace BECore {
             _clickedAsset = path;
         }
 
+        /// A double click of this frame on a tile: `EndUpdate` asks for the window of the asset (`AssetOpenRequestEvent`)
+        void NoteAssetOpen(PoolString path) {
+            _openedAsset = path;
+        }
+
         /// Whether the pointer is over the panel, told every frame it is drawn: coming back to it, the user may have saved or edited elsewhere
         void NotePointerOver(bool over) {
             _actionsStale = _actionsStale || (over && !_pointerOver);
@@ -195,6 +200,7 @@ namespace BECore {
         AssetBrowserSlots _slots{*this};
         Optional<PoolString> _clickedFolder;  ///< the empty string is the root, so "no click" is the empty optional
         Optional<PoolString> _clickedAsset;
+        Optional<PoolString> _openedAsset;
         const EditorDocuments* _documents = nullptr;
         /// The file as it was when the dialog showed what it is about
         FileInfo _changeStamp;

@@ -15,6 +15,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
 #include <CoreSDL/SDLEvents.h>
@@ -44,7 +45,8 @@ namespace BECore::Tests {
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" modal="true" visible="false"/>
     </components></node>
     <node name="Board" layer="5"><components>
-      <component type="TransformComponent" x="0" y="0" width="50" height="50"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="50" height="50"/>
       <component type="QuadRendererComponent"><color r="255" g="0" b="0" a="255"/></component>
     </components></node>
   </nodes></scene>
@@ -56,11 +58,13 @@ namespace BECore::Tests {
       <component type="UICanvasComponent" space="SceneView"/>
     </components></node>
     <node name="WorldCanvas"><components>
-      <component type="TransformComponent" x="100" y="60" width="80" height="20"/>
+      <component type="TransformComponent" x="100" y="60"/>
+      <component type="RectComponent" width="80" height="20"/>
       <component type="UICanvasComponent" space="World"/>
     </components></node>
     <node name="Quad" layer="1"><components>
-      <component type="TransformComponent" x="10" y="10" width="20" height="20"/>
+      <component type="TransformComponent" x="10" y="10"/>
+      <component type="RectComponent" width="20" height="20"/>
       <component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>
     </components></node>
   </nodes></scene>
@@ -85,7 +89,8 @@ namespace BECore::Tests {
         </component>
       </components></node>
       <node name="WorldCanvas"><components>
-        <component type="TransformComponent" x="100" y="60" width="80" height="20"/>
+        <component type="TransformComponent" x="100" y="60"/>
+        <component type="RectComponent" width="80" height="20"/>
         <component type="UICanvasComponent" space="World"/>
       </components></node>
     </nodes>
@@ -345,9 +350,23 @@ namespace BECore::Tests {
 
         auto transform = world->GetNode().GetComponent<TransformComponent>();
         ASSERT_TRUE(transform);
-        transform->_x = 150.0f;  // the node moved
+        MoveToX(*transform, 150.0f);  // the node moved
         Draw("Fit");
         ExpectRect(find()->rect, 300.0f, 120.0f, 20.0f, 20.0f);
+    }
+
+    TEST_F(UICanvasComponentTest, AWorldCanvasIsAsBigAsTheScaledBoxOfItsNodeAndKeepsItsUnits) {
+        auto world = Canvas("Fit", "WorldCanvas");
+        AddSquare(*world, "Mark", 0.0f, 0.0f, 10.0f, Color{7, 7, 7, 255});
+        Require(world->GetNode().FindTransform()).SetScale2D({2.0f, 2.0f});
+
+        Draw("Fit");
+
+        // The box about (140, 70) is 160 x 40 now
+        ExpectRect(world->GetLayout().GetResolved().bounds, 0.0f, 0.0f, 160.0f, 40.0f);
+        const auto mark = std::find_if(_renderer->calls.begin(), _renderer->calls.end(), [](const DrawCall& call) { return call.color.r == 7; });
+        ASSERT_NE(mark, _renderer->calls.end());
+        ExpectRect(mark->rect, 120.0f, 100.0f, 20.0f, 20.0f);
     }
 
     // ---- a scene with view variants ---------------------------------------------------------------------------------------

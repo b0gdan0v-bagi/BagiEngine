@@ -31,7 +31,8 @@ namespace BECore::Tests {
 
         constexpr StringView kNodes = R"(
 <node name="Thing"><components>
-  <component type="TransformComponent" x="1.5" y="-2" width="3" height="4" rotation="30"/>
+  <component type="TransformComponent" x="1.5" y="-2"><rotation x="0" y="0" z="0.25881905" w="0.9659258"/></component>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent" blend="Add"><color r="10" g="20" b="30" a="255"/></component>
   <component type="SpriteRendererComponent" flipX="true"><srcRect x="1" y="2" w="3" h="4"/></component>
   <component type="TextComponent" text="Hello" fontWeight="700"/>
@@ -372,37 +373,37 @@ namespace BECore::Tests {
     }
 
     TEST_F(RemoteFieldsTest, AnEditIsShownUntilAReadSentAfterItsAnswerArrives) {
-        RemoteComponent transform = Read("Thing", "TransformComponent");
+        RemoteComponent rect = Read("Thing", "RectComponent");
         LogVisitor edit;
         edit.edits = true;
-        edit.kept = {"y", "width", "height", "rotation", "pivotX", "pivotY"};
-        ASSERT_TRUE(transform.Walk(_schema, _writes, edit));
+        edit.kept = {"height", "pivotX", "pivotY"};
+        ASSERT_TRUE(rect.Walk(_schema, _writes, edit));
         const auto shown = [&] {
             LogVisitor visitor;
-            transform.Walk(_schema, _writes, visitor);
-            return visitor.LineOf("x");
+            rect.Walk(_schema, _writes, visitor);
+            return visitor.LineOf("width");
         };
-        EXPECT_EQ(shown(), "float x 2.5");
+        EXPECT_EQ(shown(), "float width 4");
 
         const uint64_t first = Require(_writes.NextToSend()).id;
         _writes.MarkSent(first);
         // A newer value of the same field waits for the answer to the one in flight
-        ASSERT_TRUE(transform.Walk(_schema, _writes, edit));
+        ASSERT_TRUE(rect.Walk(_schema, _writes, edit));
         EXPECT_EQ(_writes.NextToSend(), nullptr);
         _writes.Accept(first, 7);
         const RemoteWrite& second = Require(_writes.NextToSend());
-        EXPECT_EQ(std::get<double>(second.value), 3.5);
+        EXPECT_EQ(std::get<double>(second.value), 5.0);
         const uint64_t secondId = second.id;
         _writes.MarkSent(secondId);
         _writes.Accept(secondId, 9);
 
-        _writes.ReleaseComponent("Thing", "TransformComponent", 0, 9);
-        EXPECT_EQ(shown(), "float x 3.5");
-        _writes.ReleaseComponent("Thing", "TransformComponent", 1, 10);
-        _writes.ReleaseComponent("Hud", "TransformComponent", 0, 10);
-        EXPECT_EQ(shown(), "float x 3.5");
-        _writes.ReleaseComponent("Thing", "TransformComponent", 0, 10);
-        EXPECT_EQ(shown(), "float x 1.5");
+        _writes.ReleaseComponent("Thing", "RectComponent", 0, 9);
+        EXPECT_EQ(shown(), "float width 5");
+        _writes.ReleaseComponent("Thing", "RectComponent", 1, 10);
+        _writes.ReleaseComponent("Hud", "RectComponent", 0, 10);
+        EXPECT_EQ(shown(), "float width 5");
+        _writes.ReleaseComponent("Thing", "RectComponent", 0, 10);
+        EXPECT_EQ(shown(), "float width 3");
     }
 
     TEST_F(RemoteFieldsTest, ATextWaitsUntilNoFieldIsBeingEditedAndANewerValueReplacesAQueuedOne) {

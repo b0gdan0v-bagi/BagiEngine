@@ -28,15 +28,18 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Effects"><nodes>
     <node name="Burst"><components>
-      <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false"><effect burstCount="4" lifetimeMin="0.5" lifetimeMax="0.5"/></component>
     </components></node>
     <node name="Glow"><components>
-      <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false"><effect looping="true" rate="32" maxParticles="64" lifetimeMin="1" lifetimeMax="1" frameClass="DecorativeLoop"/></component>
     </components></node>
     <node name="Rain"><components>
-      <component type="TransformComponent" x="0" y="0" width="0" height="0"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="ParticleEmitterComponent" playOnStart="false"><effect looping="true" rate="32" maxParticles="64" lifetimeMin="1" lifetimeMax="1"/></component>
     </components></node>
   </nodes></scene>

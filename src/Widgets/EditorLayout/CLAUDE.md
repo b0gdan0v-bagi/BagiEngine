@@ -6,8 +6,8 @@ The layout widget and the editor's commands, hotkeys, settings and bars: `.claud
 
 `edit.undo` and `edit.redo` step one document, the target of `EditorUndoRegistry` (`EditorUndo.h`), so one chord never steps two histories. Whoever answers them asks the registry first.
 
-- **Who claims** is the panel that was in focus last. The focus arriving (`FocusArrival`) at the Scene Editor or the Viewport gives the target to the scene, as does a content file dropped onto the viewport; arriving at the Config Editor gives it to its model (`IPanelModel::OnFocusGained`).
-- **Who keeps.** Every other window, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
+- **Who claims** is the panel that was in focus last. The focus arriving (`FocusArrival`) at the Scene Editor or the Viewport gives the target to the scene, as does a content file dropped onto the viewport; arriving at the Config Editor gives it to its model (`IPanelModel::OnFocusGained`). A config asset window that takes edits claims it for itself when it gets the focus and gives it back when it is hidden or closed (`src/Widgets/AssetInspector/CLAUDE.md`, "The config window").
+- **Who keeps.** A window that holds no document with a history, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
 - **The fallback** is the scene's target, built into the registry: another one gives the target back when its panel closes (`Release`) and when it dies (`~IUndoTarget`).
 - **What shows the target:** the `Edit` menu (`MainMenuModel`) and the History panel (`HistoryPanelModel` over `config/panels/HistoryPanel.xml`). A view of its steps is made again only when `Revision()`, the history's `Version()`, `TakesSteps()` or the document's name moved.
 - **A new document with a history** implements `IUndoTarget`, claims when its panel gets the focus, releases when the panel closes, and runs the two commands only while `IsTarget`.
@@ -30,3 +30,12 @@ A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `E
 - **Clipboard.** ImGui's callbacks go to `CoreManager::GetClipboard()` through `BrowserClipboardBridge`. A browser read answers later, so the paste asks first and the bridge presses the chord again when the text is there; a refusal changes nothing in the field.
 - **Limits.** Ctrl+W, T, N and Q (with or without Shift) belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`); so do some Cmd chords of a Mac, which no page can take. A phone is not a target.
 - **Left as on a desktop.** File > Quit ends the game and leaves the page stopped until a reload. The Profiler's notes name desktop presets.
+
+## Whose folder
+
+The order is in the contract of `EditorUserDirectory()` (`EditorSettings.h`). A run behind a window nobody sees is an agent's, a test's or a tool's: its saves would replace the person's window layouts and preferences, with nothing to show who did.
+
+- **The caller needs to remember nothing.** `BAGI_EDITOR_DIR` is for a caller that wants to seed the folder or read it afterwards: the run's own folder starts empty and is removed at a clean exit (`RemoveEditorRunDirectory`), with the logs in it.
+- **Never fall back to the person's folder.** When the run's folder cannot be made, nothing is stored.
+- **A visible window is the person's,** also while an agent drives it (`--control`, `--manual-clock`).
+- **A test that may reach the folder** replaces the person's one first (`SetEditorPersonDirectory`) and keeps it replaced for the whole case, so that a broken rule still writes nowhere real (`tests/BECore/EditorUserFolderTest.cpp`).

@@ -33,7 +33,8 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="200"><nodes>
     <node name="Button"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="ViewProbe"/>
       <component type="ClickableComponent" actionName="Pressed"/>
     </components></node>

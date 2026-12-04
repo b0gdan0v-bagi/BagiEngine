@@ -72,14 +72,16 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Stacked"><nodes>
     <node name="Under" layer="5"><components>
-      <component type="TransformComponent" x="0" y="0" width="300" height="300"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="300" height="300"/>
       <component type="ClickableComponent" actionName="ActUnder"/>
     </components></node>
     <node name="Doc" layer="10"><components>
       <component type="RmlUiDocumentComponent" space="Screen" scaleMode="ConstantPixelSize"/>
     </components></node>
     <node name="Over" layer="15"><components>
-      <component type="TransformComponent" x="500" y="300" width="200" height="200"/>
+      <component type="TransformComponent" x="500" y="300"/>
+      <component type="RectComponent" width="200" height="200"/>
       <component type="ClickableComponent" actionName="ActOver"/>
     </components></node>
   </nodes></scene>

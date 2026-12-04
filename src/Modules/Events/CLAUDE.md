@@ -53,7 +53,7 @@ class MyWidget : public IWidget {   // IWidget and IRenderer already derive from
 
 For a caller with no event type at compile time (the control API, a script). `BE_EVENT` + `EventBase<T>` is what it needs: `TypeInfo::events` (`EventOps`, `BECore/Reflection/EventOps.h`) holds plain thunks to the channel and queue of the type, set by `MakeTypeInfo` for a type that derives `EventBase`, null for a data-only `BE_EVENT`. The facade is `Events/EventsByName.h`, over `TypeRegistry::Find(StringView)`.
 
-- `EventSubscriptions::Subscribe(name, handler)` is the by-name `SubscriptionHolder`: the handler gets an `EventView` (`Save(ISerializer&)`, `As<T>()`) valid during the call, the order is the channel's, the subscriptions end in the destructor. One heap node per subscription, none per delivery.
+- `EventSubscriptions::Subscribe(name, handler)` is the by-name `SubscriptionHolder`: the handler gets an `EventView` (`Save(ISerializer&)`, `As<T>()`, `Address()` for a reader that linked the offsets of the fields) valid during the call, the order is the channel's, the subscriptions end in the destructor. One heap node per subscription, none per delivery.
 - `EmitByName` / `EnqueueByName(name, fields, options)` make the event from a reader (strict values and diagnostics `Error` for the call, put back after; a refused read delivers nothing and leaves its errors in the reader) and reach by-name and plain subscribers alike. The thunk copies the event into `Emit` / `Enqueue`.
 - The control API (`subscribe_event`, `emit_event`) makes an event from client fields only if it declares `kClientEmittable = true`: an event may hold what the reflection does not see (a pointer, a span), which a reader leaves null. A global event's flag is `EventOps::clientEmit`; a member of an object's is `EventFieldDesc::clientEmit`, on the member's descriptor because the payload there is no `EventBase` and has no `EventOps`. `EmitByName` itself does not check it.
 - `EventSubscriptions::LiveCount()` counts the subscriptions that can still be called; `Count()` also holds those of an object that died. The control API asks it to tell a dead object's subscription from a live one.
@@ -62,7 +62,7 @@ For a caller with no event type at compile time (the control API, a script). `BE
 - **Reentrancy:** a handler may subscribe, call `UnsubscribeAll()` on its own holder or destroy the holder (a node whose handler runs is orphaned and destroyed when its last call returns, so the running function is never destroyed under itself). A subscription made in a handler is called from the next emit.
 - An event that threads share (`AssertEvent`) must not be reachable by name without its lock: the thunks use the plain unlocked channel.
 - `EmitByName("SceneUpdateEvent")` goes through `Emit`, so it reaches plain subscribers only, not the scene's `SceneUpdateList` that `Scene::Update()` runs.
-- `SceneEvents.h` is reflected through `SceneEvents.cpp` (the engine's `reflection_targets.json` lists this folder); a header here with `BE_EVENT` needs its `.gen.hpp` included by a `.cpp` of the module.
+- `SceneEvents.h` and `InputEvents.h` are reflected through their `.cpp` (the engine's `reflection_targets.json` lists this folder); a header here with `BE_EVENT` needs its `.gen.hpp` included by a `.cpp` of the module.
 
 ## Event Categories
 
@@ -70,7 +70,7 @@ For a caller with no event type at compile time (the control API, a script). `BE
 |------|---------|
 | `ApplicationEvents.h` | App lifecycle (`QuitEvent`, `ApplicationCleanUpEvent`) |
 | `RenderEvents.h` | Rendering (`NewFrameEvent`, `RenderPresentEvent`, `ImGui*Event`) |
-| `InputEvents.h` | Input (`ActionEvent`) |
+| `InputEvents.h` | Input (`ActionEvent`, with `BE_EVENT`: subscribed to and read by name, never made by name, since it has no default constructor) |
 | `SceneEvents.h` | Scene (`SceneUpdateEvent` and `SceneFixedUpdateEvent` carry `deltaTime`), declared with `BE_EVENT`. Global, not per scene: components subscribe with `IComponent::SubscribeInScene`. For the two update events that registers in the scene's `SceneUpdateList`, run by `Scene::Update()` (a hand `Emit()` reaches plain `Subscribe`rs only); for the others only the active scene's react (`BECore/Scene/CLAUDE.md`). Drawing is not an event: `Scene::Draw()` runs the draw system in sorted order: it draws the quad and the sprite itself and calls `IComponent::OnDraw()` of the other components |
 | `ConfigEvents.h` | `ConfigChangedEvent{name, cause}`: a cached config document changed (file edited on disk, `SaveConfig`, `ReloadConfig`, `NotifyConfigChanged`); `ConfigReloadFailedEvent{name, reason}`: the changed file could not be read, the old document is kept; `BECore/Config/CLAUDE.md`, "Hot reload" |
 | `SDL/CoreSDL/SDLEvents.h` | Raw SDL input, defined in the SDL module |

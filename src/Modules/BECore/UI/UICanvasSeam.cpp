@@ -3,7 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/MainWindow/IMainWindow.h>
-#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UIEnvironment.h>
@@ -25,8 +25,8 @@ namespace BECore {
             context.sceneViewHeight = scene->GetViewHeight();
         }
         if (node != nullptr && space == CanvasSpace::World) {
-            if (auto transform = node->GetComponent<TransformComponent>()) {
-                context.worldBox = {transform->_x, transform->_y, transform->_width, transform->_height};
+            if (const Optional<NodeBox> box = FindNodeBox(*node)) {
+                context.worldBox = box->GetUprightRect();
             }
         }
         return context;

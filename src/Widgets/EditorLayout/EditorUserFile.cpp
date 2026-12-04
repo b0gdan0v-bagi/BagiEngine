@@ -10,6 +10,7 @@ namespace BECore {
 
         constexpr int kJsonIndent = 2;
         constexpr StringView kBadFileSuffix = ".bad";
+        constexpr StringView kReplacedFileSuffix = ".bak";
         // A UTF-8 byte order mark that Notepad writes: the tape refuses it, and a file the user edited by hand must not be moved to `.bad` for it
         constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
 
@@ -39,7 +40,23 @@ namespace BECore {
         return true;
     }
 
-    std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool& unreadable) {
+    bool KeepReplacedText(const Path& path, StringView replacement) {
+        if (!GetFileInfo(path)) {
+            return true;
+        }
+        const std::expected<String, String> old = ReadTextFile(path);
+        if (old && StringView(*old) == replacement) {
+            return false;
+        }
+        const Path copy(Format("{}{}", path.View(), kReplacedFileSuffix));
+        const std::expected<void, String> kept = old ? WriteFileAtomically(copy, StringView(*old)) : std::unexpected(old.error());
+        if (!kept) {
+            LOG_WARNING("Editor settings: no copy of '{}' as it was: {}", path.View(), kept.error());
+        }
+        return true;
+    }
+
+    std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool& unreadable, bool* copyDue) {
         // Moved aside once: the next write replaces a file the editor wrote itself
         if (unreadable) {
             const Path backup(Format("{}{}", path.View(), kBadFileSuffix));
@@ -53,7 +70,12 @@ namespace BECore {
         JsonWriter writer(text, kJsonIndent);
         content.Write(writer);
         text.push_back('\n');
-        return WriteFileAtomically(path, text);
+        const bool changes = copyDue != nullptr && *copyDue && KeepReplacedText(path, text);
+        std::expected<void, String> written = WriteFileAtomically(path, text);
+        if (written && changes) {
+            *copyDue = false;
+        }
+        return written;
     }
 
 }  // namespace BECore

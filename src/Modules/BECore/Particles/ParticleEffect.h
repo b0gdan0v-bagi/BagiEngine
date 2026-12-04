@@ -104,7 +104,7 @@ namespace BECore {
         // Motion (a position is a function of age: origin + velocity * age + gravity * age^2 / 2)
         BE_REFLECT_FIELD float speedMin = 40.0f;   ///< scene units per second
         BE_REFLECT_FIELD float speedMax = 120.0f;  ///< scene units per second
-        BE_REFLECT_FIELD float direction = 0.0f;   ///< degrees, 0 is right and positive is clockwise (like `TransformComponent::_rotation`)
+        BE_REFLECT_FIELD float direction = 0.0f;   ///< degrees, 0 is right and positive is clockwise (like `TransformComponent::SetRotationDegrees`)
         BE_REFLECT_FIELD float spread = 360.0f;    ///< degrees, the full width of the cone around `direction`; 360 is all around
         BE_REFLECT_FIELD float gravityX = 0.0f;    ///< scene units per second squared
         BE_REFLECT_FIELD float gravityY = 0.0f;    ///< scene units per second squared, positive is down

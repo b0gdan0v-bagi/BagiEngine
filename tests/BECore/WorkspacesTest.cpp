@@ -43,6 +43,10 @@ namespace BECore::Tests {
             return _directory / kWorkspacesFileName;
         }
 
+        [[nodiscard]] Path Copy() const {
+            return _directory / "workspaces.json.bak";
+        }
+
         Path _directory;
     };
 
@@ -221,6 +225,9 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(File()), "{ not json") << "Load never writes";
         ASSERT_TRUE(model.Save());
         EXPECT_EQ(ReadFile(_directory / "workspaces.json.bad"), "{ not json");
+        model.LoadLayout(kShownUI);
+        ASSERT_TRUE(model.Save());
+        EXPECT_FALSE(PathExists(Copy()));
     }
 
     TEST_F(WorkspacesTest, AValueOfAWrongTypeGivesItsDefault) {
@@ -235,6 +242,43 @@ namespace BECore::Tests {
         EXPECT_TRUE(scene->layout.empty());
         EXPECT_EQ(Flag(*scene, kConsole), std::nullopt);
         EXPECT_EQ(Flag(*scene, kProfiler), true);
+    }
+
+    TEST_F(WorkspacesTest, TheCopyHoldsTheFileAsTheInstanceFoundItThroughLaterSaves) {
+        constexpr StringView kFound = R"({"version":1,"active":"UI","workspaces":{}})";
+        WriteFile(File(), kFound);
+        Workspaces model(_directory);
+        model.Load();
+
+        model.LoadLayout(kShownScene);
+        ASSERT_TRUE(model.Save());
+        const String first = ReadFile(File());
+        model.LoadLayout(kShownUI);
+        ASSERT_TRUE(model.Save());
+
+        ASSERT_NE(ReadFile(File()), first);
+        EXPECT_EQ(ReadFile(Copy()), kFound);
+    }
+
+    TEST_F(WorkspacesTest, ASaveThatChangesNothingMakesNoCopyAndLeavesItDue) {
+        {
+            Workspaces first(_directory);
+            first.LoadLayout(kShownScene);
+            ASSERT_TRUE(first.Save());
+            first.LoadLayout(kShownUI);
+            ASSERT_TRUE(first.Save());
+        }
+        // A file the instance made itself is nothing it found
+        EXPECT_FALSE(PathExists(Copy()));
+        const String found = ReadFile(File());
+
+        Workspaces model(_directory);
+        model.Load();
+        ASSERT_TRUE(model.Save());
+        EXPECT_FALSE(PathExists(Copy()));
+        model.LoadLayout(kShownScene);
+        ASSERT_TRUE(model.Save());
+        EXPECT_EQ(ReadFile(Copy()), found);
     }
 
     TEST_F(WorkspacesTest, WithoutAFolderItWorksInMemory) {

@@ -7,6 +7,7 @@
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/PointerTargetComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/RenderProbeComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -231,7 +232,7 @@ namespace BECore::Tests {
             QuadRendererComponent::GetStaticTypeMeta(),  TextComponent::GetStaticTypeMeta(),
             UICanvasComponent::GetStaticTypeMeta(),      ClickableComponent::GetStaticTypeMeta(),
             RenderProbeComponent::GetStaticTypeMeta(),   ChangeToRandomColorDebugComponent::GetStaticTypeMeta(),
-            PointerTargetComponent::GetStaticTypeMeta(),
+            PointerTargetComponent::GetStaticTypeMeta(), RectComponent::GetStaticTypeMeta(),
         };
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();

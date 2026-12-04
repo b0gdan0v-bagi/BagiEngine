@@ -26,27 +26,32 @@ namespace BECore::Tests {
         constexpr const char* kScenesXml = R"(<SceneManager><scenes>
   <scene type="Scene" name="Plain"><nodes>
     <node name="Button" layer="1"><components>
-      <component type="TransformComponent" x="100" y="100" width="200" height="100"/>
+      <component type="TransformComponent" x="100" y="100"/>
+      <component type="RectComponent" width="200" height="100"/>
       <component type="ClickableComponent" actionName="ClickAtButton"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Fitted" viewWidth="400" viewHeight="200"><nodes>
     <node name="Button" layer="1"><components>
-      <component type="TransformComponent" x="100" y="50" width="100" height="50"/>
+      <component type="TransformComponent" x="100" y="50"/>
+      <component type="RectComponent" width="100" height="50"/>
       <component type="ClickableComponent" actionName="ClickAtFitted"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Clipped"><nodes>
     <node name="Below" layer="0"><components>
-      <component type="TransformComponent" x="0" y="0" width="300" height="300"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="300" height="300"/>
       <component type="ClickableComponent" actionName="ClickAtBelow"/>
     </components></node>
     <node name="Clipper" layer="5"><components>
-      <component type="TransformComponent" x="0" y="0" width="100" height="100"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="ClipRectComponent"/>
     </components><children>
       <node name="Inside" layer="6"><components>
-        <component type="TransformComponent" x="0" y="0" width="300" height="300"/>
+        <component type="TransformComponent" x="0" y="0"/>
+        <component type="RectComponent" width="300" height="300"/>
         <component type="ClickableComponent" actionName="ClickAtInside"/>
       </components></node>
     </children></node>

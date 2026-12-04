@@ -19,7 +19,7 @@ namespace BECore {
         float userScale = 1.0f;       ///< the accessibility UI scale (UISettings::userScale)
         float sceneViewWidth = 0.0f;  ///< the scene's view size in scene units (0: the scene has none), for SceneView and World canvases
         float sceneViewHeight = 0.0f;
-        Rect worldBox;  ///< World canvases: the box of the node's TransformComponent in scene units
+        Rect worldBox;  ///< World canvases: the node's unturned box (NodeBox.h) in scene units
 
         [[nodiscard]] bool operator==(const UILayoutContext& other) const {
             const auto same = [](const Rect& a, const Rect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; };

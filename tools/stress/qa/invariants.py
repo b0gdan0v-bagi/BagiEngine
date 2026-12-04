@@ -45,8 +45,8 @@ EDITOR_CONTENT_FILES = ["tools/stress/config/SceneConfig.xml"]
 # saved scene skips them; an editor that edits updates no component, so its Save has only the ones its file already held. StressUi makes canvas elements, not
 # nodes, and is not saved by a charter.
 EDITOR_GENERATED = {"StressSprites": ["Field"], "StressEntities": ["Field"], "StressRmlUi": ["Field"]}
-# The defaults of a TransformComponent that the writer adds or leaves out when it saves (it writes what differs from them; the shipped file spells x and y).
-EDITOR_ADDED_DEFAULTS = {"TransformComponent": {"x": "0", "y": "0", "rotation": "0", "pivotX": "0.5", "pivotY": "0.5"}}
+# The defaults of the components of a node's box that the writer adds or leaves out when it saves (it writes what differs from them; the shipped file spells x, y and the size).
+EDITOR_ADDED_DEFAULTS = {"TransformComponent": {"x": "0", "y": "0", "z": "0", "scaleX": "1", "scaleY": "1", "scaleZ": "1"}, "RectComponent": {"width": "1", "height": "1", "pivotX": "0.5", "pivotY": "0.5"}}
 
 
 def is_int(value):

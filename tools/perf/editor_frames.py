@@ -21,8 +21,8 @@ both modes; the `=` form, since the value starts with `--`). The BagiStress valu
 It steps from outside, like `headless_frames.py`, instead of the game's own `--stress-frames`: that run measures from the first frame and quits
 by itself, so the frames in which the panels are opened would be counted or the run would end first. The panels are only the ones that draw
 nothing of their own: the Profiler and the Console draw counters, and Generate Art starts work, so they would measure themselves. Save is never
-clicked. `BAGI_EDITOR_DIR` is a temporary folder for the start, so no `imgui.ini` of this machine changes the layout. `--trace FILE` records the
-profiler's trace of the whole run (a profile build, `perf.py --trace`).
+clicked. A headless editor reads no `imgui.ini`, and `BAGI_EDITOR_DIR` is a temporary folder for the start, so nothing this machine kept changes the
+layout. `--trace FILE` records the profiler's trace of the whole run (a profile build, `perf.py --trace`).
 
 Exit code: 0 a line printed; 1 a move of the editor failed (a label it renamed) or the game did not answer, the text is on stderr: the benchmark
 must not silently stop measuring; 77 with a `skip: <reason>` line when the executable is missing or the build has no editor (`status.runMode` is

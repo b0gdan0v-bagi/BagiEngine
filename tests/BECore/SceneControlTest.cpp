@@ -37,7 +37,8 @@ namespace BECore::Tests {
         // Namesakes, names that need escapes, a node with no name, a component listed twice by the file and a component of nested fields
         constexpr StringView kNodes = R"(
 <node name="Board" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent"><color r="10" g="20" b="30" a="255"/></component>
 </components><children>
   <node name="Cell"/>
@@ -136,7 +137,7 @@ namespace BECore::Tests {
         const JsonView first = *nodes.begin();
         EXPECT_EQ(StringOf(first, "name"), "Board");
         EXPECT_EQ(IntOf(first, "layer"), 2);
-        EXPECT_EQ(RawOf(first, "components"), R"(["TransformComponent","QuadRendererComponent"])");
+        EXPECT_EQ(RawOf(first, "components"), R"(["TransformComponent","RectComponent","QuadRendererComponent"])");
     }
 
     TEST_F(SceneControlTest, EveryPathAndIdOfTheTreeNamesItsNode) {
@@ -276,7 +277,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Get("Board/Cell[2]", "TransformComponent").ErrorCode(), "node_not_found");
         EXPECT_EQ(Call("scene_tree", R"({"node":"Nowhere"})").ErrorCode(), "node_not_found");
         EXPECT_EQ(Get("Board", "SpriteRendererComponent").ErrorCode(), "component_not_found");
-        EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"z")").ErrorCode(), "not_found");
+        EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"depth")").ErrorCode(), "not_found");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"x..y")").ErrorCode(), "invalid_path");
         EXPECT_EQ(Get("Board", "QuadRendererComponent", R"(,"path":"color")").ErrorCode(), "not_a_value");
     }
@@ -335,7 +336,8 @@ namespace BECore::Tests {
         // Fields of every kind, a component that keeps a loaded texture, one that keeps a loaded clip and a canvas
         constexpr StringView kWritableNodes = R"(
 <node name="Thing"><components>
-  <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent"><color r="10" g="20" b="30" a="255"/></component>
   <component type="TextComponent" text="before"/>
   <component type="ParticleEmitterComponent"/>

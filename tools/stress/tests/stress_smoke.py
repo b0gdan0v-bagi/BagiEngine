@@ -65,6 +65,7 @@ CONFIG_EDITOR_WINDOW = "ConfigEditor"  # the id part of `Config Editor###ConfigE
 EDITOR_FRAMES = 5  # ImGui lays its docks out over more than one frame
 STRESS_SCENE_FILE = ENGINE_DIR / "tools" / "stress" / "config" / "SceneConfig.xml"  # the tracked file the editor's scene document stands for
 EDITOR_SCENE_PATH = "config/SceneConfig.xml"
+INSPECTED_CONFIG = "config/LoggerConfig.xml"
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 NO_EDITOR_WARNING = "this build has no editor"  # the one Warning a build without the editor logs for --editor
@@ -541,6 +542,19 @@ def drive_editor_panels(client: BagiControlClient) -> None:
     check(after.rows != before.rows, f"the picture of the editor did not change after the button '{label}'")
 
 
+def check_asset_inspector(client: BagiControlClient) -> None:
+    """A config opened by `asset_open` has a window that `asset_inspectors` lists and `imgui_find` finds by the name both answer."""
+    opened = client.call("asset_open", {"path": INSPECTED_CONFIG})
+    check(opened["path"] == INSPECTED_CONFIG and opened["kind"] == "Config", f"asset_open of {INSPECTED_CONFIG} answered {opened}")
+    client.call("step", {"frames": EDITOR_FRAMES})
+    listed = client.call("asset_inspectors")["inspectors"]
+    check([(entry["path"], entry["window"], entry["dirty"]) for entry in listed] == [(INSPECTED_CONFIG, opened["window"], False)], f"asset_inspectors after asset_open: {listed}")
+    windows = imgui_matches(client, label=opened["window"], kind="window")
+    check(len(windows) == 1 and windows[0]["width"] > 0 and windows[0]["height"] > 0, f"imgui_find of the window '{opened['window']}': {windows}")
+    expect_error("asset_not_found", lambda: client.call("asset_open", {"path": "config/NoSuchAsset.xml"}), "asset_open of a file that is not there")
+    print(f"editor: asset_open of {INSPECTED_CONFIG}, listed and found by imgui_find", flush=True)
+
+
 def check_starts_editing(client: BagiControlClient) -> None:
     """A fresh editor edits its scenes: the game is selected, not running, so nothing answers for it until `play`."""
     status = client.call("status")
@@ -579,6 +593,7 @@ def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None
     check(file_hash(STRESS_SCENE_FILE) == scene_hash, f"the run changed {STRESS_SCENE_FILE}")
     check(not (overlay / EDITOR_SCENE_PATH).exists(), "a run that saved nothing wrote the overlay's scene file")
     print("editor: the checkout's SceneConfig.xml is unchanged and the overlay holds no scene file", flush=True)
+    check_asset_inspector(client)
     play_and_stop_the_panels(client)
     check(file_hash(STRESS_SCENE_FILE) == scene_hash and not (overlay / EDITOR_SCENE_PATH).exists(), "a Play of the editor wrote a scene file")
 

@@ -32,6 +32,9 @@ namespace BECore {
         bool IsHidden() const override {
             return _hidden && !_headless;
         }
+        bool IsUnattended() const override {
+            return _headless || _hidden;
+        }
         std::expected<void, String> Simulate(const WindowSimulation& simulation) override;
         StringView GetConfiguredTitle() const override {
             return _configuredTitle;

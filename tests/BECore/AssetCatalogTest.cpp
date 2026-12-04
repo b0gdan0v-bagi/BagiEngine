@@ -1,4 +1,5 @@
 #include <BECore/FileSystem/FileSystem.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -54,6 +55,20 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         AssetCatalog _catalog;
     };
+
+    TEST_F(AssetCatalogTest, AnAddedExtensionIsListedAsOtherAndAListedOneStaysWhatItIs) {
+        const String extension = Format(".{}", FreshText("probelevel"));
+        const String file = Format("assets/first{}", extension);
+        Engine(file);
+        Engine("assets/board.png");
+
+        AddAssetExtension(extension);
+        AddAssetExtension(".PNG");
+        Rebuild();
+
+        EXPECT_EQ(KindOf(file), AssetKind::Other);
+        EXPECT_EQ(KindOf("assets/board.png"), AssetKind::Texture);
+    }
 
     TEST_F(AssetCatalogTest, TheNameOfAFileSaysItsKind) {
         for (const char* name : {"assets/a.png", "assets/b.JPG", "assets/c.jpeg", "assets/d.bmp", "assets/e.ttf", "assets/f.otf", "assets/g.wav", "assets/h.ogg", "assets/i.flac", "assets/hud.ui.xml",

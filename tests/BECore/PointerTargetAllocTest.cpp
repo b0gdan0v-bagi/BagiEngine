@@ -72,21 +72,24 @@ namespace BECore::Tests {
                 for (int column = 0; column < kGridSide; ++column) {
                     const char* const target = column % 2 == 0 ? R"(<component type="ClickableComponent" actionName="AllocAction"/>)" : R"(<component type="AllocTargetComponent"/>)";
                     nodes += Format(R"(<node name="Cell{}_{}"><components>
-  <component type="TransformComponent" x="{}" y="{}" width="{}" height="{}"/>
+  <component type="TransformComponent" x="{}" y="{}"/>
+  <component type="RectComponent" width="{}" height="{}"/>
   <component type="QuadRendererComponent"/>{}
 </components></node>)",
                                     row, column, static_cast<float>(column) * kCell, static_cast<float>(row) * kCell, kCell, kCell, target);
                 }
             }
             nodes += Format(R"(<node name="Clipper" layer="5"><components>
-  <component type="TransformComponent" x="{}" y="0" width="{}" height="{}"/>
+  <component type="TransformComponent" x="{}" y="0"/>
+  <component type="RectComponent" width="{}" height="{}"/>
   <component type="ClipRectComponent"/>
 </components><children><node name="Wide" layer="5"><components>
-  <component type="TransformComponent" x="{}" y="0" width="{}" height="{}"/>
+  <component type="TransformComponent"/>
+  <component type="RectComponent" width="{}" height="{}"/>
   <component type="QuadRendererComponent"/>
   <component type="AllocTargetComponent"/>
 </components></node></children></node>)",
-                            kClipX, kClipSize, kClipSize, kClipX, kReach, kReach);
+                            kClipX, kClipSize, kClipSize, kReach, kReach);
             nodes += R"(<node name="Canvas" layer="10"><components>
   <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"/>
 </components></node>)";

@@ -1,6 +1,8 @@
 #include "SceneNode.h"
 
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <Generated/SceneNode.gen.hpp>
 
@@ -24,12 +26,19 @@ namespace BECore {
     }
 
     SceneNode::~SceneNode() {
+        // Only a node with a scene has a cached place, and then _transform is current
+        if (_scene != nullptr && _transform != nullptr) {
+            _transform->InvalidateWorld();
+        }
         for (const auto& component : _components) {
             Detach(*component);
         }
         for (const auto& child : _children) {
             if (child->_parent == this) {
                 child->_parent = nullptr;
+                // Left on its own by a node that was taken out of the scene, it is as much out of it
+                child->_takenOut = child->_scene != nullptr;
+                child->InvalidateWorlds();
             }
         }
     }
@@ -72,6 +81,8 @@ namespace BECore {
                 _scene->NodeRemoved(**it, {});
             }
             (*it)->_parent = nullptr;
+            (*it)->_takenOut = (*it)->_scene != nullptr;
+            (*it)->InvalidateWorlds();
             _children.erase(it);
         }
     }
@@ -91,6 +102,8 @@ namespace BECore {
 
         component->_node = this;
         _components.push_back(component);
+        RefreshGeometry();
+        InvalidateWorldsFor(*component);
         if (_scene) {
             _scene->ComponentsChanged({});
         }
@@ -106,6 +119,8 @@ namespace BECore {
         inserted._node = this;
         const size_t place = eastl::min(index, _components.size());
         _components.insert(_components.begin() + static_cast<ptrdiff_t>(place), eastl::move(component));
+        RefreshGeometry();
+        InvalidateWorldsFor(inserted);
         if (_scene) {
             _scene->ComponentsChanged({});
         }
@@ -125,28 +140,80 @@ namespace BECore {
         auto it = eastl::find_if(_components.begin(), _components.end(), [&typeName](const IntrusivePtr<IComponent>& comp) { return PoolString::Intern(comp->GetTypeMeta().typeName) == typeName; });
 
         if (it != _components.end()) {
-            // Before the erase: it may drop the last reference
+            // The component may die with the list's reference, and its destructor must find the node as it is after the removal
+            const IntrusivePtr<IComponent> removed = *it;
             if (_scene) {
-                _scene->RemoveUpdaters(**it, {});
+                _scene->RemoveUpdaters(*removed, {});
             }
-            Detach(**it);
+            // While the transform still knows the node: those below lose it as their parent
+            if (removed.Get() == _transform) {
+                _transform->InvalidateWorld();
+            }
+            const bool wasRect = removed.Get() == _rect;
+            Detach(*removed);
             _components.erase(it);
+            RefreshGeometry();
+            if (wasRect && _transform != nullptr) {
+                _transform->InvalidateWorld();
+            }
             if (_scene) {
                 _scene->ComponentsChanged({});
             }
         }
     }
 
-    IntrusivePtr<IComponent> SceneNode::GetComponent(StringView typeName) const {
+    IComponent* SceneNode::SearchComponent(StringView typeName) const {
         auto it = eastl::find_if(_components.begin(), _components.end(), [&typeName](const IntrusivePtr<IComponent>& comp) { return comp->GetTypeMeta().typeName == typeName; });
+        return it != _components.end() ? it->Get() : nullptr;
+    }
 
-        if (it != _components.end()) {
-            return *it;
+    IntrusivePtr<IComponent> SceneNode::GetComponent(StringView typeName) const {
+        return IntrusivePtr<IComponent>(SearchComponent(typeName));
+    }
+
+    TransformComponent* SceneNode::FindTransform() const {
+        if (_scene == nullptr) {
+            return SearchComponent<TransformComponent>();
         }
-        return {};
+        ASSERT(_transform == SearchComponent<TransformComponent>(), "The components of a node in a scene were written past the node");
+        return _transform;
+    }
+
+    RectComponent* SceneNode::FindRect() const {
+        if (_scene == nullptr) {
+            return SearchComponent<RectComponent>();
+        }
+        ASSERT(_rect == SearchComponent<RectComponent>(), "The components of a node in a scene were written past the node");
+        return _rect;
+    }
+
+    void SceneNode::RefreshGeometry() {
+        _transform = SearchComponent<TransformComponent>();
+        _rect = SearchComponent<RectComponent>();
     }
 
     void SceneNode::WireToScene(Scene* scene, SceneNode* parent) {
+        _parent = parent;
+        LinkSubtree();
+        AttachSubtree(scene, parent);
+    }
+
+    void SceneNode::LinkSubtree() {
+        // A load wrote the list directly, and the first OnAttached() may ask for a sibling listed after its component
+        RefreshGeometry();
+        if (_transform != nullptr) {
+            _transform->_node = this;
+        }
+        if (_rect != nullptr) {
+            _rect->_node = this;
+        }
+        for (auto& child : _children) {
+            child->_parent = this;
+            child->LinkSubtree();
+        }
+    }
+
+    void SceneNode::AttachSubtree(Scene* scene, SceneNode* parent) {
         _scene = scene;
         _parent = parent;
 
@@ -156,7 +223,40 @@ namespace BECore {
         }
 
         for (auto& child : _children) {
-            child->WireToScene(scene, this);
+            child->AttachSubtree(scene, this);
+        }
+    }
+
+    bool SceneNode::IsTakenOut() const {
+        for (const SceneNode* node = this; node != nullptr; node = node->_parent) {
+            if (node->_takenOut) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void SceneNode::InvalidateWorlds() {
+        if (TransformComponent* const transform = FindTransform()) {
+            transform->InvalidateWorld();
+        } else {
+            InvalidateWorldsBelow();
+        }
+    }
+
+    void SceneNode::InvalidateWorldsBelow() {
+        for (const auto& child : _children) {
+            child->InvalidateWorlds();
+        }
+    }
+
+    void SceneNode::InvalidateWorldsFor(const IComponent& component) {
+        if (&component == _transform) {
+            // Past the early exit of a stale transform: a new one is stale, and those below may be clean under the former parent
+            _transform->InvalidateWorld();
+            InvalidateWorldsBelow();
+        } else if (&component == _rect && _transform != nullptr) {
+            _transform->InvalidateWorld();
         }
     }
 

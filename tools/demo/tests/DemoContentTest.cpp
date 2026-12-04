@@ -1,4 +1,5 @@
 #include <BECore/Application/ApplicationConfig.h>
+#include <BECore/Bindings/BindingData.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Tutorial/TutorialData.h>
 #include <BECore/Values/ValueLinkScope.h>
@@ -33,6 +34,11 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoContentTest, TheConfigsAreCleanUnderTheStrictMode) {
         const Vector<BECore::Tests::ConfigReader> readers{
             {"ApplicationConfig", [](IDeserializer& d) { ApplicationConfig{}.Deserialize(d); }},
+            {"DemoBindings",
+             [](IDeserializer& d) {
+                 const ValueLinkScope scope("DemoBindings");
+                 BindingsDocument{}.Deserialize(d);
+             }},
             {"DemoTutorial",
              [](IDeserializer& d) {
                  const ValueLinkScope scope("DemoTutorial");
@@ -43,6 +49,12 @@ namespace BECore::Demo::Tests {
         };
         const Vector<BECore::Tests::HandReadConfig> byHand{{"UIStrings", "UIStrings::LoadFromXml reads it, DemoTutorialTest loads it"}};
         BECore::Tests::ExpectConfigFilesClean(DemoRoot() / "config", readers, byHand);
+    }
+
+    TEST_F(DemoContentTest, EveryBindingsDocumentLinks) {
+        const Vector<String> problems = CheckBindingsFolder(DemoRoot() / "config");
+
+        EXPECT_TRUE(problems.empty()) << problems.front().c_str();
     }
 
     TEST_F(DemoContentTest, EverySpriteOfTheSceneIsInTheLibrary) {

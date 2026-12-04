@@ -7,6 +7,12 @@ namespace BECore {
 
     namespace {
 
+        /// One count over every session, so that the openings of two are never the same
+        uint32_t NextOpenCount() {
+            static uint32_t count = 0;
+            return ++count;
+        }
+
         /// The @p index-th child of @p parent of the type @p type, counted among those; empty when there is none
         pugi::xml_node NthChild(pugi::xml_node parent, pugi::xml_node_type type, size_t index) {
             for (pugi::xml_node child = parent.first_child(); child; child = child.next_sibling()) {
@@ -23,12 +29,16 @@ namespace BECore {
         Open();
     }
 
+    XmlNode ConfigDocumentSession::GetXmlRoot() const {
+        return _manager.GetConfig(_name);
+    }
+
     bool ConfigDocumentSession::HasUnsavedEdits() const {
         return !_staged.IsEmpty() || _unwritten || (_document && _document->IsDirty());
     }
 
     void ConfigDocumentSession::Open() {
-        ++_openCount;
+        _openCount = NextOpenCount();
         _document.reset();
         _textModeNote.clear();
         auto opened = ReflectedConfigDocument::Open(_name.ToStringView(), _manager.GetConfig(_name).GetPugiNode(), _registry);

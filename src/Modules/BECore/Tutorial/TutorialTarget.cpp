@@ -1,9 +1,8 @@
 #include "TutorialTarget.h"
 
-#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNodePath.h>
-#include <BECore/Scene/ScenePick.h>
 #include <BECore/Tutorial/TutorialData.h>
 #include <BECore/Tutorial/TutorialHost.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -70,21 +69,14 @@ namespace BECore {
             return canvas->GetLayout().GetResolved().transform.ToOutput(rect.x, rect.y, rect.w, rect.h);
         }
 
-        /// The box around the node's rect as it is turned
+        /// The unturned rect around the node's box as the scene has it
         Optional<Rect> FindNodeRect(const Scene& scene, const SceneNode& node) {
-            const auto transform = node.GetComponent<TransformComponent>();
-            if (!transform || !(transform->_width > 0.0f) || !(transform->_height > 0.0f)) {
+            const Optional<NodeBox> box = FindNodeBox(node);
+            if (!box || box->IsFlat() || !(box->GetSize().x > 0.0f) || !(box->GetSize().y > 0.0f)) {
                 return {};
             }
-            // The first outline of a node with a sized transform is that rect
-            const ScenePick::Quad quad = ScenePick::SelectionOutlines(scene, node).quads[0];
-            Vec2 low = quad[0];
-            Vec2 high = quad[0];
-            for (const Vec2& corner : quad) {
-                low = {std::min(low.x, corner.x), std::min(low.y, corner.y)};
-                high = {std::max(high.x, corner.x), std::max(high.y, corner.y)};
-            }
-            return Rect{low.x, low.y, high.x - low.x, high.y - low.y};
+            const Rect bounds = box->GetBounds();
+            return scene.GetViewTransform().ToOutput(bounds.x, bounds.y, bounds.w, bounds.h);
         }
 
         Optional<Rect> FindGameRect(const Scene& scene, PoolString name, ITutorialHost& host) {

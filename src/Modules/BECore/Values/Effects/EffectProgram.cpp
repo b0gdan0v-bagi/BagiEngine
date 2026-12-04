@@ -1,5 +1,10 @@
 #include "EffectProgram.h"
 
+#include <BECore/Values/Programs/ExprChecker.h>
+#include <BECore/Values/Programs/Interpreter.h>
+#include <BECore/Values/Programs/Kernels.h>
+#include <bit>
+
 namespace BECore {
 
     namespace {
@@ -46,6 +51,51 @@ namespace BECore {
         }
 
     }  // namespace
+
+    uint8_t EffectOperand::FieldBytesOf(const ExprType& type) {
+        if (type.program == ProgramType::Enum && type.enumeration != nullptr) {
+            return static_cast<uint8_t>(type.enumeration->enumBytes);
+        }
+        if (type.program == ProgramType::Domain && type.domain != kNoDomainType) {
+            return static_cast<uint8_t>(ProgramDomain::Type(type.domain).size);
+        }
+        return 0;
+    }
+
+    void EffectOperand::Evaluate(const Context& context, RegisterImage& image) const {
+        // An enum's image is its index as `ProgramEnum`: only here are its first bytes the value of the enum's own, narrower type, which a caller that passes the image on relies on
+        static_assert(std::endian::native == std::endian::little);
+        image = RegisterImage{};
+        switch (kind) {
+            case CompiledKind::Constant:
+                image = constant;
+                return;
+            case CompiledKind::Slot: {
+                const void* object = context.Object(slot.level);
+                ASSERT(object != nullptr, "EffectOperand: the context has no object at the level the operand reads from");
+                if (object == nullptr) {
+                    return;
+                }
+                const auto* field = static_cast<const uint8_t*>(object) + slot.offset;
+                if (type == ProgramType::Enum) {
+                    const ProgramEnum index{Kernel::LoadEnumIndex(field, bytes)};
+                    std::memcpy(image.bytes.data(), &index, sizeof(index));
+                } else {
+                    std::memcpy(image.bytes.data(), field, std::min<size_t>(bytes, kProgramRegisterBytes));
+                }
+                return;
+            }
+            case CompiledKind::Program: {
+                const NativeProgramFn native = ProgramPool::Native(program);
+                if (native == nullptr) {
+                    Run(ProgramPool::Get(program), context, image.bytes.data());
+                } else {
+                    native(context, image.bytes.data());
+                }
+                return;
+            }
+        }
+    }
 
     bool EffectProgram::Equivalent(const EffectProgram& other) const {
         if (_source != other._source || _steps.size() != other._steps.size()) {

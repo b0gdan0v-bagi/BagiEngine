@@ -31,7 +31,6 @@ namespace BECore::Demo {
     }  // namespace
 
     void DemoControlsComponent::OnAttached() {
-        CoreManager::GetUIVars().Set(DemoNames::animateVar, DemoNames::on);
         SubscribeInScene<SceneEvents::SceneUpdateEvent, &DemoControlsComponent::OnUpdate>(this);
         SubscribeInScene<InputEvents::ActionEvent, &DemoControlsComponent::OnAction>(this);
     }
@@ -43,13 +42,8 @@ namespace BECore::Demo {
     }
 
     void DemoControlsComponent::OnAction(const InputEvents::ActionEvent& e) {
-        const StringView value = e.value.ToStringView();
-        if (e.action == DemoNames::animateAction) {
-            if (value == DemoNames::on || value == DemoNames::off) {
-                CoreManager::GetUIVars().Set(DemoNames::animateVar, value);
-            }
-        } else if (e.action == DemoNames::emissionAction) {
-            const Optional<float> rate = UIText::ParseFiniteFloat(value);
+        if (e.action == DemoNames::emissionAction) {
+            const Optional<float> rate = UIText::ParseFiniteFloat(e.value.ToStringView());
             const auto emitter = FindEmitter();
             if (rate && emitter) {
                 emitter->_effect.rate = *rate;

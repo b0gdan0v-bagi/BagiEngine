@@ -21,7 +21,8 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Menu"><nodes>
     <node name="Title"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Menu" fontSize="24"/>
     </components></node>
     <node name="Hud"><components>
@@ -34,7 +35,8 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Game"><nodes>
     <node name="Score"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Score 120" fontSize="32"/>
     </components></node>
     <node name="Hud"><components>
@@ -47,13 +49,15 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Extra"><nodes>
     <node name="Title"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Łódź" fontSize="24"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Spelled"><nodes>
     <node name="Title"><components>
-      <component type="TransformComponent" x="10" y="20" width="0" height="0"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="0" height="0"/>
       <component type="TextComponent" text="Menu" fontSize="24" fontPath="assets/fonts/./PT_Sans-Web-Regular.ttf"/>
     </components></node>
   </nodes></scene>

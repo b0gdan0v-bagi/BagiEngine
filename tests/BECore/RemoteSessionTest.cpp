@@ -28,7 +28,8 @@ namespace BECore::Tests {
 
         constexpr StringView kRemoteNodes = R"(
 <node name="Board" layer="2"><components>
-  <component type="TransformComponent" width="80" height="60"/>
+  <component type="TransformComponent"/>
+  <component type="RectComponent" width="80" height="60"/>
   <component type="QuadRendererComponent"/>
 </components></node>
 <node name="Two"><components>
@@ -48,7 +49,8 @@ namespace BECore::Tests {
             using NullPropertyVisitor::Visit;
 
             bool Visit(StringView name, float& value) override {
-                if (name == "x") {
+                // The first: the rotation has an x of its own, further down
+                if (name == "x" && !x) {
                     x = value;
                 }
                 return false;
@@ -249,9 +251,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SetSceneX("Two", 0, 3.0));
         ASSERT_NO_FATAL_FAILURE(SetSceneX("Two", 1, 4.0));
         ASSERT_NO_FATAL_FAILURE(AttachAndSelect("Board"));
-        ASSERT_EQ(_session->GetComponents().size(), 2u);
+        ASSERT_EQ(_session->GetComponents().size(), 3u);
         EXPECT_EQ(_session->GetComponents()[0].GetType(), "TransformComponent");
-        EXPECT_EQ(_session->GetComponents()[1].GetType(), "QuadRendererComponent");
+        EXPECT_EQ(_session->GetComponents()[1].GetType(), "RectComponent");
+        EXPECT_EQ(_session->GetComponents()[2].GetType(), "QuadRendererComponent");
         EXPECT_EQ(ShownX(0), 1.0f);
 
         ASSERT_NO_FATAL_FAILURE(SetSceneX("Board", 0, 9.0));
@@ -374,7 +377,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_session->GetLossReason(), "1001 going away");
         EXPECT_TRUE(Connection().destroyed);
         EXPECT_NE(_session->GetTree().Find("Board"), nullptr);
-        EXPECT_EQ(_session->GetComponents().size(), 2u);
+        EXPECT_EQ(_session->GetComponents().size(), 3u);
         EXPECT_TRUE(_session->GetSelection().has_value());
         _session->GetWrites().Edit({"Board"}, PropertyValue{int64_t{9}}, RemoteEditKind::Value);
 

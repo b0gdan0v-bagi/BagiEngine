@@ -42,6 +42,9 @@
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/WebSocketServer.h>
 #endif
+#if BE_WITH_EDITOR
+#include <Widgets/EditorLayout/EditorSettings.h>
+#endif
 
 namespace BECore {
 
@@ -457,6 +460,10 @@ namespace BECore {
         CoreManager::GetFontAtlasLibrary().Clear();
         CoreManager::GetUIBoxTextureCache().Clear();
         CoreManager::GetWidgetManager().DestroyAll();
+#if BE_WITH_EDITOR
+        // After the widgets: the destructor of the editor's layout widget stores the workspace into that folder
+        RemoveEditorRunDirectory();
+#endif
         ApplicationEvents::ApplicationCleanUpEvent::Emit();
         CoreManager::GetInstance().OnApplicationDeinit({});
         // After the deinit: the worker threads have been joined, so every zone is complete in the trace

@@ -10,6 +10,7 @@
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -40,27 +41,31 @@ namespace BECore::Tests {
         constexpr float kSavedPivotY = 0.75f;
 
         // Three scenes in the order Menu, Game, Credits. Menu has no view size, Game has two nodes (one on layer -1) and a
-        // TransformComponent whose width is 0 (not the default 1), Credits has a node of its own.
+        // RectComponent whose width is 0 (not the default 1), Credits has a node of its own.
         constexpr const char* kScenesXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Menu"><nodes>
     <node name="Title"><components>
-      <component type="TransformComponent" x="10" y="20" width="300" height="50"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="300" height="50"/>
       <component type="QuadRendererComponent"><color r="10" g="20" b="30" a="255"/></component>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Game" viewWidth="840" viewHeight="800"><nodes>
     <node name="Board" layer="-1"><components>
-      <component type="TransformComponent" x="100" y="80" width="0" height="640"/>
+      <component type="TransformComponent" x="100" y="80"/>
+      <component type="RectComponent" width="0" height="640"/>
       <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
     </components></node>
     <node name="Piece"><components>
-      <component type="TransformComponent" x="5" y="6" width="7" height="8"/>
+      <component type="TransformComponent" x="5" y="6"/>
+      <component type="RectComponent" width="7" height="8"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Credits"><nodes>
     <node name="Names"><components>
-      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
       <component type="QuadRendererComponent"><color r="200" g="100" b="50" a="128"/></component>
     </components></node>
   </nodes></scene>
@@ -118,12 +123,14 @@ namespace BECore::Tests {
         }
 
         constexpr const char* kBoxFile = R"(<node name="Box" layer="2"><components>
-  <component type="TransformComponent" x="1" y="2" width="30" height="40"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="30" height="40"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
 </components></node>)";
 
         constexpr const char* kPanelFile = R"(<node name="Panel"><components>
-  <component type="TransformComponent" x="10" y="20" width="200" height="100"/>
+  <component type="TransformComponent" x="10" y="20"/>
+  <component type="RectComponent" width="200" height="100"/>
   <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
     <elements>
       <element type="UIElement" name="Title" x="8" y="8" width="184" height="30" fontSize="24">
@@ -143,7 +150,8 @@ namespace BECore::Tests {
   <scene type="Scene" name="Main"><nodes>
     <node ref="nodes/Box"/>
     <node name="Plain"><components>
-      <component type="TransformComponent" x="5" y="6" width="7" height="8"/>
+      <component type="TransformComponent" x="5" y="6"/>
+      <component type="RectComponent" width="7" height="8"/>
     </components></node>
     <node ref="nodes/Box" name="BoxB" layer="3"><components><component type="TransformComponent" x="100"/></components></node>
     <node ref="nodes/Panel"/>
@@ -172,7 +180,8 @@ namespace BECore::Tests {
         <!-- behind everything -->
         <node layer="-1" name="Back">
           <components>
-            <component type="TransformComponent" y="0" x="0" width="800" height="600" />
+            <component type="TransformComponent" y="0" x="0" />
+            <component type="RectComponent" width="800" height="600" />
             <component type="SpriteRendererComponent" spriteId="EditorSaveProbe" />
           </components>
         </node>
@@ -205,7 +214,8 @@ namespace BECore::Tests {
   <scene type="Scene" name="Main"><nodes>
     <node name="Left"><children>
       <node name="Inner" layer="2"><components>
-        <component type="TransformComponent" x="123.5" y="6" width="7" height="8"/>
+        <component type="TransformComponent" x="123.5" y="6"/>
+        <component type="RectComponent" width="7" height="8"/>
       </components><children>
         <node name="Deep"/>
       </children></node>
@@ -347,7 +357,7 @@ namespace BECore::Tests {
         ASSERT_NE(board, nullptr);
         auto boardTransform = board->GetComponent<TransformComponent>();
         ASSERT_TRUE(boardTransform);
-        boardTransform->_x = kMovedX;
+        MoveToX(*boardTransform, kMovedX);
         auto banner = game.GetRootNode().AddChild("Banner"_intern);
         banner->SetGenerated(false);  // what the editor's "Add node" makes is authored
         auto bannerQuad = New<QuadRendererComponent>();
@@ -369,10 +379,12 @@ namespace BECore::Tests {
         EXPECT_EQ(gameNodes[0]->GetLayer(), -1);
         auto savedBoard = gameNodes[0]->GetComponent<TransformComponent>();
         ASSERT_TRUE(savedBoard);
-        EXPECT_FLOAT_EQ(savedBoard->_x, kMovedX);
-        EXPECT_FLOAT_EQ(savedBoard->_y, 80.0f);
-        EXPECT_FLOAT_EQ(savedBoard->_width, 0.0f);
-        EXPECT_FLOAT_EQ(savedBoard->_height, 640.0f);
+        EXPECT_FLOAT_EQ(savedBoard->GetPosition2D().x, kMovedX);
+        EXPECT_FLOAT_EQ(savedBoard->GetPosition2D().y, 80.0f);
+        const Optional<Vec2> savedBoardSize = GetNodeSize(*gameNodes[0]);
+        ASSERT_TRUE(savedBoardSize);
+        EXPECT_FLOAT_EQ(savedBoardSize->x, 0.0f);
+        EXPECT_FLOAT_EQ(savedBoardSize->y, 640.0f);
         auto savedBoardQuad = gameNodes[0]->GetComponent<QuadRendererComponent>();
         ASSERT_TRUE(savedBoardQuad);
         EXPECT_EQ(savedBoardQuad->_color.g, 2);
@@ -390,15 +402,15 @@ namespace BECore::Tests {
         EXPECT_EQ(menuNodes[0]->GetName(), "Title"_intern);
         auto title = menuNodes[0]->GetComponent<TransformComponent>();
         ASSERT_TRUE(title);
-        EXPECT_FLOAT_EQ(title->_x, 10.0f);
-        EXPECT_FLOAT_EQ(title->_width, 300.0f);
+        EXPECT_FLOAT_EQ(title->GetPosition2D().x, 10.0f);
+        EXPECT_FLOAT_EQ(GetNodeSize(*menuNodes[0]).value_or(Vec2{}).x, 300.0f);
 
         const auto& creditsNodes = Reloaded("Credits").GetRootNode().GetChildren();
         ASSERT_EQ(creditsNodes.size(), 1u);
         EXPECT_EQ(creditsNodes[0]->GetName(), "Names"_intern);
-        auto names = creditsNodes[0]->GetComponent<TransformComponent>();
-        ASSERT_TRUE(names);
-        EXPECT_FLOAT_EQ(names->_height, 4.0f);
+        const Optional<Vec2> namesSize = GetNodeSize(*creditsNodes[0]);
+        ASSERT_TRUE(namesSize);
+        EXPECT_FLOAT_EQ(namesSize->y, 4.0f);
         auto namesQuad = creditsNodes[0]->GetComponent<QuadRendererComponent>();
         ASSERT_TRUE(namesQuad);
         EXPECT_EQ(namesQuad->_color.r, 200);
@@ -413,9 +425,8 @@ namespace BECore::Tests {
         ASSERT_NE(board, nullptr);
         auto transform = board->GetComponent<TransformComponent>();
         ASSERT_TRUE(transform);
-        transform->_rotation = kSavedRotation;
-        transform->_pivotX = kSavedPivotX;
-        transform->_pivotY = kSavedPivotY;
+        transform->SetRotationDegrees(kSavedRotation);
+        ASSERT_TRUE(SetNodePivot(*board, {kSavedPivotX, kSavedPivotY}));
         Require(board->GetComponent<QuadRendererComponent>())._blend = BlendMode::Add;
         auto sprite = New<SpriteRendererComponent>();
         sprite->_blend = BlendMode::Multiply;
@@ -430,9 +441,11 @@ namespace BECore::Tests {
         ASSERT_NE(saved, nullptr);
         auto savedTransform = saved->GetComponent<TransformComponent>();
         ASSERT_TRUE(savedTransform);
-        EXPECT_FLOAT_EQ(savedTransform->_rotation, kSavedRotation);
-        EXPECT_FLOAT_EQ(savedTransform->_pivotX, kSavedPivotX);
-        EXPECT_FLOAT_EQ(savedTransform->_pivotY, kSavedPivotY);
+        EXPECT_FLOAT_EQ(savedTransform->GetRotationDegrees(), kSavedRotation);
+        const Optional<Vec2> savedPivot = GetNodePivot(*saved);
+        ASSERT_TRUE(savedPivot);
+        EXPECT_FLOAT_EQ(savedPivot->x, kSavedPivotX);
+        EXPECT_FLOAT_EQ(savedPivot->y, kSavedPivotY);
         EXPECT_EQ(Require(saved->GetComponent<QuadRendererComponent>())._blend, BlendMode::Add);
         auto savedSprite = saved->GetComponent<SpriteRendererComponent>();
         ASSERT_TRUE(savedSprite);
@@ -441,11 +454,14 @@ namespace BECore::Tests {
         EXPECT_TRUE(savedSprite->_flipY);
 
         // A node that did not set them keeps the defaults that mean no effect
-        auto title = Reloaded("Menu").GetRootNode().GetChildren()[0]->GetComponent<TransformComponent>();
+        const SceneNode& titleNode = *Reloaded("Menu").GetRootNode().GetChildren()[0];
+        const auto title = titleNode.GetComponent<TransformComponent>();
         ASSERT_TRUE(title);
-        EXPECT_FLOAT_EQ(title->_rotation, 0.0f);
-        EXPECT_FLOAT_EQ(title->_pivotX, 0.5f);
-        EXPECT_FLOAT_EQ(title->_pivotY, 0.5f);
+        EXPECT_FLOAT_EQ(title->GetRotationDegrees(), 0.0f);
+        const Optional<Vec2> titlePivot = GetNodePivot(titleNode);
+        ASSERT_TRUE(titlePivot);
+        EXPECT_FLOAT_EQ(titlePivot->x, 0.5f);
+        EXPECT_FLOAT_EQ(titlePivot->y, 0.5f);
     }
 
     TEST_F(SceneEditorSaveTest, TheOtherScenesAreKeptVerbatim) {
@@ -603,10 +619,10 @@ namespace BECore::Tests {
       <view name="Portrait" when="orientation:portrait" width="720" height="1280"/>
       <view when="minAspect:2;maxHeight:600" width="1600" height="500"/>
     </viewVariants>
-    <nodes><node name="Piece"><components><component type="TransformComponent" x="5" y="6" width="7" height="8"/></components></node></nodes>
+    <nodes><node name="Piece"><components><component type="TransformComponent" x="5" y="6"/><component type="RectComponent" width="7" height="8"/></components></node></nodes>
   </scene>
   <scene type="Scene" name="Plain" viewWidth="400" viewHeight="300"><nodes>
-    <node name="Piece"><components><component type="TransformComponent" x="1" y="2" width="3" height="4"/></components></node>
+    <node name="Piece"><components><component type="TransformComponent" x="1" y="2"/><component type="RectComponent" width="3" height="4"/></components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
         ASSERT_NO_FATAL_FAILURE(LoadOwnScenes(xml));
@@ -825,7 +841,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
 
         // A field of the first instance, the name and the layer of the third, the title of the canvas of the fourth
-        Require(Child("Main", 0).GetComponent<TransformComponent>())._x = kEditedX;
+        MoveToX(Require(Child("Main", 0).GetComponent<TransformComponent>()), kEditedX);
         SceneNode& box = Child("Main", 2);
         box.SetName("Crate"_intern);
         box.SetLayer(kEditedLayer);
@@ -853,7 +869,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorSaveReferencesTest, AnInlineNodeNextToInstancesStaysInline) {
         ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
-        Require(Child("Main", 1).GetComponent<TransformComponent>())._x = kEditedX;
+        MoveToX(Require(Child("Main", 1).GetComponent<TransformComponent>()), kEditedX);
 
         ASSERT_TRUE(Save(GetScene("Main")));
 
@@ -973,7 +989,8 @@ namespace BECore::Tests {
 <!-- The panel: keep these comments. -->
 <node name="Panel">
   <components>
-    <component type="TransformComponent" x="10" y="20" width="200" height="100"/>
+    <component type="TransformComponent" x="10" y="20"/>
+    <component type="RectComponent" width="200" height="100"/>
     <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
       <elements>
         <!-- the title -->
@@ -1043,7 +1060,8 @@ namespace BECore::Tests {
 <!-- The panel: keep these comments. -->
 <node name="Panel">
   <components>
-    <component type="TransformComponent" x="10" y="20" width="200" height="100"/>
+    <component type="TransformComponent" x="10" y="20"/>
+    <component type="RectComponent" width="200" height="100"/>
     <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
       <elements>
         <!-- the title -->
@@ -1108,7 +1126,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorSaveReferencesTest, SavingTwiceGivesTheSameDocument) {
         ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
-        Require(Child("Main", 0).GetComponent<TransformComponent>())._x = kEditedX;
+        MoveToX(Require(Child("Main", 0).GetComponent<TransformComponent>()), kEditedX);
 
         ASSERT_TRUE(Save(GetScene("Main")));
         const String once = XmlTextIndented(ConfigRoot());
@@ -1131,7 +1149,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_document.SaveToFile(SavedPath()));
         EXPECT_EQ(ReadFile(SavedPath()), kHandWrittenXml);
 
-        Require(Child("Main", 0).GetComponent<TransformComponent>())._x = kEditedX;
+        MoveToX(Require(Child("Main", 0).GetComponent<TransformComponent>()), kEditedX);
         ASSERT_TRUE(Save(GetScene("Main")));
         ASSERT_TRUE(_document.SaveToFile(SavedPath()));
 
@@ -1223,7 +1241,7 @@ namespace BECore::Tests {
         const SceneNode* inner = FindNodeBelow(Reloaded("Main").GetRootNode(), "Inner");
         ASSERT_NE(inner, nullptr);
         EXPECT_EQ(inner->GetLayer(), kInnerLayer);
-        EXPECT_FLOAT_EQ(Require(inner->GetComponent<TransformComponent>())._x, kInnerX);
+        EXPECT_FLOAT_EQ(Require(inner->GetComponent<TransformComponent>()).GetPosition2D().x, kInnerX);
         const String once = XmlTextIndented(ConfigRoot());
         ASSERT_TRUE(WriteSceneToConfig(ConfigRoot(), main));
         EXPECT_EQ(XmlTextIndented(ConfigRoot()), once);
@@ -1328,14 +1346,15 @@ namespace BECore::Tests {
     namespace {
 
         // The canonical spelling of Save's output: fields in reflection order, none of them a default, no view size on the scene
-        constexpr const char* kCanonicalScenesXml = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>)"
-                                                    R"(<node name="Hero" layer="2"><components>)"
-                                                    R"(<component type="TransformComponent" x="10" y="20" width="300" height="50" rotation="45"/>)"
-                                                    R"(<component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>)"
-                                                    R"(<component type="SpriteRendererComponent" spriteId="Hero" flipX="true"/>)"
-                                                    R"(</components><children><node name="Shadow"><components><component type="TransformComponent" width="5"/></components></node></children></node>)"
-                                                    R"(<node name="Empty"/>)"
-                                                    R"(</nodes></scene></scenes></SceneManager>)";
+        constexpr const char* kCanonicalScenesXml =
+            R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>)"
+            R"(<node name="Hero" layer="2"><components>)"
+            R"(<component type="TransformComponent" x="10" y="20"><rotation x="0" y="0" z="0.38268343" w="0.9238795"/></component><component type="RectComponent" width="300" height="50"/>)"
+            R"(<component type="QuadRendererComponent"><color r="0" g="255" b="0" a="255"/></component>)"
+            R"(<component type="SpriteRendererComponent" spriteId="Hero" flipX="true"/>)"
+            R"(</components><children><node name="Shadow"><components><component type="TransformComponent"/><component type="RectComponent" width="5"/></components></node></children></node>)"
+            R"(<node name="Empty"/>)"
+            R"(</nodes></scene></scenes></SceneManager>)";
 
         constexpr const char* kMakerScenesXml = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>)"
                                                 R"(<node name="Maker"><components><component type="GeneratingTestComponent" count="3"/></components></node>)"
@@ -1447,7 +1466,7 @@ namespace BECore::Tests {
         expected.replace(at, kOldX.size(), "x=\"11\"");
 
         Scene& main = GetScene("Main");
-        Require(FindTopLevelNode(main, "Hero"_intern)).GetComponent<TransformComponent>()->_x = 11.0f;
+        MoveToX(*Require(FindTopLevelNode(main, "Hero"_intern)).GetComponent<TransformComponent>(), 11.0f);
         ASSERT_TRUE(WriteSceneToConfig(ConfigRoot(), main));
 
         EXPECT_EQ(XmlText(FindSceneElement(ConfigRoot(), "Main")), expected);
@@ -1461,7 +1480,7 @@ namespace BECore::Tests {
         transform->SetEnabled(false);
         String expected = XmlText(FindSceneElement(ConfigRoot(), "Main"));
         // An attribute that the element did not have is written after its last one
-        constexpr StringView kLastAttribute = "rotation=\"45\"";
+        constexpr StringView kLastAttribute = "y=\"20\"";
         const size_t at = expected.find(kLastAttribute.data());
         ASSERT_NE(at, String::npos);
         expected.insert(at + kLastAttribute.size(), " enabled=\"false\"");

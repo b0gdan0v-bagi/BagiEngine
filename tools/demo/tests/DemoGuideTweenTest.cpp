@@ -73,37 +73,37 @@ namespace BECore::Demo::Tests {
     }
 
     TEST_F(DemoGuideTweenTest, AfterTwoSecondsTheNodesStandWhereTheFieldsSay) {
-        const float sliderX = TransformOf(kSlider)._x;
-        const float turnerRotation = TransformOf(kTurner)._rotation;
-        const float bobberY = TransformOf(kBobber)._y;
+        const float sliderX = TransformOf(kSlider).GetPosition2D().x;
+        const float turnerRotation = TransformOf(kTurner).GetRotationDegrees();
+        const float bobberY = TransformOf(kBobber).GetPosition2D().y;
 
         Run(kStartingFrame + kFramesOfTwoSeconds);
 
         const float seconds = static_cast<float>(kFramesOfTwoSeconds * kFrame);
         const DemoTweenComponent& slide = TweenOf(kSlider);
-        EXPECT_NEAR(TransformOf(kSlider)._x, sliderX + slide._offsetX * Progress(slide, seconds), kTolerance);
-        EXPECT_NEAR(TransformOf(kSlider)._x, sliderX + slide._offsetX, kTolerance) << "two seconds is the far end of the slider";
+        EXPECT_NEAR(TransformOf(kSlider).GetPosition2D().x, sliderX + slide._offsetX * Progress(slide, seconds), kTolerance);
+        EXPECT_NEAR(TransformOf(kSlider).GetPosition2D().x, sliderX + slide._offsetX, kTolerance) << "two seconds is the far end of the slider";
         const DemoTweenComponent& turn = TweenOf(kTurner);
-        EXPECT_NEAR(TransformOf(kTurner)._rotation, turnerRotation + turn._turn * Progress(turn, seconds), kTolerance);
-        EXPECT_NEAR(TransformOf(kTurner)._rotation, turnerRotation + turn._turn, kTolerance) << "and of the turner";
+        EXPECT_NEAR(TransformOf(kTurner).GetRotationDegrees(), turnerRotation + turn._turn * Progress(turn, seconds), kTolerance);
+        EXPECT_NEAR(TransformOf(kTurner).GetRotationDegrees(), turnerRotation + turn._turn, kTolerance) << "and of the turner";
         const DemoTweenComponent& bob = TweenOf(kBobber);
-        EXPECT_NEAR(TransformOf(kBobber)._y, bobberY + bob._offsetY * Progress(bob, seconds), kTolerance);
-        EXPECT_GT(TransformOf(kBobber)._y, bobberY + bob._offsetY) << "the bobber is on its way back, not at its far end";
+        EXPECT_NEAR(TransformOf(kBobber).GetPosition2D().y, bobberY + bob._offsetY * Progress(bob, seconds), kTolerance);
+        EXPECT_GT(TransformOf(kBobber).GetPosition2D().y, bobberY + bob._offsetY) << "the bobber is on its way back, not at its far end";
     }
 
     TEST_F(DemoGuideTweenTest, TheDelayHoldsTheFirstMoveAndTheOthersAlreadyMove) {
-        const float sliderX = TransformOf(kSlider)._x;
-        const float bobberY = TransformOf(kBobber)._y;
+        const float sliderX = TransformOf(kSlider).GetPosition2D().x;
+        const float bobberY = TransformOf(kBobber).GetPosition2D().y;
         const DemoTweenComponent& bob = TweenOf(kBobber);
         const float seconds = static_cast<float>(kFramesOfTheStart * kFrame);
         ASSERT_LT(seconds, bob._delay);
 
         Run(kStartingFrame + kFramesOfTheStart);
 
-        EXPECT_EQ(TransformOf(kBobber)._y, bobberY);
+        EXPECT_EQ(TransformOf(kBobber).GetPosition2D().y, bobberY);
         const DemoTweenComponent& slide = TweenOf(kSlider);
-        EXPECT_NEAR(TransformOf(kSlider)._x, sliderX + slide._offsetX * Progress(slide, seconds), kTolerance);
-        EXPECT_GT(TransformOf(kSlider)._x, sliderX);
+        EXPECT_NEAR(TransformOf(kSlider).GetPosition2D().x, sliderX + slide._offsetX * Progress(slide, seconds), kTolerance);
+        EXPECT_GT(TransformOf(kSlider).GetPosition2D().x, sliderX);
     }
 
 }  // namespace BECore::Demo::Tests

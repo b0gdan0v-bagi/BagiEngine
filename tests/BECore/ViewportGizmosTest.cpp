@@ -2,7 +2,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -26,15 +28,18 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="A"><components>
-      <component type="TransformComponent" x="10" y="20" width="100" height="50" rotation="30" pivotX="0.25" pivotY="0.75"/>
+      <component type="TransformComponent" x="10" y="20"><rotation x="0" y="0" z="0.25881905" w="0.9659258"/></component>
+      <component type="RectComponent" width="100" height="50" pivotX="0.25" pivotY="0.75"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="B"><components>
-      <component type="TransformComponent" x="200" y="40" width="60" height="60"/>
+      <component type="TransformComponent" x="200" y="40"/>
+      <component type="RectComponent" width="60" height="60"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Locked"><components>
-      <component type="TransformComponent" x="300" y="40" width="60" height="60"/>
+      <component type="TransformComponent" x="300" y="40"/>
+      <component type="RectComponent" width="60" height="60"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Hud" layer="3"><components>
@@ -43,17 +48,20 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Other"><nodes>
     <node name="Elsewhere"><components>
-      <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+      <component type="TransformComponent" x="1" y="2"/>
+      <component type="RectComponent" width="3" height="4"/>
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Fit" viewWidth="400" viewHeight="200"><nodes>
     <node name="Box"><components>
-      <component type="TransformComponent" x="50" y="50" width="100" height="100"/>
+      <component type="TransformComponent" x="50" y="50"/>
+      <component type="RectComponent" width="100" height="100"/>
       <component type="QuadRendererComponent"/>
     </components></node>
     <node name="Box2"><components>
-      <component type="TransformComponent" x="200" y="60" width="50" height="40"/>
+      <component type="TransformComponent" x="200" y="60"/>
+      <component type="RectComponent" width="50" height="40"/>
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>
@@ -135,7 +143,7 @@ namespace BECore::Tests {
             _items.clear();
             for (const char* name : names) {
                 _nodes.push_back(&Node("Main", name));
-                _items.push_back(ItemOf(TransformOf(name)));
+                _items.push_back(ItemOf(Node("Main", name)));
             }
             return session.Begin(GetScene("Main"), {_nodes.data(), _nodes.size()}, {_items.data(), _items.size()}, Gizmo::Tool::Translate, Gizmo::Space::World, Gizmo::Handle::Free, {0.0f, 0.0f},
                                  snap);
@@ -183,15 +191,30 @@ namespace BECore::Tests {
 
     // ---- the targets of a gizmo -----------------------------------------------------------------------------------------
 
-    TEST_F(ViewportGizmosTest, AnItemIsTheFieldsOfTheTransformAndBack) {
-        const auto transform = Node("Main", "A").GetComponent<TransformComponent>();
-        ASSERT_TRUE(transform);
-        const Gizmo::Item item = ItemOf(*transform);
+    TEST_F(ViewportGizmosTest, AnItemOfANodeWithoutARectHasNoSizeAndStillMovesAndTurnsIt) {
+        SceneNode& node = Node("Main", "A");
+        node.RemoveComponent("RectComponent"_intern);
 
-        EXPECT_EQ(item, (Gizmo::Item{10.0f, 20.0f, 100.0f, 50.0f, 30.0f, 0.25f, 0.75f}));
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{10.0f, 20.0f, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, false}));
 
-        ApplyItem(*transform, Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f});
-        EXPECT_EQ(ItemOf(*transform), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
+        ApplyItem(node, Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f});
+
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f, false}));
+        EXPECT_EQ(node.FindRect(), nullptr);
+    }
+
+    TEST_F(ViewportGizmosTest, TheSizeAndThePivotOfAnItemAreThoseOfTheRectOfANodeThatHasOne) {
+        SceneNode& node = Node("Main", "A");
+        AddNodeBox(node, {10.0f, 20.0f, 7.0f, 8.0f});
+        const RectComponent& rect = Require(node.FindRect());
+
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{10.0f, 20.0f, 7.0f, 8.0f, 30.0f, 0.25f, 0.75f}));
+
+        ApplyItem(node, Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f});
+
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
+        EXPECT_EQ(rect.GetSize(), (Vec2{3.0f, 4.0f}));
+        EXPECT_EQ(rect.GetPivot(), (Vec2{0.1f, 0.2f}));
     }
 
     TEST_F(ViewportGizmosTest, ANodeIsMovableWithATransformAndNotLocked) {
@@ -233,24 +256,24 @@ namespace BECore::Tests {
         SceneNode* const a = &Node("Main", "A");
         SceneNode* const b = &Node("Main", "B");
         const Vector<SceneNode*> nodes{a, b};
-        const Vector<Gizmo::Item> items{Moved(ItemOf(*a->GetComponent<TransformComponent>()), 5.0f), Moved(ItemOf(*b->GetComponent<TransformComponent>()), -7.0f)};
+        const Vector<Gizmo::Item> items{Moved(ItemOf(*a), 5.0f), Moved(ItemOf(*b), -7.0f)};
 
         EXPECT_TRUE(WriteItems({nodes.data(), nodes.size()}, {items.data(), items.size()}));
 
-        EXPECT_FLOAT_EQ(Require(a->GetComponent<TransformComponent>())._x, 15.0f);
-        EXPECT_FLOAT_EQ(Require(b->GetComponent<TransformComponent>())._x, 193.0f);
+        EXPECT_FLOAT_EQ(Require(a->GetComponent<TransformComponent>()).GetPosition2D().x, 15.0f);
+        EXPECT_FLOAT_EQ(Require(b->GetComponent<TransformComponent>()).GetPosition2D().x, 193.0f);
     }
 
     TEST_F(ViewportGizmosTest, WriteItemsWritesNothingWhenANodeHasNoTransformOrTheSizesDiffer) {
         SceneNode* const a = &Node("Main", "A");
         const Vector<SceneNode*> nodes{a, &Node("Main", "Hud")};
-        const Vector<Gizmo::Item> items{Moved(ItemOf(*a->GetComponent<TransformComponent>()), 5.0f), Gizmo::Item{}};
+        const Vector<Gizmo::Item> items{Moved(ItemOf(*a), 5.0f), Gizmo::Item{}};
 
         EXPECT_FALSE(WriteItems({nodes.data(), nodes.size()}, {items.data(), items.size()}));
-        EXPECT_FLOAT_EQ(Require(a->GetComponent<TransformComponent>())._x, 10.0f);  // the node that could be written was not touched either
+        EXPECT_FLOAT_EQ(Require(a->GetComponent<TransformComponent>()).GetPosition2D().x, 10.0f);  // the node that could be written was not touched either
 
         EXPECT_FALSE(WriteItems({nodes.data(), 1}, {items.data(), 2}));
-        EXPECT_FLOAT_EQ(Require(a->GetComponent<TransformComponent>())._x, 10.0f);
+        EXPECT_FLOAT_EQ(Require(a->GetComponent<TransformComponent>()).GetPosition2D().x, 10.0f);
     }
 
     // ---- a drag of the gizmo --------------------------------------------------------------------------------------------
@@ -264,9 +287,9 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorder.entries[0].edits[0].before, _recorder.entries[0].edits[0].after);
 
         session.Update(GetScene("Main"), {10.0f, 5.0f}, false, false);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 20.0f);
-        EXPECT_FLOAT_EQ(TransformOf("A")._y, 25.0f);
-        EXPECT_FLOAT_EQ(TransformOf("B")._x, 210.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 20.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().y, 25.0f);
+        EXPECT_FLOAT_EQ(TransformOf("B").GetPosition2D().x, 210.0f);
         ASSERT_EQ(_recorder.entries.size(), 2u);
         EXPECT_EQ(_recorder.entries[1].phase, NodeTransformEditPhase::Change);
 
@@ -281,7 +304,7 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(commit.edits[0].after.x, 20.0f);
         EXPECT_FLOAT_EQ(commit.edits[1].before.x, 200.0f);
         EXPECT_FLOAT_EQ(commit.edits[1].after.x, 210.0f);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 20.0f);  // a commit keeps the result
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 20.0f);  // a commit keeps the result
         EXPECT_FALSE(session.IsActive());
     }
 
@@ -305,7 +328,7 @@ namespace BECore::Tests {
 
         ASSERT_EQ(_recorder.entries.size(), 2u);
         EXPECT_EQ(_recorder.entries[1].phase, NodeTransformEditPhase::Cancel);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 10.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 10.0f);
         EXPECT_FALSE(session.IsActive());
     }
 
@@ -318,7 +341,7 @@ namespace BECore::Tests {
         session.Finish(GetScene("Main"));
 
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 10.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 10.0f);
     }
 
     TEST_F(ViewportGizmosTest, AbortGivesTheStartValuesBackAndTellsCancelWithTheUndoneValues) {
@@ -328,8 +351,8 @@ namespace BECore::Tests {
 
         session.Abort(&GetScene("Main"));
 
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 10.0f);
-        EXPECT_FLOAT_EQ(TransformOf("B")._x, 200.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 10.0f);
+        EXPECT_FLOAT_EQ(TransformOf("B").GetPosition2D().x, 200.0f);
         const EditRecorder::Entry& cancel = _recorder.entries.back();
         EXPECT_EQ(cancel.phase, NodeTransformEditPhase::Cancel);
         ASSERT_EQ(cancel.edits.size(), 2u);
@@ -353,7 +376,7 @@ namespace BECore::Tests {
 
         session.Abort(&GetScene("Main"));
 
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 10.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 10.0f);
         const EditRecorder::Entry& cancel = _recorder.entries.back();
         ASSERT_EQ(cancel.edits.size(), 1u);  // the node that is gone is neither written to nor told
         EXPECT_EQ(cancel.edits[0].node, &Node("Main", "A"));
@@ -372,7 +395,7 @@ namespace BECore::Tests {
         // An Update that follows the failed confirmation writes nothing and tells nothing
         session.Update(GetScene("Main"), {30.0f, 0.0f}, false, false);
         EXPECT_EQ(_recorder.entries.size(), told);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 20.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 20.0f);
     }
 
     TEST_F(ViewportGizmosTest, AnUpdateWithNoConfirmationBeforeItStillRefusesADeletedNode) {
@@ -384,7 +407,7 @@ namespace BECore::Tests {
         session.Update(GetScene("Main"), {30.0f, 0.0f}, false, false);
 
         EXPECT_EQ(_recorder.entries.size(), told);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 10.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 10.0f);
     }
 
     TEST_F(ViewportGizmosTest, ANodeThatLostItsTransformEndsTheDragAndNothingFalseIsTold) {
@@ -400,10 +423,10 @@ namespace BECore::Tests {
         // Were the drag to go on, the write fails as a whole: no Change is told and the recorded result stays the last written one
         session.Update(GetScene("Main"), {30.0f, 0.0f}, false, false);
         EXPECT_EQ(_recorder.entries.size(), told);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 20.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 20.0f);
 
         session.Abort(&GetScene("Main"));
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 10.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 10.0f);
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
     }
 
@@ -416,7 +439,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(session.CanContinue(nullptr));
         session.Abort(&GetScene("Other"));
 
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 50.0f);  // the scene of the drag was not the active one: it is not touched from here
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 50.0f);  // the scene of the drag was not the active one: it is not touched from here
         EXPECT_TRUE(_recorder.entries.back().edits.empty());
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
         EXPECT_FALSE(session.IsActive());
@@ -430,10 +453,10 @@ namespace BECore::Tests {
         ASSERT_TRUE(BeginMove(session, {"A"}, snap));
 
         session.Update(GetScene("Main"), {3.0f, 0.0f}, false, false);
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 16.0f);  // 10 + 3 = 13 snaps to the nearest multiple of 8
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 16.0f);  // 10 + 3 = 13 snaps to the nearest multiple of 8
 
         session.Update(GetScene("Main"), {3.0f, 0.0f}, true, false);  // Ctrl held: the switch is inverted for this update
-        EXPECT_FLOAT_EQ(TransformOf("A")._x, 13.0f);
+        EXPECT_FLOAT_EQ(TransformOf("A").GetPosition2D().x, 13.0f);
     }
 
     TEST_F(ViewportGizmosTest, ADragWithNothingToGrabDoesNotStart) {
@@ -512,7 +535,7 @@ namespace BECore::Tests {
 
     TEST_F(ViewportGizmosTest, ARestoreOfTheScenesEndsADragWhileItsNodesAreAlive) {
         GizmoEditSession session;
-        const Gizmo::Item start = ItemOf(TransformOf("A"));
+        const Gizmo::Item start = ItemOf(Node("Main", "A"));
         ASSERT_TRUE(BeginMove(session, {"A"}));
         session.Update(GetScene("Main"), {40.0f, 0.0f}, false, false);
 
@@ -522,7 +545,7 @@ namespace BECore::Tests {
         EngineEnvironment::UseSceneManager({});
 
         EXPECT_FALSE(session.IsActive());
-        EXPECT_EQ(ItemOf(TransformOf("A")), start);
+        EXPECT_EQ(ItemOf(Node("Main", "A")), start);
         ASSERT_FALSE(_recorder.entries.empty());
         EXPECT_EQ(_recorder.entries.back().phase, NodeTransformEditPhase::Cancel);
     }

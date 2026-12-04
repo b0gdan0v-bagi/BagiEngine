@@ -21,7 +21,8 @@ namespace BECore::Tests {
 <!-- a node file -->
 <node name="Hud" layer="10">
   <components>
-    <component type="TransformComponent" x="0" y="0" width="10" height="10"/>
+    <component type="TransformComponent" x="0" y="0"/>
+    <component type="RectComponent" width="10" height="10"/>
     <component type="UICanvasComponent" space="Screen">
       <elements>
         <element type="UIPanel" name="Top" anchor="Top" y="8" width="100" height="20" color="1,2,3,255">

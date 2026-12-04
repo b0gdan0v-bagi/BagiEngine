@@ -9,8 +9,10 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/ConfigEditor/ConfigDocumentSource.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -26,6 +28,26 @@ namespace BECore::Tests {
         constexpr StringView kChangedText = "<StoreTextConfig value=\"by hand\"/>\n";
 
         const ConfigTextAddress kValue{{}, "value", 0};
+
+        /// An undo target that is only claimed with
+        class SomeTarget : public IUndoTarget {
+        public:
+            [[nodiscard]] const CommandHistory& GetHistory() const override {
+                return _history;
+            }
+            [[nodiscard]] bool TakesSteps() const override {
+                return true;
+            }
+            EditResult JumpTo(size_t /*position*/) override {
+                return EditResult::NothingToDo;
+            }
+            [[nodiscard]] StringView GetDocumentName() const override {
+                return {};
+            }
+
+        private:
+            CommandHistory _history;
+        };
 
     }  // namespace
 
@@ -144,6 +166,124 @@ namespace BECore::Tests {
         ASSERT_TRUE(_manager.ReloadConfig(kTextConfig));
 
         EXPECT_EQ(_store.Find(kTextConfig), nullptr);
+    }
+
+    TEST_F(ConfigDocumentStoreTest, AShownSessionStaysWhileTheSelectionIsElsewhereAndIsNotHeld) {
+        _store.Select(kTextConfig);
+        ConfigDocumentSession& shown = _store.Show(kTextConfig);
+        EXPECT_EQ(&shown, _store.GetSelected()) << "one session for the panel and the window";
+
+        _store.Select(kOtherConfig);
+
+        EXPECT_EQ(_store.Find(kTextConfig), &shown);
+        EXPECT_TRUE(_store.IsShown(kTextConfig));
+        EXPECT_EQ(_store.FindHeld(kTextConfig), nullptr);
+        size_t held = 0;
+        Vector<EditorDocumentState> files;
+        ConfigDocumentSource source(_store, [] {});
+        source.AppendFiles(files);
+        for (const EditorDocumentState& file : files) {
+            held += source.Find(file.id) != nullptr ? 1 : 0;
+        }
+        EXPECT_EQ(held, 0u) << "a client sees no open document";
+    }
+
+    TEST_F(ConfigDocumentStoreTest, UnshowingDropsOnlyACleanSessionThatNothingElseWants) {
+        _store.Show(kTextConfig);
+        _store.Unshow(kTextConfig);
+        EXPECT_EQ(_store.Find(kTextConfig), nullptr);
+
+        _store.Show(kTextConfig).StageText(kValue, "two");
+        _store.Unshow(kTextConfig);
+        ASSERT_NE(_store.Find(kTextConfig), nullptr) << "unsaved edits stay";
+        EXPECT_FALSE(_store.IsShown(kTextConfig));
+        EXPECT_EQ(_store.Find(kTextConfig)->GetHistory().GetStepCount(), 1u);
+
+        _store.Hold(kOtherConfig);
+        _store.Show(kOtherConfig);
+        _store.Unshow(kOtherConfig);
+        EXPECT_NE(_store.FindHeld(kOtherConfig), nullptr) << "held stays";
+
+        _store.Select(kTypedConfig);
+        _store.Show(kTypedConfig);
+        _store.Unshow(kTypedConfig);
+        EXPECT_NE(_store.GetSelected(), nullptr) << "selected stays";
+    }
+
+    TEST_F(ConfigDocumentStoreTest, AChangeOnDiskTellsAShownSessionAndTheSelectionLeavesTheNotice) {
+        _store.Select(kTextConfig);
+        ConfigDocumentSession& shown = _store.Show(kTextConfig);
+        _store.Select(kOtherConfig);
+        shown.StageText(kValue, "two");
+        const uint32_t opened = shown.GetOpenCount();
+
+        WriteFile(_dir / "StoreTextConfig.xml", kChangedText);
+        ASSERT_TRUE(_manager.ReloadConfig(kTextConfig));
+
+        ASSERT_EQ(_store.Find(kTextConfig), &shown);
+        EXPECT_NE(shown.GetOpenCount(), opened);
+        EXPECT_FALSE(shown.HasUnsavedEdits());
+        EXPECT_TRUE(shown.ShowsChangedOnDiskNotice());
+
+        _store.Select(kTextConfig);
+        _store.Select(kOtherConfig);
+        EXPECT_TRUE(shown.ShowsChangedOnDiskNotice()) << "the window has not stopped looking";
+
+        // With nothing lost there is nothing to tell
+        shown.SetChangedOnDiskNotice(false);
+        ASSERT_TRUE(_manager.ReloadConfig(kTextConfig));
+        ASSERT_EQ(_store.Find(kTextConfig), &shown);
+        EXPECT_FALSE(shown.ShowsChangedOnDiskNotice());
+    }
+
+    TEST_F(ConfigDocumentStoreTest, HoldTypedHoldsAShownSessionAndLeavesAShownTextOne) {
+        ConfigDocumentSession& typed = _store.Show(kTypedConfig);
+        ConfigDocumentSession& text = _store.Show(kTextConfig);
+        text.StageText(kValue, "two");
+
+        const auto held = _store.HoldTyped(kTypedConfig);
+        const auto refused = _store.HoldTyped(kTextConfig);
+
+        ASSERT_TRUE(held.has_value());
+        EXPECT_EQ(*held, &typed);
+        EXPECT_FALSE(refused.has_value());
+        EXPECT_EQ(_store.Find(kTextConfig), &text);
+        EXPECT_TRUE(text.HasUnsavedEdits());
+        _store.Unshow(kTypedConfig);
+        EXPECT_EQ(_store.FindHeld(kTypedConfig), &typed);
+    }
+
+    TEST_F(ConfigDocumentStoreTest, ConfigSaveIsClaimedOnlyWhileTheClaimantIsTheUndoTarget) {
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        SomeTarget claimant;
+        SomeTarget other;
+        EXPECT_FALSE(_store.IsSaveClaimed());
+
+        _store.ClaimSave(claimant);
+        EXPECT_FALSE(_store.IsSaveClaimed()) << "another document is the target";
+        registry.Focus(claimant);
+        EXPECT_TRUE(_store.IsSaveClaimed());
+
+        _store.ReleaseSave(other);
+        EXPECT_TRUE(_store.IsSaveClaimed()) << "the claim is another's";
+        _store.ReleaseSave(claimant);
+        EXPECT_FALSE(_store.IsSaveClaimed());
+        registry.FocusScene();
+    }
+
+    TEST_F(ConfigDocumentStoreTest, TheStoreOfTheModelIsFoundForAsLongAsTheModelLives) {
+        const ConfigDocumentStoreRegistry& registry = ConfigDocumentStoreRegistry::GetInstance();
+        EXPECT_EQ(registry.Get(), nullptr) << "a store of its own is nobody's";
+        IntrusivePtr<ConfigEditorPanelModel> model = New<ConfigEditorPanelModel>();
+        model->Initialize();
+
+        ASSERT_EQ(registry.Get(), &model->GetStore());
+        const uint32_t epoch = registry.Get()->GetEpoch();
+        model->UseConfigManager(&_manager);
+        EXPECT_NE(registry.Get()->GetEpoch(), epoch) << "the sessions are another set";
+
+        model.Reset();
+        EXPECT_EQ(registry.Get(), nullptr);
     }
 
     TEST_F(ConfigDocumentStoreTest, ASaveOfOneSessionLeavesTheEditsOfAnother) {

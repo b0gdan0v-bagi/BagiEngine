@@ -36,11 +36,11 @@ namespace BECore::Tests {
         constexpr const char* kCountedSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Counted"><nodes>
-    <node name="Quad1"><components><component type="TransformComponent" x="0" y="0" width="10" height="10"/><component type="QuadRendererComponent"/></components></node>
-    <node name="Quad2"><components><component type="TransformComponent" x="20" y="0" width="10" height="10"/><component type="QuadRendererComponent"/></components></node>
-    <node name="Quad3"><components><component type="TransformComponent" x="40" y="0" width="10" height="10"/><component type="QuadRendererComponent"/></components></node>
-    <node name="SpriteA"><components><component type="TransformComponent" x="0" y="20" width="10" height="10"/><component type="SpriteRendererComponent"/></components></node>
-    <node name="SpriteB"><components><component type="TransformComponent" x="20" y="20" width="10" height="10"/><component type="SpriteRendererComponent"/></components></node>
+    <node name="Quad1"><components><component type="TransformComponent" x="0" y="0"/><component type="RectComponent" width="10" height="10"/><component type="QuadRendererComponent"/></components></node>
+    <node name="Quad2"><components><component type="TransformComponent" x="20" y="0"/><component type="RectComponent" width="10" height="10"/><component type="QuadRendererComponent"/></components></node>
+    <node name="Quad3"><components><component type="TransformComponent" x="40" y="0"/><component type="RectComponent" width="10" height="10"/><component type="QuadRendererComponent"/></components></node>
+    <node name="SpriteA"><components><component type="TransformComponent" x="0" y="20"/><component type="RectComponent" width="10" height="10"/><component type="SpriteRendererComponent"/></components></node>
+    <node name="SpriteB"><components><component type="TransformComponent" x="20" y="20"/><component type="RectComponent" width="10" height="10"/><component type="SpriteRendererComponent"/></components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
 

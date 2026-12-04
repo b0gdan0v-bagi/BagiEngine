@@ -2,6 +2,7 @@
 // every way a thing is not there, and the rect `tutorial_state` reports as a point to click.
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Tutorial/TutorialControl.h>
@@ -55,9 +56,9 @@ namespace BECore::Tests {
       </component>
     </components></node>
     <node name="Sprites"><components/><children>
-      <node name="Gem"><components><component type="TransformComponent" x="100" y="50" width="40" height="20"/></components></node>
-      <node name="TurnedGemWithANameTooLongToBeInline"><components><component type="TransformComponent" x="100" y="50" width="40" height="20" rotation="90"/></components></node>
-      <node name="Flat"><components><component type="TransformComponent" x="100" y="50" width="0" height="20"/></components></node>
+      <node name="Gem"><components><component type="TransformComponent" x="100" y="50"/><component type="RectComponent" width="40" height="20"/></components></node>
+      <node name="TurnedGemWithANameTooLongToBeInline"><components><component type="TransformComponent" x="100" y="50"><rotation x="0" y="0" z="0.70710678" w="0.70710678"/></component><component type="RectComponent" width="40" height="20"/></components></node>
+      <node name="Flat"><components><component type="TransformComponent" x="100" y="50"/><component type="RectComponent" width="0" height="20"/></components></node>
       <node name="Bare"><components/></node>
     </children></node>
   </nodes></scene>
@@ -131,6 +132,17 @@ namespace BECore::Tests {
     TEST_F(TutorialTargetTest, ANodeIsTheBoxAroundItsTransformUnderTheViewFit) {
         ExpectRect(Require(Find(OnNode("Sprites/Gem"))), 300.0f, 100.0f, 80.0f, 40.0f);
         ExpectRect(Require(Find(OnNode("Sprites/TurnedGemWithANameTooLongToBeInline"))), 320.0f, 80.0f, 40.0f, 80.0f);
+    }
+
+    TEST_F(TutorialTargetTest, ANodeScaledIsTheBoxAroundItsCornersAndOneScaledToNothingIsNoTarget) {
+        TransformComponent& turned = Require(Node("TurnedGemWithANameTooLongToBeInline").FindTransform());
+        turned.SetScale2D({2.0f, 1.0f});
+        // 80 x 20 about (120, 60), turned by a quarter
+        ExpectRect(Require(Find(OnNode("Sprites/TurnedGemWithANameTooLongToBeInline"))), 320.0f, 40.0f, 40.0f, 160.0f);
+
+        turned.SetScale2D({0.0f, 1.0f});
+
+        EXPECT_FALSE(Find(OnNode("Sprites/TurnedGemWithANameTooLongToBeInline")).has_value());
     }
 
     TEST_F(TutorialTargetTest, ARectTheGameNamesIsInSceneUnits) {

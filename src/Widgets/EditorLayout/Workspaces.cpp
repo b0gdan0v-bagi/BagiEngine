@@ -226,7 +226,7 @@ namespace BECore {
         SetValue(content, kActiveKey, EnumUtils<EditorWorkspace>::ToString(_active));
         content.SetWith(kWorkspacesKey, [&](JsonWriter& writer) { workspaces.Write(writer); });
 
-        const std::expected<void, String> written = WriteEditorJsonFile(_directory / kWorkspacesFileName, content, _unreadable);
+        const std::expected<void, String> written = WriteEditorJsonFile(_directory / kWorkspacesFileName, content, _unreadable, &_copyDue);
         if (!written) {
             LOG_ERROR("Editor settings: {}", written.error());
             return false;

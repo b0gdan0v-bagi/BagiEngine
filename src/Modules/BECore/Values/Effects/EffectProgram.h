@@ -18,6 +18,7 @@
 namespace BECore {
 
     class EffectProgramBuilder;
+    struct ExprType;
 
     /// The most steps a script has: a load error beyond it, so a hostile text cannot make a script that is long to run or to keep
     inline constexpr size_t kMaxEffectSteps = 512;
@@ -79,6 +80,16 @@ namespace BECore {
             operand.program = program;
             return operand;
         }
+
+        /// The `bytes` of `Of` for a field or a parameter of @p type: an enum's underlying width, a registered type's size, 0 for the types that say it themselves
+        [[nodiscard]] static uint8_t FieldBytesOf(const ExprType& type);
+
+        /**
+         * @brief @p image takes the value of the operand: the bytes of a constant, of a field (an enum zero-extends to its index, a registered type is zero-padded) or the result of a program
+         *
+         * The levels it reads have objects in @p context. The address of the image can be read as the operand's value, an enum of any width included. Allocates nothing.
+         */
+        void Evaluate(const Context& context, RegisterImage& image) const;
     };
 
     inline constexpr uint32_t kUnpatchedJump = std::numeric_limits<uint32_t>::max();

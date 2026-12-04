@@ -11,9 +11,9 @@ game's content overlay and nothing in the editor's; a game in a browser page (--
 flag) says that it saved into its memory, which the editor's status line passes on. Then the game quits: the hierarchy takes no input any more but still
 shows what was read, and the editor stays alive. Neither log may hold a warning or an error.
 
-The editor keeps its dock layout in a file of the checkout that no flag redirects: the test takes it away for the run, so that the editor starts on the
-default layout, and puts it back. Exit code: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor, or a browser game that
-cannot start).
+The dock layout in `imgui.ini` of the checkout is redirected by no flag. A headless editor leaves it alone, but an executable that reads it must start on
+the default layout too: the test takes the file away for the run and puts it back. Exit code: 0 passed, 1 failed, 77 skipped (no executable, a build
+without the editor, or a browser game that cannot start).
 """
 
 import argparse

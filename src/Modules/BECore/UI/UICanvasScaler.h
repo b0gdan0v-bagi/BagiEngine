@@ -9,7 +9,7 @@
 namespace BECore {
 
     /// What a canvas fills. Screen: the render output, so its edges are the window's edges (HUD, menus). SceneView: the scene's fitted view, so it
-    /// scales and moves with the playfield. World: the box of the node's TransformComponent, in scene units, so it follows the node.
+    /// scales and moves with the playfield. World: the node's box (NodeBox.h), in scene units, so it follows the node.
     CORE_ENUM(CanvasSpace, uint8_t, Screen, SceneView, World)
 
     /// How a Screen canvas turns the output size into a scale. ConstantPixelSize: a UI unit is a window unit (a CSS pixel), so the scale is the pixel

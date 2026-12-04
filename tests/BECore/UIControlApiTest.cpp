@@ -535,7 +535,8 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Targets"><nodes>
     <node name="Back" layer="5"><components>
-      <component type="TransformComponent" x="0" y="0" width="300" height="300"/>
+      <component type="TransformComponent" x="0" y="0"/>
+      <component type="RectComponent" width="300" height="300"/>
       <component type="ClickableComponent" actionName="UIControlApiBack"/>
     </components></node>
     <node name="Hud" layer="10"><components>
@@ -555,7 +556,8 @@ namespace BECore::Tests {
       </component>
     </components></node>
     <node name="Front" layer="15"><components>
-      <component type="TransformComponent" x="480" y="100" width="200" height="100"/>
+      <component type="TransformComponent" x="480" y="100"/>
+      <component type="RectComponent" width="200" height="100"/>
       <component type="ClickableComponent" actionName="UIControlApiFront"/>
     </components></node>
   </nodes></scene>

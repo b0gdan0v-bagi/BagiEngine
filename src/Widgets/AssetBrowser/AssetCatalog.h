@@ -31,6 +31,14 @@ namespace BECore {
     [[nodiscard]] Span<const StringView> GetTextureExtensions();
 
     /**
+     * @brief Lists the files of @p extension (with the dot, ASCII case ignored) as `Other` from the next `Rebuild` on; an extension already listed stays
+     * what it is
+     *
+     * For a kind of file only a game knows. Main thread only, and safe from a static initializer.
+     */
+    void AddAssetExtension(StringView extension);
+
+    /**
      * @brief The kind the name of a file says, or `None` for a file the browser does not list
      *
      * A `.xml` under `config` reads as `Config` here: whether it is a scene or a node file is decided by `AssetCatalog::Rebuild`.
@@ -48,6 +56,9 @@ namespace BECore {
 
     /// Whether the texts differ at most in the case of ASCII letters, which names the same file on macOS and Windows
     [[nodiscard]] bool EqualsIgnoreAsciiCase(StringView left, StringView right);
+
+    /// Whether @p text ends in @p suffix, ASCII case ignored
+    [[nodiscard]] bool EndsWithIgnoreAsciiCase(StringView text, StringView suffix);
 
     /// Whether @p text holds @p part, ASCII case ignored; every text holds an empty part
     [[nodiscard]] bool ContainsIgnoreAsciiCase(StringView text, StringView part);

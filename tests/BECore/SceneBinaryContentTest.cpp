@@ -26,7 +26,8 @@ namespace BECore::Tests {
         constexpr StringView kHudRef = "nodes/Hud";
 
         constexpr StringView kHudBody = R"(name="Hud" layer="10"><components>
-  <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent"><color r="9" g="8" b="7" a="255"/></component>
 </components><children><node name="Child" layer="1"/></children></node>)";
 

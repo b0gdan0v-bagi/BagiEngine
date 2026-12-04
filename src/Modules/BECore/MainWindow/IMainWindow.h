@@ -58,6 +58,12 @@ namespace BECore {
             return false;
         }
 
+        /// A window no person sees: a headless one, or a real one that is kept hidden. A run behind it is not the person's, so what the program
+        /// keeps for the person (the editor's own files, `imgui.ini`) is left alone
+        virtual bool IsUnattended() const {
+            return IsHeadless();
+        }
+
         /**
          * @brief A real window that the run started hidden (`--hidden-window`), so nobody sees it.
          *

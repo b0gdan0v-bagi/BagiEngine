@@ -3,6 +3,7 @@
 #include <BECore/Text/TextComponent.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/InputEvents.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -70,7 +71,9 @@ namespace BECore::Demo::Tests {
     /// The tweens are off: a running one moves its node, and a save takes the place of that moment
     TEST_F(DemoSaveTest, ASaveAfterSomeFramesWithoutTweensChangesOnlyTheEditedLine) {
         LoadScene();
-        CoreManager::GetUIVars().Set(DemoNames::animateVar, DemoNames::off);
+        Update();  // the machine of the toggle starts, and from then on it takes the toggle's action
+        InputEvents::ActionEvent::Emit(DemoNames::animateAction, PoolString::Intern(DemoNames::off));
+        ASSERT_EQ(TweensState(), "stopped"_intern);
         for (int i = 0; i < kSomeFrames; ++i) {
             Update();
             Draw();

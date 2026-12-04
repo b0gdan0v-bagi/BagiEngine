@@ -66,7 +66,7 @@ namespace BECore::Tests {
         </elements>
       </component>
     </components></node>
-    <node name="Gem"><components><component type="TransformComponent" x="900" y="200" width="40" height="40"/></components></node>
+    <node name="Gem"><components><component type="TransformComponent" x="900" y="200"/><component type="RectComponent" width="40" height="40"/></components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
 
@@ -639,7 +639,7 @@ namespace BECore::Tests {
         Node("Gem").SetEditorFlags(EditorFlags::None);
         Frame();
         EXPECT_FALSE(ReachesOther());
-        Require(Node("Gem").GetComponent<TransformComponent>())._x = -500.0f;
+        MoveToX(Require(Node("Gem").GetComponent<TransformComponent>()), -500.0f);
         Frame();
         EXPECT_TRUE(ReachesOther()) << "off the output";
     }

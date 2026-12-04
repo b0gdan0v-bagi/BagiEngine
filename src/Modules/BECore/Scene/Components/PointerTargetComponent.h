@@ -20,8 +20,8 @@ namespace BECore {
      * nothing. A derived class overrides the OnPointer* callbacks; there is no list of presses to keep: the press a callback took is
      * held by UIInput, and the base takes the release and the drag of that press only.
      *
-     * Shape in scene units (SetShape): the rect of the node's TransformComponent by default, an explicit rect, a circle or an ellipse,
-     * or ContainsScenePoint overridden for a shape of the game's own.
+     * Shape in scene units (SetShape): the box of the node by default, an explicit rect, a circle or an ellipse, or ContainsScenePoint
+     * overridden for a shape of the game's own. What is taken from the node's box turns and scales with the node; an explicit rect does not.
      *
      * OnAttached(), OnDraw() and OnEnabledChanged() are final so a derived class cannot forget the base's work and lose its input
      * silently; it overrides OnTargetAttached(), OnTargetDraw() and OnTargetEnabledChanged(). A callback may destroy the component (a scene switch): the base touches no member after a
@@ -70,8 +70,12 @@ namespace BECore {
         virtual void OnTargetEnabledChanged() {}
 
         /// Whether a point in scene units is on the target, after the scene, the draw pass and the clip said yes. The default is the
-        /// shape; a node without a TransformComponent has one only when the shape names its own rect
+        /// shape (ShapeContains)
         [[nodiscard]] virtual bool ContainsScenePoint(float sceneX, float sceneY) const;
+
+        /// Whether a point in scene units is on @p shape as this node places it; a node without a box (NodeBox.h) has only the shapes
+        /// that name their own rect
+        [[nodiscard]] bool ShapeContains(const PointerShape& shape, float sceneX, float sceneY) const;
 
         /// @return true to take the press: this target then holds it, and gets OnPointerDrag and OnPointerRelease for it. The default takes none
         virtual bool OnPointerPress(const PointerEvent& /*event*/) {
@@ -117,7 +121,6 @@ namespace BECore {
         void RefreshInputOrder();
         /// @return true for a target that is disabled or has no scene, which forgets the pointers over it and calls nothing
         [[nodiscard]] bool ForgetIfDeaf();
-        [[nodiscard]] Optional<Rect> GetNodeRect() const;
         [[nodiscard]] PointerEvent MakeEvent(uint32_t which, uint8_t button, uint8_t clicks, float outputX, float outputY) const;
         /// @return true when the pointer was not over the target before
         bool NoteOver(const PointerEvent& event);

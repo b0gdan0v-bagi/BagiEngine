@@ -14,7 +14,9 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -35,6 +37,7 @@
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -68,7 +71,7 @@ namespace BECore::Tests {
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
 
         constexpr StringView kNodes =
-            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/><node name="Token"><components><component type="TransformComponent" x="200" width="20" height="20"/></components></node>)";
+            R"(<node name="Board" layer="1"><components><component type="TransformComponent" x="10"/><component type="RectComponent" width="80" height="60"/><component type="TextComponent" text="Hi"/></components><children><node name="Cell"><components><component type="ClickableComponent"/></components></node></children></node><node ref="nodes/UndoPanel"/><node name="Token"><components><component type="TransformComponent" x="200"/><component type="RectComponent" width="20" height="20"/></components></node>)";
         constexpr StringView kPanelFile =
             R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>)";
 
@@ -229,6 +232,8 @@ namespace BECore::Tests {
             // While the scenes and the editor are there: a Stop puts the scenes back
             CoreManager::GetPlaySession().Stop();
             CoreManager::GetPlaySession().Reset();
+            // It reads the record of _service, which goes with this test
+            TouchHighlights::GetInstance().Reset();
             _editor.Reset();
             _toolbar.Reset();
             _inspector.Reset();
@@ -391,7 +396,7 @@ namespace BECore::Tests {
         }
 
         [[nodiscard]] float BoardX() {
-            return Require(Node("Board").GetComponent<TransformComponent>())._x;
+            return Require(Node("Board").GetComponent<TransformComponent>()).GetPosition2D().x;
         }
 
         [[nodiscard]] Scene& ActiveScene() {
@@ -449,7 +454,7 @@ namespace BECore::Tests {
         void MoveWithGizmo(GizmoEditSession& session, Span<SceneNode* const> nodes) {
             Vector<Gizmo::Item> items;
             for (SceneNode* const node : nodes) {
-                items.push_back(ItemOf(Require(node->GetComponent<TransformComponent>())));
+                items.push_back(ItemOf(*node));
             }
             ASSERT_TRUE(session.Begin(ActiveScene(), nodes, items, Gizmo::Tool::Translate, Gizmo::Space::World, Gizmo::Handle::Free, Vec2{}, Gizmo::SnapSettings{}));
             session.Update(ActiveScene(), Vec2{kDragPixels, 0.0f}, false, false);
@@ -656,6 +661,29 @@ namespace BECore::Tests {
         EXPECT_EQ(BoardX(), first);
         Run(EditorCommandIds::kEditUndo);
         EXPECT_EQ(BoardX(), 10.0f);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, ADragOfTheDegreesOfAPlanarTransformWritesTheQuaternionInOneStep) {
+        Select(Node("Board"));
+        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        TransformComponent& transform = Require(Node("Board").FindTransform());
+        const Vector<String> loaded = ComponentTexts(Node("Board"));
+        ASSERT_EQ(transform.GetWorldPlacement().rotationDegrees, 0.0f);
+
+        ASSERT_NO_FATAL_FAILURE(Drag(Find("rotation")));
+
+        const float degrees = transform.GetRotationDegrees();
+        ASSERT_NE(degrees, 0.0f);
+        EXPECT_NE(transform.GetRotation().z, 0.0f);
+        EXPECT_EQ(transform.GetWorldPlacement().rotationDegrees, degrees);
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_EQ(Find("z"), nullptr);
+
+        Run(EditorCommandIds::kEditUndo);
+
+        EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
+        EXPECT_EQ(Require(Node("Board").FindTransform()).GetWorldPlacement().rotationDegrees, 0.0f);
         EXPECT_FALSE(IsDirty());
     }
 
@@ -900,6 +928,74 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsDirty());
         Run(EditorCommandIds::kEditRedo);
         EXPECT_EQ(SceneText(), moved);
+    }
+
+    TEST_F(SceneEditorUndoTest, AScaleDragOfANodeWithARectIsOneStepThatRestoresItsSizeAndDropsTheMarksOfWhatItMoved) {
+        SceneNode& token = Node("Token");
+        const String loaded = SceneText();
+        const uint64_t id = token.GetRuntimeId();
+        const StringView rectType = RectComponent::GetStaticTypeName();
+        const StringView transformType = TransformComponent::GetStaticTypeName();
+        TouchHighlights& highlights = TouchHighlights::GetInstance();
+        highlights.Connect(_service.Touches());
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+        _service.ReportTouch(agent.Get(), id, rectType, "width");
+        _service.ReportTouch(agent.Get(), id, rectType, "pivotX");
+        _service.ReportTouch(agent.Get(), id, transformType, "x");
+        highlights.Update(0.0f);
+        SceneNode* const nodes[] = {&token};
+        const Vector<Gizmo::Item> items{ItemOf(token)};
+        GizmoEditSession session;
+
+        // The top left corner, pulled out: the position and the size change
+        ASSERT_TRUE(session.Begin(ActiveScene(), nodes, items, Gizmo::Tool::Scale, Gizmo::Space::Local, Gizmo::Handle::Corner0, Vec2{200.0f, 0.0f}, Gizmo::SnapSettings{}));
+        session.Update(ActiveScene(), Vec2{190.0f, -10.0f}, false, false);
+        session.Finish(ActiveScene());
+
+        const RectComponent& rect = Require(token.FindRect());
+        EXPECT_EQ(rect.GetSize(), (Vec2{30.0f, 30.0f}));
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_EQ(highlights.FindMark(id, rectType, "width"), nullptr);
+        EXPECT_EQ(highlights.FindMark(id, transformType, "x"), nullptr);
+        EXPECT_EQ(highlights.FindMark(id, rectType, "pivotX"), agent.Get());
+        const String scaled = SceneText();
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(rect.GetSize(), (Vec2{20.0f, 20.0f}));
+        EXPECT_EQ(SceneText(), loaded);
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(rect.GetSize(), (Vec2{30.0f, 30.0f}));
+        EXPECT_EQ(SceneText(), scaled);
+    }
+
+    TEST_F(SceneEditorUndoTest, AMoveBelowATurnedNodeDropsTheMarksOfTheLocalValuesItWroteAndUndoRestoresThem) {
+        Require(Node("Board").FindTransform()).SetRotationDegrees(30.0f);
+        SceneNode& cell = Node("Cell");
+        AddNodeBox(cell, {5.0f, 5.0f, 10.0f, 10.0f});
+        const uint64_t id = cell.GetRuntimeId();
+        const StringView transformType = TransformComponent::GetStaticTypeName();
+        const Vector<String> loaded = ComponentTexts(cell);
+        TouchHighlights& highlights = TouchHighlights::GetInstance();
+        highlights.Connect(_service.Touches());
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+        _service.ReportTouch(agent.Get(), id, transformType, "x");
+        _service.ReportTouch(agent.Get(), id, transformType, "y");
+        _service.ReportTouch(agent.Get(), id, transformType, "rotation");
+        highlights.Update(0.0f);
+        SceneNode* const nodes[] = {&cell};
+        GizmoEditSession session;
+
+        // Along the screen's x alone, which below a turn is a move along both axes of the parent
+        MoveWithGizmo(session, nodes);
+        session.Finish(ActiveScene());
+
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_EQ(highlights.FindMark(id, transformType, "x"), nullptr);
+        EXPECT_EQ(highlights.FindMark(id, transformType, "y"), nullptr);
+        EXPECT_EQ(highlights.FindMark(id, transformType, "rotation"), agent.Get());
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(ComponentTexts(Node("Cell")), loaded);
     }
 
     TEST_F(SceneEditorUndoTest, ADragOfAnElementInTheViewportIsOneStepAndACancelledOneIsNone) {

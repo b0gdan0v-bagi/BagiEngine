@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/TextComponent.h>
@@ -114,16 +115,15 @@ namespace BECore::Stress {
 
         for (FieldObject& object : _objects) {
             if (cameraMoves) {
-                object.transform->_x = object.position.x - camera.x;
-                object.transform->_y = object.position.y - camera.y;
+                object.transform->SetPosition2D(object.position - camera);
             }
-            float rotation = object.transform->_rotation + object.spin * event.deltaTime;
+            float rotation = object.transform->GetRotationDegrees() + object.spin * event.deltaTime;
             if (rotation >= kFullTurn) {
                 rotation -= kFullTurn;
             } else if (rotation < 0.0f) {
                 rotation += kFullTurn;
             }
-            object.transform->_rotation = rotation;
+            object.transform->SetRotationDegrees(rotation);
         }
     }
 
@@ -208,12 +208,7 @@ namespace BECore::Stress {
             if (settings.load.mix) {
                 object.node->SetLayer(MixLayerOf(serial));
             }
-            object.transform = New<TransformComponent>();
-            object.transform->_x = placement.x;
-            object.transform->_y = placement.y;
-            object.transform->_width = placement.size;
-            object.transform->_height = placement.size;
-            object.node->AddComponent(object.transform);
+            object.transform = AddNodeBox(*object.node, {placement.x, placement.y, placement.size, placement.size});
             object.position = Vec2(placement.x, placement.y);
             switch (kind) {
                 case MixKind::Sprite:
@@ -232,7 +227,7 @@ namespace BECore::Stress {
                     AddEmitter(*object.node, serial, _atlases[placement.atlas]);
                     break;
             }
-            // On a child: a third component of the object's node would not fit its inline list and cost a heap block per spawn
+            // On a child: a fourth component of the object's node would not fit its inline list and cost a heap block per spawn
             if (settings.load.churn > 0) {
                 object.node->AddChild(NodeNames::life)->AddComponent(New<StressLifeComponent>());
             }

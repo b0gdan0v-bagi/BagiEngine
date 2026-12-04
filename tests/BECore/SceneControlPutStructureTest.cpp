@@ -11,7 +11,8 @@ namespace BECore::Tests {
 
         constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node name="Box"><components>
-    <component type="TransformComponent" x="10" y="20" width="30" height="40" />
+    <component type="TransformComponent" x="10" y="20" />
+    <component type="RectComponent" width="30" height="40" />
     <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="4" /></component>
     <component type="PutProbeComponent" level="50" />
   </components></node>
@@ -77,7 +78,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_scene->MoveNode(spawned, &group, 0));
         const String fresh = FreshText("putAdded");
         const Vector<String> box = ComponentsOf("Box");
-        const String inner = NewNode(fresh, "[]", ListOf(box[0], With(box[2], R"("label":"probe")", R"("label":"copy")"), kClip));
+        const String inner = NewNode(fresh, "[]", ListOf(box[0], With(box[3], R"("label":"probe")", R"("label":"copy")"), kClip));
         const String wrap = NewNode("Wrap", ListOf(inner));
         const String edited = Format(R"({{"children":{}}})", ListOf(Snapshot("Group/Cell"), wrap, Snapshot("Group/Other")));
 
@@ -146,12 +147,12 @@ namespace BECore::Tests {
         SceneNode& box = Node("Box");
         const IComponent* const probe = box.GetComponent<PutProbeComponent>().Get();
         const Vector<String> entries = ComponentsOf("Box");
-        const String edited = With(Snapshot("Box"), ListOf(entries[0], entries[1], entries[2]),
-                                   ListOf(With(entries[0], R"("x":10.0,)", R"("x":11.0,)"), kClip, With(entries[2], R"("label":"probe")", R"("label":"kept")")));
+        const String edited = With(Snapshot("Box"), ListOf(entries[0], entries[1], entries[2], entries[3]),
+                                   ListOf(With(entries[0], R"("x":10.0,)", R"("x":11.0,)"), entries[1], kClip, With(entries[3], R"("label":"probe")", R"("label":"kept")")));
 
         PutStructure("Box", edited);
 
-        EXPECT_EQ(ComponentTypes(box), "TransformComponent ClipRectComponent PutProbeComponent");
+        EXPECT_EQ(ComponentTypes(box), "TransformComponent RectComponent ClipRectComponent PutProbeComponent");
         EXPECT_EQ(Snapshot("Box"), edited);
         EXPECT_EQ(box.GetComponent<PutProbeComponent>().Get(), probe);
         EXPECT_TRUE(IsTouched(box.GetRuntimeId(), "QuadRendererComponent"));
@@ -188,7 +189,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneControlPutStructureTest, AListEmptiedInANewComponentStaysEmptyAfterAnUndoAndARedo) {
         const Vector<String> box = ComponentsOf("Box");
-        const String probe = With(box[2], R"("values":[3,4])", R"("values":[])");
+        const String probe = With(box[3], R"("values":[3,4])", R"("values":[])");
 
         PutStructure("Group/Other", Format(R"({{"children":[{}]}})", NewNode("Empty", "[]", ListOf(probe))));
 
@@ -217,11 +218,11 @@ namespace BECore::Tests {
         refuseComponent(R"({"type":"NoSuchComponent"})", "unknown_type", "components[0]");
         refuseComponent(R"({"enabled":true})", "bad_snapshot", "components[0]");
         refuse(NewNode("Second", "[]", ListOf(kClip, kClip)), "component_exists", "components[1]");
-        refuseComponent(With(box[2], R"("level":50)", R"("level":101)"), "bad_snapshot", "components[0].level");
-        refuseComponent(With(box[2], R"("level":50)", R"("level":50,"levle":1)"), "bad_snapshot", "levle");
-        refuseComponent(With(box[2], R"("serial":1)", R"("serial":2)"), "read_only", "components[0].serial");
-        refuseComponent(With(box[2], R"("secret":1)", R"("secret":2)"), "hidden", "components[0].secret");
-        refuseComponent(With(box[2], R"("locked":2)", R"("locked":3)"), "read_only", "components[0].part");
+        refuseComponent(With(box[3], R"("level":50)", R"("level":101)"), "bad_snapshot", "components[0].level");
+        refuseComponent(With(box[3], R"("level":50)", R"("level":50,"levle":1)"), "bad_snapshot", "levle");
+        refuseComponent(With(box[3], R"("serial":1)", R"("serial":2)"), "read_only", "components[0].serial");
+        refuseComponent(With(box[3], R"("secret":1)", R"("secret":2)"), "hidden", "components[0].secret");
+        refuseComponent(With(box[3], R"("locked":2)", R"("locked":3)"), "read_only", "components[0].part");
         refuseComponent(R"({"type":"UICanvasComponent","elements":[{"type":"UIElement","enabled":false}]})", "bad_snapshot", "elements[0].enabled");
         refuseComponent(R"({"type":"UICanvasComponent","elements":[{"type":"UIElement","children":[{"type":"UIElement","components":[{"type":"UITextComponent"},{"type":"UITextComponent"}]}]}]})",
                         "component_exists", "elements[0].children[0].components[1]");
@@ -229,11 +230,11 @@ namespace BECore::Tests {
 
         ExpectRefused("Group", Format(R"({{"children":[{{"id":{}}}]}})", Node("Group").GetRuntimeId()), "bad_snapshot", "children[0].id");
         const auto components = [&](StringView list, StringView code, StringView place) { ExpectRefused("Box", Format(R"({{"components":{}}})", list), code, place); };
-        components(ListOf(box[0], box[1], box[2], box[1]), "component_exists", "components[3]");
-        components(ListOf(box[0], box[1], box[2], kClip, kClip), "component_exists", "components[4]");
-        components(ListOf(box[1], box[0], box[2]), "bad_snapshot", "the order");
-        components(ListOf(box[0], box[1], box[2], R"({"type":"NoSuchComponent"})"), "unknown_type", "components[3]");
-        components(ListOf(kClip, box[0], box[1], With(box[2], R"("level":50)", R"("level":101)")), "bad_snapshot", "components[3].level");
+        components(ListOf(box[0], box[1], box[2], box[3], box[2]), "component_exists", "components[4]");
+        components(ListOf(box[0], box[1], box[2], box[3], kClip, kClip), "component_exists", "components[5]");
+        components(ListOf(box[2], box[0], box[1], box[3]), "bad_snapshot", "the order");
+        components(ListOf(box[0], box[1], box[2], box[3], R"({"type":"NoSuchComponent"})"), "unknown_type", "components[4]");
+        components(ListOf(kClip, box[0], box[1], box[2], With(box[3], R"("level":50)", R"("level":101)")), "bad_snapshot", "components[4].level");
 
         EXPECT_FALSE(PoolString::Find(StringView(fresh)).has_value());
     }

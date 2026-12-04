@@ -76,10 +76,11 @@ namespace BECore::Tests {
         return Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main" {}><nodes>{}</nodes></scene></scenes></SceneManager>)", version, kMainSceneView800x600, nodesXml);
     }
 
-    /// A node file of the given content version: a node named @p name with two components and one child
+    /// A node file of the given content version: a node named @p name with three components and one child
     inline String HudNodeText(StringView name, uint32_t version = kContentVersion) {
         return Format(R"(<node contentVersion="{}" name="{}" layer="10"><components>
-  <component type="TransformComponent" x="1" y="2" width="3" height="4"/>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="RectComponent" width="3" height="4"/>
   <component type="QuadRendererComponent"><color r="9" g="8" b="7" a="255"/></component>
 </components><children><node name="Child" layer="1"/></children></node>)",
                       version, name);

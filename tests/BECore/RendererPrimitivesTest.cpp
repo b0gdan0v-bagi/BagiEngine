@@ -265,7 +265,8 @@ namespace BECore::Tests {
 <SceneManager><scenes>
   <scene type="Scene" name="Probe" viewWidth="1000" viewHeight="600"><nodes>
     <node name="Probe"><components>
-      <component type="TransformComponent" x="10" y="20" width="1" height="1"/>
+      <component type="TransformComponent" x="10" y="20"/>
+      <component type="RectComponent" width="1" height="1"/>
       <component type="RenderProbeComponent"/>
     </components></node>
   </nodes></scene>

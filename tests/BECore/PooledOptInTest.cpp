@@ -1,5 +1,6 @@
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -41,6 +42,7 @@ namespace BECore::Tests {
     TEST_F(PooledOptInTest, ATreeOfNodesWithComponentsGivesEveryBlockBackWhenItIsReleased) {
         const PoolWatch<SceneNode> nodes;
         const PoolWatch<TransformComponent> transforms;
+        const PoolWatch<RectComponent> rects;
         const PoolWatch<SpriteRendererComponent> sprites;
         {
             auto scene = New<Scene>();
@@ -49,14 +51,17 @@ namespace BECore::Tests {
             for (int i = 0; i < kChildCount; ++i) {
                 auto child = scene->CreateNode("Child"_intern, nullptr);
                 child->AddComponent(New<TransformComponent>());
+                child->AddComponent(New<RectComponent>());
                 child->AddComponent(New<SpriteRendererComponent>());
             }
             EXPECT_EQ(nodes.Added(), baseNodes + static_cast<size_t>(kChildCount));
             EXPECT_EQ(transforms.Added(), static_cast<size_t>(kChildCount));
+            EXPECT_EQ(rects.Added(), static_cast<size_t>(kChildCount));
             EXPECT_EQ(sprites.Added(), static_cast<size_t>(kChildCount));
         }
         EXPECT_EQ(nodes.Added(), 0u);
         EXPECT_EQ(transforms.Added(), 0u);
+        EXPECT_EQ(rects.Added(), 0u);
         EXPECT_EQ(sprites.Added(), 0u);
     }
 

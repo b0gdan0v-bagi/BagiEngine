@@ -171,6 +171,15 @@ namespace BECore {
          * value. Returns whether the method ran. Never asserts on @p args.
          */
         bool (*invoke)(void* object, IDeserializer& args, ISerializer& result) = nullptr;
+        /**
+         * @brief Calls the method on @p object, as `invoke` takes it, with values the caller already holds, and discards the result
+         *
+         * `arguments[i]` is the address of a value of parameter i's type without `const` and reference. It is only read (a by-value
+         * parameter gets a copy) and nothing checks its type: the caller has linked it against `params`. Non-null exactly when
+         * `callable` and every parameter can be passed from a `const P&`, so not for a `P&&` or a move-only parameter taken by
+         * value. Allocates nothing of its own.
+         */
+        void (*invokeValues)(void* object, const void* const* arguments) = nullptr;
     };
 
     struct TypeInfo;
@@ -448,6 +457,43 @@ namespace BECore {
             return named.empty() ? GeneratedArgName<Index>::kView : named;
         }
 
+        /// Whether a `T` can be copied, looked at through containers: a container declares a copy constructor whatever its elements are, so asking it alone ends in a compile error
+        template <typename T>
+        consteval bool CopiesDeeply() {
+            if constexpr (!std::is_convertible_v<const T&, T>) {
+                return false;
+            } else if constexpr (IsListType<T>) {
+                return CopiesDeeply<typename ListTraits<T>::Element>();
+            } else if constexpr (IsMapType<T>) {
+                return CopiesDeeply<typename MapTraits<T>::Key>() && CopiesDeeply<typename MapTraits<T>::Value>();
+            } else if constexpr (IsOptionalType<T>) {
+                return CopiesDeeply<typename OptionalTraits<T>::Value>();
+            } else if constexpr (IsPairType<T>) {
+                return CopiesDeeply<typename PairTraits<T>::First>() && CopiesDeeply<typename PairTraits<T>::Second>();
+            } else {
+                return true;
+            }
+        }
+
+        /// Whether a parameter of type @p P takes a `const` lvalue of its value type
+        template <typename P>
+        consteval bool PassableFromConst() {
+            if constexpr (std::is_reference_v<P>) {
+                return std::is_convertible_v<const std::remove_cvref_t<P>&, P>;
+            } else {
+                return CopiesDeeply<P>();
+            }
+        }
+
+        template <typename Signature, size_t... Is>
+        consteval bool TakesValues(std::index_sequence<Is...> /*indices*/) {
+            if constexpr (Signature::kCallable) {
+                return (PassableFromConst<typename Signature::template Param<Is>>() && ...);
+            } else {
+                return false;
+            }
+        }
+
         template <typename Signature, size_t... Is>
         constexpr Array<ParamDesc, sizeof...(Is)> BuildParams(StringView names, std::index_sequence<Is...> /*indices*/) {
             if constexpr (sizeof...(Is) == 0) {
@@ -510,6 +556,19 @@ namespace BECore {
             return InvokeThunk<T, I>(object, args, result, std::make_index_sequence<MethodTable<T, I>::Signature::kParamCount>{});
         }
 
+        template <typename T, size_t I, size_t... Js>
+        void InvokeValuesThunk(void* object, [[maybe_unused]] const void* const* arguments, std::index_sequence<Js...> /*indices*/) {
+            using Signature = typename MethodTable<T, I>::Signature;
+            // Static for the same reason as in `InvokeThunk`
+            static constexpr auto ptr = std::get<I>(ReflectionTraits<T>::methods).ptr;
+            static_cast<void>((static_cast<T*>(object)->*ptr)(*static_cast<const std::remove_cvref_t<typename Signature::template Param<Js>>*>(arguments[Js])...));
+        }
+
+        template <typename T, size_t I>
+        void InvokeMethodValuesThunk(void* object, const void* const* arguments) {
+            InvokeValuesThunk<T, I>(object, arguments, std::make_index_sequence<MethodTable<T, I>::Signature::kParamCount>{});
+        }
+
         template <typename T, size_t I>
         MethodDesc MakeMethodDesc() {
             using Table = MethodTable<T, I>;
@@ -521,6 +580,9 @@ namespace BECore {
             desc.result = &DescribeSignatureType<typename Table::Signature::Result>();
             if constexpr (Table::Signature::kCallable) {
                 desc.invoke = &InvokeMethodDescThunk<T, I>;
+            }
+            if constexpr (TakesValues<typename Table::Signature>(std::make_index_sequence<Table::Signature::kParamCount>{})) {
+                desc.invokeValues = &InvokeMethodValuesThunk<T, I>;
             }
             return desc;
         }
