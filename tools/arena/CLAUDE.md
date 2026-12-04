@@ -14,7 +14,7 @@ The runner of a game's bot arena: a program of the game plays participants on se
 | `arena_seeds.py` | the register of seed ranges |
 | `arena_run.py` | the folder of a run, its journal, the context a kind runs in, executing a run |
 | `arena_stats.py` | pooling of portions |
-| `arena_compare.py` | the kind `compare` |
+| `arena_compare.py` | the kind `compare`, the verdict, the report |
 | `arena_host.py` | what asks the OS: reading and replacing files, running a portion's program |
 | `tests/` | pytest; `invented/` is the invented game's adapter, program and data, which `conftest.py` lays out as a checkout in a temp folder |
 
@@ -68,7 +68,7 @@ The module defines `class Arena(arena_api.Arena)`, made without arguments. The r
 - **`Cells`:** one `Entry` per participant, in the call's order. `own` and `paired` are dicts of metric name to `Cell(mean, half, seeds)`, `half` the half-width of the 95 % interval. `paired` is the difference to the first participant on the same seeds: None for the first, a dict for every other. Cells that do not answer the call (the count, `paired`, a number that is not finite, a negative `half` or `seeds`) are an error naming the field.
 - **`Kind`:** `fields()` (its task fields), `check(task)` (what a schema cannot say), `ranges(task)` (every `Range(name, first, seeds, judged, others, fields)` the task can play), `work(task, ranges)` (participant x seed pairs of the whole run; an upper estimate is fine) and `run(context)` ("A kind in its run").
 - **`Table(title, columns, rows)`:** results of a run so far, strings and numbers only, every row as wide as the columns.
-- **`Range.of(object)`** makes the `Range` of a task's range object; **`pool(portions)`** pools cells ("Pooling").
+- **`Range.of(object)`** makes the `Range` of a task's range object; **`pool(portions)`** pools cells ("Pooling"), **`judge`** gives a verdict ("The verdict").
 
 ## Task files
 
@@ -83,7 +83,7 @@ A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A rep
 
 A kind's schema is one object: the common fields, `task_fields()` and the kind's `fields()`, nothing else allowed. Neither may redefine a common field, nor the two one name. A range object is `name`, `first`, `seeds`, `judged` (default false), `others` (a string) and `range_fields()`; of the common names a game may redefine only `others`, to narrow or require it.
 
-**`compare`:** `players` (at least 2, unique; the first is what the others are compared with), `ranges` (at least 1) and optional `verdict`: `player` (not the first), `metric`, `above` and `notBelow` (names of judged ranges, at least one of them in either).
+**`compare`** (its fields): `players` (at least 2, unique; the first is what the others are compared with), `ranges` (at least 1) and optional `verdict`: `player` (not the first), `metric`, `above` and `notBelow` (names of judged ranges, at least one of them in either).
 
 **The validator** is the runner's own: `type` (one name), `properties`, `required`, `additionalProperties` (false only), `enum`, `const`, `items` (one schema), `minItems`, `uniqueItems`, `minimum`, `maximum`, `minLength`, `pattern`, beside annotations. Any other keyword or form in a game's fields is refused, so that nobody believes a constraint is checked when it is not. A boolean is no integer, nor is `10.0`.
 
@@ -138,3 +138,13 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`. `arena_run.creat
 ## Pooling
 
 Per participant and metric, own and paired apart, over cells of `n_i` seeds in portion order: `N = sum n_i`, `mean = sum(m_i * n_i) / N`, `half = sqrt(sum((h_i * n_i)^2)) / N` (independent samples). A cell of no seeds is left out; with none left there is no cell.
+
+## `compare`
+
+Each range is a stage, in file order, played by all `players` with the range's `others` and fields. A portion has `max(2, portion cells // players)` seeds, the last one the rest; a rest of one seed, which has no interval, joins the portion before it.
+
+After each portion the run has a table per range played so far (per player and metric: the value, the difference to the first player, whether its interval excludes 0) and the report: title, description, the rule in words, per range the seeds done of its seeds and its table, and the verdict once every range is complete. Without `verdict` there are tables only. A portion whose answer has no paired `metric` for the verdict's `player` fails the run at once: a misspelt name found at the end would have used up the judged seeds.
+
+## The verdict
+
+`arena_api.judge(cells_by_range, rule, player=None)`, for `compare` and for a game's own kinds: `cells_by_range` is `{range name: {participant: pooled Entry}}`, `rule` is `metric`, `above`, `notBelow` and `player`, which a kind that finds its winner itself passes as the argument. It looks at the interval of the player's difference to the first participant: for a range of `above` `mean - half > 0` (an interval reaching 0 fails), for one of `notBelow` not `mean + half < 0` (reaching 0 passes). Higher is better; an adapter negates a metric where less is. It passes only when every condition holds and returns a `Verdict(passed, lines)`, a line per condition with its numbers. A range, participant or difference the cells lack, or a rule without a condition, is an error, never a pass.

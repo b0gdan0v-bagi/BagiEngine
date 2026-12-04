@@ -120,11 +120,27 @@ class Table:
                     raise ArenaError(f"table '{self.title}': a cell must be a string or a finite number, not {value!r}")
 
 
+@dataclass(frozen=True)
+class Verdict:
+    """The answer of a verdict's rule: whether every condition holds, and a line per condition with its numbers."""
+
+    passed: bool
+    lines: list[str]
+
+
 def pool(portions: list[Cells]) -> Cells:
     """The answers of portions of the same participants on different seeds as one (`tools/arena/CLAUDE.md`, "Pooling")."""
     import arena_stats  # it imports this module
 
     return arena_stats.pool(portions)
+
+
+def judge(cells_by_range: dict[str, dict[str, Entry]], rule: dict, player: str | None = None) -> Verdict:
+    """The verdict of `rule` (`metric`, `above`, `notBelow`, `player`) on pooled entries, by range name and participant; a
+    kind that finds its winner itself names it in `player` (`tools/arena/CLAUDE.md`, "The verdict")."""
+    import arena_compare  # it imports this module
+
+    return arena_compare.judge(cells_by_range, rule, player)
 
 
 RANGE_KEYS = ("name", "first", "seeds", "judged", "others")

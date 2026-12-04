@@ -382,11 +382,6 @@ def test_a_range_field_of_the_game_reaches_the_program(game):
     task = one_range(1000, 20)
     task["ranges"][0]["boost"] = 100.0
     task["ranges"][0]["others"] = "wild"
-    game.extend_adapter("def one(self, context):\n"
-                        "    held = context.range('only')\n"
-                        "    context.play(['a', 'b'], held.first, held.seeds, held.others, held.fields)\n"
-                        "import arena_compare\n"
-                        "arena_compare.Compare.run = one")
     folder = game.new_run(task)
     arena_run.execute(folder)
     line = journal_of(folder)[0]
