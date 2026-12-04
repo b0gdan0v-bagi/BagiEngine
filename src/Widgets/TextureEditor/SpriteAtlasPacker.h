@@ -8,7 +8,7 @@
 
 namespace BECore {
 
-    inline constexpr int kDefaultAtlasPadding = 1;
+    inline constexpr int kDefaultAtlasPadding = 4;
     inline constexpr int kMaxAtlasPadding = 16;
     inline constexpr uint32_t kDefaultAtlasMaxSide = 4096;
     static_assert(kDefaultAtlasMaxSide <= kMaxSpriteImageSide, "an atlas the loader could not read back is no atlas");
@@ -19,7 +19,9 @@ namespace BECore {
     /// `PowerOfTwo`: both sides of the atlas are powers of two (the shape a GPU texture likes). `Tight`: the bounding box of the sprites.
     CORE_ENUM(AtlasSizeMode, uint8_t, PowerOfTwo, Tight)
 
-    /// `padding` is the empty gap between two sprites on both axes (0 to kMaxAtlasPadding); it is not added at the atlas edges.
+    /// `padding` is the gap between two sprites on both axes (0 to kMaxAtlasPadding), which `BuildAtlas` fills with their edge pixels
+    /// when it is wide enough; it is not added at the atlas edges. It also sets how many mip levels the atlas gets
+    /// (`TextureLibrary::MipsFor`).
     /// `maxSide` (1 to kMaxSpriteImageSide) bounds both sides of the result.
     struct PackSettings {
         int padding = kDefaultAtlasPadding;

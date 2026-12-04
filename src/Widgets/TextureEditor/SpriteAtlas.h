@@ -100,7 +100,12 @@ namespace BECore {
      * A member's pixels come from its `atlas.source` when it is packed, else from its own texture and rect, never from the old atlas,
      * so a repack after a source changed is a plain Pack. Each distinct source file is read once. A rect is cut at its edges rounded
      * to the nearest pixel (at least one pixel a side), so the fractional rects of a sheet do not take in a neighbour; the float rect
-     * stays in `atlas.source`, so Unpack is exact. The rest of the atlas is transparent black. Every error names the sprite.
+     * stays in `atlas.source`, so Unpack is exact.
+     *
+     * With a padding of 2 or more each sprite's edge pixels, corners included, are repeated into the gap around it, so the mip levels
+     * and a filtered edge read the sprite's own colour: half the padding (rounded down) to the left and above, the rest to the right and
+     * below, cut at the atlas edges. The shares of two sprites never meet and the entries' `srcRect` is the sprite alone. The rest of
+     * the atlas is transparent black. Every error names the sprite.
      */
     [[nodiscard]] std::expected<BuiltAtlas, String> BuildAtlas(const TextureLibrary& library, StringView atlasName, const PackSettings& settings, AtlasImageLoader loader);
 

@@ -69,7 +69,7 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 - **Filter:** a box over the level before; colour averaged in linear light and weighted by alpha, alpha plainly, and a texel left without alpha takes its neighbours' colour, so straight-alpha filtering makes no fringe.
 - **Sampling:** Vulkan blends between two levels (trilinear). SDL takes the nearest level per draw or triangle, with no blend between levels (`src/Modules/SDL/CLAUDE.md`, "Mip levels"). Both leave a picture shown at more than half size on level 0 or close to it. Render targets have no levels.
 - **Opt-outs:** pixels in memory pass `TextureMips` to `CreateTexture()` ("Drawing primitives"). A file loader asks `TextureLibrary::MipsFor(path)`: a `<sprite>` of the file with `mipmaps="false"` turns the chain off (`src/Modules/BECore/Resource/CLAUDE.md`, "TextureLibrary").
-- **Atlases:** a file with packed sprites gets `1 + floor(log2(padding))` levels of its pack record, since a deeper level has texels wider than the gap and mixes neighbours; padding below 2, or no record, means level 0 alone. A sheet laid out by hand has no record and gets the full chain: opt it out when its neighbours bleed.
+- **Atlases:** a file with packed sprites gets `1 + floor(log2(padding))` levels of its pack record, since a deeper level has texels wider than the gap and mixes neighbours; padding below 2, or no record, means level 0 alone. The packer repeats sprite edges into the gap (`src/Widgets/TextureEditor/CLAUDE.md`, "Atlas"). A sheet laid out by hand has no record and gets the full chain: opt it out when its neighbours bleed.
 - **Memory:** a full chain adds about a third, on the GPU and in `ITexture::GetMemoryUsage()`.
 
 ## Serialization and Components

@@ -1,3 +1,4 @@
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -335,7 +336,8 @@ namespace BECore::Tests {
         LoadSources(sources);
         auto loader = [&sources](PoolString path) { return sources.Load(path); };
 
-        const PackSettings settings;
+        PackSettings settings;
+        settings.padding = 1;  // the widest gap that stays empty
         const auto built = BuildAtlas(library, "ui", settings, loader);
         ASSERT_TRUE(built.has_value()) << built.error().c_str();
 
@@ -371,6 +373,93 @@ namespace BECore::Tests {
         EXPECT_TRUE(EverythingElseIsTransparent(built->image, placed));
         // Nothing is changed by a build
         EXPECT_FALSE(library.GetSprite("Alpha"_intern)->atlas->source.has_value());
+    }
+
+    TEST(SpriteAtlas, BuildRepeatsEachSpritesEdgePixelsIntoItsShareOfTheGap) {
+        constexpr uint32_t kFirstWidth = 5;
+        constexpr uint32_t kFirstHeight = 4;
+        constexpr uint32_t kSecondWidth = 3;
+        constexpr uint32_t kSecondHeight = 2;
+        const RgbaImage first = MakeGradient(kFirstWidth, kFirstHeight);
+        const RgbaImage second = MakeSolid(kSecondWidth, kSecondHeight, 200, 0, 0);
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("Alpha", "assets/a.png", Rect(0, 0, kFirstWidth, kFirstHeight), "ui"));
+        library.AddOrUpdate(MakeEntry("Bravo", "assets/b.png", Rect(0, 0, kSecondWidth, kSecondHeight), "ui"));
+        FakeSources sources;
+        sources.Put("assets/a.png", first);
+        sources.Put("assets/b.png", second);
+        auto loader = [&sources](PoolString path) { return sources.Load(path); };
+
+        for (const int padding : {2, 4, 5}) {
+            PackSettings settings;
+            settings.padding = padding;
+            settings.sizeMode = AtlasSizeMode::PowerOfTwo;
+            const auto built = BuildAtlas(library, "ui", settings, loader);
+            ASSERT_TRUE(built.has_value()) << built.error().c_str();
+            const RgbaImage& atlas = built->image;
+            const int before = padding / 2;
+            const int after = padding - before;
+
+            // What every pixel of the atlas must be: the nearest pixel of the sprite whose share holds it, else transparent black
+            Vector<uint8_t> held(static_cast<size_t>(atlas.width) * atlas.height, 0);
+            const RgbaImage* images[] = {&first, &second};
+            for (size_t i = 0; i < built->entries.size(); ++i) {
+                const Rect& placed = built->entries[i].srcRect;
+                const int x0 = static_cast<int>(placed.x);
+                const int y0 = static_cast<int>(placed.y);
+                const int width = static_cast<int>(placed.w);
+                const int height = static_cast<int>(placed.h);
+                ASSERT_EQ(static_cast<uint32_t>(width), images[i]->width);
+                for (int y = std::max(y0 - before, 0); y < std::min(y0 + height + after, static_cast<int>(atlas.height)); ++y) {
+                    for (int x = std::max(x0 - before, 0); x < std::min(x0 + width + after, static_cast<int>(atlas.width)); ++x) {
+                        uint8_t& taken = held[static_cast<size_t>(y) * atlas.width + static_cast<size_t>(x)];
+                        EXPECT_EQ(taken, 0) << "two shares at " << x << ", " << y << ", padding " << padding;
+                        taken = 1;
+                        const auto fromX = static_cast<uint32_t>(std::clamp(x - x0, 0, width - 1));
+                        const auto fromY = static_cast<uint32_t>(std::clamp(y - y0, 0, height - 1));
+                        EXPECT_TRUE(SamePixel(atlas, static_cast<uint32_t>(x), static_cast<uint32_t>(y), *images[i], fromX, fromY)) << "at " << x << ", " << y << ", padding " << padding;
+                    }
+                }
+            }
+            for (uint32_t y = 0; y < atlas.height; ++y) {
+                for (uint32_t x = 0; x < atlas.width; ++x) {
+                    if (held[static_cast<size_t>(y) * atlas.width + x] == 0) {
+                        EXPECT_TRUE(IsTransparent(atlas, x, y)) << "at " << x << ", " << y << ", padding " << padding;
+                    }
+                }
+            }
+        }
+    }
+
+    TEST(SpriteAtlas, TheFirstMipLevelOfAPackedAtlasKeepsEachSpritesColourUpToItsRect) {
+        // Odd sides, so a rect ends inside a texel of level 1
+        constexpr uint32_t kSide = 7;
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("Alpha", "assets/a.png", Rect(0, 0, kSide, kSide), "ui"));
+        library.AddOrUpdate(MakeEntry("Bravo", "assets/b.png", Rect(0, 0, kSide, kSide), "ui"));
+        FakeSources sources;
+        sources.Put("assets/a.png", MakeSolid(kSide, kSide, 200, 0, 0));
+        sources.Put("assets/b.png", MakeSolid(kSide, kSide, 0, 0, 200));
+        auto loader = [&sources](PoolString path) { return sources.Load(path); };
+
+        const auto built = BuildAtlas(library, "ui", PackSettings{}, loader);
+        ASSERT_TRUE(built.has_value()) << built.error().c_str();
+        const MipChain chain(built->image.pixels.data(), built->image.width, built->image.height, TextureMips::Full());
+        ASSERT_GT(chain.GetLevelCount(), 1u);
+        const Span<const uint8_t> level = chain.GetLevel(1);
+
+        const Array<Array<uint8_t, kBytesPerPixel>, 2> colours = {{{200, 0, 0, kOpaque}, {0, 0, 200, kOpaque}}};
+        for (size_t i = 0; i < built->entries.size(); ++i) {
+            const Rect& placed = built->entries[i].srcRect;
+            const auto right = static_cast<uint32_t>(placed.x + placed.w) - 1;
+            const auto bottom = static_cast<uint32_t>(placed.y + placed.h) - 1;
+            for (uint32_t y = static_cast<uint32_t>(placed.y) / 2; y <= bottom / 2; ++y) {
+                for (uint32_t x = static_cast<uint32_t>(placed.x) / 2; x <= right / 2; ++x) {
+                    const uint8_t* texel = level.data() + (static_cast<size_t>(y) * chain.GetWidth(1) + x) * kBytesPerPixel;
+                    EXPECT_TRUE(std::equal(colours[i].begin(), colours[i].end(), texel)) << "sprite " << i << " at " << x << ", " << y;
+                }
+            }
+        }
     }
 
     TEST(SpriteAtlas, AFractionalRectIsCutAtTheRoundedEdgesAndKeepsItsFloatRectInSource) {
@@ -493,7 +582,9 @@ namespace BECore::Tests {
         TextureLibrary library;
         FillLibrary(library);
 
-        const auto written = Pack(library, game);
+        PackSettings settings;
+        settings.padding = 1;  // the widest gap that stays empty
+        const auto written = Pack(library, game, settings);
         ASSERT_TRUE(written.has_value()) << written.error().c_str();
         EXPECT_EQ(written->texturePath.ToStringView(), "assets/atlases/ui.png");
         ASSERT_EQ(written->changed.size(), 3u);
