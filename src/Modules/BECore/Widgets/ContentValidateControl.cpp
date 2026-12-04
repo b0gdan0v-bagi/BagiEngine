@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneValidate.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentValidateAnswers.h>
@@ -17,10 +18,11 @@ namespace BECore {
     namespace {
 
         constexpr StringView kCookParam = "cook";
+        constexpr StringView kDocumentParam = "document";
 
         /// What a check of the request reads; what is missing is a finding, so that an answer without errors does not claim more than was checked
-        SceneCheckSources MakeCheckSources(ContentValidateSources& sources, ContentFindings& findings) {
-            SceneCheckSources check;
+        ContentCheckSources MakeCheckSources(ContentValidateSources& sources, ContentFindings& findings) {
+            ContentCheckSources check;
             check.configs = sources.configs ? sources.configs() : nullptr;
             if (check.configs != nullptr) {
                 check.references.files = &check.configs->GetFileSystem();
@@ -37,42 +39,40 @@ namespace BECore {
             return check;
         }
 
-        /// The param `cook`, false without it. Any other member is refused: a misspelled one must not pass for a check that was asked for
-        std::expected<bool, ControlError> ReadCookParam(JsonView params) {
+        struct ValidateParams {
+            /// Client text; empty: the active scene
+            Optional<String> document;
+            bool cook = false;
+        };
+
+        /// Any member but the two is refused: a misspelled one must not pass for a check that was asked for
+        std::expected<ValidateParams, ControlError> ReadValidateParams(JsonView params) {
             for (const JsonMember& member : params.Members()) {
-                if (!member.key.TextEquals(kCookParam)) {
-                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("content_validate takes the param '{}' alone", kCookParam)));
+                if (!member.key.TextEquals(kCookParam) && !member.key.TextEquals(kDocumentParam)) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("content_validate takes the params '{}' and '{}' alone", kDocumentParam, kCookParam)));
                 }
             }
-            const Optional<JsonView> cook = FindParam(params, kCookParam);
-            if (!cook) {
-                return false;
+            ValidateParams read;
+            if (const Optional<JsonView> cook = FindParam(params, kCookParam)) {
+                const Optional<bool> value = cook->AsBool();
+                if (!value) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a boolean", kCookParam)));
+                }
+                read.cook = *value;
             }
-            const Optional<bool> value = cook->AsBool();
-            if (!value) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a boolean", kCookParam)));
+            if (FindParam(params, kDocumentParam)) {
+                std::expected<String, ControlError> document = RequireParamString(params, kDocumentParam);
+                if (!document) {
+                    return std::unexpected(std::move(document.error()));
+                }
+                read.document = std::move(*document);
             }
-            return *value;
+            return read;
         }
 
-        void HandleContentValidate(ControlCall& call, ContentValidateSources& sources) {
-            const auto cook = ReadCookParam(call.Params());
-            if (!cook) {
-                call.Fail(cook.error());
-                return;
-            }
-            Scene* const scene = sources.activeScene ? sources.activeScene() : nullptr;
-            if (scene == nullptr) {
-                call.Fail(SceneControlErrors::kNoScene, "there is no active scene");
-                return;
-            }
-            ContentFindings findings;
-            SceneCheckSources check = MakeCheckSources(sources, findings);
-            check.cook = *cook;
-            ValidateSceneContent(*scene, check, findings);
-
+        void Reply(ControlCall& call, String document, ContentFindings& findings) {
             ContentValidateAnswer answer;
-            answer.document = MakeDocumentRow(EditorDocumentKind::Scene, scene->GetName().ToStringView(), false).id;
+            answer.document = std::move(document);
             answer.errors = findings.GetErrorCount();
             answer.warnings = findings.GetWarningCount();
             answer.ok = answer.errors == 0;
@@ -81,13 +81,67 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        /// The open document of the id @p id, as the `doc_*` methods find it
+        std::expected<ContentDocument*, ControlError> RequireDocument(ContentValidateSources& sources, StringView id) {
+            if (const auto runs = RequireEditorRuns(sources.editorRuns); !runs) {
+                return std::unexpected(runs.error());
+            }
+            if (sources.documents == nullptr || sources.panels == nullptr) {
+                return std::unexpected(MakeControlError(ContentDocumentErrors::kUnknownDocument, "this program has no documents"));
+            }
+            return RequireOpenDocument(*sources.documents, *sources.panels, id);
+        }
+
+        void CheckOpenDocument(ControlCall& call, ContentValidateSources& sources, String id, bool cook) {
+            const std::expected<ContentDocument*, ControlError> document = RequireDocument(sources, id);
+            if (!document) {
+                call.Fail(document.error());
+                return;
+            }
+            ContentFindings findings;
+            ContentCheckSources check = MakeCheckSources(sources, findings);
+            check.cook = cook;
+            if (const auto checked = (*document)->Validate(check, findings); !checked) {
+                call.Fail(checked.error());
+                return;
+            }
+            Reply(call, std::move(id), findings);
+        }
+
+        void CheckActiveScene(ControlCall& call, ContentValidateSources& sources, bool cook) {
+            Scene* const scene = sources.activeScene ? sources.activeScene() : nullptr;
+            if (scene == nullptr) {
+                call.Fail(SceneControlErrors::kNoScene, "there is no active scene");
+                return;
+            }
+            ContentFindings findings;
+            ContentCheckSources check = MakeCheckSources(sources, findings);
+            check.cook = cook;
+            ValidateSceneContent(*scene, check, findings);
+            Reply(call, MakeDocumentRow(EditorDocumentKind::Scene, scene->GetName().ToStringView(), false).id, findings);
+        }
+
+        void HandleContentValidate(ControlCall& call, ContentValidateSources& sources) {
+            std::expected<ValidateParams, ControlError> params = ReadValidateParams(call.Params());
+            if (!params) {
+                call.Fail(params.error());
+                return;
+            }
+            if (params->document) {
+                CheckOpenDocument(call, sources, std::move(*params->document), params->cook);
+            } else {
+                CheckActiveScene(call, sources, params->cook);
+            }
+        }
+
     }  // namespace
 
     void RegisterContentValidateControl(ControlService& service, ContentValidateSources sources) {
         service.RegisterHandler("content_validate", [held = eastl::move(sources)](ControlCall& call) mutable { HandleContentValidate(call, held); });
-        service.DescribeMethod("content_validate", {"Checks the content of the active scene and writes nothing: broken references, what its file loses at a load or a save, what a load of the save "
-                                                    "would not give back, the layout of its canvases",
-                                                    {{"cook", "boolean", false, "Also cooks in memory the form a save writes; false without it"}},
+        service.DescribeMethod("content_validate", {"Checks the content of the active scene, or of an open document, and writes nothing: broken references, what a file loses at a load or a "
+                                                    "save, what a load of a saved scene would not give back, the layout of its canvases",
+                                                    {{"document", "string", false, "Only in the editor: the id of an open document, as doc_open answers it; without it the active scene"},
+                                                     {"cook", "boolean", false, "Also cooks in memory the form a save writes; false without it"}},
                                                     /*quiet=*/true});
     }
 

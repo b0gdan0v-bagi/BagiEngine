@@ -39,6 +39,14 @@ namespace BECore {
     [[nodiscard]] DetachedSceneFields ReadSceneFieldsDetached(pugi::xml_node sceneEl, DiagnosticsMode diagnostics);
 
     /**
+     * @brief The `<node>` @p root, the document element of a node file, with no path and no reference; its `contentVersion` is the file's and not a key of
+     * the node
+     *
+     * @param what Names the node in the log messages
+     */
+    [[nodiscard]] DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what);
+
+    /**
      * @brief The nodes of @p sceneEl, one entry per element of its `<nodes>` in their order (a load makes a node of any of them), references expanded with
      * the source marked
      *

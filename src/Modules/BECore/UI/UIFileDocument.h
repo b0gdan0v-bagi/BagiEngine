@@ -2,13 +2,16 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/XmlFileDocument.h>
 #include <expected>
 
 namespace BECore {
 
     class UIScreenContent;
+    struct ContentReferenceSources;
 
     /**
      * @brief Reads the text of a `.ui.xml` file into @p out, a new one, as a canvas reads its `source`
@@ -16,6 +19,12 @@ namespace BECore {
      * @return A line for every part that did not load, `line N: ...`; what could be read is in @p out
      */
     [[nodiscard]] Vector<String> ReadScreenText(StringView text, UIScreenContent& out);
+
+    /// A part of a screen that does not load (`Read`, with no field) or a broken reference (`Reference`, @p field its property path in the screen)
+    using ScreenFaultFn = FunctionRef<void(ContentFindingKind kind, StringView field, StringView message)>;
+
+    /// Calls @p report for what is wrong with @p text, the text of a `.ui.xml` file
+    void FindScreenFaults(StringView text, const ContentReferenceSources& references, ScreenFaultFn report);
 
     /**
      * @brief A `.ui.xml` screen edited as data, as a document of the `doc_*` methods: no canvas holds it and none follows its edits
@@ -40,6 +49,7 @@ namespace BECore {
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
+        [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override;
 
     private:
         [[nodiscard]] String LogName() const override;

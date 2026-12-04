@@ -5,10 +5,13 @@
 #include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Widgets/DocumentControl.h>
 
 namespace BECore {
 
+    class ContentDocuments;
     class ControlService;
+    class EditorDocuments;
     class TextureLibrary;
 
     /// The library whose sprite names the check takes, asked on every request; null while there is none
@@ -24,6 +27,12 @@ namespace BECore {
         ConfigManagerProvider configs;
         TextureLibraryProvider library;
         FallbackOutputProvider fallbackOutput;
+        /// The documents the param `document` names, and the rows that tell a kind with no source from an unknown id. Both outlive the registration;
+        /// without them no document is known
+        ContentDocuments* documents = nullptr;
+        const EditorDocuments* panels = nullptr;
+        /// While it is empty or answers false the param `document` is `not_editor`
+        EditorRunsProvider editorRuns;
     };
 
     /**

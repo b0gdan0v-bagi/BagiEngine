@@ -9,7 +9,9 @@
 
 namespace BECore {
 
+    class ContentFindings;
     class FileSystem;
+    class XmlDocument;
 
     /**
      * @brief A document of the `doc_*` methods over one XML file, edited as data: what every such format shares
@@ -63,6 +65,17 @@ namespace BECore {
         /// A line the next Save() that succeeds answers, once however often it is added before that
         void NoteForNextSave(StringView note);
 
+        /**
+         * @brief A Save() that writes nothing, for a check: reads the file as every operation does and patches a copy of it
+         *
+         * A save that would fail is a `RoundTrip` error of @p findings, an element it would rewrite a `SaveNote` warning. The unsaved edits and the notes
+         * for the next save stay.
+         *
+         * @return The text a save would leave in the file, laid out by the writer alone; the current form when the save would fail. `not_editable` as
+         * Refresh()
+         */
+        [[nodiscard]] std::expected<String, ControlError> DryRunSave(ContentFindings& findings);
+
     private:
         /// The document in a log line
         [[nodiscard]] virtual String LogName() const = 0;
@@ -101,6 +114,9 @@ namespace BECore {
 
         /// Refresh(), answering the file that was read
         [[nodiscard]] std::expected<Path, ControlError> ReadFile();
+        /// Makes @p document, an empty one, the file with the unsaved edits, which loads as the current form. Answers the note of an element that had to
+        /// be rewritten, and `save_failed` when no such text can be made
+        [[nodiscard]] std::expected<Optional<String>, ControlError> PatchCopy(XmlDocument& document);
         bool Apply(IEditCommand& command, EditSide side);
 
         const FileSystem& _fileSystem;

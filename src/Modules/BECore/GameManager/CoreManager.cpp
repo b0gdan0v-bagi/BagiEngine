@@ -218,7 +218,9 @@ namespace BECore {
             }
             return Vec2{renderer->GetOutputWidth(), renderer->GetOutputHeight()};
         };
-        RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput});
+        const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
+        RegisterContentValidateControl(
+            *_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterInputControl(*_controlService);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);
@@ -228,7 +230,7 @@ namespace BECore {
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
-        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, [] { return GetWidgetManager().GetMode() == RunMode::Editor; });
+        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
         _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
         _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);

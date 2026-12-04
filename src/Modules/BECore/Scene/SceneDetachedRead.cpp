@@ -1,5 +1,6 @@
 #include "SceneDetachedRead.h"
 
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/IComponent.h>
@@ -13,17 +14,18 @@ namespace BECore {
 
         constexpr const char* kTypeAttribute = "type";
 
-        /// What the reader of a node says nothing about: the lists of its components and children are `no_factory` fields, so an unknown component is
-        /// dropped and an unknown child becomes a plain node without a word. @p prefix is the property path of @p nodeEl below the node of the file
+        /// What the reader of a node says nothing about: the lists of its components and children are `no_factory` fields, so an unknown component
+        /// loads as a plain IComponent and an unknown child as a plain node without a word, and a save writes those in their place. @p prefix is the
+        /// property path of @p nodeEl below the node of the file
         void FindUnknownTypes(pugi::xml_node nodeEl, const String& prefix, Vector<DeserializeError>& errors) {
             const auto report = [&errors](String path, StringView type, StringView outcome) {
-                errors.push_back({eastl::move(path), Format("Unknown factory type: '{}', so a load {}", type, outcome)});
+                errors.push_back({eastl::move(path), Format("Unknown factory type: '{}', so a load {} and a save loses the type", type, outcome)});
             };
             size_t index = 0;
             for (const pugi::xml_node component : nodeEl.child(kComponentsElementName.data()).children(kComponentElementName.data())) {
                 const StringView type = component.attribute(kComponentTypeAttribute.data()).value();
                 if (AbstractFactory<IComponent>::GetInstance().FindMeta(type) == nullptr) {
-                    report(Format("{}components[{}].type", prefix, index), type, "drops the component");
+                    report(Format("{}components[{}].type", prefix, index), type, "makes a plain component");
                 }
                 ++index;
             }
@@ -38,6 +40,19 @@ namespace BECore {
             }
         }
 
+        /// Reads @p element, a node with no reference left to expand, into @p read
+        void ReadElementDetached(pugi::xml_node element, DiagnosticsMode diagnostics, StringView what, DetachedNode& read) {
+            XmlDeserializer deserializer;
+            deserializer.SetDiagnostics(diagnostics);
+            if (deserializer.LoadFromXmlNode(XmlNode{element})) {
+                read.node = DeserializeNode(deserializer, what);
+                deserializer.FinishLoad();
+            }
+            read.errors = deserializer.GetErrors();
+            read.warnings = deserializer.GetWarnings();
+            FindUnknownTypes(element, {}, read.errors);
+        }
+
         DetachedNode ReadNodeDetached(pugi::xml_node nodeEl, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what) {
             DetachedNode read;
             pugi::xml_document expanded;
@@ -50,15 +65,7 @@ namespace BECore {
                 }
                 element = expanded.document_element();
             }
-            XmlDeserializer deserializer;
-            deserializer.SetDiagnostics(diagnostics);
-            if (deserializer.LoadFromXmlNode(XmlNode{element})) {
-                read.node = DeserializeNode(deserializer, what);
-                deserializer.FinishLoad();
-            }
-            read.errors = deserializer.GetErrors();
-            read.warnings = deserializer.GetWarnings();
-            FindUnknownTypes(element, {}, read.errors);
+            ReadElementDetached(element, diagnostics, what, read);
             return read;
         }
 
@@ -90,6 +97,15 @@ namespace BECore {
         }
         read.errors = deserializer.GetErrors();
         read.warnings = deserializer.GetWarnings();
+        return read;
+    }
+
+    DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what) {
+        pugi::xml_document copy;
+        pugi::xml_node element = copy.append_copy(root);
+        element.remove_attribute(kContentVersionAttribute.data());
+        DetachedNode read;
+        ReadElementDetached(element, diagnostics, what, read);
         return read;
     }
 

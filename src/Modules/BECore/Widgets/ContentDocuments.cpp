@@ -11,6 +11,11 @@ namespace BECore {
         return {};
     }
 
+    std::expected<void, ControlError> ContentDocument::Validate(const ContentCheckSources& /*sources*/, ContentFindings& /*findings*/) {
+        return std::unexpected(
+            MakeControlError(ContentDocumentErrors::kUnsupportedKind, Format("the '{}' documents are not checked by content_validate", EditorDocumentKindName(GetInfo().kind).ToStringView())));
+    }
+
     ContentDocumentsHandle::~ContentDocumentsHandle() {
         Reset();
     }

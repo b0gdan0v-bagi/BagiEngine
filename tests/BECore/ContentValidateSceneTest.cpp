@@ -58,6 +58,10 @@ namespace BECore::Tests {
         EXPECT_NE(String(Call().Result().Raw()).find("children[0].type: Unknown factory type: 'ContentValidateNoSuchNode'"), String::npos);
         EXPECT_NE(MessageOf(answer, "Warning Read Hero[1]||").find("contentValidateNoSuchKey"), String::npos);
         EXPECT_NE(MessageOf(answer, "Warning Read ||").find("contentValidateSceneKey"), String::npos);
+
+        const auto& components = At(_active->GetRootNode().GetChildren(), 1)->GetComponents();
+        ASSERT_EQ(components.size(), 2u);
+        EXPECT_EQ(components.front()->GetTypeMeta(), IComponent::GetStaticTypeMeta()) << "the message of the finding says what a load makes";
     }
 
     TEST_F(ContentValidateSceneTest, AnAuthoredNodeUnderAGeneratedOneIsAnError) {

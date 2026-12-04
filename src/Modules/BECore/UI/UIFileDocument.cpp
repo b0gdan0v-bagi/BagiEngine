@@ -7,6 +7,8 @@
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/UI/UIScreenContent.h>
+#include <BECore/Widgets/ContentCheck.h>
+#include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentSnapshot.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
@@ -158,6 +160,15 @@ namespace BECore {
         return ReadScreenRoot(document.document_element(), text, out);
     }
 
+    void FindScreenFaults(StringView text, const ContentReferenceSources& references, ScreenFaultFn report) {
+        UIScreenContent content;
+        for (const String& error : ReadScreenText(text, content)) {
+            report(ContentFindingKind::Read, {}, StringView(error));
+        }
+        FindBrokenReferences([&content](IPropertyVisitor& visitor) { content.AcceptPropertyVisitor(visitor); }, references,
+                             [&report](StringView field, StringView message) { report(ContentFindingKind::Reference, field, message); });
+    }
+
     String UIFileDocument::LogName() const {
         return Format("Screen file '{}'", _path.ToStringView());
     }
@@ -260,6 +271,22 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
         }
         Commit(FormOf(reloaded), Format("Set {}", address.path));
+        return {};
+    }
+
+    std::expected<void, ControlError> UIFileDocument::Validate(const ContentCheckSources& sources, ContentFindings& findings) {
+        const std::expected<String, ControlError> text = DryRunSave(findings);
+        if (!text) {
+            return std::unexpected(text.error());
+        }
+        FindScreenFaults(StringView(*text), sources.references, [&findings](ContentFindingKind kind, StringView field, StringView message) {
+            ContentFinding finding;
+            finding.field = String(field);
+            finding.kind = kind;
+            finding.message = String(message);
+            findings.Add(eastl::move(finding));
+        });
+        findings.AddUnchecked("the layout of a screen is checked on the canvases that use it: validate a scene that holds one");
         return {};
     }
 

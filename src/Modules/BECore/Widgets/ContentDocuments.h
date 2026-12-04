@@ -11,6 +11,9 @@
 
 namespace BECore {
 
+    class ContentFindings;
+    struct ContentCheckSources;
+
     /// Error codes of the `doc_*` methods beyond ControlErrors, the property codes and `not_editor`
     namespace ContentDocumentErrors {
         inline constexpr StringView kUnknownDocument = "unknown_document";
@@ -56,6 +59,13 @@ namespace BECore {
          * Answers what the writer could not keep as it was, a line each.
          */
         [[nodiscard]] virtual std::expected<Vector<String>, ControlError> Save() = 0;
+
+        /**
+         * @brief Adds to @p findings what is wrong with the document as it is, its unsaved edits included (`content_validate`)
+         *
+         * Writes no file and keeps the unsaved edits. A kind that does not override it answers `unsupported_kind`.
+         */
+        [[nodiscard]] virtual std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings);
     };
 
     /**

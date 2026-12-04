@@ -12,35 +12,46 @@ paths:
 
 `RegisterContentValidateControl` (`BECore/Widgets/ContentValidateControl.h`, registered by `CoreManager`). The module and its rules: `src/Modules/BECore/Control/CLAUDE.md`.
 
-It reads and **writes nothing** (of the running program only what a draw and a save make again changes: canvas layouts and the scene's list of nodes to write), is quiet (`control-activity.md`) and interns no client text. A request may run in the program that plays the content, so a check never wires a second copy of a scene (`OnAttached` of a game's component would act on the running game) and never deserializes a second object of a config of the program (factory elements run `Initialize`).
+It reads and **writes nothing** (of the running program only what a draw, a save and a `doc_*` operation make again changes: canvas layouts, the scene's list of nodes to write and what a document takes in from its changed file), is quiet (`control-activity.md`) and interns no client text. A request may run in the program that plays the content, so a check never wires a second copy of a scene (`OnAttached` of a game's component would act on the running game) and never deserializes a second object of a config of the program (factory elements run `Initialize`).
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `content_validate` | `{cook?}` (boolean, default false) | `{document, errors, findings, ok, truncated, warnings}` |
+| `content_validate` | `{document?, cook?}` (a document id; a boolean, default false) | `{document, errors, findings, ok, truncated, warnings}` |
 
-It checks the **active scene**, in both run modes; `document` is its id (`scene:<name>`). `ok` is `errors == 0`. `findings` keeps the first `ContentFindingLimits::kMaxFindings`; `errors` and `warnings` count all of them and `truncated` says that some are left out.
+Without `document` it checks the **active scene**, in both run modes; with it that open document ("A document"), in the Editor mode. The answer's `document` is the id of what was checked (`scene:<name>` for the active scene). `ok` is `errors == 0`. `findings` keeps the first `ContentFindingLimits::kMaxFindings`; `errors` and `warnings` count all of them and `truncated` says that some are left out.
 
 A **finding** is `{component, field, id, kind, message, node, severity}`: `node` a scene node path with `id` its runtime id (0 for none), `component` a type name, `field` a property path below the component (the element's name in a `Layout` finding, which a name need not make unique); an empty string where nothing applies. `message` is for a person and no part of the protocol.
 
 | `kind` | What | `severity` |
 |--------|------|------------|
 | `Reference` | A sprite name, a file or a node file that a field names and that is not there | `Error` |
-| `Read` | A part of SceneConfig or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know | `Error`, an unknown key `Warning` |
+| `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know | `Error`, an unknown key `Warning` |
 | `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line | `Error` |
-| `SaveNote` | A note a save of the scene would write now. An authored node under a generated one, which is not saved, is `Error`; an instance written inline, the lost link of a nested one and an element rewritten whole are `Warning` | both |
+| `SaveNote` | A note a save would write now. An authored node of a scene under a generated one, which is not saved, is `Error`; an instance written inline, the lost link of a nested one and an element rewritten whole (of a scene or a node file) are `Warning` | both |
 | `Layout` | A finding of `UILayoutValidator` for an authored canvas, its kind and rect in the message, with the options of `ui_tree`. `MissingRegion` is `Warning` (a game publishes regions while it runs) | `Error`, `MissingRegion` `Warning` |
-| `RoundTrip` | What a load of the form a save writes would not give back ("The round trip") | `Error` |
+| `RoundTrip` | What a load of the form a save writes would not give back ("The round trip"); a save of a node file or a screen that would fail | `Error` |
 | `Cook` | With `cook`: what the cook finds in that form ("The cook") | `Error` |
-| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared | `Warning` |
+| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas | `Warning` |
 
 | Code | When |
 |------|------|
-| `no_scene` | There is no active scene |
-| `invalid_params` | A param but `cook`, or a `cook` that is no boolean |
+| `no_scene` | Without `document`: there is no active scene |
+| `invalid_params` | A param but `document` and `cook`, a `cook` that is no boolean, a `document` that is no string |
+| `not_editor`, `unknown_document`, `not_editable`, `no_scene` | With `document`: as the `doc_*` methods answer them (`control-document-api.md`, "Codes") |
+| `unsupported_kind` | As there, and for a document of a kind that has no check |
 
-## What is checked
+## A document
 
-- **The file** (the scene's `<scene>` in the cached SceneConfig, after its content version; none of that name: nothing): its fields and every element of `<nodes>` (a load makes a node of any of them) are read into detached objects (`SceneDetachedRead.h`). A finding of it has `id` 0 and in `node` the name of the file's node, `[n]` for the n-th namesake, empty for the scene's own fields and for a `Dropped` one; the place below the node is in the message. An unknown component or child type is looked for in the XML, because the reader says nothing about it.
+`ContentDocument::Validate` checks a document as it is, **unsaved edits included**, and keeps them.
+
+- **`scene`:** the check below, the one of the call without `document`.
+- **`nodeFile` and `uiDocument`:** what is read is the text a save would leave in the file (the normal form a document keeps holds nothing a load drops or does not know). A save that would fail is a `RoundTrip` error, and the current form is read instead; an element a save would rewrite is a `SaveNote` warning.
+- **A node file:** read detached: what the reader refuses or does not know (`node` empty, the place in the message); references, instances and canvas screens of its nodes, `node` the path below the file's node (empty for that node) and `id` 0; with `cook` the cook of the file (`CookNodeDocument`). It is in no scene, so no canvas is laid out: one `Unchecked` warning when there is one. No round trip.
+- **A screen:** what does not load and the broken references, `field` the property path in the screen; one `Unchecked` warning, since a layout is that of a canvas: validate a scene that holds one. A screen is not cooked, so `cook` adds nothing.
+
+## What is checked in a scene
+
+- **The file** (the scene's `<scene>` in the cached SceneConfig, after its content version; none of that name: nothing): its fields and every element of `<nodes>` (a load makes a node of any of them) are read into detached objects (`SceneDetachedRead.h`). A finding of it has `id` 0 and in `node` the name of the file's node, `[n]` for the n-th namesake, empty for the scene's own fields and for a `Dropped` one; the place below the node is in the message. An unknown component or child type is looked for in the XML, because the reader says nothing about it: a load makes a plain component or node in its place, which a save writes.
 - **The save:** `WriteSceneToConfig` runs on a copy of the cached document; its notes are the findings, at the live node. What it wrote is then checked as "The round trip" and "The cook" say.
 - **Layout:** each authored canvas is laid out first, for the size of its last layout, else of the scene's last draw, else the renderer's output.
 - **Nodes** of the live scene, for what follows: the authored ones; a generated node and everything below it is left out.

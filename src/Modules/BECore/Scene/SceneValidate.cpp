@@ -7,6 +7,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Cook/DocumentCook.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
@@ -18,7 +19,6 @@
 #include <BECore/Scene/SceneRoundTrip.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIFileDocument.h>
-#include <BECore/UI/UIScreenContent.h>
 #include <BECore/Widgets/ContentFindings.h>
 
 namespace BECore {
@@ -29,18 +29,31 @@ namespace BECore {
         constexpr StringView kScreenSourceField = "source";
         constexpr StringView kScreenExtension = ".ui.xml";
 
-        /// A finding at @p node, with no component and no field yet
-        ContentFinding AtNode(const SceneNode& node, ContentFindingKind kind, ContentSeverity severity) {
+        /// Where a finding of a node stands
+        struct NodePlace {
+            String path;
+            uint64_t id = 0;
+        };
+
+        NodePlace PlaceOfLive(const SceneNode& node) {
+            NodePlace place;
+            AppendSceneNodePath(place.path, node);
+            place.id = node.GetRuntimeId();
+            return place;
+        }
+
+        /// A finding at the node of @p place, with no component and no field yet
+        ContentFinding AtNode(const NodePlace& place, ContentFindingKind kind, ContentSeverity severity) {
             ContentFinding finding;
-            AppendSceneNodePath(finding.node, node);
-            finding.id = node.GetRuntimeId();
+            finding.node = place.path;
+            finding.id = place.id;
             finding.kind = kind;
             finding.severity = severity;
             return finding;
         }
 
-        ContentFinding AtComponent(const SceneNode& node, const IComponent& component, StringView field, ContentFindingKind kind, ContentSeverity severity) {
-            ContentFinding finding = AtNode(node, kind, severity);
+        ContentFinding AtComponent(const NodePlace& place, const IComponent& component, StringView field, ContentFindingKind kind, ContentSeverity severity) {
+            ContentFinding finding = AtNode(place, kind, severity);
             finding.component = String(component.GetTypeMeta().typeName.data());
             finding.field = String(field);
             return finding;
@@ -123,7 +136,7 @@ namespace BECore {
                 const ContentSeverity severity = note.kind == SceneWriteNoteKind::NotSaved ? ContentSeverity::Error : ContentSeverity::Warning;
                 ContentFinding finding;
                 if (note.node != nullptr) {
-                    finding = AtNode(*note.node, ContentFindingKind::SaveNote, severity);
+                    finding = AtNode(PlaceOfLive(*note.node), ContentFindingKind::SaveNote, severity);
                 } else {
                     finding.kind = ContentFindingKind::SaveNote;
                     finding.severity = severity;
@@ -156,55 +169,63 @@ namespace BECore {
             CheckSave(scene, rootEl, configs.GetFileSystem(), cook, reported, findings);
         }
 
-        /// The walk of the authored nodes of a live scene
-        class SceneCheck {
+        /// The walk of the authored nodes of a live scene, or of a node tree that is in no scene
+        class NodeCheck {
         public:
-            SceneCheck(const Scene& scene, const SceneCheckSources& sources, ContentFindings& findings) : _scene(scene), _sources(sources), _findings(findings) {
+            /// @p scene holds the nodes and its canvases are laid out; null for a tree that is in none
+            NodeCheck(const Scene* scene, const ContentCheckSources& sources, ContentFindings& findings) : _scene(scene), _sources(sources), _findings(findings) {
                 if (sources.references.files != nullptr) {
                     _loader = MakeFileSystemNodeLoader(*sources.references.files);
                 }
             }
 
-            void CheckChildren(const SceneNode& parent) {
-                for (const auto& child : parent.GetChildren()) {
-                    if (!child->IsGenerated()) {
-                        CheckNode(*child);
-                        CheckChildren(*child);
-                    }
+            void CheckNode(const SceneNode& node, const NodePlace& place) {
+                CheckNodeFile(node, place);
+                for (const auto& component : node.GetComponents()) {
+                    CheckComponent(place, *component);
+                }
+                if (const auto canvas = node.GetComponent<UICanvasComponent>()) {
+                    CheckScreen(place, *canvas);
+                    CheckLayout(place, *canvas);
                 }
             }
 
-            /// Whether a canvas was left without a layout for want of an output size
-            [[nodiscard]] bool HasUnsizedCanvas() const {
-                return _hasUnsizedCanvas;
+            /// The authored nodes below @p parent, whose path is @p parentPath, and so on down
+            void CheckChildren(const SceneNode& parent, const String& parentPath) {
+                for (const auto& child : parent.GetChildren()) {
+                    if (child->IsGenerated()) {
+                        continue;
+                    }
+                    NodePlace place{parentPath, _scene != nullptr ? child->GetRuntimeId() : 0};
+                    if (!place.path.empty()) {
+                        place.path += '/';
+                    }
+                    AppendSceneNodeSegment(place.path, parent, *child);
+                    CheckNode(*child, place);
+                    CheckChildren(*child, place.path);
+                }
+            }
+
+            /// Whether a canvas was left without a layout: it is in no scene, or there is no output size
+            [[nodiscard]] bool HasUnlaidCanvas() const {
+                return _hasUnlaidCanvas;
             }
 
         private:
-            void CheckNode(const SceneNode& node) {
-                CheckNodeFile(node);
-                for (const auto& component : node.GetComponents()) {
-                    CheckComponent(node, *component);
-                }
-                if (const auto canvas = node.GetComponent<UICanvasComponent>()) {
-                    CheckScreen(node, *canvas);
-                    CheckLayout(node, *canvas);
-                }
-            }
-
             /// The size of the canvas's last layout, else that of the scene's last draw, else the fallback
             [[nodiscard]] Optional<Vec2> OutputSizeOf(const UICanvasComponent& canvas) const {
                 if (const UICanvasLayout& layout = canvas.GetLayout(); layout.HasLayout()) {
                     return Vec2{layout.GetContext().outputWidth, layout.GetContext().outputHeight};
                 }
-                const Vec2 drawn = _scene.GetDrawOutputSize();
+                const Vec2 drawn = _scene->GetDrawOutputSize();
                 const Optional<Vec2> size = drawn.x > 0.0f && drawn.y > 0.0f ? Optional<Vec2>(drawn) : _sources.fallbackOutput;
                 return size && size->x > 0.0f && size->y > 0.0f ? size : Optional<Vec2>();
             }
 
-            void CheckLayout(const SceneNode& node, UICanvasComponent& canvas) {
-                const Optional<Vec2> output = OutputSizeOf(canvas);
+            void CheckLayout(const NodePlace& place, UICanvasComponent& canvas) {
+                const Optional<Vec2> output = _scene != nullptr ? OutputSizeOf(canvas) : Optional<Vec2>();
                 if (!output) {
-                    _hasUnsizedCanvas = true;
+                    _hasUnlaidCanvas = true;
                     return;
                 }
                 // The edits made since the last frame count
@@ -212,7 +233,7 @@ namespace BECore {
                 for (const UILayoutIssue& issue : canvas.ValidateLayout()) {
                     // A region is published by the game while it runs, so its absence says nothing for sure about the content
                     const ContentSeverity severity = issue.kind == UILayoutIssueKind::MissingRegion ? ContentSeverity::Warning : ContentSeverity::Error;
-                    ContentFinding finding = AtComponent(node, canvas, issue.element.ToStringView(), ContentFindingKind::Layout, severity);
+                    ContentFinding finding = AtComponent(place, canvas, issue.element.ToStringView(), ContentFindingKind::Layout, severity);
                     finding.message = Format("{} at x {}, y {}, size {} x {}", EnumUtils<UILayoutIssueKind>::ToString(issue.kind), issue.rect.x, issue.rect.y, issue.rect.w, issue.rect.h);
                     if (!issue.other.Empty()) {
                         finding.message += Format(", with '{}'", ShownClientText(issue.other.ToStringView()));
@@ -221,7 +242,7 @@ namespace BECore {
                 }
             }
 
-            void CheckNodeFile(const SceneNode& node) {
+            void CheckNodeFile(const SceneNode& node, const NodePlace& place) {
                 const PoolString ref = node.GetSourceRef();
                 if (ref.Empty() || !_loader) {
                     return;
@@ -229,19 +250,19 @@ namespace BECore {
                 pugi::xml_document file;
                 String error;
                 if (!_loader(ref.ToStringView(), file, error)) {
-                    ContentFinding finding = AtNode(node, ContentFindingKind::Reference, ContentSeverity::Error);
+                    ContentFinding finding = AtNode(place, ContentFindingKind::Reference, ContentSeverity::Error);
                     finding.field = String(kSourceRefField);
                     finding.message = Format("the node file '{}' does not load: {}", ShownClientText(ref.ToStringView()), error);
                     _findings.Add(eastl::move(finding));
                 }
             }
 
-            void CheckComponent(const SceneNode& node, IComponent& component) {
+            void CheckComponent(const NodePlace& place, IComponent& component) {
                 FindBrokenReferences([&component](IPropertyVisitor& visitor) { component.AcceptPropertyVisitor(visitor); }, _sources.references,
                                      [&](StringView field, StringView message) {
                                          // What the component makes again when it is attached is no part of the file
                                          if (component.IsFieldSaved(field.substr(0, field.find_first_of(".[")))) {
-                                             ContentFinding finding = AtComponent(node, component, field, ContentFindingKind::Reference, ContentSeverity::Error);
+                                             ContentFinding finding = AtComponent(place, component, field, ContentFindingKind::Reference, ContentSeverity::Error);
                                              finding.message = String(message);
                                              _findings.Add(eastl::move(finding));
                                          }
@@ -249,14 +270,14 @@ namespace BECore {
             }
 
             /// The file of a canvas's `source`, whose elements the canvas does not keep as a field. A missing one is a finding of the field already
-            void CheckScreen(const SceneNode& node, const UICanvasComponent& canvas) {
+            void CheckScreen(const NodePlace& place, const UICanvasComponent& canvas) {
                 const StringView source = canvas._source.ToStringView();
                 const FileSystem* const files = _sources.references.files;
                 if (files == nullptr || !source.ends_with(kScreenExtension) || !ContentFileExists(*files, source)) {
                     return;
                 }
                 const auto add = [&](ContentFindingKind kind, StringView message) {
-                    ContentFinding finding = AtComponent(node, canvas, kScreenSourceField, kind, ContentSeverity::Error);
+                    ContentFinding finding = AtComponent(place, canvas, kScreenSourceField, kind, ContentSeverity::Error);
                     finding.message = Format("{}: {}", ShownClientText(source), message);
                     _findings.Add(eastl::move(finding));
                 };
@@ -265,31 +286,76 @@ namespace BECore {
                     add(ContentFindingKind::Read, "the file cannot be read");
                     return;
                 }
-                UIScreenContent content;
-                for (const String& error : ReadScreenText(StringView(*text), content)) {
-                    add(ContentFindingKind::Read, StringView(error));
-                }
-                FindBrokenReferences([&content](IPropertyVisitor& visitor) { content.AcceptPropertyVisitor(visitor); }, _sources.references,
-                                     [&](StringView field, StringView message) { add(ContentFindingKind::Reference, Format("{}: {}", field, message)); });
+                FindScreenFaults(StringView(*text), _sources.references, [&add](ContentFindingKind kind, StringView field, StringView message) {
+                    if (field.empty()) {
+                        add(kind, message);
+                    } else {
+                        add(kind, Format("{}: {}", field, message));
+                    }
+                });
             }
 
-            const Scene& _scene;
-            const SceneCheckSources& _sources;
+            const Scene* _scene;
+            const ContentCheckSources& _sources;
             ContentFindings& _findings;
             NodeFileLoader _loader;
-            bool _hasUnsizedCanvas = false;
+            bool _hasUnlaidCanvas = false;
         };
+
+        /// What the cook finds in @p text, the text of the node file of @p ref
+        void CookNodeFileText(PoolString ref, StringView text, ContentFindings& findings) {
+            XmlDocument document;
+            Vector<String> messages;
+            if (document.LoadFromString(text)) {
+                BinarySerializer dropped;
+                CookNodeDocument(ref.ToStringView(), document.GetRoot(), dropped, messages);
+            } else {
+                messages.push_back("the text does not parse");
+            }
+            for (String& message : messages) {
+                ContentFinding finding;
+                finding.kind = ContentFindingKind::Cook;
+                finding.message = eastl::move(message);
+                findings.Add(eastl::move(finding));
+            }
+        }
 
     }  // namespace
 
-    void ValidateSceneContent(Scene& scene, const SceneCheckSources& sources, ContentFindings& findings) {
+    void ValidateSceneContent(Scene& scene, const ContentCheckSources& sources, ContentFindings& findings) {
         if (sources.configs != nullptr) {
             CheckSceneFile(scene, *sources.configs, sources.cook, findings);
         }
-        SceneCheck check(scene, sources, findings);
-        check.CheckChildren(scene.GetRootNode());
-        if (check.HasUnsizedCanvas()) {
+        NodeCheck check(&scene, sources, findings);
+        check.CheckChildren(scene.GetRootNode(), {});
+        if (check.HasUnlaidCanvas()) {
             findings.AddUnchecked("there is no output size: the layout of the canvases that were never laid out was not checked");
+        }
+    }
+
+    void ValidateNodeFileContent(PoolString ref, StringView text, const ContentCheckSources& sources, ContentFindings& findings) {
+        XmlDocument document;
+        if (!document.LoadFromString(text)) {
+            ContentFinding finding;
+            finding.kind = ContentFindingKind::Read;
+            finding.message = "the node file does not parse";
+            findings.Add(eastl::move(finding));
+            return;
+        }
+        const String what = Format("Content check: node file '{}'", ref.ToStringView());
+        const DetachedNode read = ReadNodeFileDetached(document.GetRoot().GetPugiNode(), ConfigManager::GetDiagnostics(), StringView(what));
+        AddReadFindings(findings, {}, read.errors, ContentSeverity::Error);
+        AddReadFindings(findings, {}, read.warnings, ContentSeverity::Warning);
+        if (read.node) {
+            NodeCheck check(nullptr, sources, findings);
+            check.CheckNode(*read.node, {});
+            check.CheckChildren(*read.node, {});
+            if (check.HasUnlaidCanvas()) {
+                findings.AddUnchecked("a node file is in no scene, so its canvases were not laid out: validate a scene that holds an instance");
+            }
+        }
+        if (sources.cook) {
+            CookNodeFileText(ref, text, findings);
         }
     }
 
