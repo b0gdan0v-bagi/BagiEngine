@@ -494,7 +494,12 @@ namespace BECore {
         entry.texturePath = texturePath;
         entry.srcRect = whole;
         const SpriteEntry* existing = library.GetSprite(sprite);
-        if (existing == nullptr || !existing->atlas.has_value()) {
+        if (existing == nullptr) {
+            return entry;
+        }
+        // The author's opt-out stays with the sprite: new pixels are still the same kind of picture
+        entry.mipmaps = existing->mipmaps;
+        if (!existing->atlas.has_value()) {
             return entry;
         }
         entry.atlas = existing->atlas;

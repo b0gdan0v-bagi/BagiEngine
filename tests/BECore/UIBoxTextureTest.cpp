@@ -5,6 +5,7 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -211,6 +212,14 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(UIBoxTextureCacheTest, TheBoxTextureAsksForNoMipChain) {
+        ASSERT_TRUE(CoreManager::GetUIBoxTextureCache().Draw(_renderer, _area, _style, kFill, kEnd));
+
+        const auto* texture = dynamic_cast<const RecordedTexture*>(At(_renderer.calls, 0).texture);
+        ASSERT_NE(texture, nullptr);
+        EXPECT_EQ(texture->GetRequestedMips(), TextureMips::None());
+    }
+
     TEST_F(UIBoxTextureCacheTest, AnEqualLookReusesTheTextureAndANewOneMakesOne) {
         auto& cache = CoreManager::GetUIBoxTextureCache();
         const uint64_t created = cache.GetCreatedCount();
@@ -247,7 +256,8 @@ namespace BECore::Tests {
     TEST_F(UIBoxTextureCacheTest, ARendererThatMakesNoTextureGetsTheMesh) {
         class NoTextures : public ReducedRecorder {
         public:
-            IntrusivePtr<ITexture> CreateTexture(const uint8_t*, uint32_t, uint32_t) override {
+            using IRenderer::CreateTexture;
+            IntrusivePtr<ITexture> CreateTexture(const uint8_t*, uint32_t, uint32_t, TextureMips) override {
                 return {};
             }
         };

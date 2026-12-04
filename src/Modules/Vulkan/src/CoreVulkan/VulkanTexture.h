@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Renderer/ITexture.h>
+#include <cstdint>
 #include <vulkan/vulkan.h>
 
 namespace BECore {
@@ -26,6 +27,9 @@ namespace BECore {
 
         float GetWidth() const override;
         float GetHeight() const override;
+        uint32_t GetMipLevelCount() const override {
+            return _mipLevels;
+        }
 
         void* GetNativeHandle() const override {
             return static_cast<void*>(_descriptorSet);
@@ -44,7 +48,7 @@ namespace BECore {
         friend class VulkanTextureUpload;
 
         void SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView,
-                       VkDescriptorSet descriptorSet, float width, float height);
+                       VkDescriptorSet descriptorSet, uint32_t width, uint32_t height, uint32_t mipLevels);
         void SetFailed(PoolString path);
         void DestroyGpuObjects();
 
@@ -63,6 +67,8 @@ namespace BECore {
         ResourceState _state = ResourceState::Unloaded;
         float _width = 0.0f;
         float _height = 0.0f;
+        uint32_t _mipLevels = 1;
+        uint64_t _memoryUsage = 0;  // the pixels of every level
     };
 
 }  // namespace BECore

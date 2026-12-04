@@ -1120,12 +1120,12 @@ namespace BECore {
         return indexCount / kIndicesPerTriangle;
     }
 
-    IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+    IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         BE_PROFILE_SCOPE("Vulkan::CreateTexture");
         if (!rgba || width == 0 || height == 0) {
             return {};
         }
-        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, rgba, width, height);
+        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, rgba, width, height, mips);
         if (texture->GetState() != ResourceState::Loaded) {
             return {};
         }

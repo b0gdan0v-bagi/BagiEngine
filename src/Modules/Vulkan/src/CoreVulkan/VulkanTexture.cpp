@@ -1,5 +1,6 @@
 #include "VulkanTexture.h"
 
+#include <BECore/Renderer/MipChain.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
 #include <Generated/VulkanTexture.gen.hpp>
 
@@ -36,7 +37,7 @@ namespace BECore {
     }
 
     uint64_t VulkanTexture::GetMemoryUsage() const {
-        return static_cast<uint64_t>(_width * _height * 4);
+        return _memoryUsage;
     }
 
     PoolString VulkanTexture::GetTypeName() const {
@@ -52,7 +53,7 @@ namespace BECore {
     }
 
     void VulkanTexture::SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory,
-                                  VkImageView imageView, VkDescriptorSet descriptorSet, float width, float height) {
+                                  VkImageView imageView, VkDescriptorSet descriptorSet, uint32_t width, uint32_t height, uint32_t mipLevels) {
         pipeline.Adopt(*this);
         _pipeline = &pipeline;
         _path = path;
@@ -62,8 +63,10 @@ namespace BECore {
         _memory = memory;
         _imageView = imageView;
         _descriptorSet = descriptorSet;
-        _width = width;
-        _height = height;
+        _width = static_cast<float>(width);
+        _height = static_cast<float>(height);
+        _mipLevels = mipLevels;
+        _memoryUsage = MipChain::ChainBytes(width, height, mipLevels);
         _state = ResourceState::Loaded;
     }
 

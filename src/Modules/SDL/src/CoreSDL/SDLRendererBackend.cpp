@@ -6,6 +6,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UIBoxTextureCache.h>
@@ -26,7 +27,6 @@ namespace BECore {
     namespace {
 
         constexpr const char* kSoftwareRenderer = "software";
-        constexpr uint32_t kBytesPerPixel = 4;
         constexpr float kChannelMax = 255.0f;
         constexpr size_t kIndicesPerTriangle = 3;
         constexpr int kFloatsPerColor = 4;
@@ -51,6 +51,62 @@ namespace BECore {
             SDL_SetTextureBlendMode(handle, ToSDLBlendMode(mode));
             SDL_SetTextureColorMod(handle, tint.r, tint.g, tint.b);
             SDL_SetTextureAlphaMod(handle, tint.a);
+        }
+
+        bool SpansLessThanATexel(float span, uint32_t side, uint32_t level) {
+            return span > 0.0f && span * static_cast<float>(MipChain::LevelSide(side, level)) < static_cast<float>(side);
+        }
+
+        // The level a textured draw is made from. With @p wholeTexels it is no deeper than the one on which a source of @p spanX by @p spanY
+        // texels of level 0 still covers a texel along each axis it has an extent on: SDL's software renderer cuts a source rect to whole
+        // texels and draws nothing from less than one
+        uint32_t ChooseDrawLevel(const SDLTexture& texture, float texelsPerPixel, float spanX, float spanY, bool wholeTexels) {
+            uint32_t level = MipChain::ChooseLevel(texelsPerPixel, texture.GetMipLevelCount());
+            const auto width = static_cast<uint32_t>(texture.GetWidth());
+            const auto height = static_cast<uint32_t>(texture.GetHeight());
+            while (wholeTexels && level > 0 && (SpansLessThanATexel(spanX, width, level) || SpansLessThanATexel(spanY, height, level))) {
+                --level;
+            }
+            return level;
+        }
+
+        // What an immediate textured quad is drawn from
+        struct QuadSource {
+            SDL_Texture* handle = nullptr;
+            Optional<SDL_FRect> part;  // in the texels of that level; absent for the whole picture
+
+            [[nodiscard]] const SDL_FRect* GetPart() const {
+                return part ? &*part : nullptr;
+            }
+        };
+
+        // The level and the source rect on it for the texels of @p srcRect (null or empty: all) that land on @p out, in output pixels
+        QuadSource ChooseQuadSource(const SDLTexture& texture, const Rect* srcRect, const Rect& out, bool wholeTexels) {
+            const float width = texture.GetWidth();
+            const float height = texture.GetHeight();
+            const bool whole = !srcRect || srcRect->IsEmpty();
+            const Rect source = whole ? Rect{0.0f, 0.0f, width, height} : *srcRect;
+            const float texelsPerPixel = std::max(source.w / std::abs(out.w), source.h / std::abs(out.h));
+            const uint32_t level = ChooseDrawLevel(texture, texelsPerPixel, source.w, source.h, wholeTexels);
+
+            QuadSource result{texture.GetLevelTexture(level), {}};
+            if (!whole) {
+                // By the real size of the level: below an odd side it is not the base size over a power of two
+                const float scaleX = static_cast<float>(MipChain::LevelSide(static_cast<uint32_t>(width), level)) / width;
+                const float scaleY = static_cast<float>(MipChain::LevelSide(static_cast<uint32_t>(height), level)) / height;
+                result.part = SDL_FRect{source.x * scaleX, source.y * scaleY, source.w * scaleX, source.h * scaleY};
+            }
+            return result;
+        }
+
+        // The level of one textured triangle whose positions @p viewScale maps to output pixels
+        uint32_t ChooseTriangleLevel(const SDLTexture& texture, const GeometryVertex& a, const GeometryVertex& b, const GeometryVertex& c, float viewScale, bool wholeTexels) {
+            const float width = texture.GetWidth();
+            const float height = texture.GetHeight();
+            const float texelsPerPixel = MipChain::TexelsPerPixel(a, b, c, width, height) / viewScale;
+            const float spanX = (std::max({a.u, b.u, c.u}) - std::min({a.u, b.u, c.u})) * width;
+            const float spanY = (std::max({a.v, b.v, c.v}) - std::min({a.v, b.v, c.v})) * height;
+            return ChooseDrawLevel(texture, texelsPerPixel, spanX, spanY, wholeTexels);
         }
 
     }  // namespace
@@ -144,13 +200,12 @@ namespace BECore {
         Vector<SDLTexture*> files;
         CoreManager::GetResourceManager().GetCache().ForEach([&files](PoolString /*path*/, IResource& resource) {
             auto* texture = dynamic_cast<SDLTexture*>(&resource);
-            if (texture != nullptr && texture->_texture != nullptr) {
+            if (texture != nullptr && texture->GetSDLTexture() != nullptr) {
                 files.push_back(texture);
             }
         });
         for (SDLTexture* texture : files) {
-            SDL_DestroyTexture(texture->_texture);
-            texture->_texture = nullptr;
+            texture->_levels.Destroy();
         }
         for (SDLRenderTarget* target : _targets) {
             SDL_DestroyTexture(target->_texture);
@@ -159,9 +214,9 @@ namespace BECore {
 
         size_t failed = 0;
         for (SDLTexture* texture : files) {
-            const std::expected<SDL_Texture*, String> uploaded = SDLTextureLoader::UploadFile(*this, texture->_path);
+            std::expected<SDLMipTextures, String> uploaded = SDLTextureLoader::UploadFile(*this, texture->_path);
             if (uploaded) {
-                texture->_texture = *uploaded;
+                texture->_levels = std::move(*uploaded);
             } else {
                 ++failed;  // the texture draws nothing from now on (CanDrawTexture)
                 LOG_ERROR("SDLRendererBackend: after a device reset, {}", uploaded.error());
@@ -251,18 +306,12 @@ namespace BECore {
             return;
         }
 
-        SDL_Texture* handle = sdlTexture->GetSDLTexture();
-        ApplyTextureState(handle, ApplyOpacity(tint), GetBlendMode());
-
         const Rect out = GetViewTransform().ToOutput(dstX, dstY, dstW, dstH);
-        SDL_FRect dst{out.x, out.y, out.w, out.h};
+        const SDL_FRect dst{out.x, out.y, out.w, out.h};
+        const QuadSource source = ChooseQuadSource(*sdlTexture, srcRect, out, _software);
+        ApplyTextureState(source.handle, ApplyOpacity(tint), GetBlendMode());
 
-        if (srcRect && !srcRect->IsEmpty()) {
-            SDL_FRect src{srcRect->x, srcRect->y, srcRect->w, srcRect->h};
-            SDL_RenderTexture(_renderer, handle, &src, &dst);
-        } else {
-            SDL_RenderTexture(_renderer, handle, nullptr, &dst);
-        }
+        SDL_RenderTexture(_renderer, source.handle, source.GetPart(), &dst);
         CountDraw(&texture, kQuadTriangles);
     }
 
@@ -288,9 +337,6 @@ namespace BECore {
 
         // Not through DrawGeometry(): the software renderer takes two triangles that form an upright rectangle for a plain blit that only flips (so a quad turned by exactly 90 degrees comes out
         // unturned), and its triangle path maps the UVs onto texels 0 to n-1. SDL_RenderTextureRotated is exact on every SDL renderer.
-        SDL_Texture* handle = sdlTexture->GetSDLTexture();
-        ApplyTextureState(handle, ApplyOpacity(tint), GetBlendMode());
-
         // The view transform is a uniform scale and an offset, so the angle stays and the pivot is the point of the draw units mapped like the rect
         const ViewTransform& view = GetViewTransform();
         const Rect out = view.ToOutput(dstX, dstY, dstW, dstH);
@@ -305,36 +351,25 @@ namespace BECore {
         }
         const auto flipMode = static_cast<SDL_FlipMode>(flip);
 
-        if (srcRect && !srcRect->IsEmpty()) {
-            const SDL_FRect src{srcRect->x, srcRect->y, srcRect->w, srcRect->h};
-            SDL_RenderTextureRotated(_renderer, handle, &src, &dst, static_cast<double>(transform.rotation), &center, flipMode);
-        } else {
-            SDL_RenderTextureRotated(_renderer, handle, nullptr, &dst, static_cast<double>(transform.rotation), &center, flipMode);
-        }
+        const QuadSource source = ChooseQuadSource(*sdlTexture, srcRect, out, _software);
+        ApplyTextureState(source.handle, ApplyOpacity(tint), GetBlendMode());
+        SDL_RenderTextureRotated(_renderer, source.handle, source.GetPart(), &dst, static_cast<double>(transform.rotation), &center, flipMode);
         CountDraw(&texture, kQuadTriangles);  // the identity branch above is counted by DrawTexture
     }
 
-    IntrusivePtr<ITexture> SDLRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+    IntrusivePtr<ITexture> SDLRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         BE_PROFILE_SCOPE("SDLRenderer::CreateTexture");
         if (!_renderer || !rgba || width == 0 || height == 0) {
             return {};
         }
-        // RGBA32 is the byte order R,G,B,A on any endianness, which is what the caller hands over
-        SDL_Texture* handle = SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, static_cast<int>(width), static_cast<int>(height));
-        if (!handle) {
-            LOG_ERROR("SDLRendererBackend: cannot create a {}x{} texture: {}", width, height, SDL_GetError());
+        std::expected<SDLMipTextures, String> levels = SDLMipTextures::Upload(*this, rgba, width, height, mips);
+        if (!levels) {
+            LOG_ERROR("SDLRendererBackend: {}", levels.error());
             return {};
         }
-        if (!SDL_UpdateTexture(handle, nullptr, rgba, static_cast<int>(width * kBytesPerPixel))) {
-            LOG_ERROR("SDLRendererBackend: cannot fill a {}x{} texture: {}", width, height, SDL_GetError());
-            SDL_DestroyTexture(handle);
-            return {};
-        }
-        SDL_SetTextureBlendMode(handle, SDL_BLENDMODE_BLEND);
-        CountTextureUpload(width, height);
 
         auto texture = New<SDLTexture>();
-        texture->SetLoaded(TexturePaths::memory, handle, static_cast<float>(width), static_cast<float>(height));
+        texture->SetLoaded(TexturePaths::memory, std::move(*levels), static_cast<float>(width), static_cast<float>(height));
         return texture;
     }
 
@@ -344,13 +379,12 @@ namespace BECore {
             return;
         }
         BE_PROFILE_SCOPE("SDLRenderer::DrawGeometry");
-        SDL_Texture* handle = nullptr;
+        const SDLTexture* sdlTexture = nullptr;
         if (texture) {
-            const auto* sdlTexture = dynamic_cast<SDLTexture*>(texture);
+            sdlTexture = dynamic_cast<const SDLTexture*>(texture);
             if (!sdlTexture || !sdlTexture->GetSDLTexture()) {
                 return;
             }
-            handle = sdlTexture->GetSDLTexture();
         }
         const int vertexCount = static_cast<int>(vertices.size());
         for (const int index : indices) {
@@ -360,15 +394,14 @@ namespace BECore {
             }
         }
 
-        if (!QueueGeometry(handle, vertices, indices, translateX, translateY, GetViewTransform(), true, GetBlendMode())) {
+        if (!QueueGeometry(sdlTexture, vertices, indices, translateX, translateY, GetViewTransform(), true, GetBlendMode())) {
             return;
         }
         CountDraw(texture, indices.size() / kIndicesPerTriangle);
     }
 
-    bool SDLRendererBackend::QueueGeometry(SDL_Texture* handle, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY, const ViewTransform& view, bool fade,
-                                           BlendMode blend) {
-        const int vertexCount = static_cast<int>(vertices.size());
+    bool SDLRendererBackend::QueueGeometry(const SDLTexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY, const ViewTransform& view,
+                                           bool fade, BlendMode blend) {
         _geometryPositions.resize(vertices.size() * 2);
         _geometryColors.resize(vertices.size() * kFloatsPerColor);
         _geometryTexCoords.resize(vertices.size() * 2);
@@ -385,6 +418,49 @@ namespace BECore {
             _geometryTexCoords[i * 2 + 1] = vertex.v;
         }
 
+        const Span<const int> triangles = indices.first(indices.size() - indices.size() % kIndicesPerTriangle);
+        const bool drawn = texture && texture->GetMipLevelCount() > 1 ? RenderByLevel(*texture, vertices, triangles, view.scale, blend)
+                                                                      : RenderTriangles(texture ? texture->GetSDLTexture() : nullptr, 0, vertices.size(), triangles, blend);
+        if (!drawn) {
+            return false;
+        }
+        CountGeometryUpload((_geometryPositions.size() + _geometryColors.size() + _geometryTexCoords.size()) * sizeof(float) + triangles.size() * sizeof(int));
+        return true;
+    }
+
+    bool SDLRendererBackend::RenderByLevel(const SDLTexture& texture, Span<const GeometryVertex> vertices, Span<const int> indices, float viewScale, BlendMode blend) {
+        const auto levelAt = [&](size_t first) { return ChooseTriangleLevel(texture, vertices[indices[first]], vertices[indices[first + 1]], vertices[indices[first + 2]], viewScale, _software); };
+        size_t begin = 0;
+        uint32_t level = levelAt(0);
+        for (size_t next = kIndicesPerTriangle; next < indices.size(); next += kIndicesPerTriangle) {
+            const uint32_t nextLevel = levelAt(next);
+            if (nextLevel == level) {
+                continue;
+            }
+            if (!RenderRun(texture.GetLevelTexture(level), indices.subspan(begin, next - begin), blend)) {
+                return false;
+            }
+            begin = next;
+            level = nextLevel;
+        }
+        if (begin == 0) {  // one level for every triangle: the draw goes as it came
+            return RenderTriangles(texture.GetLevelTexture(level), 0, vertices.size(), indices, blend);
+        }
+        return RenderRun(texture.GetLevelTexture(level), indices.subspan(begin), blend);
+    }
+
+    bool SDLRendererBackend::RenderRun(SDL_Texture* handle, Span<const int> indices, BlendMode blend) {
+        const auto [lowest, highest] = std::minmax_element(indices.begin(), indices.end());
+        const int first = *lowest;
+        const int last = *highest;
+        _geometryRunIndices.resize(indices.size());
+        for (size_t i = 0; i < indices.size(); ++i) {
+            _geometryRunIndices[i] = indices[i] - first;
+        }
+        return RenderTriangles(handle, static_cast<size_t>(first), static_cast<size_t>(last - first) + 1, {_geometryRunIndices.data(), _geometryRunIndices.size()}, blend);
+    }
+
+    bool SDLRendererBackend::RenderTriangles(SDL_Texture* handle, size_t firstVertex, size_t vertexCount, Span<const int> indices, BlendMode blend) {
         // An untextured draw blends by the draw mode; a texture by its own, set on every draw as in DrawTexture() (the colors multiply the texel, SDL ignores the modulation of the texture here)
         const SDL_BlendMode blendMode = ToSDLBlendMode(blend);
         if (handle) {
@@ -392,15 +468,14 @@ namespace BECore {
         } else {
             SDL_SetRenderDrawBlendMode(_renderer, blendMode);
         }
-        const size_t indexCount = indices.size() - indices.size() % kIndicesPerTriangle;
-        const bool drawn = SDL_RenderGeometryRaw(_renderer, handle, _geometryPositions.data(), 2 * sizeof(float), reinterpret_cast<const SDL_FColor*>(_geometryColors.data()),
-                                                 kFloatsPerColor * sizeof(float), _geometryTexCoords.data(), 2 * sizeof(float), vertexCount, indices.data(), static_cast<int>(indexCount), sizeof(int));
+        const bool drawn =
+            SDL_RenderGeometryRaw(_renderer, handle, _geometryPositions.data() + firstVertex * 2, 2 * sizeof(float),
+                                  reinterpret_cast<const SDL_FColor*>(_geometryColors.data() + firstVertex * kFloatsPerColor), kFloatsPerColor * sizeof(float),
+                                  _geometryTexCoords.data() + firstVertex * 2, 2 * sizeof(float), static_cast<int>(vertexCount), indices.data(), static_cast<int>(indices.size()), sizeof(int));
         if (!drawn) {
             LOG_ERROR("SDLRendererBackend: DrawGeometry failed: {}", SDL_GetError());
-            return false;
         }
-        CountGeometryUpload((_geometryPositions.size() + _geometryColors.size() + _geometryTexCoords.size()) * sizeof(float) + indexCount * sizeof(int));
-        return true;
+        return drawn;
     }
 
     bool SDLRendererBackend::BatchesRect(float x, float y, float w, float h, const Color& color) const {
@@ -427,16 +502,15 @@ namespace BECore {
             return;
         }
         BE_PROFILE_SCOPE("SDLRenderer::SubmitBatch");
-        SDL_Texture* handle = nullptr;
+        const SDLTexture* sdlTexture = nullptr;
         if (batch.texture) {
-            const auto* sdlTexture = dynamic_cast<const SDLTexture*>(batch.texture.Get());
-            handle = sdlTexture ? sdlTexture->GetSDLTexture() : nullptr;
-            if (!handle) {
+            sdlTexture = dynamic_cast<const SDLTexture*>(batch.texture.Get());
+            if (!sdlTexture || !sdlTexture->GetSDLTexture()) {
                 return;
             }
         }
         // The blend mode of the batch, not of the renderer: it may have changed since the quads were appended
-        QueueGeometry(handle, {batch.vertices.data(), batch.vertices.size()}, {batch.indices.data(), batch.indices.size()}, 0.0f, 0.0f, ViewTransform{}, false, batch.blend);
+        QueueGeometry(sdlTexture, {batch.vertices.data(), batch.vertices.size()}, {batch.indices.data(), batch.indices.size()}, 0.0f, 0.0f, ViewTransform{}, false, batch.blend);
     }
 
     void SDLRendererBackend::OnClipRectChanged() {

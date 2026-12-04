@@ -112,7 +112,8 @@ namespace BECore {
         const RgbaImage& image = picture.GetImage();
         IRenderer* const renderer = CoreManager::GetRenderer().Get();
         if (renderer != nullptr && !image.pixels.empty()) {
-            _texture = renderer->CreateTexture(image.pixels.data(), image.width, image.height);
+            // No mips: the picture is asked for at the size of the panel and made anew with every frame
+            _texture = renderer->CreateTexture(image.pixels.data(), image.width, image.height, TextureMips::None());
         }
     }
 

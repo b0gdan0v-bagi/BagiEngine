@@ -12,6 +12,8 @@ namespace BECore {
         constexpr StringView kAtlasExtension = ".png";
         constexpr float kRectTolerance = 0.001f;
         constexpr float kHalfPixel = 0.5f;
+        /// A narrower gap has no room for an edge pixel of each neighbour, and buys no mip level
+        constexpr int kMinExtrudedPadding = 2;
 
         /// Where a member's pixels come from
         struct MemberSource {
@@ -83,6 +85,41 @@ namespace BECore {
                 const size_t from = (static_cast<size_t>(crop.y + row) * source.width + crop.x) * kBytesPerPixel;
                 const size_t to = (static_cast<size_t>(at.y + row) * atlas.width + at.x) * kBytesPerPixel;
                 std::copy_n(source.pixels.data() + from, rowBytes, atlas.pixels.data() + to);
+            }
+        }
+
+        uint8_t* AtlasPixel(RgbaImage& atlas, uint32_t x, uint32_t y) {
+            return atlas.pixels.data() + (static_cast<size_t>(y) * atlas.width + x) * kBytesPerPixel;
+        }
+
+        /// Repeats the edge pixels of the sprite of @p crop's size already at @p at into its share of the gaps around it (`BuildAtlas`).
+        /// The share is the sprite grown by @p padding, shifted back by half of it, so it meets no other as long as the grown sprites do
+        /// not overlap (`PackSizes`)
+        void ExtrudeEdges(RgbaImage& atlas, const AtlasCrop& crop, const PackedRect& at, uint32_t padding) {
+            const uint32_t before = padding / 2;
+            const uint32_t after = padding - before;
+            const uint32_t left = at.x - std::min(before, at.x);
+            const uint32_t top = at.y - std::min(before, at.y);
+            const uint32_t right = std::min(at.x + crop.width + after, atlas.width);
+            const uint32_t bottom = std::min(at.y + crop.height + after, atlas.height);
+            const uint32_t lastColumn = at.x + crop.width - 1;
+            const uint32_t lastRow = at.y + crop.height - 1;
+
+            for (uint32_t y = at.y; y <= lastRow; ++y) {
+                for (uint32_t x = left; x < at.x; ++x) {
+                    std::copy_n(AtlasPixel(atlas, at.x, y), kBytesPerPixel, AtlasPixel(atlas, x, y));
+                }
+                for (uint32_t x = lastColumn + 1; x < right; ++x) {
+                    std::copy_n(AtlasPixel(atlas, lastColumn, y), kBytesPerPixel, AtlasPixel(atlas, x, y));
+                }
+            }
+            // Whole rows, already widened above, so the corners come with them
+            const size_t rowBytes = static_cast<size_t>(right - left) * kBytesPerPixel;
+            for (uint32_t y = top; y < at.y; ++y) {
+                std::copy_n(AtlasPixel(atlas, left, at.y), rowBytes, AtlasPixel(atlas, left, y));
+            }
+            for (uint32_t y = lastRow + 1; y < bottom; ++y) {
+                std::copy_n(AtlasPixel(atlas, left, lastRow), rowBytes, AtlasPixel(atlas, left, y));
             }
         }
 
@@ -256,6 +293,9 @@ namespace BECore {
         const PoolString atlasPath = AtlasTexturePath(atlasName);
         for (const PlannedMember& member : plan->members) {
             CopyCrop(images[imageOf[member.sourcePath]], member.crop, built.image, member.at);
+            if (settings.padding >= kMinExtrudedPadding) {
+                ExtrudeEdges(built.image, member.crop, member.at, static_cast<uint32_t>(settings.padding));
+            }
 
             SpriteEntry entry = *library.GetSprite(member.name);
             SpriteSource kept;

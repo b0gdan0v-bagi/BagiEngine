@@ -3,9 +3,9 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLRendererBackend.h>
-#include <CoreSDL/SDLTexture.h>
 #include <Generated/SDLTextureLoader.gen.hpp>
 #include <SDL3/SDL.h>
 
@@ -28,26 +28,18 @@ namespace BECore {
         return LoadInternal(path);
     }
 
-    std::expected<SDL_Texture*, String> SDLTextureLoader::UploadFile(SDLRendererBackend& backend, PoolString path) {
+    std::expected<SDLMipTextures, String> SDLTextureLoader::UploadFile(SDLRendererBackend& backend, PoolString path) {
         const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
         auto image = ReadImageFile(realPath);
         if (!image) {
             return std::unexpected(Format("failed to load image '{}': {}", path.ToStringView(), image.error()));
         }
 
-        const int width = static_cast<int>(image->width);
-        SDL_Surface* surface = SDL_CreateSurfaceFrom(width, static_cast<int>(image->height), SDL_PIXELFORMAT_RGBA32, image->pixels.data(), width * static_cast<int>(kBytesPerPixel));
-        if (!surface) {
-            return std::unexpected(Format("failed to wrap the pixels of '{}': {}", path.ToStringView(), SDL_GetError()));
+        std::expected<SDLMipTextures, String> textures = SDLMipTextures::Upload(backend, image->pixels.data(), image->width, image->height, CoreManager::GetTextureLibrary().MipsFor(path));
+        if (!textures) {
+            return std::unexpected(Format("failed to create texture from '{}': {}", path.ToStringView(), textures.error()));
         }
-
-        SDL_Texture* sdlTexture = SDL_CreateTextureFromSurface(backend.GetSDLRenderer(), surface);
-        SDL_DestroySurface(surface);
-        if (!sdlTexture) {
-            return std::unexpected(Format("failed to create texture from '{}': {}", path.ToStringView(), SDL_GetError()));
-        }
-        backend.CountTextureUpload(image->width, image->height);
-        return sdlTexture;
+        return textures;
     }
 
     IntrusivePtr<SDLTexture> SDLTextureLoader::LoadInternal(PoolString path) {
@@ -61,19 +53,18 @@ namespace BECore {
             return texture;
         }
 
-        const std::expected<SDL_Texture*, String> uploaded = UploadFile(*sdlBackend, path);
+        std::expected<SDLMipTextures, String> uploaded = UploadFile(*sdlBackend, path);
         if (!uploaded) {
             LOG_ERROR("SDLTextureLoader: {}", uploaded.error());
             texture->SetFailed(path);
             return texture;
         }
-        SDL_Texture* sdlTexture = *uploaded;
 
         float texWidth = 0.0f;
         float texHeight = 0.0f;
-        SDL_GetTextureSize(sdlTexture, &texWidth, &texHeight);
+        SDL_GetTextureSize(uploaded->Get(0), &texWidth, &texHeight);
 
-        texture->SetLoaded(path, sdlTexture, texWidth, texHeight);
+        texture->SetLoaded(path, std::move(*uploaded), texWidth, texHeight);
         LOG_INFO("SDLTextureLoader: loaded texture '{}' ({}x{})", path.ToStringView(), texWidth, texHeight);
 
         return texture;
