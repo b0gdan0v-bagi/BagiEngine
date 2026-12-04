@@ -8,6 +8,7 @@
 
 namespace BECore {
 
+    class ControlService;
     class IDeserializer;
     struct AssetOpenRequestEvent;
 
@@ -15,12 +16,24 @@ namespace BECore {
      * @brief Draws the windows of the asset inspectors, one dockable window per asset, and opens one on `AssetOpenRequestEvent`
      *
      * The inspectors die with the widget, so it stands in `WidgetsConfig.xml` after `ImGuiWidget` and the panels whose state an inspector uses. The
-     * windows: `Widgets/AssetInspector/CLAUDE.md`, "Windows".
+     * windows: `Widgets/AssetInspector/CLAUDE.md`, "Windows". While it lives, the control API has `asset_open` and `asset_inspectors`
+     * (`AssetInspectorControl.h`).
      */
     class AssetInspectorWidget : public IWidget {
         BE_CLASS(AssetInspectorWidget)
     public:
+        /// The window the Scene Editor begins, which a scene file shows
+        static constexpr const char* kSceneEditorWindow = "Scene Editor";
+
         AssetInspectorWidget() = default;
+        ~AssetInspectorWidget() override;
+        AssetInspectorWidget(const AssetInspectorWidget&) = delete;
+        AssetInspectorWidget& operator=(const AssetInspectorWidget&) = delete;
+
+        /// Registers the control methods on @p service instead of CoreManager's (a test); before `Initialize`, and it must outlive the widget
+        void SetControlService(ControlService& service) {
+            _control = &service;
+        }
 
         bool Initialize(IDeserializer& deserializer) override;
         void Update() override;
@@ -42,7 +55,9 @@ namespace BECore {
         static void ShowSceneEditor();
 
         AssetInspectorHost _host;
-        PoolString _focusedPath;  ///< the window that had the focus in the frame before, empty with none
+        PoolString _focusedPath;             ///< the window that had the focus in the frame before, empty with none
+        ControlService* _control = nullptr;  ///< where the control methods are registered; set by `Initialize` at the latest
+        bool _registered = false;
         bool _sceneEditorAsked = false;
     };
 

@@ -1,8 +1,10 @@
 #include "AssetInspectorWidget.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <Generated/AssetInspectorWidget.gen.hpp>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
+#include <Widgets/AssetInspector/AssetInspectorControl.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -12,9 +14,6 @@
 namespace BECore {
 
     namespace {
-
-        /// The window the Scene Editor begins
-        constexpr const char* kSceneEditorWindow = "Scene Editor";
 
         // Sizes in em, so a window follows the font scale
         constexpr float kWindowWidthEm = 30.0f;
@@ -35,8 +34,19 @@ namespace BECore {
 
     }  // namespace
 
+    AssetInspectorWidget::~AssetInspectorWidget() {
+        if (_registered) {
+            UnregisterAssetInspectorControl(*_control);
+        }
+    }
+
     bool AssetInspectorWidget::Initialize(IDeserializer& /*deserializer*/) {
         Subscribe<AssetOpenRequestEvent, &AssetInspectorWidget::OnOpenRequest>(this);
+        if (_control == nullptr) {
+            _control = &CoreManager::GetControlService();
+        }
+        RegisterAssetInspectorControl(*_control, *this);
+        _registered = true;
         return true;
     }
 

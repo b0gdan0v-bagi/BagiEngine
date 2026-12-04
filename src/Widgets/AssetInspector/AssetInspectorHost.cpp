@@ -1,5 +1,6 @@
 #include "AssetInspectorHost.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <EASTL/algorithm.h>
@@ -30,7 +31,7 @@ namespace BECore {
         catalog.Rebuild(Files());
         const AssetFile* const file = catalog.Find(path);
         if (file == nullptr) {
-            return {AssetOpenOutcome::Refused, nullptr, Format("'{}' is not an asset of the content", path)};
+            return {AssetOpenOutcome::Refused, nullptr, Format("'{}' is not an asset of the content", ShownClientText(path))};
         }
         if (file->kind == AssetKind::Scene) {
             return {AssetOpenOutcome::Scene, nullptr, {}};

@@ -40,3 +40,7 @@ A suffix whose extension the Asset Browser does not list (`.deck`) adds it to th
 - **A window** docks like any other; a new one floats, cascaded. Its ImGui id is the asset's path (`###AssetInspector/<virtual path>`), so ImGui keeps its place per asset; open windows are not opened again after a restart or a mode switch. A second open brings it to the front, selecting its tab in a dock.
 - **Content:** the common part (path, kind, real file, the users with "Check again"), then the inspector's `Draw`, only while the window shows: a collapsed window or a tab behind another draws nothing of it.
 - **A scene file** shows and focuses the Scene Editor (`EditorPanelRegistry`, the window `Scene Editor`). No scene is switched and nothing is saved or discarded.
+
+## Control API
+
+`asset_open` and `asset_inspectors` (`AssetInspectorControl`, `AssetInspectorControlTest`; the protocol: `.claude/rules/control-editor-api.md`) live as long as the widget, which registers them. `asset_open` goes through `AssetInspectorWidget::Open`, as a double click does, so the two cannot differ.
