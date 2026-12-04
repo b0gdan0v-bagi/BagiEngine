@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Format/Format.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <EASTL/algorithm.h>
@@ -24,6 +25,21 @@ namespace BECore::Tests {
     private:
         void OnRequest(const AssetOpenRequestEvent& event) {
             paths.push_back(event.path);
+        }
+    };
+
+    /// The deletes and renames the Asset Browser told of while it lives, each as `old -> new`
+    class AssetMovedProbe : public SubscriptionHolder {
+    public:
+        AssetMovedProbe() {
+            Subscribe<AssetMovedEvent, &AssetMovedProbe::OnMoved>(this);
+        }
+
+        Vector<String> moves;
+
+    private:
+        void OnMoved(const AssetMovedEvent& event) {
+            moves.push_back(Format("{} -> {}", event.oldPath.ToStringView(), event.newPath.ToStringView()));
         }
     };
 

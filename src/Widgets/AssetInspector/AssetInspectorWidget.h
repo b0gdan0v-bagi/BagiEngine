@@ -10,7 +10,9 @@ namespace BECore {
 
     class ControlService;
     class IDeserializer;
+    struct AssetMovedEvent;
     struct AssetOpenRequestEvent;
+    struct EditorCommandEvent;
 
     /**
      * @brief Draws the windows of the asset inspectors, one dockable window per asset, and opens one on `AssetOpenRequestEvent`
@@ -49,6 +51,10 @@ namespace BECore {
 
     private:
         void OnOpenRequest(const AssetOpenRequestEvent& event);
+        void OnAssetMoved(const AssetMovedEvent& event);
+        void OnCommand(const EditorCommandEvent& event);
+        /// Where the window @p window begins: the place of the one it replaces, else its own cascaded one
+        static void PlaceWindow(AssetInspectorWindow& window);
         /// @p focused is set to the path of @p window when it has the focus
         void DrawWindow(AssetInspectorWindow& window, PoolString& focused);
         void DrawCommonPart(AssetInspectorWindow& window) const;

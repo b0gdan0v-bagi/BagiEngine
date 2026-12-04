@@ -347,6 +347,7 @@ namespace BECore {
         if (done->lowerLayerShows) {
             ShowMessage(Format("'{}' still leads to a file of a lower layer", oldPath));
         }
+        AssetMovedEvent::Emit(PoolString::Intern(oldPath), PoolString::Intern(done->newPath));
     }
 
     void AssetBrowserPanelModel::ShowProblem(String problem) {

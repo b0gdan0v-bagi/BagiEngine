@@ -9,6 +9,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -284,6 +285,64 @@ namespace BECore::Tests {
 
         ASSERT_EQ(Window(kClick).references.uses.size(), 1u);
         EXPECT_EQ(At(Window(kClick).references.uses, 0).file, "config/SoundConfig.xml");
+    }
+
+    TEST_F(AssetInspectorWidgetTest, ARenamedAssetsWindowStandsWhereTheOldOneDid) {
+        Open(kBoard);
+        const String oldTitle = Window(kBoard).title;
+        Frame([&oldTitle] {
+            ImGui::SetWindowPos(oldTitle.c_str(), ImVec2(600.0f, 200.0f));
+            ImGui::SetWindowSize(oldTitle.c_str(), ImVec2(400.0f, 300.0f));
+        });
+        Settle();
+        RemoveFileIfPresent(_dir / kBoard);
+        WriteFile(_dir / "assets/table.png", "x");
+
+        AssetMovedEvent::Emit(PoolString::Intern(kBoard), "assets/table.png"_intern);
+        Settle();
+
+        ASSERT_EQ(_widget->GetHost().GetWindows().size(), 1u);
+        const ImGuiWindow* const table = Drawn("assets/table.png");
+        ASSERT_NE(table, nullptr);
+        EXPECT_EQ(table->Pos.x, 600.0f);
+        EXPECT_EQ(table->Pos.y, 200.0f);
+        EXPECT_EQ(table->SizeFull.x, 400.0f);
+        EXPECT_EQ(table->SizeFull.y, 300.0f);
+    }
+
+    TEST_F(AssetInspectorWidgetTest, ARenamedAssetsWindowTakesTheDockNodeOfTheOld) {
+        Open(kBoard);
+        Open(kClick);
+        Frame([this] {
+            ImGui::DockBuilderAddNode(kDockNodeId);
+            ImGui::DockBuilderSetNodeSize(kDockNodeId, ImVec2(500.0f, 500.0f));
+            ImGui::DockBuilderDockWindow(Window(kBoard).title.c_str(), kDockNodeId);
+            ImGui::DockBuilderDockWindow(Window(kClick).title.c_str(), kDockNodeId);
+            ImGui::DockBuilderFinish(kDockNodeId);
+        });
+        Settle();
+        RemoveFileIfPresent(_dir / kBoard);
+        WriteFile(_dir / "assets/table.png", "x");
+
+        AssetMovedEvent::Emit(PoolString::Intern(kBoard), "assets/table.png"_intern);
+        Settle();
+
+        const ImGuiWindow* const table = Drawn("assets/table.png");
+        ASSERT_NE(table, nullptr);
+        ASSERT_NE(table->DockNode, nullptr);
+        EXPECT_EQ(table->DockNode, Drawn(kClick)->DockNode);
+    }
+
+    TEST_F(AssetInspectorWidgetTest, TheRescanOfTheAssetBrowserReadsTheOpenFilesAgain) {
+        Open(kBoard);
+        const ProbeInspector* const board = _probes.Find(kBoard);
+        ASSERT_NE(board, nullptr);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
+        Frame();
+        Frame();
+
+        EXPECT_EQ(board->changes, 1);
     }
 
     TEST_F(AssetInspectorWidgetTest, SteadyFramesWithWindowsOpenAllocateNothing) {

@@ -4,7 +4,7 @@ The window of one asset, opened by a double click in the Asset Browser. Editor o
 
 ## The inspector
 
-`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext` (the virtual path, the kind, the file system). Whatever it takes, its destructor gives back.
+`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext` (the virtual path, the kind, the file system). Whatever it takes, its destructor gives back. Its path never changes: a renamed file gets a new window and a new inspector.
 
 ## The registry
 
@@ -29,8 +29,21 @@ A suffix whose extension the Asset Browser does not list (`.deck`) adds it to th
 `AssetInspectorHost` owns the windows, at most one per asset.
 
 - **`Open`** takes exactly a path the asset catalog lists, which is made again on the call: a text from a client is compared with the listed files and never interned before it matched one. It answers opened, raised, a scene file (no window: the one scene file holds every scene, so the caller shows the Scene Editor) or a refusal with a sentence.
-- **The common part** (the real file and the users of `FindAssetReferences`) is read on open and by `CheckReferences`, never per frame, because it reads every content source.
+- **The common part** (the real file and the users of `FindAssetReferences`) is read on open, after a change of the file ("Following the disk") and by `CheckReferences`, never per frame, because it reads every content source.
 - **`Close` only marks.** `ApplyPending`, between two frames, destroys: the draw data of the frame in which a window closed still names the textures of its inspector. An `Open` before that brings the window back with its inspector.
+
+## Following the disk
+
+The host watches both asset mounts (consumer `AssetInspector`). A notice only marks the windows it concerns: those of the path, those below a folder reported as itself, and for a style sheet every `.ui.html` window, since any of them may link it. The next `ApplyPending` looks at each:
+
+| The file | The window |
+|----------|------------|
+| is in a layer | the path is evicted from the resource cache, `OnFileChanged`, the common part is read again |
+| is gone | closes; with `HasUnsavedEdits` it stays, with a warning line that goes when the file is back |
+
+- **A delete or rename of the Asset Browser** (`AssetMovedEvent`) is followed at once. A renamed asset gets a new window that takes the old one's dock node, or position and size; a deleted one is looked at as above, so one a lower layer still shows keeps its window. A window with unsaved edits does not move, because its inspector holds them for the old path.
+- **Elsewhere** a rename looks like a delete: a watcher cannot tell them apart.
+- **`assetBrowser.rescan`** makes every window look, also with the browser's panel closed: the only way where nothing watches (the web, a Release build switched from Game) and the way to find a change the watch lost.
 
 ## Windows
 

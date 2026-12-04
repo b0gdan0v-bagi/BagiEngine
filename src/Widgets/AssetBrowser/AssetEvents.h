@@ -17,4 +17,17 @@ namespace BECore {
         explicit AssetOpenRequestEvent(PoolString assetPath) : path(assetPath) {}
     };
 
+    /**
+     * @brief The Asset Browser renamed the file @c oldPath to @c newPath (both virtual), or deleted it: @c newPath is empty then
+     *
+     * Emitted once the disk changed, not enqueued. A delete or rename made elsewhere sends nothing: only the file watch sees it.
+     */
+    struct AssetMovedEvent : public EventBase<AssetMovedEvent> {
+        PoolString oldPath;
+        PoolString newPath;
+
+        AssetMovedEvent() = default;
+        AssetMovedEvent(PoolString from, PoolString to) : oldPath(from), newPath(to) {}
+    };
+
 }  // namespace BECore

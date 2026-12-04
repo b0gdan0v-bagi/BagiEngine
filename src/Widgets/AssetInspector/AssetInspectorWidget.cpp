@@ -5,11 +5,13 @@
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
 #include <Widgets/AssetInspector/AssetInspectorControl.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -42,6 +44,9 @@ namespace BECore {
 
     bool AssetInspectorWidget::Initialize(IDeserializer& /*deserializer*/) {
         Subscribe<AssetOpenRequestEvent, &AssetInspectorWidget::OnOpenRequest>(this);
+        Subscribe<AssetMovedEvent, &AssetInspectorWidget::OnAssetMoved>(this);
+        Subscribe<EditorCommandEvent, &AssetInspectorWidget::OnCommand>(this);
+        _host.Watch();
         if (_control == nullptr) {
             _control = &CoreManager::GetControlService();
         }
@@ -63,6 +68,35 @@ namespace BECore {
         }
     }
 
+    void AssetInspectorWidget::OnAssetMoved(const AssetMovedEvent& event) {
+        _host.Move(event.oldPath.ToStringView(), event.newPath.ToStringView());
+    }
+
+    void AssetInspectorWidget::OnCommand(const EditorCommandEvent& event) {
+        // The way to see a change where nothing watches the files, and to find one the watch lost
+        if (event.commandId == EditorCommandIds::kAssetBrowserRescan) {
+            _host.CheckFiles();
+        }
+    }
+
+    void AssetInspectorWidget::PlaceWindow(AssetInspectorWindow& window) {
+        const ImGuiWindow* const replaced = window.placeLike.empty() ? nullptr : ImGui::FindWindowByName(window.placeLike.c_str());
+        window.placeLike.clear();
+        if (replaced != nullptr) {
+            ImGui::SetNextWindowDockID(replaced->DockId, ImGuiCond_Always);
+            if (replaced->DockId == 0) {
+                ImGui::SetNextWindowPos(replaced->Pos, ImGuiCond_Always);
+                ImGui::SetNextWindowSize(replaced->SizeFull, ImGuiCond_Always);
+            }
+            return;
+        }
+        const float em = ImGui::GetFontSize();
+        const ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
+        const float offset = em * (kFirstWindowEm + kCascadeEm * static_cast<float>(window.ordinal % kCascadeLength));
+        ImGui::SetNextWindowPos(ImVec2(corner.x + offset, corner.y + offset), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(em * kWindowWidthEm, em * kWindowHeightEm), ImGuiCond_FirstUseEver);
+    }
+
     void AssetInspectorWidget::Update() {
         // Nothing drawn in this frame names what a closed window drew
         _host.ApplyPending();
@@ -82,11 +116,7 @@ namespace BECore {
     }
 
     void AssetInspectorWidget::DrawWindow(AssetInspectorWindow& window, PoolString& focused) {
-        const float em = ImGui::GetFontSize();
-        const ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
-        const float offset = em * (kFirstWindowEm + kCascadeEm * static_cast<float>(window.ordinal % kCascadeLength));
-        ImGui::SetNextWindowPos(ImVec2(corner.x + offset, corner.y + offset), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(em * kWindowWidthEm, em * kWindowHeightEm), ImGuiCond_FirstUseEver);
+        PlaceWindow(window);
         if (window.focusRequested) {
             // Of a docked window this selects its tab too
             ImGui::SetNextWindowFocus();
@@ -115,6 +145,11 @@ namespace BECore {
     }
 
     void AssetInspectorWidget::DrawCommonPart(AssetInspectorWindow& window) const {
+        if (window.missing) {
+            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
+            ImGui::TextWrapped("The file is gone. The window stays because it holds unsaved edits");
+            ImGui::PopStyleColor();
+        }
         DrawProperty("Path", window.path.ToStringView());
         const StringView kind = EnumUtils<AssetKind>::ToString(window.kind);
         ImGui::TextDisabled("Kind");

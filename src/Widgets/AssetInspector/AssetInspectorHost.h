@@ -1,10 +1,12 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Resource/AssetKind.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/AssetInspector/AssetInspector.h>
 #include <cstdint>
@@ -24,7 +26,10 @@ namespace BECore {
         Path file;                             ///< the real file
         AssetReferences references;            ///< who uses the file, as of the open or the last `CheckReferences`
         uint32_t ordinal = 0;                  ///< how many windows the host made before this one
+        String placeLike;                      ///< of a renamed asset: the title of the window whose place this one takes at its first draw, which clears it
         bool focusRequested = true;            ///< the widget brings the window to the front and clears this
+        bool changed = false;                  ///< the file may have changed: the next `ApplyPending` looks
+        bool missing = false;                  ///< the file is gone, and the window stays for the unsaved edits of its inspector
         bool closing = false;                  ///< no longer drawn; destroyed by the next `ApplyPending`
     };
 
@@ -44,6 +49,9 @@ namespace BECore {
      */
     class AssetInspectorHost {
     public:
+        /// Drops the resource of a virtual path from whatever caches it
+        using Eviction = MoveOnlyFunction<void(StringView)>;
+
         AssetInspectorHost() = default;
         AssetInspectorHost(const AssetInspectorHost&) = delete;
         AssetInspectorHost& operator=(const AssetInspectorHost&) = delete;
@@ -52,6 +60,23 @@ namespace BECore {
         void SetFileSystem(const FileSystem& fileSystem);
         /// Picks inspectors from @p registry instead of the editor's; it must outlive the host
         void SetRegistry(AssetInspectorRegistry& registry);
+        /// Watches through @p watcher instead of CoreManager's (a test); before `Watch`, and it must outlive the host
+        void SetWatcher(FileWatcher& watcher);
+        /// Evicts through @p eviction instead of CoreManager's resource cache
+        void SetEviction(Eviction eviction);
+
+        /// Starts to watch the asset mounts: a notice marks the windows it concerns
+        void Watch();
+
+        /// Marks every window, for a look at files no watcher reports (`assetBrowser.rescan`)
+        void CheckFiles();
+
+        /**
+         * @brief Follows a file that was renamed to @p newPath, or deleted (an empty one)
+         *
+         * A renamed asset gets a new window in the place of the old one. A deleted one, and one whose inspector has unsaved edits, is marked as changed.
+         */
+        void Move(StringView oldPath, StringView newPath);
 
         /**
          * @brief Opens the window of the asset @p path, or asks for the focus of the one that is open
@@ -77,18 +102,28 @@ namespace BECore {
         /// Looks for the users of the file again: it reads every content source, so on a cause only
         void CheckReferences(AssetInspectorWindow& window) const;
 
-        /// Destroys the windows marked `closing`, with their inspectors. Called between two frames: the draw data of the frame in which a window
-        /// closed still names what its inspector drew
+        /**
+         * @brief Looks at the files of the marked windows, then destroys the windows marked `closing`, with their inspectors
+         *
+         * Called between two frames: the draw data of the frame in which a window closed still names what its inspector drew.
+         */
         void ApplyPending();
 
     private:
         [[nodiscard]] const FileSystem& Files() const;
         [[nodiscard]] AssetInspectorRegistry& Registry() const;
+        [[nodiscard]] FileWatcher& Watcher() const;
         void ReadCommonPart(AssetInspectorWindow& window) const;
+        void OnFileNotice(StringView virtualPath);
+        void ApplyChange(AssetInspectorWindow& window);
+        void Evict(StringView virtualPath);
 
         const FileSystem* _fileSystem = nullptr;
         AssetInspectorRegistry* _registry = nullptr;
+        FileWatcher* _watcher = nullptr;
+        Eviction _eviction;
         Vector<UniquePtr<AssetInspectorWindow>> _windows;
+        Vector<FileWatchHandle> _watches;
         uint32_t _made = 0;
     };
 
