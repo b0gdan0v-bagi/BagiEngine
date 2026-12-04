@@ -3,7 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/PointerId.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
@@ -88,21 +88,20 @@ namespace BECore {
         input.Register(*this, _inputOrder);
     }
 
-    Optional<Rect> PointerTargetComponent::GetNodeRect() const {
-        const auto transform = GetNode().GetComponent<TransformComponent>();
-        if (!transform) {
-            return {};
-        }
-        return Rect{transform->_x, transform->_y, transform->_width, transform->_height};
+    bool PointerTargetComponent::ContainsScenePoint(float sceneX, float sceneY) const {
+        return ShapeContains(_shape, sceneX, sceneY);
     }
 
-    bool PointerTargetComponent::ContainsScenePoint(float sceneX, float sceneY) const {
-        const Optional<Rect> nodeRect = GetNodeRect();
-        const bool ownsRect = _shape.kind != PointerShapeKind::TransformRect && _shape.rect.has_value();
-        if (!nodeRect.has_value() && !ownsRect) {
+    bool PointerTargetComponent::ShapeContains(const PointerShape& shape, float sceneX, float sceneY) const {
+        if (shape.HasOwnRect()) {
+            return shape.Contains(Rect{}, sceneX, sceneY);
+        }
+        const Optional<NodeBox> box = FindNodeBox(GetNode());
+        if (!box) {
             return false;
         }
-        return _shape.Contains(nodeRect.value_or(Rect{}), sceneX, sceneY);
+        const Optional<NodeBox::Unturned> test = box->Unturn({sceneX, sceneY});
+        return test && shape.Contains(test->rect, test->point.x, test->point.y);
     }
 
     bool PointerTargetComponent::ContainsPoint(float outputX, float outputY) const {

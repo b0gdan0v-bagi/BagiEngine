@@ -1,8 +1,6 @@
 #include "ClickableComponent.h"
 
 #include <BECore/Input/ActionsLibrary.h>
-#include <BECore/Scene/Components/TransformComponent.h>
-#include <BECore/Scene/SceneNode.h>
 #include <Events/InputEvents.h>
 #include <Generated/ClickableComponent.gen.hpp>
 
@@ -19,8 +17,7 @@ namespace BECore {
             return false;
         }
         if (_shape == ClickableShape::Ellipse) {
-            const auto transform = GetNode().GetComponent<TransformComponent>();
-            return transform && PointerShape{PointerShapeKind::Ellipse}.Contains(Rect{transform->_x, transform->_y, transform->_width, transform->_height}, sceneX, sceneY);
+            return ShapeContains(PointerShape{PointerShapeKind::Ellipse}, sceneX, sceneY);
         }
         return PointerTargetComponent::ContainsScenePoint(sceneX, sceneY);
     }

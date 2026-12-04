@@ -489,6 +489,38 @@ namespace BECore::Tests {
         EXPECT_FALSE(Move(190.0f, 2.0f));
     }
 
+    TEST_F(ClickableComponentTest, ATurnedNodeTakesThePressOnItsTurnedBox) {
+        // A strip of 200 x 20 turned by a quarter about its centre (200, 210): it stands from y 110 to 310
+        const String strip = R"(<node name="Strip"><components>
+  <component type="TransformComponent" x="100" y="200" width="200" height="20" rotation="90"/>
+  <component type="ClickableComponent" actionName="ActStrip"/>
+</components></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadNodes(strip));
+        Draw();
+        InputRecorder recorder;
+
+        EXPECT_TRUE(Press(200.0f, 120.0f));
+        EXPECT_TRUE(Release(200.0f, 120.0f));
+        EXPECT_FALSE(Press(110.0f, 210.0f)) << "inside the strip before the turn";
+
+        ASSERT_EQ(recorder.actions.size(), 1u);
+        EXPECT_EQ(recorder.actions[0], "ActStrip"_intern);
+        EXPECT_EQ(recorder.rawDowns, 1);
+    }
+
+    TEST_F(ClickableComponentTest, AnEllipseTurnsWithItsNode) {
+        const String wide = R"(<node name="Wide"><components>
+  <component type="TransformComponent" x="100" y="200" width="200" height="40" rotation="90"/>
+  <component type="ClickableComponent" actionName="ActWide" shape="Ellipse"/>
+</components></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadNodes(wide));
+        Draw();
+
+        EXPECT_TRUE(Move(200.0f, 130.0f)) << "near the end of the long axis, which stands upright now";
+        EXPECT_FALSE(Move(290.0f, 220.0f)) << "where the long axis was before the turn";
+        EXPECT_FALSE(Move(185.0f, 125.0f)) << "a corner of the turned box";
+    }
+
     TEST_F(ClickableComponentTest, ABlockingClickableWithNoActionShieldsWhatIsBelowAndEmitsNothing) {
         const String shield = R"(<node name="Shield" layer="1"><components>
   <component type="TransformComponent" x="0" y="0" width="100" height="100"/>

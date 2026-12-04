@@ -594,6 +594,22 @@ namespace BECore::Tests {
         EXPECT_EQ(_a.Count(TargetCall::Press), 2u);
     }
 
+    TEST_F(PointerTargetComponentTest, AShapeWithItsOwnRectDoesNotTurnWithTheNode) {
+        const String turned = R"(<node name="A"><components>
+  <component type="TransformComponent" x="100" y="200" width="200" height="20" rotation="90"/>
+  <component type="PointerTargetTestComponent"/>
+</components></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadNodes(turned));
+        Draw();
+        PointerTargetTestComponent& target = Bind("A", _a);
+
+        target.SetShape(PointerShape::InRect(Rect{100.0f, 200.0f, 200.0f, 20.0f}));
+
+        EXPECT_TRUE(Press(110.0f, 210.0f));
+        Release(110.0f, 210.0f);
+        EXPECT_FALSE(Press(200.0f, 120.0f)) << "on the turned box, off the rect of the shape";
+    }
+
     TEST_F(PointerTargetComponentTest, ACircleAndAnEllipseLeaveTheCornersToWhatIsBelow) {
         ASSERT_NO_FATAL_FAILURE(LoadNodes(TargetNode("A", 0, 0, kBoxSize, kBoxSize)));
         Draw();
