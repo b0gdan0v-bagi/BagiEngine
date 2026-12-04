@@ -48,7 +48,7 @@ namespace BECore::Tests {
         public:
             explicit PageRenderer(PageTally& tally) : _tally(tally) {}
 
-            IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override {
+            IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips) override {
                 return New<PageProbe>(Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, _tally);
             }
 
