@@ -65,9 +65,6 @@ namespace BECore {
         const bool addRect = !box;
         if (addRect) {
             box = New<RectComponent>();
-            if (!addTransform) {
-                box->SetPivot({transform->_pivotX, transform->_pivotY});
-            }
         }
         transform->SetPosition2D({rect.x, rect.y});
         box->SetSize({rect.w, rect.h});
@@ -91,16 +88,11 @@ namespace BECore {
     }
 
     bool SetNodeSize(SceneNode& node, Vec2 size) {
-        TransformComponent* const transform = node.FindTransform();
-        if (transform == nullptr) {
+        RectComponent* const rect = node.FindRect();
+        if (node.FindTransform() == nullptr || rect == nullptr) {
             return false;
         }
-        if (RectComponent* const rect = node.FindRect()) {
-            rect->SetSize(size);
-        } else {
-            transform->_width = size.x;
-            transform->_height = size.y;
-        }
+        rect->SetSize(size);
         return true;
     }
 
@@ -113,16 +105,11 @@ namespace BECore {
     }
 
     bool SetNodePivot(SceneNode& node, Vec2 pivot) {
-        TransformComponent* const transform = node.FindTransform();
-        if (transform == nullptr) {
+        RectComponent* const rect = node.FindRect();
+        if (node.FindTransform() == nullptr || rect == nullptr) {
             return false;
         }
-        if (RectComponent* const rect = node.FindRect()) {
-            rect->SetPivot(pivot);
-        } else {
-            transform->_pivotX = pivot.x;
-            transform->_pivotY = pivot.y;
-        }
+        rect->SetPivot(pivot);
         return true;
     }
 

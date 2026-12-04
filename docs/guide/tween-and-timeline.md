@@ -33,27 +33,30 @@ build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-tween
 
 Two seconds after the start the star is at the far end of its way, the arrow has turned half way round, and the gem is on its way back. Then the star goes back, and so on: there and back, for ever.
 
-The three movers are three nodes of `docs/guide/examples/tween/config/SceneConfig.xml`. Each has a transform, a sprite and a `DemoTweenComponent`:
+The three movers are three nodes of `docs/guide/examples/tween/config/SceneConfig.xml`. Each has a transform, a rect, a sprite and a `DemoTweenComponent`:
 
 <!-- source: docs/guide/examples/tween/config/SceneConfig.xml -->
 ```xml
 <node name="Slider">
   <components>
-    <component type="TransformComponent" x="160" y="170" width="72" height="72" />
+    <component type="TransformComponent" x="160" y="170" />
+    <component type="RectComponent" width="72" height="72" />
     <component type="SpriteRendererComponent" spriteId="DemoStar" />
     <component type="DemoTweenComponent" offsetX="640" duration="2" ease="QuadInOut" />
   </components>
 </node>
 <node name="Turner">
   <components>
-    <component type="TransformComponent" x="440" y="340" width="76" height="76" />
+    <component type="TransformComponent" x="440" y="340" />
+    <component type="RectComponent" width="76" height="76" />
     <component type="SpriteRendererComponent" spriteId="DemoArrow" />
     <component type="DemoTweenComponent" turn="180" duration="2" />
   </components>
 </node>
 <node name="Bobber">
   <components>
-    <component type="TransformComponent" x="760" y="480" width="120" height="112" />
+    <component type="TransformComponent" x="760" y="480" />
+    <component type="RectComponent" width="120" height="112" />
     <component type="SpriteRendererComponent" spriteId="DemoGem" fit="Contain" />
     <component type="DemoTweenComponent" offsetY="-120" duration="1" delay="0.5" ease="BackInOut" />
   </components>

@@ -94,9 +94,9 @@ When a file changes while the game runs, the engine can read it again: [Config a
 
 A file that is slightly wrong does not stop the game. It is read, and what is wrong is logged. Try it on the overlay you have: in the same title line, write `fontsize="46"` in place of `fontSize="46"` (a lower case `s`), and run the demo again with the overlay. The terminal and `engine.log` have:
 
-<!-- illustration: the warning of the writer's run; the time of day is whenever you run it, the numbers are the place: the second node of the scene, its first child, the second component -->
+<!-- illustration: the warning of the writer's run; the time of day is whenever you run it, the numbers are the place: the second node of the scene, its first child, the third component -->
 ```text
-[Warning] [12:00:00.000] Config 'SceneConfig': scenes[0].nodes[1].children[0].components[1].fontsize: Unknown attribute 'fontsize', did you mean 'fontSize'?
+[Warning] [12:00:00.000] Config 'SceneConfig': scenes[0].nodes[1].children[0].components[2].fontsize: Unknown attribute 'fontsize', did you mean 'fontSize'?
 ```
 
 The wording is the engine's. The title is drawn as before, because the key it did not know was skipped. An unknown key, a missing required field and a value outside its range are warnings, never silence (`src/Modules/BECore/Config/CLAUDE.md`, "Reading values"). Run with `--strict-config` and the same line is an `[Error]`; the demo still starts, and the title is drawn the same.

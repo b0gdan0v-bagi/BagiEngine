@@ -51,8 +51,8 @@ def test_every_generated_node_is_a_node_of_its_scene_in_the_shipped_file(module,
         assert set(nodes) <= present, (scene_name, nodes, present)
 
 
-def test_the_added_defaults_are_attributes_of_the_transform(module):
-    assert module.editor_added_defaults == {"TransformComponent": {"x": "0", "y": "0", "rotation": "0", "pivotX": "0.5", "pivotY": "0.5"}}
+def test_the_added_defaults_are_those_of_the_transform_and_the_rect(module):
+    assert module.editor_added_defaults == {"TransformComponent": {"x": "0", "y": "0", "rotation": "0"}, "RectComponent": {"width": "1", "height": "1", "pivotX": "0.5", "pivotY": "0.5"}}
 
 
 @pytest.mark.parametrize(

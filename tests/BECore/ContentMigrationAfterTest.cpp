@@ -1,5 +1,5 @@
-#include <BECore/Config/XmlConfig.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -505,8 +505,63 @@ namespace BECore::Tests {
         Scene* scene = _manager->GetSceneByName("Main"_intern);
         ASSERT_NE(scene, nullptr);
 
-        // Box 4, its child 1, the node file with its override 3 and its child 1, the canvas 1
-        EXPECT_EQ(CountAwakeComponents(scene->GetRootNode()), 10u);
+        // Box 5, its child 1, the node file with its override 4 and its child 1, the canvas 1
+        EXPECT_EQ(CountAwakeComponents(scene->GetRootNode()), 12u);
+    }
+
+    class ContentMigrationBoxTest : public Fixture {
+    protected:
+        /// "path: x y width height, rotation, pivot" of every node of the scene of the migrated fixture @p name, in tree order; a reference reads the `after` file it names
+        Vector<String> MigratedBoxes(const char* name) {
+            const Path folder = FixtureFolder("transform_3d");
+            const XmlConfig config = XmlConfig::Create();
+            EXPECT_TRUE(config.LoadFromString(SceneManagerXml(ReadFile(folder / Format("{}.after.xml", name)))));
+            const NodeFileLoader loader = [&folder](StringView ref, pugi::xml_document& out, String&) {
+                return static_cast<bool>(out.load_string(ReadFile(folder / Format("{}.after.xml", PathStem(ref))).c_str()));
+            };
+            SceneLoadFindings findings;
+            _manager = LoadSceneManager(config.GetRoot(), loader, name, &findings);
+            EXPECT_TRUE(findings.expansionErrors.empty());
+            EXPECT_TRUE(findings.errors.empty());
+            _manager->Initialize();
+            Vector<String> lines;
+            if (Scene* scene = _manager->GetSceneByName("Main"_intern)) {
+                DescribeBoxes(scene->GetRootNode(), "", lines);
+            }
+            return lines;
+        }
+
+    private:
+        static void DescribeBoxes(const SceneNode& parent, const String& prefix, Vector<String>& lines) {
+            for (const auto& node : parent.GetChildren()) {
+                const String path = Format("{}{}", prefix, node->GetName().CStr());
+                if (const TransformComponent* transform = node->FindTransform()) {
+                    const NodeBoxValues box = ReadNodeBox(*transform, node->FindRect());
+                    lines.push_back(Format("{}: {} {} {} {}, {}, {} {}", path, box.rect.x, box.rect.y, box.rect.w, box.rect.h, box.rotationDegrees, box.pivot.x, box.pivot.y));
+                } else {
+                    lines.push_back(Format("{}: no box", path));
+                }
+                DescribeBoxes(*node, Format("{}/", path), lines);
+            }
+        }
+    };
+
+    /// Step 6 (`transform_3d/`): the expected boxes are those the engine of version 6 gave the `before` files, where a RectComponent of a node held its box and a transform held
+    /// it for a node without one, 1 by 1 about its centre unless it said otherwise
+    TEST_F(ContentMigrationBoxTest, EveryNodeOfAMigratedSceneKeepsItsBox) {
+        EXPECT_EQ(MigratedBoxes("scene_config"), (Vector<String>{"Box: 10 20 64 32, 90, 0 1", "Spread: 100 50 40 1, 0, 0.5 0.25", "Spread/Leaf: 3 4 1 8, 0, 0.5 0.5", "Spread/Unplaced: no box",
+                                                                 "Inline: 0 0 5 6, 0, 0.5 0.5", "Hud: no box"}));
+    }
+
+    TEST_F(ContentMigrationBoxTest, EveryMigratedInstanceOfANodeFileKeepsItsBox) {
+        EXPECT_EQ(MigratedBoxes("override"),
+                  (Vector<String>{"Moved: 200 100 48 24, 0, 0 1", "Moved/Spark: 110 90 4 4, 0, 0.5 0.5", "Resized: 100 100 10 12, 0, 0.5 1", "Resized/Spark: 110 90 4 4, 0, 0.5 0.5",
+                                  "Shifted: 100 300 32 24, 0, 0.5 1", "Shifted/Spark: 110 90 4 4, 0, 0.5 0.5", "Kept: 9 8 50 70, 0, 0.5 0.5", "Kept/RectFirst: 12 0 11 1, 0, 0.5 0",
+                                  "Untouched: 7 8 50 60, 0, 0 0.5", "Untouched/RectFirst: 12 0 11 1, 0, 0.5 0", "Plain: 100 100 32 24, 0, 0.5 1", "Plain/Spark: 110 90 4 4, 0, 0.5 0.5"}));
+    }
+
+    TEST_F(ContentMigrationBoxTest, ANodeWhoseTransformSaidNothingOfItsBoxKeepsTheBoxOfOneByOne) {
+        EXPECT_EQ(MigratedBoxes("nothing_to_move"), (Vector<String>{"Marker: 0 0 1 1, 0, 0.5 0.5", "Marker/Placed: 5 6 1 1, 45, 0.5 0.5", "Marker/Boxed: 1 0 2 3, 0, 0.5 0.5"}));
     }
 
     INSTANTIATE_TEST_SUITE_P(Fixtures, ContentMigrationAfterTest, ::testing::Range<size_t>(0, Expectations().size()), [](const ::testing::TestParamInfo<size_t>& info) {

@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!-- The node file the references of override.before.xml name as nodes/node_file -->
+<node name="Crate" contentVersion="6">
+  <components>
+    <component type="TransformComponent" x="100" y="100"/>
+    <component type="RectComponent" width="32" height="24" pivotY="1"/>
+    <component type="QuadRendererComponent"/>
+  </components>
+  <children>
+    <node name="Spark">
+      <components>
+        <component type="TransformComponent" x="110" y="90"/>
+        <component type="RectComponent" width="4" height="4"/>
+        <component type="ParticleEmitterComponent"/>
+      </components>
+    </node>
+  </children>
+</node>

@@ -1,18 +1,20 @@
 <?xml version="1.0"?>
-<SceneManager contentVersion="6">
+<SceneManager contentVersion="7">
   <scenes>
     <!-- The scenes of BagiStress (the last, StressRmlUi, is shown only in a build with the RmlUi host); StressGame::GetSceneName() is the one chosen by --stress-scene. The Field node gets the scene's component, the Run node the measurement (after Field: a frame builds before it is judged). -->
     <scene type="Scene" name="StressSprites" viewWidth="1920" viewHeight="1080">
       <nodes>
         <node name="Field">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressSpritesComponent" />
           </components>
         </node>
         <node name="Run">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressRunComponent" />
           </components>
         </node>
@@ -22,13 +24,15 @@
       <nodes>
         <node name="Field">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressEntitiesComponent" />
           </components>
         </node>
         <node name="Run">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressRunComponent" />
           </components>
         </node>
@@ -38,7 +42,8 @@
       <nodes>
         <node name="Field">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="UICanvasComponent" space="Screen" scaleMode="ScaleWithScreen" referenceWidth="1920" referenceHeight="1080" match="0.5">
               <elements />
             </component>
@@ -47,7 +52,8 @@
         </node>
         <node name="Run">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressRunComponent" />
           </components>
         </node>
@@ -58,13 +64,15 @@
       <nodes>
         <node name="Field">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressCubeComponent" />
           </components>
         </node>
         <node name="Banner">
           <components>
-            <component type="TransformComponent" x="560" y="660" width="800" height="110" />
+            <component type="TransformComponent" x="560" y="660" />
+            <component type="RectComponent" width="800" height="110" />
             <component type="QuadRendererComponent">
               <color r="24" g="32" b="52" a="200" />
             </component>
@@ -72,7 +80,8 @@
         </node>
         <node name="Caption">
           <components>
-            <component type="TransformComponent" x="560" y="686" width="800" height="60" />
+            <component type="TransformComponent" x="560" y="686" />
+            <component type="RectComponent" width="800" height="60" />
             <component type="TextComponent" text="3D first, the 2D scene over it" fontSize="44" align="Center" wrap="false" overflow="AutoFit">
               <color r="236" g="240" b="250" a="255" />
             </component>
@@ -80,7 +89,8 @@
         </node>
         <node name="Run">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressRunComponent" />
           </components>
         </node>
@@ -91,13 +101,15 @@
       <nodes>
         <node name="Field">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressRmlUiComponent" />
           </components>
         </node>
         <node name="Run">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="0" height="0" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
             <component type="StressRunComponent" />
           </components>
         </node>

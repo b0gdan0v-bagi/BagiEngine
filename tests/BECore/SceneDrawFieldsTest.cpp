@@ -99,17 +99,14 @@ namespace BECore::Tests {
         EXPECT_EQ(_scene->GetDrawListBuilds(), builds);
     }
 
-    TEST_F(SceneDrawFieldsTest, ARemovedRectLeavesTheQuadTheSizeOfItsTransform) {
+    TEST_F(SceneDrawFieldsTest, ARemovedRectLeavesTheQuadNoSize) {
         auto node = AddNode(*_scene, "Quad", 1.0f, true);
-        auto& transform = Require(node->GetComponent<TransformComponent>());
-        transform._width = 50.0f;
-        transform._height = 60.0f;
         const auto rect = node->GetComponent<RectComponent>();
         EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
 
         node->RemoveComponent("RectComponent"_intern);
-        EXPECT_EQ(At(Draw(), 0).rect.w, 50.0f);
-        EXPECT_EQ(At(Draw(), 0).rect.h, 60.0f);
+        EXPECT_EQ(At(Draw(), 0).rect.w, 0.0f);
+        EXPECT_EQ(At(Draw(), 0).rect.h, 0.0f);
 
         node->AddComponent(rect);
         EXPECT_EQ(At(Draw(), 0).rect.w, 3.0f);
@@ -222,7 +219,7 @@ namespace BECore::Tests {
     TEST_F(SceneDrawFieldsTest, ARemovedNodeAndItsSubtreeAreNotDrawnAnyMore) {
         auto removed = AddNode(*_scene, "Removed", 1.0f, true);
         auto child = _scene->CreateNode("Child"_intern, removed.Get());
-        child->AddComponent(BECore::New<TransformComponent>());
+        AddNodeBox(*child, {2.0f, 0.0f, 3.0f, 3.0f});
         child->AddComponent(BECore::New<QuadRendererComponent>());
         AddNode(*_scene, "Kept", 4.0f, true);
         EXPECT_EQ(Draw().size(), 3u);

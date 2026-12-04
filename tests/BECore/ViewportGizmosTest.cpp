@@ -191,21 +191,16 @@ namespace BECore::Tests {
 
     // ---- the targets of a gizmo -----------------------------------------------------------------------------------------
 
-    TEST_F(ViewportGizmosTest, AnItemIsTheFieldsOfTheTransformAndBack) {
-        // Without a rect the size and the pivot are the transform's own fields
+    TEST_F(ViewportGizmosTest, AnItemOfANodeWithoutARectHasNoSizeAndStillMovesAndTurnsIt) {
         SceneNode& node = Node("Main", "A");
         node.RemoveComponent("RectComponent"_intern);
-        TransformComponent& transform = TransformOf("A");
-        transform._width = 100.0f;
-        transform._height = 50.0f;
-        transform._pivotX = 0.25f;
-        transform._pivotY = 0.75f;
-        const Gizmo::Item item = ItemOf(node);
 
-        EXPECT_EQ(item, (Gizmo::Item{10.0f, 20.0f, 100.0f, 50.0f, 30.0f, 0.25f, 0.75f}));
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{10.0f, 20.0f, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f}));
 
         ApplyItem(node, Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f});
-        EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
+
+        EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f}));
+        EXPECT_EQ(node.FindRect(), nullptr);
     }
 
     TEST_F(ViewportGizmosTest, TheSizeAndThePivotOfAnItemAreThoseOfTheRectOfANodeThatHasOne) {
@@ -220,8 +215,6 @@ namespace BECore::Tests {
         EXPECT_EQ(ItemOf(node), (Gizmo::Item{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.1f, 0.2f}));
         EXPECT_EQ(rect.GetSize(), (Vec2{3.0f, 4.0f}));
         EXPECT_EQ(rect.GetPivot(), (Vec2{0.1f, 0.2f}));
-        EXPECT_EQ(TransformOf("A")._width, TransformComponent()._width);
-        EXPECT_EQ(TransformOf("A")._pivotX, TransformComponent()._pivotX);
     }
 
     TEST_F(ViewportGizmosTest, ANodeIsMovableWithATransformAndNotLocked) {

@@ -563,8 +563,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(made);
         const TypedRef ref{made.Get(), info, false};
 
-        EXPECT_EQ(Read(ref, "width"), Num(1.0));
-        EXPECT_EQ(Read(ref, "pivotX"), Num(0.5));
+        EXPECT_EQ(Read(ref, "y"), Num(0.0));
+        EXPECT_EQ(Read(ref, "rotation"), Num(0.0));
         ExpectWritten(ref, "x", Num(2.5), Num(2.5));
         ExpectWritten(ref, "rotation", Int(90), Num(90.0));
         ExpectRefused(ref, "x", Text("far"), PropertyErrorCode::type_mismatch);

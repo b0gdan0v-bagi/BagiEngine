@@ -1,11 +1,12 @@
 <?xml version="1.0"?>
-<SceneManager contentVersion="6">
+<SceneManager contentVersion="7">
   <scenes>
     <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
       <nodes>
         <node name="Sky" layer="-1">
           <components>
-            <component type="TransformComponent" x="0" y="0" width="1280" height="720" />
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="1280" height="720" />
             <component type="QuadRendererComponent">
               <color r="24" g="30" b="50" a="255" />
             </component>

@@ -43,7 +43,7 @@ The three parts you need now:
 ## 3. Pick a node and change a field
 
 1. In the hierarchy open `Text` (the arrow on its left) and click `Title`.
-2. The inspector shows the node's name, its layer and its components. A component is a block of data on the node: `TransformComponent` says where the node is and how big, `TextComponent` says what it writes. Click the arrow of `TextComponent` to open it.
+2. The inspector shows the node's name, its layer and its components. A component is a block of data on the node: `TransformComponent` says where the node is, `RectComponent` how big its box is, `TextComponent` what it writes. Click the arrow of `TextComponent` to open it.
 3. Click the field `text`, select what is in it, type `Hello, scene` and press Enter.
 
 The title in the viewport changes at once. Nothing is on disk yet: the change lives in the running program only. If you quit now, it is gone.

@@ -55,7 +55,8 @@ Take `offsetX` of the slider. In the **file** it is an attribute of the componen
 ```xml
 <node name="Slider">
   <components>
-    <component type="TransformComponent" x="160" y="170" width="72" height="72" />
+    <component type="TransformComponent" x="160" y="170" />
+    <component type="RectComponent" width="72" height="72" />
     <component type="SpriteRendererComponent" spriteId="DemoStar" />
     <component type="DemoTweenComponent" offsetX="640" duration="2" ease="QuadInOut" />
   </components>

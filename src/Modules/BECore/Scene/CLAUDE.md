@@ -10,7 +10,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 | `Scene` | `FACTORY_BASE`. Owns a runtime root node (`"Root"`) and the serialized `_nodes`; optional view size `viewWidth` / `viewHeight` and `viewVariants` (see "View size"). `Update()`: "Gotchas"; `Draw()` runs `SceneDrawSystem` ("Draw order"). `PrepareForSave()` copies the live hierarchy back into `_nodes` without generated top-level nodes |
 | `SceneConfigWriter` | A live scene into its `SceneConfig` file (`SaveSceneToConfig`): the editor's Save and `scene_save` ("Saving") |
 | `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. `FindTransform()` / `FindRect()` answer with no lookup while the node has a scene, so nothing deserializes into such a node. **`IsGenerated()`** (a plain member, never in a file): true for a node made at run time (`AddChild`, `CreateNode`, `InstantiateNode`), false for one read from a file or made by `DuplicateNode`; the code that made it makes it again at the next load, so Save and `DuplicateNode` skip it with its subtree and the editor's "Add node" clears it (`SetGenerated(false)`) |
-| `NodeBox` | `NodeBox.h`: a node's box in scene space and the writes of it; code reaches a node's size, pivot and corners through it. The size and pivot are the `RectComponent`'s; only `ReadNodeBox` falls back to the transform's fields, and a write never adds a component, so loaded content keeps its form |
+| `NodeBox` | `NodeBox.h`: a node's box in scene space and the writes of it; code reaches a node's size, pivot and corners through it. The size and pivot are the `RectComponent`'s (without one: none), and a write of them never adds a component, so loaded content keeps its form |
 | `ScenePick` | Picks by a point or a box, selection outlines: the viewport and `scene_pick` |
 | `IComponent` | `FACTORY_BASE` and `SubscriptionHolder` (`Events/CLAUDE.md`); `GetNode()`, and `GetScene()`, which is the node's scene ("Component lifecycle") |
 | `SceneNodeFiles` / `SceneLoader` | `SceneNodeFiles`: the expansion of `<node ref>` and the node loaders. `SceneLoader`: `LoadSceneManager(configRoot, loader)` builds the `SceneManager` from the expanded copy. `SceneNodeInstance`: one node to and from XML |
@@ -108,7 +108,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 - Without a view size (both 0, the default) the transform is the identity: one unit is one output pixel.
 - Mouse positions arrive in output pixels; a handler maps them with `GetScene().ScreenToSceneX/Y` (the last draw's transform) before comparing with scene geometry.
 
-**View variants.** Other view sizes for other shapes of output, so a game lays itself out for portrait too:
+**View variants.** A scene may declare other view sizes for other shapes of output, so a game lays itself out for portrait too:
 
 ```xml
 <scene type="Scene" name="T" viewWidth="1280" viewHeight="720"><viewVariants>
@@ -125,8 +125,8 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 
 | Component | Fields | Behavior |
 |-----------|--------|----------|
-| `TransformComponent` | `_x`, `_y`, `_rotation`; fallback `_width`, `_height`, `_pivotX`, `_pivotY` (`NodeBox`) | Position in scene units (pixels when the scene has no view size). Rotation: "Rotation, flip and blend" |
-| `RectComponent` | `_width`, `_height`, `_pivotX`, `_pivotY` | The size of the node's box and the pivot of its turn (`NodeBox`) |
+| `TransformComponent` | `_x`, `_y`, `_rotation` | Position in scene units (pixels when the scene has no view size). Rotation: "Rotation, flip and blend" |
+| `RectComponent` | `_width`, `_height`, `_pivotX`, `_pivotY` | The size of the node's box and the pivot of its turn; a node without one has a box of no size that turns about its position (`NodeBox`) |
 | `QuadRendererComponent` | `_color`, `_blend` | `HasOnDraw()` is false: `SceneDrawSystem` fills the node's box; one quad per node counts |
 | `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit` (`SpriteFit`): `Stretch` (default, covers the box) or `Contain` (keeps the aspect of `_srcRect` or the texture, centered; `FitSpriteRect()`). |
 | `PointerTargetComponent` | none (base) | The base of a scene object that takes the pointer at its place in the draw order: shape and pointer callbacks (`Input/CLAUDE.md`) |

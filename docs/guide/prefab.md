@@ -35,9 +35,10 @@ The file is `docs/guide/examples/prefab/config/nodes/Badge.xml`, and in a game i
 <!-- source: docs/guide/examples/prefab/config/nodes/Badge.xml -->
 ```xml
 <?xml version="1.0"?>
-<node contentVersion="6" name="Badge">
+<node contentVersion="7" name="Badge">
   <components>
-    <component type="TransformComponent" x="0" y="0" width="220" height="44" />
+    <component type="TransformComponent" x="0" y="0" />
+    <component type="RectComponent" width="220" height="44" />
     <component type="QuadRendererComponent">
       <color r="70" g="110" b="190" a="255" />
     </component>
@@ -129,11 +130,11 @@ diff -r docs/guide/examples/prefab/config $HOME/bagi-prefab/config
 <!-- illustration: the output of that diff after the two changes and one save; the paths are the ones of the run -->
 ```text
 diff -r docs/guide/examples/prefab/config/SceneConfig.xml $HOME/bagi-prefab/config/SceneConfig.xml
-16c16
+17c17
 <             <component type="TransformComponent" x="100" y="100" />
 ---
 >             <component type="TransformComponent" x="300" y="100" />
-23c23
+24c24
 <             <component type="TextComponent" text="Two" />
 ---
 >             <component type="TextComponent" text="Two" fontSize="40" />
@@ -142,7 +143,7 @@ diff -r docs/guide/examples/prefab/config/SceneConfig.xml $HOME/bagi-prefab/conf
 Read it from the top:
 
 - `nodes/Badge.xml` is not in the output: it is the same. Save never writes a node file.
-- Lines 16 and 23 are the two changes. `BadgeOne` now overrides `x` with 300; `BadgeTwo` got a `fontSize` override and nothing else.
+- Lines 17 and 24 are the two changes. `BadgeOne` now overrides `x` with 300; `BadgeTwo` got a `fontSize` override and nothing else.
 - Nothing else is in the output. The sky keeps its `x="0" y="0"`, although both are the default, and the third bar keeps its components in the order you saw above. Save edits what is in the file, as in [Run the demo](run-the-demo.md).
 
 An instance that no longer fits its file is written out in full instead, with a warning in the log: for example one that gained a component the file lacks. The data is kept, but the link to the file is not, so a later change of the file no longer reaches it.

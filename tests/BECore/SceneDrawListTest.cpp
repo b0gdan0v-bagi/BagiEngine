@@ -96,9 +96,7 @@ namespace BECore::Tests {
         IntrusivePtr<SceneNode> AddQuad(Scene& scene, SceneNode* parent, const char* name, float id, int32_t layer = 0) {
             auto node = scene.CreateNode(PoolString::Intern(name), parent);
             node->SetLayer(layer);
-            auto transform = BECore::New<TransformComponent>();
-            transform->SetPosition2D({id, 0.0f});
-            node->AddComponent(transform);
+            AddNodeBox(*node, {id, 0.0f, 1.0f, 1.0f});
             node->AddComponent(BECore::New<QuadRendererComponent>());
             return node;
         }
@@ -292,9 +290,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneDrawListBuildTest, AnOnDrawComponentStaysInItsPlaceAmongTheQuadOfItsNodeAndAcrossLayers) {
         auto node = _scene->CreateNode("Mixed"_intern, nullptr);
-        auto transform = BECore::New<TransformComponent>();
-        transform->SetPosition2D({1.0f, 0.0f});
-        node->AddComponent(transform);
+        AddNodeBox(*node, {1.0f, 0.0f, 1.0f, 1.0f});
         node->AddComponent(MakeMarker(kMarkerBase));
         auto plain = BECore::New<PlainTestComponent>();
         node->AddComponent(plain);
@@ -337,9 +333,9 @@ namespace BECore::Tests {
         EXPECT_FALSE(At(_renderer->calls, 0).clip.has_value());
     }
 
-    TEST_F(SceneDrawListBuildTest, AClipFollowsTheRectOfItsOwnerAndItsTransformOnceTheRectIsGone) {
+    TEST_F(SceneDrawListBuildTest, AClipFollowsTheRectOfItsOwnerAndIsEmptyOnceTheRectIsGone) {
         auto owner = _scene->CreateNode("Owner"_intern, nullptr);
-        const auto transform = AddNodeBox(*owner, {0.0f, 0.0f, kClipSize, kClipSize});
+        AddNodeBox(*owner, {0.0f, 0.0f, kClipSize, kClipSize});
         owner->AddComponent(BECore::New<ClipRectComponent>());
         auto child = AddQuad(*_scene, owner.Get(), "Child", 2.0f);
         ASSERT_TRUE(SetNodeSize(*child, {kClipSize * 5.0f, kClipSize * 5.0f}));
@@ -351,10 +347,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(At(_renderer->calls, 0).clip).w, kClipSize * 2.0f);
         EXPECT_EQ(_scene->GetDrawListBuilds(), builds);
 
-        transform->_width = kClipSize * 3.0f;
         owner->RemoveComponent("RectComponent"_intern);
-        ASSERT_EQ(Draw().size(), 1u);
-        EXPECT_EQ(Require(At(_renderer->calls, 0).clip).w, kClipSize * 3.0f);
+        EXPECT_TRUE(Draw().empty()) << "a box of no size clips everything";
     }
 
     TEST_F(SceneDrawListBuildTest, ASteadyFrameAllocatesNothing) {

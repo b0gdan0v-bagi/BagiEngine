@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="6">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node ref="nodes/node_file" name="Moved" layer="2">
+          <components>
+            <component type="TransformComponent" x="200" />
+            <component type="RectComponent" width="48" pivotX="0" />
+          </components>
+        </node>
+        <node ref="nodes/node_file" name="Resized">
+          <components>
+            <component type="RectComponent" width="10" height="12"/>
+            <component type="QuadRendererComponent">
+              <color r="1"/>
+            </component>
+          </components>
+        </node>
+        <node ref="nodes/node_file" name="Shifted"><components><component type="TransformComponent" y="300"/></components></node>
+        <node ref="nodes/has_rect" name="Kept">
+          <components>
+            <component type="RectComponent" height="70"/>
+            <component type="TransformComponent" x="9"/>
+          </components>
+        </node>
+        <node ref="nodes/has_rect" name="Untouched">
+          <components>
+            <component type="RectComponent" pivotX="0"/>
+          </components>
+        </node>
+        <node ref="nodes/node_file" name="Plain"/>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

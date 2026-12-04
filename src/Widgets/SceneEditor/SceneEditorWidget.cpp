@@ -81,9 +81,7 @@ namespace BECore {
             if (transform == nullptr) {
                 return;
             }
-            // The size is a field of the rect on a node that has one, under the same name
-            const RectComponent* const rect = edit.node->FindRect();
-            const IComponent* const sized = rect != nullptr ? static_cast<const IComponent*>(rect) : transform;
+            const IComponent* const rect = edit.node->FindRect();
             struct MovedField {
                 const IComponent* holder;
                 StringView name;
@@ -91,11 +89,11 @@ namespace BECore {
             };
             const MovedField fields[] = {{transform, "x", &Gizmo::Item::x},
                                          {transform, "y", &Gizmo::Item::y},
-                                         {sized, "width", &Gizmo::Item::width},
-                                         {sized, "height", &Gizmo::Item::height},
+                                         {rect, "width", &Gizmo::Item::width},
+                                         {rect, "height", &Gizmo::Item::height},
                                          {transform, "rotation", &Gizmo::Item::rotation}};
             for (const MovedField& field : fields) {
-                if (edit.before.*field.value != edit.after.*field.value) {
+                if (field.holder != nullptr && edit.before.*field.value != edit.after.*field.value) {
                     TouchHighlights::GetInstance().Dismiss(edit.node->GetRuntimeId(), field.holder->GetTypeMeta().typeName, field.name);
                 }
             }

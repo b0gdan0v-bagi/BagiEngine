@@ -48,9 +48,7 @@ namespace BECore::Tests {
         IntrusivePtr<SceneNode> AddQuad(Scene& scene, SceneNode* parent, const char* name, float id, int32_t layer = 0) {
             auto node = scene.CreateNode(PoolString::Intern(name), parent);
             node->SetLayer(layer);
-            auto transform = BECore::New<TransformComponent>();
-            transform->SetPosition2D({id, 0.0f});
-            node->AddComponent(transform);
+            AddNodeBox(*node, {id, 0.0f, 1.0f, 1.0f});
             node->AddComponent(BECore::New<QuadRendererComponent>());
             return node;
         }
@@ -365,9 +363,7 @@ namespace BECore::Tests {
         auto marker = BECore::New<DrawMarkerComponent>();
         marker->marker = kMarkerId;
         auto before = _scene->CreateNode("MarkerFirst"_intern, nullptr);
-        auto beforeTransform = BECore::New<TransformComponent>();
-        beforeTransform->SetPosition2D({1.0f, 0.0f});
-        before->AddComponent(beforeTransform);
+        AddNodeBox(*before, {1.0f, 0.0f, 1.0f, 1.0f});
         before->AddComponent(marker);
         before->AddComponent(BECore::New<QuadRendererComponent>());
 
@@ -399,9 +395,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneDrawSystemTest, AQuadAndASpriteAreOrderedTogetherByLayer) {
         auto spriteNode = _scene->CreateNode("Sprite"_intern, nullptr);
-        auto transform = BECore::New<TransformComponent>();
-        transform->SetPosition2D({1.0f, 0.0f});
-        spriteNode->AddComponent(transform);
+        AddNodeBox(*spriteNode, {1.0f, 0.0f, 1.0f, 1.0f});
         auto sprite = BECore::New<SpriteRendererComponent>();
         SetWhiteTexture(*sprite);
         spriteNode->AddComponent(sprite);

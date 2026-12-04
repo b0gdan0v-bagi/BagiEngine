@@ -218,7 +218,6 @@ namespace BECore::Tests {
 
     TEST_F(SceneDrawCullingTest, TheRectDecidesWhetherANodeReachesTheOutput) {
         auto transform = AddQuad(-3.0f * kSide, 100.0f);
-        transform->_width = 10.0f * kSide;  // not read: the node has a rect
         ASSERT_EQ(DrawCalls(), 0u);
 
         ASSERT_TRUE(SetNodeSize(transform->GetNode(), {4.0f * kSide, kSide}));

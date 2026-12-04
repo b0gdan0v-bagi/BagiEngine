@@ -243,7 +243,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(sky->GetSourceRef().Empty());
         for (const SceneNode* badge : {one, two, three}) {
             EXPECT_EQ(badge->GetSourceRef(), "nodes/Badge"_intern) << badge->GetName().CStr();
-            EXPECT_EQ(badge->GetComponents().size(), 3u) << "the prefab's Transform, Quad and Text, an override adds none";
+            EXPECT_EQ(badge->GetComponents().size(), 4u) << "the prefab's Transform, Rect, Quad and Text, an override adds none";
         }
 
         // what an instance names changes; what it leaves out is the prefab's

@@ -48,8 +48,8 @@ namespace BECore {
     /// The geometry of @p node as a gizmo item, in the node's own values; a default item for a node without a TransformComponent
     [[nodiscard]] Gizmo::Item ItemOf(const SceneNode& node);
 
-    /// Writes @p item back into @p node: the position and the rotation into its transform, the size and the pivot where NodeBox.h writes them;
-    /// nothing for a node without a TransformComponent
+    /// Writes @p item back into @p node: the position and the rotation into its transform, the size and the pivot into its RectComponent, which a
+    /// node may not have; nothing for a node without a TransformComponent
     void ApplyItem(SceneNode& node, const Gizmo::Item& item);
 
     /// True when the gizmo may move @p node: it has a TransformComponent and the editor has not locked it. A canvas-only node has no gizmo

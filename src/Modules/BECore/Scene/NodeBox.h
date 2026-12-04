@@ -22,13 +22,12 @@ namespace BECore {
     /**
      * @brief The values of the box of a node with @p transform and, when it has one, @p rect
      *
-     * The size and the pivot are the rect's; a node without one has them in the size and pivot fields of its transform. Nothing else may read
-     * those fields for a box: this is the one place that chooses.
+     * The size and the pivot are the rect's; a node without one has a box of no size that turns about its position.
      */
     [[nodiscard]] inline NodeBoxValues ReadNodeBox(const TransformComponent& transform, const RectComponent* rect) {
         const Vec2 position = transform.GetPosition2D();
-        const Vec2 size = rect != nullptr ? rect->GetSize() : Vec2{transform._width, transform._height};
-        const Vec2 pivot = rect != nullptr ? rect->GetPivot() : Vec2{transform._pivotX, transform._pivotY};
+        const Vec2 size = rect != nullptr ? rect->GetSize() : Vec2{};
+        const Vec2 pivot = rect != nullptr ? rect->GetPivot() : Vec2{};
         return {{position.x, position.y, size.x, size.y}, transform.GetRotationDegrees(), pivot};
     }
 
@@ -103,8 +102,7 @@ namespace BECore {
     /**
      * @brief Gives @p node the box @p rect: a TransformComponent takes the position and a RectComponent the size, each added when the node has none
      *
-     * An existing transform keeps its rotation and an existing rect its pivot; a rect added beside an existing transform takes that transform's pivot,
-     * so the box turns about the same point as before.
+     * An existing transform keeps its rotation and an existing rect its pivot.
      * @return the transform of the node
      */
     IntrusivePtr<TransformComponent> AddNodeBox(SceneNode& node, const Rect& rect);
@@ -112,15 +110,15 @@ namespace BECore {
     /// `nullopt` for a node without a TransformComponent
     [[nodiscard]] Optional<Vec2> GetNodeSize(const SceneNode& node);
 
-    /// Writes the RectComponent of a node that has one, else the fields of its transform: no component is added, so loaded content keeps its form
-    /// @return false, with nothing changed, for a node without a TransformComponent
+    /// Writes the RectComponent of the node. No component is added, so loaded content keeps its form
+    /// @return false, with nothing changed, for a node without a TransformComponent or without a RectComponent
     bool SetNodeSize(SceneNode& node, Vec2 size);
 
     /// The pivot of the rotation, a point of the box from 0 (left, top) to 1 (right, bottom) on each axis; `nullopt` for a node without a TransformComponent
     [[nodiscard]] Optional<Vec2> GetNodePivot(const SceneNode& node);
 
     /// Written where SetNodeSize() writes
-    /// @return false, with nothing changed, for a node without a TransformComponent
+    /// @return false where SetNodeSize() does
     bool SetNodePivot(SceneNode& node, Vec2 pivot);
 
     /// @}

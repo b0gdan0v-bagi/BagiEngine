@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- A node file that holds a RectComponent at version 6: the engine read its box from it, whatever the transform said. override.before.xml names it nodes/has_rect -->
+<node name="Panel" contentVersion="6">
+  <components>
+    <component type="TransformComponent" x="7" y="8"/>
+    <component type="QuadRendererComponent"/>
+    <component type="RectComponent" width="50" height="60"/>
+  </components>
+  <children>
+    <node name="RectFirst">
+      <components>
+        <component type="RectComponent" width="11" pivotY="0"/>
+        <component type="TransformComponent" x="12"/>
+      </components>
+    </node>
+  </children>
+</node>
