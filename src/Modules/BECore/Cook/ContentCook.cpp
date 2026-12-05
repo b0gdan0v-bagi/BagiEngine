@@ -128,6 +128,9 @@ namespace BECore {
             for (const String& error : loaded.expansionErrors) {
                 findings.push_back(error);
             }
+            for (const String& warning : loaded.expansionWarnings) {
+                findings.push_back(warning);
+            }
             AppendFindings(loaded.errors, findings);
             AppendFindings(loaded.warnings, findings);
             if (!findings.empty()) {

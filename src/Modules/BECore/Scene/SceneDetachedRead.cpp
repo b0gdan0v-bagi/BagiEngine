@@ -60,7 +60,7 @@ namespace BECore {
             // Only a `<node>` can be a reference (ExpandNodeReferences)
             if (const pugi::xml_attribute ref = nodeEl.attribute(kNodeRefAttribute.data()); ref && StringView(nodeEl.name()) == kNodeElementName) {
                 read.ref = ref.value();
-                if (!ExpandNodeReference(nodeEl, loader, true, expanded, read.expansionError)) {
+                if (!ExpandNodeReference(nodeEl, loader, true, expanded, read.expansionError, &read.expansionWarnings)) {
                     return read;
                 }
                 element = expanded.document_element();

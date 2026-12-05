@@ -21,14 +21,15 @@ namespace BECore {
      * loses the `contentVersion` attribute of the file's root: the live scene never sees it.
      *
      * A reference may override values of its instance (see ApplyNodeOverrides): the attributes `name` and `layer` of the
-     * node and, inside `<components>`, attributes and child elements of the node file's components, matched by `type`.
-     * It cannot add or remove a component or a field.
+     * node, whole fields of the node file's components and, with patch elements, single fields, list items, components and
+     * child nodes at any depth (`Overrides/CLAUDE.md`).
      *
      * ExpandNodeReference is shared by the scene expansion and `Scene::InstantiateNode`, so the overrides cannot differ
      * between them.
      *
      * Everything here works on pugixml documents: no CoreManager, no scene, no renderer. A bad reference never stops a
      * game: it is one error in NodeExpansion::errors, the reference element is dropped and the rest of the scene stays.
+     * A patch whose target the file does not have is only a warning (NodeExpansion::warnings) and the instance stays.
      */
 
     /// Name of the element that is a node and of the one that may be a reference
@@ -57,7 +58,7 @@ namespace BECore {
     /// The element of an inline `<node>` that holds its child nodes
     inline constexpr StringView kChildrenElementName = "children";
 
-    /// The element of a `<node>` that holds its components (the only child of a reference, one per component to override), and its children
+    /// The element of a `<node>` that holds its components; in a reference it holds one `<component>` per component to override
     inline constexpr StringView kComponentsElementName = "components";
     inline constexpr StringView kComponentElementName = "component";
 
@@ -85,10 +86,12 @@ namespace BECore {
     /// A loader as a parameter that is only called during the call (it is passed down, never stored)
     using NodeFileLoaderRef = FunctionRef<NodeFileLoaderSignature>;
 
-    /// The result of an expansion: how many references were replaced and one message per reference that was not
+    /// The result of an expansion: how many references were replaced, one message per reference that was not and per patch
+    /// that was skipped or placed elsewhere
     struct NodeExpansion {
         size_t expanded = 0;
-        Vector<String> errors;  // each names the scene and the reference
+        Vector<String> errors;    // each names the scene and the reference
+        Vector<String> warnings;  // the same, of references that were replaced
 
         bool Ok() const {
             return errors.empty();
@@ -107,19 +110,21 @@ namespace BECore {
      *
      * - The attributes `name` and `layer` of @p reference replace (or add) the same attribute of @p node; `ref` is the
      *   reference itself; any other attribute is an error.
-     * - The only child element of @p reference is one `<components>`, whose only children are `<component type="..">`.
-     *   Each is merged into the component of @p node with the same `type`: an attribute other than `type` replaces (or
-     *   adds) the attribute of the file's component, a child element replaces, whole, the child elements of the same name
-     *   (at the place of the first, appended when there is none). No deep merge.
-     * - A field is overridden whole in either spelling: the file's attribute and its child elements of that name are
-     *   removed first, then the spelling of the override is written, so exactly one remains.
-     * - No adding and no removing: a `type` that @p node has no component of is an error. A duplicate `type`, a field
-     *   of one component written in both spellings, a child other than `components` / `component`, a second `<components>`
-     *   and a `component` without `type` are errors. Text and comments are ignored.
+     * - The child elements of @p reference are one `<components>` at most, whose only children are `<component type="..">`,
+     *   and patch elements (`Overrides/NodeOverridePatch.h`) whose paths start at @p node.
+     * - Each `<component>` is merged into the component of @p node with the same `type` (MergeOverrideFields: a field is
+     *   replaced whole in either spelling, no deep merge), then its own patch elements, whose paths start at that
+     *   component, are applied to it. A `type` that @p node has no component of is an error.
+     * - The patch elements of @p reference itself are applied after every `<component>`, in document order.
+     * - A duplicate `type`, a field of one component written in both spellings, a child element of another name, a second
+     *   `<components>`, a `component` without `type` and a patch element that is not well formed are errors. Text and
+     *   comments are ignored.
      *
      * The whole reference is checked before anything changes: on false @p node is untouched and @p error holds the reason.
+     *
+     * @param warnings When not null, receives one message per patch that was skipped or placed elsewhere (ApplyNodePatches)
      */
-    bool ApplyNodeOverrides(pugi::xml_node node, pugi::xml_node reference, String& error);
+    bool ApplyNodeOverrides(pugi::xml_node node, pugi::xml_node reference, String& error, Vector<String>* warnings = nullptr);
 
     /**
      * @brief Expands one `<node ref="..">` element into a copy of its file's `<node>`
@@ -128,10 +133,11 @@ namespace BECore {
      * a document whose only element is a copy of the file's `<node>` without `contentVersion`. With @p markSource the copy
      * carries `sourceRef="<ref>"` (kNodeSourceAttribute). @p reference is not changed.
      *
+     * @param warnings As in ApplyNodeOverrides; appended to
      * @return false when the reference cannot be used (invalid, file missing or wrong, invalid override); @p out is then
      *         empty and @p error holds the reason
      */
-    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error);
+    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error, Vector<String>* warnings = nullptr);
 
     /**
      * @brief Replaces every `scenes/scene/nodes/node[@ref]` of @p configRoot by the node of its file

@@ -31,6 +31,8 @@ namespace BECore {
         String ref;
         /// Why the reference cannot be used
         String expansionError;
+        /// The patches of a usable reference that were skipped or placed elsewhere (ApplyNodeOverrides)
+        Vector<String> expansionWarnings;
         Vector<DeserializeError> errors;
         Vector<DeserializeError> warnings;
     };

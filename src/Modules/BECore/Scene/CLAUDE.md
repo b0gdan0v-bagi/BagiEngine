@@ -37,12 +37,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 - **Reference:** `<node ref="nodes/MahjongHud"/>` in `<nodes>`: a path relative to the `config` mount point, without `config/` and `.xml`: segments of `[A-Za-z0-9_-]` separated by `/` (`IsValidNodeRef`).
 - **Node file:** its document element is one `<node>` like an inline one; it is no reference, so no nesting and no cycle. The reference is replaced by a copy of it in place: the order of the references is the scene, draw and input order.
-- **Overrides of an instance** ride on the reference and are merged into the file's node before the copy (`ApplyNodeOverrides`):
-  ```xml
-  <node ref="nodes/MahjongSeatPlate" name="SeatEast" layer="3"><components>
-    <component type="TransformComponent" x="40"/></components></node>
-  ```
-  `name` and `layer` (`kNodeOverrideAttributes`) replace the node's; any other attribute but `ref` is an error. The one child is `<components>` of `<component type>`, each merged into the file's component of that type: an attribute replaces or adds, child elements replace the file's of that name whole. **A field is overridden whole in either spelling** (`color="1,2,3,4"` or `<color .../>`); both in one override, or a `type` the file lacks or a repeated one, is an error. A migration that rewrites components must treat a reference's `<component>` elements too.
+- **Overrides of an instance** ride on the reference and are merged into the file's node before the copy (`ApplyNodeOverrides`): `name`, `layer`, whole fields of a component by `type`, and patch elements for single fields, list items, components and child nodes (format, errors and warnings: `Overrides/CLAUDE.md`). A migration that rewrites components must treat a reference's `<component>` and patch elements too.
 - **Where the file is found:** `MakeFileSystemNodeLoader` walks the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error. A `.bin` is a stamped `SceneNode` (`Config/CLAUDE.md`, "Binary configs").
 - **Errors never stop a game:** a bad reference, override or node file is one `LOG_ERROR`; the element is dropped, the rest loads.
 - **The expansion is done on a copy:** the cached document of `ConfigManager` keeps its references. To read the **file**: `LoadSceneDocument`.

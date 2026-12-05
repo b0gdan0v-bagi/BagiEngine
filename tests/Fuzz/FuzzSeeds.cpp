@@ -40,6 +40,18 @@ namespace BECore::Fuzz {
   <node ref="nodes/Fuzz" name="Renamed" layer="3"><components><component type="TransformComponent" x="40"><rotation x="0" y="0" z="1" w="1"/></component></components></node>
 </nodes></scene></scenes></SceneManager>)";
 
+        /// A scene whose reference patches the canvas node file at both levels, one patch without a target among them
+        constexpr StringView kSceneWithPatches = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node ref="nodes/Fuzz"><components><component type="UICanvasComponent">
+    <patch-set at-path="elements[Title].components[type=UITextComponent]" text="Patched"/>
+    <patch-add at-path="elements[Extra]" before="Title"><element type="UIElement" name="Extra"/></patch-add>
+  </component></components>
+    <patch-add at-path="components[type=TransformComponent]"><component type="TransformComponent" x="3"/></patch-add>
+    <patch-add at-path="children[Mark]"><node name="Mark"/></patch-add>
+    <patch-remove at-path="components[type=ClickableComponent]"/>
+  </node>
+</nodes></scene></scenes></SceneManager>)";
+
         /// A scene with a reference and no override, and one that the node file cannot satisfy
         constexpr StringView kSceneWithReference =
             R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node ref="nodes/Fuzz"/><node ref="nodes/Missing"/></nodes></scene></scenes></SceneManager>)";
@@ -572,6 +584,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kSaveFolder, "save-other-game.bin", MakeSaveFileBytes("OtherGame", kSaveVersionCurrent)});
 
         seeds.push_back({kSceneFolder, "scene-overrides.bin", SceneAndNode(kSceneWithOverrides, kBoxNodeFile)});
+        seeds.push_back({kSceneFolder, "scene-patches.bin", SceneAndNode(kSceneWithPatches, kCanvasNodeFile)});
         seeds.push_back({kSceneFolder, "scene-reference.bin", SceneAndNode(kSceneWithReference, kCanvasNodeFile)});
         seeds.push_back({kSceneFolder, "node-file-only.xml", TextBytes(kBoxNodeFile)});
         seeds.push_back({kSceneFolder, "node-file-canvas.xml", TextBytes(kCanvasNodeFile)});

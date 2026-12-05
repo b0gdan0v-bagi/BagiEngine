@@ -178,7 +178,8 @@ namespace BECore {
          * node is generated (SceneNode::IsGenerated()): a game spawns it, so Save does not write it.
          *
          * A reference that cannot be used, a scene that is not initialized and a @p parent that is not a live node of this scene are one
-         * LOG_ERROR that names the scene and the reference; an empty pointer is returned and the scene is not changed.
+         * LOG_ERROR that names the scene and the reference; an empty pointer is returned and the scene is not changed. A patch of the
+         * reference that is skipped or placed elsewhere is one LOG_WARNING and the node is made.
          *
          * @param loader Reads the node file of the reference
          * @param parent The parent node, the scene's root when null

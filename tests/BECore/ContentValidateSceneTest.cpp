@@ -41,6 +41,18 @@ namespace BECore::Tests {
         EXPECT_NE(message.find("a save removes it"), String::npos) << message.c_str();
     }
 
+    TEST_F(ContentValidateSceneTest, APatchOfAReferenceThatFindsNoTargetIsAWarningAtItsNode) {
+        WriteNodeFile("Hero", R"(<component type="TransformComponent"/>)");
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Hero"><patch-remove at-path="components[type=RectComponent]"/></node>)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(answer.errors, 0u);
+        const String message = MessageOf(answer, "Warning Read Hero||");
+        EXPECT_NE(message.find("nodes/Hero"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("components[type=RectComponent]"), String::npos) << message.c_str();
+    }
+
     TEST_F(ContentValidateSceneTest, WhatTheReaderRefusesOrDoesNotKnowStandsAtTheNodeOfTheFile) {
         ASSERT_NO_FATAL_FAILURE(Start(R"(
 <node name="Hero"/>

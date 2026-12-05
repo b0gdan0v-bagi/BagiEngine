@@ -421,7 +421,7 @@ namespace BECore::Tests {
 <node ref="nodes/Hud" name="Crate" layer="5"><components>
   <component type="TransformComponent" x="100"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
-</components></node>)"));
+</components><patch-add at-path="children[Badge]"><node name="Badge"/></patch-add></node>)"));
 
         const CookReport report = Cook();
         ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
@@ -435,6 +435,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(cooked.Configs().IsBinaryConfig(kSceneConfigName));
         const String fromXml = SceneManagerText(source.Configs(), _tree.Sources());
         EXPECT_TRUE(Contains(fromXml, "Crate"));
+        EXPECT_TRUE(Contains(fromXml, "Badge"));
         EXPECT_TRUE(Contains(fromXml, "sourceRef=\"nodes/Hud\"")) << "the expansion marks the node with its file, as the loader does";
         EXPECT_EQ(SceneManagerText(cooked.Configs(), cooked.Files()), fromXml);
     }
@@ -448,6 +449,20 @@ namespace BECore::Tests {
         ASSERT_NE(row, nullptr);
         EXPECT_EQ(row->outcome, CookOutcome::Failed);
         EXPECT_TRUE(Contains(report.ToText(), "nodes/Missing")) << report.ToText().c_str();
+        EXPECT_FALSE(PathExists(_tree.OutConfig(1) / "SceneConfig.bin"));
+    }
+
+    TEST_F(ContentCookTest, ASceneWithAPatchThatFindsNoTargetFailsTheCook) {
+        _tree.Write(0, "nodes/Hud.xml", HudNodeText("Hud"));
+        _tree.Write(1, "SceneConfig.xml", SceneText(R"(<node ref="nodes/Hud"><patch-remove at-path="children[Gone]"/></node>)"));
+
+        const CookReport report = Cook();
+        EXPECT_FALSE(report.Ok());
+        const CookRow* row = FindRow(report, 1, "SceneConfig.xml");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->outcome, CookOutcome::Failed);
+        EXPECT_TRUE(Contains(report.ToText(), "nodes/Hud")) << report.ToText().c_str();
+        EXPECT_TRUE(Contains(report.ToText(), "children[Gone]")) << report.ToText().c_str();
         EXPECT_FALSE(PathExists(_tree.OutConfig(1) / "SceneConfig.bin"));
     }
 

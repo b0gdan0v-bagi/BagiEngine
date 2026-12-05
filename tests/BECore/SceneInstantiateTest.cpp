@@ -305,6 +305,20 @@ namespace BECore::Tests {
         EXPECT_EQ(ChildNames(scene.GetRootNode()), before);
     }
 
+    TEST_F(SceneInstantiateTest, APatchWithoutATargetIsOneWarningAndTheInstanceIsMade) {
+        Scene& scene = Load(SceneConfigText(kPlainNodes, kMainSceneView800x600));
+        const LogRecorder log;
+
+        const IntrusivePtr<SceneNode> node = scene.InstantiateNode(
+            Ref(R"(<node ref="nodes/Box"><patch-add at-path="children[Mark]"><node name="Mark"/></patch-add><patch-remove at-path="components[type=ClickableComponent]"/></node>)"), _loader);
+
+        ASSERT_TRUE(node);
+        EXPECT_EQ(ChildNames(*node), (Vector<String>{"Mark"}));
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Scene 'Main'", "nodes/Box", "components[type=ClickableComponent]"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+    }
+
     TEST_F(SceneInstantiateTest, ALogLineNamesTheSceneAndTheReference) {
         Scene& scene = Load(SceneConfigText(kPlainNodes, kMainSceneView800x600));
         const LogRecorder log;

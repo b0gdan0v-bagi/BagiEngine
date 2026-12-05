@@ -95,6 +95,14 @@ namespace BECore {
                     findings.Add(eastl::move(finding));
                     continue;
                 }
+                for (const String& warning : read.expansionWarnings) {
+                    ContentFinding finding;
+                    finding.node = read.path;
+                    finding.kind = ContentFindingKind::Read;
+                    finding.severity = ContentSeverity::Warning;
+                    finding.message = Format("the node reference '{}': {}", ShownClientText(read.ref), warning);
+                    findings.Add(eastl::move(finding));
+                }
                 add(StringView(read.path), read.errors, read.warnings);
             }
             return errors;

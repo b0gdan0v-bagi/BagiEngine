@@ -325,8 +325,12 @@ namespace BECore {
 
         pugi::xml_document expanded;
         String error;
-        if (!ExpandNodeReference(reference, loader, true, expanded, error)) {
+        Vector<String> warnings;
+        if (!ExpandNodeReference(reference, loader, true, expanded, error, &warnings)) {
             return fail(error);
+        }
+        for (const String& warning : warnings) {
+            LOG_WARNING("Scene '{}': instance of '{}': {}", _name.CStr(), ref, warning);
         }
 
         auto node = DeserializeNode(expanded.document_element(), Format("{} instance of {}", _name.CStr(), ref));

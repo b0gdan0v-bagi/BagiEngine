@@ -42,8 +42,12 @@ namespace BECore {
         for (const String& error : expansion.errors) {
             LOG_ERROR("Config '{}': {}", configName, error);
         }
+        for (const String& warning : expansion.warnings) {
+            LOG_WARNING("Config '{}': {}", configName, warning);
+        }
         if (findings != nullptr) {
             findings->expansionErrors = expansion.errors;
+            findings->expansionWarnings = expansion.warnings;
         }
 
         XmlDeserializer deserializer;

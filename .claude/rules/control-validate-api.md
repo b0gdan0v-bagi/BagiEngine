@@ -26,7 +26,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 | `kind` | What | `severity` |
 |--------|------|------------|
 | `Reference` | A sprite name, a file or a node file that a field names and that is not there | `Error` |
-| `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know | `Error`, an unknown key `Warning` |
+| `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know; a patch of a `<node ref>` that is skipped or placed elsewhere (`Scene/Overrides/CLAUDE.md`) | `Error`, an unknown key and a patch `Warning` |
 | `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line | `Error` |
 | `SaveNote` | A note a save would write now. An authored node of a scene under a generated one, which is not saved, is `Error`; an instance written inline, the lost link of a nested one and an element rewritten whole (of a scene or a node file) are `Warning` | both |
 | `Layout` | A finding of `UILayoutValidator` for an authored canvas, its kind and rect in the message, with the options of `ui_tree`. `MissingRegion` is `Warning` (a game publishes regions while it runs) | `Error`, `MissingRegion` `Warning` |
@@ -78,7 +78,7 @@ The copy a save wrote is turned into the text of a file, parsed again and read i
 
 ## The cook (`Cook/DocumentCook.h`)
 
-With `cook: true` the `<scene>` of the saved form is cooked in memory (`CookSceneElement`): the content version, the references, the fields of the scene and each node, read as errors whatever `--strict-config` says. An unknown key, which is a warning of a load, therefore fails here as it fails `<exe> --cook`. The other scenes of the file and the root of the document are not cooked.
+With `cook: true` the `<scene>` of the saved form is cooked in memory (`CookSceneElement`): the content version, the references, the fields of the scene and each node, read as errors whatever `--strict-config` says. An unknown key or a patch without a target, warnings of a load, therefore fail here as they fail `<exe> --cook`. The other scenes of the file and the root of the document are not cooked.
 
 ## Not checked
 

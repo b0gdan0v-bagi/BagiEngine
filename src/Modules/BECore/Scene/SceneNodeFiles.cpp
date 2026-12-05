@@ -51,6 +51,13 @@ namespace BECore {
             return {};
         }
 
+        /// Puts @p prefix in front of the messages of @p messages from @p first on
+        void Prefix(Vector<String>& messages, size_t first, StringView prefix) {
+            for (size_t i = first; i < messages.size(); ++i) {
+                messages[i] = Format("{}: {}", prefix, messages[i]);
+            }
+        }
+
         /// Checks the whole reference element and looks every component up in @p node, changing nothing
         bool CollectOverrides(pugi::xml_node node, pugi::xml_node reference, Vector<ComponentOverride>& overrides, String& error) {
             for (pugi::xml_attribute attr = reference.first_attribute(); attr; attr = attr.next_attribute()) {
@@ -63,7 +70,7 @@ namespace BECore {
 
             pugi::xml_node componentsEl;
             for (pugi::xml_node child = reference.first_child(); child; child = child.next_sibling()) {
-                if (child.type() != pugi::node_element) {
+                if (child.type() != pugi::node_element || IsNodePatchElement(child)) {
                     continue;
                 }
                 if (StringView{child.name()} != kComponentsElementName) {
@@ -75,6 +82,9 @@ namespace BECore {
                     return false;
                 }
                 componentsEl = child;
+            }
+            if (!CheckNodePatches(reference, error)) {
+                return false;
             }
 
             for (pugi::xml_node source = componentsEl.first_child(); source; source = source.next_sibling()) {
@@ -103,6 +113,10 @@ namespace BECore {
                 }
                 error = CheckFieldSpelling(source, type);
                 if (!error.empty()) {
+                    return false;
+                }
+                if (String reason; !CheckNodePatches(source, reason)) {
+                    error = Format("component '{}': {}", type, reason);
                     return false;
                 }
                 overrides.push_back({source, target});
@@ -232,7 +246,8 @@ namespace BECore {
         /// The one implementation of a reference: puts a copy of the cached file's `<node>` into @p parent (before @p before,
         /// at the end when that is empty) and applies the overrides to the copy. On false nothing of it is left in @p parent.
         /// The copy goes straight into the document that keeps it: a `xml_document` of its own per reference would cost a page
-        bool InsertInstance(pugi::xml_node reference, NodeFileCache& cache, NodeFileLoaderRef loader, bool markSource, pugi::xml_node parent, pugi::xml_node before, String& error) {
+        bool InsertInstance(pugi::xml_node reference, NodeFileCache& cache, NodeFileLoaderRef loader, bool markSource, pugi::xml_node parent, pugi::xml_node before, String& error,
+                            Vector<String>* warnings) {
             const char* ref = reference.attribute(kNodeRefAttribute.data()).as_string();
             if (!IsValidNodeRef(ref)) {
                 error = "not a valid reference (segments of letters, digits, '_' and '-' separated by '/')";
@@ -249,7 +264,7 @@ namespace BECore {
             pugi::xml_node node = before ? parent.insert_copy_before(source, before) : parent.append_copy(source);
             // The version is a fact about the file, not about the node in the live scene
             node.remove_attribute(kContentVersionAttribute.data());
-            if (!ApplyNodeOverrides(node, reference, error)) {
+            if (!ApplyNodeOverrides(node, reference, error, warnings)) {
                 parent.remove_child(node);
                 return false;
             }
@@ -259,8 +274,9 @@ namespace BECore {
             return true;
         }
 
-        void Fail(NodeExpansion& result, StringView scene, StringView ref, StringView reason) {
-            result.errors.push_back(Format("scene '{}': node reference '{}': {}", scene, ref, reason));
+        /// What an expansion puts in front of a message about the reference @p ref of the scene @p scene
+        String ReferenceLabel(StringView scene, StringView ref) {
+            return Format("scene '{}': node reference '{}'", scene, ref);
         }
 
         void ExpandScene(pugi::xml_node sceneEl, NodeFileCache& cache, NodeFileLoaderRef loader, bool markSource, NodeExpansion& result) {
@@ -277,10 +293,14 @@ namespace BECore {
                     }
 
                     String error;
-                    if (InsertInstance(el, cache, loader, markSource, nodesEl, el, error)) {
+                    const size_t known = result.warnings.size();
+                    if (InsertInstance(el, cache, loader, markSource, nodesEl, el, error, &result.warnings)) {
                         ++result.expanded;
+                        if (result.warnings.size() != known) {
+                            Prefix(result.warnings, known, ReferenceLabel(sceneName, refAttr.as_string()));
+                        }
                     } else {
-                        Fail(result, sceneName, refAttr.as_string(), error);
+                        result.errors.push_back(Format("{}: {}", ReferenceLabel(sceneName, refAttr.as_string()), error));
                     }
                     nodesEl.remove_child(el);
                 }
@@ -309,7 +329,7 @@ namespace BECore {
         return segmentLength != 0;
     }
 
-    bool ApplyNodeOverrides(pugi::xml_node node, pugi::xml_node reference, String& error) {
+    bool ApplyNodeOverrides(pugi::xml_node node, pugi::xml_node reference, String& error, Vector<String>* warnings) {
         Vector<ComponentOverride> overrides;
         if (!CollectOverrides(node, reference, overrides, error)) {
             return false;
@@ -320,16 +340,24 @@ namespace BECore {
                 SetXmlAttribute(node, name.data(), attr.value());
             }
         }
+        Vector<String> unheard;
+        Vector<String>& skipped = warnings != nullptr ? *warnings : unheard;
         for (const ComponentOverride& item : overrides) {
             MergeOverrideFields(item.target, item.source, kComponentTypeAttribute);
+            const size_t known = skipped.size();
+            ApplyNodePatches(item.target, item.source, skipped);
+            if (skipped.size() != known) {
+                Prefix(skipped, known, Format("component '{}'", item.source.attribute(kComponentTypeAttribute.data()).as_string()));
+            }
         }
+        ApplyNodePatches(node, reference, skipped);
         return true;
     }
 
-    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error) {
+    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error, Vector<String>* warnings) {
         out.reset();
         NodeFileCache cache;
-        return InsertInstance(reference, cache, loader, markSource, out, {}, error);
+        return InsertInstance(reference, cache, loader, markSource, out, {}, error, warnings);
     }
 
     NodeExpansion ExpandNodeReferences(pugi::xml_node configRoot, NodeFileLoaderRef loader, bool markSource) {

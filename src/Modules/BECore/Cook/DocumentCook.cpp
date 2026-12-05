@@ -76,6 +76,9 @@ namespace BECore {
         const DetachedSceneFields fields = ReadSceneFieldsDetached(sceneEl, DiagnosticsMode::Error);
         CookScenePart({}, *fields.scene, fields.errors, fields.warnings, findings);
         for (const DetachedNode& read : ReadSceneNodesDetached(sceneEl, loader, DiagnosticsMode::Error, StringView(what))) {
+            for (const String& warning : read.expansionWarnings) {
+                findings.push_back({read.path, Format("the node reference '{}': {}", read.ref, warning)});
+            }
             if (read.node) {
                 CookScenePart(StringView(read.path), *read.node, read.errors, read.warnings, findings);
             } else {
