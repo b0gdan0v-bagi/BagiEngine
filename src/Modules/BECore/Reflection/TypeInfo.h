@@ -124,6 +124,8 @@ namespace BECore {
         StringView cppName;
         FieldAttributes attributes;
         const TypeDesc* type = nullptr;
+        /// The accessor of the field is the generic one of an object (`DataAccessor::kLoadsInPlace`); false for a hand-written one, whatever the type's kind
+        bool loadsInPlace = false;
         /**
          * @brief `FactoryTraits<Base>::elementName` when the field is a pointer to, or a list of pointers to, a factory base; else empty
          *
@@ -340,6 +342,9 @@ namespace BECore {
             desc.cppName = info.name;
             desc.attributes = info.attributes;
             desc.type = &DescribeType<Member>();
+            desc.loadsInPlace = requires {
+                Ser::DataAccessor<Member>::kLoadsInPlace;
+            };
             desc.factoryElementName = FactoryElementNameOf<Member>();
             desc.offset = SubobjectOffset<T>([](const T* object) { return static_cast<const void*>(std::addressof(object->*ptr)); });
             desc.address = &FieldAddress<T, ptr>;

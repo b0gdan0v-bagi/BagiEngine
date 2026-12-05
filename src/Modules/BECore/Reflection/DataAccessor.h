@@ -603,6 +603,9 @@ namespace BECore {
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<!std::is_arithmetic_v<T> && !std::is_enum_v<T> && !::BECore::Detail::IsIntrusivePtr<T> && ::BECore::Detail::HasSerialize<T, ISerializer> &&
                                                 ::BECore::Detail::HasDeserialize<T, IDeserializer>>> {
+            /// The value is the object `key` of what its `Serialize` writes, and a load reads into the value as it is: a writer may leave members out of it
+            static constexpr bool kLoadsInPlace = true;
+
             static void Save(ISerializer& s, const T& value, eastl::string_view key) {
                 if (s.BeginObject(key)) {
                     value.Serialize(s);
