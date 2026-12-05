@@ -25,6 +25,9 @@ namespace BECore {
         float GetDisplayScale() const override;
         Rect GetSafeArea() const override;
         void SetTitle(StringView title) override;
+        void StartTextInput(const TextInputRequest& request) override;
+        void StopTextInput() override;
+        [[nodiscard]] bool IsTextInputActive() const override;
         bool IsHeadless() const override {
             return _headless;
         }
@@ -95,6 +98,7 @@ namespace BECore {
         String _configuredTitle;
         bool _headless = false;
         bool _hidden = false;
+        bool _textInputDigits = false;  ///< the keyboard the running text input was started with
         RenderBackendChoice _backend = RenderBackendChoice::Auto;
         /// What SetHeadlessSimulation() asked for; kept over Destroy(), like _headless
         Optional<WindowSize> _startSize;

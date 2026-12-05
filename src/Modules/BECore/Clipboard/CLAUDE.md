@@ -27,12 +27,13 @@ The text clipboard of the game: `CoreManager::GetClipboard()` (`Clipboard`), wit
 - **A callback may ask again.** The new request is answered at the next `Update()` (no unbounded loop in one `Update()`). A callback must not call `Update()` (ignored).
 - **`SetBackend` during a read** asks the new backend again for the requests of the old read, first in line.
 - **Pastes.** `RequestPaste()` is a `RequestText` whose `Ok` answer is emitted as `PasteEvent` (the shortcut of the SDL backend uses it); `Empty` and `Refused` emit nothing. `Update()` also asks `TakePasted` (up to a few per call; also when `IsAvailable()` is false: a page over plain `http://` has no API but its `paste` event comes) and emits `PasteEvent` for each, but **drops a paste while `CoreManager::GetPause().IsPaused()`**: a paste the game was not running for is not kept for later. An answer to a request is not dropped by a pause.
+- A focused text field listens for `PasteEvent` and takes the text (`BECore/Input/CLAUDE.md`, "Text focus"); the game's listeners get the event all the same.
 - If a browser delivers both the shortcut and the `paste` event for one press the game gets two identical `PasteEvent`s. This is accepted: pasting the same text twice is harmless.
 - **Zero allocations** in a steady frame: `Update()` with nothing pending does not allocate (the containers are members and keep their capacity).
 
 ## Desktop
 
-`SDLClipboardBackend` (`SDL/src/CoreSDL/SDLClipboard.h`) runs on `SDL_SetClipboardText` / `SDL_GetClipboardText`; `SDL3ApplicationFabric::Create` installs it (`MakePlatformClipboardBackend()`). It is available once SDL video is initialised, and a read finishes at once (answered at the next `Update()` all the same). A headless run (the `dummy` driver) keeps the clipboard in SDL's memory, so a control smoke never touches the system one. The paste shortcut (`IsPasteShortcut`: V with Cmd on Apple, Ctrl elsewhere, Shift allowed, Alt and the other primary modifier not, no key repeat) is turned into `RequestPaste()` by `SDLEventsProvider` under the rules of keys: not while paused and not while ImGui wants the keyboard; the `KeyDownEvent` is emitted as before.
+`SDLClipboardBackend` (`SDL/src/CoreSDL/SDLClipboard.h`) runs on `SDL_SetClipboardText` / `SDL_GetClipboardText`; `SDL3ApplicationFabric::Create` installs it (`MakePlatformClipboardBackend()`). It is available once SDL video is initialised, and a read finishes at once (answered at the next `Update()` all the same). A headless run (the `dummy` driver) keeps the clipboard in SDL's memory, so a control smoke never touches the system one. The paste shortcut (`IsPasteShortcut`: V with Cmd on Apple, Ctrl elsewhere, Shift allowed, Alt and the other primary modifier not, no key repeat) is turned into `RequestPaste()` by `SDLEventsProvider` under the rules of keys: not while paused and not while ImGui wants the keyboard.
 
 ## Browser
 

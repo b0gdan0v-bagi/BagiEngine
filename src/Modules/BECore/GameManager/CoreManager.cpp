@@ -267,6 +267,7 @@ namespace BECore {
                 BE_PROFILE_SCOPE("Input");
                 _eventsProviderManager->ProcessEvents();
                 _clipboard->Update();  // the answers of the reads and the pastes of the page, after the input that asked for them
+                _uiInput->GetTextInput().Update();
                 if (_fileWatcher->Update()) {
                     _frameDemand->Request();  // what a callback changed may take another frame to show
                 }
