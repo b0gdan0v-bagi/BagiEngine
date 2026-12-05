@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/MainWindow/TextInputRequest.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
 #include <Events/SubscriptionHolder.h>
@@ -42,6 +43,14 @@ namespace BECore {
         virtual void OnTextFocusLost() = 0;
     };
 
+    /// Where the render output lies on the window when it is not the window itself (the editor's viewport): its pixel p is at origin + p * scale, in window units
+    struct TextOutputPlacement {
+        Vec2 origin;
+        float scale = 1.0f;
+
+        [[nodiscard]] constexpr bool operator==(const TextOutputPlacement&) const = default;
+    };
+
     /**
      * @brief The one holder of the keyboard's text focus, a member of UIInput (`CoreManager::GetUIInput().GetTextInput()`).
      *
@@ -76,6 +85,12 @@ namespace BECore {
         bool DispatchTextEditing(StringView composition);
         bool DispatchKeyDown(SDL_Keycode key, SDL_Keymod mod, bool repeat);
 
+        /// Whoever shows the render output somewhere inside the window says where, so the window is told where the field really is; empty: the output fills the window.
+        /// Taken at the next Update() or Focus()
+        void SetOutputPlacement(const Optional<TextOutputPlacement>& placement) {
+            _placement = placement;
+        }
+
         /// Once per frame, after the input: blurs a holder that no longer keeps the focus and keeps the window's text input in step with it
         void Update();
 
@@ -96,6 +111,7 @@ namespace BECore {
 
         IUITextHandler* _handler = nullptr;
         Optional<TextInputRequest> _sent;  ///< in window units; empty when the window was asked for nothing
+        Optional<TextOutputPlacement> _placement;
         uint32_t _claims = 0;
         bool _windowTakesText = false;  ///< the window said text input is on after the last request, so an "off" later is an end from outside
     };

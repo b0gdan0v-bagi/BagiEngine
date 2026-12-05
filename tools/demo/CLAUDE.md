@@ -25,7 +25,7 @@ A 1280 x 720 view. Each kind of thing sits under a group node (no components of 
 | `Tweens` | `SlidingStar`, `TurningRing`, `BobbingArrow` | `DemoTweenComponent`: move and turn there and back |
 | `Particles` | `Fountain`, `Sparks` | a looping emitter, and a one-shot one that fires at the start and again on the action `DemoBurst` |
 | `Bindings` | the node itself | `BindingsComponent` with `DemoBindings`: the game side of the `Animate` toggle in data (`Bindings/CLAUDE.md`) |
-| `Panel` (layer 10) | the node itself | a `SceneView` canvas (it scales with the editor's viewport): `Burst`, the `Animate` toggle, the `Emission` slider and its label; beside it `DemoControlsComponent` |
+| `Panel` (layer 10) | the node itself | a `SceneView` canvas (it scales with the editor's viewport): the text field `NameField` (nothing answers it: it is there to be typed into, near the top so a phone's keyboard leaves it in sight), `Burst`, the `Animate` toggle, the `Emission` slider and its label; beside it `DemoControlsComponent` |
 | `Tutorial` (layer 100) | the node itself | the screen of the tour (`Tutorial/CLAUDE.md`, "The screen"): the overlay, its canvas and `DemoTutorialComponent`; it shows nothing until the tour runs |
 
 Moving a node does not move its caption.

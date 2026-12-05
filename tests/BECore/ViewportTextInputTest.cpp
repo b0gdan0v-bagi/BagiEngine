@@ -1,0 +1,145 @@
+// The Viewport while a field of the game holds the text focus, drawn in an ImGui context with no backend and keyboard navigation on.
+
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/UIInput.h>
+#include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/SceneManager.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/RecordingTextHandler.h>
+#include <Common/RecordingTextWindow.h>
+#include <Common/Require.h>
+#include <Widgets/Viewport/ViewportWidget.h>
+#include <gtest/gtest.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr int kSettleFrames = 3;
+        constexpr const char* kViewport = "Viewport";
+        constexpr const char* kOtherWindow = "Other";
+
+        class ImageTarget final : public IRenderTarget {
+        public:
+            ImageTarget(uint32_t width, uint32_t height) : _width(width), _height(height) {}
+
+            uint32_t GetWidth() const override {
+                return _width;
+            }
+
+            uint32_t GetHeight() const override {
+                return _height;
+            }
+
+            void* GetImGuiTextureId() const override {
+                return const_cast<ImageTarget*>(this);
+            }
+
+        private:
+            uint32_t _width;
+            uint32_t _height;
+        };
+
+        class TargetRenderer final : public RecordingRenderer {
+        public:
+            IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override {
+                return New<ImageTarget>(width, height);
+            }
+        };
+
+    }  // namespace
+
+    class ViewportTextInputTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            CoreManager::GetRendererManager().SetRenderer(New<TargetRenderer>());
+            _window = New<RecordingTextWindow>();
+            CoreManager::GetMainWindowManager().SetMainWindow(_window);
+            _scenes = New<SceneManager>();
+            EngineEnvironment::UseSceneManager(_scenes);
+
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = kDisplaySize;
+            io.IniFilename = nullptr;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+            _viewport = New<ViewportWidget>();
+            XmlDeserializer widgetConfig;
+            ASSERT_TRUE(_viewport->Initialize(widgetConfig));
+        }
+
+        void TearDown() override {
+            CoreManager::GetUIInput().GetTextInput().Release(_field);
+            _viewport.Reset();
+            ImGui::DestroyContext();
+            EngineEnvironment::UseSceneManager({});
+            _scenes.Reset();
+            CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
+            CoreManager::GetRendererManager().SetRenderer({});
+        }
+
+        /// Frames in which the window @p focused has ImGui's focus
+        void Frames(const char* focused) {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                ImGui::GetIO().DeltaTime = kFrameSeconds;
+                ImGui::NewFrame();
+                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                _viewport->Update();
+                ImGui::Begin(kOtherWindow);
+                ImGui::End();
+                ImGui::SetWindowFocus(focused);
+                ImGui::Render();
+            }
+        }
+
+        IntrusivePtr<RecordingTextWindow> _window;
+        IntrusivePtr<SceneManager> _scenes;
+        IntrusivePtr<ViewportWidget> _viewport;
+        RecordingTextHandler _field;
+    };
+
+    TEST_F(ViewportTextInputTest, AFieldGetsTheKeysThatKeyboardNavigationWouldKeepInTheFocusedViewport) {
+        Frames(kViewport);
+        ASSERT_TRUE(ImGui::GetIO().WantCaptureKeyboard);
+
+        CoreManager::GetUIInput().GetTextInput().Focus(_field);
+        Frames(kViewport);
+        EXPECT_FALSE(ImGui::GetIO().WantCaptureKeyboard);
+
+        Frames(kOtherWindow);
+        EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard) << "the keys of another panel are not the field's";
+
+        CoreManager::GetUIInput().GetTextInput().Blur();
+        Frames(kViewport);
+        EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard);
+    }
+
+    TEST_F(ViewportTextInputTest, TheInputMethodIsToldWhereTheFieldIsOnTheImage) {
+        Frames(kViewport);
+        CoreManager::GetUIInput().GetTextInput().Focus(_field);
+
+        // The image fills the content of the window at one unit a pixel, whatever the density of the window
+        const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
+        ASSERT_NE(window, nullptr);
+        const ImVec2 image = window->ContentRegionRect.Min;
+        const Rect area = Back(_window->starts).area;
+        EXPECT_NEAR(area.x, image.x + _field.request.area.x, 1.0f);
+        EXPECT_NEAR(area.y, image.y + _field.request.area.y, 1.0f);
+        EXPECT_FLOAT_EQ(area.w, _field.request.area.w);
+        EXPECT_FLOAT_EQ(area.h, _field.request.area.h);
+    }
+
+}  // namespace BECore::Tests

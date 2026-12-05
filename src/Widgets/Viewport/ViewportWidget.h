@@ -41,6 +41,9 @@ namespace BECore {
     // see during the scene pass is the simulated one; a device or custom size renders the target at exactly that size and shows it scaled down to fit the panel
     // (never above 100%), the mouse is mapped back through that zoom. A forced view variant (Scene::SetViewOverride) lives around the viewport's own pass only.
     //
+    // While a field of the scene holds the text focus (UITextInput) and the window is focused, ImGui does not capture the keyboard, the window takes no keyboard
+    // navigation and the viewport reads no key of its own; the widget also tells UITextInput where the target lies on the window, for the input method.
+    //
     // The image is covered by an InvisibleButton (an item with an id: a press on it is always seen and never moves the
     // window) and its mouse is the game's input as the window's (ViewportPointer). The input mode (ViewportInputMode) says
     // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click.
@@ -87,6 +90,9 @@ namespace BECore {
 
         /// `Begin` of the "Viewport" window in either mode; the focus arriving at it makes the scene the undo target
         [[nodiscard]] bool BeginViewportWindow();
+
+        /// Inside the focused "Viewport" window: gives the keys to the field of the game that holds the text focus
+        void YieldKeyboardToTextField() const;
 
         // The grid preference of the editor (EditorLayoutWidget sends it on its first frame and on every change)
         void OnPreferencesChanged(const EditorPreferencesChangedEvent& event);

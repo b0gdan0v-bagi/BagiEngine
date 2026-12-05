@@ -111,8 +111,9 @@ namespace BECore {
             return;
         }
         TextInputRequest request = _handler->GetTextInputRequest();
-        const float density = window->GetPixelDensity();
-        request.area = Rect(request.area.x / density, request.area.y / density, request.area.w / density, request.area.h / density);
+        const TextOutputPlacement placement = _placement ? *_placement : TextOutputPlacement{Vec2(), 1.0f / window->GetPixelDensity()};
+        const Rect& area = request.area;
+        request.area = Rect(placement.origin.x + area.x * placement.scale, placement.origin.y + area.y * placement.scale, area.w * placement.scale, area.h * placement.scale);
         if (_sent && *_sent == request) {
             return;
         }

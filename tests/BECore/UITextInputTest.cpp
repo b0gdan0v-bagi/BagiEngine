@@ -4,58 +4,13 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
+#include <Common/RecordingTextWindow.h>
 #include <Events/ClipboardEvents.h>
 #include <imgui.h>
 
 namespace BECore::Tests {
 
     namespace {
-
-        constexpr float kDensity = 2.0f;
-
-        /// A window of a Retina display that keeps what it was asked of its text input
-        class TextWindow : public IMainWindow {
-        public:
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
-            }
-
-            void Destroy() override {}
-
-            bool IsValid() const override {
-                return true;
-            }
-
-            int GetWidth() const override {
-                return 800;
-            }
-
-            int GetHeight() const override {
-                return 600;
-            }
-
-            float GetPixelDensity() const override {
-                return kDensity;
-            }
-
-            void StartTextInput(const TextInputRequest& request) override {
-                starts.push_back(request);
-                active = true;
-            }
-
-            void StopTextInput() override {
-                ++stops;
-                active = false;
-            }
-
-            [[nodiscard]] bool IsTextInputActive() const override {
-                return active;
-            }
-
-            Vector<TextInputRequest> starts;
-            int stops = 0;
-            bool active = false;
-        };
 
         /// A window that takes no text: the defaults of IMainWindow
         class PlainWindow : public IMainWindow {
@@ -112,7 +67,7 @@ namespace BECore::Tests {
     class UITextInputTest : public ::testing::Test {
     protected:
         void SetUp() override {
-            _window = New<TextWindow>();
+            _window = New<RecordingTextWindow>();
             CoreManager::GetMainWindowManager().SetMainWindow(_window);
         }
 
@@ -123,7 +78,7 @@ namespace BECore::Tests {
             }
         }
 
-        IntrusivePtr<TextWindow> _window;
+        IntrusivePtr<RecordingTextWindow> _window;
         RecordingTextHandler _name;
         RecordingTextHandler _code;
         UIInput _input;
@@ -146,6 +101,21 @@ namespace BECore::Tests {
 
         ASSERT_EQ(_window->starts.size(), 1u);
         EXPECT_TRUE(_window->starts[0] == (TextInputRequest{Rect(5.0f, 10.0f, 50.0f, 15.0f), true}));
+    }
+
+    TEST_F(UITextInputTest, AnOutputShownInsideTheWindowPutsTheFieldWhereItIsSeen) {
+        _text.Focus(_name);
+        _text.SetOutputPlacement(TextOutputPlacement{{300.0f, 40.0f}, 0.5f});
+        _text.Update();
+
+        ASSERT_EQ(_window->starts.size(), 2u);
+        EXPECT_TRUE(_window->starts[1] == (TextInputRequest{Rect(305.0f, 50.0f, 50.0f, 15.0f), false}));
+
+        _text.SetOutputPlacement(std::nullopt);
+        _text.Update();
+
+        ASSERT_EQ(_window->starts.size(), 3u);
+        EXPECT_TRUE(_window->starts[2] == _window->starts[0]);
     }
 
     TEST_F(UITextInputTest, TypedTextCompositionAndKeysGoToTheHolder) {

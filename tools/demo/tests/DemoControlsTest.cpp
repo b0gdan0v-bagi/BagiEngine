@@ -1,4 +1,5 @@
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <Common/UITestSupport.h>
 #include <tests/DemoSceneFixture.h>
@@ -81,6 +82,16 @@ namespace BECore::Demo::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click("Burst"));
         EXPECT_EQ(sparks.GetLiveCount(), static_cast<size_t>(sparks._effect.burstCount));
+    }
+
+    TEST_F(DemoControlsTest, TextTypedIntoTheNameFieldReachesItsVariable) {
+        LoadScene();
+        Update();
+
+        ASSERT_NO_FATAL_FAILURE(Click("NameField"));
+        UITextInput& input = CoreManager::GetUIInput().GetTextInput();
+        ASSERT_TRUE(input.DispatchText("Ada")) << "the click gave the field no text focus";
+        EXPECT_EQ(Variable(DemoNames::nameVar), "Ada");
     }
 
     TEST_F(DemoControlsTest, ThePanelFitsItsTextAndPassesTheValidator) {
