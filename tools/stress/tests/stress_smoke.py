@@ -693,20 +693,18 @@ def temporary_editor_directory() -> Iterator[None]:
                 os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
-# The Vulkan backend has no blend modes and says so once, the first time the sprites scene asks for one
-GPU_TOLERATED = ("the blend mode Add is not implemented",)
 GPU_SPRITES_FLAGS = ["--stress-scene=sprites", f"--stress-count={GPU_SPRITES_COUNT}"]
 GPU_UNBATCHED_FLAGS = [*GPU_SPRITES_FLAGS, "--stress-no-batching"]
 GPU_BATCHED = functools.partial(scenario_gpu_batching, batching=True)
 GPU_UNBATCHED = functools.partial(scenario_gpu_batching, batching=False)
 
-# (name, backend, flags, scenario, tolerated log lines): a fresh game on a hidden window of the GPU; a machine without the backend skips them (never a failure)
-GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None], tuple[str, ...]]] = [
-    ("sdl-gpu batched", "sdl-gpu", GPU_SPRITES_FLAGS, GPU_BATCHED, GPU_TOLERATED),
-    ("sdl-gpu unbatched", "sdl-gpu", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED, GPU_TOLERATED),
-    ("vulkan batched", "vulkan", GPU_SPRITES_FLAGS, GPU_BATCHED, GPU_TOLERATED),
-    ("vulkan unbatched", "vulkan", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED, GPU_TOLERATED),
-    ("vulkan cube", "vulkan", CUBE_FLAGS, scenario_gpu_cube, ()),
+# (name, backend, flags, scenario): a fresh game on a hidden window of the GPU; a machine without the backend skips them (never a failure)
+GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
+    ("sdl-gpu batched", "sdl-gpu", GPU_SPRITES_FLAGS, GPU_BATCHED),
+    ("sdl-gpu unbatched", "sdl-gpu", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
+    ("vulkan batched", "vulkan", GPU_SPRITES_FLAGS, GPU_BATCHED),
+    ("vulkan unbatched", "vulkan", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
+    ("vulkan cube", "vulkan", CUBE_FLAGS, scenario_gpu_cube),
 ]
 
 
@@ -801,11 +799,11 @@ def main() -> int:
     except SmokeFailure as error:
         print(f"FAILED (editor cycle): {error}")
         return EXIT_FAILED
-    for name, backend, scene_flags, scenario, tolerated in GPU_SCENARIOS:
+    for name, backend, scene_flags, scenario in GPU_SCENARIOS:
         print(f"{name}: running", flush=True)
         flags = [*scene_flags, "--hidden-window", f"--backend={backend}"]
         try:
-            play_with_retry(exe, flags, scenario, args.port, name, tolerated, headless=False)
+            play_with_retry(exe, flags, scenario, args.port, name, headless=False)
         except BackendUnavailable as error:
             print(f"SKIPPED ({name}): {error}")
         except SmokeFailure as error:

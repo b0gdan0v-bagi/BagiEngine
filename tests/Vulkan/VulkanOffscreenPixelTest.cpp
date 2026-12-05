@@ -1,6 +1,9 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/MipChain.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <Common/GpuPassCases.h>
+#include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <Vulkan/VulkanTestSupport.h>
 
@@ -14,6 +17,25 @@ namespace BECore::Tests {
         const Color kBackground{40, 90, 200, 255};
         const Color kOrange{220, 120, 30, 255};
         const Color kGreen{20, 200, 60, 255};
+        const Color kGrey{90, 90, 90, 255};
+        // What the blend modes are drawn with: Add adds the first, Multiply scales by the second
+        const Color kAdded{150, 60, 0, 255};
+        const Color kFactor{255, 128, 0, 255};
+
+        // What kAdded and kFactor make of kGrey in linear light, as the target encodes it
+        Color AddedOverGrey() {
+            const float grey = SrgbToLinear(kGrey.r);
+            return {GpuPass::Encode(grey + SrgbToLinear(kAdded.r)), GpuPass::Encode(grey + SrgbToLinear(kAdded.g)), kGrey.b, 255};
+        }
+
+        Color MultipliedGrey() {
+            return {kGrey.r, GpuPass::Encode(SrgbToLinear(kGrey.g) * SrgbToLinear(kFactor.g)), 0, 255};
+        }
+
+        void DrawRect(VulkanRendererBackend& backend, const Rect& rect, const Color& color, BlendMode blend) {
+            const ScopedBlendMode mode(backend, blend);
+            backend.DrawFilledRect(rect.x, rect.y, rect.w, rect.h, color);
+        }
 
         // The picture of the cases of the mip chain, and the side it is shrunk to: an eighth, which is level 3
         constexpr uint32_t kLargeSide = 64;
@@ -212,6 +234,145 @@ namespace BECore::Tests {
                 ExpectPixel(image, 8, 8, kBackground);
                 ExpectPixel(image, 24, 24, kBackground);
                 ExpectPixel(image, 48, 32, kOrange);
+            }
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, TheBlendModeOfA2DDrawCombinesItInLinearLight) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const Array<uint8_t, kPixelChannels> pixel{255, 255, 255, 255};
+            const IntrusivePtr<ITexture> white = backend.CreateTexture(pixel.data(), 1, 1);
+            ASSERT_TRUE(white);
+
+            const PixelBuffer image = CaptureFrame(backend, kGrey, [&] {
+                DrawRect(backend, {0.0f, 0.0f, 16.0f, 16.0f}, kAdded, BlendMode::Add);
+                DrawRect(backend, {16.0f, 0.0f, 16.0f, 16.0f}, kFactor, BlendMode::Multiply);
+                // Alpha 0 leaves the target alone
+                DrawRect(backend, {32.0f, 0.0f, 16.0f, 16.0f}, Color{0, 0, 0, 0}, BlendMode::Multiply);
+                DrawRect(backend, {48.0f, 0.0f, 16.0f, 16.0f}, kAdded, BlendMode::Alpha);
+                const ScopedBlendMode add(backend, BlendMode::Add);
+                backend.DrawTexture(*white, nullptr, 0.0f, 24.0f, 16.0f, 16.0f, kAdded);
+            });
+            ExpectPixel(image, 8, 8, AddedOverGrey());
+            ExpectPixel(image, 24, 8, MultipliedGrey());
+            ExpectPixel(image, 40, 8, kGrey);
+            ExpectPixel(image, 56, 8, kAdded);
+            ExpectPixel(image, 8, 32, AddedOverGrey());
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, The2DDrawsAfterAPassOfTheDeviceKeepTheirBlendAndClip) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const GpuPass::Painter painter(backend);
+            ASSERT_TRUE(painter.device);
+            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth, kHeight);
+            const IntrusivePtr<Mesh> middle = painter.Quad(-0.25f, -0.5f, 0.25f, 0.5f);
+
+            for (int frame = 0; frame <= VulkanRendererBackend::kMaxFramesInFlight; ++frame) {
+                SCOPED_TRACE(::testing::Message() << "frame " << frame);
+                const PixelBuffer image = CaptureFrame(backend, kGrey, [&] {
+                    backend.PushClipRect(Rect{0.0f, 0.0f, 20.0f, static_cast<float>(kHeight)});
+                    DrawRect(backend, {0.0f, 0.0f, 32.0f, 12.0f}, kAdded, BlendMode::Add);
+                    painter.Paint(GpuPass::LoadingPass(depth.Get()), *middle, kGreen);
+                    // The blend mode and the clip of the draw before the pass, on a command buffer the pass has bound its own state in
+                    DrawRect(backend, {0.0f, 36.0f, 32.0f, 12.0f}, kAdded, BlendMode::Add);
+                    backend.PopClipRect();
+                    DrawRect(backend, {48.0f, 36.0f, 16.0f, 12.0f}, kFactor, BlendMode::Multiply);
+                });
+                ExpectPixel(image, 8, 6, AddedOverGrey());
+                ExpectPixel(image, 26, 6, kGrey);
+                ExpectPixel(image, 32, 24, kGreen);
+                ExpectPixel(image, 8, 42, AddedOverGrey());
+                ExpectPixel(image, 26, 42, kGrey);
+                ExpectPixel(image, 56, 42, MultipliedGrey());
+            }
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, ARenderTargetAndTheBackBufferEachTakeThe2DDrawsInTheirOwnPixels) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(GpuPass::kTargetWidth, GpuPass::kTargetHeight);
+            ASSERT_TRUE(target);
+            for (int frame = 0; frame <= VulkanRendererBackend::kMaxFramesInFlight; ++frame) {
+                SCOPED_TRACE(::testing::Message() << "frame " << frame);
+                const PixelBuffer back = CaptureFrame(backend, kGrey, [&] {
+                    backend.Clear(kGrey);
+                    backend.SetRenderTarget(target.Get());
+                    DrawRect(backend, {32.0f, 20.0f, 16.0f, 12.0f}, kAdded, BlendMode::Add);
+                    backend.UnsetRenderTarget();
+                    DrawRect(backend, {48.0f, 36.0f, 16.0f, 12.0f}, kAdded, BlendMode::Add);
+                });
+                // The far corner of each, so that a draw mapped by the size of the other one misses it
+                ExpectPixel(back, 62, 46, AddedOverGrey());
+                ExpectPixel(back, 46, 30, kGrey);
+                const PixelBuffer drawn = ReadTarget(backend, *target);
+                ExpectPixel(drawn, 46, 30, AddedOverGrey());
+                ExpectPixel(drawn, 30, 18, kGrey);
+            }
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, BatchingChangesNoPixel) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const IntrusivePtr<ITexture> texture = MakeLargeTexture(backend, [](uint32_t column, uint32_t row) { return column < row ? kOrange : kGreen; });
+            ASSERT_TRUE(texture);
+            const Array<GeometryVertex, 3> vertices{{{0.0f, 0.0f, kAdded, 0.0f, 0.0f}, {20.0f, 0.0f, kFactor, 0.0f, 0.0f}, {0.0f, 20.0f, kGreen, 0.0f, 0.0f}}};
+            const Array<int, 3> indices{0, 1, 2};
+            const auto scene = [&] {
+                backend.DrawFilledRect(2.0f, 2.0f, 20.0f, 20.0f, kOrange);
+                backend.DrawFilledRect(12.0f, 12.0f, 20.0f, 20.0f, Color{255, 255, 255, 100});
+                backend.DrawTexture(*texture, nullptr, 30.0f, 2.0f, 16.0f, 16.0f);
+                backend.DrawTransformedTexture(*texture, nullptr, 44.0f, 20.0f, 16.0f, 12.0f, Color{255, 255, 255, 200}, DrawTransform{30.0f, 52.0f, 26.0f, true, false});
+                DrawRect(backend, {4.0f, 26.0f, 24.0f, 12.0f}, kAdded, BlendMode::Add);
+                DrawRect(backend, {20.0f, 30.0f, 24.0f, 12.0f}, kFactor, BlendMode::Multiply);
+                backend.PushClipRect(Rect{40.0f, 36.0f, 12.0f, 8.0f});
+                backend.DrawGeometry(nullptr, vertices, indices, 36.0f, 30.0f);
+                backend.PopClipRect();
+            };
+
+            backend.SetBatchingEnabled(false);
+            backend.TakeRenderCounters();
+            const PixelBuffer unbatched = CaptureFrame(backend, kBackground, scene);
+            const uint64_t unbatchedDraws = backend.TakeRenderCounters().drawCalls;
+            backend.SetBatchingEnabled(true);
+            const PixelBuffer batched = CaptureFrame(backend, kBackground, scene);
+            EXPECT_LT(backend.TakeRenderCounters().drawCalls, unbatchedDraws);
+            EXPECT_TRUE(batched.rgba == unbatched.rgba);
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, ABatchIsOneDrawCallAndItsGeometryIsCountedOnce) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            RenderCounters counters;
+            CaptureFrame(backend, kBackground, [&] {
+                backend.TakeRenderCounters();
+                for (int i = 0; i < 3; ++i) {
+                    backend.DrawFilledRect(8.0f * static_cast<float>(i), 0.0f, 6.0f, 6.0f, kOrange);
+                }
+                DrawRect(backend, {0.0f, 8.0f, 6.0f, 6.0f}, kAdded, BlendMode::Add);
+                backend.Flush();
+                counters = backend.TakeRenderCounters();
+            });
+            constexpr uint64_t kQuads = 4;
+            EXPECT_EQ(counters.primitives, kQuads);
+            EXPECT_EQ(counters.drawCalls, 2u);
+            EXPECT_EQ(counters.triangles, kQuads * 2);
+            EXPECT_EQ(counters.textureSwitches, 0u);
+            EXPECT_EQ(counters.geometryUploadBytes, kQuads * (4 * sizeof(GeometryVertex) + 6 * sizeof(uint32_t)));
+            // The 2D records into the pass the backend has open: the device has opened none of its own, which would have made a framebuffer
+            EXPECT_EQ(static_cast<VulkanGpuDevice&>(*backend.GetGpuDevice()).GetResources().GetFramebuffers().GetCount(), 0u);
+        });
+    }
+
+    TEST(VulkanOffscreenPixelTest, ABackendStartedAgainDrawsWithoutATextureAsBefore) {
+        ForEachAdapter([](uint32_t adapter) {
+            const IntrusivePtr<VulkanRendererBackend> backend = New<VulkanRendererBackend>();
+            for (int start = 0; start < 2; ++start) {
+                SCOPED_TRACE(::testing::Message() << "start " << start);
+                ASSERT_TRUE(backend->InitializeOffscreen(kWidth, kHeight, adapter).has_value());
+                const PixelBuffer image = CaptureFrame(*backend, kGrey, [&backend] { DrawRect(*backend, {0.0f, 0.0f, 16.0f, 16.0f}, kAdded, BlendMode::Add); });
+                ExpectPixel(image, 8, 8, AddedOverGrey());
+                backend->Destroy();
             }
         });
     }

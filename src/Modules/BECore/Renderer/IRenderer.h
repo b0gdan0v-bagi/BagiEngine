@@ -139,8 +139,8 @@ namespace BECore {
         // an error. The default, for a backend that cannot read its output back, calls @p callback at once with an error.
         virtual void RequestCapture(CaptureCallback callback);
 
-        // How the draws combine with the target (Alpha by default). State of the interface, like the view transform; a backend may ignore a
-        // mode (BlendMode.h). Whoever sets another mode puts the previous one back (ScopedBlendMode), so no mode leaks into a later draw.
+        // How the draws combine with the target (BlendMode.h; Alpha by default). State of the interface, like the view transform. Whoever sets
+        // another mode puts the previous one back (ScopedBlendMode), so no mode leaks into a later draw.
         void SetBlendMode(BlendMode mode) {
             _blendMode = mode;
         }

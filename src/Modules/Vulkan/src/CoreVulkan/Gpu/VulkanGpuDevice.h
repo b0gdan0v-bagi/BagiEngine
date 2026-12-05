@@ -4,6 +4,8 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
@@ -20,8 +22,8 @@ namespace BECore {
     class VulkanRendererBackend;
     class VulkanRenderTarget;
 
-    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing
-    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped)
+    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing. In2DPass: inside RecordInto2DPass()
+    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped, In2DPass)
 
     /// The kinds of calls a VulkanGpuDevice drops, each logged once
     CORE_ENUM(VulkanGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
@@ -60,6 +62,12 @@ namespace BECore {
         void AbandonFrame();
         /// A pass the caller left open is ended (and said so), before the frame is
         void ClosePassAtPresent();
+
+        /// Calls @p record while the recording calls go into the 2D pass the backend has open in @p cmd, over a target of @p extent: the way in of
+        /// the 2D path (GpuPainter2D). It is no pass of the device, so IsRecordingPass() stays false, and its draws are not counted: the renderer
+        /// counted the batch. @p newPass: it is not the pass of the call before, or something else recorded into it since; then nothing counts as
+        /// bound, and the viewport and the scissor become the whole target
+        void RecordInto2DPass(PassKey<VulkanRendererBackend>, VkCommandBuffer cmd, VkExtent2D extent, bool newPass, FunctionRef<void()> record);
 
         /// True between a BeginPass() and its EndPass() that record
         [[nodiscard]] bool IsRecordingPass() const {

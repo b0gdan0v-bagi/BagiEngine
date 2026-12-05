@@ -146,19 +146,7 @@ namespace BECore {
         // The render pass is kept for the life of the backend (a recreated swapchain keeps the format), so the colour space is decided once
         _linearColors = IsSrgbFormat(GetBackBufferFormat());
 
-        if (!_rectPipeline.Initialize(_device.GetDevice(), GetBackBufferRenderPass(), _linearColors)) {
-            return false;
-        }
-
-        if (!_texturePipeline.Initialize(_device.GetDevice(), GetBackBufferRenderPass(), _linearColors)) {
-            return false;
-        }
-
-        if (!_geometryPipeline.Initialize(_device.GetDevice(), GetBackBufferRenderPass(), _linearColors, _texturePipeline.GetDescriptorSetLayout())) {
-            return false;
-        }
-
-        if (!_geometryBuffer.Initialize(_device, kMaxFramesInFlight)) {
+        if (!_texturePipeline.Initialize(_device.GetDevice())) {
             return false;
         }
 
@@ -171,36 +159,35 @@ namespace BECore {
         if (!CreateSyncObjects()) {
             return false;
         }
+        if (!CreateGpuDevice()) {
+            return false;
+        }
         _gpuTimer.Initialize(_device, kMaxFramesInFlight);
 
-        // The geometry pipeline draws a batch in one call; the clip is the scissor of that call (SubmitBatch)
+        // The 2D path draws a batch in one call, with the clip as the scissor of that call
         SetBatchingEnabled(true);
         _started = true;
         return true;
     }
 
-    IGpuDevice* VulkanRendererBackend::GetGpuDevice() {
-        // The shaders write linear colours, which only an sRGB attachment encodes
-        if (!_gpuDevice && _started && _linearColors && !_gpuDeviceFailed) {
-            IntrusivePtr<VulkanGpuDevice> device = New<VulkanGpuDevice>();
-            const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), &_texturePipeline, kMaxFramesInFlight, _currentFrame};
-            if (device->Initialize(*this, setup)) {
-                _gpuDevice = std::move(device);
-            } else {
-                _gpuDeviceFailed = true;
-            }
+    bool VulkanRendererBackend::CreateGpuDevice() {
+        IntrusivePtr<VulkanGpuDevice> device = New<VulkanGpuDevice>();
+        const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), &_texturePipeline, kMaxFramesInFlight, _currentFrame};
+        if (!device->Initialize(*this, setup)) {
+            LOG_ERROR("VulkanRendererBackend: the GPU device, which draws the 2D too, could not be made");
+            return false;
         }
-        return _gpuDevice.Get();
+        _gpuDevice = std::move(device);
+        return true;
+    }
+
+    IGpuDevice* VulkanRendererBackend::GetGpuDevice() {
+        // The 3D shaders write linear colours, which only an sRGB attachment encodes; the painter is told what the 2D pass has
+        return _started && _linearColors ? _gpuDevice.Get() : nullptr;
     }
 
     String VulkanRendererBackend::GetNoGpuDeviceReason() const {
-        if (!_started) {
-            return String("the Vulkan backend is not started");
-        }
-        if (!_linearColors) {
-            return String("the back buffer of the Vulkan backend is not sRGB");
-        }
-        return String("the shared GPU objects of the Vulkan backend could not be made");
+        return String(_started ? "the back buffer of the Vulkan backend is not sRGB" : "the Vulkan backend is not started");
     }
 
     VkRenderPass VulkanRendererBackend::GetBackBufferRenderPass() const {
@@ -268,19 +255,16 @@ namespace BECore {
 
             _gpuTimer.Destroy(vkDevice);
 
-            // Before the texture pipeline, whose set layout its pipelines were made with. A caller may still hold the device: it is inert now
+            // The painter first: what it made is the device's, and its white texel is a texture of this backend. Both before the texture
+            // pipeline, whose set layout and pools they use. A caller may still hold the device: it is inert now
+            _painter.Reset();
             if (_gpuDevice) {
                 _gpuDevice->Destroy();
                 _gpuDevice = {};
             }
 
-            // The white texel's descriptor set belongs to the texture pipeline's pool, so it goes first
-            _whiteTexture = {};
-            _geometryBuffer.Destroy(vkDevice);
             _readback.Destroy(vkDevice);
-            _rectPipeline.Destroy(vkDevice);
             _texturePipeline.Destroy(vkDevice);
-            _geometryPipeline.Destroy(vkDevice);
             // A device without a window has no swapchain extension, so not even a null swapchain may be destroyed on it
             if (_offscreen) {
                 _offscreenOutput.Destroy(vkDevice);
@@ -298,7 +282,6 @@ namespace BECore {
 
         // Nothing is left to record into
         _started = false;
-        _gpuDeviceFailed = false;
         _offscreen = false;
         _frameAcquired = false;
         _frameSubmitted = false;
@@ -445,11 +428,8 @@ namespace BECore {
 
         BE_PROFILE_SCOPE("Vulkan::BeginCommands");
 
-        // The fence of this slot was waited on above, so the GPU is done with the geometry of its last use
-        _geometryBuffer.BeginFrame(frameIdx);
-        if (_gpuDevice) {
-            _gpuDevice->BeginFrame(frameIdx);
-        }
+        // The fence of this slot was waited on above, so the GPU is done with the geometry and the constants of its last use
+        _gpuDevice->BeginFrame(frameIdx);
         _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         VkCommandBuffer cmd = _commandBuffers[frameIdx];
@@ -513,8 +493,8 @@ namespace BECore {
 
         VkRenderPass renderPass = GetBackBufferRenderPass();
         if (_backBufferLayout != VK_IMAGE_LAYOUT_UNDEFINED) {
-            // Only a pass of the GPU device leaves the image written between two of these, so it is there. The form that loads is compatible
-            // with the one that clears: the pipelines and the framebuffer serve both
+            // Only a pass of the GPU device leaves the image written between two of these. The form that loads is compatible with the one
+            // that clears: the pipelines and the framebuffer serve both
             VulkanGpuPassKey key;
             key.colorFormat = GetBackBufferFormat();
             key.colorLoadOp = PassLoadOp::Load;
@@ -546,6 +526,7 @@ namespace BECore {
 
         _currentExtent   = GetBackBufferExtent();
         _inSwapchainPass = true;
+        _painterNeedsNewPass = true;
     }
 
     void VulkanRendererBackend::EndSwapchainPass() {
@@ -927,40 +908,12 @@ namespace BECore {
     // Event handlers (translate engine render events to Vulkan calls)
     // =========================================================================
 
-    bool VulkanRendererBackend::ResolveScissor(VkRect2D& scissor) const {
-        scissor = VkRect2D{{0, 0}, _currentExtent};
-        const Optional<Rect> clip = GetClipRect();
-        if (!clip) {
-            return true;
-        }
-        const Optional<VkRect2D> clipped = ScissorWithin(*clip, _currentExtent);
-        scissor = clipped.value_or(scissor);
-        return clipped.has_value();
-    }
-
-    void VulkanRendererBackend::WarnIfBlendModeIgnored(BlendMode mode) {
-        if (_blendWarned || mode == BlendMode::Alpha) {
-            return;
-        }
-        _blendWarned = true;
-        LOG_WARNING("VulkanRendererBackend: the blend mode {} is not implemented, so straight alpha is used", EnumUtils<BlendMode>::ToString(mode));
-    }
-
     bool VulkanRendererBackend::PrepareDraw() {
         if (!EnsureDrawPass()) {
             return false;
         }
-        VkRect2D scissor{};
-        return ResolveScissor(scissor);
-    }
-
-    VkDescriptorSet VulkanRendererBackend::GetWhiteTextureDescriptorSet() {
-        if (!_whiteTexture) {
-            constexpr uint8_t kWhiteTexel[4] = {255, 255, 255, 255};
-            _whiteTexture = CreateTexture(kWhiteTexel, 1, 1);
-        }
-        const auto* white = static_cast<const VulkanTexture*>(_whiteTexture.Get());
-        return white ? white->GetDescriptorSet() : VK_NULL_HANDLE;
+        const Optional<Rect> clip = GetClipRect();
+        return !clip || ScissorWithin(*clip, _currentExtent).has_value();
     }
 
     bool VulkanRendererBackend::CanDrawTexture(const ITexture& texture) const {
@@ -973,45 +926,13 @@ namespace BECore {
         if (!EnsureDrawPass()) {
             return;
         }
-        WarnIfBlendModeIgnored(batch.blend);
-        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
-        if (batch.texture) {
-            const auto* vkTexture = dynamic_cast<const VulkanTexture*>(batch.texture.Get());
-            descriptorSet = vkTexture ? vkTexture->GetDescriptorSet() : VK_NULL_HANDLE;
-        } else {
-            descriptorSet = GetWhiteTextureDescriptorSet();
-        }
-        if (descriptorSet != VK_NULL_HANDLE) {
-            RecordBatch(descriptorSet, batch);
-        }
-    }
-
-    void VulkanRendererBackend::RecordBatch(VkDescriptorSet descriptorSet, const RenderBatch& batch) {
-        VkRect2D scissor{};
-        if (!ResolveScissor(scissor)) {
-            return;
-        }
-
-        VulkanGeometryBuffer::Allocation allocation;
-        const size_t vertexBytes = batch.vertices.size() * sizeof(VulkanGeometryPipeline::Vertex);
-        const size_t indexBytes = batch.indices.size() * sizeof(uint32_t);
-        if (!_geometryBuffer.Allocate(_currentFrame, vertexBytes, indexBytes, allocation)) {
-            return;
-        }
-
-        auto* out = static_cast<VulkanGeometryPipeline::Vertex*>(allocation.vertices);
-        for (size_t i = 0; i < batch.vertices.size(); ++i) {
-            const GeometryVertex& vertex = batch.vertices[i];
-            out[i] = {vertex.x, vertex.y, vertex.color.r, vertex.color.g, vertex.color.b, vertex.color.a, vertex.u, vertex.v};
-        }
-        auto* outIndices = static_cast<uint32_t*>(allocation.indices);
-        for (size_t i = 0; i < batch.indices.size(); ++i) {
-            outIndices[i] = static_cast<uint32_t>(batch.indices[i]);
-        }
-        CountGeometryUpload(vertexBytes + indexBytes);
-
-        _geometryPipeline.Draw(_commandBuffers[_currentFrame], descriptorSet, allocation.buffer, allocation.vertexOffset, allocation.indexOffset, static_cast<uint32_t>(batch.indices.size()),
-                               _currentExtent, scissor);
+        const bool newPass = std::exchange(_painterNeedsNewPass, false);
+        _gpuDevice->RecordInto2DPass({}, _commandBuffers[_currentFrame], _currentExtent, newPass, [this, &batch, newPass] {
+            if (newPass) {
+                _painter.NewPass(_currentExtent.width, _currentExtent.height, _linearColors);
+            }
+            _painter.Draw(*this, *_gpuDevice, batch, GetClipRect());
+        });
     }
 
     IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
@@ -1075,21 +996,10 @@ namespace BECore {
             vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
         }
 
-        VkViewport vp{};
-        vp.x        = 0.0f;
-        vp.y        = 0.0f;
-        vp.width    = static_cast<float>(ext.width);
-        vp.height   = static_cast<float>(ext.height);
-        vp.minDepth = 0.0f;
-        vp.maxDepth = 1.0f;
-        vkCmdSetViewport(cmd, 0, 1, &vp);
-
-        VkRect2D scissor{{0, 0}, ext};
-        vkCmdSetScissor(cmd, 0, 1, &scissor);
-
         _boundTarget->MarkWritten(_writeEpoch);
         _currentExtent   = ext;
         _inOffscreenPass = true;
+        _painterNeedsNewPass = true;
     }
 
     void VulkanRendererBackend::EndTargetPass() {
@@ -1195,6 +1105,7 @@ namespace BECore {
             return;
         }
         ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), GetCurrentCommandBuffer());
+        _painterNeedsNewPass = true;  // ImGui bound its own state
     }
 
 }  // namespace BECore

@@ -66,6 +66,21 @@ namespace BECore {
         _pass = VulkanGpuPassState::Closed;
     }
 
+    void VulkanGpuDevice::RecordInto2DPass(PassKey<VulkanRendererBackend>, VkCommandBuffer cmd, VkExtent2D extent, bool newPass, FunctionRef<void()> record) {
+        ASSERT(_backend != nullptr && _pass == VulkanGpuPassState::Closed);
+        _pass = VulkanGpuPassState::In2DPass;
+        _cmd = cmd;
+        _extent = extent;
+        _passHasColor = true;
+        _passDepth = nullptr;
+        if (newPass) {
+            _bound = {};
+            SetWholeTarget();
+        }
+        record();
+        _pass = VulkanGpuPassState::Closed;
+    }
+
     void VulkanGpuDevice::Report(VulkanGpuFault fault, StringView reason) {
         const uint32_t bit = 1u << +fault;
         if ((_reportedFaults & bit) == 0) {
@@ -78,7 +93,7 @@ namespace BECore {
         if (_backend != nullptr && _pass == VulkanGpuPassState::Closed) {
             Report(VulkanGpuFault::PassOrder, Format("{} outside a pass", call));
         }
-        return _pass == VulkanGpuPassState::Recording;
+        return _pass == VulkanGpuPassState::Recording || _pass == VulkanGpuPassState::In2DPass;
     }
 
     void VulkanGpuDevice::BeginPass(const PassDesc& desc) {
@@ -415,7 +430,9 @@ namespace BECore {
             }
         }
         vkCmdDrawIndexed(_cmd, indexCount, 1, firstIndex, vertexOffset, 0);
-        _backend->CountGpuDraw({}, textureSlots > 0 ? _bound.textures[0].Get() : nullptr, indexCount / kIndicesPerTriangle);
+        if (_pass == VulkanGpuPassState::Recording) {
+            _backend->CountGpuDraw({}, textureSlots > 0 ? _bound.textures[0].Get() : nullptr, indexCount / kIndicesPerTriangle);
+        }
     }
 
 }  // namespace BECore
