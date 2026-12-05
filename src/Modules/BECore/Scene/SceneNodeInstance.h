@@ -75,15 +75,15 @@ namespace BECore {
      *   serializer and compare whatever spelling the file uses (`color=".."` or `<color>`).
      * - **Node level:** `name` and `layer` are written only when they differ. A reference can override nothing else of the node, so it refuses
      *   when the type or another own field differs from the baseline's.
-     * - **Component level:** the live node and the baseline must hold the same component types in the same order (a reference
-     *   cannot add, remove or reorder a component), otherwise it refuses. Both sides are serialized, without the fields the live
-     *   component does not save, and compared field by field:
-     *   an attribute by its value, the child elements of one name by their text. A field that differs is written in the spelling of
-     *   the live side (an override replaces a field whole in either spelling, see ApplyNodeOverrides); a field only the baseline has
-     *   (a list that was emptied and that the serializer leaves out) is written as an empty element of that name. A component that
-     *   does not differ writes no `<component>`.
-     * - **Round trip:** the reference just built is expanded again and read; if its type, own fields or components do not serialize equal
-     *   to the live node's, it refuses. So whatever is written loads back as the live node.
+     * - **Component level:** the live node and the baseline must hold the same component types in the same order (this writer
+     *   adds, removes and reorders none), otherwise it refuses. Both sides are serialized, without the fields the live
+     *   component does not save, and diffed against the file's own element (AppendNodeOverrideDiff, `Overrides/CLAUDE.md`,
+     *   "The diff"): single fields and list items as patch elements where they can be said so. A component that does not
+     *   differ writes no `<component>`.
+     * - **Round trip:** the reference just built is expanded again and read; it must expand with no warning and its type, own
+     *   fields and components must serialize equal to the live node's. Failing that, each differing field is written whole
+     *   (NodeOverrideDepth::WholeFields) and checked the same way; failing that too, it refuses. So whatever is written loads
+     *   back as the live node.
      *
      * @param live The node; it needs a non-empty source reference
      * @param loader Reads the node file

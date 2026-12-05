@@ -245,44 +245,40 @@ namespace BECore::Tests {
         ExpectBuilt(node, R"(<node ref="nodes/Box"><components><component type="QuadRendererComponent"><color r="200" g="100" b="50" a="255"/></component></components></node>)");
     }
 
-    TEST_F(SceneNodeInstanceTest, ACanvasWhoseElementsChangedGivesTheWholeList) {
+    TEST_F(SceneNodeInstanceTest, ACanvasThatLostAnElementIsOnePatchRemove) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Panel"/>)");
         auto canvas = node.GetComponent<UICanvasComponent>();
         ASSERT_TRUE(canvas);
         ASSERT_EQ(canvas->_elements.size(), 2u);
         canvas->_elements.pop_back();
 
-        String result;
-        String reason;
-        ASSERT_TRUE(Build(node, result, reason)) << reason.c_str();
-        ExpectRoundTrip(node);
-        const pugi::xml_node component = _out.child("nodes").child("node").child("components").child("component");
-        EXPECT_STREQ(component.attribute("type").value(), "UICanvasComponent");
-        const pugi::xml_node elements = component.child("elements");
-        ASSERT_TRUE(elements) << result;
-        EXPECT_EQ(std::distance(elements.children("element").begin(), elements.children("element").end()), 1);
-        EXPECT_FALSE(component.attribute("space")) << "an unchanged field is not written: " << result;
+        ExpectBuilt(node, R"(<node ref="nodes/Panel"><components><component type="UICanvasComponent"><patch-remove at-path="elements[Note]"/></component></components></node>)");
     }
 
-    TEST_F(SceneNodeInstanceTest, AnEmptiedListIsAnEmptyElementOrARefusal) {
+    TEST_F(SceneNodeInstanceTest, AnEmptiedListRemovesEveryItemOfTheFile) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Panel"/>)");
         Require(node.GetComponent<UICanvasComponent>())._elements.clear();
 
+        ExpectBuilt(node, R"(<node ref="nodes/Panel"><components><component type="UICanvasComponent">)"
+                          R"(<patch-remove at-path="elements[Title]"/><patch-remove at-path="elements[Note]"/></component></components></node>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, AFileThatNoPatchCanTurnIntoTheLiveNodeIsOverriddenFieldByWholeField) {
+        // A load reads the first of two attributes of one name; a patch that takes one away leaves the other to be read
+        WriteFile(_dir / "nodes" / "Twice.xml", R"(<node name="Twice"><components><component type="UICanvasComponent"><elements>
+            <element type="UIElement" name="Title" visible="false" visible="false"/>
+        </elements></component></components></node>)");
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Twice"/>)");
+        UICanvasComponent& canvas = Require(node.GetComponent<UICanvasComponent>());
+        ASSERT_TRUE(canvas.SetElementVisible("Title"_intern, true));
+
         String result;
         String reason;
         ASSERT_TRUE(Build(node, result, reason)) << reason.c_str();
 
-        // The serializer leaves an empty list out; the baseline has it, so the override is an empty element that replaces the file's list
-        const pugi::xml_node component = _out.child("nodes").child("node").child("components").child("component");
-        ASSERT_TRUE(component) << result;
-        const pugi::xml_node elements = component.child("elements");
-        ASSERT_TRUE(elements) << result;
-        EXPECT_FALSE(elements.first_child()) << result;
         ExpectRoundTrip(node);
-        pugi::xml_document expanded;
-        String error;
-        ASSERT_TRUE(ExpandNodeReference(_out.child("nodes").first_child(), _loader, false, expanded, error)) << error.c_str();
-        EXPECT_TRUE(Require(DeserializeNode(expanded.document_element(), "check")->GetComponent<UICanvasComponent>())._elements.empty());
+        EXPECT_TRUE(_out.child("nodes").child("node").child("components").child("component").child("elements")) << result.c_str();
+        EXPECT_EQ(result.find("patch-"), String::npos) << result.c_str();
     }
 
     TEST_F(SceneNodeInstanceTest, AnAddedComponentIsRefused) {

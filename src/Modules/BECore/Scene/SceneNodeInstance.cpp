@@ -3,9 +3,11 @@
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/Scene/Overrides/NodeOverrideDiff.h>
 
 namespace BECore {
 
@@ -98,36 +100,82 @@ namespace BECore {
             return true;
         }
 
-        /// Writes the fields of @p live that differ from @p base into @p componentEl. False when a field is written in both spellings
-        bool WriteFieldOverrides(pugi::xml_node live, pugi::xml_node base, pugi::xml_node componentEl, String& reason) {
-            for (const String& name : XmlFieldDiff::FieldNames(live, base)) {
-                const XmlFieldDiff::Field liveField = XmlFieldDiff::ReadField(live, name.c_str());
-                if (liveField == XmlFieldDiff::ReadField(base, name.c_str())) {
-                    continue;
-                }
-                if (liveField.hasAttribute && liveField.hasElements) {
-                    reason = Format("field '{}' is written as an attribute and as an element", name);
-                    return false;
-                }
-                if (liveField.hasAttribute) {
-                    componentEl.append_attribute(name.c_str()).set_value(liveField.attribute.c_str());
-                } else if (liveField.hasElements) {
-                    for (pugi::xml_node child = live.child(name.c_str()); child; child = child.next_sibling(name.c_str())) {
-                        componentEl.append_copy(child);
-                    }
-                } else {
-                    // The baseline has it and the serializer left it out of the live node (a list that was emptied): an empty element replaces it
-                    componentEl.append_child(name.c_str());
-                }
-            }
-            return true;
-        }
-
         /// True when @p other has the type, the own fields and the components of the live node (the round trip check)
         bool SameAsLive(const SerializedFields& liveNode, const Vector<SerializedFields>& liveComponents, const SceneNode& other) {
             SerializedFields otherNode;
             SerializeFields(other, otherNode);
             return liveNode == otherNode && liveComponents == SerializeSavedComponents(other, other);
+        }
+
+        /// What a reference of a node file is built from and checked against
+        struct ReferenceSource {
+            const SceneNode& live;
+            const SceneNode& baseline;  // what the node file loads as without overrides
+            pugi::xml_node fileNode;    // the `<node>` of the file, as written
+            StringView ref;
+            SerializedFields liveNode;
+            Vector<SerializedFields> liveComponents;
+            Vector<SerializedFields> baseComponents;  // of the types of liveComponents, in the same order
+        };
+
+        /// Appends to @p refEl the `<components>` that overrides, to @p depth, what differs from the node file; none when nothing does
+        bool AppendComponentOverrides(pugi::xml_node refEl, const ReferenceSource& source, NodeOverrideDepth depth, String& reason) {
+            pugi::xml_node componentsEl;
+            for (size_t i = 0; i < source.liveComponents.size(); ++i) {
+                const SerializedFields& live = source.liveComponents[i];
+                const pugi::xml_node fileEl =
+                    source.fileNode.child(kComponentsElementName.data()).find_child_by_attribute(kComponentElementName.data(), kComponentTypeAttribute.data(), live.type.c_str());
+                pugi::xml_document overrides;
+                pugi::xml_node componentEl = overrides.append_child(kComponentElementName.data());
+                const TypeInfo* type = TypeRegistry::GetInstance().Find(StringView{live.type.c_str(), live.type.size()});
+                if (const auto diffed = AppendNodeOverrideDiff({source.baseComponents[i].Root(), live.Root(), fileEl}, type, depth, componentEl); !diffed) {
+                    reason = Format("component '{}': {}", live.type, diffed.error());
+                    return false;
+                }
+                if (!componentEl.first_attribute() && !componentEl.first_child()) {
+                    continue;
+                }
+                componentEl.prepend_attribute(kComponentTypeAttribute.data()).set_value(live.type.c_str());
+                if (!componentsEl) {
+                    componentsEl = refEl.append_child(kComponentsElementName.data());
+                }
+                componentsEl.append_copy(componentEl);
+            }
+            return true;
+        }
+
+        /// Makes in @p out the `<node ref>` with overrides of @p depth; false when it cannot be written or does not load as the live node
+        bool BuildCheckedReference(pugi::xml_document& out, const ReferenceSource& source, NodeFileLoaderRef loader, NodeOverrideDepth depth, String& reason) {
+            const String ref(source.ref);
+            pugi::xml_node refEl = out.append_child(kNodeElementName.data());
+            refEl.append_attribute(kNodeRefAttribute.data()).set_value(ref.c_str());
+            if (source.live.GetName() != source.baseline.GetName()) {
+                refEl.append_attribute(kNodeNameAttribute.data()).set_value(source.live.GetName().CStr());
+            }
+            if (source.live.GetLayer() != source.baseline.GetLayer()) {
+                refEl.append_attribute("layer").set_value(source.live.GetLayer());
+            }
+            if (!AppendComponentOverrides(refEl, source, depth, reason)) {
+                return false;
+            }
+
+            // Whatever is written must load back as the live node, with every patch finding its target
+            pugi::xml_document reloaded;
+            String error;
+            Vector<String> warnings;
+            if (!ExpandNodeReference(refEl, loader, false, reloaded, error, &warnings)) {
+                reason = Format("the reference does not expand again: {}", error);
+                return false;
+            }
+            if (!warnings.empty()) {
+                reason = Format("the reference does not apply to its node file: {}", warnings.front());
+                return false;
+            }
+            if (!SameAsLive(source.liveNode, source.liveComponents, *DeserializeNode(reloaded.document_element(), source.ref))) {
+                reason = "the instance cannot be written as a reference (it loads differently)";
+                return false;
+            }
+            return true;
         }
 
         /// The serialized fields of a freshly made object per type name: the state the loader builds it in before it reads its fields.
@@ -289,60 +337,26 @@ namespace BECore {
             return false;
         }
 
-        SerializedFields liveNode;
-        SerializeFields(live, liveNode);
+        ReferenceSource source{.live = live, .baseline = *baseline, .fileNode = expanded.document_element(), .ref = ref};
+        SerializeFields(live, source.liveNode);
         SerializedFields baseNode;
         SerializeFields(*baseline, baseNode);
-        if (!CanOverrideOwnFields(liveNode, baseNode, reason)) {
+        if (!CanOverrideOwnFields(source.liveNode, baseNode, reason)) {
             return false;
         }
-
-        // Built apart, so a refusal appends nothing
-        pugi::xml_document candidate;
-        pugi::xml_node refEl = candidate.append_child(kNodeElementName.data());
-        refEl.append_attribute(kNodeRefAttribute.data()).set_value(ref.c_str());
-        if (live.GetName() != baseline->GetName()) {
-            refEl.append_attribute("name").set_value(live.GetName().CStr());
-        }
-        if (live.GetLayer() != baseline->GetLayer()) {
-            refEl.append_attribute("layer").set_value(live.GetLayer());
-        }
-
-        const Vector<SerializedFields> liveComponents = SerializeSavedComponents(live, live);
+        source.liveComponents = SerializeSavedComponents(live, live);
         // The live node answers for the baseline too, which was never attached and may be in another state
-        const Vector<SerializedFields> baseComponents = SerializeSavedComponents(*baseline, live);
-        pugi::xml_node componentsEl;
-        for (size_t i = 0; i < liveComponents.size(); ++i) {
-            pugi::xml_document overrides;
-            pugi::xml_node componentEl = overrides.append_child(kComponentElementName.data());
-            if (!WriteFieldOverrides(liveComponents[i].Root(), baseComponents[i].Root(), componentEl, reason)) {
-                reason = Format("component '{}': {}", liveComponents[i].type, reason);
-                return false;
-            }
-            if (!componentEl.first_attribute() && !componentEl.first_child()) {
-                continue;
-            }
-            componentEl.prepend_attribute(kComponentTypeAttribute.data()).set_value(liveComponents[i].type.c_str());
-            if (!componentsEl) {
-                componentsEl = refEl.append_child(kComponentsElementName.data());
-            }
-            componentsEl.append_copy(componentEl);
-        }
+        source.baseComponents = SerializeSavedComponents(*baseline, live);
 
-        // Whatever is written must load back as the live node
-        pugi::xml_document reloaded;
-        String error;
-        if (!ExpandNodeReference(refEl, loader, false, reloaded, error)) {
-            reason = Format("the reference does not expand again: {}", error);
-            return false;
+        // Field by field first; a patch that does not give the live node back leaves whole fields. Built apart, so a refusal appends nothing
+        for (const NodeOverrideDepth depth : {NodeOverrideDepth::Deep, NodeOverrideDepth::WholeFields}) {
+            pugi::xml_document candidate;
+            if (BuildCheckedReference(candidate, source, loader, depth, reason)) {
+                nodesEl.append_copy(candidate.document_element());
+                return true;
+            }
         }
-        if (!SameAsLive(liveNode, liveComponents, *DeserializeNode(reloaded.document_element(), ref))) {
-            reason = "the instance cannot be written as a reference (it loads differently)";
-            return false;
-        }
-
-        nodesEl.append_copy(refEl);
-        return true;
+        return false;
     }
 
 }  // namespace BECore

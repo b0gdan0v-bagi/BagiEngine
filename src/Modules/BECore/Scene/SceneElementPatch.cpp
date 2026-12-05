@@ -1,6 +1,8 @@
 #include "SceneElementPatch.h"
 
 #include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/Overrides/NodeOverridePatch.h>
+#include <BECore/Scene/Overrides/NodeOverridePath.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 
 namespace BECore {
@@ -293,6 +295,84 @@ namespace BECore {
             return StringView{first.name()} == kTypeAttribute && !first.next_attribute() && !component.first_child();
         }
 
+        /// The field of its element that the path of the patch element @p patch leads into; empty for a path that does not parse
+        String PatchedField(pugi::xml_node patch) {
+            const auto path = ParseNodeOverridePath(patch.attribute(kPatchPathAttribute.data()).value());
+            return path ? String(path->front().field) : String{};
+        }
+
+        Vector<pugi::xml_node> PatchElements(pugi::xml_node component) {
+            Vector<pugi::xml_node> patches;
+            for (pugi::xml_node child = component.first_child(); child; child = child.next_sibling()) {
+                if (IsNodePatchElement(child)) {
+                    patches.push_back(child);
+                }
+            }
+            return patches;
+        }
+
+        bool SamePatches(pugi::xml_node left, pugi::xml_node right) {
+            const Vector<pugi::xml_node> ours = PatchElements(left);
+            const Vector<pugi::xml_node> theirs = PatchElements(right);
+            return ours.size() == theirs.size() && eastl::equal(ours.begin(), ours.end(), theirs.begin(), &SameText);
+        }
+
+        /// @p component without its patch elements, copied into @p holder
+        pugi::xml_node FieldsOf(pugi::xml_node component, pugi::xml_document& holder) {
+            pugi::xml_node fields = holder.append_copy(component);
+            for (const pugi::xml_node patch : PatchElements(fields)) {
+                fields.remove_child(patch);
+            }
+            return fields;
+        }
+
+        bool Contains(Span<const String> names, StringView name) {
+            return eastl::any_of(names.begin(), names.end(), [&](const String& known) { return StringView{known} == name; });
+        }
+
+        /**
+         * @brief Edits @p element, the override of a component in the file, from the normal form @p was to @p now
+         *
+         * Fields are edited one by one. The patch elements into a field that changes go as a block and those of @p now are appended in
+         * their order; a field the file writes whole and the normal forms change by patches goes with them.
+         */
+        void PatchComponentOverride(pugi::xml_node element, pugi::xml_node now, pugi::xml_node was) {
+            pugi::xml_document nowCopy;
+            pugi::xml_document wasCopy;
+            const pugi::xml_node nowFields = FieldsOf(now, nowCopy);
+            const pugi::xml_node wasFields = FieldsOf(was, wasCopy);
+
+            const bool repatch = !SamePatches(now, was);
+            Vector<String> patched;  // the fields the patches of the normal forms lead into, when those differ
+            if (repatch) {
+                for (const pugi::xml_node side : {now, was}) {
+                    for (const pugi::xml_node patch : PatchElements(side)) {
+                        patched.push_back(PatchedField(patch));
+                    }
+                }
+            }
+
+            for (const pugi::xml_node patch : PatchElements(element)) {
+                const String field = PatchedField(patch);
+                if (Contains(patched, field) || XmlFieldDiff::ReadField(nowFields, field.c_str()) != XmlFieldDiff::ReadField(wasFields, field.c_str())) {
+                    element.remove_child(patch);
+                }
+            }
+            for (const String& field : patched) {
+                if (XmlFieldDiff::ReadField(nowFields, field.c_str()) == XmlFieldDiff::Field{}) {
+                    element.remove_attribute(field.c_str());
+                    while (element.remove_child(field.c_str())) {
+                    }
+                }
+            }
+            XmlFieldDiff::PatchChangedFields(nowFields, wasFields, element);
+            for (const pugi::xml_node patch : PatchElements(now)) {
+                if (repatch && Contains(patched, PatchedField(patch))) {
+                    element.append_copy(patch);
+                }
+            }
+        }
+
         /// Patches the `<components>` of a reference, whose entries are matched by type; true when an override was removed
         bool PatchOverrideList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base) {
             Vector<pugi::xml_node> overrides = ElementsNamed(current, kComponentElementName);
@@ -318,7 +398,7 @@ namespace BECore {
                     target.append_copy(now);
                     continue;
                 }
-                XmlFieldDiff::PatchChangedFields(now, was, element);
+                PatchComponentOverride(element, now, was);
                 if (OverridesNothing(element)) {
                     target.remove_child(element);
                     removed = true;

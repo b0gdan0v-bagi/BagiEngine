@@ -142,6 +142,27 @@ namespace BECore::Tests {
   </component>
 </components></node>)";
 
+        // A screen as a game keeps it in a node file: the canvas hidden until code shows it, its elements nested
+        constexpr const char* kSetupFile = R"(<node name="Setup"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" visible="false">
+    <elements>
+      <element type="UIElement" name="Plate" width="200" height="100">
+        <children>
+          <element type="UIElement" name="Seat" width="10" height="10"/>
+          <element type="UIElement" name="Title" width="50" height="10"><components><component type="UITextComponent" text="Base"/></components></element>
+        </children>
+      </element>
+    </elements>
+  </component>
+</components></node>)";
+
+        // The canvas shown and `Seat` hidden, as a save wrote it before overrides could name a single element
+        constexpr const char* kSetupWholeListRef = R"(<node ref="nodes/Setup"><components><component type="UICanvasComponent" visible="true"><elements>)"
+                                                   R"(<element type="UIElement" name="Plate" width="200" height="100"><children>)"
+                                                   R"(<element type="UIElement" name="Seat" width="10" height="10" visible="false"/>)"
+                                                   R"(<element type="UIElement" name="Title" width="50" height="10"><components><component type="UITextComponent" text="Base"/></components></element>)"
+                                                   R"(</children></element></elements></component></components></node>)";
+
         // Scene Main: an instance, an inline node, an instance with overrides (written the way BuildNodeReference writes them), an instance of a second file.
         // Scene Other holds one instance, saved by nobody.
         constexpr const char* kBoxOverrideRef = R"(<node ref="nodes/Box" name="BoxB" layer="3"><components><component type="TransformComponent" x="100"/></components></node>)";
@@ -782,6 +803,21 @@ namespace BECore::Tests {
             return WriteSceneToConfig(ConfigRoot(), scene, &_loader, &_notes);
         }
 
+        /// Loads the node file `nodes/Setup` and a scene Main whose only node is @p reference. Use through ASSERT_NO_FATAL_FAILURE.
+        void LoadSetupScene(const char* reference) {
+            WriteFile(_dir / "nodes" / "Setup.xml", kSetupFile);
+            ASSERT_TRUE(_document.LoadFromString(SceneConfigText(reference)));
+            _manager = LoadSceneManager(_document.GetRoot(), _loader);
+            _manager->Initialize();
+            ASSERT_NE(_manager->GetSceneByName("Main"_intern), nullptr);
+        }
+
+        /// The element `Plate/<child>` of the canvas of the only node of @p scene
+        static UIElement& SetupElement(Scene& scene, size_t child) {
+            const auto canvas = Require(scene.GetRootNode().GetChildren().front().Get()).GetComponent<UICanvasComponent>();
+            return Require(At(Require(At(Require(canvas)._elements, 0)).children, child));
+        }
+
         /// The live scene and the one loaded from the saved file hold the same nodes: order, name, layer, node file, components
         void ExpectReloadedEqualsLive(const char* sceneName) {
             const auto& live = GetScene(sceneName).GetRootNode().GetChildren();
@@ -859,8 +895,11 @@ namespace BECore::Tests {
         const pugi::xml_node fourth = SavedNode(ConfigRoot(), "Main", 3);
         EXPECT_STREQ(fourth.attribute("ref").as_string(), "nodes/Panel");
         EXPECT_FALSE(fourth.attribute("name"));
-        EXPECT_TRUE(fourth.child("components").child("component").child("elements"));
-        EXPECT_FALSE(fourth.child("components").child("component").attribute("space"));
+        const pugi::xml_node canvas = fourth.child("components").child("component");
+        EXPECT_STREQ(canvas.child("patch-remove").attribute("at-path").value(), "elements[Title]");
+        EXPECT_STREQ(canvas.child("patch-add").attribute("at-path").value(), "elements[Heading]");
+        EXPECT_FALSE(canvas.child("elements"));
+        EXPECT_FALSE(canvas.attribute("space"));
 
         ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
         ASSERT_NO_FATAL_FAILURE(ExpectReloadedEqualsLive("Main"));
@@ -1160,6 +1199,59 @@ namespace BECore::Tests {
         expected.replace(at, kOldX.size(), "x=\"77\"");
         EXPECT_EQ(ReadFile(SavedPath()), expected);
         EXPECT_TRUE(_notes.empty());
+    }
+
+    TEST_F(SceneEditorSaveReferencesTest, AShownCanvasWithAHiddenDeepElementIsOneAttributeAndOnePatchAndTheRestFollowsTheNodeFile) {
+        ASSERT_NO_FATAL_FAILURE(LoadSetupScene(R"(<node ref="nodes/Setup"/>)"));
+        Scene& scene = GetScene("Main");
+
+        ASSERT_TRUE(UICanvasComponent::SetVisibleByName(scene, "Setup"_intern, true));
+        ASSERT_TRUE(UICanvasComponent::SetElementVisibleByName(scene, "Seat"_intern, false));
+        ASSERT_TRUE(Save(scene));
+
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)), "<node ref=\"nodes/Setup\"><components><component type=\"UICanvasComponent\" visible=\"true\">"
+                                                               "<patch-set at-path=\"elements[Plate].children[Seat]\" visible=\"false\"/></component></components></node>");
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        ASSERT_NO_FATAL_FAILURE(ExpectReloadedEqualsLive("Main"));
+
+        String later(kSetupFile);
+        later.replace(later.find("Base"), 4, "Later");
+        WriteFile(_dir / "nodes" / "Setup.xml", later);
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+
+        EXPECT_FALSE(SetupElement(Reloaded("Main"), 0).style.visible);
+        const Vector<String> texts = ComponentTexts(*Reloaded("Main").GetRootNode().GetChildren().front());
+        EXPECT_TRUE(eastl::any_of(texts.begin(), texts.end(), [](const String& text) { return text.find("text=\"Later\"") != String::npos; }));
+    }
+
+    TEST_F(SceneEditorSaveReferencesTest, AWholeListOverrideStaysUntilItsCanvasIsEditedAndThenBecomesPatches) {
+        ASSERT_NO_FATAL_FAILURE(LoadSetupScene(kSetupWholeListRef));
+        Scene& scene = GetScene("Main");
+        const String before = XmlText(ConfigRoot());
+
+        ASSERT_TRUE(Save(scene));
+
+        EXPECT_EQ(XmlText(ConfigRoot()), before);
+
+        ASSERT_TRUE(UICanvasComponent::SetElementVisibleByName(scene, "Title"_intern, false));
+        ASSERT_TRUE(Save(scene));
+
+        EXPECT_TRUE(_notes.empty());
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)), "<node ref=\"nodes/Setup\"><components><component type=\"UICanvasComponent\" visible=\"true\">"
+                                                               "<patch-set at-path=\"elements[Plate].children[Seat]\" visible=\"false\"/>"
+                                                               "<patch-set at-path=\"elements[Plate].children[Title]\" visible=\"false\"/></component></components></node>");
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        ASSERT_NO_FATAL_FAILURE(ExpectReloadedEqualsLive("Main"));
+
+        // A change back to what the node file says takes its patch away
+        ASSERT_TRUE(UICanvasComponent::SetElementVisibleByName(scene, "Seat"_intern, true));
+        ASSERT_TRUE(Save(scene));
+
+        EXPECT_TRUE(_notes.empty());
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)), "<node ref=\"nodes/Setup\"><components><component type=\"UICanvasComponent\" visible=\"true\">"
+                                                               "<patch-set at-path=\"elements[Plate].children[Title]\" visible=\"false\"/></component></components></node>");
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        ASSERT_NO_FATAL_FAILURE(ExpectReloadedEqualsLive("Main"));
     }
 
     TEST_F(SceneEditorSaveReferencesTest, AnInstanceStaysAsItLivesWhenItsNodeFileChangedBeforeTheSave) {

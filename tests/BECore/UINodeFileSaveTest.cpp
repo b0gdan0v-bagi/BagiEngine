@@ -419,7 +419,7 @@ namespace BECore::Tests {
         canvas._elements[1]->style.rect.region = "board"_intern;
 
         // Without the patch the edit can only be written as an override in the scene file
-        EXPECT_NE(BuiltReference(NodeAt(0)).find("<elements>"), String::npos);
+        EXPECT_NE(BuiltReference(NodeAt(0)).find("<patch-set at-path=\"elements[MoveLine]\""), String::npos);
 
         const Vector<IntrusivePtr<UIElement>> edited = {canvas._elements[1]};
         const UINodeFileReport report = Save(edited);

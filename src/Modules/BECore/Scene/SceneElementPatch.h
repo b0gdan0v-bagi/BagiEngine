@@ -30,7 +30,9 @@ namespace BECore {
      *   stay where they are); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
      *   removed, a new `<components>` stands before `<children>`.
      * - **Reference:** `name`, `layer` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
-     *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays.
+     *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays. When the
+     *   patch elements (Overrides/NodeOverridePatch.h) of the two normal forms differ, those of the element that lead into the fields they patch are
+     *   replaced by the current ones, and such a field written whole in the file goes.
      *
      * Pure pugixml: no scene, no file. The result is not checked here: the caller that must not lose data compares its normal form with @p current.
      *
