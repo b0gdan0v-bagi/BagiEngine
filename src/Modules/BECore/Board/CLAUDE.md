@@ -100,7 +100,7 @@ While scenes are edited a board can show fake items where its zones ask for them
 
 ## Zones
 
-A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base; each layout's contract is on its class.
+A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base (one with run-time state of its own: `tests/BECore/GuideBoardExampleZone.h`, which `docs/guide/board.md` excerpts); each layout's contract is on its class.
 
 - **The answer is an `ItemPlacement`** in the box space of the zone's node: the centre of the item's box (+z above the plane), a turn, a scale and a place in the zone's draw order (empty: the slot's index). It is never a rectangle, so a turned and, later, a three-dimensional item fit it.
 - **A zone knows only its query** (`ItemSlotQuery`: index, count, area, item size), its fields and its own run-time state. It sees no board, no item and no transform: where the zone's node stands, turned and scaled, is composed by whoever places the item.
