@@ -4,7 +4,7 @@
 
 ## `SdlGpuRendererBackend`
 
-An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (the 2D draws are dropped and logged once). It makes textures and an `IGpuDevice`, and no render targets.
+An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (the 2D draws are dropped and logged once). It makes textures, render targets and an `IGpuDevice`.
 
 ## Resources
 
@@ -22,6 +22,14 @@ An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`
 - A depth texture is sampled in the fragment slots of the textures, through a sampler of the device that is nearest and compares nothing. SDL orders the writes of a pass before the samples of a later one by itself.
 - **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
 - Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
+
+## Targets
+
+`SdlGpuRenderTarget` is a colour attachment for passes and nothing else: no 2D draws into it, nothing samples it and it has no ImGui id.
+
+- `SetRenderTarget()` clears the target at once, in a pass of its own, with the colour of the last `Clear()`, else opaque black; `Clear()` never fills the back buffer, as on Vulkan. Between frames and inside a pass of the device it binds nothing, since SDL opens no pass inside a pass.
+- A `Load` of a target nothing has written clears it to `PassDesc::clearColor`: it has no frame colour.
+- A target still bound at `Present()` is unbound and said so. One may be released at any time, and held past `Destroy()`, unlike a Vulkan target.
 
 ## Shaders
 

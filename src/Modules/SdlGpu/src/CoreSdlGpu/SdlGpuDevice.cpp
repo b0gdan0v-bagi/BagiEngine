@@ -212,7 +212,7 @@ namespace BECore {
             return;
         }
         if (desc.colorAttachment) {
-            _backend->MarkBackBufferWritten({});
+            _backend->MarkColorWritten({}, target.renderTarget);
         }
         if (depth != nullptr) {
             depth->MarkWritten();

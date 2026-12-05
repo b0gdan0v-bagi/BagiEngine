@@ -10,6 +10,7 @@
 #include <CoreSdlGpu/SdlGpuDevice.h>
 #include <CoreSdlGpu/SdlGpuDriver.h>
 #include <CoreSdlGpu/SdlGpuObjects.h>
+#include <CoreSdlGpu/SdlGpuRenderTarget.h>
 #include <cstdint>
 #include <expected>
 
@@ -50,6 +51,7 @@ namespace BECore {
 
         void BeginFrame(const Color& clearColor) override;
         void EndFrame() override;
+        /// The colour the next SetRenderTarget() clears its target with, then opaque black again. It never fills the back buffer
         void Clear(const Color& color) override;
         /// Submits the frame; with a capture pending it waits for the GPU and calls back
         void Present() override;
@@ -63,8 +65,9 @@ namespace BECore {
         using IRenderer::CreateTexture;
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
-        /// Empty: the backend makes no render targets
+        /// A target for passes; one still held at Destroy() loses its SDL texture and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
+        /// Binds @p target in an open frame, cleared. Dropped (logged): inside a pass of the device, and a target that is not of this backend
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
@@ -73,10 +76,10 @@ namespace BECore {
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
 
         float GetOutputWidth() const override {
-            return static_cast<float>(_width);
+            return static_cast<float>(_boundTarget ? _boundTarget->GetWidth() : _width);
         }
         float GetOutputHeight() const override {
-            return static_cast<float>(_height);
+            return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
         }
 
         /// SDL's name of @p driver
@@ -94,8 +97,13 @@ namespace BECore {
         }
         /// The colour attachment of a pass of @p desc, or why it has none
         [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const;
-        void MarkBackBufferWritten(PassKey<SdlGpuDevice>) {
-            _backBufferWritten = true;
+        /// A pass has written the colour of @p renderTarget, null for the back buffer
+        void MarkColorWritten(PassKey<SdlGpuDevice>, SdlGpuRenderTarget* renderTarget) {
+            if (renderTarget) {
+                renderTarget->MarkWritten();
+            } else {
+                _backBufferWritten = true;
+            }
         }
         void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles) {
             CountDraw(texture, triangles);
@@ -107,8 +115,8 @@ namespace BECore {
         bool CreateBackBuffer(uint32_t width, uint32_t height);
         // Blocks until the GPU is done with the last submit of the frame slot
         void WaitForSlot(uint32_t slot);
-        // Fills the back buffer with the frame colour in a pass of its own
-        void ClearBackBuffer();
+        // Fills @p texture with @p linearColor in a pass of its own
+        [[nodiscard]] bool ClearColorTexture(SDL_GPUTexture* texture, const Vec4& linearColor);
         // Records the copy of the back buffer into _readback, after its last pass
         bool RecordCapture();
         // The picture the submit behind @p fence copied
@@ -136,6 +144,11 @@ namespace BECore {
         Vec4 _frameClearColor;
         // Something of the open frame wrote the back buffer
         bool _backBufferWritten = false;
+        // Bound by SetRenderTarget(), null for the back buffer
+        IntrusivePtr<SdlGpuRenderTarget> _boundTarget;
+        // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
+        Optional<Vec4> _targetClearColor;
+        bool _loggedBoundAtPresent = false;
         bool _holdsVideo = false;
         bool _logged2dDraw = false;
         // The capture request not yet served

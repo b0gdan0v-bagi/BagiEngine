@@ -19,6 +19,8 @@ namespace BECore {
         // SDL checks the calls of the device (and Metal's own layer is on): a broken one stops the process instead of drawing something else
         constexpr bool kDebugMode = true;
         constexpr const char* kHintEnabled = "1";
+        // What a target is cleared with when no Clear() named a colour
+        const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 #if !defined(SDL_PLATFORM_APPLE)
         constexpr const char* kOffscreenVideoDriver = "offscreen";
 #endif
@@ -160,6 +162,7 @@ namespace BECore {
                 SDL_CancelGPUCommandBuffer(_commands);
                 _commands = nullptr;
             }
+            _boundTarget = {};
             SDL_WaitForGPUIdle(_device);
             for (SDL_GPUFence*& fence : _fences) {
                 if (fence) {
@@ -190,6 +193,8 @@ namespace BECore {
         _backBufferWritten = false;
         _logged2dDraw = false;
         _gpuDeviceFailed = false;
+        _targetClearColor.reset();
+        _loggedBoundAtPresent = false;
 
         // Last: the callback may call the renderer
         AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
@@ -240,23 +245,24 @@ namespace BECore {
         Flush();
     }
 
-    void SdlGpuRendererBackend::Clear(const Color& /*color*/) {
+    void SdlGpuRendererBackend::Clear(const Color& color) {
         Flush();
+        _targetClearColor = ColorToLinear(color);
     }
 
-    void SdlGpuRendererBackend::ClearBackBuffer() {
+    bool SdlGpuRendererBackend::ClearColorTexture(SDL_GPUTexture* texture, const Vec4& linearColor) {
         SDL_GPUColorTargetInfo target{};
-        target.texture = _backBuffer;
-        target.clear_color = SDL_FColor{_frameClearColor.x, _frameClearColor.y, _frameClearColor.z, _frameClearColor.w};
+        target.texture = texture;
+        target.clear_color = SDL_FColor{linearColor.x, linearColor.y, linearColor.z, linearColor.w};
         target.load_op = SDL_GPU_LOADOP_CLEAR;
         target.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(_commands, &target, 1, nullptr);
         if (!pass) {
-            LOG_ERROR("SdlGpuRendererBackend: cannot clear the back buffer: {}", SDL_GetError());
-            return;
+            LOG_ERROR("SdlGpuRendererBackend: cannot clear a colour target: {}", SDL_GetError());
+            return false;
         }
         SDL_EndGPURenderPass(pass);
-        _backBufferWritten = true;
+        return true;
     }
 
     void SdlGpuRendererBackend::Present() {
@@ -265,11 +271,18 @@ namespace BECore {
         if (_gpuDevice) {
             _gpuDevice->ClosePassAtPresent();
         }
+        if (_boundTarget) {
+            if (!_loggedBoundAtPresent) {
+                _loggedBoundAtPresent = true;
+                LOG_ERROR("SdlGpuRendererBackend: Present() found a render target still bound (SetRenderTarget() without UnsetRenderTarget()), it is unbound");
+            }
+            UnsetRenderTarget();
+        }
         if (!_commands) {
             return;
         }
         if (!_backBufferWritten) {
-            ClearBackBuffer();
+            _backBufferWritten = ClearColorTexture(_backBuffer, _frameClearColor);
         }
         const bool wantsCapture = static_cast<bool>(_captureCallback);
         const bool copied = wantsCapture && RecordCapture();
@@ -386,14 +399,28 @@ namespace BECore {
     }
 
     std::expected<SdlGpuColorTarget, StringView> SdlGpuRendererBackend::FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const {
+        SdlGpuRenderTarget* renderTarget = _boundTarget.Get();
         if (desc.target) {
-            return std::unexpected(StringView("the target of the pass is not a render target of this backend"));
+            renderTarget = dynamic_cast<SdlGpuRenderTarget*>(desc.target);
+            if (renderTarget == nullptr || !renderTarget->IsOwnedBy(_objects)) {
+                return std::unexpected(StringView("the target of the pass is not a render target of this backend"));
+            }
         }
-        SdlGpuColorTarget target{_backBuffer, _width, _height, desc.colorLoadOp, ColorToLinear(desc.clearColor)};
-        // A back buffer nothing has written in this frame holds the frame before, or nothing
-        if (desc.colorLoadOp == PassLoadOp::Load && !_backBufferWritten) {
+        SdlGpuColorTarget target;
+        target.renderTarget = renderTarget;
+        target.texture = renderTarget ? renderTarget->GetSdlTexture() : _backBuffer;
+        target.width = renderTarget ? renderTarget->GetWidth() : _width;
+        target.height = renderTarget ? renderTarget->GetHeight() : _height;
+        target.loadOp = desc.colorLoadOp;
+        target.clearColor = ColorToLinear(desc.clearColor);
+        // There is nothing to load from a target nothing has written, nor from a back buffer nothing has written in this frame, which has the
+        // frame's colour to start from
+        const bool written = renderTarget ? renderTarget->IsWritten() : _backBufferWritten;
+        if (desc.colorLoadOp == PassLoadOp::Load && !written) {
             target.loadOp = PassLoadOp::Clear;
-            target.clearColor = _frameClearColor;
+            if (!renderTarget) {
+                target.clearColor = _frameClearColor;
+            }
         }
         return target;
     }
@@ -405,16 +432,43 @@ namespace BECore {
         return SdlGpuTexture::Create(*this, *_device, _objects, rgba, width, height, mips);
     }
 
-    IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateRenderTarget(uint32_t /*width*/, uint32_t /*height*/) {
-        return {};
+    IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuRenderTarget::Create(*_device, _objects, width, height);
     }
 
-    void SdlGpuRendererBackend::SetRenderTarget(IRenderTarget* /*target*/) {
+    void SdlGpuRendererBackend::SetRenderTarget(IRenderTarget* target) {
+        BE_PROFILE_SCOPE("SdlGpu::SetRenderTarget");
         Flush();
+        // The colour of a Clear() is for this binding even when it is dropped: it must not wait for a later one of another target
+        const Vec4 clearColor = _targetClearColor.value_or(kOpaqueBlack);
+        _targetClearColor.reset();
+        if (!_commands) {
+            return;
+        }
+        if (_gpuDevice && _gpuDevice->IsPassOpen()) {
+            LOG_ERROR("SdlGpuRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
+            return;
+        }
+        auto* sdlTarget = dynamic_cast<SdlGpuRenderTarget*>(target);
+        if (sdlTarget == nullptr || !sdlTarget->IsOwnedBy(_objects)) {
+            LOG_ERROR("SdlGpuRendererBackend: SetRenderTarget() got no render target of this backend");
+            return;
+        }
+        _boundTarget = IntrusivePtr<SdlGpuRenderTarget>(sdlTarget);
+        if (ClearColorTexture(sdlTarget->GetSdlTexture(), clearColor)) {
+            sdlTarget->MarkWritten();
+        }
     }
 
     void SdlGpuRendererBackend::UnsetRenderTarget() {
         Flush();
+        if (_boundTarget && _gpuDevice && _gpuDevice->IsPassOpen()) {
+            LOG_ERROR("SdlGpuRendererBackend: UnsetRenderTarget() inside a pass of the GPU device (end the pass first); the target is unbound");
+        }
+        _boundTarget = {};
     }
 
 }  // namespace BECore

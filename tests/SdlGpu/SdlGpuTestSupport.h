@@ -2,15 +2,18 @@
 
 #include <BECore/Format/Format.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/FrameCapture.h>
 #include <CoreSdlGpu/SdlGpuRendererBackend.h>
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <cstdint>
+#include <cstring>
 #include <expected>
 #include <gtest/gtest.h>
 
@@ -69,6 +72,49 @@ namespace BECore::Tests {
         if (!offered) {
             GTEST_SKIP() << kNoSdlGpuDeviceMessage;
         }
+    }
+
+    /// The pixels of a render target of @p backend as the submitted frames left it. A failure of the case and an empty image when there are none
+    inline PixelBuffer ReadSdlGpuTarget(SdlGpuRendererBackend& backend, IRenderTarget& target) {
+        SDL_GPUDevice* device = backend.GetSdlDevice();
+        PixelBuffer image;
+        image.width = target.GetWidth();
+        image.height = target.GetHeight();
+        image.rgba.resize(static_cast<size_t>(image.width) * image.height * kPixelChannels);
+
+        SDL_GPUTransferBufferCreateInfo info{};
+        info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        info.size = static_cast<Uint32>(image.rgba.size());
+        SDL_GPUTransferBuffer* readback = SDL_CreateGPUTransferBuffer(device, &info);
+        SDL_GPUCommandBuffer* commands = readback ? SDL_AcquireGPUCommandBuffer(device) : nullptr;
+        SDL_GPUFence* fence = nullptr;
+        if (SDL_GPUCopyPass* pass = commands ? SDL_BeginGPUCopyPass(commands) : nullptr) {
+            SDL_GPUTextureRegion source{};
+            source.texture = static_cast<const SdlGpuRenderTarget&>(target).GetSdlTexture();
+            source.w = image.width;
+            source.h = image.height;
+            source.d = 1;
+            SDL_GPUTextureTransferInfo destination{};
+            destination.transfer_buffer = readback;
+            SDL_DownloadFromGPUTexture(pass, &source, &destination);
+            SDL_EndGPUCopyPass(pass);
+            fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+        }
+        const void* mapped = fence && SDL_WaitForGPUFences(device, true, &fence, 1) ? SDL_MapGPUTransferBuffer(device, readback, false) : nullptr;
+        if (mapped) {
+            std::memcpy(image.rgba.data(), mapped, image.rgba.size());
+            SDL_UnmapGPUTransferBuffer(device, readback);
+        } else {
+            ADD_FAILURE() << "the target cannot be read back: " << SDL_GetError();
+            image = {};
+        }
+        if (fence) {
+            SDL_ReleaseGPUFence(device, fence);
+        }
+        if (readback) {
+            SDL_ReleaseGPUTransferBuffer(device, readback);
+        }
+        return image;
     }
 
 }  // namespace BECore::Tests

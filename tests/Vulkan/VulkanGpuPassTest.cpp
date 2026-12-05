@@ -1,102 +1,21 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <Common/GpuPassCases.h>
 #include <Common/GpuQuads.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <Vulkan/VulkanTestSupport.h>
-#include <cmath>
 
 namespace BECore::Tests {
 
+    using namespace GpuPass;
+
     namespace {
 
-        constexpr uint32_t kWidth = 64;
-        constexpr uint32_t kHeight = 48;
-        constexpr uint32_t kTargetWidth = 48;
-        constexpr uint32_t kTargetHeight = 32;
-        constexpr uint32_t kQuadIndexCount = 6;
         constexpr int kFrames = VulkanRendererBackend::kMaxFramesInFlight + 1;
-
-        const Color kBackground{40, 90, 200, 255};
-        const Color kOrange{220, 120, 30, 255};
-        const Color kGreen{20, 200, 60, 255};
-        const Color kPurple{150, 40, 180, 255};
-        const Color kYellow{240, 220, 20, 255};
-        const Color kGrey{90, 90, 90, 255};
-
-        /// Draws flat colours through the device: no camera (positions are clip space) and a white ambient light only, so a pixel shows the tint
-        struct Painter {
-            explicit Painter(VulkanRendererBackend& backend, bool withDepth = true, BlendMode blend = BlendMode::Alpha) : device(backend.GetGpuDevice()) {
-                if (!device) {
-                    ADD_FAILURE() << "the backend has no GPU device";
-                    return;
-                }
-                PipelineDesc desc = Renderer3D::MakeLitPipelineDesc();
-                desc.blend = blend;
-                if (!withDepth) {
-                    desc.depthTest = false;
-                    desc.depthWrite = false;
-                    desc.depthFormat = DepthFormat::None;
-                }
-                std::expected<IntrusivePtr<IGpuPipeline>, String> made = device->CreatePipeline(desc);
-                EXPECT_TRUE(made.has_value()) << made.error().c_str();
-                if (made) {
-                    pipeline = std::move(*made);
-                }
-                const Array<uint8_t, kPixelChannels> pixel{255, 255, 255, 255};
-                white = backend.CreateTexture(pixel.data(), 1, 1);
-
-                frame.viewProjection = Mat4::Identity();
-                frame.lightDirection = Vec4(0.0f, 0.0f, 1.0f, 0.0f);
-                frame.lightColor = Vec4(0.0f, 0.0f, 0.0f, 1.0f);
-                frame.ambientColor = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
-            }
-
-            IntrusivePtr<Mesh> Quad(float left, float bottom, float right, float top, float depth = 0.5f) const {
-                return Mesh::Create(*device, QuadData(left, bottom, right, top, depth));
-            }
-
-            /// Everything a draw needs but its buffers, inside a pass
-            void Bind(const Color& color) const {
-                device->SetPipeline(*pipeline);
-                device->SetTexture(0, *white);
-                const DrawConstants draw{Mat4::Identity(), ColorToLinear(color)};
-                device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
-                device->SetConstants(ConstantsSlot::Draw, BytesOf(draw));
-            }
-
-            void Draw(const Mesh& mesh, const Color& color) const {
-                Bind(color);
-                device->SetVertexBuffer(mesh.GetVertexBuffer());
-                device->SetIndexBuffer(mesh.GetIndexBuffer(), Mesh::GetIndexType());
-                device->DrawIndexed(mesh.IndexCount(), 0, 0);
-            }
-
-            /// A pass of one quad
-            void Paint(const PassDesc& pass, const Mesh& mesh, const Color& color) const {
-                device->BeginPass(pass);
-                Draw(mesh, color);
-                device->EndPass();
-            }
-
-            IGpuDevice* device = nullptr;
-            IntrusivePtr<IGpuPipeline> pipeline;
-            IntrusivePtr<ITexture> white;
-            FrameConstants frame;
-        };
-
-        /// A pass that keeps the colour, with the depth attachment @p depth loaded as @p depthLoadOp says
-        PassDesc LoadingPass(IGpuDepthTexture* depth, PassLoadOp depthLoadOp = PassLoadOp::Clear) {
-            PassDesc pass;
-            pass.colorLoadOp = PassLoadOp::Load;
-            if (depth != nullptr) {
-                pass.depth = PassDepth{depth, depthLoadOp, 1.0f};
-            }
-            return pass;
-        }
 
         /// The pixels of a render target a submitted frame has drawn
         PixelBuffer ReadTarget(VulkanRendererBackend& backend, IRenderTarget& target) {
@@ -164,34 +83,8 @@ namespace BECore::Tests {
             return image;
         }
 
-        /// A cube in front of the default camera that shows its tint, wide enough to hold the middle of the output and no more
-        struct TintedCube {
-            TintedCube(IGpuDevice& device, const Color& tint) : mesh(Mesh::Create(device, MakeUnitCube())) {
-                scene.light.intensity = 0.0f;
-                scene.ambient.intensity = 1.0f;
-                scene.instances.push_back(MeshInstance{mesh.Get(), Material{{}, tint}, Mat4::Scale(Vec3{2.0f, 2.0f, 2.0f})});
-            }
-
-            void Render(VulkanRendererBackend& backend, Renderer3D& renderer3D) const {
-                PassDesc pass;
-                pass.colorLoadOp = PassLoadOp::Load;
-                const std::expected<void, String> drawn = renderer3D.Render(backend, scene, pass);
-                EXPECT_TRUE(drawn.has_value()) << drawn.error().c_str();
-            }
-
-            IntrusivePtr<Mesh> mesh;
-            Scene3D scene;
-        };
-
         size_t FramebufferCount(VulkanRendererBackend& backend) {
             return static_cast<VulkanGpuDevice&>(*backend.GetGpuDevice()).GetResources().GetFramebuffers().GetCount();
-        }
-
-        /// A colour added to or multiplied with another in linear light, as an sRGB value again
-        uint8_t Encode(float linear) {
-            const float clamped = std::clamp(linear, 0.0f, 1.0f);
-            const float srgb = clamped <= 0.0031308f ? clamped * 12.92f : 1.055f * std::pow(clamped, 1.0f / 2.4f) - 0.055f;
-            return static_cast<uint8_t>(std::lround(srgb * 255.0f));
         }
 
     }  // namespace
@@ -309,60 +202,11 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanGpuPassTest, PassesThatShareADepthTextureAndLoadItHideWhatIsBehind) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            const Painter painter(backend);
-            ASSERT_TRUE(painter.device);
-            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth, kHeight);
-            const IntrusivePtr<Mesh> nearLeft = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f, 0.3f);
-            const IntrusivePtr<Mesh> farWhole = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f, 0.7f);
-            const IntrusivePtr<Mesh> fartherMiddle = painter.Quad(-0.25f, -0.25f, 0.25f, 0.25f, 0.9f);
-            const IntrusivePtr<Mesh> farthestWhole = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f, 0.95f);
-
-            const PixelBuffer first = CaptureFrame(backend, kBackground, [&] {
-                // Nothing has written the depth texture, so this load clears it
-                painter.Paint(LoadingPass(depth.Get(), PassLoadOp::Load), *nearLeft, kGreen);
-                backend.DrawFilledRect(4.0f, 4.0f, 8.0f, 8.0f, kYellow);
-                painter.Paint(LoadingPass(depth.Get(), PassLoadOp::Load), *farWhole, kOrange);
-                // A cleared depth forgets what is in front
-                painter.Paint(LoadingPass(depth.Get()), *fartherMiddle, kPurple);
-            });
-            ExpectPixel(first, 16, 40, kGreen);
-            ExpectPixel(first, 8, 8, kYellow);
-            ExpectPixel(first, 56, 40, kOrange);
-            ExpectPixel(first, 32, 24, kPurple);
-
-            // The next frame loads what the last pass left: the middle holds a nearer depth than the quad drawn now
-            const PixelBuffer second = CaptureFrame(backend, kBackground, [&] { painter.Paint(LoadingPass(depth.Get(), PassLoadOp::Load), *farthestWhole, kGrey); });
-            ExpectPixel(second, 32, 24, kBackground);
-            ExpectPixel(second, 56, 40, kGrey);
-        });
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectPassesThatShareADepthTextureToHideWhatIsBehind(backend); });
     }
 
     TEST(VulkanGpuPassTest, ADepthOnlyPassWritesTheDepthThatAColorPassLoads) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            const Painter painter(backend);
-            ASSERT_TRUE(painter.device);
-            const DepthPainter depthPainter(*painter.device);
-            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth, kHeight);
-            // Off centre both ways, so a flipped axis shows
-            const IntrusivePtr<Mesh> topLeft = painter.Quad(-1.0f, 0.0f, 0.0f, 1.0f, 0.3f);
-            const IntrusivePtr<Mesh> bottomRight = painter.Quad(0.0f, -1.0f, 1.0f, 0.0f, 0.3f);
-            const IntrusivePtr<Mesh> behind = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f, 0.7f);
-
-            for (int frame = 0; frame < kFrames; ++frame) {
-                SCOPED_TRACE(::testing::Message() << "frame " << frame);
-                const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
-                    // The first thing of the frame: the back buffer is still unwritten, so the load below clears it to the colour of the frame
-                    depthPainter.Paint(*depth, *topLeft);
-                    depthPainter.Paint(*depth, *bottomRight, PassLoadOp::Load);
-                    painter.Paint(LoadingPass(depth.Get(), PassLoadOp::Load), *behind, kOrange);
-                });
-                ExpectPixel(image, 16, 12, kBackground);
-                ExpectPixel(image, 48, 36, kBackground);
-                ExpectPixel(image, 48, 12, kOrange);
-                ExpectPixel(image, 16, 36, kOrange);
-            }
-        });
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectADepthOnlyPassToWriteTheDepthThatAColorPassLoads(backend, VulkanRendererBackend::kMaxFramesInFlight); });
     }
 
     TEST(VulkanGpuPassTest, ADepthOnlyPassKeepsThe2DDrawsAroundItOnTheBackBuffer) {
@@ -478,197 +322,23 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanGpuPassTest, ShortIndicesReadFromTheFirstIndexWithTheVertexOffsetAdded) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            const Painter painter(backend);
-            ASSERT_TRUE(painter.device);
-            const MeshData left = QuadData(-1.0f, -1.0f, 0.0f, 1.0f, 0.5f);
-            const MeshData right = QuadData(0.0f, -1.0f, 1.0f, 1.0f, 0.5f);
-            Vector<Vertex3D> vertices = left.vertices;
-            vertices.insert(vertices.end(), right.vertices.begin(), right.vertices.end());
-            const Array<uint16_t, kQuadIndexCount> indices{0, 1, 2, 0, 2, 3};
-            const Span<const std::byte> vertexBytes{reinterpret_cast<const std::byte*>(vertices.data()), vertices.size() * sizeof(Vertex3D)};
-            const IntrusivePtr<IGpuBuffer> vertexBuffer = painter.device->CreateBuffer({BufferUsage::Vertex, static_cast<uint32_t>(vertexBytes.size()), {}}, vertexBytes);
-            const IntrusivePtr<IGpuBuffer> indexBuffer = painter.device->CreateBuffer({BufferUsage::Index, sizeof(indices), {}}, BytesOf(indices));
-            ASSERT_TRUE(vertexBuffer && indexBuffer);
-            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth, kHeight);
-
-            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
-                painter.device->BeginPass(LoadingPass(depth.Get()));
-                painter.Bind(kOrange);
-                painter.device->SetVertexBuffer(*vertexBuffer);
-                painter.device->SetIndexBuffer(*indexBuffer, IndexType::Uint16);
-                // The four vertices of the right quad
-                painter.device->DrawIndexed(kQuadIndexCount, 0, 4);
-                // The second triangle alone, the upper left half of the left quad; the bound pipeline keeps the Frame block
-                const DrawConstants green{Mat4::Identity(), ColorToLinear(kGreen)};
-                painter.device->SetConstants(ConstantsSlot::Draw, BytesOf(green));
-                painter.device->DrawIndexed(3, 3, 0);
-                painter.device->EndPass();
-            });
-            ExpectPixel(image, 48, 12, kOrange);
-            ExpectPixel(image, 48, 36, kOrange);
-            ExpectPixel(image, 6, 8, kGreen);
-            ExpectPixel(image, 26, 40, kBackground);
-        });
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectShortIndicesToReadFromTheFirstIndexWithTheVertexOffsetAdded(backend); });
     }
 
     TEST(VulkanGpuPassTest, AnAddAndAMultiplyPipelineCombineWithWhatIsThereInLinearLight) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            const Painter add(backend, false, BlendMode::Add);
-            const Painter multiply(backend, false, BlendMode::Multiply);
-            ASSERT_TRUE(add.device);
-            const IntrusivePtr<Mesh> left = add.Quad(-1.0f, -1.0f, 0.0f, 1.0f);
-            const IntrusivePtr<Mesh> right = add.Quad(0.0f, -1.0f, 1.0f, 1.0f);
-            const Color added{150, 60, 0, 255};
-            const Color factor{255, 128, 0, 255};
-
-            const PixelBuffer image = CaptureFrame(backend, kGrey, [&] {
-                add.Paint(LoadingPass(nullptr), *left, added);
-                multiply.Paint(LoadingPass(nullptr), *right, factor);
-            });
-            const float grey = SrgbToLinear(kGrey.r);
-            ExpectPixel(image, 16, 24, Color{Encode(grey + SrgbToLinear(added.r)), Encode(grey + SrgbToLinear(added.g)), kGrey.b, 255});
-            ExpectPixel(image, 48, 24, Color{kGrey.r, Encode(grey * SrgbToLinear(factor.g)), 0, 255});
-        });
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectAnAddAndAMultiplyPipelineToCombineInLinearLight(backend); });
     }
 
     TEST(VulkanGpuPassTest, ViewportAndScissorAreInTargetPixelsFromTheTopAndCutToTheTarget) {
-        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            const Painter painter(backend, false);
-            ASSERT_TRUE(painter.device);
-            const IntrusivePtr<Mesh> whole = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f);
-            const IntrusivePtr<Mesh> upperHalf = painter.Quad(-1.0f, 0.0f, 1.0f, 1.0f);
-            const Rect target{0.0f, 0.0f, kWidth, kHeight};
-
-            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
-                painter.device->BeginPass(LoadingPass(nullptr));
-                painter.device->SetScissor(Rect{8.0f, 4.0f, 16.0f, 12.0f});
-                painter.Draw(*whole, kOrange);
-                painter.device->SetScissor(Rect{200.0f, 200.0f, 8.0f, 8.0f});
-                painter.Draw(*whole, kGrey);
-                painter.device->SetScissor(target);
-                painter.device->SetViewport(Rect{40.0f, 28.0f, 16.0f, 12.0f});
-                painter.Draw(*whole, kGreen);
-                painter.device->SetViewport(Rect{-10.0f, 38.0f, 20.0f, 100.0f});
-                painter.Draw(*whole, kPurple);
-                painter.device->SetViewport(Rect{100.0f, 0.0f, 8.0f, 8.0f});
-                painter.Draw(*whole, kGrey);
-                painter.device->EndPass();
-                // A new pass starts with the whole target again; Y of the clip space points up
-                painter.device->BeginPass(LoadingPass(nullptr));
-                painter.device->SetScissor(Rect{32.0f, 0.0f, 32.0f, 48.0f});
-                painter.Draw(*upperHalf, kYellow);
-                painter.device->EndPass();
-            });
-            ExpectPixel(image, 9, 5, kOrange);
-            ExpectPixel(image, 22, 14, kOrange);
-            ExpectPixel(image, 5, 5, kBackground);
-            ExpectPixel(image, 26, 10, kBackground);
-            ExpectPixel(image, 16, 18, kBackground);
-            ExpectPixel(image, 41, 29, kGreen);
-            ExpectPixel(image, 54, 38, kGreen);
-            ExpectPixel(image, 36, 34, kBackground);
-            ExpectPixel(image, 48, 43, kBackground);
-            ExpectPixel(image, 2, 40, kPurple);
-            ExpectPixel(image, 8, 46, kPurple);
-            ExpectPixel(image, 13, 43, kBackground);
-            ExpectPixel(image, 48, 2, kYellow);
-            ExpectPixel(image, 48, 22, kYellow);
-            ExpectPixel(image, 48, 26, kBackground);
-            ExpectPixel(image, 28, 2, kBackground);
-        });
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectViewportAndScissorInTargetPixelsFromTheTopAndCutToTheTarget(backend); });
     }
 
     TEST(VulkanGpuPassTest, ABrokenCallIsDroppedWithoutHarmToTheDrawsThatFollow) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            const Painter painter(backend);
-            const Painter flat(backend, false);
-            ASSERT_TRUE(painter.device);
-            IGpuDevice& device = *painter.device;
-            const IntrusivePtr<IGpuDepthTexture> depth = device.CreateDepthTexture(kWidth, kHeight);
-            const IntrusivePtr<IGpuDepthTexture> wrongSize = device.CreateDepthTexture(kWidth / 2, kHeight);
-            const IntrusivePtr<Mesh> left = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f);
-            const IntrusivePtr<Mesh> whole = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f, 0.1f);
-            const DrawConstants draw{Mat4::Identity(), ColorToLinear(kOrange)};
-            const auto everyCallOfAPass = [&] {
-                device.BeginPass(LoadingPass(depth.Get()));
-                painter.Draw(*whole, kGrey);
-                device.EndPass();
-            };
-
-            // Between frames nothing is recorded and nothing is wrong
-            everyCallOfAPass();
-
-            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
-                painter.Draw(*whole, kGrey);
-                device.EndPass();
-                device.BeginPass(LoadingPass(wrongSize.Get()));
-                painter.Draw(*whole, kGrey);
-
-                device.BeginPass(LoadingPass(depth.Get()));
-                device.BeginPass(LoadingPass(depth.Get()));
-                device.DrawIndexed(kQuadIndexCount, 0, 0);
-                device.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
-                device.SetPipeline(*flat.pipeline);
-                device.SetPipeline(*painter.pipeline);
-                device.DrawIndexed(kQuadIndexCount, 0, 0);
-                device.SetVertexBuffer(whole->GetIndexBuffer());
-                device.SetIndexBuffer(whole->GetVertexBuffer(), IndexType::Uint32);
-                device.SetVertexBuffer(whole->GetVertexBuffer());
-                device.SetIndexBuffer(whole->GetIndexBuffer(), IndexType::Uint32);
-                device.DrawIndexed(kQuadIndexCount, 0, 0);
-                device.SetConstants(ConstantsSlot::Frame, BytesOf(draw));
-                device.SetConstants(ConstantsSlot::Frame, BytesOf(painter.frame));
-                device.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
-                device.DrawIndexed(kQuadIndexCount, 0, 0);
-                device.SetTexture(kMaxTextureSlots, *painter.white);
-                device.SetTexture(0, *painter.white);
-                device.DrawIndexed(kQuadIndexCount, 1, 0);
-                backend.DrawFilledRect(40.0f, 8.0f, 8.0f, 8.0f, kGrey);
-                painter.Draw(*left, kGreen);
-                // The pass is left open
-            });
-            ExpectPixel(image, 16, 24, kGreen);
-            ExpectPixel(image, 44, 12, kBackground);
-            ExpectPixel(image, 56, 40, kBackground);
-
-            // The same on a bound target that is left bound
-            const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kWidth, kHeight);
-            ASSERT_TRUE(target);
-            CaptureFrame(backend, kBackground, [&] {
-                backend.Clear(kPurple);
-                backend.SetRenderTarget(target.Get());
-                device.BeginPass(LoadingPass(depth.Get()));
-                painter.Draw(*left, kYellow);
-            });
-            const PixelBuffer drawn = ReadTarget(backend, *target);
-            ExpectPixel(drawn, 16, 24, kYellow);
-            ExpectPixel(drawn, 48, 24, kPurple);
-
-            const PixelBuffer after = CaptureFrame(backend, kBackground, [&] {
-                painter.Paint(LoadingPass(depth.Get()), *left, kOrange);
-                backend.DrawFilledRect(40.0f, 8.0f, 8.0f, 8.0f, kYellow);
-            });
-            ExpectPixel(after, 16, 24, kOrange);
-            ExpectPixel(after, 44, 12, kYellow);
-
-            // A depth-only pass takes no colour pipeline, and a colour pass no depth-only one
-            const DepthPainter depthPainter(device);
-            const PixelBuffer mixed = CaptureFrame(backend, kBackground, [&] {
-                PassDesc depthOnly;
-                depthOnly.colorAttachment = false;
-                depthOnly.depth = PassDepth{depth.Get(), PassLoadOp::Clear, 1.0f};
-                device.BeginPass(depthOnly);
-                painter.Draw(*whole, kGrey);
-                device.EndPass();
-                device.BeginPass(LoadingPass(depth.Get()));
-                device.SetPipeline(*depthPainter.pipeline);
-                device.DrawIndexed(kQuadIndexCount, 0, 0);
-                painter.Draw(*left, kGreen);
-                device.EndPass();
-            });
-            ExpectPixel(mixed, 16, 24, kGreen);
-            ExpectPixel(mixed, 48, 24, kBackground);
+            ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(
+                backend, [&backend](IRenderTarget& target) { return ReadTarget(backend, target); },
+                // The 2D draws go on to the back buffer
+                [](const PixelBuffer& after) { ExpectPixel(after, 44, 12, kYellow); });
         });
     }
 

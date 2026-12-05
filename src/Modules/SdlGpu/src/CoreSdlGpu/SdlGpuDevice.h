@@ -19,10 +19,13 @@ struct SDL_GPUTexture;
 namespace BECore {
 
     class SdlGpuRendererBackend;
+    class SdlGpuRenderTarget;
 
     /// The colour attachment a pass opens
     struct SdlGpuColorTarget {
         SDL_GPUTexture* texture = nullptr;
+        /// Null for the back buffer
+        SdlGpuRenderTarget* renderTarget = nullptr;
         uint32_t width = 0;
         uint32_t height = 0;
         /// What the pass does, which is not what its description asks when nothing has written the texture
@@ -55,6 +58,10 @@ namespace BECore {
         void BeginFrame();
         /// The frame ends: a pass still open is reported and ended
         void ClosePassAtPresent();
+        /// A render pass of SDL is open, in which no other can begin
+        [[nodiscard]] bool IsPassOpen() const {
+            return _pass == SdlGpuPassState::Recording;
+        }
 
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override;
         std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override;
