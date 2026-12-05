@@ -716,10 +716,22 @@ endif()
 # =============================================================================
 # Engine modules
 # =============================================================================
+# For engine code that includes Box2D headers: their inline math compiles in the includer, so it takes the float rule upstream gives the
+# library (src/Modules/box2d/box2d/CMakeLists.txt, "Deterministic math"). Per target or source file, never INTERFACE on box2d: every
+# source of a consumer would take it
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /fp:precise)
+elseif(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /clang:-ffp-contract=off)
+else()
+    set(BE_DETERMINISTIC_FLOAT_OPTION -ffp-contract=off)
+endif()
+
 # BECoreModule должен быть объявлен первым, так как другие модули используют его PCH
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/BECore)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Events)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/TaskSystem)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Physics)
 if(ENGINE_WITH_REMOTE_CONTROL)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RemoteControl)
 endif()
