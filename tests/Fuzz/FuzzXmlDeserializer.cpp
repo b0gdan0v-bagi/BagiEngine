@@ -126,7 +126,8 @@ namespace BECore::Fuzz {
             }
         }
 
-        /// Reads one name with one overload and checks the answer against the text it has to read
+        /// Reads one name with one overload and checks the answer against the text it has to read. Under strict layout a read may add errors of the
+        /// layout too, and the list may be full of them, so the number of errors says nothing there
         template <typename T>
         void CheckRead(XmlDeserializer& reader, StringView name, bool asAttribute, StringView text, bool strict) {
             const T sentinel = Sentinel<T>();
@@ -134,6 +135,7 @@ namespace BECore::Fuzz {
             const size_t errorsBefore = reader.GetErrors().size();
             const bool ok = asAttribute ? reader.ReadAttribute(name, value) : reader.Read(name, value);
             const size_t errorsAfter = reader.GetErrors().size();
+            const bool countsErrors = !reader.IsStrictLayout();
 
             if constexpr (std::is_arithmetic_v<T>) {
                 if (strict) {
@@ -146,23 +148,23 @@ namespace BECore::Fuzz {
                         }
                     }
                     if (ok) {
-                        FUZZ_CHECK(errorsAfter == errorsBefore);
+                        FUZZ_CHECK(!countsErrors || errorsAfter == errorsBefore);
                         if constexpr (std::is_floating_point_v<T>) {
                             FUZZ_CHECK(std::isfinite(value));
                         }
                     } else {
                         // A refused value is one error under the name, and the target keeps what it had
-                        FUZZ_CHECK(errorsAfter == errorsBefore + 1);
+                        FUZZ_CHECK(!countsErrors || errorsAfter == errorsBefore + 1);
                         FUZZ_CHECK(std::memcmp(&value, &sentinel, sizeof(T)) == 0);
                     }
                     return;
                 }
                 // The lenient reader finds the name and takes whatever number the text makes
                 FUZZ_CHECK(ok);
-                FUZZ_CHECK(errorsAfter == errorsBefore);
+                FUZZ_CHECK(!countsErrors || errorsAfter == errorsBefore);
             } else {
                 FUZZ_CHECK(ok);
-                FUZZ_CHECK(errorsAfter == errorsBefore);
+                FUZZ_CHECK(!countsErrors || errorsAfter == errorsBefore);
                 if constexpr (std::is_same_v<T, PoolString>) {
                     FUZZ_CHECK(value.ToStringView() == text);
                 } else {
@@ -206,10 +208,29 @@ namespace BECore::Fuzz {
             return kGenericElementName;
         }
 
+        /// The errors of a read under strict layout: no more than the limit, and each on a line of the text; the entry that says the rest were
+        /// dropped has none
+        void CheckErrorLines(const XmlDeserializer& reader, int32_t lineCount) {
+            const Vector<DeserializeError>& errors = reader.GetErrors();
+            FUZZ_CHECK(errors.size() <= ReaderLimits::kMaxRecordedErrors);
+            for (size_t i = 0; i < errors.size(); ++i) {
+                const bool isLastPlace = i + 1 == ReaderLimits::kMaxRecordedErrors;
+                FUZZ_CHECK(errors[i].line <= lineCount && (errors[i].line > 0 || isLastPlace));
+            }
+        }
+
+        int32_t LineCount(StringView text) {
+            int32_t lines = 1;
+            for (const char c : text) {
+                lines += c == '\n' ? 1 : 0;
+            }
+            return lines;
+        }
+
         /// Reads a loaded document by following a second parse of the same text: it needs no type, it asks the reader for what the document holds
         class DocumentWalker {
         public:
-            DocumentWalker(XmlDeserializer& reader, bool strict) : _reader(reader), _strict(strict) {}
+            DocumentWalker(XmlDeserializer& reader, bool strict, int32_t lineCount) : _reader(reader), _strict(strict), _lineCount(lineCount) {}
 
             void WalkScope(pugi::xml_node scope, size_t depth) {
                 if (depth > kWalkDepthLimit) {
@@ -283,11 +304,15 @@ namespace BECore::Fuzz {
 
             /// The errors a probe reported are part of what was seen; dropping them keeps the list short
             void EndEntry() {
+                if (_reader.IsStrictLayout()) {
+                    CheckErrorLines(_reader, _lineCount);
+                }
                 _reader.ClearErrors();
             }
 
             XmlDeserializer& _reader;
             bool _strict;
+            int32_t _lineCount;
             size_t _budget = kWalkEntryBudget;
         };
 
@@ -349,11 +374,17 @@ namespace BECore::Fuzz {
             FUZZ_CHECK(reader.LoadFromString(text) == parses);
             if (!parses) {
                 FUZZ_CHECK(reader.HasErrors());
+                XmlDeserializer laidOut;
+                laidOut.SetStrictLayout(true);
+                FUZZ_CHECK(!laidOut.LoadFromString(text));
+                FUZZ_CHECK(laidOut.HasErrors());
+                CheckErrorLines(laidOut, LineCount(text));
                 return;
             }
             FUZZ_CHECK(!reader.HasErrors());
 
-            DocumentWalker walker(reader, strict);
+            const int32_t lineCount = LineCount(text);
+            DocumentWalker walker(reader, strict, lineCount);
             walker.WalkScope(reference.document_element(), 0);
             reader.ClearErrors();
 
@@ -379,7 +410,7 @@ namespace BECore::Fuzz {
             diagnosed.SetStrictValues(strict);
             diagnosed.SetDiagnostics(DiagnosticsMode::Warn);
             FUZZ_CHECK(diagnosed.LoadFromString(text));
-            DocumentWalker diagnosedWalker(diagnosed, strict);
+            DocumentWalker diagnosedWalker(diagnosed, strict, lineCount);
             diagnosedWalker.WalkScope(reference.document_element(), 0);
             diagnosed.ClearErrors();
             const ProbeRead diagnosedRead = ReadProbe(diagnosed);
@@ -388,6 +419,24 @@ namespace BECore::Fuzz {
             diagnosed.FinishLoad();
             FUZZ_CHECK(!diagnosed.HasErrors());
             FUZZ_CHECK(diagnosed.GetWarnings().size() <= ReaderLimits::kMaxRecordedErrors);
+
+            // Under strict layout the same text loads, walks and reads the same; what the mode adds is errors with lines
+            XmlDeserializer laidOut;
+            laidOut.SetStrictValues(strict);
+            laidOut.SetStrictLayout(true);
+            FUZZ_CHECK(laidOut.LoadFromString(text));
+            FUZZ_CHECK(!laidOut.HasErrors());
+            DocumentWalker laidOutWalker(laidOut, strict, lineCount);
+            laidOutWalker.WalkScope(reference.document_element(), 0);
+            laidOut.FinishLoad();
+            CheckErrorLines(laidOut, lineCount);
+            FUZZ_CHECK(laidOut.LoadFromString(text));
+            laidOut.ClearErrors();
+            ProbeState laidOutState;
+            laidOutState.Deserialize(laidOut);
+            laidOut.FinishLoad();
+            CheckErrorLines(laidOut, lineCount);
+            FUZZ_CHECK(DigestProbe(laidOutState) == first);
 
             // Loading something that does not parse on top of a good document drops it
             FUZZ_CHECK(!reader.LoadFromString("<"));
