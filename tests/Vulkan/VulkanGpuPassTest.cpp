@@ -333,6 +333,10 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectViewportAndScissorInTargetPixelsFromTheTopAndCutToTheTarget(backend); });
     }
 
+    TEST(VulkanGpuPassTest, The2DPathDrawsBatchesIntoAPassOfTheDevice) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectThe2DPathToDrawBatchesIntoAPassOfTheDevice(backend, VulkanRendererBackend::kMaxFramesInFlight); });
+    }
+
     TEST(VulkanGpuPassTest, EverySetOfFrameGeometryOfAPassIsDrawnAsItWasHanded) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(

@@ -31,6 +31,10 @@ namespace BECore::Tests {
         ForEachPassBackend([](SdlGpuRendererBackend& backend) { GpuPass::ExpectViewportAndScissorInTargetPixelsFromTheTopAndCutToTheTarget(backend); });
     }
 
+    TEST(SdlGpuPassTest, The2DPathDrawsBatchesIntoAPassOfTheDevice) {
+        ForEachPassBackend([](SdlGpuRendererBackend& backend) { GpuPass::ExpectThe2DPathToDrawBatchesIntoAPassOfTheDevice(backend, SdlGpuRendererBackend::kMaxFramesInFlight); });
+    }
+
     TEST(SdlGpuPassTest, EverySetOfFrameGeometryOfAPassIsDrawnAsItWasHanded) {
         ForEachPassBackend([](SdlGpuRendererBackend& backend) {
             GpuPass::ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(

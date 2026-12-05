@@ -5,12 +5,14 @@
 // GpuPass::kWidth x kHeight.
 
 #include <BECore/Math/Color.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/RenderBatch.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/FrameCapture.h>
@@ -380,6 +382,84 @@ namespace BECore::Tests::GpuPass {
         });
         ExpectPixel(mixed, 16, 24, kGreen);
         ExpectPixel(mixed, 48, 24, kBackground);
+    }
+
+    /// A quad of the 2D path over @p rect, in output pixels, showing the part @p uv of the texture
+    inline RenderBatch QuadBatch(const Rect& rect, const Color& color, const IntrusivePtr<ITexture>& texture = {}, BlendMode blend = BlendMode::Alpha, const Rect& uv = {0.0f, 0.0f, 1.0f, 1.0f}) {
+        RenderBatch batch;
+        batch.texture = texture;
+        batch.blend = blend;
+        batch.AddQuad({Vec2{rect.x, rect.y}, Vec2{rect.x + rect.w, rect.y}, Vec2{rect.x, rect.y + rect.h}, Vec2{rect.x + rect.w, rect.y + rect.h}},
+                      {Vec2{uv.x, uv.y}, Vec2{uv.x + uv.w, uv.y}, Vec2{uv.x, uv.y + uv.h}, Vec2{uv.x + uv.w, uv.y + uv.h}}, color);
+        return batch;
+    }
+
+    /// The shared 2D path (GpuPainter2D) on a device: output pixels from the top left, a texture by its UVs, the three blend modes in linear
+    /// light, the clip as a scissor, and colors written as they are for a target said to be no sRGB one
+    inline void ExpectThe2DPathToDrawBatchesIntoAPassOfTheDevice(IRenderer& backend, uint32_t framesInFlight) {
+        IGpuDevice* device = backend.GetGpuDevice();
+        ASSERT_TRUE(device);
+        // A block of a color in each corner, large enough that its middle is that color through any filter
+        constexpr uint32_t kSide = 8;
+        const Array<Color, 4> corners{Color{255, 0, 0, 255}, kGreen, Color{0, 0, 255, 255}, kYellow};
+        Array<Color, kSide * kSide> texels{};
+        for (uint32_t y = 0; y < kSide; ++y) {
+            for (uint32_t x = 0; x < kSide; ++x) {
+                texels[y * kSide + x] = corners[(y < kSide / 2 ? 0 : 2) + (x < kSide / 2 ? 0 : 1)];
+            }
+        }
+        const IntrusivePtr<ITexture> blocks = backend.CreateTexture(reinterpret_cast<const uint8_t*>(texels.data()), kSide, kSide, TextureMips::None());
+        ASSERT_TRUE(blocks);
+        const Color half{kPurple.r, kPurple.g, kPurple.b, 128};
+        const Color added{150, 60, 0, 255};
+        const Color factor{255, 128, 0, 255};
+        GpuPainter2D painter;
+        const auto draw = [&](const RenderBatch& batch, const Optional<Rect>& clip = {}) { painter.Draw(backend, *device, batch, clip); };
+
+        for (uint32_t frame = 0; frame <= framesInFlight; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                PassDesc pass;
+                pass.clearColor = kBackground;
+                device->BeginPass(pass);
+                painter.NewPass(kWidth, kHeight, true);
+                draw(QuadBatch({0.0f, 0.0f, 16.0f, 12.0f}, kOrange));
+                draw(QuadBatch({16.0f, 0.0f, 32.0f, 24.0f}, {255, 255, 255, 255}, blocks));
+                // Well inside the bottom right block
+                draw(QuadBatch({48.0f, 0.0f, 16.0f, 24.0f}, {255, 255, 255, 255}, blocks, BlendMode::Alpha, {0.625f, 0.625f, 0.25f, 0.25f}));
+                draw(QuadBatch({0.0f, 24.0f, 64.0f, 24.0f}, kGrey));
+                draw(QuadBatch({0.0f, 24.0f, 16.0f, 24.0f}, half));
+                draw(QuadBatch({16.0f, 24.0f, 16.0f, 24.0f}, added, {}, BlendMode::Add));
+                draw(QuadBatch({32.0f, 24.0f, 16.0f, 24.0f}, factor, {}, BlendMode::Multiply));
+                draw(QuadBatch({48.0f, 24.0f, 16.0f, 24.0f}, kGreen), Rect{48.0f, 24.0f, 8.0f, 24.0f});
+                draw(QuadBatch({0.0f, 14.0f, 8.0f, 8.0f}, kYellow));
+                device->EndPass();
+
+                pass.colorLoadOp = PassLoadOp::Load;
+                device->BeginPass(pass);
+                painter.NewPass(kWidth, kHeight, false);
+                draw(QuadBatch({8.0f, 14.0f, 8.0f, 8.0f}, kOrange));
+                device->EndPass();
+            });
+            ExpectPixel(image, 8, 6, kOrange);
+            ExpectPixel(image, 24, 6, corners[0]);
+            ExpectPixel(image, 40, 6, corners[1]);
+            ExpectPixel(image, 24, 18, corners[2]);
+            ExpectPixel(image, 40, 18, corners[3]);
+            ExpectPixel(image, 56, 12, corners[3]);
+
+            const Vec4 grey = ColorToLinear(kGrey);
+            const Vec4 over = ColorToLinear(half);
+            const auto blend = [&over](float source, float target) { return source * over.w + target * (1.0f - over.w); };
+            ExpectPixel(image, 8, 36, Color{Encode(blend(over.x, grey.x)), Encode(blend(over.y, grey.y)), Encode(blend(over.z, grey.z)), 255});
+            ExpectPixel(image, 24, 36, Color{Encode(grey.x + SrgbToLinear(added.r)), Encode(grey.y + SrgbToLinear(added.g)), kGrey.b, 255});
+            ExpectPixel(image, 40, 36, Color{kGrey.r, Encode(grey.y * SrgbToLinear(factor.g)), 0, 255});
+            ExpectPixel(image, 52, 36, kGreen);
+            ExpectPixel(image, 60, 36, kGrey);
+            ExpectPixel(image, 4, 18, kYellow);
+            // Written as it is into an sRGB target, which encodes it a second time
+            ExpectPixel(image, 12, 18, Color{Encode(kOrange.r / 255.0f), Encode(kOrange.g / 255.0f), Encode(kOrange.b / 255.0f), 255});
+        }
     }
 
     /// A quad as frame geometry, its four vertices behind @p unusedVertices others and its six indices behind @p unusedIndices that draw nothing:

@@ -1,0 +1,92 @@
+#pragma once
+
+#include <BECore/Math/Mat4.h>
+#include <BECore/Math/Rect.h>
+#include <BECore/Math/Vec4.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/BlendMode.h>
+#include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <BECore/Renderer/ITexture.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstddef>
+#include <cstdint>
+
+namespace BECore {
+
+    class IRenderer;
+    struct RenderBatch;
+
+    /// The vertex inputs of Draw2D.slang, which reads a GeometryVertex as it is
+    constexpr uint32_t kDraw2DPositionLocation = 0;
+    constexpr uint32_t kDraw2DColorLocation = 1;
+    constexpr uint32_t kDraw2DUvLocation = 2;
+
+    /// The one constant block of the 2D path, in ConstantsSlot::Frame, as Draw2D.slang reads it
+    struct Draw2DConstants {
+        Mat4 projection;  ///< output pixels, Y down, to clip space
+        Vec4 options;     ///< x: 1 where the vertex colors are made linear (an sRGB target), else 0; the rest is not read
+    };
+
+    static_assert(sizeof(Draw2DConstants) % kConstantsAlignment == 0);
+
+    /**
+     * @brief The 2D path of a GPU backend, written once for any IGpuDevice: records a RenderBatch into the open pass of the device.
+     *
+     * The triangles arrive transformed, in output pixels, so a pass needs one block of constants (the projection of its target and whether that
+     * is sRGB), set again only with a pipeline or a new pass, and a batch is one draw: there are no Draw constants. A texture is set only when
+     * it changes, and so are the pipeline and the scissor. Its pipelines have no depth test and no depth format, so a 2D frame needs no depth
+     * texture. Vertices and indices are frame geometry of the device.
+     *
+     * It opens no pass: the caller records into one it has open, and says with NewPass() when that is another one or something else was
+     * recorded into it, since the painter remembers what it bound. It keeps what it made for the last device it drew on (a pipeline per blend
+     * mode, made when first needed, and a white 1 x 1 texture for the batches without a texture) and makes it again for another device. Call
+     * Reset() before the device or the renderer is destroyed. Main thread only; a steady frame allocates nothing.
+     */
+    class GpuPainter2D {
+    public:
+        /// The description of the pipeline of @p blend (the shader `Draw2D`, the GeometryVertex layout)
+        [[nodiscard]] static PipelineDesc MakePipelineDesc(BlendMode blend);
+
+        /// The constants of a target of @p width x @p height pixels; @p srgbTarget: it encodes on write, so the colors, which are sRGB values,
+        /// are made linear first. Another target gets them as they are
+        [[nodiscard]] static Draw2DConstants MakeConstants(uint32_t width, uint32_t height, bool srgbTarget);
+
+        /// The draws that follow go into a pass nothing of the painter's is bound in, into a target as MakeConstants() takes it
+        void NewPass(uint32_t width, uint32_t height, bool srgbTarget);
+
+        /// Records @p batch into the open pass of @p device under @p clip, in output pixels (none: the whole target); nothing for an empty
+        /// batch or a clip that leaves no pixel of the target. @p renderer makes the white texture; @p batch.texture is one of its own. A pipeline
+        /// or a white texture that cannot be made is logged once, and its draws are dropped until Reset()
+        void Draw(IRenderer& renderer, IGpuDevice& device, const RenderBatch& batch, const Optional<Rect>& clip);
+
+        /// Lets go of the device and what was made on it
+        void Reset();
+
+    private:
+        static constexpr size_t kBlendModeCount = EnumUtils<BlendMode>::Count();
+
+        /// What the painter bound in the pass of NewPass()
+        struct Bound {
+            const IGpuPipeline* pipeline = nullptr;
+            const ITexture* texture = nullptr;  ///< compared only; the device holds what is bound, so no other texture gets the address meanwhile
+            Optional<GpuPixelRect> scissor;
+        };
+
+        [[nodiscard]] IGpuPipeline* FindPipeline(IGpuDevice& device, BlendMode blend);
+        [[nodiscard]] ITexture* FindWhiteTexture(IRenderer& renderer);
+
+        IntrusivePtr<IGpuDevice> _device;
+        Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount> _pipelines;
+        Array<bool, kBlendModeCount> _pipelineFailed{};
+        IntrusivePtr<ITexture> _white;
+        bool _whiteFailed = false;
+        Draw2DConstants _constants;
+        uint32_t _width = 0;
+        uint32_t _height = 0;
+        Bound _bound;
+    };
+
+}  // namespace BECore

@@ -1,5 +1,7 @@
 #include "VulkanShaderTable.h"
 
+#include <draw2d_frag_spv.h>
+#include <draw2d_vert_spv.h>
 #include <lit3d_frag_spv.h>
 #include <lit3d_shadowed_frag_spv.h>
 #include <lit3d_shadowed_vert_spv.h>
@@ -23,6 +25,14 @@ namespace BECore {
             .declared = FindShaderInterface(ShaderIds::shadowDepth3D),
             .vertex = {kShadowDepth3DVertSpv, kShadowDepth3DVertSpvSize},
         };
+        static const VulkanShaderInfo draw2D{
+            .declared = FindShaderInterface(ShaderIds::draw2D),
+            .vertex = {kDraw2DVertSpv, kDraw2DVertSpvSize},
+            .fragment = {kDraw2DFragSpv, kDraw2DFragSpvSize},
+        };
+        if (id == ShaderIds::draw2D) {
+            return &draw2D;
+        }
         if (id == ShaderIds::lit3D) {
             return &lit3D;
         }
