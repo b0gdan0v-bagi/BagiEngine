@@ -184,6 +184,7 @@ compile_shader(frag geometry kGeometryFragSpv)
 compile_shader(vert imgui kImGuiVertSpv)
 compile_slang_shader(vert Lit3D vsMain lit3d kLit3DVertSpv)
 compile_slang_shader(frag Lit3D fsMain lit3d kLit3DFragSpv)
+compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d kShadowDepth3DVertSpv)
 
 add_custom_target(VulkanShaders
     DEPENDS
@@ -196,6 +197,7 @@ add_custom_target(VulkanShaders
         "${_SHADER_BIN_DIR}/imgui_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_frag_spv.h"
+        "${_SHADER_BIN_DIR}/shadow_depth3d_vert_spv.h"
 )
 set_target_properties(VulkanShaders PROPERTIES FOLDER "Modules")
 add_dependencies(VulkanModule VulkanShaders)

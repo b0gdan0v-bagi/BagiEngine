@@ -20,7 +20,8 @@ namespace BECore {
 
     /// The shaders of the build
     struct ShaderIds {
-        static constexpr auto lit3D = "Lit3D"_intern;  ///< Render3D/Shaders/Lit3D.slang
+        static constexpr auto lit3D = "Lit3D"_intern;                  ///< Render3D/Shaders/Lit3D.slang
+        static constexpr auto shadowDepth3D = "ShadowDepth3D"_intern;  ///< Render3D/Shaders/ShadowDepth3D.slang: the vertex stage alone, for a pass without colour
     };
 
     /// The type of one vertex attribute
@@ -105,9 +106,11 @@ namespace BECore {
     };
 
     /// All the state of a pipeline; the device makes it from this and a shader of the build. The color format is not here: it is the one of
-    /// the pass target (the back buffer or an IRenderTarget). The defaults are the 2D ones.
+    /// the pass target (the back buffer or an IRenderTarget). The defaults are the 2D ones. A pipeline is bound only in a pass that agrees with it
+    /// on both attachments, color and depth.
     struct PipelineDesc {
         ShaderId shader;
+        bool colorAttachment = true;  ///< false: a depth-only pipeline; it needs a depth format, and `blend` is not read
         VertexLayout vertexLayout;
         CullMode cullMode = CullMode::None;
         bool depthTest = false;
@@ -126,16 +129,19 @@ namespace BECore {
 
     /// The depth attachment of a pass
     struct PassDepth {
-        IGpuDepthTexture* texture = nullptr;  ///< from IGpuDevice::CreateDepthTexture(), alive until the pass ends; the size of the target
+        IGpuDepthTexture* texture = nullptr;  ///< from IGpuDevice::CreateDepthTexture(), alive until the pass ends; the size of the target, if the pass has one
         PassLoadOp loadOp = PassLoadOp::Clear;
         float clearValue = 1.0f;  ///< 0 (near) to 1 (far)
     };
 
-    /// One pass: where it draws, what it does with the color on opening, and the optional depth attachment
+    /// One pass: where it draws, what it does with the color on opening, and the depth attachment (optional with a color one)
     struct PassDesc {
         /// Null is the output being drawn into: the bound render target between IRenderer::SetRenderTarget() and UnsetRenderTarget(), else the
         /// back buffer. Another target is drawn without being bound.
         IRenderTarget* target = nullptr;
+        /// False is a depth-only pass: it needs a depth attachment and a null target, has the size of its depth texture and draws nowhere else;
+        /// `colorLoadOp` and `clearColor` are not read
+        bool colorAttachment = true;
         PassLoadOp colorLoadOp = PassLoadOp::Clear;
         Color clearColor{0, 0, 0, 255};
         Optional<PassDepth> depth;  ///< none: no depth attachment

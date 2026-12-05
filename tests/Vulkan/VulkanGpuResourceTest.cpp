@@ -74,6 +74,14 @@ namespace BECore::Tests {
             EXPECT_EQ(pipeline.GetTextureSlotCount(), 1u);
         }
 
+        void ExpectDepthOnlyPipeline(VulkanGpuResources& resources, const PipelineDesc& desc) {
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(desc);
+            ASSERT_TRUE(made.has_value()) << made.error().c_str();
+            const VulkanGpuPipeline& pipeline = static_cast<const VulkanGpuPipeline&>(**made);
+            EXPECT_NE(pipeline.GetVkPipeline(), VkPipeline{VK_NULL_HANDLE});
+            EXPECT_EQ(pipeline.GetTextureSlotCount(), 0u);
+        }
+
         void ExpectRefusal(VulkanGpuResources& resources, const PipelineDesc& desc, StringView reason) {
             const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(desc);
             ASSERT_FALSE(made.has_value()) << "expected a refusal that says: " << reason.data();
@@ -150,6 +158,24 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(VulkanGpuResourceTest, ADepthOnlyPipelineIsMadeOfAShaderWithoutAFragmentStage) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeShadowDepthPipelineDesc());
+            PipelineDesc untested = Renderer3D::MakeShadowDepthPipelineDesc();
+            untested.depthTest = false;
+            untested.cullMode = CullMode::None;
+            ExpectDepthOnlyPipeline(resources, untested);
+
+            PipelineDesc withColor = Renderer3D::MakeShadowDepthPipelineDesc();
+            withColor.colorAttachment = true;
+            ExpectRefusal(resources, withColor, "no fragment stage");
+
+            PipelineDesc withoutColor = Renderer3D::MakeLitPipelineDesc();
+            withoutColor.colorAttachment = false;
+            ExpectRefusal(resources, withoutColor, "no colour attachment");
+        });
+    }
+
     TEST(VulkanGpuResourceTest, ARefusedPipelineSaysWhy) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
             PipelineDesc unknown = Renderer3D::MakeLitPipelineDesc();
@@ -202,6 +228,17 @@ namespace BECore::Tests {
                         made.push_back(pass);
                     }
                 }
+            }
+            for (const PassLoadOp depth : {PassLoadOp::Clear, PassLoadOp::Load, PassLoadOp::DontCare}) {
+                VulkanGpuPassKey key;
+                key.depthLoadOp = depth;
+                const VkRenderPass pass = resources.GetRenderPasses().Get(key);
+                ASSERT_NE(pass, VkRenderPass{VK_NULL_HANDLE});
+                EXPECT_EQ(resources.GetRenderPasses().Get(key), pass);
+                for (const VkRenderPass other : made) {
+                    EXPECT_NE(pass, other);
+                }
+                made.push_back(pass);
             }
         });
     }

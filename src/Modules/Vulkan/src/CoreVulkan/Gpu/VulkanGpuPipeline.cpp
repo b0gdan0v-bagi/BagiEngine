@@ -73,6 +73,11 @@ namespace BECore {
         if (shader == nullptr) {
             return std::unexpected(Refusal(desc, "the build has no such shader"));
         }
+        const bool hasFragment = shader->fragment.code != nullptr;
+        if (desc.colorAttachment != hasFragment) {
+            return std::unexpected(Refusal(desc, hasFragment ? "the shader writes a colour, the description has no colour attachment"
+                                                             : "the shader has no fragment stage, the description has a colour attachment"));
+        }
         if (desc.frameConstantsSize != shader->frameConstantsSize || desc.drawConstantsSize != shader->drawConstantsSize) {
             return std::unexpected(Refusal(desc, Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", shader->frameConstantsSize,
                                                         shader->drawConstantsSize, desc.frameConstantsSize, desc.drawConstantsSize)));
@@ -118,7 +123,7 @@ namespace BECore {
 
         // Any variant of the family serves: they are compatible
         VulkanGpuPassKey passKey;
-        passKey.colorFormat = context.colorFormat;
+        passKey.colorFormat = desc.colorAttachment ? context.colorFormat : VK_FORMAT_UNDEFINED;
         if (desc.depthFormat != DepthFormat::None) {
             passKey.depthLoadOp = PassLoadOp::Clear;
         }
@@ -132,7 +137,7 @@ namespace BECore {
             return std::unexpected(Refusal(desc, "vkCreatePipelineLayout failed"));
         }
 
-        const VulkanRasterState state{ToVkCullMode(desc.cullMode), desc.depthTest, desc.depthWrite, ToVkCompareOp(desc.depthCompare), desc.blend};
+        const VulkanRasterState state{desc.colorAttachment, ToVkCullMode(desc.cullMode), desc.depthTest, desc.depthWrite, ToVkCompareOp(desc.depthCompare), desc.blend};
         handles.pipeline = CreateGraphicsPipeline(context.device, renderPass, handles.pipelineLayout, shader->vertex, shader->fragment, vertexInput, state);
         if (handles.pipeline == VK_NULL_HANDLE) {
             handles.Destroy(context.device);

@@ -186,6 +186,10 @@ namespace BECore::Tests {
                 Fail("the pipeline and the pass disagree about the depth attachment");
                 return;
             }
+            if (_passDesc.colorAttachment != pipeline.GetDesc().colorAttachment) {
+                Fail("the pipeline and the pass disagree about the color attachment");
+                return;
+            }
             _state.pipeline = &pipeline;
             _state.constants = {};  // the layouts of two pipelines may differ
             _state.constantsSet = {};

@@ -26,6 +26,12 @@ namespace BECore {
         Vec4 tint;   ///< linear rgb and the alpha as 0 to 1
     };
 
+    /// ConstantsSlot::Frame of the depth-only pipeline that draws a shadow map; its Draw block is DrawConstants, of which the shader reads the model
+    struct ShadowPassConstants {
+        Mat4 lightViewProjection;  ///< projection * view of the light
+    };
+
+    static_assert(sizeof(ShadowPassConstants) == 64 && std::is_trivially_copyable_v<ShadowPassConstants>, "the layout of the shadow shader's constants");
     static_assert(sizeof(FrameConstants) == 112 && sizeof(DrawConstants) == 80, "the layout of the lit shader's constants");
     static_assert(sizeof(FrameConstants) % kConstantsAlignment == 0 && sizeof(DrawConstants) % kConstantsAlignment == 0, "a constant block is a multiple of kConstantsAlignment");
     static_assert(sizeof(FrameConstants) <= kMaxConstantsBytes && sizeof(DrawConstants) <= kMaxConstantsBytes, "a constant block fits kMaxConstantsBytes");

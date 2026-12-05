@@ -25,11 +25,12 @@ namespace BECore {
     /// The kinds of calls a VulkanGpuDevice drops, each logged once
     CORE_ENUM(VulkanGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
 
-    /// The colour attachment a pass of the device draws into, as the backend resolves it for a PassDesc
+    /// The colour attachment a pass of the device draws into, as the backend resolves it for a PassDesc. A depth-only pass has none: only the
+    /// command buffer is set, and the device takes the extent from the depth texture
     struct VulkanGpuTarget {
         VkCommandBuffer commandBuffer = VK_NULL_HANDLE;  ///< of the frame
         VulkanRenderTarget* renderTarget = nullptr;      ///< null for the back buffer
-        VkImageView colorView = VK_NULL_HANDLE;
+        VkImageView colorView = VK_NULL_HANDLE;          ///< null for a depth-only pass
         VkExtent2D extent = {};
         PassLoadOp colorLoadOp = PassLoadOp::Clear;               ///< what the content of the image allows of the one asked for
         VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;  ///< of the image when the pass begins
@@ -118,6 +119,7 @@ namespace BECore {
         VulkanGpuPassState _pass = VulkanGpuPassState::Closed;
         VkCommandBuffer _cmd = VK_NULL_HANDLE;
         VkExtent2D _extent = {};
+        bool _passHasColor = false;
         bool _passHasDepth = false;
         // The viewport covers no pixel of the target, so the draws show nothing
         bool _viewportEmpty = false;

@@ -7,23 +7,25 @@
 namespace BECore {
 
     /// What tells the render passes of the backend apart, those of GPU passes and those of the 2D passes (no depth). Passes of one colour
-    /// format that both have a depth attachment, or both have none, are compatible: a pipeline made against one draws in the other.
+    /// format that both have a depth attachment, or both have none, are compatible: a pipeline made against one draws in the other. So are
+    /// the depth-only passes among themselves.
     struct VulkanGpuPassKey {
-        VkFormat colorFormat = VK_FORMAT_UNDEFINED;
+        VkFormat colorFormat = VK_FORMAT_UNDEFINED;  ///< undefined: no colour attachment, and the three colour fields below are left as they are
         PassLoadOp colorLoadOp = PassLoadOp::Clear;
         VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;  ///< of the colour image when the pass begins; not undefined with Load
         VkImageLayout finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        Optional<PassLoadOp> depthLoadOp;  ///< none: no depth attachment. Attachment 1, a VulkanGpuDepthTexture
+        Optional<PassLoadOp> depthLoadOp;  ///< none: no depth attachment. The attachment after the colour, a VulkanGpuDepthTexture
 
         bool operator==(const VulkanGpuPassKey&) const = default;
     };
 
     /**
-     * The render pass of @p key; the caller destroys it. Null (logged) when it cannot be made. Attachment 0 is the colour, attachment 1 the
-     * depth, if any; both are stored.
+     * The render pass of @p key; the caller destroys it. Null (logged) when it cannot be made. The attachments are the colour, if any, then
+     * the depth, if any; both are stored. The key has at least one of them.
      *
      * A pass orders itself after the attachment writes before it (another frame's into the same depth texture included) and the fragment
-     * samples of its colour image, and before the later draws, samples and copies of that image, so no barrier is needed around it for those.
+     * samples of its attachments, and before the later draws, samples and copies of its colour image and the later passes into its depth
+     * texture, so no barrier is needed around it for those.
      */
     [[nodiscard]] VkRenderPass CreateVulkanRenderPass(VkDevice device, const VulkanGpuPassKey& key);
 

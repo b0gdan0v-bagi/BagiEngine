@@ -1,3 +1,4 @@
+#include <BECore/Renderer/IRenderTarget.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -35,6 +36,26 @@ namespace BECore::Tests {
         Vector<std::byte> MakeBytes(size_t count, uint8_t fill) {
             return Vector<std::byte>(count, std::byte{fill});
         }
+
+        /// MakeLitDesc() without the color attachment
+        PipelineDesc MakeDepthOnlyDesc() {
+            PipelineDesc desc = MakeLitDesc();
+            desc.colorAttachment = false;
+            return desc;
+        }
+
+        class NamedRenderTarget : public IRenderTarget {
+        public:
+            uint32_t GetWidth() const override {
+                return kTargetSize;
+            }
+            uint32_t GetHeight() const override {
+                return kTargetSize;
+            }
+            void* GetImGuiTextureId() const override {
+                return nullptr;
+            }
+        };
 
         /// A device with a pipeline, a vertex and an index buffer and a depth texture, ready to record a pass
         struct Fixture {
@@ -155,6 +176,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(device.CreatePipeline(desc).has_value());
     }
 
+    TEST(GpuInterfacePipelineTest, APipelineWithoutAColorAttachmentNeedsADepthFormat) {
+        RecordingGpuDevice device;
+        PipelineDesc desc = MakeDepthOnlyDesc();
+        desc.depthTest = false;
+        desc.depthWrite = false;
+        desc.depthFormat = DepthFormat::None;
+
+        EXPECT_FALSE(device.CreatePipeline(desc).has_value());
+
+        desc.depthFormat = DepthFormat::Depth32Float;
+        EXPECT_TRUE(device.CreatePipeline(desc).has_value());
+    }
+
     TEST(GpuInterfacePipelineTest, VertexLayoutMustFitItsStrideWithDistinctLocations) {
         RecordingGpuDevice device;
         PipelineDesc tooWide = MakeLitDesc();
@@ -253,6 +287,46 @@ namespace BECore::Tests {
 
         EXPECT_EQ(f.device.errors.size(), 1u);
         EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetPipeline), 0u);
+    }
+
+    TEST(GpuInterfacePassTest, APassWithoutAColorAttachmentNeedsADepthAttachmentAndNoTarget) {
+        Fixture f;
+        const IntrusivePtr<NamedRenderTarget> target = New<NamedRenderTarget>();
+        PassDesc noDepth;
+        noDepth.colorAttachment = false;
+        PassDesc withTarget = f.MakeDepthPass();
+        withTarget.colorAttachment = false;
+        withTarget.target = target.Get();
+
+        f.device.BeginPass(noDepth);
+        f.device.BeginPass(withTarget);
+
+        EXPECT_FALSE(f.device.IsPassOpen());
+        EXPECT_EQ(f.device.errors.size(), 2u);
+
+        withTarget.target = nullptr;
+        f.device.BeginPass(withTarget);
+        EXPECT_TRUE(f.device.IsPassOpen());
+        EXPECT_EQ(f.device.errors.size(), 2u);
+    }
+
+    TEST(GpuInterfacePassTest, APipelineIsBoundOnlyInAPassThatAgreesOnTheColorAttachment) {
+        Fixture f;
+        const IntrusivePtr<IGpuPipeline> depthOnly = Require(f.device.CreatePipeline(MakeDepthOnlyDesc()));
+        PassDesc depthPass = f.MakeDepthPass();
+        depthPass.colorAttachment = false;
+
+        f.device.BeginPass(depthPass);
+        f.device.SetPipeline(*f.pipeline);
+        f.device.SetPipeline(*depthOnly);
+        f.device.EndPass();
+        f.device.BeginPass(f.MakeDepthPass());
+        f.device.SetPipeline(*depthOnly);
+
+        EXPECT_EQ(f.device.errors.size(), 2u);
+        const Vector<const GpuCommand*> bound = f.device.CommandsOf(GpuCommandKind::SetPipeline);
+        ASSERT_EQ(bound.size(), 1u);
+        EXPECT_EQ(bound[0]->pipeline, depthOnly.Get());
     }
 
     TEST(GpuInterfacePassTest, CallsOutsideAPassAreRefused) {

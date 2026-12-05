@@ -32,13 +32,19 @@ namespace BECore {
             return attachment;
         }
 
-        // The dependencies are part of what makes passes compatible, so they depend on nothing but the presence of the depth attachment
-        Array<VkSubpassDependency, 2> MakeDependencies(bool hasDepth) {
-            VkPipelineStageFlags stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-            VkAccessFlags writes = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-            VkAccessFlags reads = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+        // The dependencies are part of what makes passes compatible, so they depend on nothing but which attachments there are
+        Array<VkSubpassDependency, 2> MakeDependencies(bool hasColor, bool hasDepth) {
+            constexpr VkPipelineStageFlags kDepthStages = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+            VkPipelineStageFlags stages = 0;
+            VkAccessFlags writes = 0;
+            VkAccessFlags reads = 0;
+            if (hasColor) {
+                stages |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+                writes |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+                reads |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+            }
             if (hasDepth) {
-                stages |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+                stages |= kDepthStages;
                 writes |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
                 reads |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
             }
@@ -54,14 +60,21 @@ namespace BECore {
             before.dstStageMask = stages;
             before.dstAccessMask = reads | writes;
 
-            // The colour image changes to its final layout inside this one, so what comes next waits for the change as well
             VkSubpassDependency& after = dependencies[1];
             after.srcSubpass = 0;
             after.dstSubpass = VK_SUBPASS_EXTERNAL;
-            after.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-            after.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-            after.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
-            after.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+            if (hasColor) {
+                // The colour image changes to its final layout inside this one, so what comes next waits for the change as well
+                after.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+                after.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+                after.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+                after.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+            } else {
+                after.srcStageMask = kDepthStages;
+                after.srcAccessMask = writes;
+                after.dstStageMask = kDepthStages;
+                after.dstAccessMask = reads | writes;
+            }
 
             return dependencies;
         }
@@ -69,29 +82,35 @@ namespace BECore {
     }  // namespace
 
     VkRenderPass CreateVulkanRenderPass(VkDevice device, const VulkanGpuPassKey& key) {
+        const bool hasColor = key.colorFormat != VK_FORMAT_UNDEFINED;
         const bool hasDepth = key.depthLoadOp.has_value();
+        ASSERT(hasColor || hasDepth);
         Array<VkAttachmentDescription, 2> attachments{};
-        attachments[0] = MakeAttachment(key.colorFormat, key.colorLoadOp, key.initialLayout, key.finalLayout);
+        uint32_t attachmentCount = 0;
+        VkAttachmentReference colorRef{VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+        VkAttachmentReference depthRef{VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+        if (hasColor) {
+            colorRef.attachment = attachmentCount;
+            attachments[attachmentCount++] = MakeAttachment(key.colorFormat, key.colorLoadOp, key.initialLayout, key.finalLayout);
+        }
         if (hasDepth) {
             // Only a Load needs the old content, and so the layout it is in
             const VkImageLayout initial = *key.depthLoadOp == PassLoadOp::Load ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
-            attachments[1] = MakeAttachment(VulkanGpuDepthTexture::kFormat, *key.depthLoadOp, initial, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+            depthRef.attachment = attachmentCount;
+            attachments[attachmentCount++] = MakeAttachment(VulkanGpuDepthTexture::kFormat, *key.depthLoadOp, initial, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
         }
-
-        const VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-        const VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
 
         VkSubpassDescription subpass{};
         subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &colorRef;
+        subpass.colorAttachmentCount = hasColor ? 1 : 0;
+        subpass.pColorAttachments = hasColor ? &colorRef : nullptr;
         subpass.pDepthStencilAttachment = hasDepth ? &depthRef : nullptr;
 
-        const Array<VkSubpassDependency, 2> dependencies = MakeDependencies(hasDepth);
+        const Array<VkSubpassDependency, 2> dependencies = MakeDependencies(hasColor, hasDepth);
 
         VkRenderPassCreateInfo passInfo{};
         passInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        passInfo.attachmentCount = hasDepth ? 2 : 1;
+        passInfo.attachmentCount = attachmentCount;
         passInfo.pAttachments = attachments.data();
         passInfo.subpassCount = 1;
         passInfo.pSubpasses = &subpass;

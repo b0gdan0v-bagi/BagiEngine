@@ -51,6 +51,9 @@ namespace BECore {
         if ((desc.depthTest || desc.depthWrite) && desc.depthFormat == DepthFormat::None) {
             return std::unexpected(String("the pipeline tests or writes depth but has no depth format"));
         }
+        if (!desc.colorAttachment && desc.depthFormat == DepthFormat::None) {
+            return std::unexpected(String("the pipeline has neither a color attachment nor a depth format"));
+        }
         return {};
     }
 
@@ -66,6 +69,14 @@ namespace BECore {
     }
 
     GpuValidation ValidatePassDesc(const PassDesc& desc) {
+        if (!desc.colorAttachment) {
+            if (!desc.depth) {
+                return std::unexpected(String("the pass has neither a color nor a depth attachment"));
+            }
+            if (desc.target != nullptr) {
+                return std::unexpected(String("a pass without a color attachment takes no target"));
+            }
+        }
         if (desc.depth) {
             if (desc.depth->texture == nullptr) {
                 return std::unexpected(String("the pass has a depth attachment without a texture"));

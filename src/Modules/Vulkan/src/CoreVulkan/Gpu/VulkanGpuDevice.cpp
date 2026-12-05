@@ -95,17 +95,19 @@ namespace BECore {
             Report(VulkanGpuFault::Pass, valid.error());
             return;
         }
-        const std::expected<VulkanGpuTarget, StringView> target = _backend->FindGpuTarget({}, desc);
+        std::expected<VulkanGpuTarget, StringView> target = _backend->FindGpuTarget({}, desc);
         if (!target) {
             Report(VulkanGpuFault::Pass, target.error());
             return;
         }
 
         VulkanGpuPassKey key;
-        key.colorFormat = _resources.GetColorFormat();
-        key.colorLoadOp = target->colorLoadOp;
-        key.initialLayout = target->initialLayout;
-        key.finalLayout = target->finalLayout;
+        if (desc.colorAttachment) {
+            key.colorFormat = _resources.GetColorFormat();
+            key.colorLoadOp = target->colorLoadOp;
+            key.initialLayout = target->initialLayout;
+            key.finalLayout = target->finalLayout;
+        }
 
         VulkanGpuDepthTexture* depth = nullptr;
         if (desc.depth) {
@@ -114,7 +116,9 @@ namespace BECore {
                 Report(VulkanGpuFault::Pass, "the depth texture of the pass is not one of this device");
                 return;
             }
-            if (depth->GetWidth() != target->extent.width || depth->GetHeight() != target->extent.height) {
+            if (!desc.colorAttachment) {
+                target->extent = {depth->GetWidth(), depth->GetHeight()};
+            } else if (depth->GetWidth() != target->extent.width || depth->GetHeight() != target->extent.height) {
                 Report(VulkanGpuFault::Pass,
                        Format("the depth texture is {} x {}, the target of the pass {} x {}", depth->GetWidth(), depth->GetHeight(), target->extent.width, target->extent.height));
                 return;
@@ -133,10 +137,14 @@ namespace BECore {
             return;
         }
 
+        // In the order of the attachments
         Array<VkClearValue, 2> clearValues{};
-        clearValues[0].color = target->clearColor;
+        uint32_t clearValueCount = 0;
+        if (desc.colorAttachment) {
+            clearValues[clearValueCount++].color = target->clearColor;
+        }
         if (depth != nullptr) {
-            clearValues[1].depthStencil = {desc.depth->clearValue, 0};
+            clearValues[clearValueCount++].depthStencil = {desc.depth->clearValue, 0};
         }
 
         _backend->BeginGpuTarget({}, *target);
@@ -146,7 +154,7 @@ namespace BECore {
         beginInfo.renderPass = renderPass;
         beginInfo.framebuffer = framebuffer;
         beginInfo.renderArea = {{0, 0}, target->extent};
-        beginInfo.clearValueCount = depth != nullptr ? 2 : 1;
+        beginInfo.clearValueCount = clearValueCount;
         beginInfo.pClearValues = clearValues.data();
         {
             BE_MEM_TAG(Driver);
@@ -159,6 +167,7 @@ namespace BECore {
         _pass = VulkanGpuPassState::Recording;
         _cmd = target->commandBuffer;
         _extent = target->extent;
+        _passHasColor = desc.colorAttachment;
         _passHasDepth = depth != nullptr;
         _bound = {};
         SetWholeTarget();
@@ -192,6 +201,10 @@ namespace BECore {
         }
         if (_passHasDepth != (vkPipeline->GetDesc().depthFormat != DepthFormat::None)) {
             Report(VulkanGpuFault::Pipeline, "the pipeline and the pass disagree about the depth attachment");
+            return;
+        }
+        if (_passHasColor != vkPipeline->GetDesc().colorAttachment) {
+            Report(VulkanGpuFault::Pipeline, "the pipeline and the pass disagree about the color attachment");
             return;
         }
         vkCmdBindPipeline(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vkPipeline->GetVkPipeline());

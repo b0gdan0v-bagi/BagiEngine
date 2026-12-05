@@ -29,8 +29,8 @@ namespace BECore {
      * **Conventions.** Front faces are counter-clockwise as seen from the camera; clip space has depth 0 to 1 and Y up (the Vulkan backend flips
      * the viewport, no matrix has a variant per backend); the viewport and the scissor default to the whole target at the start of a pass.
      *
-     * **Errors.** A call that breaks the contract (a draw without a pipeline, a block of the wrong size, a pipeline for another depth
-     * attachment) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules. In a
+     * **Errors.** A call that breaks the contract (a draw without a pipeline, a block of the wrong size, a pipeline for other
+     * attachments) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules. In a
      * frame the renderer skips (a minimized window) the recording calls do nothing and say nothing.
      *
      * **Lifetime.** A caller may hold the device and its resources after the renderer's Destroy(): they make and record nothing from then on.
@@ -50,6 +50,7 @@ namespace BECore {
 
         /// Opens a pass; no pass may be open. Clears or loads the attachments as @p desc says; a load of an attachment nothing has written clears
         /// it. The renderer draws nothing in 2D between this and EndPass(); after it the 2D draws go on into the output they were drawing into.
+        /// A depth-only pass (PassDesc::colorAttachment false) writes its depth texture and leaves every color image as it was.
         virtual void BeginPass(const PassDesc& desc) = 0;
         virtual void EndPass() = 0;
 

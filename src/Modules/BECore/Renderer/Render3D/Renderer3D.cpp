@@ -33,6 +33,22 @@ namespace BECore {
         return desc;
     }
 
+    PipelineDesc Renderer3D::MakeShadowDepthPipelineDesc() {
+        PipelineDesc desc;
+        desc.shader = ShaderIds::shadowDepth3D;
+        desc.colorAttachment = false;
+        desc.vertexLayout = MakeVertex3DLayout();
+        desc.cullMode = CullMode::Back;
+        desc.depthTest = true;
+        desc.depthWrite = true;
+        desc.depthCompare = DepthCompare::Less;
+        desc.depthFormat = DepthFormat::Depth32Float;
+        desc.frameConstantsSize = sizeof(ShadowPassConstants);
+        desc.drawConstantsSize = sizeof(DrawConstants);
+        desc.debugName = ShaderIds::shadowDepth3D;
+        return desc;
+    }
+
     Mat4 Renderer3D::ViewProjection(const Camera3D& camera, float aspect) {
         return camera.ProjectionMatrix(aspect) * camera.ViewMatrix();
     }

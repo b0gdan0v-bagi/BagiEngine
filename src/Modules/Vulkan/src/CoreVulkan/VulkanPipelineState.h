@@ -16,6 +16,7 @@ namespace BECore {
 
     /// What pipelines differ in besides their stages, vertex input, layout and render pass. The defaults are the 2D ones.
     struct VulkanRasterState {
+        bool colorAttachment = true;                   ///< false: for a subpass without colour; `blend` is not read
         VkCullModeFlags cullMode = VK_CULL_MODE_NONE;  ///< the front face is counter-clockwise
         bool depthTest = false;
         bool depthWrite = false;
@@ -24,8 +25,8 @@ namespace BECore {
     };
 
     /**
-     * Makes a graphics pipeline: triangle list, dynamic viewport and scissor, filled triangles, one sample, no stencil, one colour attachment.
-     * Returns VK_NULL_HANDLE when a shader module or the pipeline cannot be made; the cause is logged.
+     * Makes a graphics pipeline: triangle list, dynamic viewport and scissor, filled triangles, one sample, no stencil, one colour attachment
+     * unless the state says none. A @p fragment without code is no fragment stage: the pipeline writes depth alone. Returns VK_NULL_HANDLE when a shader module or the pipeline cannot be made; the cause is logged.
      */
     [[nodiscard]] VkPipeline CreateGraphicsPipeline(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
                                                     const VkPipelineVertexInputStateCreateInfo& vertexInput, const VulkanRasterState& state);

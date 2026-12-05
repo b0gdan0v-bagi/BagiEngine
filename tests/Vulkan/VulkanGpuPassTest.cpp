@@ -102,6 +102,37 @@ namespace BECore::Tests {
             FrameConstants frame;
         };
 
+        /// Writes quads into a depth texture in depth-only passes, with the clip space of the Painter
+        struct DepthPainter {
+            explicit DepthPainter(IGpuDevice& gpu) : device(gpu) {
+                std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(Renderer3D::MakeShadowDepthPipelineDesc());
+                EXPECT_TRUE(made.has_value()) << made.error().c_str();
+                if (made) {
+                    pipeline = std::move(*made);
+                }
+            }
+
+            /// A pass of one quad
+            void Paint(IGpuDepthTexture& depth, const Mesh& mesh, PassLoadOp loadOp = PassLoadOp::Clear) const {
+                PassDesc pass;
+                pass.colorAttachment = false;
+                pass.depth = PassDepth{&depth, loadOp, 1.0f};
+                device.BeginPass(pass);
+                device.SetPipeline(*pipeline);
+                const ShadowPassConstants frame{Mat4::Identity()};
+                const DrawConstants draw{Mat4::Identity(), Vec4{}};
+                device.SetConstants(ConstantsSlot::Frame, BytesOf(frame));
+                device.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
+                device.SetVertexBuffer(mesh.GetVertexBuffer());
+                device.SetIndexBuffer(mesh.GetIndexBuffer(), Mesh::GetIndexType());
+                device.DrawIndexed(mesh.IndexCount(), 0, 0);
+                device.EndPass();
+            }
+
+            IGpuDevice& device;
+            IntrusivePtr<IGpuPipeline> pipeline;
+        };
+
         /// A pass that keeps the colour, with the depth attachment @p depth loaded as @p depthLoadOp says
         PassDesc LoadingPass(IGpuDepthTexture* depth, PassLoadOp depthLoadOp = PassLoadOp::Clear) {
             PassDesc pass;
@@ -352,6 +383,100 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(VulkanGpuPassTest, ADepthOnlyPassWritesTheDepthThatAColorPassLoads) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const Painter painter(backend);
+            ASSERT_TRUE(painter.device);
+            const DepthPainter depthPainter(*painter.device);
+            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth, kHeight);
+            // Off centre both ways, so a flipped axis shows
+            const IntrusivePtr<Mesh> topLeft = painter.Quad(-1.0f, 0.0f, 0.0f, 1.0f, 0.3f);
+            const IntrusivePtr<Mesh> bottomRight = painter.Quad(0.0f, -1.0f, 1.0f, 0.0f, 0.3f);
+            const IntrusivePtr<Mesh> behind = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f, 0.7f);
+
+            for (int frame = 0; frame < kFrames; ++frame) {
+                SCOPED_TRACE(::testing::Message() << "frame " << frame);
+                const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                    // The first thing of the frame: the back buffer is still unwritten, so the load below clears it to the colour of the frame
+                    depthPainter.Paint(*depth, *topLeft);
+                    depthPainter.Paint(*depth, *bottomRight, PassLoadOp::Load);
+                    painter.Paint(LoadingPass(depth.Get(), PassLoadOp::Load), *behind, kOrange);
+                });
+                ExpectPixel(image, 16, 12, kBackground);
+                ExpectPixel(image, 48, 36, kBackground);
+                ExpectPixel(image, 48, 12, kOrange);
+                ExpectPixel(image, 16, 36, kOrange);
+            }
+        });
+    }
+
+    TEST(VulkanGpuPassTest, ADepthOnlyPassKeepsThe2DDrawsAroundItOnTheBackBuffer) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const Painter painter(backend);
+            ASSERT_TRUE(painter.device);
+            const DepthPainter depthPainter(*painter.device);
+            // Of a size of its own: the pass takes it from the texture, not from the output
+            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth * 2, kHeight / 2);
+            const IntrusivePtr<Mesh> whole = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f);
+
+            for (int frame = 0; frame < kFrames; ++frame) {
+                SCOPED_TRACE(::testing::Message() << "frame " << frame);
+                const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                    backend.DrawFilledRect(4.0f, 4.0f, 8.0f, 8.0f, kOrange);
+                    depthPainter.Paint(*depth, *whole);
+                    EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kWidth));
+                    backend.DrawFilledRect(48.0f, 4.0f, 8.0f, 8.0f, kYellow);
+                    // And the last thing of the frame
+                    depthPainter.Paint(*depth, *whole);
+                });
+                ExpectPixel(image, 8, 8, kOrange);
+                ExpectPixel(image, 52, 8, kYellow);
+                ExpectPixel(image, 32, 24, kBackground);
+                ExpectPixel(image, 56, 40, kBackground);
+            }
+        });
+    }
+
+    TEST(VulkanGpuPassTest, ADepthOnlyPassKeepsTheBoundTargetAndTheColorPassThatLoadsAfterIt) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
+            const Painter painter(backend);
+            ASSERT_TRUE(target && painter.device);
+            const DepthPainter depthPainter(*painter.device);
+            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kTargetWidth, kTargetHeight);
+            const IntrusivePtr<IGpuDepthTexture> other = painter.device->CreateDepthTexture(kWidth, kHeight);
+            const IntrusivePtr<Mesh> leftHalf = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f, 0.3f);
+            const IntrusivePtr<Mesh> middle = painter.Quad(-0.5f, -0.5f, 0.5f, 0.5f, 0.7f);
+
+            for (int frame = 0; frame < kFrames; ++frame) {
+                SCOPED_TRACE(::testing::Message() << "frame " << frame);
+                const PixelBuffer back = CaptureFrame(backend, kBackground, [&] {
+                    backend.Clear(kGreen);
+                    backend.SetRenderTarget(target.Get());
+                    backend.DrawFilledRect(0.0f, 0.0f, 8.0f, 8.0f, kOrange);
+                    depthPainter.Paint(*other, *middle);
+                    backend.DrawFilledRect(40.0f, 0.0f, 8.0f, 8.0f, kYellow);
+                    depthPainter.Paint(*depth, *leftHalf);
+                    // The left half of the quad lies behind what the depth-only pass wrote
+                    painter.Paint(LoadingPass(depth.Get(), PassLoadOp::Load), *middle, kPurple);
+                    depthPainter.Paint(*other, *middle);
+                    backend.DrawFilledRect(40.0f, 24.0f, 8.0f, 8.0f, kGrey);
+                    EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kTargetWidth));
+                    backend.UnsetRenderTarget();
+                });
+                ExpectPixel(back, 32, 24, kBackground);
+
+                const PixelBuffer drawn = ReadTarget(backend, *target);
+                ExpectPixel(drawn, 4, 4, kOrange);
+                ExpectPixel(drawn, 44, 4, kYellow);
+                ExpectPixel(drawn, 44, 28, kGrey);
+                ExpectPixel(drawn, 18, 16, kGreen);
+                ExpectPixel(drawn, 30, 16, kPurple);
+                ExpectPixel(drawn, 4, 28, kGreen);
+            }
+        });
+    }
+
     TEST(VulkanGpuPassTest, ANewSizeBetweenFramesGetsANewDepthTextureWhileFramesAreInFlight) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             IntrusivePtr<IRenderTarget> small = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
@@ -571,6 +696,24 @@ namespace BECore::Tests {
             });
             ExpectPixel(after, 16, 24, kOrange);
             ExpectPixel(after, 44, 12, kYellow);
+
+            // A depth-only pass takes no colour pipeline, and a colour pass no depth-only one
+            const DepthPainter depthPainter(device);
+            const PixelBuffer mixed = CaptureFrame(backend, kBackground, [&] {
+                PassDesc depthOnly;
+                depthOnly.colorAttachment = false;
+                depthOnly.depth = PassDepth{depth.Get(), PassLoadOp::Clear, 1.0f};
+                device.BeginPass(depthOnly);
+                painter.Draw(*whole, kGrey);
+                device.EndPass();
+                device.BeginPass(LoadingPass(depth.Get()));
+                device.SetPipeline(*depthPainter.pipeline);
+                device.DrawIndexed(kQuadIndexCount, 0, 0);
+                painter.Draw(*left, kGreen);
+                device.EndPass();
+            });
+            ExpectPixel(mixed, 16, 24, kGreen);
+            ExpectPixel(mixed, 48, 24, kBackground);
         });
     }
 

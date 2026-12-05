@@ -8,7 +8,7 @@
 namespace BECore {
 
     /**
-     * The framebuffers of GPU passes, one per colour view and depth view (null for a pass without depth), made on first use and kept until one
+     * The framebuffers of GPU passes, one per colour view and depth view (null for a pass without that attachment), made on first use and kept until one
      * of its views goes: whoever destroys a view that was used here calls Drop() or Clear(). A dropped framebuffer waits in the retire queue for
      * the frames that may use it.
      */
@@ -19,8 +19,8 @@ namespace BECore {
             _queue = &queue;
         }
 
-        /// @p renderPass is one of the family the pair belongs to (with depth or without): the framebuffer serves them all. Null (logged) when
-        /// it cannot be made.
+        /// @p renderPass is one of the family the pair belongs to (by the attachments it has): the framebuffer serves them all. At least one view
+        /// is given. Null (logged) when it cannot be made.
         [[nodiscard]] VkFramebuffer Get(VkRenderPass renderPass, VkImageView colorView, VkImageView depthView, VkExtent2D extent);
 
         /// Retires the framebuffers that use @p view
