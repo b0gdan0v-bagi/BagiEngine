@@ -177,22 +177,60 @@ namespace BECore {
             }
         }
 
+        // What a node takes from the ones above it while the items are written (the fields of SceneDrawItem)
+        struct Inherited {
+            const SceneNode* clip = nullptr;
+            int32_t clipIndex = -1;
+            int32_t group = -1;
+            int32_t groupKey = 0;
+            bool hidden = false;
+        };
+
         // Depth-first, a parent before its children: the traversal index is the scene order. The push_back does not allocate once the
-        // vector has its capacity. A hidden node hides its whole subtree but keeps its rank. A node that clips appends its owner to @p clips.
-        void WriteDrawItems(Vector<SceneDrawItem>& items, SceneNode& node, uint32_t& order, bool ancestorHidden, const SceneNode* ancestorClip, int32_t ancestorClipIndex,
-                            Vector<SceneClipOwner>& clips) {
-            const bool hidden = ancestorHidden || node.HasEditorFlag(EditorFlags::Hidden);
+        // vector has its capacity. A hidden node hides its whole subtree but keeps its rank. A node that clips appends its owner.
+        void WriteDrawItems(SceneDrawList& list, SceneNode& node, Inherited inherited) {
+            inherited.hidden = inherited.hidden || !node.IsVisible() || node.HasEditorFlag(EditorFlags::Hidden);
             const NodeParts parts = FindParts(node);
-            const SceneNode* clip = ancestorClip;
-            int32_t clipIndex = ancestorClipIndex;
             if (parts.ClipsSubtree()) {
-                clip = &node;
-                clipIndex = static_cast<int32_t>(clips.size());
-                clips.push_back(SceneClipOwner{parts.transform, parts.rect, parts.clipRect, ancestorClipIndex});
+                list.clips.push_back(SceneClipOwner{parts.transform, parts.rect, parts.clipRect, inherited.clipIndex});
+                inherited.clip = &node;
+                inherited.clipIndex = static_cast<int32_t>(list.clips.size() - 1);
             }
-            items.push_back(SceneDrawItem{node.GetLayer(), order++, &node, hidden, clip, clipIndex});
+            const auto order = static_cast<uint32_t>(list.items.size());
+            const bool isGroup = node.IsDrawGroup();
+            list.items.push_back(SceneDrawItem{node.GetLayer(), order, &node, inherited.clip, inherited.clipIndex, inherited.group, inherited.groupKey, isGroup, inherited.hidden});
+            if (isGroup) {
+                inherited.group = static_cast<int32_t>(order);
+            }
             for (const auto& child : node.GetChildren()) {
-                WriteDrawItems(items, *child, order, hidden, clip, clipIndex, clips);
+                Inherited below = inherited;
+                if (isGroup) {
+                    below.groupKey = child->GetDrawKey();
+                }
+                WriteDrawItems(list, *child, below);
+            }
+        }
+
+        // The blocks side by side, the nodes outside every group first, each by (layer, key, scene order): without a group that is the draw
+        // order. No two items compare equal.
+        bool IsBeforeInBlocks(const SceneDrawItem& a, const SceneDrawItem& b) {
+            if (a.group != b.group) {
+                return a.group < b.group;
+            }
+            if (a.layer != b.layer) {
+                return a.layer < b.layer;
+            }
+            return a.groupKey != b.groupKey ? a.groupKey < b.groupKey : a.order < b.order;
+        }
+
+        // Appends the block of @p group out of @p blocks (sorted by IsBeforeInBlocks), every group node followed at once by its own block
+        void AppendBlock(const Vector<SceneDrawItem>& blocks, int32_t group, Vector<SceneDrawItem>& ordered) {
+            auto it = eastl::lower_bound(blocks.begin(), blocks.end(), group, [](const SceneDrawItem& item, int32_t wanted) { return item.group < wanted; });
+            for (; it != blocks.end() && it->group == group; ++it) {
+                ordered.push_back(*it);
+                if (it->isGroup) {
+                    AppendBlock(blocks, static_cast<int32_t>(it->order), ordered);
+                }
             }
         }
 
@@ -269,6 +307,27 @@ namespace BECore {
 
     }  // namespace
 
+    void SceneDrawSystem::BuildItems(SceneNode& root, SceneDrawList& list) {
+        list.items.clear();
+        list.clips.clear();
+        {
+            BE_PROFILE_SCOPE("Sync draw items");
+            WriteDrawItems(list, root, {});
+        }
+
+        // The keys are unique (order is the traversal index), so the result does not depend on the sort being stable, and an unstable
+        // sort needs no scratch buffer to allocate.
+        BE_PROFILE_SCOPE("Sort draw items");
+        eastl::sort(list.items.begin(), list.items.end(), &IsBeforeInBlocks);
+        // Sorted by block first, so the last item tells whether any node is in one
+        if (list.items.back().group >= 0) {
+            list.scratch.clear();
+            list.scratch.reserve(list.items.size());
+            AppendBlock(list.items, -1, list.scratch);
+            list.items.swap(list.scratch);
+        }
+    }
+
     void SceneDrawSystem::Run(Scene& scene) {
         BE_PROFILE_SCOPE("SceneDrawSystem::Run");
         SceneDrawList& list = scene.GetDrawList({});
@@ -278,22 +337,9 @@ namespace BECore {
         if (!scene.IsDrawListValid()) {
             BE_PROFILE_SCOPE("Rebuild draw list");
             list.entries.clear();
-            list.clips.clear();
-            list.items.clear();
-            {
-                BE_PROFILE_SCOPE("Sync draw items");
-                uint32_t order = 0;
-                WriteDrawItems(list.items, scene.GetRootNode(), order, false, nullptr, -1, list.clips);
-            }
+            BuildItems(scene.GetRootNode(), list);
 
-            // The keys are unique (order is the traversal index), so the result does not depend on the sort being stable, and an unstable
-            // sort needs no scratch buffer to allocate.
-            {
-                BE_PROFILE_SCOPE("Sort draw items");
-                eastl::sort(list.items.begin(), list.items.end(), [](const SceneDrawItem& a, const SceneDrawItem& b) { return a.layer != b.layer ? a.layer < b.layer : a.order < b.order; });
-            }
-
-            // The rank is the index in the sorted items; written before the first OnDraw() because a component may ask for it there.
+            // The rank is the index in the ordered items; written before the first OnDraw() because a component may ask for it there.
             scene.DrawRanksWritten({});
 
             FillEntries(list);

@@ -73,6 +73,15 @@ namespace BECore {
         }
 
         /**
+         * @brief Whether the component makes the subtree of its node one block of the draw order (Scene::Draw()), asleep or not
+         *
+         * Asked whenever the draw order is built, like HasOnDraw(), so an attached component keeps one answer.
+         */
+        virtual bool IsDrawGroup() const {
+            return false;
+        }
+
+        /**
          * @brief The node and the scene of an attached component. Both assert where the matching TryGet is null.
          *
          * A component is detached before it is attached, after SceneNode::RemoveComponent (also the replacement inside AddComponent) and once its node
