@@ -1,0 +1,316 @@
+#include <BECore/Scene/SceneNodeFiles.h>
+#include <Common/Printers.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        /// A node file called @p name with @p children below it
+        String NodeWith(StringView name, StringView children) {
+            return Format(R"(<node name="{}"><children>{}</children></node>)", name, children);
+        }
+
+        constexpr const char* kLeafNode = R"(<node name="Leaf"><components>
+  <component type="TransformComponent" x="1" y="1"/>
+  <component type="RectComponent" width="1" height="1"/>
+</components></node>)";
+
+        /// The node reached from @p from by the child names of @p path ("A/B"), empty when one is missing
+        pugi::xml_node NodeAt(pugi::xml_node from, StringView path) {
+            while (from && !path.empty()) {
+                const size_t slash = path.find('/');
+                const String name{path.substr(0, slash)};
+                from = from.child("children").find_child_by_attribute("node", "name", name.c_str());
+                path = slash == StringView::npos ? StringView{} : path.substr(slash + 1);
+            }
+            return from;
+        }
+
+        pugi::xml_node SceneNodeCalled(const pugi::xml_document& doc, const char* name) {
+            return doc.document_element().child("scenes").child("scene").child("nodes").find_child_by_attribute("node", "name", name);
+        }
+
+        pugi::xml_node ComponentOf(pugi::xml_node node, const char* type) {
+            return node.child("components").find_child_by_attribute("component", "type", type);
+        }
+
+        Vector<String> ChildNames(pugi::xml_node node) {
+            Vector<String> names;
+            for (pugi::xml_node child : node.child("children").children("node")) {
+                names.emplace_back(child.attribute("name").as_string());
+            }
+            return names;
+        }
+
+        bool HasRefAnywhere(pugi::xml_node root) {
+            return !root.find_node([](pugi::xml_node node) { return StringView{node.name()} == "node" && node.attribute("ref"); }).empty();
+        }
+
+        /// @p message holds every one of @p parts
+        void ExpectMentions(const String& message, std::initializer_list<const char*> parts) {
+            for (const char* part : parts) {
+                EXPECT_NE(message.find(part), String::npos) << "no '" << part << "' in: " << message.c_str();
+            }
+        }
+
+    }  // namespace
+
+    /// Node files that refer to each other, in a temp folder behind a loader that counts its reads
+    class SceneNestedReferenceTest : public ::testing::Test {
+    protected:
+        void SetUp() override {
+            _dir = TestTempDirectory("BagiSceneNestedReferenceTest");
+            MakeEmptyDirectory(_dir);
+            Node("Leaf", kLeafNode);
+        }
+
+        void TearDown() override {
+            RemoveDirectory(_dir);
+        }
+
+        void Node(const char* name, StringView xml) {
+            WriteFile(_dir / "nodes" / Format("{}.xml", name), xml);
+        }
+
+        NodeFileLoader Loader() {
+            return [this, files = MakeDirectoryNodeLoader(_dir)](StringView ref, pugi::xml_document& out, String& error) mutable {
+                _reads.emplace_back(ref);
+                return files(ref, out, error);
+            };
+        }
+
+        /// Expands the scene whose `<nodes>` hold @p nodesXml into _document
+        NodeExpansion Expand(StringView nodesXml, bool markSource = false) {
+            const String text = SceneConfigText(nodesXml);
+            EXPECT_TRUE(_document.load_string(text.c_str()));
+            NodeFileLoader loader = Loader();
+            return ExpandNodeReferences(_document.document_element(), loader, markSource);
+        }
+
+        Path _dir;
+        pugi::xml_document _document;
+        Vector<String> _reads;
+    };
+
+    TEST_F(SceneNestedReferenceTest, OverridesApplyFromTheInnerFileOutwardsToTheScene) {
+        Node("Middle", NodeWith("Middle", R"(<node ref="nodes/Leaf"><components>
+            <component type="TransformComponent" x="2" y="2"/><component type="RectComponent" width="2"/></components></node>)"));
+        Node("Outer", NodeWith("Outer", R"(<node ref="nodes/Middle">
+            <patch-set at-path="children[Leaf].components[type=TransformComponent]" y="3"/>
+            <patch-set at-path="children[Leaf].components[type=RectComponent]" width="3"/></node>)"));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Outer"><patch-set at-path="children[Middle].children[Leaf].components[type=RectComponent]" width="4"/></node>)");
+
+        EXPECT_TRUE(result.Ok());
+        EXPECT_TRUE(result.warnings.empty());
+        EXPECT_EQ(result.expanded, 1u);
+        EXPECT_FALSE(HasRefAnywhere(_document));
+        const pugi::xml_node leaf = NodeAt(SceneNodeCalled(_document, "Outer"), "Middle/Leaf");
+        EXPECT_STREQ(ComponentOf(leaf, "TransformComponent").attribute("x").as_string(), "2");
+        EXPECT_STREQ(ComponentOf(leaf, "TransformComponent").attribute("y").as_string(), "3");
+        EXPECT_STREQ(ComponentOf(leaf, "RectComponent").attribute("width").as_string(), "4");
+        EXPECT_STREQ(ComponentOf(leaf, "RectComponent").attribute("height").as_string(), "1");
+    }
+
+    TEST_F(SceneNestedReferenceTest, WhatAPatchBringsIsExpandedBeforeTheNextPatchApplies) {
+        Node("Box", NodeWith("Box", R"(<node name="Slot"/>)"));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Box">
+            <patch-add at-path="children[Added]"><node ref="nodes/Leaf" name="Added"><components><component type="TransformComponent" x="7"/></components></node></patch-add>
+            <patch-set at-path="children[Added].components[type=RectComponent]" height="9"/>
+            <patch-add at-path="children[Group]"><node name="Group"><children><node ref="nodes/Leaf"/></children></node></patch-add>
+            <patch-set at-path="children[Slot]"><children><node ref="nodes/Leaf" name="Written"/></children></patch-set>
+            <patch-set at-path="children[Slot].children[Written].components[type=RectComponent]" width="5"/>
+        </node>)");
+
+        EXPECT_TRUE(result.Ok()) << (result.errors.empty() ? "" : result.errors[0].c_str());
+        EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0].c_str());
+        EXPECT_FALSE(HasRefAnywhere(_document));
+        const pugi::xml_node box = SceneNodeCalled(_document, "Box");
+        EXPECT_EQ(ChildNames(box), (Vector<String>{"Slot", "Added", "Group"}));
+        EXPECT_STREQ(ComponentOf(NodeAt(box, "Added"), "TransformComponent").attribute("x").as_string(), "7");
+        EXPECT_STREQ(ComponentOf(NodeAt(box, "Added"), "RectComponent").attribute("height").as_string(), "9");
+        EXPECT_TRUE(NodeAt(box, "Group/Leaf"));
+        EXPECT_STREQ(ComponentOf(NodeAt(box, "Slot/Written"), "RectComponent").attribute("width").as_string(), "5");
+    }
+
+    TEST_F(SceneNestedReferenceTest, AReferenceBelowInlineNodesOfASceneIsExpandedAndOneInAFieldIsData) {
+        const NodeExpansion result = Expand(R"(<node name="Holder">
+            <components><component type="Anything"><children><node ref="nodes/Leaf"/></children></component></components>
+            <children><node name="Inner"><children><node ref="nodes/Leaf"/></children></node></children></node>)");
+
+        EXPECT_TRUE(result.Ok());
+        EXPECT_EQ(result.expanded, 1u);
+        const pugi::xml_node holder = SceneNodeCalled(_document, "Holder");
+        EXPECT_TRUE(ComponentOf(NodeAt(holder, "Inner/Leaf"), "RectComponent"));
+        EXPECT_STREQ(ComponentOf(holder, "Anything").child("children").child("node").attribute("ref").as_string(), "nodes/Leaf");
+    }
+
+    TEST_F(SceneNestedReferenceTest, AFileThatClosesACycleDropsThatNodeAlone) {
+        Node("Self", NodeWith("Self", R"(<node ref="nodes/Self"/><node name="Kept"/>)"));
+        Node("Ping", NodeWith("Ping", R"(<node ref="nodes/Pong"/>)"));
+        Node("Pong", NodeWith("Pong", R"(<node ref="nodes/Ping"/>)"));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Self"/><node ref="nodes/Ping"/>)");
+
+        EXPECT_EQ(result.expanded, 2u);
+        ASSERT_EQ(result.errors.size(), 2u);
+        ExpectMentions(result.errors[0], {"'Main'", "node reference 'nodes/Self'", "nested reference 'nodes/Self'", "cycle: nodes/Self -> nodes/Self"});
+        ExpectMentions(result.errors[1], {"node reference 'nodes/Ping'", "in node file 'nodes/Pong'", "cycle: nodes/Ping -> nodes/Pong -> nodes/Ping"});
+        EXPECT_EQ(ChildNames(SceneNodeCalled(_document, "Self")), (Vector<String>{"Kept"}));
+        EXPECT_EQ(ChildNames(SceneNodeCalled(_document, "Ping")), (Vector<String>{"Pong"}));
+        EXPECT_TRUE(ChildNames(NodeAt(SceneNodeCalled(_document, "Ping"), "Pong")).empty());
+    }
+
+    TEST_F(SceneNestedReferenceTest, ASceneMayAddAnInstanceToAnInstanceOfTheSameFileWhileAFileThatDoesSoToItsOwnCloses) {
+        Node("Box", NodeWith("Box", ""));
+        Node("Wrap", NodeWith("Wrap", R"(<node ref="nodes/Box"><patch-add at-path="children[Again]"><node ref="nodes/Wrap" name="Again"/></patch-add></node>)"));
+
+        const NodeExpansion fine = Expand(R"(<node ref="nodes/Box"><patch-add at-path="children[Twin]"><node ref="nodes/Box" name="Twin"/></patch-add></node>)");
+        EXPECT_TRUE(fine.Ok()) << (fine.errors.empty() ? "" : fine.errors[0].c_str());
+        EXPECT_EQ(fine.expanded, 2u);
+        EXPECT_EQ(ChildNames(SceneNodeCalled(_document, "Box")), (Vector<String>{"Twin"}));
+
+        const NodeExpansion closed = Expand(R"(<node ref="nodes/Wrap"/>)");
+        ASSERT_EQ(closed.errors.size(), 1u);
+        ExpectMentions(closed.errors[0], {"in node file 'nodes/Wrap'", "cycle: nodes/Wrap -> nodes/Wrap"});
+        EXPECT_TRUE(ChildNames(NodeAt(SceneNodeCalled(_document, "Wrap"), "Box")).empty());
+    }
+
+    TEST_F(SceneNestedReferenceTest, FilesNestedPastTheDepthLimitStopThere) {
+        const size_t files = kMaxNodeNestingDepth + 1;
+        for (size_t i = 0; i < files; ++i) {
+            const String next = i + 1 < files ? Format(R"(<node ref="nodes/D{}"/>)", i + 1) : String();
+            Node(Format("D{}", i).c_str(), NodeWith(Format("D{}", i), next));
+        }
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/D0"/>)");
+
+        ASSERT_EQ(result.errors.size(), 1u);
+        ExpectMentions(result.errors[0], {Format("nested reference 'nodes/D{}'", kMaxNodeNestingDepth).c_str(), "deeper than"});
+        size_t depth = 0;
+        for (pugi::xml_node node = SceneNodeCalled(_document, "D0"); node; node = node.child("children").child("node")) {
+            ++depth;
+        }
+        EXPECT_EQ(depth, kMaxNodeNestingDepth);
+    }
+
+    TEST_F(SceneNestedReferenceTest, TheReferencesNodeFilesBringShareOneLimitPerCall) {
+        const size_t half = kMaxNestedNodeReferences / 2 + 1;
+        String references;
+        for (size_t i = 0; i < half; ++i) {
+            references.append(R"(<node ref="nodes/Empty"/>)");
+        }
+        Node("Empty", R"(<node name="Empty"/>)");
+        Node("Half", NodeWith("Half", references));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Half" name="First"/><node ref="nodes/Half" name="Second"/>)");
+
+        EXPECT_EQ(result.expanded, 2u);
+        const size_t over = 2 * half - kMaxNestedNodeReferences;
+        ASSERT_EQ(result.errors.size(), over);
+        ExpectMentions(result.errors.back(), {"nested reference 'nodes/Empty'", "nested in node files"});
+        EXPECT_EQ(ChildNames(SceneNodeCalled(_document, "First")).size(), half);
+        EXPECT_EQ(ChildNames(SceneNodeCalled(_document, "Second")).size(), half - over);
+    }
+
+    TEST_F(SceneNestedReferenceTest, ANestedReferenceThatCannotBeUsedLeavesTheRestOfTheInstance) {
+        Node("Panel", NodeWith("Panel", R"(<node ref="nodes/Missing"/><node name="Kept"/><node ref="nodes/Leaf"><components><component type="Nothing"/></components></node>)"));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Panel"><patch-add at-path="children[Broken]"><node ref="nodes/Leaf" name="Broken" foo="1"/></patch-add></node>)");
+
+        EXPECT_EQ(result.expanded, 1u);
+        ASSERT_EQ(result.errors.size(), 3u);
+        ExpectMentions(result.errors[0], {"'Main'", "node reference 'nodes/Panel'", "nested reference 'nodes/Missing' in node file 'nodes/Panel'", "does not exist"});
+        ExpectMentions(result.errors[1], {"nested reference 'nodes/Leaf'", "'Nothing'"});
+        ExpectMentions(result.errors[2], {"node reference 'nodes/Panel': nested reference 'nodes/Leaf': ", "'foo'"});
+        EXPECT_EQ(ChildNames(SceneNodeCalled(_document, "Panel")), (Vector<String>{"Kept"}));
+    }
+
+    TEST_F(SceneNestedReferenceTest, AStalePatchOfANestedReferenceIsAWarning) {
+        Node("Panel", NodeWith("Panel", R"(<node ref="nodes/Leaf"><patch-remove at-path="children[Gone]"/></node>)"));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Panel"/>)");
+
+        EXPECT_TRUE(result.Ok());
+        ASSERT_EQ(result.warnings.size(), 1u);
+        ExpectMentions(result.warnings[0], {"'Main'", "node reference 'nodes/Panel'", "nested reference 'nodes/Leaf' in node file 'nodes/Panel'", "children[Gone]"});
+        EXPECT_TRUE(NodeAt(SceneNodeCalled(_document, "Panel"), "Leaf"));
+    }
+
+    /// What a writer judges a reference by: the warnings of its own text, apart from what the node files bring with them
+    TEST_F(SceneNestedReferenceTest, ExpandingOneReferenceKeepsWhatItsTextSaysApartFromWhatTheFilesBring) {
+        Node("Panel", NodeWith("Panel", R"(<node ref="nodes/Leaf"><patch-remove at-path="children[InTheFile]"/></node><node ref="nodes/Missing"/>)"));
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(R"(<node ref="nodes/Panel"><patch-remove at-path="children[Own]"/>
+            <patch-add at-path="children[Added]"><node ref="nodes/Leaf" name="Added"><patch-remove at-path="children[OwnToo]"/></node></patch-add></node>)"));
+
+        pugi::xml_document out;
+        String error;
+        Vector<String> warnings;
+        NestedNodeFindings nested;
+        NodeFileLoader loader = Loader();
+        ASSERT_TRUE(ExpandNodeReference(reference.document_element(), loader, false, out, error, &warnings, &nested)) << error.c_str();
+
+        ASSERT_EQ(warnings.size(), 2u);
+        ExpectMentions(warnings[0], {"children[Own]"});
+        ExpectMentions(warnings[1], {"nested reference 'nodes/Leaf': ", "children[OwnToo]"});
+        ASSERT_EQ(nested.warnings.size(), 1u);
+        ExpectMentions(nested.warnings[0], {"in node file 'nodes/Panel'", "children[InTheFile]"});
+        ASSERT_EQ(nested.errors.size(), 1u);
+        ExpectMentions(nested.errors[0], {"nested reference 'nodes/Missing'"});
+    }
+
+    TEST_F(SceneNestedReferenceTest, EveryInstanceOfEveryLevelIsMarkedWithItsFile) {
+        Node("Middle", NodeWith("Middle", R"(<node ref="nodes/Leaf"/><node name="Plain"/>)"));
+        Node("Outer", NodeWith("Outer", R"(<node ref="nodes/Middle"/>)"));
+
+        ASSERT_TRUE(Expand(R"(<node ref="nodes/Outer"/>)", true).Ok());
+
+        const pugi::xml_node outer = SceneNodeCalled(_document, "Outer");
+        EXPECT_STREQ(outer.attribute("sourceRef").as_string(), "nodes/Outer");
+        EXPECT_STREQ(NodeAt(outer, "Middle").attribute("sourceRef").as_string(), "nodes/Middle");
+        EXPECT_STREQ(NodeAt(outer, "Middle/Leaf").attribute("sourceRef").as_string(), "nodes/Leaf");
+        EXPECT_FALSE(NodeAt(outer, "Middle/Plain").attribute("sourceRef"));
+    }
+
+    TEST_F(SceneNestedReferenceTest, AFileIsReadOnceInACallHoweverOftenItIsNested) {
+        Node("Pair", NodeWith("Pair", R"(<node ref="nodes/Leaf" name="A"/><node ref="nodes/Leaf" name="B"/>)"));
+
+        ASSERT_TRUE(Expand(R"(<node ref="nodes/Pair"/><node ref="nodes/Pair"/><node ref="nodes/Leaf"/>)").Ok());
+
+        EXPECT_EQ(_reads, (Vector<String>{"nodes/Pair", "nodes/Leaf"}));
+    }
+
+    /// What a node file document, the cook and the checks expand: the content of a file, which that file may not refer to
+    TEST_F(SceneNestedReferenceTest, TheContentOfAFileIsExpandedWithTheFileInItsChain) {
+        pugi::xml_document file;
+        ASSERT_TRUE(file.load_string(R"(<node name="F"><children><node ref="nodes/Leaf"/><node ref="nodes/F"/></children></node>)"));
+        const StringView chain[] = {"nodes/F"};
+
+        NodeFileLoader loader = Loader();
+        const NodeExpansion result = ExpandChildReferences(file.document_element(), loader, chain);
+
+        EXPECT_EQ(result.expanded, 1u);
+        ASSERT_EQ(result.errors.size(), 1u);
+        ExpectMentions(result.errors[0], {"nested reference 'nodes/F'", "cycle: nodes/F -> nodes/F"});
+        EXPECT_EQ(ChildNames(file.document_element()), (Vector<String>{"Leaf"}));
+    }
+
+    TEST_F(SceneNestedReferenceTest, APatchCannotMakeAReferenceOfANode) {
+        Node("Panel", NodeWith("Panel", R"(<node name="Kept"/>)"));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Panel"><patch-set at-path="children[Kept]" ref="nodes/Leaf" layer="4"/></node>)");
+
+        EXPECT_TRUE(result.Ok());
+        ASSERT_EQ(result.warnings.size(), 1u);
+        ExpectMentions(result.warnings[0], {"children[Kept]", "'ref'"});
+        const pugi::xml_node kept = NodeAt(SceneNodeCalled(_document, "Panel"), "Kept");
+        EXPECT_STREQ(kept.attribute("layer").as_string(), "4");
+        EXPECT_FALSE(kept.attribute("ref"));
+    }
+
+}  // namespace BECore::Tests

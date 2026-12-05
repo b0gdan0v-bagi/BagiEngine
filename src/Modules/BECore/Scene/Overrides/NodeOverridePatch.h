@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <pugixml.hpp>
 
 namespace BECore {
@@ -16,6 +17,8 @@ namespace BECore {
      *
      * A patch that is not well formed is an error of whoever wrote it. A target that is not there is not: the file the
      * patch was made against may have changed, so the patch is skipped with a warning.
+     *
+     * An added item or a written field may hold node references: the patches only place them (see ApplyNodePatches).
      *
      * Everything here works on pugixml elements and needs no engine service.
      */
@@ -60,8 +63,18 @@ namespace BECore {
      *
      * Never fails: a patch that cannot be applied (CheckNodePatches refuses it, its target or the parent of its new item is
      * not there, its list holds the key already) is skipped, and a `patch-add` whose anchor is missing adds at the end; each
-     * is one message appended to @p warnings.
+     * is one message appended to @p warnings. A `patch-set` writes no `ref` onto a node, which would make a reference of one
+     * that is expanded already; that attribute is ignored with a warning.
      */
     void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings);
+
+    /**
+     * @brief As above for a @p target that is a `<node>`, and tells of the nodes the patches put into its tree
+     *
+     * @p placed is called after the patch that put it, before the next one applies, with every `<node>` that came to stand where
+     * a node does (in the `<children>` of @p target or of a node below it): the item of a `patch-add` into such a list and the
+     * nodes a `patch-set` wrote into one. It may replace the element or take it out.
+     */
+    void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed);
 
 }  // namespace BECore

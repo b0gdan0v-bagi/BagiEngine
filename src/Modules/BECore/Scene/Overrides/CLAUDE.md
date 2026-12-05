@@ -27,7 +27,7 @@ What a `<node ref>` of a scene file, or of `Scene::InstantiateNode`, changes of 
 
 ## Paths
 
-`step ('.' step)*`, `step := field ('[' (attr '=')? value ']')?`. Without a selector the step is the **only** child element `field`. With one it is the first element child of the only child element `field` (the list) whose attribute `attr` (default `name`) equals `value`. A `.` or `=` inside the brackets is part of the value; a bracket cannot be.
+`step ('.' step)*`, `step := field ('[' (attr '=')? value ']')?`. Without a selector the step is the **only** child element `field`. With one it is the first element child of the only child element `field` (the list) whose attribute `attr` (default `name`) equals `value`. A `.` inside the brackets is part of the value, and so is an `=` after the one that ends `attr`; a bracket cannot be.
 
 ## The patch elements
 
@@ -39,8 +39,18 @@ What a `<node ref>` of a scene file, or of `Scene::InstantiateNode`, changes of 
 
 ## Errors and warnings
 
-- **A malformed patch drops the reference**, as any bad override does, and nothing is applied: an unknown `patch-*` element, no or a malformed `at-path`, a `patch-set` that sets nothing, sets a field in both spellings or holds a patch element, a `patch-remove` with content or another attribute, a `patch-add` with another attribute, both anchors, no selector at the end, not exactly one element, an element its selector does not match, or a `<node ref>` anywhere in it.
-- **A target that is not there is a warning**, because the usual cause is a node file that changed and its instances should survive that: the patch is skipped. So is a `patch-add` whose parent is missing, whose list holds the key already or whose `field` is no single list there; a missing anchor adds at the end. A load and `InstantiateNode` log it, `content_validate` reports a `Warning`, and the cook fails on it.
+- **A malformed patch drops the reference**, as any bad override does, and nothing is applied: an unknown `patch-*` element, no or a malformed `at-path`, a `patch-set` that sets nothing, sets a field in both spellings or holds a patch element, a `patch-remove` with content or another attribute, a `patch-add` with another attribute, both anchors, no selector at the end, not exactly one element or an element its selector does not match.
+- **A target that is not there is a warning**, because the usual cause is a node file that changed and its instances should survive that: the patch is skipped. So is a `patch-add` whose parent is missing, whose list holds the key already or whose `field` is no single list there; a missing anchor adds at the end. A `patch-set` of the `ref` of a node is ignored with a warning too: the node is expanded already. A load and `InstantiateNode` log it, `content_validate` reports a `Warning`, and the cook fails on it.
+
+## Nesting
+
+A `<node ref>` is a reference wherever a node stands: in a scene's `<nodes>`, in the `<children>` of a node (an inline one, one of a node file), as the item of a node-level `patch-add` into such a list and among what a node-level `patch-set` writes into one. A `node` element anywhere else is data, and a node file's own `<node>` is no reference (`CheckNodeFileRoot`).
+
+- **Order:** the file's `<node>` is copied, the references in its `<children>` are expanded (with the overrides written there), then the overrides of this reference apply; what a patch brings is expanded before the next patch, which may name what is inside. So the inner file applies first, then the outer one, then the scene.
+- **Chain** (`NodeFileChain`): the node files whose content is being expanded. A reference written in the file F, in its children or in its overrides, names none of its chain, F included. One written in a scene's text, in a patch of an instance of F too, may name F: a text ends, only files can loop.
+- **Limits**, against hostile content: `kMaxNodeNestingDepth` files open one inside the other, and `kMaxNestedNodeReferences` references taken up from node files in one call, usable or not.
+- **A nested reference that cannot be used** (for what drops a top-level one, a cycle, a limit) goes alone: one error that names it and the node file it is written in; the instance around it stays. A `patch-add` item that is such is not added.
+- `ExpandNodeReference` keeps the warnings of the reference's own text apart from what the node files bring (`NestedNodeFindings`): a writer judges its text by the former. `ExpandChildReferences` expands below a node that is no reference.
 
 ## The diff
 

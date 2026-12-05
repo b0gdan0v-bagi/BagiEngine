@@ -107,10 +107,6 @@ namespace BECore {
             if (!FindSelectedElement(patch.element, *key)) {
                 return Refuse(patch, Format("the '{}' of its element is not '{}'", key->attribute, key->value));
             }
-            const auto isReference = [](pugi::xml_node node) { return StringView{node.name()} == kNodeElementName && !node.attribute(kNodeRefAttribute.data()).empty(); };
-            if (patch.element.find_node(isReference)) {
-                return Refuse(patch, "an added element holds no node reference");
-            }
             return {};
         }
 
@@ -156,7 +152,57 @@ namespace BECore {
             warnings.push_back(Format("'{}' at '{}': {}", patch.element.name(), patch.pathText, what));
         }
 
-        void ApplyAdd(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings) {
+        /// Whether @p element is a node of the tree of the `<node>` @p root: @p root itself, or a `<node>` in the `<children>` of one
+        bool IsNodeOfTree(pugi::xml_node element, pugi::xml_node root) {
+            while (element && StringView{element.name()} == kNodeElementName) {
+                if (element == root) {
+                    return true;
+                }
+                const pugi::xml_node list = element.parent();
+                if (StringView{list.name()} != kChildrenElementName) {
+                    return false;
+                }
+                element = list.parent();
+            }
+            return false;
+        }
+
+        /// Hands @p placed every `<node>` of the list @p list, which it may replace or take out
+        void ReportNodes(pugi::xml_node list, FunctionRef<void(pugi::xml_node)> placed) {
+            pugi::xml_node next;
+            for (pugi::xml_node node = list.child(kNodeElementName.data()); node; node = next) {
+                next = node.next_sibling(kNodeElementName.data());
+                placed(node);
+            }
+        }
+
+        void ApplySet(pugi::xml_node root, pugi::xml_node found, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
+            const bool isNode = IsNodeOfTree(found, root);
+            const bool writesRef = isNode && patch.element.attribute(kNodeRefAttribute.data());
+            const pugi::xml_attribute held = found.attribute(kNodeRefAttribute.data());
+            const bool hadRef = !held.empty();
+            const String oldRef = writesRef ? String(held.value()) : String();
+            MergeOverrideFields(found, patch.element, kPatchPathAttribute);
+            if (writesRef) {
+                if (hadRef) {
+                    SetXmlAttribute(found, kNodeRefAttribute.data(), oldRef.c_str());
+                } else {
+                    found.remove_attribute(kNodeRefAttribute.data());
+                }
+                Warn(warnings, patch, Format("the '{}' of a node cannot be set; ignored", kNodeRefAttribute));
+            }
+
+            // Only what the patch wrote is told of: the list it wrote into a node, or the nodes it wrote into a list
+            if (isNode && patch.element.child(kChildrenElementName.data())) {
+                for (pugi::xml_node list = found.child(kChildrenElementName.data()); list; list = list.next_sibling(kChildrenElementName.data())) {
+                    ReportNodes(list, placed);
+                }
+            } else if (patch.element.child(kNodeElementName.data()) && StringView{found.name()} == kChildrenElementName && IsNodeOfTree(found.parent(), root)) {
+                ReportNodes(found, placed);
+            }
+        }
+
+        void ApplyAdd(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
             const NodeOverrideStep& last = patch.path.back();
             pugi::xml_node parent = ResolveNodeOverridePath(target, Span<const NodeOverrideStep>{patch.path.data(), patch.path.size() - 1});
             if (!parent) {
@@ -179,23 +225,25 @@ namespace BECore {
             }
 
             const pugi::xml_node item = patch.element.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
+            pugi::xml_node added;
             if (patch.anchor) {
                 if (const pugi::xml_node anchor = FindSelectedElement(list, *patch.anchor)) {
-                    if (patch.anchorIsBefore) {
-                        list.insert_copy_before(item, anchor);
-                    } else {
-                        list.insert_copy_after(item, anchor);
-                    }
-                    return;
+                    added = patch.anchorIsBefore ? list.insert_copy_before(item, anchor) : list.insert_copy_after(item, anchor);
+                } else {
+                    Warn(warnings, patch, Format("there is no item '{}' to place it at; added at the end", patch.anchorText));
                 }
-                Warn(warnings, patch, Format("there is no item '{}' to place it at; added at the end", patch.anchorText));
             }
-            list.append_copy(item);
+            if (!added) {
+                added = list.append_copy(item);
+            }
+            if (IsNodeOfTree(added, target)) {
+                placed(added);
+            }
         }
 
-        void ApplyPatch(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings) {
+        void ApplyPatch(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
             if (patch.kind == NodePatchKind::Add) {
-                ApplyAdd(target, patch, warnings);
+                ApplyAdd(target, patch, warnings, placed);
                 return;
             }
             pugi::xml_node found = ResolveNodeOverridePath(target, patch.path);
@@ -204,7 +252,7 @@ namespace BECore {
                 return;
             }
             if (patch.kind == NodePatchKind::Set) {
-                MergeOverrideFields(found, patch.element, kPatchPathAttribute);
+                ApplySet(target, found, patch, warnings, placed);
             } else {
                 found.parent().remove_child(found);
             }
@@ -283,12 +331,16 @@ namespace BECore {
     }
 
     void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings) {
+        ApplyNodePatches(target, source, warnings, [](pugi::xml_node) {});
+    }
+
+    void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
         for (pugi::xml_node child = source.first_child(); child; child = child.next_sibling()) {
             if (!IsNodePatchElement(child)) {
                 continue;
             }
             if (const auto patch = ReadPatch(child)) {
-                ApplyPatch(target, *patch, warnings);
+                ApplyPatch(target, *patch, warnings, placed);
             } else {
                 warnings.push_back(patch.error());
             }

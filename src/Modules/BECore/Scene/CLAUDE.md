@@ -31,15 +31,15 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 `type` is the component class name; fields lose the underscore. A `<node type>` makes a `SceneNode` subclass through its factory (unknown: an error and a plain node). A sleeping component has `enabled="false"` ("Component lifecycle"). A game's `SceneConfig.xml` wins.
 
-**Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order, wired like a top-level node (`OnAttached` once). `<node ref>` is a top-level element only: not inside `<children>`.
+**Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order, wired like a top-level node (`OnAttached` once). A child may be a `<node ref>` ("Node files").
 
 ## Node files
 
-- **Reference:** `<node ref="nodes/MahjongHud"/>` in `<nodes>`: a path relative to the `config` mount point, without `config/` and `.xml`: segments of `[A-Za-z0-9_-]` separated by `/` (`IsValidNodeRef`).
-- **Node file:** its document element is one `<node>` like an inline one; it is no reference, so no nesting and no cycle. The reference is replaced by a copy of it in place: the order of the references is the scene, draw and input order.
+- **Reference:** `<node ref="nodes/MahjongHud"/>` where a node stands: a path relative to the `config` mount point, without `config/` and `.xml`: segments of `[A-Za-z0-9_-]` separated by `/` (`IsValidNodeRef`).
+- **Node file:** its document element is one `<node>` like an inline one and no reference; its `<children>` may hold references (nesting, cycles and limits: `Overrides/CLAUDE.md`, "Nesting"). A reference is replaced by a copy of it in place: the order of the references is the scene, draw and input order.
 - **Overrides of an instance** ride on the reference and are merged into the file's node before the copy (`ApplyNodeOverrides`): `name`, `layer`, whole fields of a component by `type`, and patch elements for single fields, list items, components and child nodes (format, errors and warnings: `Overrides/CLAUDE.md`). A migration that rewrites components must treat a reference's `<component>` and patch elements too.
 - **Where the file is found:** `MakeFileSystemNodeLoader` walks the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error. A `.bin` is a stamped `SceneNode` (`Config/CLAUDE.md`, "Binary configs").
-- **Errors never stop a game:** a bad reference, override or node file is one `LOG_ERROR`; the element is dropped, the rest loads.
+- **Errors never stop a game:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
 - **The expansion is done on a copy:** the cached document of `ConfigManager` keeps its references. To read the **file**: `LoadSceneDocument`.
 - **A cooked `SceneConfig.bin`** is read as it is (`LoadSceneManagerFromBinary`; `Config/CLAUDE.md`, "Binary configs").
 - **`sourceRef`:** `SceneNode::GetSourceRef()` names the node file of an instance (empty for an inline node); only the loader and `InstantiateNode` set it.

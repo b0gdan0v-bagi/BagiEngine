@@ -12,8 +12,8 @@ namespace BECore {
      * `step ('.' step)*` with `step := field ('[' (attr '=')? value ']')?`, as in `elements[Plate].children[Title]`. A step
      * without a selector is the only child element `field`; with one it is the first element child of the only child element
      * `field` (the list) whose attribute `attr` (kOverrideKeyAttribute when not written) equals `value`. `field` and `attr`
-     * are names (letters, digits, `_`, `-`, no digit or `-` first). `value` is not empty and holds no bracket; a `.` or a `=`
-     * inside the brackets is part of it.
+     * are names (letters, digits, `_`, `-`, no digit or `-` first). `value` is not empty and holds no bracket; a `.` inside
+     * the brackets is part of it, and so is a `=` after the one that ends `attr`.
      *
      * Parsed paths view the text they were parsed from, which must outlive them.
      */

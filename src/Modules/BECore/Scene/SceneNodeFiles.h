@@ -14,11 +14,16 @@ namespace BECore {
     /**
      * @brief Node files: a node of a scene kept in a file of its own and referenced by name from `SceneConfig.xml`.
      *
-     * Inside `<nodes>` of a `<scene>` the element `<node ref="nodes/MahjongHud"/>` stands for the node in
-     * `config/nodes/MahjongHud.xml`, whose document element is one `<node name=".." layer="..">` with `<components>`,
-     * exactly as a node inside SceneConfig. The expansion replaces the reference by a copy of that element in the same
-     * place, so the scene order (and with it the draw order and the input order) is the order of the references. The copy
-     * loses the `contentVersion` attribute of the file's root: the live scene never sees it.
+     * Where a node stands, the element `<node ref="nodes/MahjongHud"/>` stands for the node in
+     * `config/nodes/MahjongHud.xml`, whose document element is one `<node name=".." layer="..">` with `<components>` and
+     * `<children>`, exactly as a node inside SceneConfig. The expansion replaces the reference by a copy of that element in
+     * the same place, so the scene order (and with it the draw order and the input order) is the order of the references.
+     * The copy loses the `contentVersion` attribute of the file's root: the live scene never sees it.
+     *
+     * A node stands in the `<nodes>` of a `<scene>`, in the `<children>` of a node (an inline one, one of a node file) and
+     * where a patch of a node puts one (`Overrides/CLAUDE.md`, "Nesting"). A `node` element anywhere else, such as in a
+     * field of a component, is data. So references nest, and the files can refer to each other in a circle: that, and
+     * more nesting than the limits below, drops the reference that goes too far.
      *
      * A reference may override values of its instance (see ApplyNodeOverrides): the attributes `name` and `layer` of the
      * node, whole fields of the node file's components and, with patch elements, single fields, list items, components and
@@ -28,8 +33,9 @@ namespace BECore {
      * between them.
      *
      * Everything here works on pugixml documents: no CoreManager, no scene, no renderer. A bad reference never stops a
-     * game: it is one error in NodeExpansion::errors, the reference element is dropped and the rest of the scene stays.
-     * A patch whose target the file does not have is only a warning (NodeExpansion::warnings) and the instance stays.
+     * game: it is one error in NodeExpansion::errors, the reference element is dropped and the rest of the scene stays,
+     * the rest of the instance it is nested in too. A patch whose target the file does not have is only a warning
+     * (NodeExpansion::warnings) and the instance stays.
      */
 
     /// Name of the element that is a node and of the one that may be a reference
@@ -52,10 +58,10 @@ namespace BECore {
     /// SceneNode keeps it (`GetSourceRef`) so the scene editor can write the node back as a reference
     inline constexpr StringView kNodeSourceAttribute = "sourceRef";
 
-    /// The element of a `<scene>` that holds its nodes: the only place of a reference
+    /// The element of a `<scene>` that holds its nodes
     inline constexpr StringView kNodesElementName = "nodes";
 
-    /// The element of an inline `<node>` that holds its child nodes
+    /// The element of a `<node>` that holds its child nodes
     inline constexpr StringView kChildrenElementName = "children";
 
     /// The element of a `<node>` that holds its components; in a reference it holds one `<component>` per component to override
@@ -73,6 +79,13 @@ namespace BECore {
     /// The cooked form of a node file (`BECore/Config/CLAUDE.md`, "Binary configs"): a stamped binary document whose root is a SceneNode
     inline constexpr StringView kNodeBinaryExtension = ".bin";
 
+    /// The most node files that may be open one inside the other; a content file is untrusted input
+    inline constexpr size_t kMaxNodeNestingDepth = 16;
+
+    /// The most references one call of an expansion takes up from inside node files, usable or not: files that name each other
+    /// several times multiply without any cycle
+    inline constexpr size_t kMaxNestedNodeReferences = 16384;
+
     /**
      * @brief Fills @p out (document element: the `<node>`) with the parsed node file of @p ref, which passed IsValidNodeRef
      *
@@ -86,11 +99,23 @@ namespace BECore {
     /// A loader as a parameter that is only called during the call (it is passed down, never stored)
     using NodeFileLoaderRef = FunctionRef<NodeFileLoaderSignature>;
 
+    /**
+     * @brief The node files whose content is being read, outermost first: none for the text of a scene, `{F}` for the content of
+     * the node file F. A reference written there must name none of them (it would close a cycle)
+     */
+    using NodeFileChain = Span<const StringView>;
+
+    /// What an expansion meets below one reference and leaves that reference standing
+    struct NestedNodeFindings {
+        Vector<String> errors;    // one per nested reference that was dropped; each names it
+        Vector<String> warnings;  // of patches written in node files, which the reference only brings with it
+    };
+
     /// The result of an expansion: how many references were replaced, one message per reference that was not and per patch
     /// that was skipped or placed elsewhere
     struct NodeExpansion {
-        size_t expanded = 0;
-        Vector<String> errors;    // each names the scene and the reference
+        size_t expanded = 0;      // of the references written where the expansion was asked to look, not of those node files bring
+        Vector<String> errors;    // each names the reference, and the scene where there is one
         Vector<String> warnings;  // the same, of references that were replaced
 
         bool Ok() const {
@@ -116,6 +141,7 @@ namespace BECore {
      *   replaced whole in either spelling, no deep merge), then its own patch elements, whose paths start at that
      *   component, are applied to it. A `type` that @p node has no component of is an error.
      * - The patch elements of @p reference itself are applied after every `<component>`, in document order.
+     * - A reference a patch brings with it stays as written: only the expansion, which has a loader, replaces it.
      * - A duplicate `type`, a field of one component written in both spellings, a child element of another name, a second
      *   `<components>`, a `component` without `type` and a patch element that is not well formed are errors. Text and
      *   comments are ignored.
@@ -129,23 +155,41 @@ namespace BECore {
     /**
      * @brief Expands one `<node ref="..">` element into a copy of its file's `<node>`
      *
-     * Checks IsValidNodeRef, loads the file with @p loader, merges the overrides (ApplyNodeOverrides) and leaves in @p out
-     * a document whose only element is a copy of the file's `<node>` without `contentVersion`. With @p markSource the copy
-     * carries `sourceRef="<ref>"` (kNodeSourceAttribute). @p reference is not changed.
+     * Checks IsValidNodeRef, loads the file with @p loader, expands the references in the `<children>` of the copy, merges
+     * the overrides (ApplyNodeOverrides), expanding what a patch brings before the next patch applies, and leaves in @p out
+     * a document whose only element is that copy without `contentVersion`. With @p markSource the copy and every nested
+     * instance carry `sourceRef="<ref>"` (kNodeSourceAttribute). @p reference is not changed.
      *
-     * @param warnings As in ApplyNodeOverrides; appended to
-     * @return false when the reference cannot be used (invalid, file missing or wrong, invalid override); @p out is then
-     *         empty and @p error holds the reason
+     * A nested reference that cannot be used is dropped alone; the call still succeeds.
+     *
+     * @param warnings Of the patches written in @p reference, those of the references it nests included; appended to
+     * @param nested What else was met below; appended to. Without it that is lost
+     * @param chain The node files whose content @p reference is written in
+     * @return false when the reference cannot be used (invalid, in @p chain, file missing or wrong, invalid override);
+     *         @p out is then empty and @p error holds the reason
      */
-    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error, Vector<String>* warnings = nullptr);
+    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error, Vector<String>* warnings = nullptr,
+                             NestedNodeFindings* nested = nullptr, NodeFileChain chain = {});
 
     /**
-     * @brief Replaces every `scenes/scene/nodes/node[@ref]` of @p configRoot by the node of its file
+     * @brief Replaces every reference in the `<children>` of the `<node>` @p node, at any depth, as ExpandNodeReference does
      *
-     * The copy of the file's document element, with the overrides of the reference applied (ApplyNodeOverrides), takes
-     * the place of the reference. A reference that cannot be used (invalid, a file that is missing, does not parse or is
-     * not a node file, an invalid override) is removed and recorded in the result, never half applied; the other nodes of
-     * the scene are kept in order. Elements without `ref` and documents without references are left as they are.
+     * For a node that is no reference itself: the node of a node file, an inline node of a scene. A reference that cannot be
+     * used is removed and recorded in the result.
+     *
+     * @param chain The node files whose content @p node is written in
+     */
+    NodeExpansion ExpandChildReferences(pugi::xml_node node, NodeFileLoaderRef loader, NodeFileChain chain = {}, bool markSource = false);
+
+    /**
+     * @brief Replaces every reference of the scenes of @p configRoot by the node of its file: those in `<nodes>` and those
+     * below the inline nodes
+     *
+     * The copy of the file's document element, with the references below it expanded and the overrides of the reference
+     * applied (ApplyNodeOverrides), takes the place of the reference. A reference that cannot be used (invalid, a file that
+     * is missing, does not parse or is not a node file, an invalid override, a cycle, a limit) is removed and recorded in
+     * the result, never half applied; the other nodes are kept in order. Elements without `ref` and documents without
+     * references are left as they are.
      *
      * @p loader is asked once per distinct reference of the call, its failure too: every reference to a file that did not
      * load gets its own error with the same reason.

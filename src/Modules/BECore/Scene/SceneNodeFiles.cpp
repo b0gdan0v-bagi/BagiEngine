@@ -124,6 +124,24 @@ namespace BECore {
             return true;
         }
 
+        /// Writes what CollectOverrides accepted. @p placed gets what a patch of the node puts where a node stands
+        void ApplyCollected(pugi::xml_node node, pugi::xml_node reference, const Vector<ComponentOverride>& overrides, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
+            for (const StringView name : kNodeOverrideAttributes) {
+                if (const pugi::xml_attribute attr = reference.attribute(name.data())) {
+                    SetXmlAttribute(node, name.data(), attr.value());
+                }
+            }
+            for (const ComponentOverride& item : overrides) {
+                MergeOverrideFields(item.target, item.source, kComponentTypeAttribute);
+                const size_t known = warnings.size();
+                ApplyNodePatches(item.target, item.source, warnings);
+                if (warnings.size() != known) {
+                    Prefix(warnings, known, Format("component '{}'", item.source.attribute(kComponentTypeAttribute.data()).as_string()));
+                }
+            }
+            ApplyNodePatches(node, reference, warnings, placed);
+        }
+
         /// Parses @p file into @p out and checks that its document element is a node that is not a reference itself and, when
         /// @p versionLabel is not empty, that its content version is the engine's (the label names the file in the message)
         bool ReadNodeFile(const Path& file, pugi::xml_document& out, String& error, StringView versionLabel = {}) {
@@ -243,66 +261,176 @@ namespace BECore {
             return entry;
         }
 
-        /// The one implementation of a reference: puts a copy of the cached file's `<node>` into @p parent (before @p before,
-        /// at the end when that is empty) and applies the overrides to the copy. On false nothing of it is left in @p parent.
-        /// The copy goes straight into the document that keeps it: a `xml_document` of its own per reference would cost a page
-        bool InsertInstance(pugi::xml_node reference, NodeFileCache& cache, NodeFileLoaderRef loader, bool markSource, pugi::xml_node parent, pugi::xml_node before, String& error,
-                            Vector<String>* warnings) {
-            const char* ref = reference.attribute(kNodeRefAttribute.data()).as_string();
-            if (!IsValidNodeRef(ref)) {
-                error = "not a valid reference (segments of letters, digits, '_' and '-' separated by '/')";
-                return false;
+        /// Where an expansion puts what it meets below the references it was asked for. The two lists of warnings may be one
+        struct NestedSinks {
+            Vector<String>& errors;        // one per nested reference that was dropped
+            Vector<String>& textWarnings;  // of patches written where the expansion was asked to look
+            Vector<String>& fileWarnings;  // of patches written in the node files it opened
+        };
+
+        /// The one implementation of a reference, for one call: the files it read, the ones it has open and what it took up
+        class NodeExpander {
+        public:
+            NodeExpander(bool markSource, NodeFileChain chain, NestedSinks sinks) : _sinks(sinks), _textDepth(chain.size()), _markSource(markSource) {
+                _chain.assign(chain.begin(), chain.end());
             }
 
-            const CachedNodeFile& file = LoadCached(cache, ref, loader);
-            if (!file.error.empty()) {
-                error = file.error;
-                return false;
+            /**
+             * @brief Puts a copy of the file's `<node>` into @p parent (before @p before, at the end when that is empty), expands
+             * what is below it and applies the overrides. On false nothing of it is left in @p parent. The copy goes straight
+             * into the document that keeps it: a `xml_document` of its own per reference would cost a page
+             *
+             * @param warnings Of the patches written in @p reference itself
+             */
+            bool Insert(pugi::xml_node reference, NodeFileLoaderRef loader, pugi::xml_node parent, pugi::xml_node before, String& error, Vector<String>& warnings) {
+                const char* ref = reference.attribute(kNodeRefAttribute.data()).as_string();
+                if (!IsValidNodeRef(ref)) {
+                    error = "not a valid reference (segments of letters, digits, '_' and '-' separated by '/')";
+                    return false;
+                }
+                if (const auto open = eastl::find(_chain.begin(), _chain.end(), StringView{ref}); open != _chain.end()) {
+                    String files;
+                    for (auto file = open; file != _chain.end(); ++file) {
+                        files.append(Format("{} -> ", *file));
+                    }
+                    error = Format("the reference closes a cycle: {}{}", files, ref);
+                    return false;
+                }
+                if (_chain.size() >= kMaxNodeNestingDepth) {
+                    error = Format("the reference is nested deeper than {} node files", kMaxNodeNestingDepth);
+                    return false;
+                }
+
+                const CachedNodeFile& file = LoadCached(_cache, ref, loader);
+                if (!file.error.empty()) {
+                    error = file.error;
+                    return false;
+                }
+
+                const pugi::xml_node source = file.document.document_element();
+                pugi::xml_node node = before ? parent.insert_copy_before(source, before) : parent.append_copy(source);
+                // The version is a fact about the file, not about the node in the live scene
+                node.remove_attribute(kContentVersionAttribute.data());
+                Vector<ComponentOverride> overrides;
+                if (!CollectOverrides(node, reference, overrides, error)) {
+                    parent.remove_child(node);
+                    return false;
+                }
+                // The file's own references come first, so the overrides of this one find their nodes
+                _chain.push_back(ref);
+                ExpandChildren(node, loader);
+                _chain.pop_back();
+                ApplyCollected(node, reference, overrides, warnings, [this, loader](pugi::xml_node placed) { ExpandNode(placed, loader); });
+                if (_markSource) {
+                    SetXmlAttribute(node, kNodeSourceAttribute.data(), ref);
+                }
+                return true;
             }
 
-            const pugi::xml_node source = file.document.document_element();
-            pugi::xml_node node = before ? parent.insert_copy_before(source, before) : parent.append_copy(source);
-            // The version is a fact about the file, not about the node in the live scene
-            node.remove_attribute(kContentVersionAttribute.data());
-            if (!ApplyNodeOverrides(node, reference, error, warnings)) {
+            /// Expands what is a reference in the `<children>` of @p node, at any depth
+            void ExpandChildren(pugi::xml_node node, NodeFileLoaderRef loader) {
+                for (pugi::xml_node list = node.child(kChildrenElementName.data()); list; list = list.next_sibling(kChildrenElementName.data())) {
+                    pugi::xml_node next;
+                    for (pugi::xml_node child = list.child(kNodeElementName.data()); child; child = next) {
+                        next = child.next_sibling(kNodeElementName.data());
+                        ExpandNode(child, loader);
+                    }
+                }
+            }
+
+            /// How many references written where the expansion was asked to look were replaced below the nodes it was given
+            size_t ExpandedInText() const {
+                return _expandedInText;
+            }
+
+        private:
+            /// @p node stands where a node does, below what the expansion was asked for: replaces it when it is a reference
+            void ExpandNode(pugi::xml_node node, NodeFileLoaderRef loader) {
+                const pugi::xml_attribute refAttribute = node.attribute(kNodeRefAttribute.data());
+                if (!refAttribute) {
+                    ExpandChildren(node, loader);
+                    return;
+                }
+
+                const bool inText = _chain.size() == _textDepth;
+                const auto label = [this, inText, &refAttribute] {
+                    return inText ? Format("nested reference '{}'", refAttribute.as_string()) : Format("nested reference '{}' in node file '{}'", refAttribute.as_string(), _chain.back());
+                };
+                pugi::xml_node parent = node.parent();
+                String error;
+                Vector<String> warnings;
+                bool inserted = false;
+                // What a text nests is as long as the text; what node files bring can multiply
+                if (!_chain.empty() && ++_takenFromFiles > kMaxNestedNodeReferences) {
+                    error = Format("more than {} references nested in node files in one expansion", kMaxNestedNodeReferences);
+                } else {
+                    inserted = Insert(node, loader, parent, node, error, warnings);
+                }
+                if (inserted) {
+                    _expandedInText += inText ? 1 : 0;
+                    for (const String& warning : warnings) {
+                        (inText ? _sinks.textWarnings : _sinks.fileWarnings).push_back(Format("{}: {}", label(), warning));
+                    }
+                } else {
+                    _sinks.errors.push_back(Format("{}: {}", label(), error));
+                }
                 parent.remove_child(node);
-                return false;
             }
-            if (markSource) {
-                SetXmlAttribute(node, kNodeSourceAttribute.data(), ref);
-            }
-            return true;
-        }
+
+            NodeFileCache _cache;
+            NestedSinks _sinks;
+            SmallVector<StringView, kMaxNodeNestingDepth> _chain;  // views of the attributes of the references being replaced
+            size_t _textDepth = 0;
+            size_t _takenFromFiles = 0;
+            size_t _expandedInText = 0;
+            bool _markSource = false;
+        };
 
         /// What an expansion puts in front of a message about the reference @p ref of the scene @p scene
         String ReferenceLabel(StringView scene, StringView ref) {
             return Format("scene '{}': node reference '{}'", scene, ref);
         }
 
-        void ExpandScene(pugi::xml_node sceneEl, NodeFileCache& cache, NodeFileLoaderRef loader, bool markSource, NodeExpansion& result) {
+        /// The node @p el of the text of the scene @p scene: replaced when it is a reference, else looked through for more
+        void ExpandSceneNode(pugi::xml_node el, StringView scene, NodeExpander& expander, NodeFileLoaderRef loader, NodeExpansion& result) {
+            const pugi::xml_attribute refAttr = el.attribute(kNodeRefAttribute.data());
+            if (!refAttr) {
+                for (pugi::xml_node list = el.child(kChildrenElementName.data()); list; list = list.next_sibling(kChildrenElementName.data())) {
+                    pugi::xml_node next;
+                    for (pugi::xml_node child = list.child(kNodeElementName.data()); child; child = next) {
+                        next = child.next_sibling(kNodeElementName.data());
+                        ExpandSceneNode(child, scene, expander, loader, result);
+                    }
+                }
+                return;
+            }
+
+            pugi::xml_node parent = el.parent();
+            String error;
+            const size_t knownErrors = result.errors.size();
+            const size_t knownWarnings = result.warnings.size();
+            const bool inserted = expander.Insert(el, loader, parent, el, error, result.warnings);
+            if (result.errors.size() != knownErrors || result.warnings.size() != knownWarnings) {
+                const String label = ReferenceLabel(scene, refAttr.as_string());
+                Prefix(result.errors, knownErrors, label);
+                Prefix(result.warnings, knownWarnings, label);
+            }
+            if (inserted) {
+                ++result.expanded;
+            } else {
+                result.errors.push_back(Format("{}: {}", ReferenceLabel(scene, refAttr.as_string()), error));
+            }
+            parent.remove_child(el);
+        }
+
+        void ExpandScene(pugi::xml_node sceneEl, NodeExpander& expander, NodeFileLoaderRef loader, NodeExpansion& result) {
             const StringView sceneName = sceneEl.attribute(kSceneNameAttribute.data()).as_string();
 
             for (pugi::xml_node nodesEl = sceneEl.child(kNodesElementName.data()); nodesEl; nodesEl = nodesEl.next_sibling(kNodesElementName.data())) {
                 pugi::xml_node next;
                 for (pugi::xml_node el = nodesEl.child(kNodeElementName.data()); el; el = next) {
                     next = el.next_sibling(kNodeElementName.data());
-
-                    const pugi::xml_attribute refAttr = el.attribute(kNodeRefAttribute.data());
-                    if (!refAttr) {
-                        continue;
-                    }
-
-                    String error;
-                    const size_t known = result.warnings.size();
-                    if (InsertInstance(el, cache, loader, markSource, nodesEl, el, error, &result.warnings)) {
-                        ++result.expanded;
-                        if (result.warnings.size() != known) {
-                            Prefix(result.warnings, known, ReferenceLabel(sceneName, refAttr.as_string()));
-                        }
-                    } else {
-                        result.errors.push_back(Format("{}: {}", ReferenceLabel(sceneName, refAttr.as_string()), error));
-                    }
-                    nodesEl.remove_child(el);
+                    ExpandSceneNode(el, sceneName, expander, loader, result);
                 }
             }
         }
@@ -334,40 +462,40 @@ namespace BECore {
         if (!CollectOverrides(node, reference, overrides, error)) {
             return false;
         }
-
-        for (const StringView name : kNodeOverrideAttributes) {
-            if (const pugi::xml_attribute attr = reference.attribute(name.data())) {
-                SetXmlAttribute(node, name.data(), attr.value());
-            }
-        }
         Vector<String> unheard;
-        Vector<String>& skipped = warnings != nullptr ? *warnings : unheard;
-        for (const ComponentOverride& item : overrides) {
-            MergeOverrideFields(item.target, item.source, kComponentTypeAttribute);
-            const size_t known = skipped.size();
-            ApplyNodePatches(item.target, item.source, skipped);
-            if (skipped.size() != known) {
-                Prefix(skipped, known, Format("component '{}'", item.source.attribute(kComponentTypeAttribute.data()).as_string()));
-            }
-        }
-        ApplyNodePatches(node, reference, skipped);
+        ApplyCollected(node, reference, overrides, warnings != nullptr ? *warnings : unheard, [](pugi::xml_node) {});
         return true;
     }
 
-    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error, Vector<String>* warnings) {
+    bool ExpandNodeReference(pugi::xml_node reference, NodeFileLoaderRef loader, bool markSource, pugi::xml_document& out, String& error, Vector<String>* warnings, NestedNodeFindings* nested,
+                             NodeFileChain chain) {
         out.reset();
-        NodeFileCache cache;
-        return InsertInstance(reference, cache, loader, markSource, out, {}, error, warnings);
+        NestedNodeFindings unheardNested;
+        Vector<String> unheard;
+        NestedNodeFindings& below = nested != nullptr ? *nested : unheardNested;
+        Vector<String>& own = warnings != nullptr ? *warnings : unheard;
+        NodeExpander expander(markSource, chain, {below.errors, own, below.warnings});
+        return expander.Insert(reference, loader, out, {}, error, own);
+    }
+
+    NodeExpansion ExpandChildReferences(pugi::xml_node node, NodeFileLoaderRef loader, NodeFileChain chain, bool markSource) {
+        NodeExpansion result;
+        NodeExpander expander(markSource, chain, {result.errors, result.warnings, result.warnings});
+        expander.ExpandChildren(node, loader);
+        result.expanded = expander.ExpandedInText();
+        return result;
     }
 
     NodeExpansion ExpandNodeReferences(pugi::xml_node configRoot, NodeFileLoaderRef loader, bool markSource) {
         NodeExpansion result;
-        NodeFileCache cache;
+        NodeExpander expander(markSource, {}, {result.errors, result.warnings, result.warnings});
         for (pugi::xml_node scenesEl = configRoot.child(kScenesElement.data()); scenesEl; scenesEl = scenesEl.next_sibling(kScenesElement.data())) {
             for (pugi::xml_node sceneEl = scenesEl.child(kSceneElement.data()); sceneEl; sceneEl = sceneEl.next_sibling(kSceneElement.data())) {
-                ExpandScene(sceneEl, cache, loader, markSource, result);
+                ExpandScene(sceneEl, expander, loader, result);
             }
         }
+        // Those a patch written in the scene brought
+        result.expanded += expander.ExpandedInText();
         return result;
     }
 

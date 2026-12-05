@@ -204,8 +204,6 @@ namespace BECore::Tests {
             R"(<patch-add at-path="elements[X]"><element name="X"/><element name="Y"/></patch-add>)",
             R"(<patch-add at-path="elements[X]"><element name="Y"/></patch-add>)",
             R"(<patch-add at-path="elements[type=X]"><element name="X"/></patch-add>)",
-            R"(<patch-add at-path="children[X]"><node name="X" ref="nodes/Other"/></patch-add>)",
-            R"(<patch-add at-path="children[X]"><node name="X"><children><node ref="nodes/Other"/></children></node></patch-add>)",
         };
         for (const char* patch : kMalformed) {
             pugi::xml_document canvas = Parse(kCanvas);
