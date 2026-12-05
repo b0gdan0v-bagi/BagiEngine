@@ -1,7 +1,10 @@
 #pragma once
 
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/PoolString/PoolStringMap.h>
+#include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/RefCounted/New.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
 #include <BECore/Reflection/TextView.h>
@@ -14,7 +17,7 @@
 
 namespace BECore::Tests::ReflectedPatchData {
 
-    // Reflected test data of ReflectedDiffTest and ReflectedPatchApplyTest; the .gen.hpp is included in their .cpp files only
+    // Reflected test data of ReflectedDiffTest and ReflectedPatchApplyTest; ReflectedDiffTest.cpp alone includes the .gen.hpp
 
     CORE_ENUM(PatchMode, uint8_t, Off, On, Auto)
 
@@ -81,7 +84,7 @@ namespace BECore::Tests::ReflectedPatchData {
         BE_REFLECT_FIELD HashMap<PoolString, int32_t> scores;
         BE_REFLECT_FIELD HashMap<String, PatchInner> byName;
         BE_REFLECT_FIELD Map<int32_t, String> labels;
-        BE_REFLECT_FIELD FixedHashMap<int32_t, int32_t, 3> few;
+        BE_REFLECT_FIELD FixedHashMap<int32_t, int32_t, 3, 4, false> few;
         BE_REFLECT_FIELD Optional<PatchInner> extra;
         BE_REFLECT_FIELD Optional<int32_t> limit;
         BE_REFLECT_FIELD Optional<Vector<int32_t>> maybeList;
@@ -98,6 +101,50 @@ namespace BECore::Tests::ReflectedPatchData {
         /// No field of the reflection
         int32_t unmarked = 0;
     };
+
+    inline IntrusivePtr<PatchCircle> MakePatchCircle(float radius) {
+        IntrusivePtr<PatchCircle> circle = New<PatchCircle>();
+        circle->radius = radius;
+        return circle;
+    }
+
+    /// A tree of @p length nodes, one under another
+    inline IntrusivePtr<PatchNode> MakePatchChain(int32_t length) {
+        IntrusivePtr<PatchNode> head;
+        for (int32_t i = 0; i < length; ++i) {
+            IntrusivePtr<PatchNode> node = New<PatchNode>();
+            node->next = head;
+            head = node;
+        }
+        return head;
+    }
+
+    /// Every field holds something; two calls share no object
+    inline PatchFixture MakeFilledPatchFixture() {
+        PatchFixture fixture;
+        fixture.numbers = {1, 2, 3};
+        fixture.inners.resize(2);
+        fixture.slots = {1, 2, 3};
+        fixture.triple = {4, 5, 6};
+        fixture.scores.emplace("a"_intern, 1);
+        fixture.scores.emplace("b"_intern, 2);
+        fixture.byName.emplace("x", PatchInner{});
+        fixture.labels.emplace(2, "two");
+        fixture.few.insert({1, 10});
+        fixture.few.insert({2, 20});
+        fixture.few.insert({3, 30});
+        fixture.extra = PatchInner{};
+        fixture.limit = 5;
+        fixture.maybeList = Vector<int32_t>{1};
+        fixture.choice = PatchInner{};
+        fixture.shape = MakePatchCircle(2.0f);
+        fixture.shapes.push_back(MakePatchCircle(3.0f));
+        fixture.tree = MakePatchChain(2);
+        fixture.views.resize(1);
+        fixture.views[0].width = 10.0f;
+        fixture.views[0].height = 10.0f;
+        return fixture;
+    }
 
     struct PatchViewItem {
         BE_CLASS(PatchViewItem)

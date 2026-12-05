@@ -34,3 +34,13 @@
 **What is walked** (`ValueAccess.h`, `FieldDesc::access`): reflected objects held by value or through a pointer, sequences, maps, `Optional`, pair, variant, and only where the `Ser::DataAccessor` is the generic one, marked `kWalkable`. Everything else is a **leaf**: scalars, texts, enums, `Value<T>`, opaque types and the values of a hand-written accessor (`Vector<UIVariant>`, `Vector<SceneViewVariant>`). A new accessor takes the mark only if what it writes is what the C++ shape holds, element by element, and (for an object) its load reads into the value as it is; without the mark its value is always set whole.
 
 The diff is an error (`PatchError`) for two types and for what no op can say: a text with a NUL byte (XML cuts it), a value text over `ReaderLimits::kMaxXmlDocumentBytes`, a leaf that cannot be loaded and moved in, a difference outside every field.
+
+## Applying (`ApplyPatch`, `InvertPatch`)
+
+- **In place and atomic.** Each op changes the place its path names and nothing else; after a refused op the ones before it are taken back with the very values they replaced or removed, so pointers and unmarked members come back too. The `before` of an op is not compared with the object: a patch of one object applies to another wherever its paths lead, and then its inverse restores the `before` texts, not what that object held.
+- A `Set` or an `Insert` brings a value **read into a default-made one**: inside the named place unmarked members and the identity of pointees start anew. A list that gains or loses an element moves its by-value elements, as any insert does, and a moved `ObjectEvent` member has no listeners.
+- **State is written, whatever the editor may do with it:** `readonly`, `hidden` and `range` bind a write by path (`SetProperty`), not a patch.
+- **No hooks, no lifecycle** beyond what a load of a value calls (`Initialize`). The caller learns what changed from the op paths. A live scene is edited through `Edit/`, not by this.
+- **A value text is read as an XML file is:** leniently (a malformed number is 0, a missing key the default), under the reader limits; what the reader reports refuses the op. A `Value<T>` needs the caller's `ValueLinkScope`.
+- **A patch from an untrusted source is not safe as it is:** `PoolString` values and keys are interned, and the pool never frees. Whoever adds such a reader bounds what it interns and gives it a fuzz target (`tests/Fuzz/CLAUDE.md`).
+- `InvertPatch` reverses the ops and trades `before` with `after`, `Insert` with `Remove`; it needs the `before` texts true, as `ReflectedDiff` makes them.

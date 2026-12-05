@@ -20,55 +20,12 @@ namespace BECore::Tests {
 
     namespace {
 
-        IntrusivePtr<PatchCircle> Circle(float radius) {
-            IntrusivePtr<PatchCircle> circle = New<PatchCircle>();
-            circle->radius = radius;
-            return circle;
-        }
-
-        IntrusivePtr<PatchNode> Chain(int32_t length) {
-            IntrusivePtr<PatchNode> head;
-            for (int32_t i = 0; i < length; ++i) {
-                IntrusivePtr<PatchNode> node = New<PatchNode>();
-                node->next = head;
-                head = node;
-            }
-            return head;
-        }
-
         PatchNode& Deepest(PatchNode& head) {
             PatchNode* node = &head;
             while (node->next) {
                 node = node->next.Get();
             }
             return *node;
-        }
-
-        /// Every field holds something; two calls share no object
-        PatchFixture Filled() {
-            PatchFixture fixture;
-            fixture.numbers = {1, 2, 3};
-            fixture.inners.resize(2);
-            fixture.slots = {1, 2, 3};
-            fixture.triple = {4, 5, 6};
-            fixture.scores.emplace("a"_intern, 1);
-            fixture.scores.emplace("b"_intern, 2);
-            fixture.byName.emplace("x", PatchInner{});
-            fixture.labels.emplace(2, "two");
-            fixture.few.insert({1, 10});
-            fixture.few.insert({2, 20});
-            fixture.few.insert({3, 30});
-            fixture.extra = PatchInner{};
-            fixture.limit = 5;
-            fixture.maybeList = Vector<int32_t>{1};
-            fixture.choice = PatchInner{};
-            fixture.shape = Circle(2.0f);
-            fixture.shapes.push_back(Circle(3.0f));
-            fixture.tree = Chain(2);
-            fixture.views.resize(1);
-            fixture.views[0].width = 10.0f;
-            fixture.views[0].height = 10.0f;
-            return fixture;
         }
 
         String Describe(const ReflectedPatch& patch) {
@@ -159,8 +116,8 @@ namespace BECore::Tests {
 
     TEST(ReflectedDiffTest, NamesTheDeepestPlaceThatDiffers) {
         for (const Change& change : kChanges) {
-            const PatchFixture from = Filled();
-            PatchFixture to = Filled();
+            const PatchFixture from = MakeFilledPatchFixture();
+            PatchFixture to = MakeFilledPatchFixture();
             change.apply(to);
 
             const ReflectedPatch patch = Required(from, to);
@@ -171,7 +128,7 @@ namespace BECore::Tests {
     }
 
     TEST(ReflectedDiffTest, TwoObjectsAreLeftAsTheyWere) {
-        const PatchFixture from = Filled();
+        const PatchFixture from = MakeFilledPatchFixture();
         PatchFixture to;
         to.scores.emplace("z"_intern, 1);
         const uint64_t fromHash = ReflectedHash(from);
@@ -189,7 +146,7 @@ namespace BECore::Tests {
         const PatchFixture from;
         PatchFixture to;
         to.number = 7;
-        to.shape = Circle(2.5f);
+        to.shape = MakePatchCircle(2.5f);
         to.numbers = {3};
 
         const ReflectedPatch patch = Required(from, to);
@@ -206,9 +163,9 @@ namespace BECore::Tests {
     TEST(ReflectedDiffTest, ATreeDeeperThanAPathIsSetWhereThePathEnds) {
         constexpr int32_t kDepth = static_cast<int32_t>(PropertyPathLimits::kMaxPathSegments) + 8;
         PatchFixture from;
-        from.tree = Chain(kDepth);
+        from.tree = MakePatchChain(kDepth);
         PatchFixture to;
-        to.tree = Chain(kDepth);
+        to.tree = MakePatchChain(kDepth);
         Deepest(*to.tree).value = 4;
 
         const ReflectedPatch patch = Required(from, to);
@@ -251,7 +208,7 @@ namespace BECore::Tests {
     }
 
     TEST(ReflectedDiffTest, APatchIsKeptThroughXmlAndBinary) {
-        const PatchFixture from = Filled();
+        const PatchFixture from = MakeFilledPatchFixture();
         PatchFixture to;
         to.text = "line one\nline two\t<&\"'> \xD1\x8F";
         to.ratio = std::numeric_limits<float>::quiet_NaN();

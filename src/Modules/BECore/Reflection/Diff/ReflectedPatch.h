@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <type_traits>
 
 namespace BECore {
 
@@ -58,5 +59,22 @@ namespace BECore {
     requires Detail::HasStaticTypeMeta<T> [[nodiscard]] std::expected<ReflectedPatch, PatchError> ReflectedDiff(const T& from, const T& to) {
         return ReflectedDiff(TypedRef::Of(from), TypedRef::Of(to));
     }
+
+    /**
+     * @brief Applies the ops of @p patch to @p object in place; after a failure the object is as it was
+     *
+     * Refused for a const handle and for an object of another type than `patch.type`. The `before` of an op is not compared with the object. Runs
+     * no hook and no lifecycle: what changed is said by the paths of the ops. Never asserts on a bad patch. The rest of the contract (what is read
+     * and interned, whose patches are safe): `Reflection/Diff/CLAUDE.md`.
+     */
+    [[nodiscard]] std::expected<void, PatchError> ApplyPatch(const TypedRef& object, const ReflectedPatch& patch);
+
+    template <typename T>
+    requires Detail::HasStaticTypeMeta<std::remove_const_t<T>> [[nodiscard]] std::expected<void, PatchError> ApplyPatch(T& object, const ReflectedPatch& patch) {
+        return ApplyPatch(TypedRef::Of(object), patch);
+    }
+
+    /// The patch that takes back what @p patch did: applied after it, to the object it left, it gives the object as it was before
+    [[nodiscard]] ReflectedPatch InvertPatch(const ReflectedPatch& patch);
 
 }  // namespace BECore
