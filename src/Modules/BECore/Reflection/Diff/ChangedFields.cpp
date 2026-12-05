@@ -34,7 +34,7 @@ namespace BECore {
                         continue;
                     }
                     // A struct held by value loads into what the base holds there, so it is compared with that, member by member
-                    const TypeInfo* nested = field.loadsInPlace && field.type->kind == TypeKind::Object ? registry.Find(field.type->ObjectHash()) : nullptr;
+                    const TypeInfo* nested = field.access->shape == ValueShape::Object ? registry.Find(field.type->ObjectHash()) : nullptr;
                     if (nested != nullptr) {
                         if (serializer.BeginObject(field.name)) {
                             SaveDifferences(serializer, TypedRef{field.address(owner), nested, true}, TypedRef{field.address(baseOwner), nested, true});

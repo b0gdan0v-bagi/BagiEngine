@@ -3,6 +3,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/Diff/ValueAccess.h>
 #include <BECore/Reflection/EventFieldInfo.h>
 #include <BECore/Reflection/EventOps.h>
 #include <BECore/Reflection/FactoryTraits.h>
@@ -124,8 +125,8 @@ namespace BECore {
         StringView cppName;
         FieldAttributes attributes;
         const TypeDesc* type = nullptr;
-        /// The accessor of the field is the generic one of an object (`DataAccessor::kLoadsInPlace`); false for a hand-written one, whatever the type's kind
-        bool loadsInPlace = false;
+        /// The value of the field as a diff walks it and a patch replaces it; null exactly when `save` is
+        const ValueAccess* access = nullptr;
         /**
          * @brief `FactoryTraits<Base>::elementName` when the field is a pointer to, or a list of pointers to, a factory base; else empty
          *
@@ -342,14 +343,12 @@ namespace BECore {
             desc.cppName = info.name;
             desc.attributes = info.attributes;
             desc.type = &DescribeType<Member>();
-            desc.loadsInPlace = requires {
-                Ser::DataAccessor<Member>::kLoadsInPlace;
-            };
             desc.factoryElementName = FactoryElementNameOf<Member>();
             desc.offset = SubobjectOffset<T>([](const T* object) { return static_cast<const void*>(std::addressof(object->*ptr)); });
             desc.address = &FieldAddress<T, ptr>;
             if constexpr (Ser::HasDataAccessor<Member>) {
                 desc.save = &SaveFieldThunk<T, I>;
+                desc.access = &ValueAccessOf<Member>();
                 // A `TextView` is never read back (`DataAccessor<TextView>`), so a load into a default-made one would empty the field
                 if constexpr (!std::is_same_v<Member, TextView>) {
                     desc.load = &LoadFieldThunk<T, I>;
