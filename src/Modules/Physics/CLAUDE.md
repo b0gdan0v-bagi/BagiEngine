@@ -2,7 +2,7 @@
 
 ## Overview
 
-The engine's side of Box2D (vendored in `src/Modules/box2d/`): the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests); its public headers include no `box2d/` header, and `box2d` is linked `PRIVATE`. Links `BECoreModule` and `TaskSystemModule`.
+The engine's side of Box2D (vendored in `src/Modules/box2d/`): the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests); its public headers include no `box2d/` header, and `box2d` is linked `PRIVATE`. Links `BECoreModule` and `TaskSystemModule`; every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## Hooks (`Box2dRuntime`)
 

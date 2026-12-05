@@ -24,7 +24,7 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 
 **Module order** (bottom → top; every module links `BECoreModule`, which provides the PCH):
 ```
-BECore → Events → TaskSystem → RemoteControl → SDL → Vulkan / SdlGpu → Games → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → game → executable
+BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu → Games → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → game → executable
 ```
 
 **Stack:** CMake 3.31+ / Ninja, SDL3, ImGui, EASTL, pugixml, stb, dr_flac, fmt, Box2D, GoogleTest.
@@ -32,7 +32,8 @@ BECore → Events → TaskSystem → RemoteControl → SDL → Vulkan / SdlGpu �
 ```
 src/Application/  the application loop (RuntimeModule)
 src/Widgets/      editor panels and frame widgets, no game UI (.claude/rules/widgets-module.md)
-src/Modules/      engine modules; RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL, RmlUiHost only with ENGINE_UI_RMLUI
+src/Modules/      engine modules (Physics/: Box2D's hooks and task bridge); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
+                  RmlUiHost only with ENGINE_UI_RMLUI
                   vendored, never edited, left out of searches: EABase, box2d, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy
 config/, assets/  engine content; a game's file of the same name wins (FileSystem/CLAUDE.md)
 tools/            Python and helper tools (tools/CLAUDE.md)

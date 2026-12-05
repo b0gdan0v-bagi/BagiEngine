@@ -477,6 +477,7 @@ function(be_link_engine TARGET_NAME)
         $<LINK_LIBRARY:WHOLE_ARCHIVE,BECoreModule>
         $<LINK_LIBRARY:WHOLE_ARCHIVE,EventsModule>
         $<LINK_LIBRARY:WHOLE_ARCHIVE,TaskSystemModule>
+        $<LINK_LIBRARY:WHOLE_ARCHIVE,PhysicsModule>
     )
 
     # The component of the RmlUi host registers in a static initializer too
