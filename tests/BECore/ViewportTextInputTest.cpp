@@ -1,4 +1,4 @@
-// The Viewport while a field of the game holds the text focus, drawn in an ImGui context with no backend and keyboard navigation on.
+// The editor while a field of the game holds the text focus: the Viewport and the editor's hotkeys, drawn in an ImGui context with no backend and keyboard navigation on.
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
@@ -7,10 +7,15 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
 #include <Common/Require.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/HotkeyDispatch.h>
+#include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/Viewport/ViewportWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -54,6 +59,21 @@ namespace BECore::Tests {
             }
         };
 
+        /// The commands the hotkeys ran
+        class CommandRecorder : public SubscriptionHolder {
+        public:
+            CommandRecorder() {
+                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
+            }
+
+            Vector<PoolString> commands;
+
+        private:
+            void OnCommand(const EditorCommandEvent& event) {
+                commands.push_back(event.commandId);
+            }
+        };
+
     }  // namespace
 
     class ViewportTextInputTest : public ::testing::Test {
@@ -75,6 +95,7 @@ namespace BECore::Tests {
             io.IniFilename = nullptr;
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+            io.ConfigMacOSXBehaviors = false;  // ImGuiMod_Ctrl of a key event stays Ctrl on every platform
 
             _viewport = New<ViewportWidget>();
             XmlDeserializer widgetConfig;
@@ -99,12 +120,24 @@ namespace BECore::Tests {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 _viewport->Update();
                 ImGui::Begin(kOtherWindow);
+                DispatchEditorHotkeys(_hotkeys);
                 ImGui::End();
                 ImGui::SetWindowFocus(focused);
                 ImGui::Render();
             }
         }
 
+        /// Presses and releases the chord of edit.undo while the window @p focused has ImGui's focus
+        void PressUndo(const char* focused) {
+            Frames(focused);
+            for (const bool down : {true, false}) {
+                ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, down);
+                ImGui::GetIO().AddKeyEvent(ImGuiKey_Z, down);
+                Frames(focused);
+            }
+        }
+
+        const HotkeyMap _hotkeys;
         IntrusivePtr<RecordingTextWindow> _window;
         IntrusivePtr<SceneManager> _scenes;
         IntrusivePtr<ViewportWidget> _viewport;
@@ -125,6 +158,17 @@ namespace BECore::Tests {
         CoreManager::GetUIInput().GetTextInput().Blur();
         Frames(kViewport);
         EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard);
+    }
+
+    TEST_F(ViewportTextInputTest, TheUndoChordIsNotTheEditorsWhileAFieldOfTheGameGetsTheKeys) {
+        const CommandRecorder recorder;
+        CoreManager::GetUIInput().GetTextInput().Focus(_field);
+
+        PressUndo(kViewport);
+        EXPECT_TRUE(recorder.commands.empty());
+
+        PressUndo(kOtherWindow);
+        EXPECT_EQ(recorder.commands, (Vector<PoolString>{EditorCommandIds::kEditUndo})) << "the keys of another panel are not the field's";
     }
 
     TEST_F(ViewportTextInputTest, TheInputMethodIsToldWhereTheFieldIsOnTheImage) {
