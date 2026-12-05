@@ -1,5 +1,5 @@
-"""cmake/BagiNotices.cmake included alone into a throwaway project: where the notices file lands for a plain executable, an app bundle
-and the web. Skipped without cmake and a C compiler."""
+"""cmake/BagiNotices.cmake included alone into a throwaway project: where the notices file lands for a plain executable, an app bundle,
+the web and a program that shares its folder, and which table of a game is taken. Skipped without cmake and a C compiler."""
 
 import shutil
 import subprocess
@@ -64,6 +64,36 @@ def test_the_web_gets_the_file_named_after_the_page(tmp_path):
     text = (bin_dir / "Page.notices.txt").read_text()
     assert COMPONENT in text and WEB_COMPONENT in text
     assert not (bin_dir / FILE_NAME).exists()
+
+
+def test_a_program_that_shares_its_folder_gets_a_file_of_its_own(tmp_path):
+    (tmp_path / "server.md").write_text(
+        "| Path | Component | Version | Licence | Licence file | In a game |\n|---|---|---|---|---|---|\n"
+        "| `server.md` | Server part | 1 | CC0 | `server.md` | ships |\n")
+    body = ("add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n"
+            "add_executable(Server main.c)\n"
+            f'be_add_third_party_notices(Server PER_TARGET GAME_NOTICES "{(tmp_path / "server.md").as_posix()}")\n')
+    bin_dir = make_project(tmp_path, body, [])
+    own = (bin_dir / "Server.notices.txt").read_text()
+    assert COMPONENT in own and "* Server part" in own
+    shared = (bin_dir / FILE_NAME).read_text()
+    assert COMPONENT in shared and "* Server part" not in shared
+
+
+def test_the_game_table_of_a_product(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    (game / "THIRD_PARTY_NOTICES.md").write_text("the game's\n")
+    engine = (ENGINE_ROOT / "THIRD_PARTY_NOTICES.md").as_posix()
+    body = (f'be_game_notices_table(FOUND "{game.as_posix()}" "")\n'
+            'be_game_notices_table(NAMED "' + game.as_posix() + '" "own.md")\n'
+            'be_game_notices_table(NONE "${CMAKE_CURRENT_SOURCE_DIR}" "")\n'
+            f'be_game_notices_table(ENGINES "{game.as_posix()}" "{engine}")\n'
+            'file(WRITE "${CMAKE_BINARY_DIR}/bin/tables.txt" "${FOUND}\\n${NAMED}\\n${NONE}\\n${ENGINES}\\n")\n')
+    found, named, none, engines = (make_project(tmp_path, body, []) / "tables.txt").read_text().split("\n")[:4]
+    assert Path(found).samefile(game / "THIRD_PARTY_NOTICES.md")
+    assert Path(named).is_absolute() and Path(named).parts[-2:] == ("src", "own.md")
+    assert none == "" and engines == ""
 
 
 def test_a_game_table_is_added_to_the_file(tmp_path):

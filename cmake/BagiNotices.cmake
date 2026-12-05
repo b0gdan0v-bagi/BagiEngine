@@ -4,18 +4,25 @@
 # Included by cmake/BagiEngine.cmake. Depends on nothing else of the engine setup (CI/scripts/tests/test_notices_cmake.py
 # includes this file alone into a throwaway project), only on the Python3 package a caller has found.
 #
-#   be_add_third_party_notices(<target> [GAME_NOTICES <file>])
+#   be_add_third_party_notices(<target> [GAME_NOTICES <file>] [PER_TARGET])
 #       After <target> is linked, CI/scripts/third_party_notices_bundle.py writes the notices of the engine's THIRD_PARTY_NOTICES.md
 #       (and of <file>, a game's own table of the same format, its paths relative to the folder of <file>) next to the product:
 #         desktop           <the folder of the executable>/THIRD_PARTY_NOTICES.txt
 #         macOS app bundle  <X.app>/Contents/Resources/THIRD_PARTY_NOTICES.txt (a target with MACOSX_BUNDLE)
 #         web               <the folder of the page>/<target>.notices.txt (tools/web/package.py publishes it)
+#         PER_TARGET        <the folder of the executable>/<target>.notices.txt: for a program that shares its folder with other
+#                           products, whose THIRD_PARTY_NOTICES.txt it must not write
 #       A web build (ENGINE_TARGET_WEB) passes `--platform web`: the rows only a page carries are in its file and in no other.
 #       The tables and the script are link dependencies of <target>, so an edit of a table writes the file again; the script writes
 #       only when the text changed. Without Python the build gets one warning and no file.
 #
-#   be_third_party_notices_file(<var> <target>)
+#   be_third_party_notices_file(<var> <target> [PER_TARGET])
 #       Sets <var> to the generator expression of the file be_add_third_party_notices writes for <target> (the ctest entry reads it).
+#
+#   be_game_notices_table(<var> <default folder> <file>)
+#       Sets <var> to the absolute path of the game's own table for a product: <file> (a relative one is taken from the calling
+#       folder), or, when <file> is empty, <default folder>/THIRD_PARTY_NOTICES.md if it exists. Empty without such a table and for the
+#       engine's own, which is never taken as a game's.
 #
 #   BE_NOTICES_PLATFORM_ARGS
 #       The platform arguments of the script for this build: whoever verifies a file passes the ones it was built with.
@@ -28,8 +35,25 @@ if(ENGINE_TARGET_WEB)
     set(BE_NOTICES_PLATFORM_ARGS --platform web)
 endif()
 
+function(be_game_notices_table OUT_VAR DEFAULT_DIR TABLE)
+    if(NOT TABLE AND EXISTS "${DEFAULT_DIR}/THIRD_PARTY_NOTICES.md")
+        set(TABLE "${DEFAULT_DIR}/THIRD_PARTY_NOTICES.md")
+    endif()
+    if(TABLE)
+        # The ctest verify runs in the binary dir, so a relative path must not reach it raw
+        get_filename_component(TABLE "${TABLE}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        get_filename_component(_TABLE_REAL "${TABLE}" REALPATH)
+        get_filename_component(_ENGINE_REAL "${BE_NOTICES_ENGINE_DIR}/THIRD_PARTY_NOTICES.md" REALPATH)
+        if(_TABLE_REAL STREQUAL _ENGINE_REAL)
+            set(TABLE "")
+        endif()
+    endif()
+    set(${OUT_VAR} "${TABLE}" PARENT_SCOPE)
+endfunction()
+
 function(be_third_party_notices_file OUT_VAR TARGET_NAME)
-    if(ENGINE_TARGET_WEB)
+    cmake_parse_arguments(ARG "PER_TARGET" "" "" ${ARGN})
+    if(ENGINE_TARGET_WEB OR ARG_PER_TARGET)
         set(_OUT "$<TARGET_FILE_DIR:${TARGET_NAME}>/${TARGET_NAME}.notices.txt")
     else()
         # TARGET_BUNDLE_CONTENT_DIR is the Contents folder of an .app, and the folder of the file of any other target
@@ -39,13 +63,17 @@ function(be_third_party_notices_file OUT_VAR TARGET_NAME)
 endfunction()
 
 function(be_add_third_party_notices TARGET_NAME)
-    cmake_parse_arguments(ARG "" "GAME_NOTICES" "" ${ARGN})
+    cmake_parse_arguments(ARG "PER_TARGET" "GAME_NOTICES" "" ${ARGN})
 
     if(NOT Python3_FOUND)
         message(WARNING "be_add_third_party_notices(${TARGET_NAME}): Python3 not found, the third-party notices file is not written")
         return()
     endif()
-    be_third_party_notices_file(_OUT ${TARGET_NAME})
+    set(_PER_TARGET "")
+    if(ARG_PER_TARGET)
+        set(_PER_TARGET PER_TARGET)
+    endif()
+    be_third_party_notices_file(_OUT ${TARGET_NAME} ${_PER_TARGET})
 
     set(_DEPENDS "${BE_NOTICES_ENGINE_DIR}/THIRD_PARTY_NOTICES.md" "${BE_NOTICES_SCRIPT}")
     set(_GAME_ARGS "")

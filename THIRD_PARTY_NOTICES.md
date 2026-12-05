@@ -58,7 +58,7 @@ licence files are committed copies of the SDK's own texts (`web/licenses/README.
 
 ## System libraries of the room server
 
-The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. A build with `ENGINE_WITH_POSTGRES` (the Linux image of a room server) also links the system's **libpq**, the client library of PostgreSQL (PostgreSQL Licence). Nothing of either is vendored, so they have no row above, and no game client links them: only a room server, its store check and the engine's tests do. The image of `tools/rooms/` installs both as Debian packages, with the libraries those depend on, under their own licences (`/usr/share/doc/*/copyright` in the image).
+The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. A build with `ENGINE_WITH_POSTGRES` (the Linux image of a room server) also links the system's **libpq**, the client library of PostgreSQL (PostgreSQL Licence). Nothing of either is vendored, so they have no row above, and no game client links them: only a room server, its store check and the engine's tests do. The image of `tools/rooms/` installs both as Debian packages, with the libraries those depend on, under their own licences (`/usr/share/doc/*/copyright` in the image). What these tables list goes with a server as with any headless program (`be_add_headless_executable`): into `<target>.notices.txt` next to it, which the image holds as `/app/THIRD_PARTY_NOTICES.txt`.
 
 ## Fonts
 
