@@ -21,10 +21,11 @@ WORKDIR /src
 RUN cmake --preset "$PRESET" \
     && cmake --build --preset "$PRESET" --target "$SERVER_TARGET"
 
-# One folder for the runtime stage: the executable and any shared library next to it. The ldd check fails the build when a library is not
-# found at all; whatever it lists from the system, the runtime stage has to install
+# One folder for the runtime stage: the executable, its third-party notices (the build fails without them) and any shared library next to
+# it. The ldd check fails the build when a library is not found at all; whatever it lists from the system, the runtime stage has to install
 RUN mkdir /out \
     && cp "build/$PRESET/bin/$SERVER_TARGET" /out/room-server \
+    && cp "build/$PRESET/bin/$SERVER_TARGET.notices.txt" /out/THIRD_PARTY_NOTICES.txt \
     && (cp build/"$PRESET"/bin/*.so* /out/ 2>/dev/null || true) \
     && ldd /out/room-server | tee /out/ldd.txt \
     && ! grep -q "not found" /out/ldd.txt \

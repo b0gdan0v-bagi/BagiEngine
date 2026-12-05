@@ -516,12 +516,14 @@ function(be_deploy_runtime_libs TARGET_NAME)
     endif()
 endfunction()
 
-# be_add_headless_executable(<Name> SOURCES <files>... [LINK <targets>...])
+# be_add_headless_executable(<Name> SOURCES <files>... [LINK <targets>...] [NOTICES <file>])
 # A console program on the engine core, with no window and no Application (the room server): its own main(), the engine
 # core with WHOLE_ARCHIVE (be_link_engine without WITH_RUNTIME: no renderer, no SDL runtime) and GamesModule. LINK adds the
 # program's own modules as ordinary static libraries. It reuses the PCH of BECoreModule like every other target.
+# Its third-party notices are <Name>.notices.txt next to it (cmake/BagiNotices.cmake, PER_TARGET: it shares the folder with games).
+# NOTICES (default <top-level source dir>/THIRD_PARTY_NOTICES.md when it exists): the game's own table for that file.
 function(be_add_headless_executable NAME)
-    cmake_parse_arguments(ARG "" "" "SOURCES;LINK" ${ARGN})
+    cmake_parse_arguments(ARG "" "NOTICES" "SOURCES;LINK" ${ARGN})
 
     add_executable(${NAME} ${ARG_SOURCES})
     source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "${NAME}" FILES ${ARG_SOURCES})
@@ -545,6 +547,13 @@ function(be_add_headless_executable NAME)
     endif()
 
     be_deploy_runtime_libs(${NAME})
+
+    be_game_notices_table(_GAME_NOTICES "${CMAKE_SOURCE_DIR}" "${ARG_NOTICES}")
+    set(_NOTICES_ARGS "")
+    if(_GAME_NOTICES)
+        set(_NOTICES_ARGS GAME_NOTICES "${_GAME_NOTICES}")
+    endif()
+    be_add_third_party_notices(${NAME} PER_TARGET ${_NOTICES_ARGS})
 endfunction()
 
 # be_add_native_programs(<target> GENERATOR <tool target> [ARGS <args>...] [DEPENDS <files>...])
@@ -891,31 +900,20 @@ function(be_add_game_executable NAME)
 
     be_deploy_runtime_libs(${NAME})
 
-    # The licence notices of the release: the engine's table plus the game's own (default <GAME_ROOT>/THIRD_PARTY_NOTICES.md; the
-    # engine's own file is never taken as a game's)
-    if(NOT ARG_NOTICES AND EXISTS "${ARG_GAME_ROOT}/THIRD_PARTY_NOTICES.md")
-        set(ARG_NOTICES "${ARG_GAME_ROOT}/THIRD_PARTY_NOTICES.md")
-    endif()
-    # The ctest verify runs in the binary dir, so a relative NOTICES path must not reach it raw
-    if(ARG_NOTICES)
-        get_filename_component(ARG_NOTICES "${ARG_NOTICES}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-    endif()
+    # The licence notices of the release: the engine's table plus the game's own (default <GAME_ROOT>/THIRD_PARTY_NOTICES.md)
+    be_game_notices_table(_GAME_NOTICES "${ARG_GAME_ROOT}" "${ARG_NOTICES}")
     set(_NOTICES_ARGS "")
-    if(ARG_NOTICES)
-        get_filename_component(_GAME_NOTICES_REAL "${ARG_NOTICES}" REALPATH)
-        get_filename_component(_ENGINE_NOTICES_REAL "${BAGI_ENGINE_DIR}/THIRD_PARTY_NOTICES.md" REALPATH)
-        if(NOT _GAME_NOTICES_REAL STREQUAL _ENGINE_NOTICES_REAL)
-            set(_NOTICES_ARGS GAME_NOTICES "${ARG_NOTICES}")
-        endif()
+    if(_GAME_NOTICES)
+        set(_NOTICES_ARGS GAME_NOTICES "${_GAME_NOTICES}")
     endif()
     be_add_third_party_notices(${NAME} ${_NOTICES_ARGS})
     if(ENGINE_BUILD_TESTS AND Python3_FOUND)
         # Skips (77) while the executable has not been built, like the control smoke test
         be_third_party_notices_file(_NOTICES_FILE ${NAME})
         set(_NOTICES_VERIFY ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py verify
-            --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing)
-        if(_NOTICES_ARGS)
-            list(APPEND _NOTICES_VERIFY --game-notices "${ARG_NOTICES}")
+            --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing ${BE_NOTICES_PLATFORM_ARGS})
+        if(_GAME_NOTICES)
+            list(APPEND _NOTICES_VERIFY --game-notices "${_GAME_NOTICES}")
         endif()
         add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)

@@ -1,6 +1,7 @@
 # The runtime image of a room server built beforehand (tools/rooms/build_and_deploy.py): it compiles nothing. The script stages this file as
-# `Dockerfile` next to app/, which holds the executable `room-server` and any shared library the build stage of tools/rooms/Dockerfile put
-# in /out. Keep everything from FROM on equal to the last stage of tools/rooms/Dockerfile (a test compares the settings).
+# `Dockerfile` next to app/, which holds what the build stage of tools/rooms/Dockerfile put in /out: the executable `room-server`, its
+# third-party notices and any shared library. Keep everything from FROM on equal to the last stage of tools/rooms/Dockerfile (a test
+# compares the settings).
 
 FROM debian:trixie-slim
 
