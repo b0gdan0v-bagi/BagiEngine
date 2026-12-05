@@ -187,7 +187,7 @@ namespace BECore {
                 return false;
             }
             out.reset();
-            AppendNodeElement(out, *DeserializeNode(reader, label), NodeWriteOptions{.keepUnsavedFields = true});
+            AppendNodeElement(out, *DeserializeNode(reader, label), NodeWriteOptions{.keepUnsavedFields = true, .keepSourceRefs = true});
             return true;
         }
 

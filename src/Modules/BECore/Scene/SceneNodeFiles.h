@@ -231,8 +231,9 @@ namespace BECore {
      * An `.xml` gets the same checks as MakeDirectoryNodeLoader, and a content version that is not kContentVersion is
      * refused (the reason names the file, the versions and the migration command). A `.bin` is read with a
      * BinaryDeserializer, must carry a content stamp of the type `SceneNode` that this program accepts (the cook checked the
-     * content version) and is written to the output as the `<node>` element of that node, so ApplyNodeOverrides,
-     * ExpandNodeReference and `Scene::InstantiateNode` mean the same on a cooked node as on its XML. @p fs must outlive the loader.
+     * content version) and is written to the output as the `<node>` element of that node, the instances it nests inline with their
+     * `sourceRef` (the cook expanded them), so ApplyNodeOverrides, ExpandNodeReference and `Scene::InstantiateNode` mean the same on
+     * a cooked node as on its XML. @p fs must outlive the loader.
      */
     NodeFileLoader MakeFileSystemNodeLoader(const FileSystem& fs);
 
