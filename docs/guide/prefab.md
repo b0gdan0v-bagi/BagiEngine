@@ -1,6 +1,6 @@
 # A prefab and its overrides
 
-You will write a node once, put three copies of it in a scene, change what is different about each, and then change the original and watch all three follow. Then you will give one copy a part of its own and take a part from another. Last, you will save from the editor and see that the file keeps only what differs. Every block below is an excerpt of the example folder `docs/guide/examples/prefab/`, so you can open its files next to this page.
+You will write a node once, put three copies of it in a scene, change what is different about each, and then change the original and watch all three follow. Then you will give one copy a part of its own and take a part from another. You will save from the editor and see that the file keeps only what differs. Last, you will put a prefab inside a prefab. Every block below is an excerpt of the example folder `docs/guide/examples/prefab/`, so you can open its files next to this page.
 
 You need the build from [Run the demo](run-the-demo.md) and the habit of the overlay folder from [Your first scene](first-scene.md). No C++ is written here: a prefab is data.
 
@@ -88,7 +88,7 @@ From `docs/guide/examples/prefab/config/SceneConfig.xml`.
 - A `<component type="...">` is merged into the file's component of that type. An attribute you write replaces the file's value (or adds one the file did not have). Every attribute you leave out stays as the file has it: the three bars are 220 units wide, with a font of 32, because no instance says otherwise.
 - A part written as child elements, such as `<color .../>`, replaces the file's whole, not field by field. The third bar gives all four numbers of its colour for that reason. A list written this way replaces the whole list too.
 - To change one item of a list, to reach a field deep inside, or to add or remove a component or a child node, an instance writes a patch (below).
-- A node file may hold `<children>`: every instance gets them, each placed from the instance's corner, so what the instance writes into its `TransformComponent` moves, turns and stretches them with it.
+- A node file may hold `<children>`: every instance gets them, each placed from the instance's corner, so what the instance writes into its `TransformComponent` moves, turns and stretches them with it. A child may be a `<node ref>` itself ([A prefab inside a prefab](#a-prefab-inside-a-prefab)).
 
 A `<component>` changes only a component the file has, and that is checked. Say in `BadgeOne` that it overrides a component the file does not have, for example swap its `TextComponent` line for `<component type="SpriteRendererComponent" spriteId="DemoGem" />`, and run. The log says:
 
@@ -218,23 +218,143 @@ diff -r docs/guide/examples/prefab/config/SceneConfig.xml $HOME/bagi-prefab/conf
 
 Read it from the top:
 
-- `nodes/Badge.xml` is not in the output: it is the same. Save never writes a node file.
+- `nodes/Badge.xml` is not in the output: it is the same. Save writes the scene file here. The one thing the editor's `Save` writes into a node file is a changed rectangle of a UI element, when the instance is the only one of its file and stands inside no other instance.
 - Lines 17 and 24 are the first two changes. `BadgeOne` now overrides `x` with 300; `BadgeTwo` got a `fontSize` override and nothing else.
 - The last three lines are the third. A component the file lacks became a `patch-add`, and `BadgeThree` is still a `<node ref>`.
 - Nothing else is in the output. The sky keeps its `x="0" y="0"`, although both are the default, and the third bar keeps its components in the order you saw above. Save edits what is in the file, as in [Run the demo](run-the-demo.md).
 
 Save writes the smallest override it can say: an attribute, a `patch-set` on one item deep inside, a `patch-add` or a `patch-remove` for a component or a child node. It edits the patches already in a scene file where they stand, so their order and your comments stay.
 
-Some changes no override can say. Such an instance is written out in full instead, with a warning in the log: for example one whose child nodes you put in another order. The same happens when child nodes or components that differ cannot be told apart, by name or by type. The data is kept, but the link to the file is not, so a later change of the file no longer reaches it.
+Some changes no override can say. Such an instance is written out in full instead, with a warning in the log: for example one whose child nodes you put in another order. The same happens when child nodes or components that differ cannot be told apart, by name or by type. The data is kept, but the link to the file is not, so a later change of the file no longer reaches it. Instances inside it are judged on their own and stay `<node ref>`s where they can.
+
+## A prefab inside a prefab
+
+A `<node ref>` is a reference wherever a node stands, so a node file can be built from other node files. Start again with a folder of its own:
+
+<!-- command -->
+```bash
+mkdir -p $HOME/bagi-nested
+cp -r docs/guide/examples/prefab/config $HOME/bagi-nested/
+```
+
+Write a second node file, `$HOME/bagi-nested/config/nodes/Pair.xml`. It holds two badges:
+
+<!-- illustration: a new file in the copy; the example folder holds only Badge.xml -->
+```xml
+<?xml version="1.0"?>
+<node contentVersion="8" name="Pair">
+  <components>
+    <component type="TransformComponent" x="0" y="0" />
+  </components>
+  <children>
+    <node ref="nodes/Badge" name="Upper">
+      <components>
+        <component type="TextComponent" text="Upper" />
+      </components>
+    </node>
+    <node ref="nodes/Badge" name="Lower">
+      <components>
+        <component type="TransformComponent" x="0" y="60" />
+        <component type="TextComponent" text="Lower" />
+      </components>
+    </node>
+  </children>
+</node>
+```
+
+Give each reference a `name`, so that a patch can point at it. Then add an instance of the pair to `$HOME/bagi-nested/config/SceneConfig.xml`, after `BadgeThree`:
+
+<!-- illustration: an edit in the copy of SceneConfig.xml; no file of the repository holds it -->
+```xml
+<node ref="nodes/Pair" name="PairOne">
+  <components>
+    <component type="TransformComponent" x="500" y="100" />
+  </components>
+  <patch-set at-path="children[Lower].components[type=TextComponent]" text="Mine" />
+</node>
+```
+
+<!-- command -->
+```bash
+build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-nested
+```
+
+Two more bars stand to the right of the first three. They say `Upper` and `Mine`. The scene reached the lower badge of the pair with a patch through `children[Lower]`.
+
+Overrides apply from the inside out. `Badge.xml` gives the word `Badge`. `Pair.xml` puts `Lower` over it and moves that badge down. The scene has the last word, `Mine`. What nobody overrides still comes from the innermost file: change the quad's colour in this copy of `Badge.xml`, and both bars of the pair change with `One` and `Two`.
+
+### When a nested reference cannot be used
+
+A node file must not lead back to itself, directly or through other files. Add `<node ref="nodes/Pair" name="Again" />` to the `<children>` of `Pair.xml` and run:
+
+<!-- illustration: the error the engine writes for a node file that refers to itself; the time of day is whenever you run it -->
+```text
+[Error] [12:00:00.000] Config 'SceneConfig': scene 'DemoScene': node reference 'nodes/Pair': nested reference 'nodes/Pair' in node file 'nodes/Pair': the reference closes a cycle: nodes/Pair -> nodes/Pair
+```
+
+Only `Again` is dropped: `PairOne` and its two bars load. Take that line out, and now write `nodes/Gone` where the lower badge says `nodes/Badge`:
+
+<!-- illustration: the lines the engine writes for a nested reference to a file that is not there; the time of day is whenever you run it -->
+```text
+[Error] [12:00:00.000] Config 'SceneConfig': scene 'DemoScene': node reference 'nodes/Pair': nested reference 'nodes/Gone' in node file 'nodes/Pair': the node file does not exist
+[Warning] [12:00:00.000] Config 'SceneConfig': scene 'DemoScene': node reference 'nodes/Pair': 'patch-set' at 'children[Lower].components[type=TextComponent]': the target is not there; skipped
+```
+
+The error drops the lower badge alone. The warning follows from it: the scene's patch now points at nothing.
+
+### What Save writes for it
+
+Put `nodes/Badge` back and start the editor on the same folder:
+
+<!-- command -->
+```bash
+build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-nested
+```
+
+The block below is again from a run through the control API: the font size of `PairOne/Upper` to 40 (`scene_set`), `BadgeThree` moved under `PairOne` (`scene_move_node`), then `scene_save`. In the saved scene `BadgeThree` has left the top level, and the pair reads:
+
+<!-- illustration: the element of `PairOne` in the scene file after the two changes and one save -->
+```xml
+<node ref="nodes/Pair" name="PairOne">
+  <components>
+    <component type="TransformComponent" x="500" y="100" />
+  </components>
+  <patch-set at-path="children[Lower].components[type=TextComponent]" text="Mine" />
+  <patch-set at-path="children[Upper].components[type=TextComponent]" fontSize="40" />
+  <patch-add at-path="children[BadgeThree]">
+    <node ref="nodes/Badge" name="BadgeThree">
+      <components>
+        <component type="TransformComponent" x="100" y="260" />
+        <component type="QuadRendererComponent">
+          <color r="200" g="110" b="40" a="255" />
+        </component>
+        <component type="TextComponent" text="Three" />
+      </components>
+    </node>
+  </patch-add>
+</node>
+```
+
+- The change inside the nested badge is a patch of the pair, through `children[Upper]`. `Pair.xml` is not written.
+- `BadgeThree` is still a `<node ref>`, now inside a `patch-add`. A move keeps the numbers of a node, so its `x` and `y` count from the pair's corner now.
+
+Now take the scene as it was before that save, move `Lower` above `Upper` inside `PairOne` (`scene_move_node` with `index` 0) and save. No override can say that order, so the pair is written out in full, and the log says so:
+
+<!-- illustration: the warning of that save; the time of day is whenever you run it -->
+```text
+[Warning] [12:00:00.000] Scene save: scene 'DemoScene': node 'PairOne': written inline, its child nodes changed their order
+```
+
+`PairOne` is a plain `<node>` in the saved scene, and its two children are still `<node ref="nodes/Badge">`.
 
 ## Where the file is found
 
 The reference `nodes/Badge` is looked up as `nodes/Badge.xml` in the `config` folders of the content layers, from the top one down, and the first layer that has the file wins. Your overlay is the top layer, so your file wins over a file of the same name below it, the same way a scene file does. A game keeps its node files in a `nodes` folder of its own `config`.
 
-A release build does not read these files at run time. The cook expands every `<node ref>` into a plain node and checks the file's version, so a mistake like the ones above, a patch that no longer fits among them, fails the cook and never reaches a player (`src/Modules/BECore/Cook/CLAUDE.md`).
+A release build does not read these XML files at run time. The cook fills every `<node ref>` in, those of a scene and those inside a node file, and checks the file's version. So a mistake like the ones on this page, a patch that no longer fits, a cycle or a missing file among them, fails the cook and never reaches a player (`src/Modules/BECore/Cook/CLAUDE.md`).
 
 ## What you did
 
-You wrote a node once, used it three times, and said only what differs: a place and a word each, and a colour for the third. You changed the file and saw the instances follow. You gave one instance a child node and took a component from another. You broke an override and saw the engine drop that one instance and keep going, and you saw Save write back only the differences.
+You wrote a node once, used it three times, and said only what differs: a place and a word each, and a colour for the third. You changed the file and saw the instances follow. You gave one instance a child node and took a component from another. You broke an override and saw the engine drop that one instance and keep going, and you saw Save write back only the differences. Then you built one node file from another and reached into it from the scene.
 
 Next: [A tween and a timeline](tween-and-timeline.md), which move and fade a node like these bars.
