@@ -1,5 +1,5 @@
-"""The step 7 to 8 (steps/s0007_node_override_patches.py) over the fixtures of tests/fixtures/node_override_patches/: it changes no element, and the tool only moves the stamp. That
-the old override forms mean at version 8 what they did is checked in C++ (tests/BECore/ContentMigrationAfterTest.cpp)."""
+"""The step 7 to 8 (steps/s0007_node_override_patches.py) over the fixtures of tests/fixtures/node_override_patches/: it removes the `ref` of a node inside `<children>` and changes
+nothing else. That the migrated files mean at version 8 what they did is checked in C++ (tests/BECore/ContentMigrationAfterTest.cpp)."""
 
 import importlib.util
 
@@ -45,3 +45,25 @@ def test_the_tool_runs_step_7_on_a_file_stamped_7_stamps_it_and_a_second_run_fin
     assert migrate.main([str(tmp_path)]) == 0
     assert "SceneConfig.xml" not in capsys.readouterr().out
     assert migrate.main([str(tmp_path), "--check"]) == 0
+
+
+def apply(text: str) -> tuple:
+    doc = xmltext.parse(text)
+    ctx = migrate.StepContext()
+    step_module.run(doc, ctx)
+    assert not ctx.failures
+    return doc.to_text(), [note.text for note in ctx.notes]
+
+
+def test_a_node_inside_children_loses_its_ref_at_any_depth_and_a_reference_of_the_nodes_keeps_it():
+    after, notes = apply(read("nested_ref"))
+    assert after == read("nested_ref", "after")
+    assert [note.split(" inside <children>")[0] for note in notes] == ['<node ref="nodes/node_file">'] * 5
+    assert apply(after) == (after, [])
+
+
+def test_the_children_of_a_node_file_lose_their_ref_too_and_the_elements_of_a_component_do_not():
+    before = '<node name="Box"><children><node ref="a" name="Inner"/></children><components><component type="X"><children><node ref="b"/></children></component></components></node>'
+    after, notes = apply(before)
+    assert after == before.replace(' ref="a"', "")
+    assert len(notes) == 1
