@@ -14,7 +14,7 @@
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/SceneEditor/ComponentDefaults.h>
+#include <Widgets/SceneEditor/ComponentBaseline.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
@@ -112,7 +112,8 @@ namespace BECore {
             for (const ComponentFieldDifference& difference : differences) {
                 const float left = ImGui::GetCursorScreenPos().x;
                 ImGui::AlignTextToFramePadding();
-                ImGui::TextDisabled("%.*s differs from the default", static_cast<int>(difference.field.size()), difference.field.data());
+                ImGui::TextDisabled("%.*s differs from the %s", static_cast<int>(difference.field.size()), difference.field.data(),
+                                    difference.baseline == ComponentBaselineKind::Prefab ? "prefab" : "default");
                 ShowFieldHelp(difference.field);
                 if (DrawDefaultMark(difference, left, ImGui::GetItemRectMin().y - ImGui::GetStyle().FramePadding.y, ImGui::GetItemRectMax().y)) {
                     clicked = difference.field;
@@ -340,7 +341,7 @@ namespace BECore {
         }
     }
 
-    bool RenderComponentInspector(IComponent* component, const ComponentTouches* touches, ComponentDefaults* defaults, FieldTooltips* tooltips) {
+    bool RenderComponentInspector(IComponent* component, const ComponentTouches* touches, ComponentBaseline* baseline, FieldTooltips* tooltips) {
         if (!component) {
             return false;
         }
@@ -352,7 +353,7 @@ namespace BECore {
         const ComponentFieldHelp* const helpOfComponent = help ? &*help : nullptr;
         const ScopedActiveHelp activeHelp(helpOfComponent);
 
-        const Span<const ComponentFieldDifference> differences = defaults ? defaults->Compare(*component) : Span<const ComponentFieldDifference>{};
+        const Span<const ComponentFieldDifference> differences = baseline ? baseline->Compare(*component) : Span<const ComponentFieldDifference>{};
         StringView reset;
         bool changed = false;
         const auto it = GetRegistry().find(component->GetTypeMeta().typeHash);
@@ -383,7 +384,7 @@ namespace BECore {
         }
 
         // After the inspector has run, which reads the differences and may hold references into the fields
-        if (!reset.empty() && defaults->Reset(*component, reset)) {
+        if (!reset.empty() && baseline->Reset(*component, reset)) {
             changed = true;
             if (touches) {
                 touches->highlights.Dismiss(touches->nodeId, touches->component, reset);

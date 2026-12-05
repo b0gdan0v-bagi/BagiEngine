@@ -627,6 +627,11 @@ namespace BECore {
         return Locate(node).base;
     }
 
+    InstancePlaceKind InstanceOverrides::PlaceOf(SceneNode& node) {
+        FollowImages();
+        return Locate(node).kind;
+    }
+
     void InstanceOverrides::SignTree(SceneNode& node, HashSerializer& hash) {
         hash.WriteAttribute("node", node.GetRuntimeId());
         hash.WriteAttribute("type", node.GetTypeMeta().typeHash);
@@ -685,6 +690,7 @@ namespace BECore {
                 comparison.Unpaired(node, {});
             }
             _signature = signature;
+            ++_listVersion;
         }
         return {_items.data(), _items.size()};
     }

@@ -90,12 +90,20 @@ namespace BECore {
         /// Null for a node under no instance and for a generated one
         [[nodiscard]] SceneNode* FindBase(SceneNode& node);
 
+        /// How @p node stands to the node files
+        [[nodiscard]] InstancePlaceKind PlaceOf(SceneNode& node);
+
         /**
          * @brief The overrides of @p node and of everything below it, as a save of the authored values would write them
          *
          * Valid until the next call. Asking again about the same node allocates nothing while neither it, what a draw wrote into it nor an image changed.
          */
         [[nodiscard]] Span<const InstanceOverride> Of(SceneNode& node);
+
+        /// Moves each time Of() makes its list anew, for a reader that keeps what it made of the items
+        [[nodiscard]] uint64_t GetListVersion() const {
+            return _listVersion;
+        }
 
         /**
          * @brief Takes @p item, of a node of @p scene, back to what the node file has, as one step of the scene edit history
@@ -132,6 +140,7 @@ namespace BECore {
 
         NodeFileImages& _images;
         uint64_t _imagesVersion = 0;
+        uint64_t _listVersion = 0;
         HashMap<PoolString, IntrusivePtr<SceneNode>> _prefabs;
         ReflectedFieldLayouts _fields;
         ReflectedFieldLayouts _nodeFields;
