@@ -25,9 +25,9 @@
 namespace BECore::Demo::Tests {
 
     /**
-     * The shipped scene file of BagiDemo, with its sprite library, in a scene manager on a RecordingRenderer, the DemoGame active. The demo's
-     * assets are not mounted in the test environment and the renderer loads no texture from a path: a sprite draws only with a texture a case
-     * gives it.
+     * The shipped scene file of BagiDemo, with its sprite library, in a scene manager on a RecordingRenderer, the DemoGame active and showing the
+     * scene the command line asks for. The demo's assets are not mounted in the test environment and the renderer loads no texture from a path:
+     * a sprite draws only with a texture a case gives it.
      */
     class DemoSceneFixture : public ::testing::Test {
     protected:
@@ -152,8 +152,9 @@ namespace BECore::Demo::Tests {
             CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false));
         }
 
+        /// The scene the game shows
         Scene& GetScene() const {
-            return *_manager->GetSceneByName(DemoNames::scene);
+            return BECore::Tests::Require(_manager->GetActiveScene());
         }
 
         SceneNode& Node(StringView name) const {

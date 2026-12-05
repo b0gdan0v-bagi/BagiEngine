@@ -27,4 +27,32 @@ namespace BECore::Demo {
         static constexpr StringView off = "false";
     };
 
+    /// The names of the board scene: shared by the command line, its content, its component and the tests
+    struct DemoBoardNames {
+        static constexpr auto scene = "BoardScene"_intern;
+        static constexpr StringView flag = "--board";
+        static constexpr auto stepAction = "DemoBoardStep"_intern;
+        static constexpr auto resetAction = "DemoBoardReset"_intern;
+        // The nodes of the zones
+        static constexpr auto wallZone = "Wall"_intern;
+        static constexpr auto handZone = "Hand"_intern;
+        static constexpr auto nearDiscardZone = "DiscardNear"_intern;
+        static constexpr auto farDiscardZone = "DiscardFar"_intern;
+        static constexpr auto farSeatZone = "FarSeat"_intern;  // holds nothing: where the tiles of the hidden hand come from
+        static constexpr auto squaresZone = "Squares"_intern;
+        static constexpr auto ringZone = "Ring"_intern;
+        // The node files of the items that are no tiles
+        static constexpr auto piecePrefab = "nodes/DemoPiece"_intern;
+        static constexpr auto chipPrefab = "nodes/DemoChip"_intern;
+        static constexpr auto selectedState = "selected"_intern;
+        static constexpr auto dangerState = "danger"_intern;
+        // Faces: the sprite of an item is the prefix of its prefab followed by one of these
+        static constexpr auto gem = "Gem"_intern;
+        static constexpr auto star = "Star"_intern;
+        static constexpr auto arrow = "Arrow"_intern;
+        static constexpr auto crate = "Crate"_intern;
+        static constexpr auto orb = "Orb"_intern;
+        static constexpr auto ring = "Ring"_intern;
+    };
+
 }  // namespace BECore::Demo

@@ -357,5 +357,284 @@
         </node>
       </nodes>
     </scene>
+    <!-- The scene of BagiDemo's board flag: a board assembled from data (BECore/Board/CLAUDE.md), which DemoBoardComponent publishes views to -->
+    <scene type="Scene" name="BoardScene" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="BoardBackdrop" layer="-1">
+          <children>
+            <node name="BoardSky" layer="-1">
+              <components>
+                <component type="TransformComponent" x="0" y="0" />
+                <component type="RectComponent" width="1280" height="720" />
+                <component type="QuadRendererComponent">
+                  <color r="24" g="30" b="50" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="FarDiscardMat" layer="-1">
+              <components>
+                <component type="TransformComponent" x="288" y="118" />
+                <component type="RectComponent" width="242" height="118" />
+                <component type="QuadRendererComponent">
+                  <color r="34" g="43" b="70" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="NearDiscardMat" layer="-1">
+              <components>
+                <component type="TransformComponent" x="288" y="318" />
+                <component type="RectComponent" width="242" height="118" />
+                <component type="QuadRendererComponent">
+                  <color r="34" g="43" b="70" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="HandMat" layer="-1">
+              <components>
+                <component type="TransformComponent" x="130" y="590" />
+                <component type="RectComponent" width="560" height="80" />
+                <component type="QuadRendererComponent">
+                  <color r="34" g="43" b="70" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="SquaresMat" layer="-1">
+              <components>
+                <component type="TransformComponent" x="700" y="130" />
+                <component type="RectComponent" width="256" height="256" />
+                <component type="QuadRendererComponent">
+                  <color r="126" g="142" b="180" a="255" />
+                </component>
+              </components>
+              <children>
+                <node name="Dark1" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="64" y="0" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+                <node name="Dark3" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="192" y="0" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+                <node name="Dark4" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="0" y="64" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+                <node name="Dark6" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="128" y="64" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+                <node name="Dark9" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="64" y="128" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+                <node name="Dark11" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="192" y="128" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+                <node name="Dark12" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="0" y="192" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+                <node name="Dark14" layer="-1">
+                  <components>
+                    <component type="TransformComponent" x="128" y="192" />
+                    <component type="RectComponent" width="64" height="64" />
+                    <component type="QuadRendererComponent">
+                      <color r="78" g="92" b="132" a="255" />
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+          </children>
+        </node>
+        <node name="BoardCaptions">
+          <children>
+            <node name="BoardTitle">
+              <components>
+                <component type="TransformComponent" x="24" y="20" />
+                <component type="RectComponent" width="240" height="44" />
+                <component type="TextComponent" text="Item board" fontSize="28" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="WallCaption">
+              <components>
+                <component type="TransformComponent" x="50" y="270" />
+                <component type="RectComponent" width="120" height="26" />
+                <component type="TextComponent" text="Wall" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="DiscardCaption">
+              <components>
+                <component type="TransformComponent" x="288" y="266" />
+                <component type="RectComponent" width="242" height="26" />
+                <component type="TextComponent" text="Discards of two seats" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="HandCaption">
+              <components>
+                <component type="TransformComponent" x="130" y="560" />
+                <component type="RectComponent" width="560" height="26" />
+                <component type="TextComponent" text="Hand" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="SquaresCaption">
+              <components>
+                <component type="TransformComponent" x="700" y="98" />
+                <component type="RectComponent" width="256" height="26" />
+                <component type="TextComponent" text="Squares" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="RingCaption">
+              <components>
+                <component type="TransformComponent" x="810" y="548" />
+                <component type="RectComponent" width="120" height="26" />
+                <component type="TextComponent" text="Ring" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
+        <!-- The zones are authored nodes below the board; its items are made while it runs -->
+        <node name="Board">
+          <components>
+            <component type="ItemBoardComponent" prefab="nodes/DemoTile" flightLayer="2">
+              <moves>
+                <move from="Wall" to="Hand" duration="0.45" arc="60" />
+                <move from="Hand" to="Hand" duration="0.25" />
+                <move from="Hand" to="DiscardNear" duration="0.4" arc="50" />
+                <move from="FarSeat" to="DiscardFar" duration="0.45" arc="30" />
+                <move from="Squares" to="Squares" duration="0.35" arc="40" />
+                <move from="Ring" to="Ring" duration="0.4" />
+              </moves>
+            </component>
+            <component type="DemoBoardComponent" />
+          </components>
+          <children>
+            <node name="Wall">
+              <components>
+                <component type="TransformComponent" x="80" y="330" />
+                <component type="RectComponent" width="60" height="80" />
+                <component type="StackZoneComponent" stepY="-4" stepZ="1" />
+              </components>
+            </node>
+            <node name="Hand">
+              <components>
+                <component type="TransformComponent" x="130" y="595" />
+                <component type="RectComponent" width="560" height="70" />
+                <component type="RowZoneComponent" align="Center" gapX="8" />
+              </components>
+            </node>
+            <node name="FarSeat">
+              <components>
+                <component type="TransformComponent" x="379" y="20" />
+                <component type="RectComponent" width="60" height="70" />
+                <component type="RowZoneComponent" align="Center" />
+              </components>
+            </node>
+            <node name="DiscardFar">
+              <components>
+                <component type="TransformComponent" x="300" y="130">
+                  <rotation x="0" y="0" z="1" w="0" />
+                </component>
+                <component type="RectComponent" width="218" height="94" />
+                <component type="GridZoneComponent" columns="6" rows="2" slotWidth="33" slotHeight="45" gapX="4" gapY="4" />
+              </components>
+            </node>
+            <node name="DiscardNear">
+              <components>
+                <component type="TransformComponent" x="300" y="330" />
+                <component type="RectComponent" width="218" height="94" />
+                <component type="GridZoneComponent" columns="6" rows="2" slotWidth="33" slotHeight="45" gapX="4" gapY="4" />
+              </components>
+            </node>
+            <node name="Squares">
+              <components>
+                <component type="TransformComponent" x="700" y="130" />
+                <component type="RectComponent" width="256" height="256" />
+                <component type="GridZoneComponent" columns="4" rows="4" />
+              </components>
+            </node>
+            <node name="Ring">
+              <components>
+                <component type="TransformComponent" x="760" y="450" />
+                <component type="RectComponent" width="220" height="220" />
+                <component type="RingZoneComponent" startDegrees="-90" />
+              </components>
+            </node>
+          </children>
+        </node>
+        <node name="BoardPanel" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIPanel" name="BoardControls" anchor="TopRight" x="-24" y="24" width="220" height="154" layout="Stack" direction="Vertical" padding="16" spacing="10" crossAlign="Stretch" color="44,56,92,255" cornerRadius="14">
+                  <children>
+                    <element type="UIElement" name="BoardStep" height="56" fontSize="24" color="214,110,52,255" cornerRadius="10">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.board.step}" align="Center" verticalAlign="Center" wrap="false" />
+                        <component type="UIInputClicker" action="DemoBoardStep" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="BoardReset" height="56" fontSize="24" color="58,74,118,255" cornerRadius="10">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.board.reset}" align="Center" verticalAlign="Center" wrap="false" />
+                        <component type="UIInputClicker" action="DemoBoardReset" />
+                      </components>
+                    </element>
+                  </children>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
   </scenes>
 </SceneManager>
