@@ -80,6 +80,10 @@ namespace BECore {
 
         if (reverseIt != _children.rend()) {
             const auto it = _children.begin() + (_children.rend() - reverseIt - 1);
+            // While the subtree still stands where it was; one that was out of the live tree already has been told
+            if ((*it)->TryGetScene() != nullptr) {
+                (*it)->NotifyDetachedSubtree();
+            }
             // The draw list must not outlive the removed subtree, and its components leave the update lists
             if (_scene) {
                 _scene->NodeRemoved(**it, {});
@@ -88,6 +92,16 @@ namespace BECore {
             (*it)->_takenOut = (*it)->_scene != nullptr;
             (*it)->InvalidateWorlds();
             _children.erase(it);
+        }
+    }
+
+    void SceneNode::LinkParents() {
+        if (_scene != nullptr) {
+            return;
+        }
+        for (auto& child : _children) {
+            child->_parent = this;
+            child->LinkParents();
         }
     }
 
@@ -146,6 +160,10 @@ namespace BECore {
         if (it != _components.end()) {
             // The component may die with the list's reference, and its destructor must find the node as it is after the removal
             const IntrusivePtr<IComponent> removed = *it;
+            // First, while the node and the update lists are as they were
+            if (TryGetScene() != nullptr) {
+                NotifyDetached(*removed);
+            }
             if (_scene) {
                 _scene->RemoveUpdaters(*removed, {});
             }
@@ -264,6 +282,21 @@ namespace BECore {
             InvalidateWorldsBelow();
         } else if (&component == _rect && _transform != nullptr) {
             _transform->InvalidateWorld();
+        }
+    }
+
+    void SceneNode::NotifyDetached(IComponent& component) const {
+        if (component._node == this) {
+            component.OnDetached();
+        }
+    }
+
+    void SceneNode::NotifyDetachedSubtree() {
+        for (const auto& component : _components) {
+            NotifyDetached(*component);
+        }
+        for (const auto& child : _children) {
+            child->NotifyDetachedSubtree();
         }
     }
 

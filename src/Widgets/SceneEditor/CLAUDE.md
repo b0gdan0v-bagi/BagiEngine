@@ -68,7 +68,7 @@ The asset `FieldHelpPanel` (hidden until `view.fieldHelp`) over `FieldHelpPanelM
 `InspectorNumbers.h` (no ImGui) says which numbers stand in place of the stored fields: a `RectComponent`'s size and pivot, and for a planar `TransformComponent` the position, the turn in degrees and the scale of 2D. A transform with a depth, a depth scale or a turn off the Z axis is drawn field by field, the rotation as its quaternion.
 
 - The numbers are read and written through the component's accessors and drawn by the generic visitor under the serialized names, so touch marks, default marks, reset, help and undo work on the stored fields. The mark of a field no number stands for has a line of its own.
-- A write of the generic visitor goes past the setters, so after one on a transform the inspector calls `OnPropertyWritten`.
+- A write of the generic visitor goes past the setters, so after one on a component whose `IComponent::WantsInspectorWrites()` is true (the transform and the rect, which cache a place) the inspector calls `OnPropertyWritten({})`.
 - A transform drawn field by field stays so while an item is held: a drag that takes `z` back to 0 would otherwise change the view under the pointer.
 - The remote inspector shows the stored fields.
 

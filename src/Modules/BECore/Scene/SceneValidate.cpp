@@ -8,6 +8,7 @@
 #include <BECore/Cook/DocumentCook.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
@@ -183,6 +184,7 @@ namespace BECore {
                 CheckNodeFile(node, place);
                 for (const auto& component : node.GetComponents()) {
                     CheckComponent(place, *component);
+                    CheckPlacing(node, place, *component);
                 }
                 if (const auto canvas = node.GetComponent<UICanvasComponent>()) {
                     CheckScreen(place, *canvas);
@@ -269,6 +271,17 @@ namespace BECore {
                                      });
             }
 
+            /// What the component itself says is wrong with where it stands
+            void CheckPlacing(const SceneNode& node, const NodePlace& place, const IComponent& component) {
+                ComponentProblems problems;
+                component.ReportProblems(node, problems);
+                for (const ComponentProblem& problem : problems.GetAll()) {
+                    ContentFinding finding = AtComponent(place, component, StringView(problem.field), ContentFindingKind::Component, problem.severity);
+                    finding.message = problem.message;
+                    _findings.Add(eastl::move(finding));
+                }
+            }
+
             /// The file of a canvas's `source`, whose elements the canvas does not keep as a field. A missing one is a finding of the field already
             void CheckScreen(const NodePlace& place, const UICanvasComponent& canvas) {
                 const StringView source = canvas._source.ToStringView();
@@ -347,6 +360,7 @@ namespace BECore {
         AddReadFindings(findings, {}, read.errors, ContentSeverity::Error);
         AddReadFindings(findings, {}, read.warnings, ContentSeverity::Warning);
         if (read.node) {
+            read.node->LinkParents();
             NodeCheck check(nullptr, sources, findings);
             check.CheckNode(*read.node, {});
             check.CheckChildren(*read.node, {});

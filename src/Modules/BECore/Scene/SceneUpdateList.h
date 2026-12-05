@@ -9,8 +9,8 @@ namespace BECore {
 
     class IComponent;
 
-    /// The two update lists of a scene: SceneEvents::SceneUpdateEvent (once per frame) and SceneFixedUpdateEvent (once per fixed step)
-    CORE_ENUM(SceneUpdateKind, uint8_t, Frame, Fixed)
+    /// The update lists of a scene: SceneEvents::SceneUpdateEvent (once per frame), SceneFixedUpdateEvent and SceneSimulationEvent (once per fixed step each)
+    CORE_ENUM(SceneUpdateKind, uint8_t, Frame, Fixed, Simulation)
 
     /// Calls the handler of one registration: casts @p component to its type and @p event to the event the handler takes
     using SceneUpdateInvoker = void (*)(IComponent* component, const void* event);

@@ -8,12 +8,14 @@
 
 namespace BECore {
 
+    class ComponentProblems;
     class Scene;
     class SceneNode;
 
     namespace SceneEvents {
         struct SceneUpdateEvent;
         struct SceneFixedUpdateEvent;
+        struct SceneSimulationEvent;
     }  // namespace SceneEvents
 
     class IComponent : public RefCounted, public SubscriptionHolder {
@@ -28,18 +30,47 @@ namespace BECore {
          * @brief Called when the component is attached to a node, with GetNode() and GetScene() ready: by WireToScene (after deserialization) and AddComponent (runtime).
          *
          * Use Initialize() for reflection hooks (it runs even when there is no node), OnAttached() for node-dependent setup (event subscriptions, resource lookups).
-         * A component that updates registers in the update list of its scene from here (SubscribeInScene of SceneUpdateEvent or SceneFixedUpdateEvent); it
-         * leaves the list with its node (SceneNode::RemoveChild) or by SceneNode::RemoveComponent.
+         * A component that updates registers in an update list of its scene from here (SubscribeInScene of SceneUpdateEvent, SceneFixedUpdateEvent or
+         * SceneSimulationEvent); it leaves the list with its node (SceneNode::RemoveChild) or by SceneNode::RemoveComponent.
          */
         virtual void OnAttached() {}
 
         /**
+         * @brief The last call while the component is in the live tree of its scene: GetNode() and GetScene() still answer and the tree is still whole
+         *
+         * Called once for an attached component that leaves that tree: by SceneNode::RemoveComponent (also the replacement inside AddComponent), by
+         * SceneNode::RemoveChild for every component of the removed subtree, and by the destructor of the scene for every component of the tree, before
+         * the nodes forget the scene and the systems of the scene (SceneSystem) die. Not by Scene::MoveNode. Outside the live tree
+         * (SceneNode::TryGetScene() null: a node never wired, or in a subtree RemoveChild() took out) nothing calls it, so a component that registers
+         * itself somewhere in OnAttached() asks that first. The handler does not edit the tree: it adds, removes and moves no node and no component.
+         */
+        virtual void OnDetached() {}
+
+        /**
          * @brief Called after a field of this component was written by name from outside (`scene_set`, a list edit of the scene history, an undo); @p field is the
-         * serialized name of the top-level field.
+         * serialized name of the top-level field, empty when the writer does not say which (WantsInspectorWrites()).
          *
          * A component that keeps something made from a field makes it again here. A field that is read when it is used needs nothing.
          */
         virtual void OnPropertyWritten(StringView /*field*/) {}
+
+        /**
+         * @brief True when the inspector has to call OnPropertyWritten({}) after its generic editor changed a field
+         *
+         * That editor writes the fields past the setters. For a component that keeps something made from them and cannot see the write otherwise.
+         */
+        virtual bool WantsInspectorWrites() const {
+            return false;
+        }
+
+        /**
+         * @brief Adds to @p problems what is wrong with where this component stands, for a check of content (`content_validate`)
+         *
+         * @p node holds the component, which only reads. In the check of a node file the node is in no scene (SceneNode::TryGetScene() is null) and
+         * nothing is attached (TryGetNode() is null), so everything is asked of @p node, whose parents lead up to the node of the file. Asked of a
+         * disabled component too.
+         */
+        virtual void ReportProblems(const SceneNode& /*node*/, ComponentProblems& /*problems*/) const {}
 
         /**
          * @brief Whether the serialized field @p field goes into a scene file; @p field is its serialized name. May depend on the component's state.
@@ -94,7 +125,7 @@ namespace BECore {
         /**
          * @brief False while the component sleeps: a saved state (`enabled="false"`), true unless a file or SetEnabled() says otherwise
          *
-         * A sleeping component is skipped by the update and fixed update lists and by its SubscribeInScene handlers, Scene::Draw() leaves it out
+         * A sleeping component is skipped by the update lists and by its SubscribeInScene handlers, Scene::Draw() leaves it out
          * (OnDraw(), the quad or sprite drawn from its fields, the clip of a ClipRectComponent) and it takes no mouse input. It is still initialized
          * and attached, gets OnPropertyWritten() and its plain Subscribe handlers (one that cares asks here), and answers the calls of code:
          * SceneNode::GetComponent() returns it.
@@ -133,7 +164,7 @@ namespace BECore {
          * of Subscribe for any handler that reads input or changes game state; plain Subscribe is for handlers that must run whichever
          * scene is active. Drawing is not an event: override OnDraw().
          *
-         * SceneEvents::SceneUpdateEvent and SceneFixedUpdateEvent are not delivered through the global channel: the component joins the
+         * SceneEvents::SceneUpdateEvent, SceneFixedUpdateEvent and SceneSimulationEvent are not delivered through the global channel: the component joins the
          * update list of its scene, which Scene::Update() runs while the scene is active, the last registered first. That needs the scene,
          * so call it from OnAttached(); without one (Initialize(), a removed component) the event goes through the channel with the per-call
          * filter below, and a hand SceneEvents::SceneUpdateEvent::Emit() reaches only that kind of subscriber. The component leaves the list when it leaves
@@ -147,10 +178,12 @@ namespace BECore {
         void SubscribeInScene(T* instance) {
             constexpr bool isFrame = std::is_same_v<Event, SceneEvents::SceneUpdateEvent>;
             constexpr bool isFixed = std::is_same_v<Event, SceneEvents::SceneFixedUpdateEvent>;
-            if constexpr (isFrame || isFixed) {
+            constexpr bool isSimulation = std::is_same_v<Event, SceneEvents::SceneSimulationEvent>;
+            if constexpr (isFrame || isFixed || isSimulation) {
                 if (TryGetScene() != nullptr) {
                     ASSERT(static_cast<IComponent*>(instance) == this);
-                    RegisterSceneUpdate(isFrame ? SceneUpdateKind::Frame : SceneUpdateKind::Fixed, &InvokeSceneUpdate<Event, Handler, T>);
+                    constexpr SceneUpdateKind kind = isFrame ? SceneUpdateKind::Frame : (isFixed ? SceneUpdateKind::Fixed : SceneUpdateKind::Simulation);
+                    RegisterSceneUpdate(kind, &InvokeSceneUpdate<Event, Handler, T>);
                     return;
                 }
             }

@@ -29,6 +29,18 @@ namespace BECore::SceneEvents {
     };
 
     /**
+     * @brief Once per fixed step, after SceneFixedUpdateEvent and everything it ran: for what advances the state those handlers set up, such as a
+     * simulation of the whole scene. deltaTime is the fixed step.
+     */
+    struct SceneSimulationEvent : public EventBase<SceneSimulationEvent> {
+        BE_EVENT(SceneSimulationEvent)
+        BE_REFLECT_FIELD float deltaTime = 0.0f;
+
+        SceneSimulationEvent() = default;
+        explicit SceneSimulationEvent(float dt) : deltaTime(dt) {}
+    };
+
+    /**
      * @brief The scene's active view (Scene::GetActiveView()) changed since this event was last sent.
      *
      * Emitted from Scene::Update() (never from Draw()), once per change however many frames the view changed in, so a handler may change the
