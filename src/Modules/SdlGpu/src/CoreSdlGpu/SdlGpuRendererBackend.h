@@ -57,11 +57,6 @@ namespace BECore {
         void Present() override;
         void RequestCapture(CaptureCallback callback) override;
 
-        void DrawFilledRect(float x, float y, float w, float h, const Color& color) override;
-        using IRenderer::DrawTexture;
-        void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override;
-        void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override;
-
         using IRenderer::CreateTexture;
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
@@ -109,6 +104,11 @@ namespace BECore {
             CountDraw(texture, triangles);
         }
 
+    protected:
+        // It has no 2D: every draw is refused here and logged once
+        [[nodiscard]] bool PrepareDraw() override;
+        void SubmitBatch(const RenderBatch& batch) override;
+
     private:
         // Takes a reference on the SDL video system, starting it when nothing has
         bool StartVideo();
@@ -122,7 +122,6 @@ namespace BECore {
         // The picture the submit behind @p fence copied
         [[nodiscard]] CaptureResult ReadCapture(SDL_GPUFence* fence);
         void AnswerCapture(CaptureResult result);
-        void DropDraw2D();
 
         SDL_GPUDevice* _device = nullptr;
         SDL_GPUTexture* _backBuffer = nullptr;

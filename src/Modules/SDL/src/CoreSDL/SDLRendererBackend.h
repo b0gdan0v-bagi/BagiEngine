@@ -30,14 +30,8 @@ namespace BECore {
         /// with it and goes back to opaque black (as Vulkan does)
         void Clear(const Color& color) override;
         void Present() override;
-        void DrawFilledRect(float x, float y, float w, float h, const Color& color) override;
-        using IRenderer::DrawTexture;
-        void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override;
-        /// A transformed texture is drawn with SDL_RenderTextureRotated; the rect keeps the geometry default of IRenderer
-        void DrawTransformedTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint, const DrawTransform& transform) override;
         using IRenderer::CreateTexture;
         IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
-        void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override;
 
         /// A RGBA target texture; empty for a zero side or when SDL refuses it. It may outlive the renderer, which releases its texture in Destroy()
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
@@ -76,14 +70,29 @@ namespace BECore {
         }
 
     protected:
-        /// Hands the clip rect to SDL; the draw calls skip everything while the clip is empty
+        /// Hands the clip rect to SDL
         void OnClipRectChanged() override;
 
-        /// One submission for the whole batch (the vertices are already in output pixels)
+        /// One submission for the whole batch (but one per run of equal mip level)
         void SubmitBatch(const RenderBatch& batch) override;
+
+        /// While there is a renderer
+        [[nodiscard]] bool PrepareDraw() override {
+            return _renderer != nullptr;
+        }
 
         /// Only an SDLTexture with a live handle
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
+
+        /// The gate of SetBatchOnlyExactDraws()
+        [[nodiscard]] bool MayGather(const RenderQuad& quad) const override;
+
+        /// SDL's own calls (SDL_RenderFillRect, SDL_RenderTexture, SDL_RenderTextureRotated), which are exact where the triangle path of the
+        /// software renderer is not; SDL has no turned fill, so that one is geometry
+        void DrawQuadNow(const RenderQuad& quad) override;
+
+        /// As SubmitBatch(), counted only when SDL took it
+        void DrawGeometryNow(const RenderBatch& draw) override;
 
     private:
         friend class SDLRenderTarget;
@@ -97,13 +106,11 @@ namespace BECore {
         void PresentFrame();
         void ServeCapture();
 
-        /// Fills the scratch arrays from @p vertices (position moved by the translation and mapped by @p view, the color faded by the opacity
-        /// when @p fade) and queues them: one SDL_RenderGeometryRaw, or one per run of equal mip level of @p texture (null: untextured);
-        /// false when SDL refused one. The indices are checked by the caller.
-        bool QueueGeometry(const SDLTexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY, const ViewTransform& view, bool fade,
-                           BlendMode blend);
-        /// Queues the whole triangles of @p indices over the scratch arrays, in order, each run of equal level from that level's texture
-        bool RenderByLevel(const SDLTexture& texture, Span<const GeometryVertex> vertices, Span<const int> indices, float viewScale, BlendMode blend);
+        /// Fills the scratch arrays from the vertices of @p batch and queues them: one SDL_RenderGeometryRaw, or one per run of equal mip level
+        /// of its texture; false when there is no renderer, the texture is not ours or SDL refused
+        bool QueueGeometry(const RenderBatch& batch);
+        /// Queues the triangles of @p indices over the scratch arrays, in order, each run of equal level from that level's texture
+        bool RenderByLevel(const SDLTexture& texture, Span<const GeometryVertex> vertices, Span<const int> indices, BlendMode blend);
         /// A part of a draw: SDL reads every vertex it is handed on each call, so it gets only the span of those @p indices name
         bool RenderRun(SDL_Texture* handle, Span<const int> indices, BlendMode blend);
         /// One SDL_RenderGeometryRaw over @p vertexCount vertices of the scratch arrays from @p firstVertex on, which @p indices count from
@@ -117,10 +124,10 @@ namespace BECore {
         [[nodiscard]] bool BatchesEverything() const {
             return !_software || !_batchOnlyExact;
         }
-        /// Whether DrawFilledRect() of this rect and color may be appended under the gate above
-        [[nodiscard]] bool BatchesRect(float x, float y, float w, float h, const Color& color) const;
+        /// Whether an upright untextured quad may be appended under the gate above
+        [[nodiscard]] bool BatchesRect(const RenderQuad& quad) const;
 
-        // Scratch of DrawGeometry(): the vertices in the planar layout SDL_RenderGeometryRaw takes and the indices of a run, kept between calls so a draw does not allocate
+        // Scratch of QueueGeometry(): the vertices in the planar layout SDL_RenderGeometryRaw takes and the indices of a run, kept between calls so a draw does not allocate
         Vector<float> _geometryPositions;
         Vector<float> _geometryColors;
         Vector<float> _geometryTexCoords;

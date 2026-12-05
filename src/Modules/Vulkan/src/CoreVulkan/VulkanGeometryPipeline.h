@@ -5,7 +5,7 @@
 namespace BECore {
 
     /**
-     * Vulkan graphics pipeline for IRenderer::DrawGeometry(): indexed triangles with a color and a UV per vertex.
+     * Vulkan graphics pipeline of the 2D draws (IRenderer::SubmitBatch()): indexed triangles with a color and a UV per vertex.
      *
      * Unlike the rect and texture pipelines it reads a vertex buffer and an index buffer (VulkanGeometryBuffer). A
      * texture is always bound at descriptor set 0, binding 0 (an untextured draw binds a white texel), and its texel is

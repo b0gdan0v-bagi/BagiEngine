@@ -27,7 +27,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kIndicesPerTriangle = 3;
 
         bool MakeSemaphore(VkDevice device, VkSemaphore& semaphore) {
             VkSemaphoreCreateInfo semInfo{};
@@ -947,78 +946,12 @@ namespace BECore {
         LOG_WARNING("VulkanRendererBackend: the blend mode {} is not implemented, so straight alpha is used", EnumUtils<BlendMode>::ToString(mode));
     }
 
-    void VulkanRendererBackend::DrawFilledRect(float x, float y, float w, float h, const Color& color) {
+    bool VulkanRendererBackend::PrepareDraw() {
         if (!EnsureDrawPass()) {
-            return;
+            return false;
         }
-        WarnIfBlendModeIgnored(GetBlendMode());
         VkRect2D scissor{};
-        if (!ResolveScissor(scissor)) {
-            return;
-        }
-        if (IsBatchingEnabled()) {
-            BatchRect(x, y, w, h, color);
-            return;
-        }
-        const Rect rect = GetViewTransform().ToOutput(x, y, w, h);
-        _rectPipeline.Draw(_commandBuffers[_currentFrame], rect.x, rect.y, rect.w, rect.h, ApplyOpacity(color), _currentExtent, scissor);
-        CountDraw(nullptr, kQuadTriangles);
-    }
-
-    void VulkanRendererBackend::DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) {
-        if (!EnsureDrawPass()) {
-            return;
-        }
-        WarnIfBlendModeIgnored(GetBlendMode());
-
-        auto* vkTexture = dynamic_cast<VulkanTexture*>(&texture);
-        if (!vkTexture || vkTexture->GetDescriptorSet() == VK_NULL_HANDLE) {
-            return;
-        }
-
-        VkRect2D scissor{};
-        if (!ResolveScissor(scissor)) {
-            return;
-        }
-        if (IsBatchingEnabled()) {
-            BatchTexture(texture, srcRect, dstX, dstY, dstW, dstH, tint);
-            return;
-        }
-
-        float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
-        if (srcRect && !srcRect->IsEmpty()) {
-            const float texW = vkTexture->GetWidth();
-            const float texH = vkTexture->GetHeight();
-            if (texW > 0.0f && texH > 0.0f) {
-                u0 = srcRect->x / texW;
-                v0 = srcRect->y / texH;
-                u1 = (srcRect->x + srcRect->w) / texW;
-                v1 = (srcRect->y + srcRect->h) / texH;
-            }
-        }
-
-        const Rect dst = GetViewTransform().ToOutput(dstX, dstY, dstW, dstH);
-
-        constexpr float kColorScale = 1.0f / 255.0f;
-        const Color faded = ApplyOpacity(tint);
-        VulkanTexturePipeline::PushConstants pc{};
-        pc.dstX    = dst.x;
-        pc.dstY    = dst.y;
-        pc.dstW    = dst.w;
-        pc.dstH    = dst.h;
-        pc.u0      = u0;
-        pc.v0      = v0;
-        pc.u1      = u1;
-        pc.v1      = v1;
-        pc.tintR   = static_cast<float>(faded.r) * kColorScale;
-        pc.tintG   = static_cast<float>(faded.g) * kColorScale;
-        pc.tintB   = static_cast<float>(faded.b) * kColorScale;
-        pc.tintA   = static_cast<float>(faded.a) * kColorScale;
-        pc.screenW = static_cast<float>(_currentExtent.width);
-        pc.screenH = static_cast<float>(_currentExtent.height);
-
-        _texturePipeline.Draw(_commandBuffers[_currentFrame], vkTexture->GetDescriptorSet(), pc, scissor);
-        CountDraw(&texture, kQuadTriangles);
+        return ResolveScissor(scissor);
     }
 
     VkDescriptorSet VulkanRendererBackend::GetWhiteTextureDescriptorSet() {
@@ -1048,81 +981,37 @@ namespace BECore {
         } else {
             descriptorSet = GetWhiteTextureDescriptorSet();
         }
-        if (descriptorSet == VK_NULL_HANDLE) {
-            return;
-        }
-        // The vertices are in output pixels with the opacity applied already
-        RecordGeometry(descriptorSet, {batch.vertices.data(), batch.vertices.size()}, {batch.indices.data(), batch.indices.size()}, 0.0f, 0.0f, ViewTransform{}, false);
-    }
-
-    void VulkanRendererBackend::DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) {
-        Flush(BatchBreak::Unbatched);  // not batched, so the quads before it are drawn first
-        if (!EnsureDrawPass()) {
-            return;
-        }
-        WarnIfBlendModeIgnored(GetBlendMode());
-        if (vertices.empty() || indices.size() < kIndicesPerTriangle) {
-            return;
-        }
-
-        // A texture of another backend draws nothing, as in DrawTexture()
-        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
-        if (texture) {
-            const auto* vkTexture = dynamic_cast<const VulkanTexture*>(texture);
-            descriptorSet = vkTexture ? vkTexture->GetDescriptorSet() : VK_NULL_HANDLE;
-        } else {
-            descriptorSet = GetWhiteTextureDescriptorSet();
-        }
-        if (descriptorSet == VK_NULL_HANDLE) {
-            return;
-        }
-
-        const int vertexCount = static_cast<int>(vertices.size());
-        for (const int index : indices) {
-            if (index < 0 || index >= vertexCount) {
-                LOG_ERROR("VulkanRendererBackend: DrawGeometry got the index {} for {} vertices, so nothing is drawn", index, vertexCount);
-                return;
-            }
-        }
-
-        if (const size_t triangles = RecordGeometry(descriptorSet, vertices, indices, translateX, translateY, GetViewTransform(), true); triangles > 0) {
-            CountDraw(texture, triangles);
+        if (descriptorSet != VK_NULL_HANDLE) {
+            RecordBatch(descriptorSet, batch);
         }
     }
 
-    size_t VulkanRendererBackend::RecordGeometry(VkDescriptorSet descriptorSet, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY,
-                                                 const ViewTransform& view, bool fade) {
+    void VulkanRendererBackend::RecordBatch(VkDescriptorSet descriptorSet, const RenderBatch& batch) {
         VkRect2D scissor{};
         if (!ResolveScissor(scissor)) {
-            return 0;
+            return;
         }
 
-        // Only whole triangles are drawn, as in the SDL backend
-        const size_t indexCount = indices.size() - indices.size() % kIndicesPerTriangle;
         VulkanGeometryBuffer::Allocation allocation;
-        const size_t vertexBytes = vertices.size() * sizeof(VulkanGeometryPipeline::Vertex);
-        const size_t indexBytes = indexCount * sizeof(uint32_t);
+        const size_t vertexBytes = batch.vertices.size() * sizeof(VulkanGeometryPipeline::Vertex);
+        const size_t indexBytes = batch.indices.size() * sizeof(uint32_t);
         if (!_geometryBuffer.Allocate(_currentFrame, vertexBytes, indexBytes, allocation)) {
-            return 0;
+            return;
         }
 
         auto* out = static_cast<VulkanGeometryPipeline::Vertex*>(allocation.vertices);
-        for (size_t i = 0; i < vertices.size(); ++i) {
-            const GeometryVertex& vertex = vertices[i];
-            const Color color = fade ? ApplyOpacity(vertex.color) : vertex.color;
-            const float x = (vertex.x + translateX) * view.scale + view.offsetX;
-            const float y = (vertex.y + translateY) * view.scale + view.offsetY;
-            out[i] = {x, y, color.r, color.g, color.b, color.a, vertex.u, vertex.v};
+        for (size_t i = 0; i < batch.vertices.size(); ++i) {
+            const GeometryVertex& vertex = batch.vertices[i];
+            out[i] = {vertex.x, vertex.y, vertex.color.r, vertex.color.g, vertex.color.b, vertex.color.a, vertex.u, vertex.v};
         }
         auto* outIndices = static_cast<uint32_t*>(allocation.indices);
-        for (size_t i = 0; i < indexCount; ++i) {
-            outIndices[i] = static_cast<uint32_t>(indices[i]);
+        for (size_t i = 0; i < batch.indices.size(); ++i) {
+            outIndices[i] = static_cast<uint32_t>(batch.indices[i]);
         }
         CountGeometryUpload(vertexBytes + indexBytes);
 
-        _geometryPipeline.Draw(_commandBuffers[_currentFrame], descriptorSet, allocation.buffer, allocation.vertexOffset, allocation.indexOffset, static_cast<uint32_t>(indexCount), _currentExtent,
-                               scissor);
-        return indexCount / kIndicesPerTriangle;
+        _geometryPipeline.Draw(_commandBuffers[_currentFrame], descriptorSet, allocation.buffer, allocation.vertexOffset, allocation.indexOffset, static_cast<uint32_t>(batch.indices.size()),
+                               _currentExtent, scissor);
     }
 
     IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {

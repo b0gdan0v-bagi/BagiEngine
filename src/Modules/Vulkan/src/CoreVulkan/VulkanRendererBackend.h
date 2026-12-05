@@ -73,10 +73,6 @@ namespace BECore {
         /// The next frame that is submitted copies its image, and its Present() waits for the GPU and calls back before it presents. Calls
         /// back at once with an error when the image cannot be copied (not started, or a surface that does not allow it)
         void RequestCapture(CaptureCallback callback) override;
-        void DrawFilledRect(float x, float y, float w, float h, const Color& color) override;
-        using IRenderer::DrawTexture;
-        void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override;
-        void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override;
         /// Made on the first call after a start, so a 2D game makes nothing for it. Null before a start and when the back buffer is not sRGB
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
@@ -153,8 +149,11 @@ namespace BECore {
         }
 
     protected:
-        // One geometry draw of the quads gathered by the batcher (IRenderer), at the flush: under the scissor of the clip in effect then
+        // The whole minimum of IRenderer: one geometry draw under the scissor of the clip in effect, for a batch and for a draw made at once
         void SubmitBatch(const RenderBatch& batch) override;
+        // Opens the 2D pass the draw goes into. False without one (a skipped frame, inside a pass of the GPU device) and for a clip that leaves
+        // nothing of the output
+        [[nodiscard]] bool PrepareDraw() override;
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
 
     private:
@@ -246,10 +245,9 @@ namespace BECore {
         void OnImGuiNewFrame();
         void OnImGuiRender();
 
-        // Writes the vertices (translation, then view transform, on the CPU; the opacity when @p fade) and the indices into the frame slot's
-        // geometry buffer and records one indexed draw under the scissor of the clip stack. The indices are valid. Returns the triangles drawn,
-        // 0 when the clip leaves nothing or the memory cannot be had.
-        size_t RecordGeometry(VkDescriptorSet descriptorSet, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY, const ViewTransform& view, bool fade);
+        // Writes the vertices and the indices of @p batch into the frame slot's geometry buffer and records one indexed draw under the scissor of
+        // the clip stack. Records nothing when the clip leaves nothing or the memory cannot be had
+        void RecordBatch(VkDescriptorSet descriptorSet, const RenderBatch& batch);
 
         // Draws take only straight alpha: logs once, the first time a draw comes with another blend mode, then draws as usual
         void WarnIfBlendModeIgnored(BlendMode mode);
@@ -263,7 +261,7 @@ namespace BECore {
         VulkanRectPipeline _rectPipeline;
         VulkanTexturePipeline _texturePipeline;
         VulkanGeometryPipeline _geometryPipeline;
-        // Vertices and indices of DrawGeometry(), a set per frame in flight (rewound in AcquireFrame())
+        // Vertices and indices of the 2D draws, a set per frame in flight (rewound in AcquireFrame())
         VulkanGeometryBuffer _geometryBuffer;
         // Freed in Destroy(), while the descriptor pool of the texture pipeline is still there
         IntrusivePtr<ITexture> _whiteTexture;
