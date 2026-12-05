@@ -62,13 +62,21 @@ namespace BECore::Tests {
         DepthFormat GetFormat() const override {
             return DepthFormat::Depth32Float;
         }
+        /// A recorded pass had it as its depth attachment
+        bool IsWritten() const {
+            return _written;
+        }
+        void MarkWritten() {
+            _written = true;
+        }
 
     private:
+        bool _written = false;
         uint32_t _width = 0;
         uint32_t _height = 0;
     };
 
-    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetTexture, SetConstants, SetViewport, SetScissor, DrawIndexed)
+    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetTexture, SetDepthTexture, SetConstants, SetViewport, SetScissor, DrawIndexed)
 
     /// One call of the recording part of IGpuDevice; only the fields of its kind are set
     struct GpuCommand {
@@ -77,8 +85,9 @@ namespace BECore::Tests {
         const IGpuPipeline* pipeline = nullptr;              ///< SetPipeline
         const IGpuBuffer* buffer = nullptr;                  ///< SetVertexBuffer, SetIndexBuffer
         IndexType indexType = IndexType::Uint32;             ///< SetIndexBuffer
-        uint32_t textureSlot = 0;                            ///< SetTexture
+        uint32_t textureSlot = 0;                            ///< SetTexture, SetDepthTexture
         const ITexture* texture = nullptr;                   ///< SetTexture
+        const IGpuDepthTexture* depthTexture = nullptr;      ///< SetDepthTexture
         ConstantsSlot constantsSlot = ConstantsSlot::Frame;  ///< SetConstants
         Vector<std::byte> constants;                         ///< SetConstants: the bytes as they were passed
         Rect rect;                                           ///< SetViewport, SetScissor
@@ -94,7 +103,8 @@ namespace BECore::Tests {
         const IGpuBuffer* indexBuffer = nullptr;
         IndexType indexType = IndexType::Uint32;
         Array<Vector<std::byte>, kConstantsSlotCount> constants;  ///< by ConstantsSlot, the last block set (empty when none)
-        Array<const ITexture*, kMaxTextureSlots> textures{};
+        Array<const ITexture*, kMaxTextureSlots> textures{};      ///< null where a depth texture holds the slot
+        Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
         Rect viewport;  ///< as set in the pass; empty when none was (the whole target)
         Rect scissor;
         uint32_t indexCount = 0;
@@ -160,6 +170,11 @@ namespace BECore::Tests {
             _passOpen = true;
             _state = {};
             _passDesc = desc;
+            if (desc.depth) {
+                if (auto* depth = dynamic_cast<RecordedGpuDepthTexture*>(desc.depth->texture)) {
+                    depth->MarkWritten();
+                }
+            }
             GpuCommand command;
             command.kind = GpuCommandKind::BeginPass;
             command.pass = desc;
@@ -240,10 +255,37 @@ namespace BECore::Tests {
                 return;
             }
             _state.textures[slot] = &texture;
+            _state.depthTextures[slot] = nullptr;
             GpuCommand command;
             command.kind = GpuCommandKind::SetTexture;
             command.textureSlot = slot;
             command.texture = &texture;
+            commands.push_back(std::move(command));
+        }
+
+        void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override {
+            if (!RequirePass("SetDepthTexture")) {
+                return;
+            }
+            if (slot >= kMaxTextureSlots) {
+                Fail(Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
+                return;
+            }
+            if (_passDesc.depth && _passDesc.depth->texture == &texture) {
+                Fail("SetDepthTexture got the depth attachment of the open pass");
+                return;
+            }
+            const auto* recorded = dynamic_cast<const RecordedGpuDepthTexture*>(&texture);
+            if (recorded == nullptr || !recorded->IsWritten()) {
+                Fail("SetDepthTexture got a depth texture no earlier pass has written");
+                return;
+            }
+            _state.depthTextures[slot] = &texture;
+            _state.textures[slot] = nullptr;
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetDepthTexture;
+            command.textureSlot = slot;
+            command.depthTexture = &texture;
             commands.push_back(std::move(command));
         }
 
@@ -316,6 +358,7 @@ namespace BECore::Tests {
             draw.indexType = _state.indexType;
             draw.constants = _state.constants;
             draw.textures = _state.textures;
+            draw.depthTextures = _state.depthTextures;
             draw.viewport = _state.viewport;
             draw.scissor = _state.scissor;
             draw.indexCount = indexCount;
@@ -367,6 +410,7 @@ namespace BECore::Tests {
             Array<Vector<std::byte>, kConstantsSlotCount> constants;
             Array<bool, kConstantsSlotCount> constantsSet{};
             Array<const ITexture*, kMaxTextureSlots> textures{};
+            Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
             Rect viewport;
             Rect scissor;
         };

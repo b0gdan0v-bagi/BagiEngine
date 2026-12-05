@@ -153,15 +153,20 @@ namespace BECore::Tests {
         EXPECT_EQ(device.pipelinesCreated, 0u);
     }
 
-    TEST(GpuInterfacePipelineTest, ConstantsSizeOverTheLimitIsRefused) {
+    TEST(GpuInterfacePipelineTest, EachConstantsSlotHasALimitOfItsOwn) {
         RecordingGpuDevice device;
-        PipelineDesc desc = MakeLitDesc();
-        desc.frameConstantsSize = kMaxConstantsBytes + kConstantsAlignment;
+        PipelineDesc frame = MakeLitDesc();
+        frame.frameConstantsSize = kMaxFrameConstantsBytes + kConstantsAlignment;
+        PipelineDesc draw = MakeLitDesc();
+        draw.drawConstantsSize = kMaxDrawConstantsBytes + kConstantsAlignment;
 
-        EXPECT_FALSE(device.CreatePipeline(desc).has_value());
+        EXPECT_FALSE(device.CreatePipeline(frame).has_value());
+        EXPECT_FALSE(device.CreatePipeline(draw).has_value());
 
-        desc.frameConstantsSize = kMaxConstantsBytes;
-        EXPECT_TRUE(device.CreatePipeline(desc).has_value());
+        frame.frameConstantsSize = kMaxFrameConstantsBytes;
+        draw.drawConstantsSize = kMaxDrawConstantsBytes;
+        EXPECT_TRUE(device.CreatePipeline(frame).has_value());
+        EXPECT_TRUE(device.CreatePipeline(draw).has_value());
     }
 
     TEST(GpuInterfacePipelineTest, DepthStateNeedsADepthFormat) {
@@ -387,7 +392,7 @@ namespace BECore::Tests {
     TEST(GpuInterfaceDrawTest, ABlockOverTheLimitIsRefusedAndNotRecorded) {
         Fixture f;
         f.BeginBound();
-        const Vector<std::byte> tooBig = MakeBytes(kMaxConstantsBytes + kConstantsAlignment, 1);
+        const Vector<std::byte> tooBig = MakeBytes(kMaxDrawConstantsBytes + kConstantsAlignment, 1);
 
         f.device.SetConstants(ConstantsSlot::Draw, {tooBig.data(), tooBig.size()});
 
@@ -481,6 +486,55 @@ namespace BECore::Tests {
         EXPECT_EQ(recorded.firstIndex, 3u);
         EXPECT_EQ(recorded.vertexOffset, -2);
         EXPECT_EQ(f.device.errors.size(), 1u);
+    }
+
+    TEST(GpuInterfaceDrawTest, ADepthTextureAnEarlierPassWroteIsKeptWithTheDrawAndSharesTheSlots) {
+        Fixture f;
+        const IntrusivePtr<IGpuDepthTexture> shadow = f.device.CreateDepthTexture(kTargetSize, kTargetSize);
+        const Vector<uint8_t> pixels(4, 255);
+        const IntrusivePtr<RecordedTexture> texture = New<RecordedTexture>(pixels, 1, 1);
+        const Vector<std::byte> frame = MakeBytes(kFrameBytes, 3);
+        const Vector<std::byte> draw = MakeBytes(kDrawBytes, 4);
+        PassDesc write;
+        write.colorAttachment = false;
+        write.depth = PassDepth{shadow.Get(), PassLoadOp::Clear, 1.0f};
+        f.device.BeginPass(write);
+        f.device.EndPass();
+        f.BeginBound();
+        f.device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+        f.device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+
+        f.device.SetTexture(1, *texture);
+        f.device.SetDepthTexture(1, *shadow);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetTexture(1, *texture);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 2u);
+        EXPECT_EQ(f.device.draws[0].depthTextures[1], shadow.Get());
+        EXPECT_EQ(f.device.draws[0].textures[1], nullptr);
+        EXPECT_EQ(f.device.draws[1].depthTextures[1], nullptr);
+        EXPECT_EQ(f.device.draws[1].textures[1], texture.Get());
+        EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetDepthTexture), 1u);
+    }
+
+    TEST(GpuInterfaceDrawTest, ADepthTextureNothingWroteAndTheOpenPassAttachmentCannotBeSampled) {
+        Fixture f;
+        const IntrusivePtr<IGpuDepthTexture> unwritten = f.device.CreateDepthTexture(kTargetSize, kTargetSize);
+        // The depth texture of the fixture is written by an earlier pass, and the attachment of the open one
+        f.device.BeginPass(f.MakeDepthPass());
+        f.device.EndPass();
+        f.device.BeginPass(f.MakeDepthPass());
+
+        f.device.SetDepthTexture(0, *unwritten);
+        f.device.SetDepthTexture(0, *f.depth);
+        f.device.SetDepthTexture(kMaxTextureSlots, *f.depth);
+
+        ASSERT_EQ(f.device.errors.size(), 3u);
+        EXPECT_NE(f.device.errors[0].find("no earlier pass"), String::npos);
+        EXPECT_NE(f.device.errors[1].find("open pass"), String::npos);
+        EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetDepthTexture), 0u);
     }
 
     TEST(RendererGpuDeviceTest, ARendererWithoutADeviceAnswersNull) {

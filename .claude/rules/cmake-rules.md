@@ -175,7 +175,7 @@ BECoreModule must be first (provides PCH):
 
 ## Shaders
 
-`src/Modules/Vulkan/CMakeLists.txt` turns every shader into SPIR-V at build time and embeds it in a header of the module's build folder (`cmake/SpvToHeader.cmake`, target `VulkanShaders`); no `.spv` is committed. `compile_shader` takes a GLSL file of the module (`glslc`), `compile_slang_shader` one entry point of a `.slang` file of `BECore/Renderer/Render3D/Shaders/` (`slangc`), where a shader lives that more than one backend will compile. A new shader is one such line plus its header in the target's `DEPENDS`. Both compilers come from `VULKAN_SDK`, else `PATH`, and a configure without either fails. The Slang step tracks the one file it is given: a shader that includes another file needs that file in its `DEPENDS`.
+`src/Modules/Vulkan/CMakeLists.txt` turns every shader into SPIR-V at build time and embeds it in a header of the module's build folder (`cmake/SpvToHeader.cmake`, target `VulkanShaders`); no `.spv` is committed. `compile_shader` takes a GLSL file of the module (`glslc`), `compile_slang_shader` one entry point of a `.slang` file of `BECore/Renderer/Render3D/Shaders/` (`slangc`), where a shader lives that more than one backend will compile; further arguments are macros it defines, for a variant of one source under a base name of its own. A new shader is one such line plus its header in the target's `DEPENDS`. Both compilers come from `VULKAN_SDK`, else `PATH`, and a configure without either fails. The Slang step tracks the one file it is given: a shader that includes another file needs that file in its `DEPENDS`.
 
 ## Dependency Notes
 

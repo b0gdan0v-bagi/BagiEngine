@@ -5,6 +5,7 @@
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
 #include <CoreVulkan/VulkanOffscreenOutput.h>
+#include <CoreVulkan/VulkanTexturePipeline.h>
 #include <Vulkan/VulkanTestSupport.h>
 
 namespace BECore::Tests {
@@ -16,8 +17,7 @@ namespace BECore::Tests {
         constexpr uint32_t kDepthHeight = 16;
 
         VulkanGpuResources::Setup SetupFor(VulkanRendererBackend& backend) {
-            return {&backend.GetVulkanDevice(), backend.GetCommandPool(), VulkanOffscreenOutput::kFormat, backend.GetTexturePipeline().GetDescriptorSetLayout(),
-                    VulkanRendererBackend::kMaxFramesInFlight};
+            return {&backend.GetVulkanDevice(), backend.GetCommandPool(), VulkanOffscreenOutput::kFormat, &backend.GetTexturePipeline(), VulkanRendererBackend::kMaxFramesInFlight};
         }
 
         /// ForEachOffscreenBackend() with the GPU objects' owner on it, destroyed after @p body
@@ -158,6 +158,14 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(VulkanGpuResourceTest, TheShadowedLitPipelineReadsTwoTextureSlots) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(Renderer3D::MakeShadowedLitPipelineDesc());
+            ASSERT_TRUE(made.has_value()) << made.error().c_str();
+            EXPECT_EQ(static_cast<const VulkanGpuPipeline&>(**made).GetTextureSlotCount(), 2u);
+        });
+    }
+
     TEST(VulkanGpuResourceTest, ADepthOnlyPipelineIsMadeOfAShaderWithoutAFragmentStage) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeShadowDepthPipelineDesc());
@@ -286,6 +294,23 @@ namespace BECore::Tests {
             EXPECT_NE(second.Depth().GetImageView(), VkImageView{VK_NULL_HANDLE});
             second.depth = {};
             EXPECT_EQ(resources.GetRetireQueue().GetPendingCount(), 6u);
+        });
+    }
+
+    TEST(VulkanGpuResourceTest, ADepthTextureHasASetThatIsFreedWithIt) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            constexpr uint32_t kTextures = VulkanTexturePipeline::kSetsPerPool + 1;
+            uint32_t slot = 0;
+            for (int frame = 0; frame < 2 * VulkanRendererBackend::kMaxFramesInFlight; ++frame) {
+                resources.BeginFrame(slot);
+                Vector<IntrusivePtr<IGpuDepthTexture>> textures;
+                for (uint32_t i = 0; i < kTextures; ++i) {
+                    textures.push_back(resources.CreateDepthTexture(kDepthWidth, kDepthHeight));
+                    ASSERT_TRUE(textures.back());
+                    EXPECT_NE(static_cast<const VulkanGpuDepthTexture&>(*textures.back()).GetDescriptorSet(), VkDescriptorSet{VK_NULL_HANDLE});
+                }
+                slot = (slot + 1) % VulkanRendererBackend::kMaxFramesInFlight;
+            }
         });
     }
 

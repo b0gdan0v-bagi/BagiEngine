@@ -17,10 +17,11 @@
 namespace BECore {
 
     class VulkanDevice;
+    class VulkanTexturePipeline;
 
     /**
      * The owner of the GPU objects of IGpuDevice on one Vulkan device: it makes the buffers, depth textures and pipelines, holds what they
-     * share (set layouts, render passes, framebuffers) and destroys the released ones when no frame can use them (VulkanRetireQueue).
+     * share (set layouts, the sampler of depth textures, render passes, framebuffers) and destroys the released ones when no frame can use them (VulkanRetireQueue).
      *
      * A resource may outlive Destroy(): its Vulkan objects are gone by then, its handles read null and releasing it does nothing.
      * Before Initialize() and after Destroy() the Create calls give nothing. Main thread only.
@@ -30,9 +31,9 @@ namespace BECore {
         /// What it borrows from the backend, all of it alive until Destroy()
         struct Setup {
             const VulkanDevice* device = nullptr;
-            VkCommandPool commandPool = VK_NULL_HANDLE;               ///< for the uploads
-            VkFormat colorFormat = VK_FORMAT_UNDEFINED;               ///< of the back buffer and the render targets
-            VkDescriptorSetLayout textureSetLayout = VK_NULL_HANDLE;  ///< of a VulkanTexture's set
+            VkCommandPool commandPool = VK_NULL_HANDLE;        ///< for the uploads
+            VkFormat colorFormat = VK_FORMAT_UNDEFINED;        ///< of the back buffer and the render targets
+            VulkanTexturePipeline* texturePipeline = nullptr;  ///< the set layout of a texture slot; its pools give the sets of the depth textures
             uint32_t framesInFlight = 0;
             uint32_t frameSlot = 0;  ///< of the frame being recorded, when one is (VulkanRetireQueue::Initialize())
         };
@@ -43,7 +44,7 @@ namespace BECore {
         VulkanGpuResources(const VulkanGpuResources&) = delete;
         VulkanGpuResources& operator=(const VulkanGpuResources&) = delete;
 
-        /// False (logged) when the set layouts cannot be made
+        /// False (logged) when the set layouts or the sampler cannot be made
         bool Initialize(const Setup& setup);
 
         /// Destroys everything, the objects of the resources still alive included. The GPU must be idle. Safe to repeat.
@@ -80,6 +81,7 @@ namespace BECore {
 
     private:
         Setup _setup;
+        VkSampler _depthSampler = VK_NULL_HANDLE;
         VulkanGpuPipelineContext _pipelineContext;
         VulkanGpuRenderPasses _renderPasses;
         VulkanRetireQueue _retireQueue;

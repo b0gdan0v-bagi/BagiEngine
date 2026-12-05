@@ -5,7 +5,7 @@ The Vulkan side of the generic GPU interface (`BECore/Renderer/Gpu/`; the contra
 | File | Holds |
 |------|-------|
 | `VulkanGpuDevice` | `IGpuDevice`: the recording of passes and its rules |
-| `VulkanGpuResources` | the owner: the `Create...` calls of `IGpuDevice`, the set layouts, the render passes, the framebuffers, the retire queue |
+| `VulkanGpuResources` | the owner: the `Create...` calls of `IGpuDevice`, the set layouts, the sampler of depth textures, the render passes, the framebuffers, the retire queue |
 | `VulkanGpuBuffer`, `VulkanGpuDepthTexture`, `VulkanGpuPipeline` | the resources |
 | `VulkanShaderTable` | the shaders of the build and the interface each declares |
 | `VulkanGpuRenderPasses` | every render pass of the backend, the 2D ones too, by `VulkanGpuPassKey` |
@@ -21,7 +21,7 @@ The Vulkan side of the generic GPU interface (`BECore/Renderer/Gpu/`; the contra
 | `ConstantsSlot::Draw` | the push constant range (vertex and fragment) |
 | texture slot n | set 1 + n, binding 0, a combined image sampler of the fragment stage |
 
-A texture set layout is `VulkanTexturePipeline`'s own, so the descriptor set a `VulkanTexture` already has binds as it is, with the 2D sampler. A shader has at most `kVulkanMaxTextureSlots` slots (below `kMaxTextureSlots` of the interface): each is a bound set, and a device guarantees only 4. A shader that samples in the vertex stage needs another layout.
+A texture set layout is `VulkanTexturePipeline`'s own, so the descriptor set a `VulkanTexture` already has binds as it is, with the 2D sampler. A depth texture gets a set of the same layout from the same pools when it is made, with the nearest sampler of `VulkanGpuResources`, so `SetDepthTexture()` fills the same slots; the set is freed through the retire queue with the image. A shader declares it as a plain `Sampler2D` and reads `.r`. A shader has at most `kVulkanMaxTextureSlots` slots (below `kMaxTextureSlots` of the interface): each is a bound set, and a device guarantees only 4. A shader that samples in the vertex stage needs another layout.
 
 ## Shader table
 
@@ -35,9 +35,9 @@ A resource keeps its Vulkan handles in a `VulkanOwnedHandles` member and never d
 
 ## Render pass compatibility
 
-Vulkan lets a pipeline draw in any pass compatible with the one it was made against: the same attachment formats and samples **and the same subpass dependencies**; load ops and layouts are free. `CreateVulkanRenderPass()` makes every pass of the backend, and its dependencies depend only on which attachments there are. So every variant of one set of attachments shares the pipelines and framebuffers: a colour format with depth, one without, and depth alone (`VulkanGpuPassKey` with no colour format). The 2D passes (swapchain, offscreen output, render target and their loading forms) are the family without depth: the 2D and ImGui pipelines draw in each of them. A pass with a dependency of its own breaks that. The dependencies cover the attachment writes before the pass (the depth writes of another frame or pass into a shared depth texture among them) and the fragment samples of the colour image, and the draws, samples and copies of that image after it, so those need no barrier.
+Vulkan lets a pipeline draw in any pass compatible with the one it was made against: the same attachment formats and samples **and the same subpass dependencies**; load ops and layouts are free. `CreateVulkanRenderPass()` makes every pass of the backend, and its dependencies depend only on which attachments there are. So every variant of one set of attachments shares the pipelines and framebuffers: a colour format with depth, one without, and depth alone (`VulkanGpuPassKey` with no colour format). The 2D passes (swapchain, offscreen output, render target and their loading forms) are the family without depth: the 2D and ImGui pipelines draw in each of them. A pass with a dependency of its own breaks that. The dependencies cover the attachment writes before the pass (the depth writes of another frame or pass into a shared depth texture among them) and the fragment samples of the attachments, and the draws and samples of them and the copies of the colour image after it, so those need no barrier.
 
-A depth texture starts in the undefined layout and a pass with `Load` expects the attachment layout, so the device turns the load of a texture no pass has written into a clear. A frame that is abandoned starts a new epoch (`IsWritten()`): what it wrote did not happen.
+A depth texture starts in the undefined layout, and every pass leaves it read-only (`VulkanGpuDepthTexture::kReadLayout`): that is what a later pass samples and what a `Load` starts from. So the device turns the load of a texture no pass has written into a clear and refuses its sample. A frame that is abandoned starts a new epoch (`IsWritten()`): what it wrote did not happen.
 
 ## Frame integration
 

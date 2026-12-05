@@ -38,7 +38,7 @@ namespace BECore {
 
         void BeginFrame(uint32_t slot);
 
-        /// Copies @p bytes (at most kMaxConstantsBytes) into the memory of @p slot. Nothing (logged) when the memory cannot be had
+        /// Copies @p bytes (at most kMaxFrameConstantsBytes) into the memory of @p slot. Nothing (logged) when the memory cannot be had
         [[nodiscard]] Optional<Block> Write(uint32_t slot, Span<const std::byte> bytes);
 
     private:

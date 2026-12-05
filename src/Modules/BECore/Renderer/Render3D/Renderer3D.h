@@ -53,6 +53,9 @@ namespace BECore {
         /// The description of the lit pipeline (the shader `Lit3D`, the Vertex3D layout)
         [[nodiscard]] static PipelineDesc MakeLitPipelineDesc();
 
+        /// The lit pipeline that reads a shadow map in texture slot 1 (the shader `Lit3DShadowed`, ShadowedFrameConstants)
+        [[nodiscard]] static PipelineDesc MakeShadowedLitPipelineDesc();
+
         /// The description of the depth-only pipeline of a shadow map (the shader `ShadowDepth3D`, the Vertex3D layout)
         [[nodiscard]] static PipelineDesc MakeShadowDepthPipelineDesc();
 

@@ -23,9 +23,9 @@ namespace BECore {
      * The render pass of @p key; the caller destroys it. Null (logged) when it cannot be made. The attachments are the colour, if any, then
      * the depth, if any; both are stored. The key has at least one of them.
      *
-     * A pass orders itself after the attachment writes before it (another frame's into the same depth texture included) and the fragment
-     * samples of its attachments, and before the later draws, samples and copies of its colour image and the later passes into its depth
-     * texture, so no barrier is needed around it for those.
+     * The depth is left in VulkanGpuDepthTexture::kReadLayout. A pass orders itself after the attachment writes before it (another frame's into
+     * the same depth texture included) and the fragment samples of its attachments, and before the later draws and samples of them, the copies
+     * of its colour image and the later passes into its depth texture, so no barrier is needed around it for those.
      */
     [[nodiscard]] VkRenderPass CreateVulkanRenderPass(VkDevice device, const VulkanGpuPassKey& key);
 

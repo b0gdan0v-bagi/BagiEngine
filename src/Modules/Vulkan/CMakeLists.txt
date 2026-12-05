@@ -158,14 +158,16 @@ macro(compile_shader STAGE BASE_NAME VAR_NAME)
 endmacro()
 
 # One entry point of <_SLANG_SRC_DIR>/<SLANG_NAME>.slang -> SPV -> C++ header, named as compile_shader names them. The entry point says its
-# stage itself ([shader("...")]) and is called "main" in the SPIR-V.
+# stage itself ([shader("...")]) and is called "main" in the SPIR-V. Further arguments are preprocessor macros to define, for a variant of
+# one source under a BASE_NAME of its own.
 function(compile_slang_shader STAGE SLANG_NAME ENTRY BASE_NAME VAR_NAME)
     set(_SLANG_FILE "${_SLANG_SRC_DIR}/${SLANG_NAME}.slang")
     set(_SPV_FILE   "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
+    list(TRANSFORM ARGN PREPEND "-D" OUTPUT_VARIABLE _DEFINES)
 
     add_custom_command(
         OUTPUT "${_SPV_FILE}"
-        COMMAND "${_SLANGC}" "${_SLANG_FILE}" -target spirv -profile spirv_1_3 -matrix-layout-column-major
+        COMMAND "${_SLANGC}" "${_SLANG_FILE}" -target spirv -profile spirv_1_3 -matrix-layout-column-major ${_DEFINES}
             -entry ${ENTRY} -o "${_SPV_FILE}"
         DEPENDS "${_SLANG_FILE}"
         COMMENT "Compiling ${SLANG_NAME}.slang (${ENTRY}) -> ${BASE_NAME}_${STAGE}.spv"
@@ -184,6 +186,8 @@ compile_shader(frag geometry kGeometryFragSpv)
 compile_shader(vert imgui kImGuiVertSpv)
 compile_slang_shader(vert Lit3D vsMain lit3d kLit3DVertSpv)
 compile_slang_shader(frag Lit3D fsMain lit3d kLit3DFragSpv)
+compile_slang_shader(vert Lit3D vsMain lit3d_shadowed kLit3DShadowedVertSpv SHADOWED)
+compile_slang_shader(frag Lit3D fsMain lit3d_shadowed kLit3DShadowedFragSpv SHADOWED)
 compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d kShadowDepth3DVertSpv)
 
 add_custom_target(VulkanShaders
@@ -197,6 +201,8 @@ add_custom_target(VulkanShaders
         "${_SHADER_BIN_DIR}/imgui_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_frag_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_shadowed_vert_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_shadowed_frag_spv.h"
         "${_SHADER_BIN_DIR}/shadow_depth3d_vert_spv.h"
 )
 set_target_properties(VulkanShaders PROPERTIES FOLDER "Modules")

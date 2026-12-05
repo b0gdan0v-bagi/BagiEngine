@@ -5,9 +5,9 @@ namespace BECore {
 
     namespace {
 
-        GpuValidation ValidateConstantsSize(const char* what, uint32_t size) {
-            if (size > kMaxConstantsBytes) {
-                return std::unexpected(Format("{} constants are {} bytes, at most {} are allowed", what, size, kMaxConstantsBytes));
+        GpuValidation ValidateConstantsSize(const char* what, ConstantsSlot slot, uint32_t size) {
+            if (size > MaxConstantsBytes(slot)) {
+                return std::unexpected(Format("{} constants are {} bytes, at most {} are allowed", what, size, MaxConstantsBytes(slot)));
             }
             if (size % kConstantsAlignment != 0) {
                 return std::unexpected(Format("{} constants are {} bytes, not a multiple of {}", what, size, kConstantsAlignment));
@@ -39,10 +39,10 @@ namespace BECore {
         if (desc.shader.Empty()) {
             return std::unexpected(String("the pipeline has no shader"));
         }
-        if (auto frame = ValidateConstantsSize("frame", desc.frameConstantsSize); !frame) {
+        if (auto frame = ValidateConstantsSize("frame", ConstantsSlot::Frame, desc.frameConstantsSize); !frame) {
             return frame;
         }
-        if (auto draw = ValidateConstantsSize("draw", desc.drawConstantsSize); !draw) {
+        if (auto draw = ValidateConstantsSize("draw", ConstantsSlot::Draw, desc.drawConstantsSize); !draw) {
             return draw;
         }
         if (auto layout = ValidateVertexLayout(desc.vertexLayout); !layout) {
@@ -59,8 +59,8 @@ namespace BECore {
 
     GpuValidation ValidateConstants(const PipelineDesc& desc, ConstantsSlot slot, size_t byteCount) {
         const uint32_t declared = desc.ConstantsSize(slot);
-        if (byteCount > kMaxConstantsBytes) {
-            return std::unexpected(Format("a constants block of {} bytes is over the limit of {}", byteCount, kMaxConstantsBytes));
+        if (byteCount > MaxConstantsBytes(slot)) {
+            return std::unexpected(Format("a constants block of {} bytes is over the limit of {}", byteCount, MaxConstantsBytes(slot)));
         }
         if (byteCount != declared) {
             return std::unexpected(Format("the pipeline declares {} bytes for this constants slot, not {}", declared, byteCount));

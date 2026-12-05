@@ -10,7 +10,7 @@ namespace BECore {
     using GpuValidation = std::expected<void, String>;
 
     /// The rules every IGpuDevice applies to a description, so the backends and the test double agree: the constant sizes (each at most
-    /// kMaxConstantsBytes, a multiple of kConstantsAlignment), a vertex layout that fits its stride with distinct locations, depth state only
+    /// MaxConstantsBytes() of its slot, a multiple of kConstantsAlignment), a vertex layout that fits its stride with distinct locations, depth state only
     /// with a depth attachment, a depth attachment where there is no color one.
     [[nodiscard]] GpuValidation ValidatePipelineDesc(const PipelineDesc& desc);
 

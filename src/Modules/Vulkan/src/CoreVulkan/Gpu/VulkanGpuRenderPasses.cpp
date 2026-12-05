@@ -60,20 +60,22 @@ namespace BECore {
             before.dstStageMask = stages;
             before.dstAccessMask = reads | writes;
 
+            // The attachments change to their final layouts inside this one, so what comes next waits for the change as well
             VkSubpassDependency& after = dependencies[1];
             after.srcSubpass = 0;
             after.dstSubpass = VK_SUBPASS_EXTERNAL;
+            after.srcStageMask = stages;
+            after.srcAccessMask = writes;
+            // Either attachment may be sampled by a later pass
+            after.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            after.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
             if (hasColor) {
-                // The colour image changes to its final layout inside this one, so what comes next waits for the change as well
-                after.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-                after.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-                after.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
-                after.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
-            } else {
-                after.srcStageMask = kDepthStages;
-                after.srcAccessMask = writes;
-                after.dstStageMask = kDepthStages;
-                after.dstAccessMask = reads | writes;
+                after.dstStageMask |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+                after.dstAccessMask |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+            }
+            if (hasDepth) {
+                after.dstStageMask |= kDepthStages;
+                after.dstAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
             }
 
             return dependencies;
@@ -95,9 +97,9 @@ namespace BECore {
         }
         if (hasDepth) {
             // Only a Load needs the old content, and so the layout it is in
-            const VkImageLayout initial = *key.depthLoadOp == PassLoadOp::Load ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+            const VkImageLayout initial = *key.depthLoadOp == PassLoadOp::Load ? VulkanGpuDepthTexture::kReadLayout : VK_IMAGE_LAYOUT_UNDEFINED;
             depthRef.attachment = attachmentCount;
-            attachments[attachmentCount++] = MakeAttachment(VulkanGpuDepthTexture::kFormat, *key.depthLoadOp, initial, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+            attachments[attachmentCount++] = MakeAttachment(VulkanGpuDepthTexture::kFormat, *key.depthLoadOp, initial, VulkanGpuDepthTexture::kReadLayout);
         }
 
         VkSubpassDescription subpass{};

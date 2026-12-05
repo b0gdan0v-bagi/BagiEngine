@@ -33,6 +33,14 @@ namespace BECore {
         return desc;
     }
 
+    PipelineDesc Renderer3D::MakeShadowedLitPipelineDesc() {
+        PipelineDesc desc = MakeLitPipelineDesc();
+        desc.shader = ShaderIds::lit3DShadowed;
+        desc.frameConstantsSize = sizeof(ShadowedFrameConstants);
+        desc.debugName = ShaderIds::lit3DShadowed;
+        return desc;
+    }
+
     PipelineDesc Renderer3D::MakeShadowDepthPipelineDesc() {
         PipelineDesc desc;
         desc.shader = ShaderIds::shadowDepth3D;

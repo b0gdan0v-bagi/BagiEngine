@@ -15,7 +15,7 @@ namespace BECore {
         vkGetPhysicalDeviceProperties(device.GetPhysicalDevice(), &properties);
         // A power of two, by the specification
         const uint32_t alignment = std::max(static_cast<uint32_t>(properties.limits.minUniformBufferOffsetAlignment), 1u);
-        _stride = (kMaxConstantsBytes + alignment - 1) & ~(alignment - 1);
+        _stride = (kMaxFrameConstantsBytes + alignment - 1) & ~(alignment - 1);
         _slots.resize(framesInFlight);
     }
 
@@ -39,7 +39,7 @@ namespace BECore {
     }
 
     Optional<VulkanGpuUniformRing::Block> VulkanGpuUniformRing::Write(uint32_t slot, Span<const std::byte> bytes) {
-        ASSERT(slot < _slots.size() && bytes.size() <= kMaxConstantsBytes);
+        ASSERT(slot < _slots.size() && bytes.size() <= kMaxFrameConstantsBytes);
         FrameSlot& frame = _slots[slot];
         const uint32_t chunkIndex = frame.used / kBlocksPerChunk;
         if (chunkIndex >= frame.chunks.size() && !AddChunk(frame)) {
@@ -88,7 +88,7 @@ namespace BECore {
         chunk.mapped = static_cast<std::byte*>(mapped);
 
         // The range is the largest block, so a dynamic offset serves a block of any size
-        const VkDescriptorBufferInfo bufferInfo{chunk.buffer, 0, kMaxConstantsBytes};
+        const VkDescriptorBufferInfo bufferInfo{chunk.buffer, 0, kMaxFrameConstantsBytes};
         VkWriteDescriptorSet write{};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         write.dstSet = chunk.set;

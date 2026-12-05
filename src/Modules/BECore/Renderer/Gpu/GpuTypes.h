@@ -22,6 +22,7 @@ namespace BECore {
     struct ShaderIds {
         static constexpr auto lit3D = "Lit3D"_intern;                  ///< Render3D/Shaders/Lit3D.slang
         static constexpr auto shadowDepth3D = "ShadowDepth3D"_intern;  ///< Render3D/Shaders/ShadowDepth3D.slang: the vertex stage alone, for a pass without colour
+        static constexpr auto lit3DShadowed = "Lit3DShadowed"_intern;  ///< Lit3D.slang compiled with SHADOWED: the shadow map is texture slot 1
     };
 
     /// The type of one vertex attribute
@@ -55,14 +56,23 @@ namespace BECore {
               Frame,  ///< slot 0: what the whole pass shares (view-projection, light)
               Draw)   ///< slot 1: what one draw owns (model matrix, tint)
 
-    /// The size of a constant block in the pipeline description and in SetConstants() is at most this (the Vulkan push-constant minimum), and a multiple of kConstantsAlignment
-    constexpr uint32_t kMaxConstantsBytes = 128;
+    /// The size of a constant block in the pipeline description and in SetConstants() is at most the limit of its slot (MaxConstantsBytes()) and a
+    /// multiple of kConstantsAlignment. The Draw limit is the Vulkan push-constant minimum, so a backend may push that block; the Frame block
+    /// goes through a buffer and has room for more.
+    constexpr uint32_t kMaxFrameConstantsBytes = 256;
+    constexpr uint32_t kMaxDrawConstantsBytes = 128;
+    [[deprecated("use kMaxDrawConstantsBytes")]] constexpr uint32_t kMaxConstantsBytes = kMaxDrawConstantsBytes;
     constexpr uint32_t kConstantsAlignment = 16;
     constexpr size_t kMaxVertexAttributes = 8;
     constexpr uint32_t kMaxTextureSlots = 4;
     constexpr size_t kConstantsSlotCount = 2;
     constexpr uint32_t kFloatBytes = sizeof(float);
     constexpr uint32_t kUnorm8x4Bytes = 4;
+
+    /// The largest block @p slot takes, in bytes
+    [[nodiscard]] constexpr uint32_t MaxConstantsBytes(ConstantsSlot slot) {
+        return slot == ConstantsSlot::Frame ? kMaxFrameConstantsBytes : kMaxDrawConstantsBytes;
+    }
 
     /// The size in bytes of one attribute of @p format
     [[nodiscard]] constexpr uint32_t VertexFormatSize(VertexFormat format) {

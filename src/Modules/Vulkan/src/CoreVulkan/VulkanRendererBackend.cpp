@@ -184,7 +184,7 @@ namespace BECore {
         // The shaders write linear colours, which only an sRGB attachment encodes
         if (!_gpuDevice && _started && _linearColors && !_gpuDeviceFailed) {
             IntrusivePtr<VulkanGpuDevice> device = New<VulkanGpuDevice>();
-            const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), _texturePipeline.GetDescriptorSetLayout(), kMaxFramesInFlight, _currentFrame};
+            const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), &_texturePipeline, kMaxFramesInFlight, _currentFrame};
             if (device->Initialize(*this, setup)) {
                 _gpuDevice = std::move(device);
             } else {

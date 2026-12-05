@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
 #include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
@@ -15,7 +16,6 @@
 
 namespace BECore {
 
-    class VulkanGpuDepthTexture;
     class VulkanRendererBackend;
     class VulkanRenderTarget;
 
@@ -84,6 +84,7 @@ namespace BECore {
         void SetVertexBuffer(IGpuBuffer& buffer) override;
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
+        void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
         void SetViewport(const Rect& rect) override;
         void SetScissor(const Rect& rect) override;
@@ -94,7 +95,9 @@ namespace BECore {
         struct Bound {
             // Held, so that a release in the middle of a pass leaves no dangling pointer
             IntrusivePtr<VulkanGpuPipeline> pipeline;
+            // A slot holds one of the two at most
             Array<IntrusivePtr<VulkanTexture>, kMaxTextureSlots> textures;
+            Array<IntrusivePtr<VulkanGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
             bool hasVertexBuffer = false;
             uint32_t indexCapacity = 0;  ///< indices the bound index buffer holds; 0 without one
@@ -120,7 +123,8 @@ namespace BECore {
         VkCommandBuffer _cmd = VK_NULL_HANDLE;
         VkExtent2D _extent = {};
         bool _passHasColor = false;
-        bool _passHasDepth = false;
+        // The depth attachment of the open pass, null without one. Compared with, never read through
+        const IGpuDepthTexture* _passDepth = nullptr;
         // The viewport covers no pixel of the target, so the draws show nothing
         bool _viewportEmpty = false;
         Bound _bound;

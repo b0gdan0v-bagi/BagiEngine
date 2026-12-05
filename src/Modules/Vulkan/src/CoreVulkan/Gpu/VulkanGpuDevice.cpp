@@ -4,7 +4,6 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
-#include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanScissor.h>
 #include <cmath>
@@ -168,7 +167,7 @@ namespace BECore {
         _cmd = target->commandBuffer;
         _extent = target->extent;
         _passHasColor = desc.colorAttachment;
-        _passHasDepth = depth != nullptr;
+        _passDepth = depth;
         _bound = {};
         SetWholeTarget();
     }
@@ -199,7 +198,7 @@ namespace BECore {
             Report(VulkanGpuFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (_passHasDepth != (vkPipeline->GetDesc().depthFormat != DepthFormat::None)) {
+        if ((_passDepth != nullptr) != (vkPipeline->GetDesc().depthFormat != DepthFormat::None)) {
             Report(VulkanGpuFault::Pipeline, "the pipeline and the pass disagree about the depth attachment");
             return;
         }
@@ -255,6 +254,33 @@ namespace BECore {
             return;
         }
         _bound.textures[slot] = IntrusivePtr<VulkanTexture>(vkTexture);
+        _bound.depthTextures[slot] = {};
+        _bound.staleTextures |= 1u << slot;
+    }
+
+    void VulkanGpuDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
+        if (!RequirePass("SetDepthTexture")) {
+            return;
+        }
+        if (slot >= kMaxTextureSlots) {
+            Report(VulkanGpuFault::Texture, Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
+            return;
+        }
+        auto* depth = dynamic_cast<VulkanGpuDepthTexture*>(&texture);
+        if (depth == nullptr || depth->GetDescriptorSet() == VK_NULL_HANDLE) {
+            Report(VulkanGpuFault::Texture, "SetDepthTexture got no depth texture of this device");
+            return;
+        }
+        if (_passDepth == depth) {
+            Report(VulkanGpuFault::Texture, "SetDepthTexture got the depth attachment of the open pass");
+            return;
+        }
+        if (!depth->IsWritten(_backend->GetWriteEpoch({}))) {
+            Report(VulkanGpuFault::Texture, "SetDepthTexture got a depth texture no earlier pass has written");
+            return;
+        }
+        _bound.depthTextures[slot] = IntrusivePtr<VulkanGpuDepthTexture>(depth);
+        _bound.textures[slot] = {};
         _bound.staleTextures |= 1u << slot;
     }
 
@@ -332,7 +358,7 @@ namespace BECore {
             }
         }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
-            if (!_bound.textures[slot]) {
+            if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
                 Report(VulkanGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
                 return false;
             }
@@ -366,7 +392,7 @@ namespace BECore {
         const uint32_t textureSlots = _bound.pipeline->GetTextureSlotCount();
         for (uint32_t slot = 0; slot < textureSlots; ++slot) {
             if ((_bound.staleTextures & (1u << slot)) != 0) {
-                const VkDescriptorSet set = _bound.textures[slot]->GetDescriptorSet();
+                const VkDescriptorSet set = _bound.textures[slot] ? _bound.textures[slot]->GetDescriptorSet() : _bound.depthTextures[slot]->GetDescriptorSet();
                 vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFirstTextureSet + slot, 1, &set, 0, nullptr);
                 _bound.staleTextures &= ~(1u << slot);
             }
