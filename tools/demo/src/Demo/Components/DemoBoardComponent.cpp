@@ -130,8 +130,8 @@ namespace BECore::Demo {
 
     void DemoBoardComponent::Publish() {
         _published = true;
-        if (const auto squares = FindSceneNodeByPath(GetNode(), PoolString(DemoBoardNames::squaresZone).ToStringView())) {
-            if (const auto grid = (*squares)->GetComponent<GridZoneComponent>()) {
+        if (SceneNode* const squares = FindSceneNodeByPath(GetNode(), PoolString(DemoBoardNames::squaresZone).ToStringView()).value_or(nullptr)) {
+            if (const auto grid = squares->GetComponent<GridZoneComponent>()) {
                 // Before the view: the board places anew what the scene changed, and moves only what the view does
                 grid->SetFlip(_flipped, _flipped);
             }

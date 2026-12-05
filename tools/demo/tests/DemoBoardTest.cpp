@@ -289,6 +289,12 @@ namespace BECore::Demo::Tests {
         ExpectNoErrors();
     }
 
+    TEST_F(DemoBoardTest, TheScriptGoesOnWhenTheGridOfSquaresIsRenamed) {
+        Node("Squares").SetName("Renamed"_intern);
+        ASSERT_NO_FATAL_FAILURE(Play(1));
+        ExpectAt(kSelectedTile, {kSelectedSlot.x, kSelectedSlot.y - kTileLift});
+    }
+
     TEST_F(DemoBoardTest, ASteadyFrameOfAPlayedBoardAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(Play(kMovesOfTheScript));
         Run(kSecond);
