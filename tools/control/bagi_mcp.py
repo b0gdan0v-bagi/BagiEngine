@@ -347,6 +347,8 @@ def ui_tree() -> dict[str, Any]:
     fraction (0..1); a slider bind, minValue, maxValue, step, sliderValue (a number; a slider has no value), fraction (0..1), action and disabled. The selection, checked,
     sliderValue and fraction are those of the moment of the call, the rects those of the last drawn frame. A canvas has `regions` too: [{name, rect}] sorted by
     name. An element deeper than 100 levels has `truncated` and no children.
+    A text field has text (its value), bind, action, disabled, focused, caret (in code points) and anchor (with a selection), and composition,
+    placeholder and maxLength when set.
     Not shown: the documents of RmlUi screens.
     """
     return session.call("ui_tree")
@@ -375,6 +377,31 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
     if at is not None:
         params["at"] = at
     return session.call("ui_click", params)
+
+
+@server.tool()
+@reports_errors
+def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | None = None, clear: bool = False, canvas: str | None = None) -> dict[str, Any]:
+    """Types into a text field like a person, and answers {canvas, element, focused, text}: the field after the last key.
+
+    name: the field to click first (the caret then goes to its end); without it the field that has the focus is typed into.
+    clear: empties the field first. text: typed at the caret. keys: pressed after the text, in order: Backspace, Delete, Left, Right, Home, End, Enter
+    (submits: the field's action is emitted), Escape, SelectAll, Shift+Left, Shift+Right, Shift+Home, Shift+End. What follows the loss of the focus is
+    ignored. The field's filter and length limit apply, so read `text` in the answer. canvas: the scene node of the canvas, when the name is not unique.
+    Errors: no_scene, not_found, not_clickable (hidden, covered, disabled...; the message says which), not_text_field, no_focus, invalid_params.
+    """
+    params: dict[str, Any] = {}
+    if name is not None:
+        params["name"] = name
+    if canvas is not None:
+        params["canvas"] = canvas
+    if clear:
+        params["clear"] = True
+    if text is not None:
+        params["text"] = text
+    if keys is not None:
+        params["keys"] = keys
+    return session.call("ui_type", params)
 
 
 @server.tool()

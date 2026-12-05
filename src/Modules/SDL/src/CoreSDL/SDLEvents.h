@@ -45,7 +45,7 @@ namespace BECore {
             explicit MouseWheelEvent(const SDL_MouseWheelEvent& w) : wheel(w) {}
         };
 
-        /// Typed text, already UTF-8 (SDL sends it only between SDL_StartTextInput and SDL_StopTextInput)
+        /// Typed text, already UTF-8, that no focused text field took (SDL sends it only while text input is on)
         struct TextInputEvent : public EventBase<TextInputEvent> {
             String text;
 

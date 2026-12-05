@@ -13,6 +13,7 @@ paths:
   - "src/Modules/BECore/UI/UIToggleComponent*"
   - "src/Modules/BECore/UI/UISwitchComponent*"
   - "src/Modules/BECore/UI/UISliderComponent*"
+  - "src/Modules/BECore/UI/UITextFieldComponent*"
   - "src/Modules/BECore/UI/UIDropdown*"
   - "src/Modules/BECore/UI/UIProgressBar*"
   - "src/Modules/BECore/UI/UIVars*"
@@ -97,6 +98,7 @@ A button is no class but a set of components on one `UIElement` (`<components><c
 | `UIToggleComponent` | `bind`, `action`, `onValue`, `offValue` | on the row of a toggle (a caption with a switch at the right; the whole row is the touch target): on when the variable equals `onValue` (`IsOn()`, the row's state `checked`); a click emits the opposite value (its own `action`: the clicker's stays empty) |
 | `UISwitchComponent` | `trackColor`, `fillColor`, `thumbColor`, `partShape` | the track and the thumb in the rect of its element (`Round`: pill track, round thumb), on / off from the row's `checked`; the element is `height="100%" aspectRatio="1.25"` (`kAreaAspect`) |
 | `UISliderComponent` | `bind`, `action`, `minValue`, `maxValue`, `step`, colors, `partShape` | a whole slider on one element with a clicker `stateLook="false"` (the plate stays still): horizontal; press and drag emit the value text under the pointer (only when it changes), snapped to `step`; a continuous slider (`step` 0) snaps to 1000 steps of its range, so the pool holds at most 1001 texts of it. The thumb is as high as the element, so height decides the touch check. `Round`: pill track and fill, round thumb |
+| `UITextFieldComponent` | `bind`, `action`, `placeholder`, `maxLength`, `filter`, `allowed`, font and colours | a line a person types into; the one control that writes its bound variable (`ui-text-field.md`) |
 
 - **One component of each type per element:** `GetComponent<T>()` is the first, `AddComponent<T>()` returns the existing one, a second in a file is logged and dropped.
 - **Order:** the element draws its box, then its components in list order, then its children. `OnClick` / `OnPress` / `OnDrag` and `CheckContent` reach the components with the owner as the argument; a subclass that overrides them is unchanged.

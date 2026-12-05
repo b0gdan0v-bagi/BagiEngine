@@ -71,7 +71,7 @@ python3 tools/web/serve.py --root dist --host 127.0.0.1 --port 8080
 serve.py: dist on http://127.0.0.1:8080 (cross-origin isolation on: manifest.json says threads: true, a threaded build; access: open; match store: off)
 ```
 
-Open `http://127.0.0.1:8080/` in a current desktop browser. The page shows a loading bar while the browser fetches about 3 MB (the compressed files), then the demo scene appears, the same as in [Run the demo](run-the-demo.md): the title, the sprites, the sparks and the panel with `Burst`, `Animate` and the `Emission` slider, which work with a click or a tap. A button at the top right makes the page full screen. Press `Ctrl+C` in the terminal to stop the server.
+Open `http://127.0.0.1:8080/` in a current desktop browser. The page shows a loading bar while the browser fetches about 3 MB (the compressed files), then the demo scene appears, the same as in [Run the demo](run-the-demo.md): the title, the sprites, the sparks and the panel with the name field, `Burst`, `Animate` and the `Emission` slider, which work with a click or a tap. A button at the top right makes the page full screen. Press `Ctrl+C` in the terminal to stop the server.
 
 What the writer saw, in a headless Chromium on a Mac: the page started, `crossOriginIsolated` was true, the log said `Created with 4 threads`, and the scene was drawn. Not observed: Firefox and Safari, a phone, a sound (a headless browser plays none).
 

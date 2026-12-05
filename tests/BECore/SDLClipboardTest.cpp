@@ -144,6 +144,22 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(SDLClipboardTest, ThePasteEventOfAShortcutPressBringsNoSecondPaste) {
+        EXPECT_EQ(RoutePagePaste(5.0, kWebCodePending), PagePasteRoute::AnswerRead);
+        EXPECT_EQ(RoutePagePaste(5.0, kWebCodeOk), PagePasteRoute::Drop);
+        EXPECT_EQ(RoutePagePaste(kSamePressPasteMs, kWebCodeOk), PagePasteRoute::Drop);
+    }
+
+    TEST(SDLClipboardTest, APasteEventNoReadCarriesIsAPasteOfItsOwn) {
+        for (const int code : {kWebCodeRefused, kWebCodeUnavailable, kWebCodeEmpty}) {
+            EXPECT_EQ(RoutePagePaste(5.0, code), PagePasteRoute::Emit) << code;
+        }
+        // From a menu: no shortcut, or one pressed too long before it
+        EXPECT_EQ(RoutePagePaste(std::numeric_limits<double>::quiet_NaN(), kWebCodeRefused), PagePasteRoute::Emit);
+        EXPECT_EQ(RoutePagePaste(kSamePressPasteMs + 0.5, kWebCodeOk), PagePasteRoute::Emit);
+        EXPECT_EQ(RoutePagePaste(kSamePressPasteMs + 0.5, kWebCodePending), PagePasteRoute::Emit);
+    }
+
     TEST(SDLClipboardTest, ThePlatformBackendExists) {
         EXPECT_NE(MakePlatformClipboardBackend().Get(), nullptr);
     }

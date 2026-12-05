@@ -28,6 +28,7 @@ namespace BECore {
         float lineSpacing = 1.0f;
         float minFontSize = 8.0f;  ///< UI units
         UITextEffects effects;
+        bool literal = false;  ///< `text` is shown as it is, braces included: what a person typed
     };
 
     /**
@@ -51,6 +52,9 @@ namespace BECore {
 
         /// The font file the text is measured and drawn with (the path of `font`, else the face of family and weight), empty when it did not load
         [[nodiscard]] PoolString GetResolvedFontPath(const UITextParams& params);
+
+        /// The font itself, null when it did not load; valid until a call with another font, family or weight
+        [[nodiscard]] Font* ResolveFont(const UITextParams& params);
 
         /// Draws the text laid out in @p area (canvas units) in @p color. @p fullColor is the colour of the text when it is not faded: a @p color that is fainter fades the outline and the
         /// shadow by the same share. Nothing for an empty text or area, a transparent @p color or a font that did not load. `verticalAlign` is applied inside @p area
@@ -79,7 +83,8 @@ namespace BECore {
         }
 
     private:
-        [[nodiscard]] Font* ResolveFont(const UITextParams& params);
+        /// `params.text` as it is shown: itself when literal, else expanded
+        [[nodiscard]] StringView ShownText(const UITextParams& params);
         void ResetLayouts();
 
         ResourceHandle<Font> _fontHandle;

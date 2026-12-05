@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/MainWindow/TextInputRequest.h>
 #include <BECore/MainWindow/WindowSimulation.h>
 #include <BECore/Math/Rect.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -70,6 +71,22 @@ namespace BECore {
          * False for a headless window (IsHeadless() answers that one) and for a window the person hides or minimises later.
          */
         virtual bool IsHidden() const {
+            return false;
+        }
+
+        /**
+         * @brief Turns the platform's text input on: typed text and the composition of an input method arrive as SDL's text events, and a
+         * device without a keyboard shows one.
+         *
+         * The area of @p request is in window units. Called again while it is on, it takes the new request. Only UITextInput calls it.
+         * Nothing by default, for a window that takes no text.
+         */
+        virtual void StartTextInput(const TextInputRequest& /*request*/) {}
+
+        virtual void StopTextInput() {}
+
+        /// Whether text input is on now. The platform can end it by itself (a person closes the keyboard of a phone)
+        [[nodiscard]] virtual bool IsTextInputActive() const {
             return false;
         }
 

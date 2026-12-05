@@ -16,6 +16,16 @@
       "window": "1600x900",
       "steps": [
         ["step", {"frames": 60, "dt": 0.016}],
+        ["imgui_input", {"events": [{"type": "move", "x": 265, "y": 400}]}],
+        ["step", {"frames": 2, "dt": 0.016}],
+        ["imgui_input", {"events": [{"type": "down"}]}],
+        ["step", {"frames": 2, "dt": 0.016}],
+        ["imgui_input", {"events": [{"type": "move", "x": 420, "y": 400}]}],
+        ["step", {"frames": 1, "dt": 0.016}],
+        ["imgui_input", {"events": [{"type": "move", "x": 560, "y": 400}]}],
+        ["step", {"frames": 1, "dt": 0.016}],
+        ["imgui_input", {"events": [{"type": "up"}]}],
+        ["step", {"frames": 2, "dt": 0.016}],
         ["imgui_input", {"events": [{"type": "move", "x": 86, "y": 78}]}],
         ["step", {"frames": 3, "dt": 0.016}],
         ["imgui_input", {"events": [{"type": "click", "x": 86, "y": 78}]}],
@@ -27,7 +37,7 @@
         ["imgui_input", {"events": [{"type": "move", "x": 1000, "y": 800}]}],
         ["step", {"frames": 300, "dt": 0.016}]
       ],
-      "about": "BagiDemo in the editor, Scene Editor tab in front and the Root node open (two clicks at fixed points of the 1600x900 layout): hierarchy, viewport, sprite library",
+      "about": "BagiDemo in the editor, the left column widened by a drag of its splitter, Scene Editor tab in front and the Root node open (fixed points of the 1600x900 layout): hierarchy and inspector, viewport, sprite library",
       "maxSize": 1280
     },
     {

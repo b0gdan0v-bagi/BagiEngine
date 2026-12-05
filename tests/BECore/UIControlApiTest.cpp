@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Input/UITextInput.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
@@ -561,6 +562,31 @@ namespace BECore::Tests {
       <component type="ClickableComponent" actionName="UIControlApiFront"/>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="Fields"><nodes>
+    <node name="Form" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Name" x="10" y="10" width="200" height="40" fontSize="20">
+            <components><component type="UIInputClicker"/><component type="UITextFieldComponent" bind="uiApiName" action="UIControlApiJoin" placeholder="Name {uiApiHint}" maxLength="8"/></components>
+          </element>
+          <element type="UIElement" name="Code" x="10" y="60" width="200" height="40" fontSize="20">
+            <components><component type="UIInputClicker"/><component type="UITextFieldComponent" bind="uiApiCode" filter="Digits"/></components>
+          </element>
+          <element type="UIElement" name="Locked" x="10" y="110" width="200" height="40" fontSize="20">
+            <components><component type="UIInputClicker" disabled="true"/><component type="UITextFieldComponent"/></components>
+          </element>
+          <element type="UIElement" name="Plain" x="10" y="160" width="80" height="40">
+            <components><component type="UIInputClicker" action="UIControlApiPlain"/></components>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+    <node name="Veil" layer="20"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" modal="true" visible="false">
+        <elements/>
+      </component>
+    </components></node>
+  </nodes></scene>
   <scene type="Scene" name="Empty"><nodes/></scene>
 </scenes></SceneManager>)";
 
@@ -761,7 +787,7 @@ namespace BECore::Tests {
         EXPECT_EQ(canvases.Size(), 0u);
     }
 
-    TEST_F(UIControlApiTest, BothMethodsNeedAnActiveScene) {
+    TEST_F(UIControlApiTest, EveryMethodNeedsAnActiveScene) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString("<SceneManager><scenes/></SceneManager>"));
         auto bare = New<SceneManager>();
@@ -772,6 +798,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Call("ui_tree").ErrorCode(), "no_scene");
         EXPECT_EQ(Call("ui_click", Click("Ok")).ErrorCode(), "no_scene");
+        EXPECT_EQ(Call("ui_type", R"({"text":"a"})").ErrorCode(), "no_scene");
     }
 
     TEST_F(UIControlApiTest, ACanvasThatWasNeverDrawnHasItsStructureAndNoRects) {
@@ -2814,6 +2841,167 @@ namespace BECore::Tests {
 
         EXPECT_EQ(recorder.Count("UIControlApiCLevel"), 1);
         EXPECT_EQ(recorder.LastValue(), "easy");
+    }
+
+    // ---- text fields: ui_tree and ui_type -------------------------------------------------------------------------------------
+
+    class UIControlApiFieldTest : public UIControlApiTest {
+    protected:
+        void SetUp() override {
+            UIControlApiTest::SetUp();
+            CoreManager::GetUIVars().Set("uiApiName"_intern, "ab");
+            Show("Fields");
+        }
+
+        /// The element of that name in a fresh `ui_tree`; valid until the next call
+        JsonView Field(const char* name) {
+            _tree = Call("ui_tree");
+            return FindElement(FindCanvas(_tree.Result(), "Form"), name);
+        }
+
+        /// The `text` that a successful `ui_type` answers; the error code when it failed
+        String Type(StringView params) {
+            const ControlReply reply = Call("ui_type", params);
+            return reply.IsOk() ? StringMember(reply.Result(), "text") : String(reply.ErrorCode());
+        }
+
+        static String Variable(const char* name) {
+            return String(CoreManager::GetUIVars().Get(PoolString::Intern(name)));
+        }
+
+        ControlReply _tree;
+    };
+
+    TEST_F(UIControlApiFieldTest, ATreeSaysWhatAFieldHoldsAndWhereItsCaretIs) {
+        CoreManager::GetUIVars().Set("uiApiName"_intern, "Зоя");
+        CoreManager::GetUIVars().Set("uiApiHint"_intern, "here");
+
+        const JsonView resting = Field("Name");
+        EXPECT_EQ(StringMember(resting, "text"), "Зоя");
+        EXPECT_EQ(StringMember(resting, "placeholder"), "Name here") << "as shown";
+        EXPECT_EQ(StringMember(resting, "bind"), "uiApiName");
+        EXPECT_EQ(StringMember(resting, "action"), "UIControlApiJoin") << "the action of the field, not of the clicker beside it";
+        EXPECT_EQ(NumberMember(resting, "maxLength"), 8.0);
+        EXPECT_FALSE(BoolMember(resting, "focused"));
+        EXPECT_FALSE(BoolMember(resting, "disabled"));
+        for (const char* absent : {"value", "anchor", "composition"}) {
+            EXPECT_FALSE(Member(resting, absent).IsValid()) << absent;
+        }
+        const JsonView locked = Field("Locked");
+        EXPECT_TRUE(BoolMember(locked, "disabled"));
+        for (const char* absent : {"placeholder", "maxLength"}) {
+            EXPECT_FALSE(Member(locked, absent).IsValid()) << absent;
+        }
+
+        ASSERT_EQ(Type(R"({"name":"Name","keys":["Shift+Left","Shift+Left"]})"), "Зоя");
+        const JsonView selecting = Field("Name");
+        EXPECT_TRUE(BoolMember(selecting, "focused"));
+        EXPECT_EQ(NumberMember(selecting, "caret"), 1.0) << "code points, not bytes";
+        EXPECT_EQ(NumberMember(selecting, "anchor"), 3.0);
+
+        ASSERT_TRUE(CoreManager::GetUIInput().GetTextInput().DispatchTextEditing("ка"));
+        EXPECT_EQ(StringMember(Field("Name"), "composition"), "ка");
+    }
+
+    TEST_F(UIControlApiFieldTest, ANamedFieldIsClickedAndTypedIntoAtItsEndAndTheFocusedOneNeedsNoName) {
+        const ControlReply first = Call("ui_type", R"({"name":"Name","text":"cd"})");
+        ASSERT_TRUE(first.IsOk()) << first.ErrorMessage();
+        EXPECT_EQ(StringMember(first.Result(), "canvas"), "Form");
+        EXPECT_EQ(StringMember(first.Result(), "element"), "Name");
+        EXPECT_TRUE(BoolMember(first.Result(), "focused"));
+        EXPECT_EQ(StringMember(first.Result(), "text"), "abcd");
+        EXPECT_EQ(Variable("uiApiName"), "abcd");
+
+        EXPECT_EQ(Type(R"({"keys":["Home"]})"), "abcd");
+        EXPECT_EQ(Type(R"({"text":"x"})"), "xabcd") << "without a name the caret stays where it is";
+        EXPECT_EQ(Type(R"({"name":"Name","text":"y"})"), "xabcdy") << "a name puts it at the end, also in the focused field";
+
+        EXPECT_EQ(Type(R"({"name":"Code","text":"a1b2"})"), "12") << "the filter of the field applies";
+        EXPECT_EQ(Type(R"({"name":"Name","clear":true,"text":"0123456789"})"), "01234567") << "and its limit";
+        EXPECT_EQ(Type(R"({"clear":true})"), "");
+        EXPECT_EQ(Variable("uiApiName"), "");
+        EXPECT_EQ(Variable("uiApiCode"), "12");
+    }
+
+    TEST_F(UIControlApiFieldTest, KeysArePressedInOrderAfterTheTextAndNothingFollowsTheLossOfTheFocus) {
+        Recorder recorder;
+        EXPECT_EQ(Type(R"({"name":"Name","text":"cd","keys":["Backspace","Home","Delete","Right","Shift+End"]})"), "bc");
+        EXPECT_EQ(Type(R"({"text":"Z"})"), "bZ") << "the selection the keys made is replaced";
+        EXPECT_EQ(Type(R"({"keys":["SelectAll"],"text":"q"})"), "bZq") << "the text goes first";
+        EXPECT_EQ(Type(R"({"keys":["Delete"]})"), "") << "the selection stayed";
+
+        const ControlReply escaped = Call("ui_type", R"({"text":"keep","keys":["Escape","Backspace","Enter"]})");
+        ASSERT_TRUE(escaped.IsOk()) << escaped.ErrorMessage();
+        EXPECT_FALSE(BoolMember(escaped.Result(), "focused"));
+        EXPECT_EQ(StringMember(escaped.Result(), "text"), "keep");
+        EXPECT_EQ(recorder.Total(), 0u);
+
+        const ControlReply submitted = Call("ui_type", R"({"name":"Name","keys":["Enter","Backspace"]})");
+        ASSERT_TRUE(submitted.IsOk()) << submitted.ErrorMessage();
+        EXPECT_FALSE(BoolMember(submitted.Result(), "focused"));
+        EXPECT_EQ(StringMember(submitted.Result(), "text"), "keep");
+        EXPECT_EQ(recorder.Count("UIControlApiJoin"), 1);
+        EXPECT_EQ(Type(R"({"text":"a"})"), "no_focus");
+    }
+
+    TEST_F(UIControlApiFieldTest, TheAnswerStandsWhenTheSubmitSwitchesTheScene) {
+        struct Leave : SubscriptionHolder {
+            explicit Leave(SceneManager& scenes) : scenes(scenes) {
+                Subscribe<InputEvents::ActionEvent, &Leave::OnAction>(this);
+            }
+            void OnAction(const InputEvents::ActionEvent&) {
+                scenes.SetActiveScene("Empty"_intern);
+            }
+            SceneManager& scenes;
+        } leave(*_manager);
+
+        const ControlReply reply = Call("ui_type", R"({"name":"Name","text":"c","keys":["Enter","Backspace"]})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage();
+        EXPECT_EQ(StringMember(reply.Result(), "canvas"), "Form");
+        EXPECT_EQ(StringMember(reply.Result(), "element"), "Name");
+        EXPECT_EQ(StringMember(reply.Result(), "text"), "abc");
+        EXPECT_FALSE(BoolMember(reply.Result(), "focused"));
+    }
+
+    TEST_F(UIControlApiFieldTest, WhatCannotBeTypedIntoSaysWhy) {
+        EXPECT_EQ(Type(R"({"text":"x"})"), "no_focus");
+        EXPECT_EQ(Type(R"({"name":"Nothing"})"), "not_found");
+        EXPECT_EQ(Type(R"({"name":"Plain","text":"x"})"), "not_text_field");
+        const ControlReply locked = Call("ui_type", R"({"name":"Locked","text":"x"})");
+        EXPECT_EQ(locked.ErrorCode(), "not_clickable");
+        EXPECT_NE(String(locked.ErrorMessage()).find("disabled"), String::npos) << locked.ErrorMessage();
+
+        ASSERT_EQ(Type(R"({"name":"Name"})"), "ab");
+        EXPECT_EQ(Type(R"({"canvas":"Veil","text":"x"})"), "no_focus") << "the focus is on another canvas";
+
+        Require(Canvas("Fields", "Veil").Get())._visible = true;
+        _manager->DrawAll();
+        const ControlReply veiled = Call("ui_type", R"({"name":"Name","text":"x"})");
+        EXPECT_EQ(veiled.ErrorCode(), "not_clickable");
+        EXPECT_NE(String(veiled.ErrorMessage()).find("above"), String::npos) << veiled.ErrorMessage();
+        EXPECT_EQ(Variable("uiApiName"), "ab");
+    }
+
+    TEST_F(UIControlApiFieldTest, ABadParamIsRefusedBeforeAnythingIsClickedOrTyped) {
+        Recorder recorder;
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("tool");
+        for (const char* params : {R"({"name":""})", R"({"name":5})", R"({"name":"Name","canvas":7})", R"({"name":"Name","text":5})", R"({"name":"Name","clear":"yes"})",
+                                   R"({"name":"Name","keys":"Enter"})", R"({"name":"Name","text":"zz","keys":["Enter","Tab"]})", R"({"name":"Name","clear":true,"keys":[5]})"}) {
+            String code;
+            _service.Post(MakeRequestText(++_nextId, "ui_type", params), [&code](const String& reply) { code = ControlReply(reply).ErrorCode(); }, client);
+            _service.Drain();
+            EXPECT_EQ(code, "invalid_params") << params;
+        }
+        EXPECT_FALSE(BoolMember(Field("Name"), "focused"));
+        EXPECT_EQ(Variable("uiApiName"), "ab");
+        EXPECT_EQ(recorder.Total(), 0u);
+        EXPECT_EQ(_service.Touches().Size(), 0u);
+
+        _service.Post(MakeRequestText(++_nextId, "ui_type", R"({"name":"Name"})"), [](const String&) {}, client);
+        _service.Drain();
+        ASSERT_EQ(_service.Touches().Size(), 1u);
+        EXPECT_EQ(_service.Touches().At(0).nodeId, Require(Canvas("Fields", "Form").Get()).GetNode().GetRuntimeId());
     }
 
 }  // namespace BECore::Tests
