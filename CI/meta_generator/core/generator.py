@@ -299,7 +299,7 @@ class CodeGenerator:
 
             # Resolve factory base FQN for self-registration block
             factory_base_fqn = ""
-            if cls.parent_class and not cls.is_event and not cls.is_factory_base:
+            if cls.parent_class and not cls.is_event and not cls.is_factory_base and not cls.is_abstract:
                 ancestor = find_factory_ancestor(cls.parent_class, all_classes_map, set(factory_base_map))
                 factory_base_fqn = factory_base_fqn_map.get(ancestor, "")
             elif cls.is_factory_base and not cls.is_event:
