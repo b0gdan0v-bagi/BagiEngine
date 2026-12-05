@@ -1,13 +1,11 @@
 #include "DemoBoardComponent.h"
 
 #include <BECore/Board/GridZoneComponent.h>
-#include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <Demo/DemoNames.h>
 #include <EASTL/algorithm.h>
 #include <Events/InputEvents.h>
-#include <Events/SceneEvents.h>
 #include <Generated/DemoBoardComponent.gen.hpp>
 
 namespace BECore::Demo {
@@ -24,7 +22,13 @@ namespace BECore::Demo {
         constexpr int32_t kNearDiscards = 7;
         constexpr int32_t kFarDiscards = 4;
         constexpr int32_t kChips = 8;
-        constexpr int32_t kSelectedTile = 2;  // of the hand
+        constexpr int32_t kSelectedTile = 2;       // of the hand
+        constexpr int32_t kNearDiscardSlots = 12;  // those of the grid of the scene
+        constexpr int32_t kSquares = 16;           // those of the grid of the scene
+
+        struct DemoBoardFields {
+            static constexpr StringView view = "view";
+        };
 
         // Squares, counted along the rows of the unflipped grid from its top left one
         constexpr int32_t kAttackerSquare = 9;
@@ -34,16 +38,45 @@ namespace BECore::Demo {
 
     }  // namespace
 
+    bool DemoBoardComponent::IsFieldSaved(StringView field) const {
+        return field != DemoBoardFields::view;
+    }
+
     void DemoBoardComponent::OnAttached() {
         Deal();
-        SubscribeInScene<SceneEvents::SceneUpdateEvent, &DemoBoardComponent::OnUpdate>(this);
         SubscribeInScene<InputEvents::ActionEvent, &DemoBoardComponent::OnAction>(this);
     }
 
-    void DemoBoardComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
-        if (!_published) {
+    void DemoBoardComponent::SelectTile(uint32_t key) {
+        BoardViewItem* const tile = FindIn(DemoBoardNames::handZone, key);
+        if (tile == nullptr) {
+            return;
+        }
+        const bool selected = eastl::find(tile->states.begin(), tile->states.end(), PoolString(DemoBoardNames::selectedState)) != tile->states.end();
+        SelectOnly(selected ? nullptr : tile);
+        Publish();
+    }
+
+    void DemoBoardComponent::DiscardTile(uint32_t key) {
+        BoardViewItem* const tile = FindIn(DemoBoardNames::handZone, key);
+        if (tile != nullptr && MoveToNearDiscards(*tile)) {
             Publish();
         }
+    }
+
+    void DemoBoardComponent::MovePiece(uint32_t key, int32_t square) {
+        const BoardViewItem* const piece = FindIn(DemoBoardNames::squaresZone, key);
+        if (piece == nullptr || square < 0 || square >= kSquares || piece->index == square) {
+            return;
+        }
+        if (const BoardViewItem* const taken = FindAt(DemoBoardNames::squaresZone, square)) {
+            _view.items.erase(_view.items.begin() + (taken - _view.items.data()));
+        }
+        // Asked again: the erase moved the items
+        BoardViewItem* const moved = FindIn(DemoBoardNames::squaresZone, key);
+        moved->index = square;
+        moved->states.clear();
+        Publish();
     }
 
     void DemoBoardComponent::OnAction(const InputEvents::ActionEvent& event) {
@@ -122,46 +155,59 @@ namespace BECore::Demo {
     void DemoBoardComponent::StartOver() {
         Deal();
         Publish();
-        // What the view takes back to its start would travel there
-        if (const auto board = GetNode().GetComponent<ItemBoardComponent>()) {
-            board->FinishMoves();
-        }
+        // After the view: what it takes back to its start would travel there
+        _startedOver.Emit(DemoBoardChange{});
     }
 
     void DemoBoardComponent::Publish() {
-        _published = true;
         if (SceneNode* const squares = FindSceneNodeByPath(GetNode(), PoolString(DemoBoardNames::squaresZone).ToStringView()).value_or(nullptr)) {
             if (const auto grid = squares->GetComponent<GridZoneComponent>()) {
                 // Before the view: the board places anew what the scene changed, and moves only what the view does
                 grid->SetFlip(_flipped, _flipped);
             }
         }
-        if (const auto board = GetNode().GetComponent<ItemBoardComponent>()) {
-            board->Show(_view);
-        }
+        _published.Emit(DemoBoardChange{});
     }
 
     void DemoBoardComponent::Select() {
         if (BoardViewItem* tile = FindAt(DemoBoardNames::handZone, kSelectedTile)) {
-            tile->states.push_back(DemoBoardNames::selectedState);
+            SelectOnly(tile);
         }
     }
 
     void DemoBoardComponent::Discard() {
-        const int32_t discards = CountIn(DemoBoardNames::nearDiscardZone);
-        BoardViewItem* const tile = FindAt(DemoBoardNames::handZone, kSelectedTile);
-        if (tile == nullptr) {
-            return;
+        if (BoardViewItem* tile = FindAt(DemoBoardNames::handZone, kSelectedTile)) {
+            MoveToNearDiscards(*tile);
         }
-        tile->zone = DemoBoardNames::nearDiscardZone;
-        tile->index = discards;
-        tile->states.clear();
+    }
+
+    void DemoBoardComponent::SelectOnly(BoardViewItem* tile) {
+        for (BoardViewItem& item : _view.items) {
+            if (item.zone == DemoBoardNames::handZone) {
+                item.states.clear();
+            }
+        }
+        if (tile != nullptr) {
+            tile->states.push_back(DemoBoardNames::selectedState);
+        }
+    }
+
+    bool DemoBoardComponent::MoveToNearDiscards(BoardViewItem& tile) {
+        const int32_t discards = CountIn(DemoBoardNames::nearDiscardZone);
+        if (discards >= kNearDiscardSlots) {
+            return false;
+        }
+        const int32_t left = tile.index;
+        tile.zone = DemoBoardNames::nearDiscardZone;
+        tile.index = discards;
+        tile.states.clear();
         // The hand closes up
         for (BoardViewItem& other : _view.items) {
-            if (other.zone == DemoBoardNames::handZone && other.index > kSelectedTile) {
+            if (other.zone == DemoBoardNames::handZone && other.index > left) {
                 --other.index;
             }
         }
+        return true;
     }
 
     void DemoBoardComponent::DrawFromWall() {
@@ -218,6 +264,11 @@ namespace BECore::Demo {
 
     BoardViewItem* DemoBoardComponent::FindAt(PoolString zone, int32_t index) {
         const auto found = eastl::find_if(_view.items.begin(), _view.items.end(), [zone, index](const BoardViewItem& item) { return item.zone == zone && item.index == index; });
+        return found != _view.items.end() ? &*found : nullptr;
+    }
+
+    BoardViewItem* DemoBoardComponent::FindIn(PoolString zone, uint32_t key) {
+        const auto found = eastl::find_if(_view.items.begin(), _view.items.end(), [zone, key](const BoardViewItem& item) { return item.zone == zone && item.key == key; });
         return found != _view.items.end() ? &*found : nullptr;
     }
 

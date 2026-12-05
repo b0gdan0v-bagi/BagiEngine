@@ -1,0 +1,8 @@
+{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock", "--board"], "title": "BagiDemo: the board shows its first view by data, the button steps the script and a click on a tile of the hand selects it"}
+{"method": "step", "params": {"frames": 2, "dt": 0.016666666666666666}}
+{"method": "ui_click", "params": {"name": "BoardStep"}, "expect": {"equal": {"action": "DemoBoardStep"}}}
+{"method": "step", "params": {"frames": 30, "dt": 0.016666666666666666}}
+{"method": "board_state", "expect": {"pointers": {"/boards/0/items/12/key": 13, "/boards/0/items/12/zone": "Hand", "/boards/0/items/12/centre": {"x": 306.0, "y": 630.0}, "/boards/0/items/12/states": [], "/boards/0/items/14/states": ["selected"]}}, "note": "the script selected the third tile of the hand"}
+{"method": "click_at", "params": {"x": 306, "y": 630, "space": "scene"}, "expect": {"equal": {"consumed": true}}, "note": "the centre of the first tile of the hand, as board_state answered it"}
+{"method": "step", "params": {"frames": 30, "dt": 0.016666666666666666}}
+{"method": "board_state", "expect": {"pointers": {"/boards/0/items/12/states": ["selected"], "/boards/0/items/12/marks": ["hovered"], "/boards/0/items/14/states": []}, "logClean": true}, "note": "the tap reached the model, which selects one tile at a time"}

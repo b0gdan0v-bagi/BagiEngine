@@ -1,6 +1,6 @@
-// The board scene of `BagiDemo --board` (config/SceneConfig.xml, config/nodes/, Components/DemoBoardComponent.h), played through the buttons of its
-// panel. The demo's configs are not mounted in the test environment: the node files and the words are read from the source folder, and every sprite of
-// the library gets a texture that loads without the demo's assets.
+// The board scene of `BagiDemo --board` (config/SceneConfig.xml, config/nodes/, config/DemoBoardBindings.xml, Components/DemoBoardComponent.h),
+// played through the buttons of its panel and with the pointer. The demo's configs are not mounted in the test environment: the node files, the
+// bindings and the words are read from the source folder, and every sprite of the library gets a texture that loads without the demo's assets.
 
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Board/ItemBoardComponent.h>
@@ -16,6 +16,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/UITestSupport.h>
+#include <EASTL/algorithm.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -33,6 +34,7 @@ namespace BECore::Demo::Tests {
 
         // The keys the script deals, in the order it adds the items
         constexpr uint32_t kTopOfWall = 12;
+        constexpr uint32_t kFirstHandTile = 13;
         constexpr uint32_t kSelectedTile = 15;
         constexpr uint32_t kLastHandTile = 17;
         constexpr uint32_t kFirstFarTile = 25;  // of the discards of the far seat
@@ -53,6 +55,9 @@ namespace BECore::Demo::Tests {
         constexpr Vec2 kLastOfFourInHand{488.0f, 630.0f};
         constexpr Vec2 kTopOfWallSlot{110.0f, 326.0f};
         constexpr Vec2 kFarSeat{409.0f, 55.0f};
+        constexpr Vec2 kFirstHandSlot{306.0f, 630.0f};
+        constexpr float kHoverLift = 6.0f;
+        constexpr Vec2 kNowhere{600.0f, 500.0f};  // no zone is there
         constexpr Vec2 kAttackerSquare{796.0f, 290.0f};
         constexpr Vec2 kTargetSquare{860.0f, 226.0f};
         constexpr Vec2 kFirstChipSlot{870.0f, 450.0f};
@@ -121,6 +126,35 @@ namespace BECore::Demo::Tests {
                 ASSERT_NO_FATAL_FAILURE(Press(kStep));
                 Run(kSecond);
             }
+        }
+
+        /// A motion of the mouse to @p point, with the left button held for a @p drag
+        static void MoveTo(Vec2 point, bool drag = false) {
+            CoreManager::GetUIInput().DispatchMouseMotion(BECore::Tests::Motion(point.x, point.y, drag ? SDL_BUTTON_LMASK : 0));
+        }
+
+        static void PressAt(Vec2 point) {
+            BECore::Tests::PressLeftAt(point.x, point.y);
+        }
+
+        static void ReleaseAt(Vec2 point) {
+            CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(point.x, point.y, false));
+        }
+
+        /// A tap at @p point, after which the pointer is taken away from the board and the board comes to rest
+        void TapAt(Vec2 point) {
+            PressAt(point);
+            ReleaseAt(point);
+            MoveTo(kNowhere);
+            Run(kSecond);
+        }
+
+        /// A drag of what is at @p from, held at @p to
+        void DragTo(Vec2 from, Vec2 to) {
+            PressAt(from);
+            MoveTo(to, true);
+            Update();
+            Draw();
         }
 
         SceneNode& Item(uint32_t key) const {
@@ -295,10 +329,91 @@ namespace BECore::Demo::Tests {
         ExpectAt(kSelectedTile, {kSelectedSlot.x, kSelectedSlot.y - kTileLift});
     }
 
+    TEST_F(DemoBoardTest, ThePointerLiftsATileOfTheHandAndATapSelectsOneAtATime) {
+        const Vec2 hovered{kSelectedSlot.x, kSelectedSlot.y - kHoverLift};
+        const Vec2 selected{kSelectedSlot.x, kSelectedSlot.y - kTileLift};
+
+        MoveTo(kSelectedSlot);
+        Run(kSecond);
+        ExpectAt(kSelectedTile, hovered);
+        MoveTo(kNowhere);
+        Run(kSecond);
+        ExpectAt(kSelectedTile, kSelectedSlot);
+
+        TapAt(kSelectedSlot);
+        ExpectAt(kSelectedTile, selected);
+        EXPECT_TRUE(Part(kSelectedTile, "Mark").IsVisible());
+
+        TapAt(kFirstHandSlot);
+        ExpectAt(kFirstHandTile, {kFirstHandSlot.x, kFirstHandSlot.y - kTileLift});
+        ExpectAt(kSelectedTile, kSelectedSlot);
+
+        TapAt(kFirstHandSlot);
+        ExpectAt(kFirstHandTile, kFirstHandSlot);
+        ExpectNoErrors();
+    }
+
+    TEST_F(DemoBoardTest, ADragDiscardsATileAndAPieceCapturesWhatStandsOnItsNewSquare) {
+        const BECore::Tests::ActionLog actions;
+
+        DragTo(kFirstHandSlot, kEighthNearDiscard);
+        ASSERT_TRUE(_board->IsGrabbed(kFirstHandTile));
+        ReleaseAt(kEighthNearDiscard);
+        MoveTo(kNowhere);
+        EXPECT_TRUE(_board->IsMoving(kFirstHandTile)) << "from where it was dropped";
+        Run(kSecond);
+
+        ExpectAt(kFirstHandTile, kEighthNearDiscard);
+        ExpectAt(kLastHandTile, kLastOfFourInHand);
+        const auto landed = [&actions](StringView zone) {
+            return eastl::any_of(actions.All().begin(), actions.All().end(),
+                                 [zone](const BECore::Tests::ActionLog::Entry& entry) { return entry.action == "DemoBoardLanded"_intern && entry.value.ToStringView() == zone; });
+        };
+        EXPECT_TRUE(landed("DiscardNear"));
+        EXPECT_FALSE(landed("Squares"));
+
+        DragTo(kAttackerSquare, kTargetSquare);
+        ReleaseAt(kTargetSquare);
+        MoveTo(kNowhere);
+        EXPECT_EQ(_board->FindItemNode(kTarget), nullptr) << "captured";
+        Run(kSecond);
+
+        ExpectAt(kAttacker, kTargetSquare);
+        EXPECT_EQ(_board->GetItemCount(), kDealtItems - 1);
+        EXPECT_TRUE(landed("Squares"));
+        ExpectNoErrors();
+    }
+
+    TEST_F(DemoBoardTest, ADropThatTheRulesOrTheModelRefuseSendsTheItemBack) {
+        // A tile on the squares, which no rule allows, a piece onto its own square, which the model refuses, and a piece let go over nothing
+        const struct {
+            uint32_t key;
+            Vec2 from;
+            Vec2 to;
+        } drops[] = {{kFirstHandTile, kFirstHandSlot, kAttackerSquare}, {kAttacker, kAttackerSquare, {kAttackerSquare.x, kAttackerSquare.y + 24.0f}}, {kAttacker, kAttackerSquare, kNowhere}};
+
+        for (const auto& drop : drops) {
+            DragTo(drop.from, drop.to);
+            ASSERT_TRUE(_board->IsGrabbed(drop.key));
+            ReleaseAt(drop.to);
+            MoveTo(kNowhere);
+            Run(kSecond);
+
+            EXPECT_FALSE(_board->IsGrabbed(drop.key));
+            ExpectAt(drop.key, drop.from);
+        }
+        EXPECT_EQ(_board->GetItemCount(), kDealtItems);
+        ExpectAt(kLastHandTile, kLastOfFiveInHand);
+        ExpectNoErrors();
+    }
+
     TEST_F(DemoBoardTest, ASteadyFrameOfAPlayedBoardAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(Play(kMovesOfTheScript));
+        // With the pointer resting on a tile of the hand
+        MoveTo(kFirstHandSlot);
         Run(kSecond);
         BECore::Tests::ExpectNoAllocations([this] {
+            MoveTo(kFirstHandSlot);
             Update();
             Draw();
             Update();

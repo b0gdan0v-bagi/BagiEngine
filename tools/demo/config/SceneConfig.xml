@@ -555,6 +555,24 @@
               </moves>
             </component>
             <component type="DemoBoardComponent" />
+            <!-- What the pointer may do; DemoBoardBindings brings the actions to the model -->
+            <component type="ItemGesturesComponent">
+              <rules>
+                <rule gesture="Hover" from="Hand" state="hovered" />
+                <rule gesture="Hover" from="Squares" state="hovered" />
+                <rule gesture="Tap" from="Hand" action="DemoBoardSelect" />
+                <rule gesture="Drag" from="Hand" action="DemoBoardDiscard">
+                  <to>
+                    <zone value="DiscardNear" />
+                  </to>
+                </rule>
+                <rule gesture="Drag" from="Squares" action="DemoBoardMovePiece">
+                  <to>
+                    <zone value="Squares" />
+                  </to>
+                </rule>
+              </rules>
+            </component>
           </components>
           <children>
             <node name="Wall">
@@ -609,6 +627,12 @@
               </components>
             </node>
           </children>
+        </node>
+        <!-- The wiring of the board to its model, in data -->
+        <node name="BoardBindings">
+          <components>
+            <component type="BindingsComponent" document="DemoBoardBindings" />
+          </components>
         </node>
         <node name="BoardPanel" layer="10">
           <components>

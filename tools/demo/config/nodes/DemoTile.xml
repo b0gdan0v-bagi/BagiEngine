@@ -9,6 +9,7 @@
     </component>
     <component type="ItemStatesComponent">
       <states>
+        <state name="hovered" duration="0.1" offsetY="-6" />
         <state name="selected" duration="0.15" offsetY="-14">
           <set>
             <override node="Mark" value="true" />

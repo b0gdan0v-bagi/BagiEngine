@@ -31,6 +31,7 @@ namespace BECore::Demo {
     struct DemoBoardNames {
         static constexpr auto scene = "BoardScene"_intern;
         static constexpr StringView flag = "--board";
+        static constexpr StringView bindingsConfig = "DemoBoardBindings";
         static constexpr auto stepAction = "DemoBoardStep"_intern;
         static constexpr auto resetAction = "DemoBoardReset"_intern;
         // The nodes of the zones

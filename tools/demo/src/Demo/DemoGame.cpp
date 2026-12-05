@@ -13,6 +13,7 @@ namespace BECore::Demo {
 
         // Strict values, as ReadBindings reads: a release reads the cooked file
         const CookableConfig<BindingsDocument> kBindingsCooker{DemoNames::bindingsConfig, true};
+        const CookableConfig<BindingsDocument> kBoardBindingsCooker{DemoBoardNames::bindingsConfig, true};
 
     }  // namespace
 

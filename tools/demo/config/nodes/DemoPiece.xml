@@ -6,6 +6,7 @@
     <component type="RectComponent" width="64" height="64" />
     <component type="ItemStatesComponent">
       <states>
+        <state name="hovered" duration="0.1" scale="1.08" />
         <state name="selected" duration="0.15" offsetY="-6" scale="1.12">
           <set>
             <override node="Mark" value="true" />
