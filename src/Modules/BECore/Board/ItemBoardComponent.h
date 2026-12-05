@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Board/BoardHit.h>
+#include <BECore/Board/BoardSlots.h>
 #include <BECore/Board/BoardView.h>
 #include <BECore/Board/BoardZones.h>
 #include <BECore/Board/ItemFaceComponent.h>
@@ -42,11 +44,16 @@ namespace BECore {
      * An item is in the view states its view and its marks (SetItemState()) name, as the ItemStatesComponent of its prefab says; a new instance is
      * in them without a transition.
      *
+     * HitTest() says what is under a ray. It reads the zones as they are now and changes nothing of the board. An item is hit by the box of its root
+     * both where its slot puts it and where its states show it, so one that a state lifts does not flicker under a pointer that rests; an item that
+     * cannot be seen, one in flight and one that waits to leave are passed over. A slot has the box its zone gives an item there, and a zone whose
+     * node is not visible in the tree has no slot and no area. A board that sleeps or is in no scene has nothing under any ray.
+     *
      * **A limit:** a board component removed from a node that stays leaves its items there as they were; remove the node.
      *
      * Not to be called while the scene draws.
      */
-    class ItemBoardComponent : public IComponent {
+    class ItemBoardComponent : public IComponent, public IBoardHitTest {
         BE_CLASS(ItemBoardComponent, ICON = layout - dashboard, CATEGORY = logic)
     public:
         ItemBoardComponent() = default;
@@ -110,6 +117,8 @@ namespace BECore {
             return _byKey.size();
         }
 
+        [[nodiscard]] Optional<BoardHit> HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) override;
+
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
         bool HasOnDraw() const override {
@@ -159,7 +168,22 @@ namespace BECore {
             bool leaving = false;  // of an item whose key is gone, in OrderItems()
         };
 
+        /// A shown item as HitTest() counts the slots of its zone
+        struct Standing {
+            uint32_t zone = 0;  // the position in _hitZones
+            int32_t index = 0;
+            int32_t drawKey = 0;
+            uint32_t key = 0;
+            Vec2 size;
+            bool resting = false;  // on its slot, not on its way to it
+        };
+
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
+
+        /// Adds to _hits the items under @p ray and lists in _standing those of the zones of _hitZones, by zone, slot and draw key
+        void CollectItemHits(const BoardRay& ray, const BoardSpace& space);
+        /// Adds to _hits the slots and the area under @p ray of the zone at @p zoneAt of _hitZones, whose items are @p items
+        void CollectZoneHits(const BoardRay& ray, const BoardSpace& space, uint32_t zoneAt, Span<const Standing> items, Vec2 namedSize);
 
         /// The node of the board while it is in the tree of a scene
         [[nodiscard]] SceneNode* TryGetBoardNode() const;
@@ -228,9 +252,12 @@ namespace BECore {
         ItemPrefabPool _pool;
         ItemStore<Item> _items;
         FlatMap<uint32_t, ItemHandle> _byKey;
-        FlatSet<uint64_t> _itemNodes;   // the runtime id of every instance the pool ever gave: what is no zone of the board
-        Vector<BoardZone> _zones;       // what the items were placed from
-        Vector<BoardZone> _scanned;     // scratch of IsOutdated()
+        FlatSet<uint64_t> _itemNodes;  // the runtime id of every instance the pool ever gave: what is no zone of the board
+        Vector<BoardZone> _zones;      // what the items were placed from
+        Vector<BoardZone> _scanned;    // scratch of IsOutdated()
+        Vector<BoardZone> _hitZones;   // scratch of HitTest(), as are the next two
+        Vector<Standing> _standing;
+        Vector<BoardHitCandidate> _hits;
         Vector<Entry> _entries;         // scratch of Apply()
         Vector<int32_t> _slotCounts;    // scratch of PlaceItems(), by zone
         Vector<ItemHandle> _moving;     // the items with a move, in the order the moves began

@@ -296,6 +296,36 @@ namespace BECore::Tests {
         ExpectAt(*row, Query(0, 2), -35.0f, 0.0f);
     }
 
+    TEST_F(ItemZoneTest, EachLayoutSaysHowManyOfItsSlotsAPointerMayHit) {
+        constexpr int32_t kMost = std::numeric_limits<int32_t>::max();
+        auto row = New<RowZoneComponent>();
+        auto grid = New<GridZoneComponent>();
+        auto ring = New<RingZoneComponent>();
+
+        // By default the next free one is there too
+        EXPECT_EQ(row->CountSlots(Query(0, 0)), 1);
+        EXPECT_EQ(row->CountSlots(Query(0, 3)), 4);
+        // Declared rows: every cell, and those of the items beyond them
+        grid->SetGrid(3, 2);
+        EXPECT_EQ(grid->CountSlots(Query(0, 0)), 6);
+        EXPECT_EQ(grid->CountSlots(Query(0, 8)), 8);
+        // A grid that grows: the rows in use and one more
+        grid->SetGrid(3, 0);
+        EXPECT_EQ(grid->CountSlots(Query(0, 0)), 3);
+        EXPECT_EQ(grid->CountSlots(Query(0, 3)), 6);
+        EXPECT_EQ(grid->CountSlots(Query(0, 4)), 9);
+        // Another slot of a ring would move them all
+        EXPECT_EQ(ring->CountSlots(Query(0, 0)), 1);
+        EXPECT_EQ(ring->CountSlots(Query(0, 5)), 5);
+
+        grid->SetGrid(kMost, kMost);
+        EXPECT_EQ(grid->CountSlots(Query(0, kMost)), kMost);
+        grid->SetGrid(kMost, 0);
+        EXPECT_EQ(grid->CountSlots(Query(0, kMost)), kMost);
+        EXPECT_EQ(row->CountSlots(Query(0, kMost)), kMost);
+        EXPECT_EQ(row->CountSlots(Query(0, -5)), 1);
+    }
+
     TEST_F(ItemZoneTest, PlacingASlotAllocatesNothing) {
         auto row = New<RowZoneComponent>();
         auto grid = New<GridZoneComponent>();

@@ -49,6 +49,16 @@ A face is data: `ItemFaceComponent` on a node of the item prefab turns the `face
 - **A sleeping board** hides its items, keeps taking views and moves nothing; it places them anew when woken.
 - **A removed board component** leaves its items behind (the class comment): there is no hook at a removal.
 
+## Hit testing
+
+`IBoardHitTest` (`BoardHit.h`), which the board implements, says which item, slot or zone area is under a ray in scene space. Its comment holds the order of the answers, the class comment of the board what is passed over.
+
+- **A ray, a list and a filter**, not a point and one winner: a 3D camera gives scene rays, and a layer that takes no gesture must not shield what is under it.
+- **A pure read**: it walks the zones as they are now and places nothing, so it may be asked from inside a pointer dispatch. Items answer where they were last placed.
+- **The slot geometry is one place** (`BoardSlots.h`): a slot is asked of its layout with the count and the item size the board itself would place an item there with, so the free slot a pointer finds is where an item put there stands.
+- **How many slots there are is the layout's** (`CountSlots()`), held within `kMaxZoneSlots`. A slot needs a size: the zone's slot size, else that of an item standing in it, else of the item the caller names; with none the zone has its area only.
+- **A hidden zone node does not hide its items** (they are children of the board node): it only takes away the zone's slots and area.
+
 ## Zones
 
 A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base; each layout's contract is on its class.

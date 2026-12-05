@@ -18,6 +18,14 @@ namespace BECore {
 
     }  // namespace
 
+    int32_t ItemZoneComponent::CountSlots(const ItemSlotQuery& query) const {
+        return eastl::clamp(query.count, 0, std::numeric_limits<int32_t>::max() - 1) + 1;
+    }
+
+    Vec2 ItemZoneComponent::GetSlotSize() const {
+        return {SideOf(_slotWidth), SideOf(_slotHeight)};
+    }
+
     void ItemZoneComponent::SetSlotSize(Vec2 size) {
         if (size != Vec2{_slotWidth, _slotHeight}) {
             _slotWidth = size.x;
@@ -45,9 +53,8 @@ namespace BECore {
     }
 
     Vec2 ItemZoneComponent::ResolveSlotSize(Vec2 itemSize) const {
-        const float width = SideOf(_slotWidth);
-        const float height = SideOf(_slotHeight);
-        return {width > 0.0f ? width : SideOf(itemSize.x), height > 0.0f ? height : SideOf(itemSize.y)};
+        const Vec2 slot = GetSlotSize();
+        return {slot.x > 0.0f ? slot.x : SideOf(itemSize.x), slot.y > 0.0f ? slot.y : SideOf(itemSize.y)};
     }
 
     Vec2 ItemZoneComponent::GetGap() const {

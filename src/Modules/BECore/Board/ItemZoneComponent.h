@@ -32,6 +32,18 @@ namespace BECore {
         /// Safe for any @p query, a negative index and sizes that are no numbers included (Sanitized())
         [[nodiscard]] virtual ItemPlacement PlaceSlot(const ItemSlotQuery& query) const = 0;
 
+        /**
+         * @brief How many slots of the zone, counted from 0, a pointer may hit: those of its items and those an item could be put into. By default one
+         * above the items, the next free one
+         *
+         * The `count` of @p query is the highest index among the items of the zone plus one, zero with none; its `index` says nothing. Takes any
+         * input, as PlaceSlot() does; whoever walks the slots holds the answer within a limit of its own.
+         */
+        [[nodiscard]] virtual int32_t CountSlots(const ItemSlotQuery& query) const;
+
+        /// The size every slot has; a side that is zero leaves the item its own
+        [[nodiscard]] Vec2 GetSlotSize() const;
+
         /// Moves whenever the answers of PlaceSlot() may differ for the same query
         [[nodiscard]] uint32_t GetLayoutVersion() const {
             return _layoutVersion;

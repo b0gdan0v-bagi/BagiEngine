@@ -34,6 +34,10 @@ namespace BECore {
         return placement;
     }
 
+    int32_t RingZoneComponent::CountSlots(const ItemSlotQuery& query) const {
+        return eastl::max(query.count, 1);
+    }
+
     void RingZoneComponent::SetArc(float startDegrees, float sweepDegrees) {
         if (startDegrees != _startDegrees || sweepDegrees != _sweepDegrees) {
             _startDegrees = startDegrees;

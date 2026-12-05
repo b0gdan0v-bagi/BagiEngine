@@ -11,15 +11,6 @@ namespace BECore {
 
     namespace {
 
-        /// The turn of @p rotation as 2D sees it, the heading of the turned X axis, in radians clockwise on the screen
-        float HeadingOf(const Quat& rotation) {
-            const float x = rotation.x;
-            const float y = rotation.y;
-            const float z = rotation.z;
-            const float w = rotation.w;
-            return std::atan2(2.0f * (x * y + z * w), w * w + x * x - y * y - z * z);
-        }
-
         Vec2 PivotInBox(const RectComponent* rect) {
             if (rect == nullptr) {
                 return {};
@@ -71,6 +62,14 @@ namespace BECore {
         }
 
     }  // namespace
+
+    float HeadingOf(const Quat& rotation) {
+        const float x = rotation.x;
+        const float y = rotation.y;
+        const float z = rotation.z;
+        const float w = rotation.w;
+        return std::atan2(2.0f * (x * y + z * w), w * w + x * x - y * y - z * z);
+    }
 
     bool BoardZone::IsSameAs(const BoardZone& other) const {
         return layout == other.layout && name == other.name && layoutVersion == other.layoutVersion && area == other.area && toBoard.axisX == other.toBoard.axisX &&

@@ -33,6 +33,14 @@ namespace BECore {
         return MakePlacement(slotQuery, {slot.x * 0.5f + static_cast<float>(column) * pitchX, slot.y * 0.5f + static_cast<float>(row) * pitchY, 0.0f});
     }
 
+    int32_t GridZoneComponent::CountSlots(const ItemSlotQuery& query) const {
+        const int64_t columns = eastl::max(_columns, 1);
+        const int64_t rows = eastl::max(_rows, 0);
+        const int64_t count = eastl::max(query.count, 0);
+        const int64_t slots = rows > 0 ? eastl::max(rows * columns, count) : ((count + columns - 1) / columns + 1) * columns;
+        return static_cast<int32_t>(eastl::min<int64_t>(slots, std::numeric_limits<int32_t>::max()));
+    }
+
     void GridZoneComponent::SetGrid(int32_t columns, int32_t rows) {
         if (columns != _columns || rows != _rows) {
             _columns = columns;

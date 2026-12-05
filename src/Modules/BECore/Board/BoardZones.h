@@ -3,6 +3,7 @@
 #include <BECore/Board/ItemPlacement.h>
 #include <BECore/Board/ItemZoneComponent.h>
 #include <BECore/Math/Affine2D.h>
+#include <BECore/Math/Quat.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
@@ -40,6 +41,9 @@ namespace BECore {
      * zones are that board's.
      */
     void CollectBoardZones(const SceneNode& boardNode, const FlatSet<uint64_t>& itemNodes, Vector<BoardZone>& zones);
+
+    /// The turn of @p rotation as 2D sees it, the heading of the turned X axis, in radians clockwise on the screen
+    [[nodiscard]] float HeadingOf(const Quat& rotation);
 
     /// @p slot, an answer of the layout of @p zone, in the board's box space, with @p order as its place in the zone's draw order
     [[nodiscard]] ItemPlacement PlaceInBoard(const BoardZone& zone, const ItemPlacement& slot, int32_t order);

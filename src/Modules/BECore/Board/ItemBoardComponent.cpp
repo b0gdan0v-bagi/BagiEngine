@@ -31,11 +31,6 @@ namespace BECore {
             }
         }
 
-        /// The number of slots a zone has when @p index is the highest among its items
-        int32_t SlotsUpTo(int32_t index) {
-            return eastl::clamp(index, 0, std::numeric_limits<int32_t>::max() - 1) + 1;
-        }
-
         Vec2 BoxSizeOf(const SceneNode& node) {
             const RectComponent* const rect = node.FindRect();
             return rect != nullptr ? rect->GetSize() : Vec2{};
@@ -134,6 +129,105 @@ namespace BECore {
             return std::nullopt;
         }
         return item->placement;
+    }
+
+    Optional<BoardHit> ItemBoardComponent::HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) {
+        const SceneNode* const boardNode = TryGetBoardNode();
+        if (boardNode == nullptr || !IsEnabled()) {
+            return std::nullopt;
+        }
+        const Optional<BoardSpace> space = FindBoardSpace(*boardNode);
+        if (!space) {
+            return std::nullopt;
+        }
+        // Not _zones: those are what the items were placed from, and a board that shows nothing yet has slots to hit all the same
+        CollectBoardZones(*boardNode, _itemNodes, _hitZones);
+        _hits.clear();
+        CollectItemHits(ray, *space);
+        const Item* const named = FindShown(sizeAs);
+        const Vec2 namedSize = named != nullptr ? BoxSizeOf(*named->node) : Vec2{};
+        size_t first = 0;
+        for (uint32_t zoneAt = 0; zoneAt < _hitZones.size(); ++zoneAt) {
+            size_t end = first;
+            while (end < _standing.size() && _standing[end].zone == zoneAt) {
+                ++end;
+            }
+            CollectZoneHits(ray, *space, zoneAt, {_standing.data() + first, end - first}, namedSize);
+            first = end;
+        }
+        _hitZones.clear();
+        eastl::sort(_hits.begin(), _hits.end(), [](const BoardHitCandidate& a, const BoardHitCandidate& b) { return a.IsAbove(b); });
+        for (const BoardHitCandidate& candidate : _hits) {
+            if (accept(candidate.hit)) {
+                return candidate.hit;
+            }
+        }
+        return std::nullopt;
+    }
+
+    void ItemBoardComponent::CollectItemHits(const BoardRay& ray, const BoardSpace& space) {
+        _standing.clear();
+        for (const auto& [key, handle] : _byKey) {
+            const Item* const item = FindShown(key);
+            if (item == nullptr) {
+                continue;
+            }
+            const Vec2 size = BoxSizeOf(*item->node);
+            const bool resting = !item->move;
+            const int32_t drawKey = item->node->GetDrawKey();
+            const auto zone = eastl::find_if(_hitZones.begin(), _hitZones.end(), [item](const BoardZone& candidate) { return candidate.name == item->zone; });
+            if (zone != _hitZones.end()) {
+                _standing.push_back({.zone = static_cast<uint32_t>(zone - _hitZones.begin()), .index = item->index, .drawKey = drawKey, .key = key, .size = size, .resting = resting});
+            }
+            if (!resting || !item->node->IsVisibleInTree()) {
+                continue;
+            }
+            const ItemPlacement shown = item->states != nullptr ? item->states->ChangePlacement(item->placement) : item->placement;
+            if (space.IsUnder(ray, MakeBoardQuad(item->placement, size)) || space.IsUnder(ray, MakeBoardQuad(shown, size))) {
+                _hits.push_back({.hit = {.key = key, .zone = item->zone, .index = item->index}, .tier = BoardHitTier::Item, .major = item->node->GetLayer(), .minor = drawKey});
+            }
+        }
+        eastl::sort(_standing.begin(), _standing.end(), [](const Standing& a, const Standing& b) {
+            if (a.zone != b.zone) {
+                return a.zone < b.zone;
+            }
+            return a.index != b.index ? a.index < b.index : a.drawKey < b.drawKey;
+        });
+    }
+
+    void ItemBoardComponent::CollectZoneHits(const BoardRay& ray, const BoardSpace& space, uint32_t zoneAt, Span<const Standing> items, Vec2 namedSize) {
+        const BoardZone& zone = _hitZones[zoneAt];
+        const SceneNode* const node = zone.layout->TryGetNode();
+        if (node == nullptr || !node->IsVisibleInTree()) {
+            return;
+        }
+        const int32_t major = static_cast<int32_t>(zoneAt);
+        if (const Optional<BoardQuad> area = FindZoneArea(zone); area && space.IsUnder(ray, *area)) {
+            _hits.push_back({.hit = {.zone = zone.name}, .tier = BoardHitTier::Area, .major = major});
+        }
+        const int32_t itemCount = items.empty() ? 0 : SlotsUpTo(items.back().index);
+        const auto sized = eastl::find_if(items.begin(), items.end(), [&zone](const Standing& item) { return ResolveSlotItemSize(*zone.layout, item.size).has_value(); });
+        const Vec2 freeSize = sized != items.end() ? sized->size : namedSize;
+        const int32_t slots = CountZoneSlots(zone, itemCount, ResolveSlotItemSize(*zone.layout, freeSize).value_or(freeSize));
+        const Standing* next = items.begin();
+        for (int32_t index = 0; index < slots; ++index) {
+            // The items are in the order of their slots, and on one slot the one drawn on top comes last
+            const Standing* resting = nullptr;
+            for (; next != items.end() && next->index <= index; ++next) {
+                if (next->index == index && next->resting) {
+                    resting = next;
+                }
+            }
+            const Optional<Vec2> size = ResolveSlotItemSize(*zone.layout, resting != nullptr ? resting->size : freeSize);
+            if (!size) {
+                continue;
+            }
+            const ItemPlacement slot = PlaceSlotInBoard(zone, itemCount, index, *size);
+            if (space.IsUnder(ray, MakeBoardQuad(slot, *size))) {
+                const uint32_t key = resting != nullptr ? resting->key : 0;
+                _hits.push_back({.hit = {.key = key, .zone = zone.name, .index = index}, .tier = BoardHitTier::Slot, .major = major, .minor = *slot.order});
+            }
+        }
     }
 
     const ItemBoardComponent::Item* ItemBoardComponent::FindShown(uint32_t key) const {
@@ -371,10 +465,7 @@ namespace BECore {
     }
 
     ItemPlacement ItemBoardComponent::SlotInBoard(uint32_t zoneAt, int32_t index, Vec2 itemSize) const {
-        const BoardZone& zone = _zones[zoneAt];
-        const int32_t count = eastl::max(_slotCounts[zoneAt], SlotsUpTo(index));
-        const ItemPlacement slot = zone.layout->PlaceSlot({.index = index, .count = count, .area = zone.area, .itemSize = itemSize});
-        return PlaceInBoard(zone, slot, slot.order.value_or(index));
+        return PlaceSlotInBoard(_zones[zoneAt], _slotCounts[zoneAt], index, itemSize);
     }
 
     Optional<ItemPlacement> ItemBoardComponent::SpawnPlace(const BoardViewItem& shown, Vec2 itemSize) {

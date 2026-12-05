@@ -19,6 +19,8 @@ namespace BECore {
         ~GridZoneComponent() override = default;
 
         [[nodiscard]] ItemPlacement PlaceSlot(const ItemSlotQuery& query) const override;
+        /// Every cell of the declared rows, and those of items beyond them; a grid that grows has the rows in use and one more
+        [[nodiscard]] int32_t CountSlots(const ItemSlotQuery& query) const override;
 
         void SetGrid(int32_t columns, int32_t rows);
         void SetFlip(bool flipX, bool flipY);

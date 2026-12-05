@@ -18,6 +18,8 @@ namespace BECore {
         ~RingZoneComponent() override = default;
 
         [[nodiscard]] ItemPlacement PlaceSlot(const ItemSlotQuery& query) const override;
+        /// The slots of its items, at least one: another slot would move them all
+        [[nodiscard]] int32_t CountSlots(const ItemSlotQuery& query) const override;
 
         void SetArc(float startDegrees, float sweepDegrees);
         void SetFaceCentre(bool faceCentre);
