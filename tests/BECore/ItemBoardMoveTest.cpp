@@ -290,13 +290,13 @@ namespace BECore::Tests {
     TEST_F(ItemBoardMoveTest, TheDurationScaleStretchesTheRunningMovesAndZeroMakesNone) {
         Arrivals arrivals(*_board);
         Show({MakeBoardItem(1, "Hand"_intern, 0)});
-        _board->SetMoveDurationScale(2.0f);
+        _board->SetDurationScale(2.0f);
         Show({MakeBoardItem(1, "Discard"_intern, 0)});
         Step(0.25);
         Step(0.25);
         ExpectCentre(1, 105.0f, 105.0f);
 
-        _board->SetMoveDurationScale(0.0f);
+        _board->SetDurationScale(0.0f);
         Step(0.0);
         EXPECT_FALSE(_board->IsMoving());
         ExpectCentre(1, 105.0f, 200.0f);

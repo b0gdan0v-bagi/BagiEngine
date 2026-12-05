@@ -6,6 +6,7 @@
 #include <BECore/Board/ItemMoves.h>
 #include <BECore/Board/ItemPlacement.h>
 #include <BECore/Board/ItemPrefabPool.h>
+#include <BECore/Board/ItemStateRun.h>
 #include <BECore/Board/ItemStore.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
@@ -38,6 +39,9 @@ namespace BECore {
      * item at once and bends the way of a moving one. When a move lands, the member event `itemArrived` (ItemArrival) is emitted, with the board
      * consistent, so a listener may publish the next view.
      *
+     * An item is in the view states its view and its marks (SetItemState()) name, as the ItemStatesComponent of its prefab says; a new instance is
+     * in them without a transition.
+     *
      * **A limit:** a board component removed from a node that stays leaves its items there as they were; remove the node.
      *
      * Not to be called while the scene draws.
@@ -63,12 +67,21 @@ namespace BECore {
         /// Lands every move now and lets go of what waits for one: for a reset or a load
         BE_FUNCTION void FinishMoves();
 
-        /// Multiplies the duration of every move, the running ones included: a game's animation speed. Zero (also a negative or no number): no moves
-        BE_FUNCTION void SetMoveDurationScale(float scale);
+        /// Multiplies the duration of every move and every transition of a state, the running ones included: a game's animation speed. Zero (also a negative or no number): none takes time
+        BE_FUNCTION void SetDurationScale(float scale);
 
-        [[nodiscard]] float GetMoveDurationScale() const {
+        [[nodiscard]] float GetDurationScale() const {
             return _durationScale;
         }
+
+        /**
+         * @brief Marks the item of @p key as being in the state @p name, or takes the mark away: what code knows and the view does not, such as where the
+         * pointer is
+         *
+         * The item is in the states of its view and of its marks together. The marks last as long as the board shows the key; a key it does not show
+         * takes none.
+         */
+        BE_FUNCTION void SetItemState(uint32_t key, PoolString name, bool marked);
 
         [[nodiscard]] bool IsMoving() const {
             return !_moving.empty();
@@ -89,7 +102,7 @@ namespace BECore {
         /// The root node of the item of @p key, null while the board shows none; valid until the board or its tree changes
         [[nodiscard]] SceneNode* FindItemNode(uint32_t key) const;
 
-        /// Where the item of @p key stands now in the box space the children of the board node are placed in, with its place in the draw order of its zone
+        /// Where the item of @p key stands now in the box space the children of the board node are placed in, with its place in the draw order of its zone; what its states add is not in it
         [[nodiscard]] Optional<ItemPlacement> FindPlacement(uint32_t key) const;
 
         /// The items of the keys that are shown; an instance that waits for a move to land is none
@@ -126,7 +139,13 @@ namespace BECore {
             Optional<ItemMove> move;
             Optional<uint32_t> leftWith;  // set once the key is gone: the batch whose moves the instance waits for
             int32_t lift = 0;             // what is added to the layers of the instance now
-            bool isNew = true;            // not placed yet
+            PoolString face;              // the one shown now
+            SmallVector<PoolString, 2> viewStates;
+            SmallVector<PoolString, 2> marks;
+            ItemStateRun* states = nullptr;  // that of the instance, in _stateRuns; null when the prefab declares none
+            bool isNewInstance = true;       // its states are not entered yet
+            bool inTransition = false;       // listed in _blending
+            bool isNew = true;               // not placed yet
         };
 
         /// An item of the view that has a zone, while the view is applied
@@ -184,8 +203,19 @@ namespace BECore {
         void SetLift(Item& item, int32_t lift) const;
         void ReportUnknownZone(PoolString zone, StringView consequence);
 
-        /// @return false when the root of the item is to be invisible for its face
-        bool ShowFace(const Item& item, PoolString face);
+        void ShowFace(Item& item, PoolString face);
+        /// Makes the nodes of the instance of @p item visible or not, as its face and its states say together
+        void ShowNodes(const Item& item) const;
+        [[nodiscard]] static bool IsNodeShown(const Item& item, const SceneNode& node);
+        /// Writes the root transform of @p item: its placement and what its states add
+        static void WriteRoot(const Item& item);
+
+        /// The run of the states of the instance @p root, made when the instance is new
+        [[nodiscard]] ItemStateRun* FindStateRun(PoolString prefab, SceneNode& root);
+        /// Puts @p item into the states of its view and its marks; @p atOnce: with no transition
+        void EnterStates(ItemHandle handle, Item& item, bool atOnce);
+        void StepStates(float seconds);
+        void ReportUnknownStates(const Item& item, Span<const PoolString> names);
 
         [[nodiscard]] const Item* FindShown(uint32_t key) const;
 
@@ -210,12 +240,16 @@ namespace BECore {
         float _durationScale = 1.0f;
         bool _reporting = false;
         ItemFaceIds _faceIds;
+        HashMap<PoolString, UniquePtr<ItemStatePlan>> _statePlans;  // by prefab
+        HashMap<uint64_t, UniquePtr<ItemStateRun>> _stateRuns;      // by the runtime id of the instance, kept while the pool keeps it
+        Vector<ItemHandle> _blending;                               // the items with a transition of a state
 
         // What was reported, so that each problem is one line of the log
         bool _reportedZeroKey = false;
         FlatSet<uint32_t> _reportedKeys;
         HashSet<PoolString> _reportedZones;
         HashSet<PoolString> _rootlessPrefabs;  // no instance is made of these again
+        HashSet<PoolString> _reportedStates;
     };
 
 }  // namespace BECore

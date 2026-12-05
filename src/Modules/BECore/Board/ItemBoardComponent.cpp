@@ -74,8 +74,32 @@ namespace BECore {
         ReportArrivals();
     }
 
-    void ItemBoardComponent::SetMoveDurationScale(float scale) {
+    void ItemBoardComponent::SetDurationScale(float scale) {
         _durationScale = std::isfinite(scale) && scale > 0.0f ? scale : 0.0f;
+    }
+
+    void ItemBoardComponent::SetItemState(uint32_t key, PoolString name, bool marked) {
+        if (FindShown(key) == nullptr) {
+            return;
+        }
+        const ItemHandle handle = FindItem(key);
+        Item& item = *_items.Find(handle);
+        const auto mark = eastl::find(item.marks.begin(), item.marks.end(), name);
+        if (marked == (mark != item.marks.end())) {
+            return;
+        }
+        if (marked) {
+            item.marks.push_back(name);
+            ReportUnknownStates(item, {&name, 1});
+        } else {
+            item.marks.erase(mark);
+        }
+        EnterStates(handle, item, !IsEnabled() || _durationScale <= 0.0f);
+        WriteRoot(item);
+        ShowNodes(item);
+        if (item.inTransition) {
+            NeedFrames();
+        }
     }
 
     bool ItemBoardComponent::IsMoving(uint32_t key) const {
@@ -148,9 +172,12 @@ namespace BECore {
         if (!_moving.empty()) {
             StepMoves(event.deltaTime);
             ReleaseLandedLeavers();
-            if (!_moving.empty()) {
-                NeedFrames();
-            }
+        }
+        if (!_blending.empty()) {
+            StepStates(event.deltaTime);
+        }
+        if (!_moving.empty() || !_blending.empty()) {
+            NeedFrames();
         }
         // Last: a listener may do anything with the board
         ReportArrivals();
@@ -195,7 +222,7 @@ namespace BECore {
         PlaceItems(published, mayMove);
         ReleaseLandedLeavers();
         OrderItems();
-        if (!_moving.empty()) {
+        if (!_moving.empty() || !_blending.empty()) {
             NeedFrames();
         }
     }
@@ -292,6 +319,8 @@ namespace BECore {
         item.prefab = prefab;
         item.node = eastl::move(instance);
         CollectFaces(*item.node, item.faces);
+        item.states = FindStateRun(prefab, *item.node);
+        item.isNewInstance = true;
         return true;
     }
 
@@ -300,9 +329,15 @@ namespace BECore {
             return;
         }
         SetLift(item, 0);
+        if (item.states != nullptr) {
+            item.states->Restore();
+            item.states = nullptr;
+        }
         // One that was taken away is somebody else's now
         if (item.node->GetParent() == TryGetNode()) {
             _pool.Release(eastl::move(item.node));
+        } else {
+            _stateRuns.erase(item.node->GetRuntimeId());
         }
         item.node.Reset();
         item.faces.clear();
@@ -367,7 +402,12 @@ namespace BECore {
                 continue;
             }
             const BoardViewItem& shown = _view.items[entry.viewIndex];
-            const bool rootShown = ShowFace(*item, shown.face);
+            ShowFace(*item, shown.face);
+            item->viewStates.assign(shown.states.begin(), shown.states.end());
+            ReportUnknownStates(*item, {shown.states.data(), shown.states.size()});
+            // Before the size is read, which a state may write
+            EnterStates(entry.item, *item, item->isNewInstance || !IsEnabled() || _durationScale <= 0.0f);
+            item->isNewInstance = false;
             const Vec2 itemSize = BoxSizeOf(*item->node);
             const ItemPlacement target = SlotInBoard(entry.zone, shown.index, itemSize);
             entry.order = *target.order;
@@ -391,8 +431,8 @@ namespace BECore {
             item->order = entry.order;
             item->placement = item->move ? item->move->PlaceTowards(target) : target;
             SetLift(*item, item->move ? _flightLayer : 0);
-            WriteItemRoot(*item->node, item->placement);
-            item->node->SetVisible(IsEnabled() && rootShown);
+            WriteRoot(*item);
+            ShowNodes(*item);
         }
     }
 
@@ -423,7 +463,7 @@ namespace BECore {
                 continue;
             }
             item.placement = move.PlaceTowards(item.target);
-            WriteItemRoot(*item.node, item.placement);
+            WriteRoot(item);
             _moving[kept++] = handle;
         }
         _moving.resize(kept);
@@ -433,7 +473,7 @@ namespace BECore {
         item.move.reset();
         item.placement = item.target;
         SetLift(item, 0);
-        WriteItemRoot(*item.node, item.placement);
+        WriteRoot(item);
         if (!item.leftWith) {
             _arrivals.push_back({.key = item.key, .zone = item.zone, .index = item.index});
         }
@@ -508,21 +548,111 @@ namespace BECore {
         }
     }
 
-    bool ItemBoardComponent::ShowFace(const Item& item, PoolString face) {
-        bool rootShown = true;
+    void ItemBoardComponent::ShowFace(Item& item, PoolString face) {
+        item.face = face;
         for (const auto& component : item.faces) {
-            SceneNode* const node = component->TryGetNode();
-            if (node == nullptr) {
-                continue;
-            }
-            component->ShowFace(face, _faceIds);
-            if (node == item.node.Get()) {
-                rootShown = !face.Empty();
-            } else {
-                node->SetVisible(!face.Empty());
+            if (component->TryGetNode() != nullptr) {
+                component->ShowFace(face, _faceIds);
             }
         }
-        return rootShown;
+    }
+
+    bool ItemBoardComponent::IsNodeShown(const Item& item, const SceneNode& node) {
+        if (item.face.Empty() && eastl::any_of(item.faces.begin(), item.faces.end(), [&node](const auto& face) { return face->TryGetNode() == &node; })) {
+            return false;
+        }
+        return item.states == nullptr || item.states->IsShown(node);
+    }
+
+    void ItemBoardComponent::ShowNodes(const Item& item) const {
+        const auto show = [this, &item](SceneNode& node) {
+            // The root sleeps with the board; each write holds all that has a say in the node, so that nothing is toggled
+            node.SetVisible((&node != item.node.Get() || IsEnabled()) && IsNodeShown(item, node));
+        };
+        show(*item.node);
+        for (const auto& face : item.faces) {
+            if (SceneNode* const node = face->TryGetNode()) {
+                show(*node);
+            }
+        }
+        if (item.states != nullptr) {
+            item.states->ForEachVisibilityNode(show);
+        }
+    }
+
+    void ItemBoardComponent::WriteRoot(const Item& item) {
+        WriteItemRoot(*item.node, item.states != nullptr ? item.states->ChangePlacement(item.placement) : item.placement);
+    }
+
+    ItemStateRun* ItemBoardComponent::FindStateRun(PoolString prefab, SceneNode& root) {
+        if (const auto found = _stateRuns.find(root.GetRuntimeId()); found != _stateRuns.end()) {
+            return found->second.get();
+        }
+        const IntrusivePtr<ItemStatesComponent> data = root.GetComponent<ItemStatesComponent>();
+        if (!data) {
+            return nullptr;
+        }
+        // An instance without a run is a new one, as its file made it: what the plan checks against and what the run gives back
+        UniquePtr<ItemStatePlan>& plan = _statePlans[prefab];
+        if (!plan) {
+            plan = MakeUnique<ItemStatePlan>(root, *data, prefab);
+        }
+        UniquePtr<ItemStateRun>& run = _stateRuns[root.GetRuntimeId()];
+        run = MakeUnique<ItemStateRun>(*plan, root);
+        return run.get();
+    }
+
+    void ItemBoardComponent::EnterStates(ItemHandle handle, Item& item, bool atOnce) {
+        if (item.states == nullptr) {
+            return;
+        }
+        item.states->Want({item.viewStates.data(), item.viewStates.size()}, {item.marks.data(), item.marks.size()});
+        if (atOnce) {
+            item.states->Snap();
+        }
+        item.states->Write();
+        if (!item.inTransition && !item.states->IsSettled()) {
+            item.inTransition = true;
+            _blending.push_back(handle);
+        }
+    }
+
+    void ItemBoardComponent::StepStates(float seconds) {
+        size_t kept = 0;
+        for (const ItemHandle handle : _blending) {
+            // A handle of a removed item names nothing
+            Item* const item = _items.Find(handle);
+            if (item == nullptr) {
+                continue;
+            }
+            if (item->states != nullptr && !item->states->IsSettled()) {
+                if (_durationScale > 0.0f) {
+                    item->states->Step(seconds / _durationScale);
+                } else {
+                    item->states->Snap();
+                }
+                item->states->Write();
+                WriteRoot(*item);
+                ShowNodes(*item);
+                if (!item->states->IsSettled()) {
+                    _blending[kept++] = handle;
+                    continue;
+                }
+            }
+            item->inTransition = false;
+        }
+        _blending.resize(kept);
+    }
+
+    void ItemBoardComponent::ReportUnknownStates(const Item& item, Span<const PoolString> names) {
+        for (const PoolString name : names) {
+            const auto plan = _statePlans.find(item.prefab);
+            if ((plan != _statePlans.end() && plan->second->HasState(name)) || _reportedStates.find(name) != _reportedStates.end()) {
+                continue;
+            }
+            _reportedStates.insert(name);
+            LOG_ERROR("Item board '{}': the item prefab '{}' has no state '{}'", GetNode().GetName().CStr(), item.prefab.CStr(), name.CStr());
+        }
     }
 
 }  // namespace BECore

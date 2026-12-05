@@ -20,11 +20,22 @@ A game keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardCo
 A move is data: the board's `moves` are rules (`ItemMoves.h`) of two zones, and a view that gives an item another slot makes it travel by the first rule that matches. A row closing up is a rule of a zone to itself; no rule means the item is simply there.
 
 - **Only a view moves an item.** What the scene changed (a zone dragged, resized, flipped or written, a woken board, another prefab of the board) places a resting item at once and moves the target of a moving one, which keeps its time. So `Show()` first catches up with the scene: a layout the game writes right before it flies nothing.
-- **Moves are the board's own run-time state**, not tweens: stepped by the scene's update (so a pause holds them), retargeted in place, asking the loop for frames while any runs.
+- **Moves are the board's own run-time state**, not tweens: stepped by the scene's update (so a pause holds them), retargeted in place, asking the loop for frames while any runs. `SetDurationScale()` is the speed of these and of the transitions of the states.
 - **A new item may come from somewhere** (`BoardViewItem::from`, `fromIndex`): a draw from a wall, a tile out of a hidden hand, where the former key is gone.
 - **An item in the air** has `flightLayer` added to the layers of all its nodes, so its parts keep their order; its shadow falls over the resting items only as far as the lift takes it above their layer.
 - **A key that is gone leaves late** when its view begins moves: the instance stays in its place of the draw order, so a captured piece waits under the one that takes it. Its key is free at once.
 - **`itemArrived` reports landings only**, never a snap, a move that another slot cut off or one of an instance that is leaving: a game that waits asks `IsMoving()` after `Show()` and waits only then. `Show()` emits nothing; the reports come from the update, `FinishMoves()` and a board falling asleep (which has no update to move in), after the board is consistent.
+
+### View states
+
+A state is a name the view gives an item (`BoardViewItem::states`) or code marks it with (`SetItemState()`, for what the view does not know, such as the pointer); what it looks like is data on the item prefab (`ItemStatesComponent`, whose class comment holds the rules of blending and order).
+
+- **The built-in change of the placement is the board's** (`offset*`, `scale`), composed after the zone and the move, so a lifted item stays lifted on its way. Everything else is an override of a property by its reflection path, or of a node's visibility.
+- **Hidden at rest is declared** (`hidden`): node visibility is run-time state that no file holds, so a mark that only a state shows needs the list.
+- **The face and the states have a say in a node's visibility together**: either one hides it.
+- **Resolved once per prefab, remembered per instance** (`ItemStateRun.h`): an instance's authored values are read when it is new and written back before the pool gets it, so a state never leaks into another item. A write somebody else makes into a property that states own is overwritten by the next transition.
+- **Only what changed is written**, each write followed by `OnPropertyWritten()`. A transition of numbers and colors allocates nothing; a switched text may.
+- A new instance is in its states at once, as is every item of a sleeping board.
 
 ### Faces
 

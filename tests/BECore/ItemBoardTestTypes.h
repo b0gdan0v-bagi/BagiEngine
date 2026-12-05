@@ -2,6 +2,7 @@
 
 #include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Board/ItemZoneComponent.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <Events/SceneEvents.h>
 
@@ -44,6 +45,21 @@ namespace BECore::Tests {
         }
 
         int attaches = 0;
+    };
+
+    /// Counts the writes by name it was told of
+    class WriteCountTestComponent : public IComponent {
+        BE_CLASS(WriteCountTestComponent)
+    public:
+        void OnPropertyWritten(StringView field) override {
+            writes += field == "label" ? 1 : 0;
+        }
+        bool HasOnDraw() const override {
+            return false;
+        }
+
+        BE_REFLECT_FIELD PoolString label;
+        int writes = 0;
     };
 
     /// Publishes a view from a handler of the scene update, once, as the component of a game does
