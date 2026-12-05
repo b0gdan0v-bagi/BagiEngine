@@ -4,6 +4,8 @@
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <cmath>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -467,6 +469,188 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(lit, 12u);
         EXPECT_EQ(dark, 12u);
+    }
+
+    namespace {
+
+        constexpr float kShadowRadius = 4.0f;
+        constexpr uint32_t kShadowResolution = 256;
+        constexpr uint32_t kOtherResolution = 512;
+        constexpr float kShadowBias = 0.2f;
+
+        DirectionalShadow TestShadow() {
+            return DirectionalShadow{.center = Vec3{1.0f, 2.0f, 3.0f}, .radius = kShadowRadius, .resolution = kShadowResolution, .bias = kShadowBias};
+        }
+
+        Vector<GpuCommandKind> KindsFrom(const RecordingGpuDevice& device, size_t first) {
+            Vector<GpuCommandKind> kinds;
+            for (size_t i = first; i < device.commands.size(); ++i) {
+                kinds.push_back(device.commands[i].kind);
+            }
+            return kinds;
+        }
+
+    }  // namespace
+
+    TEST(Renderer3DShadowTest, TheMapIsDrawnByADepthOnlyPassBeforeTheLitPass) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = TestShadow();
+        const Mat4 second = Mat4::Translation(Vec3{2.0f, 0.0f, 0.0f});
+        f.scene.instances.push_back(MeshInstance{nullptr, Material{}, Mat4::Identity()});
+        f.scene.instances.push_back(MeshInstance{f.cube.Get(), Material{{}, Color{0, 255, 0, 0}}, second});  // casts whatever its alpha
+        PassDesc base;
+        base.colorLoadOp = PassLoadOp::Load;
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 2u);
+        const PassDesc& shadowPass = passes[0]->pass;
+        EXPECT_FALSE(shadowPass.colorAttachment);
+        ASSERT_TRUE(shadowPass.depth.has_value());
+        EXPECT_EQ(shadowPass.depth->loadOp, PassLoadOp::Clear);
+        EXPECT_FLOAT_EQ(shadowPass.depth->clearValue, 1.0f);
+        EXPECT_EQ(shadowPass.depth->texture->GetWidth(), kShadowResolution);
+        EXPECT_EQ(shadowPass.depth->texture->GetHeight(), kShadowResolution);
+        const PassDesc& litPass = passes[1]->pass;
+        EXPECT_TRUE(litPass.colorAttachment);
+        EXPECT_EQ(litPass.colorLoadOp, PassLoadOp::Load);
+        ASSERT_TRUE(litPass.depth.has_value());
+        EXPECT_EQ(litPass.depth->texture->GetWidth(), kOutputWidth);
+
+        ASSERT_EQ(f.device->draws.size(), 4u);
+        const Mat4 lightViewProjection = Renderer3D::LightViewProjection(f.scene.light, *f.scene.light.shadow);
+        for (size_t i = 0; i < 2; ++i) {
+            const RecordedDraw& caster = f.device->draws[i];
+            EXPECT_EQ(caster.pipeline->GetDesc().shader, ShaderIds::shadowDepth3D);
+            EXPECT_EQ(caster.pipeline->GetDesc().cullMode, CullMode::Back);
+            EXPECT_TRUE(caster.pipeline->GetDesc().depthWrite);
+            ExpectNear(caster.ConstantsAs<ShadowPassConstants>(ConstantsSlot::Frame).lightViewProjection, lightViewProjection);
+
+            const RecordedDraw& receiver = f.device->draws[2 + i];
+            EXPECT_EQ(receiver.pipeline->GetDesc().shader, ShaderIds::lit3DShadowed);
+            EXPECT_EQ(receiver.depthTextures[1], shadowPass.depth->texture);
+            EXPECT_NE(receiver.textures[0], nullptr);
+            EXPECT_EQ(receiver.constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(ShadowedFrameConstants));
+        }
+        ExpectNear(f.device->draws[1].ConstantsAs<DrawConstants>(ConstantsSlot::Draw).model, second);
+        ExpectNear(f.device->draws[3].ConstantsAs<DrawConstants>(ConstantsSlot::Draw).model, second);
+
+        const ShadowedFrameConstants frame = f.device->draws[2].ConstantsAs<ShadowedFrameConstants>(ConstantsSlot::Frame);
+        const FrameConstants unshadowed = Renderer3D::MakeFrameConstants(f.scene, kOutputAspect);
+        ExpectNear(frame.lit.viewProjection, unshadowed.viewProjection);
+        ExpectNear(frame.lit.lightDirection, unshadowed.lightDirection);
+        ExpectNear(frame.lit.lightColor, unshadowed.lightColor);
+        ExpectNear(frame.lit.ambientColor, unshadowed.ambientColor);
+        ExpectNear(frame.lightViewProjection, lightViewProjection);
+        // The bias is given in world units, and the depth of the map spans the diameter
+        ExpectNear(frame.shadowParams, Vec4(1.0f / static_cast<float>(kShadowResolution), kShadowBias / (2.0f * kShadowRadius), 0.0f, 0.0f));
+    }
+
+    TEST(Renderer3DShadowTest, ThePipelinesAndTheMapAreKeptAndShadowsSwitchedWithoutRemakingThem) {
+        Renderer3DFixture f;
+        const auto render = [&f] { EXPECT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value()); };
+        render();
+        const Vector<GpuCommandKind> unshadowed = KindsFrom(*f.device, 0);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+        EXPECT_EQ(f.device->depthTexturesCreated, 1u);
+
+        f.scene.light.shadow = TestShadow();
+        render();
+        render();
+        EXPECT_EQ(f.device->pipelinesCreated, 3u);
+        EXPECT_EQ(f.device->depthTexturesCreated, 2u);
+
+        f.scene.light.shadow.reset();
+        const size_t first = f.device->commands.size();
+        render();
+        EXPECT_EQ(KindsFrom(*f.device, first), unshadowed);
+        EXPECT_EQ(Back(f.device->draws).pipeline->GetDesc().shader, ShaderIds::lit3D);
+        EXPECT_EQ(Back(f.device->draws).depthTextures[1], nullptr);
+        f.scene.light.shadow = TestShadow();
+        render();
+        EXPECT_EQ(f.device->pipelinesCreated, 3u);
+        EXPECT_EQ(f.device->depthTexturesCreated, 2u);
+
+        f.scene.light.shadow->resolution = kOtherResolution;
+        render();
+        EXPECT_EQ(f.device->pipelinesCreated, 3u);
+        EXPECT_EQ(f.device->depthTexturesCreated, 3u);
+        ASSERT_NE(Back(f.device->draws).depthTextures[1], nullptr);
+        EXPECT_EQ(Back(f.device->draws).depthTextures[1]->GetWidth(), kOtherResolution);
+
+        f.renderer3D.Reset();
+        render();
+        EXPECT_EQ(f.device->pipelinesCreated, 5u);
+        EXPECT_EQ(f.device->depthTexturesCreated, 5u);
+        EXPECT_TRUE(f.device->errors.empty());
+    }
+
+    TEST(Renderer3DShadowTest, AnotherDeviceGetsAShadowMapOfItsOwn) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = TestShadow();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        RecordingRenderer otherRenderer;
+        IntrusivePtr<RecordingGpuDevice> otherDevice = New<RecordingGpuDevice>();
+        otherRenderer.SetGpuDevice(otherDevice);
+        const IntrusivePtr<Mesh> otherCube = Mesh::Create(*otherDevice, MakeUnitCube());
+        f.scene.instances[0].mesh = otherCube.Get();
+        ASSERT_TRUE(f.renderer3D.Render(otherRenderer, f.scene, PassDesc{}).has_value());
+        EXPECT_EQ(otherDevice->pipelinesCreated, 2u);
+        EXPECT_EQ(otherDevice->depthTexturesCreated, 2u);
+        EXPECT_TRUE(otherDevice->errors.empty());
+    }
+
+    TEST(Renderer3DShadowTest, AShadowThatCoversNothingIsAnErrorAndNothingIsRecorded) {
+        Renderer3DFixture f;
+        const auto expectRefused = [&f](const char* what) {
+            SCOPED_TRACE(what);
+            EXPECT_FALSE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+            EXPECT_TRUE(f.device->commands.empty());
+        };
+        f.scene.light.shadow = TestShadow();
+        f.scene.light.shadow->radius = 0.0f;
+        expectRefused("no radius");
+        f.scene.light.shadow->radius = -1.0f;
+        expectRefused("a negative radius");
+        f.scene.light.shadow = TestShadow();
+        f.scene.light.shadow->resolution = 0;
+        expectRefused("no resolution");
+        f.scene.light.shadow = TestShadow();
+        f.scene.light.direction = Vec3{};
+        expectRefused("no direction");
+    }
+
+    TEST(Renderer3DShadowTest, TheMatrixOfTheLightPutsTheSphereIntoTheMap) {
+        DirectionalLight light;
+        light.direction = Vec3{0.0f, 0.0f, -3.0f};  // need not be unit
+        const DirectionalShadow shadow = TestShadow();
+        const Mat4 matrix = Renderer3D::LightViewProjection(light, shadow);
+        const auto at = [&matrix, &shadow](const Vec3& offset) { return matrix * Vec4(shadow.center + offset, 1.0f); };
+        ExpectNear(at(Vec3{}), Vec4(0.0f, 0.0f, 0.5f, 1.0f));
+        ExpectNear(at(Vec3{kShadowRadius, 0.0f, 0.0f}), Vec4(1.0f, 0.0f, 0.5f, 1.0f));
+        ExpectNear(at(Vec3{0.0f, kShadowRadius, 0.0f}), Vec4(0.0f, 1.0f, 0.5f, 1.0f));
+        // The lamp is toward +Z: nearer to it is a smaller depth
+        ExpectNear(at(Vec3{0.0f, 0.0f, kShadowRadius}), Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        ExpectNear(at(Vec3{0.0f, 0.0f, -kShadowRadius}), Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+    }
+
+    TEST(Renderer3DShadowTest, ALightStraightDownOrUpHasAMatrix) {
+        const DirectionalShadow shadow = TestShadow();
+        for (const float y : {-2.0f, 2.0f}) {
+            SCOPED_TRACE(y);
+            DirectionalLight light;
+            light.direction = Vec3{0.0f, y, 0.0f};
+            const Mat4 matrix = Renderer3D::LightViewProjection(light, shadow);
+            for (const float element : ElementsOf(matrix)) {
+                EXPECT_TRUE(std::isfinite(element));
+            }
+            ExpectNear(matrix * Vec4(shadow.center, 1.0f), Vec4(0.0f, 0.0f, 0.5f, 1.0f));
+            EXPECT_NEAR(std::abs((matrix * Vec4(shadow.center + Vec3{kShadowRadius, 0.0f, 0.0f}, 1.0f)).x), 1.0f, kTolerance);
+            const Vec3 towardTheLamp{0.0f, y < 0.0f ? 1.0f : -1.0f, 0.0f};
+            EXPECT_NEAR((matrix * Vec4(shadow.center + towardTheLamp * (kShadowRadius * 0.5f), 1.0f)).z, 0.25f, kTolerance);
+        }
     }
 
 }  // namespace BECore::Tests

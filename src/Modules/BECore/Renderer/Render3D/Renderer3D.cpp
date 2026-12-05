@@ -1,18 +1,64 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <cmath>
 
 namespace BECore {
 
     namespace {
 
         constexpr uint32_t kLitTextureSlot = 0;
+        constexpr uint32_t kShadowTextureSlot = 1;
+        constexpr Vec3 kWorldUp{0.0f, 1.0f, 0.0f};
+        constexpr Vec3 kSteepLightUp{0.0f, 0.0f, 1.0f};
+        constexpr float kSteepLightY = 0.99f;  // a light nearer to the vertical than this has no use for the world's up
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
 
         template <typename T>
         Span<const std::byte> BytesOf(const T& value) {
             return {reinterpret_cast<const std::byte*>(&value), sizeof(T)};
+        }
+
+        std::expected<void, String> EnsurePipeline(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline) {
+            if (pipeline) {
+                return {};
+            }
+            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
+            if (!made) {
+                return std::unexpected(Format("Renderer3D: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
+            }
+            pipeline = std::move(*made);
+            return {};
+        }
+
+        std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
+            if (!(shadow.radius > 0.0f)) {
+                return std::unexpected(Format("Renderer3D: a shadow needs a radius above 0, not {}", shadow.radius));
+            }
+            if (shadow.resolution == 0) {
+                return std::unexpected(String("Renderer3D: a shadow needs a resolution above 0"));
+            }
+            if (!(light.direction.LengthSquared() > 0.0f)) {
+                return std::unexpected(String("Renderer3D: a light without a direction casts no shadow"));
+            }
+            return {};
+        }
+
+        /// One draw for every instance with a mesh; @p bind adds what a pass binds besides the mesh and the Draw block
+        template <typename Bind>
+        void DrawInstances(IGpuDevice& device, const Scene3D& scene, Bind bind) {
+            for (const MeshInstance& instance : scene.instances) {
+                if (instance.mesh == nullptr) {
+                    continue;
+                }
+                device.SetVertexBuffer(instance.mesh->GetVertexBuffer());
+                device.SetIndexBuffer(instance.mesh->GetIndexBuffer(), Mesh::GetIndexType());
+                bind(instance);
+                const DrawConstants draw = Renderer3D::MakeDrawConstants(instance);
+                device.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
+                device.DrawIndexed(instance.mesh->IndexCount(), 0, 0);
+            }
         }
 
     }  // namespace
@@ -57,6 +103,14 @@ namespace BECore {
         return desc;
     }
 
+    Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
+        const Vec3 direction = light.direction.Normalized();
+        const Vec3 up = std::abs(direction.y) < kSteepLightY ? kWorldUp : kSteepLightUp;
+        const float radius = shadow.radius;
+        const Mat4 view = Mat4::LookAt(shadow.center - direction * radius, shadow.center, up);
+        return Mat4::Orthographic(-radius, radius, -radius, radius, 0.0f, 2.0f * radius) * view;
+    }
+
     Mat4 Renderer3D::ViewProjection(const Camera3D& camera, float aspect) {
         return camera.ProjectionMatrix(aspect) * camera.ViewMatrix();
     }
@@ -78,7 +132,10 @@ namespace BECore {
 
     void Renderer3D::Reset() {
         _white = {};
+        _shadowMap = {};
         _depth = {};
+        _shadowDepthPipeline = {};
+        _shadowedPipeline = {};
         _pipeline = {};
         _device = {};
     }
@@ -87,13 +144,6 @@ namespace BECore {
         if (_device.Get() != &device) {
             Reset();
             _device = IntrusivePtr<IGpuDevice>(&device);
-        }
-        if (!_pipeline) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = device.CreatePipeline(MakeLitPipelineDesc());
-            if (!pipeline) {
-                return std::unexpected(Format("Renderer3D: the lit pipeline was refused: {}", pipeline.error()));
-            }
-            _pipeline = std::move(*pipeline);
         }
         if (!_depth || _depth->GetWidth() != width || _depth->GetHeight() != height) {
             _depth = device.CreateDepthTexture(width, height);
@@ -111,9 +161,44 @@ namespace BECore {
         return {};
     }
 
+    std::expected<void, String> Renderer3D::PrepareShadow(IGpuDevice& device, uint32_t resolution) {
+        if (std::expected<void, String> made = EnsurePipeline(device, MakeShadowDepthPipelineDesc(), _shadowDepthPipeline); !made) {
+            return made;
+        }
+        if (std::expected<void, String> made = EnsurePipeline(device, MakeShadowedLitPipelineDesc(), _shadowedPipeline); !made) {
+            return made;
+        }
+        if (!_shadowMap || _shadowMap->GetWidth() != resolution) {
+            _shadowMap = device.CreateDepthTexture(resolution, resolution);
+            if (!_shadowMap) {
+                return std::unexpected(Format("Renderer3D: no shadow map of {} x {}", resolution, resolution));
+            }
+        }
+        return {};
+    }
+
+    void Renderer3D::DrawShadowMap(IGpuDevice& device, const Scene3D& scene, const Mat4& lightViewProjection) {
+        PassDesc pass;
+        pass.colorAttachment = false;
+        pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
+        pass.debugName = ShaderIds::shadowDepth3D;
+        device.BeginPass(pass);
+        device.SetPipeline(*_shadowDepthPipeline);
+        const ShadowPassConstants frame{lightViewProjection};
+        device.SetConstants(ConstantsSlot::Frame, BytesOf(frame));
+        DrawInstances(device, scene, [](const MeshInstance&) {});
+        device.EndPass();
+    }
+
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
         if (std::none_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; })) {
             return {};
+        }
+        const Optional<DirectionalShadow>& shadow = scene.light.shadow;
+        if (shadow) {
+            if (std::expected<void, String> checked = CheckShadow(scene.light, *shadow); !checked) {
+                return checked;
+            }
         }
         std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {
@@ -125,28 +210,33 @@ namespace BECore {
         if (width < 1.0f || height < 1.0f) {
             return std::unexpected(String("Renderer3D: the target has no size"));
         }
-        if (std::expected<void, String> prepared = Prepare(renderer, **device, static_cast<uint32_t>(width), static_cast<uint32_t>(height)); !prepared) {
+        IGpuDevice& gpu = **device;
+        if (std::expected<void, String> prepared = Prepare(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height)); !prepared) {
             return prepared;
         }
+        // Everything is made before the first pass, so that a failure records nothing
+        std::expected<void, String> made = shadow ? PrepareShadow(gpu, shadow->resolution) : EnsurePipeline(gpu, MakeLitPipelineDesc(), _pipeline);
+        if (!made) {
+            return made;
+        }
 
-        IGpuDevice& gpu = **device;
+        ShadowedFrameConstants frame;
+        frame.lit = MakeFrameConstants(scene, width / height);
+        if (shadow) {
+            frame.lightViewProjection = LightViewProjection(scene.light, *shadow);
+            frame.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
+            DrawShadowMap(gpu, scene, frame.lightViewProjection);
+        }
+
         PassDesc pass = base;
         pass.depth = PassDepth{_depth.Get(), PassLoadOp::Clear, 1.0f};
         gpu.BeginPass(pass);
-        gpu.SetPipeline(*_pipeline);
-        const FrameConstants frame = MakeFrameConstants(scene, width / height);
-        gpu.SetConstants(ConstantsSlot::Frame, BytesOf(frame));
-        for (const MeshInstance& instance : scene.instances) {
-            if (instance.mesh == nullptr) {
-                continue;
-            }
-            gpu.SetVertexBuffer(instance.mesh->GetVertexBuffer());
-            gpu.SetIndexBuffer(instance.mesh->GetIndexBuffer(), Mesh::GetIndexType());
-            gpu.SetTexture(kLitTextureSlot, instance.material.texture ? *instance.material.texture : *_white);
-            const DrawConstants draw = MakeDrawConstants(instance);
-            gpu.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
-            gpu.DrawIndexed(instance.mesh->IndexCount(), 0, 0);
+        gpu.SetPipeline(shadow ? *_shadowedPipeline : *_pipeline);
+        gpu.SetConstants(ConstantsSlot::Frame, shadow ? BytesOf(frame) : BytesOf(frame.lit));
+        if (shadow) {
+            gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
         }
+        DrawInstances(gpu, scene, [this, &gpu](const MeshInstance& instance) { gpu.SetTexture(kLitTextureSlot, instance.material.texture ? *instance.material.texture : *_white); });
         gpu.EndPass();
         return {};
     }
