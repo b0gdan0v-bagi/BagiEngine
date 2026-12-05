@@ -19,6 +19,8 @@ A single line a person types into: `UITextFieldComponent` on a `UIElement`. The 
 </element>
 ```
 
+In HTML it is an `<input>` (`ui-web.md`, "Elements").
+
 | Class | Role |
 |-------|------|
 | `UITextEdit` | pure: a UTF-8 value with a caret, a selection and the composition of an input method; limit and filter. No engine service |

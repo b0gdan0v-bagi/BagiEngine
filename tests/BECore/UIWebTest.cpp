@@ -19,6 +19,7 @@
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UISwitchComponent.h>
 #include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
@@ -1296,6 +1297,105 @@ button   { width: 124px; height: 48px; font-size: 24px; }
         const auto compiled = Compile(R"(<div id="t" data-widget="toggle" data-bind="a">{#settings.sound}: <b>{state}</b></div>)");
         EXPECT_EQ(compiled->ComponentAttr("tCaption", "UITextComponent", "text"), "{#settings.sound}: {state}") << "inline elements are part of the caption";
         EXPECT_TRUE(compiled->report.issues.empty());
+    }
+
+    // ---- the text field ------------------------------------------------------------------------------------------------------
+
+    TEST_F(UIWebTest, AnInputCompilesToTheFieldWrittenByHand) {
+        const auto compiled = Compile(R"(<div id="form"><input id="Name" data-bind="name" data-action="Join" placeholder="{#join.name} &amp; code" maxlength="12"
+data-filter="Latin-Digits" data-allowed="_-" disabled></div>)",
+                                      R"(
+#form { width: 320px; height: 64px; color: #010203; font-weight: bold; font-family: ui/Mono.ttf; }
+input { width: 100%; height: 48px; font-size: 24px; background: #202030; border-radius: 8px; border: 1px solid #ffffff;
+        caret-color: #ff0000; -be-placeholder-color: #00ff0080; -be-selection-color: var(--accent); -be-focus-color: #0000ff; }
+input:hover { background: #303040 }
+input:active { background: #101020 }
+input:disabled { background: #404040 }
+@media (orientation: portrait) { input { font-size: 32px } }
+)");
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        EXPECT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+
+        constexpr const char* kByHand = R"(<element type="UIElement" name="Name" width="100%" height="48" fontSize="24" color="32,32,48,255" cornerRadius="8" borderWidth="1"
+  borderColor="255,255,255,255" hoverColor="48,48,64,255" pressedColor="16,16,32,255" disabledColor="64,64,64,255">
+  <components>
+    <component type="UIInputClicker" disabled="true"/>
+    <component type="UITextFieldComponent" bind="name" action="Join" placeholder="{#join.name} &amp; code" maxLength="12" filter="LatinDigits" allowed="_-" font="ui/Mono.ttf"
+      fontWeight="700" textColor="1,2,3,255" placeholderColor="0,255,0,128" selectionColor="@accent" caretColor="255,0,0,255" focusColor="0,0,255,255"/>
+  </components>
+</element>)";
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(kByHand));
+        ExpectSameAttributes(reference.child("element"), compiled->Find("Name"));
+        EXPECT_NE(compiled->xml.find("element=\"Name\" fontSize=\"32\""), String::npos) << "the font size of a field is its element's";
+
+        const auto* field = Require(compiled->Element("Name")).GetComponent<UITextFieldComponent>();
+        ASSERT_NE(field, nullptr);
+        EXPECT_EQ(field->maxLength, 12u);
+        EXPECT_EQ(field->filter, UITextFilter::LatinDigits);
+        EXPECT_TRUE(Require(compiled->Element("Name")).IsDisabled());
+        EXPECT_TRUE(Require(compiled->Element("Name")).IsInteractive());
+    }
+
+    TEST_F(UIWebTest, AnInputWithNothingSaidWritesNothingMore) {
+        const auto compiled = Compile(R"(<input id="a"><input id="b" type="TEXT" action="Go">)", "input { background: #202020; display: block }");
+        EXPECT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+        constexpr const char* kByHand = R"(<elements>
+  <element type="UIElement" name="a" color="32,32,32,255"><components><component type="UIInputClicker"/><component type="UITextFieldComponent"/></components></element>
+  <element type="UIElement" name="b" color="32,32,32,255"><components><component type="UIInputClicker"/><component type="UITextFieldComponent" action="Go"/></components></element>
+</elements>)";
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(kByHand));
+        pugi::xml_node actual = compiled->document.child("ui").child("elements").first_child();
+        for (pugi::xml_node expected : reference.child("elements").children()) {
+            ASSERT_TRUE(actual);
+            ExpectSameAttributes(expected, actual);
+            actual = actual.next_sibling();
+        }
+        EXPECT_FALSE(actual);
+        EXPECT_EQ(compiled->report.elements, 2u);
+    }
+
+    TEST_F(UIWebTest, WhatAnInputCannotDoIsReported) {
+        const auto compiled = Compile(R"(<input id="n" type="number" value="7" readonly pattern="x" maxlength="0" data-filter="hex" title="T" data-value="v" data-widget="slider">
+<input id="f" maxlength="1.5"><input id="g" maxlength="100000">)");
+        for (const char* message :
+             {"<input type=\"number\"> is not supported", "value is not supported on an <input>", "readonly is not supported on an <input>", "pattern is not supported on an <input>",
+              "maxlength=\"0\" is not a whole number", "maxlength=\"1.5\" is not a whole number", "maxlength=\"100000\" is not a whole number", "data-filter=\"hex\" is not supported",
+              "title only applies to a <button>", "data-value only applies to a <button>", "data-widget=\"slider\" on a <input> is left out"}) {
+            EXPECT_EQ(compiled->IssuesMentioning(message), 1u) << message;
+        }
+        EXPECT_FALSE(compiled->Component("n", "UITextFieldComponent").empty()) << "an unsupported type is still read as a text field";
+        for (const char* name : {"n", "f", "g"}) {
+            EXPECT_FALSE(compiled->HasComponentAttr(name, "UITextFieldComponent", "maxLength")) << name;
+        }
+        EXPECT_FALSE(compiled->HasComponentAttr("n", "UITextFieldComponent", "filter"));
+
+        const auto stray = Compile(R"(<div id="d" placeholder="p" maxlength="3" data-filter="digits" data-allowed="a"></div>)");
+        for (const char* message :
+             {"placeholder only applies to an <input>", "maxlength only applies to an <input>", "data-filter only applies to an <input>", "data-allowed only applies to an <input>"}) {
+            EXPECT_EQ(stray->IssuesMentioning(message), 1u) << message;
+        }
+        EXPECT_TRUE(stray->Find("d").child("components").empty());
+    }
+
+    TEST_F(UIWebTest, StylesAnInputCannotShowAndFieldColorsElsewhereAreReported) {
+        const auto compiled = Compile(R"(<div id="d"></div><input id="n">)", "#d { caret-color: red; -be-placeholder-color: red; -be-selection-color: red; -be-focus-color: red; }"
+                                                                             "#n { text-align: center; text-shadow: 1px 1px black; text-overflow: ellipsis; pointer-events: none; -be-fill-color: red }"
+                                                                             "#n:focus { background: red } #n:checked { background: blue } #n:hover { color: green }");
+        for (const char* message :
+             {"caret-color applies to an <input> only", "-be-placeholder-color applies to an <input> only", "-be-selection-color applies to an <input> only",
+              "-be-focus-color applies to an <input> only", "text-align and vertical-align do not apply to an <input>", "text-shadow and -be-text-outline do not apply to an <input>",
+              "text-overflow, -be-text-fit and -be-min-font-size do not apply", "pointer-events does not apply to an <input>", "-be-fill-color applies to a toggle, slider or progress bar only",
+              "':focus'", "not 'color' of a <input>", "not 'textColor' of a <input>"}) {
+            EXPECT_EQ(compiled->IssuesMentioning(message), 1u) << message;
+        }
+        EXPECT_TRUE(compiled->Find("d").child("components").empty());
+        for (const char* key : {"textShadow", "align", "overflow"}) {
+            EXPECT_FALSE(compiled->HasComponentAttr("n", "UITextFieldComponent", key)) << key;
+        }
+        EXPECT_FALSE(compiled->Has("n", "selectedColor"));
+        EXPECT_FALSE(compiled->Has("n", "blocksInput"));
     }
 
     // ---- the cascade ---------------------------------------------------------------------------------------------------------
