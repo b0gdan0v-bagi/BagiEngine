@@ -55,6 +55,9 @@ CONTENT_VERSION_ATTRIBUTE = "contentVersion"
 CONTENT_ROOTS = ("SceneManager", "node")
 NODE_REFERENCE_ATTRIBUTE = "ref"
 NODE_TYPE = "SceneNode"
+# The elements of a node reference override that edit what the node file holds (BECore/Scene/Overrides/CLAUDE.md): a node and a scene component take them
+PATCH_ELEMENTS = ("patch-set", "patch-add", "patch-remove")
+PATCHABLE_FACTORIES = (NODE_TYPE, "IComponent")
 
 CONFIG_EXTENSION = ".xml"
 XSD_EXTENSION = ".xsd"
