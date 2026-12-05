@@ -166,6 +166,9 @@ namespace BECore {
 
         [[nodiscard]] Optional<BoardHit> HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) override;
 
+        /// The size of the box of the root of an item that stands in the zone @p zone, one of a preview included; zero without one
+        [[nodiscard]] Vec2 FindItemSize(PoolString zone) const;
+
         /// What SyncBoardPreviews() does for one board: while @p editing, a board that was never shown a view stands in the preview its zones ask for; otherwise a preview ends
         void SyncPreview(bool editing);
 

@@ -1,5 +1,6 @@
 #include "SceneEditorWidget.h"
 
+#include <BECore/Board/BoardPreview.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
@@ -434,7 +435,10 @@ namespace BECore {
         if (event.button != kLeftButton || !scene || FindRemote() != nullptr) {
             return;
         }
-        const ScenePick::Hit hit = ScenePick::PickAt(*scene, event.x, event.y);
+        ScenePick::Hit hit = ScenePick::PickAt(*scene, event.x, event.y);
+        if (SceneNode* const zone = hit.node ? FindPreviewZoneNode(*hit.node) : nullptr) {
+            hit = {.node = zone};
+        }
         ApplyClick(_selection, hit.node, event.modifiers);
         _hierarchy.selected = _selection.Primary();
         if (!hit.node || !_selection.Contains(hit.node)) {
@@ -485,7 +489,9 @@ namespace BECore {
             _selection.Clear();
         }
         for (SceneNode* const node : _boxHits) {
-            _selection.Add(node);
+            // The nodes of preview items stand for their zone, which Add() takes once
+            SceneNode* const zone = FindPreviewZoneNode(*node);
+            _selection.Add(zone ? zone : node);
         }
         _hierarchy.selected = _selection.Primary();
         if (_hierarchy.selected && HierarchyPanel::Reveal(*scene, _hierarchy, scene, _hierarchy.selected)) {

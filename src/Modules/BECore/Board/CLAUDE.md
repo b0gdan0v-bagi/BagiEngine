@@ -96,6 +96,7 @@ While scenes are edited a board can show fake items where its zones ask for them
 - **It is not a view of the game.** A Play runs the very board that stands in a preview, so a model must find nothing there: the reads answer nothing, and the first `Show()` or scene update takes the items away at once.
 - **The data is the zone's** (`previewCount`, `previewFace`, `previewPrefab`): authored for the editor and ignored by a game.
 - **A pick of a preview item means its zone** (`FindPreviewZoneNode()`): an edit of the item itself, a generated node, would be lost.
+- **The gizmos only draw:** which quads stand for a selected board or zone node is `AppendBoardOutlines()` (`BoardSlots.h`), the geometry a hit test uses, so it is tested without an editor; the viewport (`ViewportZoneGizmos`) gives them their look.
 
 ## Zones
 

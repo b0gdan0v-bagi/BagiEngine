@@ -318,6 +318,19 @@ namespace BECore {
         }
     }
 
+    Vec2 ItemBoardComponent::FindItemSize(PoolString zone) const {
+        // By key, so that the answer does not move with the places of the records
+        for (const auto& [key, handle] : _byKey) {
+            const Item& item = *_items.Find(handle);
+            if (item.zone == zone) {
+                if (const Vec2 size = BoxSizeOf(*item.node); size != Vec2{}) {
+                    return size;
+                }
+            }
+        }
+        return {};
+    }
+
     void ItemBoardComponent::SyncPreview(bool editing) {
         if (_published) {
             return;

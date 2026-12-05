@@ -1,5 +1,6 @@
 #include "BoardSlots.h"
 
+#include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Board/ItemZoneComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
@@ -12,6 +13,28 @@ namespace BECore {
 
         bool IsSide(float side) {
             return std::isfinite(side) && side > 0.0f;
+        }
+
+        void AppendQuad(const BoardQuad& quad, const BoardSpace& space, BoardOutlineKind kind, Vector<BoardOutlineQuad>& quads) {
+            const Affine2D boxToScene = space.toScene * quad.boxToBoard;
+            quads.push_back(
+                {.corners = {boxToScene.TransformPoint({}), boxToScene.TransformPoint({quad.size.x, 0.0f}), boxToScene.TransformPoint(quad.size), boxToScene.TransformPoint({0.0f, quad.size.y})},
+                 .kind = kind});
+        }
+
+        void AppendZoneOutline(const BoardZone& zone, const BoardSpace& space, Vec2 itemSize, Vector<BoardOutlineQuad>& quads) {
+            if (const Optional<BoardQuad> area = FindZoneArea(zone)) {
+                AppendQuad(*area, space, BoardOutlineKind::Area, quads);
+            }
+            const Optional<Vec2> size = ResolveSlotItemSize(*zone.layout, itemSize);
+            if (!size) {
+                return;
+            }
+            const int32_t preview = zone.layout->GetPreviewCount();
+            const int32_t slots = preview > 0 ? preview : CountZoneSlots(zone, 0, *size);
+            for (int32_t index = 0; index < slots; ++index) {
+                AppendQuad(MakeBoardQuad(PlaceSlotInBoard(zone, preview, index, *size), *size), space, index == 0 ? BoardOutlineKind::FirstSlot : BoardOutlineKind::Slot, quads);
+            }
         }
 
     }  // namespace
@@ -100,6 +123,28 @@ namespace BECore {
         }
         space.toBoard = *toBoard;
         return space;
+    }
+
+    void AppendBoardOutlines(const SceneNode& node, Vector<BoardZone>& zones, Vector<BoardOutlineQuad>& quads) {
+        IntrusivePtr<ItemBoardComponent> board = node.GetComponent<ItemBoardComponent>();
+        const bool wholeBoard = board != nullptr;
+        for (const SceneNode* above = node.GetParent(); above != nullptr && !board; above = above->GetParent()) {
+            board = above->GetComponent<ItemBoardComponent>();
+        }
+        if (!board) {
+            return;
+        }
+        const Optional<BoardSpace> space = FindBoardSpace(*board->TryGetNode());
+        if (!space) {
+            return;
+        }
+        board->CollectZones(zones);
+        for (const BoardZone& zone : zones) {
+            if (wholeBoard || zone.layout->TryGetNode() == &node) {
+                AppendZoneOutline(zone, *space, board->FindItemSize(zone.name), quads);
+            }
+        }
+        zones.clear();
     }
 
     bool BoardHitCandidate::IsAbove(const BoardHitCandidate& other) const {

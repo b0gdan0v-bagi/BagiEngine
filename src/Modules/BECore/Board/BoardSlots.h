@@ -72,6 +72,27 @@ namespace BECore {
      */
     [[nodiscard]] Optional<BoardSpace> FindBoardSpace(const SceneNode& boardNode);
 
+    /// What a quad of an outline stands for
+    CORE_ENUM(BoardOutlineKind, uint8_t, Area, Slot, FirstSlot)
+
+    /// One quad of what an editor draws over a zone, in scene space
+    struct BoardOutlineQuad {
+        Array<Vec2, 4> corners;  ///< round the box, from its top left corner as the box stands
+        BoardOutlineKind kind = BoardOutlineKind::Area;
+    };
+
+    /**
+     * @brief Appends to @p quads the outline of what @p node stands for: of a node with a board every zone of the board, of the node of a zone that zone;
+     * nothing for any other node and for a board whose space is flat
+     *
+     * A zone gives its area, where its node has a box, and then its slots in their order, the first one marked: as many as its preview asks for, else
+     * those of the empty zone (CountZoneSlots()). A slot has the box of its zone's slot size, else of an item that stands in the zone, a preview's
+     * included; without either there is the area alone.
+     *
+     * @p zones is scratch, empty again at the return; nothing is allocated while it and @p quads stay within their capacities.
+     */
+    void AppendBoardOutlines(const SceneNode& node, Vector<BoardZone>& zones, Vector<BoardOutlineQuad>& quads);
+
     /// In the order they lie over each other, the topmost first
     CORE_ENUM(BoardHitTier, uint8_t, Item, Slot, Area)
 
