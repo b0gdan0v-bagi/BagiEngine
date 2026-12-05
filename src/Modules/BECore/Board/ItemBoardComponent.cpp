@@ -191,6 +191,31 @@ namespace BECore {
         return item->placement;
     }
 
+    void ItemBoardComponent::VisitShownItems(FunctionRef<void(const BoardItemShown&)> visit) const {
+        for (const auto& [key, handle] : _byKey) {
+            const Item* const item = FindShown(key);
+            if (item == nullptr) {
+                continue;
+            }
+            visit({.key = key,
+                   .zone = item->zone,
+                   .index = item->index,
+                   .face = item->face,
+                   .viewStates = {item->viewStates.data(), item->viewStates.size()},
+                   .marks = {item->marks.data(), item->marks.size()},
+                   .node = item->node.Get(),
+                   .moving = item->move.has_value(),
+                   .grabbed = item->grabbedAt.has_value()});
+        }
+    }
+
+    void ItemBoardComponent::CollectZones(Vector<BoardZone>& zones) const {
+        zones.clear();
+        if (const SceneNode* const boardNode = TryGetBoardNode()) {
+            CollectBoardZones(*boardNode, _itemNodes, zones);
+        }
+    }
+
     Optional<BoardHit> ItemBoardComponent::HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) {
         const SceneNode* const boardNode = TryGetBoardNode();
         if (boardNode == nullptr || !IsEnabled()) {

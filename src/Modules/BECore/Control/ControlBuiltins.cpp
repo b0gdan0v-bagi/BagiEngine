@@ -1,6 +1,7 @@
 #include "ControlBuiltins.h"
 
 #include <BECore/Bindings/BindingsControl.h>
+#include <BECore/Board/BoardControl.h>
 #include <BECore/Control/ControlBuiltinAnswers.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlLog.h>
@@ -476,6 +477,7 @@ namespace BECore {
         RegisterValueExplainControl(service);
         RegisterWindowControl(service);
         RegisterBindingsControl(service);
+        RegisterBoardControl(service);
 
         service.DescribeMethod("client_hello", {"Names the client that asks, for people who watch what it does; asking again renames it. Answers its id and name",
                                                 {{"name", "string", true, Format("1 to {} bytes without control characters", kMaxControlClientNameBytes)}},

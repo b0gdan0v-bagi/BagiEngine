@@ -76,6 +76,17 @@ A face is data: `ItemFaceComponent` on a node of the item prefab turns the `face
 - **How many slots there are is the layout's** (`CountSlots()`), held within `kMaxZoneSlots`. A slot needs a size: the zone's slot size, else that of an item standing in it, else of the item the caller names; with none the zone has its area only.
 - **A hidden zone node does not hide its items** (they are children of the board node): it only takes away the zone's slots and area.
 
+## Data wiring
+
+A bindings document (`Bindings/CLAUDE.md`) is all that stands between a model and its board: the model holds the `BoardView` in a reflected field and has an event member that says it changed, the document calls `board.Show` with the field on that event and in the `enter` of a machine for the first view.
+
+- The board's `itemArrived` and the events of the gestures are sources; `SetItemState`, `SetDurationScale` and `FinishMoves` can be called. A key is of a type no formula computes, so its argument is a whole field, such as `event.key`.
+- The model keeps the view out of the files (`IComponent::IsFieldSaved`): it is what the model publishes, not what a scene is authored with.
+
+## Seeing the state
+
+The control method `board_state` (`BoardControl.h`; the shape is in `BoardControlAnswers.h`) tells for every board of the active scene its zones and the items it shows, placed in scene units, so a client taps one with `click_at` in `space: scene`. It reads what the board was shown, so what a game keeps out of its view is nowhere in it. There is no method that drags: the control API has no pointer drag, so drags are tried in gtest.
+
 ## Zones
 
 A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base; each layout's contract is on its class.

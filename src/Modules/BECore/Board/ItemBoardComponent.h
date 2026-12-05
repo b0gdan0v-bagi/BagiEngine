@@ -27,6 +27,19 @@ namespace BECore {
         struct SceneUpdateEvent;
     }  // namespace SceneEvents
 
+    /// One item as its board shows it, for who looks at a board from outside. It points into the board: read it before the board or its tree changes
+    struct BoardItemShown {
+        uint32_t key = 0;
+        PoolString zone;
+        int32_t index = 0;
+        PoolString face;
+        Span<const PoolString> viewStates;  ///< the states of its view
+        Span<const PoolString> marks;       ///< those SetItemState() gave it
+        const SceneNode* node = nullptr;    ///< the root of its instance, never null
+        bool moving = false;
+        bool grabbed = false;
+    };
+
     /**
      * @brief A board of items, assembled from data: it shows the view a game publishes (Show()), each item as an instance of a node file standing where
      * the zone of the item says
@@ -140,6 +153,12 @@ namespace BECore {
         [[nodiscard]] size_t GetItemCount() const {
             return _byKey.size();
         }
+
+        /// Calls @p visit for the item of every key that is shown, by ascending key; @p visit changes neither the board nor its tree
+        void VisitShownItems(FunctionRef<void(const BoardItemShown&)> visit) const;
+
+        /// Fills @p zones with the zones of the board as they are now (CollectBoardZones()); none for a board that is in no scene
+        void CollectZones(Vector<BoardZone>& zones) const;
 
         [[nodiscard]] Optional<BoardHit> HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) override;
 
