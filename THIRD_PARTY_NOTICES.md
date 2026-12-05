@@ -61,18 +61,23 @@ licence files are committed copies of the SDK's own texts (`web/licenses/README.
 
 What an APK holds from the NDK and from SDL's Android template. This section is prose, not a table: nothing in it goes into a notices
 file. `<ndk>` is the NDK of the build (`mobile/CLAUDE.md`, "Build", says how it is found) and `<host>` its folder for
-the machine that builds (`darwin-x86_64`, `windows-x86_64`).
+the machine that builds (`darwin-x86_64`, `linux-x86_64`, `windows-x86_64`).
 
-From the NDK, linked into the libraries of the APK (the game's `lib<Game>.so` and `libSDL3.so`):
+From the NDK, linked into the libraries of the APK (the game's `lib<Game>.so`, `libSDL3.so` and `libSDL3_image.so`):
 
-- The LLVM runtime: libc++ (the preset `android` links it statically, `c++_static`), libc++abi, libunwind and compiler-rt's builtins.
-  Apache 2.0 with LLVM Exceptions; text: `<ndk>/toolchains/llvm/prebuilt/<host>/NOTICE`.
-- bionic's start and end objects of a shared library, `crtbegin_so.o` and `crtend_so.o`. Their licence texts are in
+- The LLVM runtime, in `lib<Game>.so` and `libSDL3.so`, each holding the parts it uses: libc++ (the preset `android` links it
+  statically, `c++_static`), libc++abi, libunwind and compiler-rt's builtins. Apache 2.0 with LLVM Exceptions; text:
+  `<ndk>/toolchains/llvm/prebuilt/<host>/NOTICE`.
+- bionic's start and end objects of a shared library, `crtbegin_so.o` and `crtend_so.o`, in all three. Their licence texts are in
   `<ndk>/toolchains/llvm/prebuilt/<host>/sysroot/NOTICE`.
 
-SDL's build also compiles the NDK's cpufeatures (`<ndk>/sources/android/cpufeatures`), but nothing of it ships under the engine's presets:
-nothing references it there and the linker drops it. The system libraries that the APK's libraries load (libc, libm, liblog, libandroid,
-OpenGL ES, OpenSL ES) belong to the phone and are not in the APK.
+SDL's build also compiles the NDK's cpufeatures into `libSDL3.so`'s link, where nothing references it under the engine's presets. The
+linker of `android-release` and `android-release-stats` drops it; the NDK does not ask a debug link to drop unused code, so an
+`android-debug` APK holds it in `libSDL3.so`. Its licence texts are the header of `<ndk>/sources/android/cpufeatures/cpu-features.c`
+(BSD-style, asks for the notice with binary distributions) and `<ndk>/sources/android/cpufeatures/NOTICE` (Apache 2.0).
+
+The system libraries that the APK's libraries load (libc, libm, libdl, liblog, libandroid, OpenGL ES, OpenSL ES) belong to the phone and
+are not in the APK.
 
 From SDL's Android template (`external/SDL/android-project`): the Java sources of `app/src/main/java/org/libsdl/app/`, compiled into
 `classes.dex`, and the resources of `app/src/main/res/`, among them the launcher icon `mipmap-*/ic_launcher.png`, which is SDL's logo. They
