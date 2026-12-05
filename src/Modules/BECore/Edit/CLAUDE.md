@@ -53,7 +53,20 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 - **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
 
-Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`, `DrawWriteLedgerTest.cpp`.
+Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.
+
+## What a draw writes
+
+A component may set up what it shows while it is drawn (the visibility or the sprite of a canvas element). No edit made such a value, so a save of an edited scene leaves it out. `DrawWriteLedger` (`CoreManager::GetDrawWriteLedger()`) watches values, not an API: `Scene::Draw` compares the authored components across its draw systems (`ComponentEditState`), so a plain assignment counts as a setter does.
+
+- **Only while edited**, and only in authored nodes. A Play and the Game mode save what the objects hold.
+- **Every other write is an edit**, also one a component makes when attached, updated or sent an event: nothing tells it from a tool's edit, and losing a real edit is worse than keeping an extra value. Canvas elements a draw adds, removes or moves stay too: no field write takes that back.
+- **A record** holds the authored and the drawn saved text of one field of a component, a canvas element or a UI component. A later draw over the drawn value keeps the authored one; over any other value, that one is what was authored; a draw that writes the authored value back ends the record.
+- **It applies** while the field holds the drawn value. Another value seen outside a draw supersedes it, so a person who then sets the drawn value is obeyed; only an undo, a redo or a jump that brings that value back turns the record on again.
+- **It follows its target:** an element that a list edit moved, a new object at the same path and name. A component or element gone from its node takes its records with it. A node out of the scene keeps them, through a Play and its Stop too, since only an undo or a restore brings its runtime id back; whoever makes nodes anew from authored data calls `Forget`.
+- **Reading the authored values:** whoever saves or copies the live objects holds an `AuthoredView` of the scene, which writes them in through the hooks of the components and puts the drawn ones back. A reader that must not write asks the ledger (`FindAuthoredText`, `FindAuthoredName`). A control client reads the live values.
+
+Tests: `tests/BECore/DrawWriteLedgerTest.cpp`.
 
 ## A changed node file
 
