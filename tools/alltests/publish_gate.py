@@ -176,16 +176,22 @@ def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=allt
     return "" if verdict.green else verdict.message
 
 
+def require_build_commit(root: Path, environ: Mapping[str, str] = os.environ) -> str:
+    """HEAD of `root`, which has to be the commit the file was built at (`TODO_BUILD_SHA`, when set); a PublishError otherwise."""
+    head = alltests_results.git(root, "rev-parse", "HEAD")
+    expected = environ.get(BUILD_SHA_VARIABLE)
+    if expected and expected != head:
+        raise PublishError(f"not published: {root} is at {head[:12]}, the build was made at {expected[:12]}")
+    return head
+
+
 def require_publishable(root: Path, area: str, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
                         tests: Callable[[Path, str, str], str] = start_alltests,
                         recorded: Callable[[Path, str], dict | None] = recorded_result, suite: str = "") -> None:
     """The gate of a publish of a ready file: `root` is at the commit the file was built at (`TODO_BUILD_SHA`, when set) and that
     commit may be published, after the test run (the full one, or of `suite`) of a commit that has no result. A refusal is a
     PublishError `not published: ...`."""
-    head = alltests_results.git(root, "rev-parse", "HEAD")
-    expected = environ.get(BUILD_SHA_VARIABLE)
-    if expected and expected != head:
-        raise PublishError(f"not published: {root} is at {head[:12]}, the build was made at {expected[:12]}")
+    head = require_build_commit(root, environ)
     record = with_suite(recorded, suite)(root, head)
     if record is not None:
         # A missing result is reported by the run the gate starts or waits for

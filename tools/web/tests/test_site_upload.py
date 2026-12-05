@@ -314,6 +314,14 @@ class UploadTest(SiteUploadTestCase):
         self.assertEqual(request["headers"]["x-expected-access"], "approved")
         self.assertEqual(request["body"], apk.read_bytes())
 
+    def test_an_owner_page_is_named_in_the_header(self) -> None:
+        server = self.start_server()
+        server.answers(200, {"page": PAGE})
+        tar_path, sha = self.tar_of(self.make_package())
+        self.upload(server, tar_path, sha, access="owner")
+        (request,) = server.requests
+        self.assertEqual(request["headers"]["x-expected-access"], "owner")
+
     def test_each_refusal_is_an_error_with_the_status_and_the_detail(self) -> None:
         tar_path, sha = self.tar_of(self.make_package())
         for status in (400, 401, 404, 408, 409, 411, 413, 422, 503, 507):

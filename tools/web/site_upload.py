@@ -41,7 +41,7 @@ class Kind:
 
 
 EXPECTED_ACCESS_HEADER = "X-Expected-Access"
-ACCESS_VALUES = ("open", "approved")
+ACCESS_VALUES = ("open", "approved", "owner")
 WEB = Kind(BUILDS_PATH, "application/x-tar", "package")
 APP = Kind("/api/v1/apps/", "application/vnd.android.package-archive", "APK")
 # A timeout of each socket operation, not of the whole upload: ~180 MB on a slow line must not be cut while it moves, and the site itself
@@ -283,7 +283,7 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
     answer of a 200. `connect(site, timeout=timeout)`
     makes the connection (a test hands a plain one to a local server). The body is streamed from the file with a known Content-Length,
     never chunked; a redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and
-    the site's `detail`. `access` (`open` or `approved`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
+    the site's `detail`. `access` (`open`, `approved` or `owner`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
     closed game never lands on an open page by a mistake of either side."""
     if access is not None and access not in ACCESS_VALUES:
         raise UploadError(f"{access!r} is not an access rule ({', '.join(ACCESS_VALUES)})")
