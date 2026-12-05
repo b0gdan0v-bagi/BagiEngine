@@ -1,6 +1,8 @@
 // The lit pipeline of Renderer3D (the ShaderId "Lit3D"), and with SHADOWED defined the one that reads a shadow map ("Lit3DShadowed"): one
 // source for every GPU backend.
 
+#include "ShaderBindings.slangh"
+
 // FrameConstants and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
 struct FrameConstants {
     float4x4 viewProjection;
@@ -23,12 +25,11 @@ struct FrameBlock {
 #endif
 };
 
-[[vk::binding(0, 0)]] ConstantBuffer<FrameBlock> frame;
-[[vk::push_constant]] ConstantBuffer<DrawConstants> draw;
-// Texture slot n is set 1 + n
-[[vk::binding(0, 1)]] Sampler2D baseColor;
+BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+BAGI_TEXTURE(0) Sampler2D baseColor;
 #ifdef SHADOWED
-[[vk::binding(0, 2)]] Sampler2D shadowMap;  // the stored depth in r, unfiltered
+BAGI_TEXTURE(1) Sampler2D shadowMap;  // the stored depth in r, unfiltered
 #endif
 
 // The locations of Vertex3D (Vertex3D.h)

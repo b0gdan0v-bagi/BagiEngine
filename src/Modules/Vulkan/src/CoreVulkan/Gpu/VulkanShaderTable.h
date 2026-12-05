@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/Renderer/Gpu/GpuTypes.h>
-#include <BECore/Types/Containers.h>
+#include <BECore/Renderer/Render3D/ShaderInterface.h>
 #include <CoreVulkan/VulkanPipelineState.h>
 #include <cstdint>
 
@@ -11,14 +11,14 @@ namespace BECore {
     /// every device guarantees
     constexpr uint32_t kVulkanMaxTextureSlots = 3;
 
-    /// A shader of the build and the interface it declares, which a PipelineDesc has to match
+    static_assert(kMaxShaderTextureSlots <= kVulkanMaxTextureSlots, "a shader with more slots needs more bound sets than a device guarantees");
+
+    /// A shader of the build: its SPIR-V and what it declares. The Frame block is the uniform buffer at set 0, binding 0, the Draw block the
+    /// push constants, texture slot n a combined image sampler at set 1 + n, binding 0
     struct VulkanShaderInfo {
+        const ShaderInterface* declared = nullptr;
         VulkanShaderStage vertex;
-        VulkanShaderStage fragment;            ///< no code: a shader of a depth-only pipeline, and of no other
-        uint32_t frameConstantsSize = 0;       ///< the uniform block at set 0, binding 0; 0 for none
-        uint32_t drawConstantsSize = 0;        ///< the push constant block; 0 for none
-        Span<const uint32_t> vertexLocations;  ///< the vertex inputs the shader reads
-        uint32_t textureSlots = 0;             ///< combined image samplers at set 1 + slot, binding 0, read by the fragment stage
+        VulkanShaderStage fragment;  ///< no code for a shader without a fragment stage
     };
 
     /// The shader @p id of the build, or null when this backend has none of that name

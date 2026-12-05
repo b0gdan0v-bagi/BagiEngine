@@ -6,6 +6,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <CoreSdlGpu/SdlGpuDriver.h>
 #include <cstdint>
 #include <expected>
 
@@ -16,9 +17,6 @@ struct SDL_GPUTexture;
 struct SDL_GPUTransferBuffer;
 
 namespace BECore {
-
-    /// The SDL GPU driver a backend runs on
-    CORE_ENUM(SdlGpuDriver, uint8_t, Metal, Vulkan)
 
     /// Why a backend did not start. NoDriver (the video system cannot start, or SDL offers no device of the driver asked for) is a fact about the
     /// machine and the only answer a GPU test may skip itself on
@@ -77,6 +75,10 @@ namespace BECore {
         [[nodiscard]] static const char* DriverName(SdlGpuDriver driver);
         /// The name of the driver of the started device, as SDL reports it; empty before a start
         [[nodiscard]] const char* GetDriverName() const;
+        /// The device of a started backend, else null. The backend owns it until Destroy()
+        [[nodiscard]] SDL_GPUDevice* GetSdlDevice() const {
+            return _device;
+        }
 
     private:
         // Takes a reference on the SDL video system, starting it when nothing has

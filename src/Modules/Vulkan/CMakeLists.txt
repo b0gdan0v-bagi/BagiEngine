@@ -6,7 +6,7 @@
 # See external/Vulkan-Loader/README.md for instructions on populating the binaries.
 #
 # Shaders are compiled to SPIR-V (shaders/*.glsl by glslc; the .slang files of the renderer above the backends by slangc; both from
-# VULKAN_SDK or PATH) and then embedded as constexpr uint32_t[] headers via cmake/SpvToHeader.cmake.
+# VULKAN_SDK or PATH) and then embedded as constexpr uint32_t[] headers (the engine's cmake/BagiShaders.cmake).
 # Generated headers land in ${CMAKE_CURRENT_BINARY_DIR}/shaders/.
 
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
@@ -99,45 +99,15 @@ if(NOT _GLSLC)
 endif()
 message(STATUS "VulkanModule: using glslc at '${_GLSLC}'")
 
-# slangc, found like glslc
-if(WIN32 AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Bin/slangc.exe")
-    set(_SLANGC "${VULKAN_SDK}/Bin/slangc.exe")
-elseif(UNIX AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/bin/slangc")
-    set(_SLANGC "${VULKAN_SDK}/bin/slangc")
-else()
-    find_program(_SLANGC slangc)
-endif()
-
-if(NOT _SLANGC)
-    message(FATAL_ERROR
-        "slangc not found. Set VULKAN_SDK to your Vulkan SDK installation "
-        "(a current SDK carries slangc) or ensure slangc is on the system PATH.")
-endif()
-message(STATUS "VulkanModule: using slangc at '${_SLANGC}'")
-
 set(_SHADER_SRC_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(_SHADER_BIN_DIR  "${CMAKE_CURRENT_BINARY_DIR}/shaders")
-set(_SPV_TO_HEADER   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SpvToHeader.cmake")
 set(_SLANG_SRC_DIR   "${PROJECT_ROOT}/src/Modules/BECore/Renderer/Render3D/Shaders")
 
 file(MAKE_DIRECTORY "${_SHADER_BIN_DIR}")
 
 # <BASE_NAME>_<STAGE>.spv -> <BASE_NAME>_<STAGE>_spv.h
 function(embed_spv STAGE BASE_NAME VAR_NAME)
-    set(_SPV_FILE    "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
-    set(_HEADER_FILE "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}_spv.h")
-
-    add_custom_command(
-        OUTPUT "${_HEADER_FILE}"
-        COMMAND "${CMAKE_COMMAND}"
-            "-DINPUT=${_SPV_FILE}"
-            "-DOUTPUT=${_HEADER_FILE}"
-            "-DVAR_NAME=${VAR_NAME}"
-            -P "${_SPV_TO_HEADER}"
-        DEPENDS "${_SPV_FILE}" "${_SPV_TO_HEADER}"
-        COMMENT "Generating ${BASE_NAME}_${STAGE}_spv.h"
-        VERBATIM
-    )
+    be_embed_shader(spirv "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv" "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}_spv.h" ${VAR_NAME})
 endfunction()
 
 # Helper macro: GLSL -> SPV -> C++ header
@@ -157,22 +127,15 @@ macro(compile_shader STAGE BASE_NAME VAR_NAME)
     embed_spv(${STAGE} ${BASE_NAME} ${VAR_NAME})
 endmacro()
 
-# One entry point of <_SLANG_SRC_DIR>/<SLANG_NAME>.slang -> SPV -> C++ header, named as compile_shader names them. The entry point says its
-# stage itself ([shader("...")]) and is called "main" in the SPIR-V. Further arguments are preprocessor macros to define, for a variant of
-# one source under a BASE_NAME of its own.
+# One entry point of <_SLANG_SRC_DIR>/<SLANG_NAME>.slang -> SPV -> C++ header, named as compile_shader names them. Further arguments are
+# preprocessor macros to define, for a variant of one source under a BASE_NAME of its own.
 function(compile_slang_shader STAGE SLANG_NAME ENTRY BASE_NAME VAR_NAME)
-    set(_SLANG_FILE "${_SLANG_SRC_DIR}/${SLANG_NAME}.slang")
-    set(_SPV_FILE   "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
-    list(TRANSFORM ARGN PREPEND "-D" OUTPUT_VARIABLE _DEFINES)
-
-    add_custom_command(
-        OUTPUT "${_SPV_FILE}"
-        COMMAND "${_SLANGC}" "${_SLANG_FILE}" -target spirv -profile spirv_1_3 -matrix-layout-column-major ${_DEFINES}
-            -entry ${ENTRY} -o "${_SPV_FILE}"
-        DEPENDS "${_SLANG_FILE}"
-        COMMENT "Compiling ${SLANG_NAME}.slang (${ENTRY}) -> ${BASE_NAME}_${STAGE}.spv"
-        VERBATIM
-    )
+    be_compile_slang(spirv
+        SOURCE "${_SLANG_SRC_DIR}/${SLANG_NAME}.slang"
+        ENTRY ${ENTRY}
+        OUTPUT "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv"
+        DEFINES ${ARGN}
+        DEPENDS "${_SLANG_SRC_DIR}/ShaderBindings.slangh")
 
     embed_spv(${STAGE} ${BASE_NAME} ${VAR_NAME})
 endfunction()

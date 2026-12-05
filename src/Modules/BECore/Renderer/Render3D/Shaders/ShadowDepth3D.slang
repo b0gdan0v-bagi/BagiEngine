@@ -1,5 +1,7 @@
 // The depth-only pipeline of a shadow map (the ShaderId "ShadowDepth3D"): the vertex stage alone, the rasterizer writes the depth
 
+#include "ShaderBindings.slangh"
+
 // ShadowPassConstants and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
 struct ShadowPassConstants {
     float4x4 lightViewProjection;
@@ -10,8 +12,8 @@ struct DrawConstants {
     float4 tint;  // not read here: the block is the one of the lit pipeline
 };
 
-[[vk::binding(0, 0)]] ConstantBuffer<ShadowPassConstants> frame;
-[[vk::push_constant]] ConstantBuffer<DrawConstants> draw;
+BAGI_FRAME_BLOCK ConstantBuffer<ShadowPassConstants> frame;
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 
 // Of Vertex3D (Vertex3D.h) the position only
 struct VertexInput {

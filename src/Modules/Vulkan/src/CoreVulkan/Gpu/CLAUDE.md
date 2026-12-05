@@ -7,7 +7,7 @@ The Vulkan side of the generic GPU interface (`BECore/Renderer/Gpu/`; the contra
 | `VulkanGpuDevice` | `IGpuDevice`: the recording of passes and its rules |
 | `VulkanGpuResources` | the owner: the `Create...` calls of `IGpuDevice`, the set layouts, the sampler of depth textures, the render passes, the framebuffers, the retire queue |
 | `VulkanGpuBuffer`, `VulkanGpuDepthTexture`, `VulkanGpuPipeline` | the resources |
-| `VulkanShaderTable` | the shaders of the build and the interface each declares |
+| `VulkanShaderTable` | the SPIR-V of the shaders of the build (what each declares: `Render3D/ShaderInterface`) |
 | `VulkanGpuRenderPasses` | every render pass of the backend, the 2D ones too, by `VulkanGpuPassKey` |
 | `VulkanGpuFramebuffers` | the framebuffers of GPU passes, by colour view and depth view |
 | `VulkanGpuUniformRing` | the memory of the `Frame` blocks, per frame in flight |
@@ -25,7 +25,7 @@ A texture set layout is `VulkanTexturePipeline`'s own, so the descriptor set a `
 
 ## Shader table
 
-A new shader is its `compile_slang_shader` line (`../../../CMakeLists.txt`), a name in `ShaderIds` (`GpuTypes.h`) and a row in `VulkanShaderTable.cpp` that says what the `.slang` file declares: nothing reads the SPIR-V back, so a wrong row shows only as a validation error or a wrong picture. The constant sizes are `sizeof` of the C++ structs the shader mirrors. A pipeline passes only the vertex attributes its shader reads. A row without a fragment stage serves depth-only pipelines and no other, and a row with one no depth-only pipeline.
+A new shader is its `compile_slang_shader` line (`../../../CMakeLists.txt`), a name in `ShaderIds` (`GpuTypes.h`), a row in `Render3D/ShaderInterface.cpp` that says what the `.slang` file declares and a row of its SPIR-V in `VulkanShaderTable.cpp` (the SDL GPU backend has its own: `src/Modules/SdlGpu/CLAUDE.md`). Nothing reads the SPIR-V back, so a wrong row shows only as a validation error or a wrong picture. The constant sizes are `sizeof` of the C++ structs the shader mirrors. A pipeline passes only the vertex attributes its shader reads. A shader without a fragment stage serves depth-only pipelines and no other, and one with it no depth-only pipeline.
 
 ## Release
 

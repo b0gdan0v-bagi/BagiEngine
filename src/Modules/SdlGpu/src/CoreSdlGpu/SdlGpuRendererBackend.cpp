@@ -3,6 +3,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <CoreSdlGpu/SdlGpuShaderTable.h>
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -47,10 +48,6 @@ namespace BECore {
             Optional<String> _previous;
         };
 
-        SDL_GPUShaderFormat ShaderFormatOf(SdlGpuDriver driver) {
-            return driver == SdlGpuDriver::Metal ? SDL_GPU_SHADERFORMAT_MSL : SDL_GPU_SHADERFORMAT_SPIRV;
-        }
-
     }  // namespace
 
     const char* SdlGpuRendererBackend::DriverName(SdlGpuDriver driver) {
@@ -79,7 +76,7 @@ namespace BECore {
         if (!StartVideo()) {
             return std::unexpected(SdlGpuError::NoDriver);
         }
-        const SDL_GPUShaderFormat format = ShaderFormatOf(driver);
+        const SDL_GPUShaderFormat format = SdlGpuShaderFormatOf(driver);
         if (!SDL_GPUSupportsShaderFormats(format, DriverName(driver))) {
             LOG_INFO("SdlGpuRendererBackend: SDL offers no {} device: {}", DriverName(driver), SDL_GetError());
             Destroy();

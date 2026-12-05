@@ -6,6 +6,15 @@
 
 An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (the 2D draws are dropped and logged once). It makes no textures and no render targets.
 
+## Shaders
+
+`SdlGpuShaderTable` gives a `ShaderId` in the form of a driver (Metal source on Apple only, SPIR-V everywhere) with the resource counts SDL is told of; what the shader declares is `Render3D/ShaderInterface`, how it is compiled and bound `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+
+- SDL reads none of those counts back from the code: a wrong count shows only when a pipeline is made or a draw reads the resource.
+- SDL numbers uniform slots from 0 per stage, as `ConstantsSlot`; both stages of a shader with a `Draw` block are told of two slots, whether they read both or not.
+- A shader without a fragment stage gets the module's empty one (`shaders/EmptyFragment.slang`).
+- A new shader: its `compile_sdl_shader` lines (`CMakeLists.txt`) and its rows in `SdlGpuShaderTable.cpp`, beside the shared ones (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Shader table").
+
 ## Life
 
 - `InitializeOffscreen(width, height, driver)` (`SdlGpuDriver`: `Metal`, `Vulkan`) tells `SdlGpuError::NoDriver`, a fact about the machine (the video system cannot start, or SDL offers no device of that driver), from `Failed`. A failed start leaves nothing behind.

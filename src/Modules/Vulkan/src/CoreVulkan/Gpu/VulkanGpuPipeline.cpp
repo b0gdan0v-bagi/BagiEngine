@@ -73,20 +73,21 @@ namespace BECore {
         if (shader == nullptr) {
             return std::unexpected(Refusal(desc, "the build has no such shader"));
         }
-        const bool hasFragment = shader->fragment.code != nullptr;
+        const ShaderInterface& declared = *shader->declared;
+        const bool hasFragment = declared.fragmentStage;
         if (desc.colorAttachment != hasFragment) {
             return std::unexpected(
                 Refusal(desc, hasFragment ? "the shader writes a colour, the description has no colour attachment" : "the shader has no fragment stage, the description has a colour attachment"));
         }
-        if (desc.frameConstantsSize != shader->frameConstantsSize || desc.drawConstantsSize != shader->drawConstantsSize) {
-            return std::unexpected(Refusal(desc, Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", shader->frameConstantsSize,
-                                                        shader->drawConstantsSize, desc.frameConstantsSize, desc.drawConstantsSize)));
+        if (desc.frameConstantsSize != declared.frameConstantsSize || desc.drawConstantsSize != declared.drawConstantsSize) {
+            return std::unexpected(Refusal(desc, Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize,
+                                                        declared.drawConstantsSize, desc.frameConstantsSize, desc.drawConstantsSize)));
         }
 
         // Only the attributes the shader reads: a location it does not read may be beyond what the device has
         Array<VkVertexInputAttributeDescription, kMaxVertexAttributes> attributes{};
         uint32_t attributeCount = 0;
-        for (const uint32_t location : shader->vertexLocations) {
+        for (const uint32_t location : declared.vertexLocations) {
             const uint32_t before = attributeCount;
             for (uint32_t i = 0; i < desc.vertexLayout.attributeCount; ++i) {
                 const VertexAttribute& attribute = desc.vertexLayout.attributes[i];
@@ -108,17 +109,17 @@ namespace BECore {
         vertexInput.pVertexAttributeDescriptions = attributes.data();
 
         Array<VkDescriptorSetLayout, 1 + kVulkanMaxTextureSlots> setLayouts{};
-        setLayouts[0] = shader->frameConstantsSize != 0 ? context.frameSetLayout : context.emptySetLayout;
-        for (uint32_t slot = 0; slot < shader->textureSlots; ++slot) {
+        setLayouts[0] = declared.frameConstantsSize != 0 ? context.frameSetLayout : context.emptySetLayout;
+        for (uint32_t slot = 0; slot < declared.textureSlots; ++slot) {
             setLayouts[1 + slot] = context.textureSetLayout;
         }
-        const VkPushConstantRange pushRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, shader->drawConstantsSize};
+        const VkPushConstantRange pushRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, declared.drawConstantsSize};
 
         VkPipelineLayoutCreateInfo layoutInfo{};
         layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        layoutInfo.setLayoutCount = 1 + shader->textureSlots;
+        layoutInfo.setLayoutCount = 1 + declared.textureSlots;
         layoutInfo.pSetLayouts = setLayouts.data();
-        layoutInfo.pushConstantRangeCount = shader->drawConstantsSize != 0 ? 1 : 0;
+        layoutInfo.pushConstantRangeCount = declared.drawConstantsSize != 0 ? 1 : 0;
         layoutInfo.pPushConstantRanges = &pushRange;
 
         // Any variant of the family serves: they are compatible
@@ -143,7 +144,7 @@ namespace BECore {
             handles.Destroy(context.device);
             return std::unexpected(Refusal(desc, "vkCreateGraphicsPipelines failed"));
         }
-        return New<VulkanGpuPipeline>(desc, shader->textureSlots, queue, handles);
+        return New<VulkanGpuPipeline>(desc, declared.textureSlots, queue, handles);
     }
 
 }  // namespace BECore
