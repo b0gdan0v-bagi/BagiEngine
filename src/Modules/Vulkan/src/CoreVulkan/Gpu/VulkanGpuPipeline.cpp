@@ -75,8 +75,8 @@ namespace BECore {
         }
         const bool hasFragment = shader->fragment.code != nullptr;
         if (desc.colorAttachment != hasFragment) {
-            return std::unexpected(Refusal(desc, hasFragment ? "the shader writes a colour, the description has no colour attachment"
-                                                             : "the shader has no fragment stage, the description has a colour attachment"));
+            return std::unexpected(
+                Refusal(desc, hasFragment ? "the shader writes a colour, the description has no colour attachment" : "the shader has no fragment stage, the description has a colour attachment"));
         }
         if (desc.frameConstantsSize != shader->frameConstantsSize || desc.drawConstantsSize != shader->drawConstantsSize) {
             return std::unexpected(Refusal(desc, Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", shader->frameConstantsSize,

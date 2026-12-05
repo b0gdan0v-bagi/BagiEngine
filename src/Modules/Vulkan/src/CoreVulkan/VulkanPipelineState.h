@@ -26,7 +26,8 @@ namespace BECore {
 
     /**
      * Makes a graphics pipeline: triangle list, dynamic viewport and scissor, filled triangles, one sample, no stencil, one colour attachment
-     * unless the state says none. A @p fragment without code is no fragment stage: the pipeline writes depth alone. Returns VK_NULL_HANDLE when a shader module or the pipeline cannot be made; the cause is logged.
+     * unless the state says none. A @p fragment without code is no fragment stage: the pipeline writes depth alone.
+     * Returns VK_NULL_HANDLE when a shader module or the pipeline cannot be made; the cause is logged.
      */
     [[nodiscard]] VkPipeline CreateGraphicsPipeline(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
                                                     const VkPipelineVertexInputStateCreateInfo& vertexInput, const VulkanRasterState& state);
