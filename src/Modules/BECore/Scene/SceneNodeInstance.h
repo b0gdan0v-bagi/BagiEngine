@@ -43,6 +43,9 @@ namespace BECore {
 
         /// Writes the fields a component does not save too: for an element that stands for what was read and not for a file to write, such as a cooked node file
         bool keepUnsavedFields = false;
+
+        /// Writes the node file of every instance as `sourceRef`, so that what is read back are instances: for such an element too, a content file never holds one
+        bool keepSourceRefs = false;
     };
 
     /**
@@ -61,7 +64,7 @@ namespace BECore {
      *
      * The own fields are whatever the node's virtual `Serialize` writes besides the two lists, so a new reflected field needs nothing here.
      * Whatever @p options says, one that equals that of a freshly made node of the same type is left out (XmlFieldDiff); `name` is always written,
-     * `sourceRef` never (a node file link is the writer's business, BuildNodeReference).
+     * `sourceRef` only with `keepSourceRefs` (in a file a link is a `<node ref>`, AppendChildNodeElement).
      */
     void AppendNodeElement(pugi::xml_node parent, const SceneNode& node, const NodeWriteOptions& options = {});
 

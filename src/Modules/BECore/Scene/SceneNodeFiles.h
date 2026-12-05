@@ -71,6 +71,18 @@ namespace BECore {
     /// Attribute of `<component>` that names its type (in the node file and in the override)
     inline constexpr StringView kComponentTypeAttribute = "type";
 
+    /// The attributes of an item of a list in a field that say what the rest of it is read into: its class, and the alternative of a variant
+    inline constexpr Array<StringView, 2> kValueItemIdentity{kComponentTypeAttribute, "index"};
+
+    /// The same for a `<node>` as a file writes it: its class and, for a reference, the node file
+    inline constexpr Array<StringView, 2> kFileNodeIdentity{kNodeTypeAttribute, kNodeRefAttribute};
+
+    /// The same for a node of a serialized form that names the instances (kNodeSourceAttribute)
+    inline constexpr Array<StringView, 2> kSourcedNodeIdentity{kNodeTypeAttribute, kNodeSourceAttribute};
+
+    /// Whether @p left and @p right agree in every attribute of @p identity: two items of one key that differ in one are not the same item
+    bool SameItemIdentity(pugi::xml_node left, pugi::xml_node right, Span<const StringView> identity);
+
     /// Mount point of the node files; a reference `a/b` is the file `config/a/b.xml` (or `config/a/b.bin`)
     inline constexpr StringView kNodeFilesMountPoint = "config";
 

@@ -221,7 +221,7 @@ namespace BECore {
          *
          * The copy is read from the node's inline XML (AppendNodeElement, DeserializeNode) and wired as InstantiateNode wires a node (`OnAttached` of every
          * component), so it shares nothing with the original. Its name is `Name (copy)`, or `Name (copy 2)` and up while
-         * a sibling has it. The top node keeps SceneNode::GetSourceRef(), so a copied instance is an instance. The copy is authored
+         * a sibling has it. Every copied node keeps SceneNode::GetSourceRef(), so a copied instance and the instances it holds are instances. The copy is authored
          * (not generated, whatever the original is) and leaves out the generated descendants of the original: a component that makes its
          * own children makes them again in the copy's `OnAttached`, so copying them would double them.
          *

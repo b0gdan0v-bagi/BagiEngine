@@ -505,4 +505,43 @@ namespace BECore::Tests {
         EXPECT_EQ(Patched(file, loaded, current), Text(current));
     }
 
+    namespace {
+
+        /// The text of the node @p file after the three-way patch from @p loaded to @p current; every reference of the file has the normal form @p reference
+        String MergedNode(const char* file, const char* loaded, const char* current, const char* reference) {
+            pugi::xml_document target;
+            pugi::xml_document base;
+            pugi::xml_document wanted;
+            pugi::xml_document normal;
+            Parse(target, file);
+            Parse(base, loaded);
+            Parse(wanted, current);
+            Parse(normal, reference);
+            PatchNodeElement(target.document_element(), wanted.document_element(), base.document_element(), [&normal](pugi::xml_node /*fileNode*/, pugi::xml_node out) {
+                out.append_copy(normal.document_element());
+                return true;
+            });
+            return XmlFieldDiff::CompactText(target.document_element());
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, AThreeWayPatchEditsTheOverridesOfANestedReference) {
+        // Another writer gave the reference a `y` and a comment since it was read
+        const char* file = R"(<node name="F"><children><!-- kept --><node ref="nodes/Box"><components><component type="Transform" x="1" y="9"/></components></node></children></node>)";
+        const char* reference = R"(<node ref="nodes/Box" name="Box"><components><component type="Transform" x="1"/></components></node>)";
+        const char* loaded = R"(<node name="F"><children><node ref="nodes/Box" name="Box"><components><component type="Transform" x="1"/></components></node></children></node>)";
+        const char* current =
+            R"(<node name="F"><children><node ref="nodes/Box" name="Box"><components><component type="Transform" x="2"/></components><patch-set at-path="children[A]" layer="3"/></node></children></node>)";
+
+        EXPECT_EQ(
+            MergedNode(file, loaded, current, reference),
+            Text(
+                R"(<node name="F"><children><!-- kept --><node ref="nodes/Box"><components><component type="Transform" x="2" y="9"/></components><patch-set at-path="children[A]" layer="3"/></node></children></node>)"));
+
+        // Written as another node, it takes the place of the reference
+        const char* inlined = R"(<node name="F"><children><node name="Box"/></children></node>)";
+        EXPECT_EQ(MergedNode(file, loaded, inlined, reference), Text(R"(<node name="F"><children><!-- kept --><node name="Box"/></children></node>)"));
+    }
+
 }  // namespace BECore::Tests

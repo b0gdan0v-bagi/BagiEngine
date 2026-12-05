@@ -134,9 +134,10 @@ namespace BECore {
         /**
          * @brief The node file this node was expanded from (`nodes/MahjongHud`), empty for a node written inline
          *
-         * Set by the scene loader for a `<node ref>` and by Scene::InstantiateNode; read by the editor save, which writes
-         * the node back as a reference with its overrides. Nothing else writes it, and a hand-written `sourceRef` in a
-         * scene file is not supported.
+         * Set by the scene loader for every `<node ref>`, at any depth, and by Scene::InstantiateNode; a copy of a node
+         * (Scene::DuplicateNode, an undo) keeps it. A save reads it and writes the node back as a reference with its
+         * overrides, or as patches of the instance around it when that one's node file nests it. Nothing else writes it,
+         * and a hand-written `sourceRef` in a scene file is not supported.
          */
         PoolString GetSourceRef() const;
         void SetSourceRef(PoolString sourceRef);

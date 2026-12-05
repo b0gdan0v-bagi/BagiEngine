@@ -68,6 +68,31 @@ namespace BECore::Tests {
         constexpr const char* kNestedSceneNodes = R"(<node ref="nodes/Outer"/><node name="Holder"><children>)"
                                                   R"(<node ref="nodes/Middle"><components><component type="TransformComponent" x="2"/></components></node></children></node>)";
 
+        // Written by hand, comments inside and around the nested references: one in the `<children>` of an inline node, one that a patch adds and
+        // one inside an inline node that a patch adds
+        constexpr const char* kCommentedNestedNodes = R"(<node name="Holder"><children>
+  <!-- around -->
+  <node ref="nodes/Middle">
+    <!-- inside -->
+    <components><component type="TransformComponent" y="7"/></components>
+    <!-- the leaf -->
+    <patch-set at-path="children[Leaf].components[type=RectComponent]" width="5"/>
+  </node>
+</children></node>
+<node ref="nodes/Leaf">
+  <patch-add at-path="children[Added]">
+    <!-- added -->
+    <node ref="nodes/Middle" name="Added">
+      <!-- inside the added -->
+      <patch-set at-path="children[Leaf].components[type=RectComponent]" width="5"/>
+    </node>
+  </patch-add>
+  <patch-add at-path="children[Group]"><node name="Group"><children>
+    <!-- in the group -->
+    <node ref="nodes/Leaf"/>
+  </children></node></patch-add>
+</node>)";
+
         /// Every authored node below @p node with the node file it is an instance of: "Name@nodes/File(..)"
         String LinksOf(const SceneNode& node) {
             String links;
@@ -383,6 +408,20 @@ namespace BECore::Tests {
             ASSERT_NE(_manager->GetSceneByName("Main"_intern), nullptr);
         }
 
+        /// As Load for a file on disk, whose comments the document keeps. Use through ASSERT_NO_FATAL_FAILURE
+        void LoadFile(StringView nodesXml) {
+            WriteFile(_dir / "SceneConfig.xml", SceneConfigText(nodesXml));
+            ASSERT_TRUE(_config.LoadFromFile(_dir / "SceneConfig.xml"));
+            _manager = LoadSceneManager(_config.GetRoot(), _files);
+            _manager->Initialize();
+            ASSERT_NE(_manager->GetSceneByName("Main"_intern), nullptr);
+        }
+
+        void Resize(StringView path, float width) {
+            RectComponent& rect = Require(At(path).GetComponent<RectComponent>());
+            rect.SetSize({width, rect.GetSize().y});
+        }
+
         Scene& Main() {
             return *_manager->GetSceneByName("Main"_intern);
         }
@@ -548,6 +587,69 @@ namespace BECore::Tests {
         EXPECT_EQ(XmlText(SavedNodes().child("node").child("children")),
                   R"(<children><node ref="nodes/Middle" name="Middle"><patch-set at-path="children[Leaf].components[type=TransformComponent]" x="70"/></node></children>)");
         outer.SetSourceRef(PoolString{});
+        ASSERT_NO_FATAL_FAILURE(ExpectReloadsAsLive());
+    }
+
+    TEST_F(SceneNestedReferenceSaveTest, ANestedReferenceOfTheSceneFileIsEditedWhereItStands) {
+        ASSERT_NO_FATAL_FAILURE(LoadFile(kCommentedNestedNodes));
+        const String loaded = XmlText(SavedNodes());
+        ASSERT_NO_FATAL_FAILURE(Save());
+        ASSERT_EQ(XmlText(SavedNodes()), loaded);
+
+        // One override edited, one added, one taken away
+        Resize("Holder/Middle/Leaf", 6.0f);
+        Move("Holder/Middle/Leaf", 8.0f);
+        MoveToY(Require(At("Holder/Middle").GetComponent<TransformComponent>()), 0.0f);
+        // The same in the reference a patch adds, and in the one an added inline node holds
+        Resize("Leaf/Added/Leaf", 6.0f);
+        Move("Leaf/Added", 9.0f);
+        Move("Leaf/Group/Leaf", 10.0f);
+
+        ASSERT_NO_FATAL_FAILURE(Save());
+
+        EXPECT_TRUE(_notes.empty()) << (_notes.empty() ? "" : _notes[0].c_str());
+        EXPECT_EQ(XmlText(SavedNodes().find_child_by_attribute("node", "name", "Holder")),
+                  R"(<node name="Holder"><children><!-- around --><node ref="nodes/Middle"><!-- inside --><!-- the leaf -->)"
+                  R"(<patch-set at-path="children[Leaf].components[type=RectComponent]" width="6"/>)"
+                  R"(<patch-set at-path="children[Leaf].components[type=TransformComponent]" x="8"/></node></children></node>)");
+        EXPECT_EQ(XmlText(SavedNodes().find_child_by_attribute("node", "ref", "nodes/Leaf")),
+                  R"(<node ref="nodes/Leaf"><patch-add at-path="children[Added]"><!-- added --><node ref="nodes/Middle" name="Added">)"
+                  R"(<components><component type="TransformComponent" x="9"/></components><!-- inside the added -->)"
+                  R"(<patch-set at-path="children[Leaf].components[type=RectComponent]" width="6"/></node></patch-add>)"
+                  R"(<patch-add at-path="children[Group]"><node name="Group"><children><!-- in the group -->)"
+                  R"(<node ref="nodes/Leaf"><components><component type="TransformComponent" x="10"/></components></node></children></node></patch-add></node>)");
+        ASSERT_NO_FATAL_FAILURE(ExpectReloadsAsLive());
+    }
+
+    TEST_F(SceneNestedReferenceSaveTest, AnotherNodeFileUnderOneNameTakesThePlaceOfTheReferenceInTheFile) {
+        ASSERT_NO_FATAL_FAILURE(LoadFile(kCommentedNestedNodes));
+        At("Holder").RemoveChild(&At("Holder/Middle"));
+        Drop("nodes/Leaf", "Holder").SetName("Middle"_intern);
+        At("Leaf").RemoveChild(&At("Leaf/Added"));
+        SceneNode& added = Drop("nodes/Outer", "Leaf");
+        added.SetName("Added"_intern);
+        ASSERT_TRUE(Main().MoveNode(added, &At("Leaf"), 0));
+
+        ASSERT_NO_FATAL_FAILURE(Save());
+
+        EXPECT_TRUE(_notes.empty()) << (_notes.empty() ? "" : _notes[0].c_str());
+        EXPECT_EQ(XmlText(SavedNodes().find_child_by_attribute("node", "name", "Holder").child("children").child("node")), R"(<node ref="nodes/Leaf" name="Middle"/>)");
+        EXPECT_EQ(XmlText(SavedNodes().find_child_by_attribute("node", "ref", "nodes/Leaf").child("patch-add").child("node")), R"(<node ref="nodes/Outer" name="Added"/>)");
+        ASSERT_NO_FATAL_FAILURE(ExpectReloadsAsLive());
+    }
+
+    TEST_F(SceneNestedReferenceSaveTest, ADuplicateOfAnInstanceKeepsTheInstancesItHolds) {
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Outer"/>)"));
+        Drop("nodes/Leaf", "Outer/Middle").SetName("Second"_intern);
+        ASSERT_TRUE(Main().DuplicateNode(At("Outer")));
+
+        ASSERT_NO_FATAL_FAILURE(Save());
+
+        EXPECT_TRUE(_notes.empty()) << (_notes.empty() ? "" : _notes[0].c_str());
+        EXPECT_EQ(LinksOf(At("Outer (copy)")), LinksOf(At("Outer")));
+        const pugi::xml_node copy = SavedNodes().find_child_by_attribute("node", "name", "Outer (copy)");
+        EXPECT_STREQ(copy.attribute("ref").value(), "nodes/Outer");
+        EXPECT_STREQ(copy.child("patch-add").child("node").attribute("ref").value(), "nodes/Leaf");
         ASSERT_NO_FATAL_FAILURE(ExpectReloadsAsLive());
     }
 

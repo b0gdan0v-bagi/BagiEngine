@@ -10,8 +10,6 @@ namespace BECore {
     namespace {
 
         constexpr const char* kNameAttribute = "name";
-        constexpr const char* kTypeAttribute = "type";
-        constexpr const char* kIndexAttribute = "index";
 
         // The child elements that are not fields: each is a list with rules of its own
         constexpr Array<StringView, 1> kSceneLists{kNodesElementName};
@@ -139,12 +137,12 @@ namespace BECore {
         }
 
         bool SameIdentity(pugi::xml_node current, pugi::xml_node file) {
-            return SameAttribute(current, file, kNodeRefAttribute.data()) && SameAttribute(current, file, kTypeAttribute) && SameAttribute(current, file, kNameAttribute);
+            return SameItemIdentity(current, file, kFileNodeIdentity) && SameAttribute(current, file, kNameAttribute);
         }
 
         /// True when @p current may be @p file under another name: a reference of the same file, or an inline node of the same type and component types
         bool SameShape(pugi::xml_node current, pugi::xml_node file) {
-            if (!SameAttribute(current, file, kNodeRefAttribute.data()) || !SameAttribute(current, file, kTypeAttribute)) {
+            if (!SameItemIdentity(current, file, kFileNodeIdentity)) {
                 return false;
             }
             if (IsReference(current)) {
@@ -153,7 +151,7 @@ namespace BECore {
             const Vector<pugi::xml_node> ours = ElementsNamed(current.child(kComponentsElementName.data()), kComponentElementName);
             const Vector<pugi::xml_node> theirs = ElementsNamed(file.child(kComponentsElementName.data()), kComponentElementName);
             return ours.size() == theirs.size() &&
-                   eastl::equal(ours.begin(), ours.end(), theirs.begin(), [](pugi::xml_node left, pugi::xml_node right) { return SameAttribute(left, right, kTypeAttribute); });
+                   eastl::equal(ours.begin(), ours.end(), theirs.begin(), [](pugi::xml_node left, pugi::xml_node right) { return SameAttribute(left, right, kComponentTypeAttribute.data()); });
         }
 
         /// For each node of @p current the index in @p normals of the node of the file it stands for, kUnpaired for a new one. An empty normal form pairs with nothing
@@ -236,7 +234,7 @@ namespace BECore {
         /// The `<component>` number @p index (from 0) of type @p type among @p components, empty when there are not that many
         pugi::xml_node NthOfType(Span<const pugi::xml_node> components, StringView type, size_t index) {
             for (const pugi::xml_node component : components) {
-                if (StringView{component.attribute(kTypeAttribute).value()} == type && index-- == 0) {
+                if (StringView{component.attribute(kComponentTypeAttribute.data()).value()} == type && index-- == 0) {
                     return component;
                 }
             }
@@ -246,7 +244,7 @@ namespace BECore {
         /// How many components of the type of components[@p index] stand before it
         size_t OrdinalOfType(Span<const pugi::xml_node> components, size_t index) {
             return static_cast<size_t>(
-                eastl::count_if(components.begin(), components.begin() + index, [&](pugi::xml_node earlier) { return SameAttribute(earlier, components[index], kTypeAttribute); }));
+                eastl::count_if(components.begin(), components.begin() + index, [&](pugi::xml_node earlier) { return SameAttribute(earlier, components[index], kComponentTypeAttribute.data()); }));
         }
 
         /// Patches the `<components>` of an inline node; true when a component was removed
@@ -257,7 +255,7 @@ namespace BECore {
 
             Vector<Slot> slots(wanted.size());
             for (size_t i = 0; i < wanted.size(); ++i) {
-                const StringView type = wanted[i].attribute(kTypeAttribute).value();
+                const StringView type = wanted[i].attribute(kComponentTypeAttribute.data()).value();
                 const size_t ordinal = OrdinalOfType(wanted, i);
                 const pugi::xml_node was = NthOfType(loaded, type, ordinal);
                 const pugi::xml_node element = NthOfType(file, type, ordinal);
@@ -277,7 +275,7 @@ namespace BECore {
                     continue;
                 }
                 // One that does not load is not in the base: it is nothing the current scene could have removed
-                if (NthOfType(loaded, file[i].attribute(kTypeAttribute).value(), OrdinalOfType(file, i))) {
+                if (NthOfType(loaded, file[i].attribute(kComponentTypeAttribute.data()).value(), OrdinalOfType(file, i))) {
                     target.remove_child(file[i]);
                     removed = true;
                 }
@@ -310,12 +308,12 @@ namespace BECore {
 
         /// The `<component type="@p type">` of @p list, empty when there is none
         pugi::xml_node FindOverride(pugi::xml_node list, const char* type) {
-            return list.find_child_by_attribute(kComponentElementName.data(), kTypeAttribute, type);
+            return list.find_child_by_attribute(kComponentElementName.data(), kComponentTypeAttribute.data(), type);
         }
 
         bool OverridesNothing(pugi::xml_node component) {
             const pugi::xml_attribute first = component.first_attribute();
-            return StringView{first.name()} == kTypeAttribute && !first.next_attribute() && !component.first_child();
+            return StringView{first.name()} == kComponentTypeAttribute && !first.next_attribute() && !component.first_child();
         }
 
         /// A patch element with what a save compares it by
@@ -465,17 +463,21 @@ namespace BECore {
             }
         }
 
-        bool SameItemType(pugi::xml_node left, pugi::xml_node right) {
-            return SameAttribute(left, right, kTypeAttribute) && SameAttribute(left, right, kIndexAttribute);
+        /// True when the item that @p entry, a `patch-add` standing in @p place, brings is a node of the tree
+        bool AddsNode(const PatchEntry& entry, PatchPlace place) {
+            const auto steps = ParseNodeOverridePath(entry.path);
+            return place == PatchPlace::Node && steps && eastl::all_of(steps->begin(), steps->end(), [](const NodeOverrideStep& step) { return step.field == kChildrenElementName; }) &&
+                   IsNamed(FirstElementChild(entry.element), kNodeElementName);
         }
 
         /**
-         * @brief Edits @p add, a `patch-add` of the file, from @p was to @p now
+         * @brief Edits @p add, a `patch-add` of the file, from @p was to that of @p wanted
          *
          * @param was Empty when what the file loads as has no such patch
-         * @param into The patches of the file that write into the item: when it changes, the item of @p now takes the place of it and of them
+         * @param into The patches of the file that write into the item: when it changes, the item of @p wanted takes the place of it and of them
          */
-        void PatchAdd(pugi::xml_node add, pugi::xml_node now, pugi::xml_node was, Span<const pugi::xml_node> into) {
+        void PatchAdd(pugi::xml_node add, const PatchEntry& wanted, pugi::xml_node was, Span<const pugi::xml_node> into, PatchPlace place, NodeNormalFormRef normalFormOf) {
+            const pugi::xml_node now = wanted.element;
             const char* after = kPatchAfterAttribute.data();
             const char* before = kPatchBeforeAttribute.data();
             if (!was || !SameAttribute(now, was, after) || !SameAttribute(now, was, before)) {
@@ -493,8 +495,14 @@ namespace BECore {
                 return;
             }
             const pugi::xml_node fileItem = FirstElementChild(add);
-            if (was && into.empty() && SameItemType(item, oldItem) && SameItemType(item, fileItem)) {
-                XmlFieldDiff::PatchChangedFields(item, oldItem, fileItem);
+            const bool isNode = AddsNode(wanted, place);
+            const Span<const StringView> identity = isNode ? Span<const StringView>{kFileNodeIdentity} : Span<const StringView>{kValueItemIdentity};
+            if (was && into.empty() && SameItemIdentity(item, oldItem, identity) && SameItemIdentity(item, fileItem, identity)) {
+                if (isNode) {
+                    PatchNode(fileItem, item, oldItem, normalFormOf);
+                } else {
+                    XmlFieldDiff::PatchChangedFields(item, oldItem, fileItem);
+                }
                 return;
             }
             add.insert_copy_before(item, fileItem);
@@ -517,7 +525,7 @@ namespace BECore {
         }
 
         /// Makes the patches of @p target do what @p wanted does; @p was is the patch of its key in what the file loads as, empty when there is none
-        void EditPatch(pugi::xml_node target, const PatchEntry& wanted, pugi::xml_node was, PatchPlace place) {
+        void EditPatch(pugi::xml_node target, const PatchEntry& wanted, pugi::xml_node was, PatchPlace place, NodeNormalFormRef normalFormOf) {
             const Vector<pugi::xml_node> patches = PatchesOfKey(target, wanted.key, place);
             if (patches.empty()) {
                 target.append_copy(wanted.element);
@@ -526,7 +534,7 @@ namespace BECore {
                 PatchSets(patches, wanted.element, was ? was : EmptySet(holder, wanted.element));
             } else if (IsNamed(wanted.element, kPatchAddElementName)) {
                 // The first one adds the item; a later one of the key finds it there and is skipped
-                PatchAdd(patches.front(), wanted.element, was, PatchesInto(patches.front(), wanted.path, place));
+                PatchAdd(patches.front(), wanted, was, PatchesInto(patches.front(), wanted.path, place), place, normalFormOf);
             }
         }
 
@@ -582,8 +590,9 @@ namespace BECore {
          * @brief Edits the patch elements of @p target from those of the normal form @p base to those of @p current (PatchSceneElement)
          *
          * @param replaced The groups whose patches in the file go, those of @p current taking their place
+         * @param normalFormOf The normal form of a node element of @p target, asked for those of nodes a patch adds
          */
-        void PatchPatches(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, PatchPlace place, Vector<String> replaced) {
+        void PatchPatches(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, PatchPlace place, Vector<String> replaced, NodeNormalFormRef normalFormOf) {
             const Vector<PatchEntry> now = PatchEntries(current, place);
             const Vector<PatchEntry> was = PatchEntries(base, place);
 
@@ -610,7 +619,7 @@ namespace BECore {
                 if (Contains(replaced, entry.group)) {
                     target.append_copy(entry.element);
                 } else if (!old || !SameText(old->element, entry.element)) {
-                    EditPatch(target, entry, old ? old->element : pugi::xml_node{}, place);
+                    EditPatch(target, entry, old ? old->element : pugi::xml_node{}, place, normalFormOf);
                 }
             }
             OrderAdds(target, now, was, place);
@@ -629,6 +638,11 @@ namespace BECore {
                 return text;
             };
             return textOf(left) == textOf(right);
+        }
+
+        /// The normal forms of the nodes below a component, whose patches add none
+        bool NoNodeNormalForm(pugi::xml_node /*fileNode*/, pugi::xml_node /*out*/) {
+            return false;
         }
 
         /// Edits @p element, the override of a component in the file, from the normal form @p was to @p now
@@ -664,24 +678,24 @@ namespace BECore {
                 }
             }
             XmlFieldDiff::PatchChangedFields(nowFields, wasFields, element);
-            PatchPatches(element, now, was, PatchPlace::Component, eastl::move(replaced));
+            PatchPatches(element, now, was, PatchPlace::Component, eastl::move(replaced), &NoNodeNormalForm);
         }
 
         /// Patches the `<components>` of a reference, whose entries are matched by type; true when an override was removed
         bool PatchOverrideList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base) {
             Vector<pugi::xml_node> overrides = ElementsNamed(current, kComponentElementName);
             for (const pugi::xml_node was : ElementsNamed(base, kComponentElementName)) {
-                if (!FindOverride(current, was.attribute(kTypeAttribute).value())) {
+                if (!FindOverride(current, was.attribute(kComponentTypeAttribute.data()).value())) {
                     overrides.push_back(was);
                 }
             }
 
             bool removed = false;
             for (const pugi::xml_node entry : overrides) {
-                const char* type = entry.attribute(kTypeAttribute).value();
+                const char* type = entry.attribute(kComponentTypeAttribute.data()).value();
                 // A side without the override reads as one that overrides nothing, so the type is never a field that differs
                 pugi::xml_document none;
-                none.append_child(kComponentElementName.data()).append_attribute(kTypeAttribute).set_value(type);
+                none.append_child(kComponentElementName.data()).append_attribute(kComponentTypeAttribute.data()).set_value(type);
                 const pugi::xml_node now = FindOverride(current, type) ? FindOverride(current, type) : none.first_child();
                 const pugi::xml_node was = FindOverride(base, type) ? FindOverride(base, type) : none.first_child();
                 if (SameText(now, was)) {
@@ -703,12 +717,17 @@ namespace BECore {
             return removed;
         }
 
+        /// The overrides of @p target, a reference, from the normal form @p base to @p current
+        void PatchReference(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
+            PatchListOf(target, current, base, kComponentsElementName, &PatchOverrideList);
+            PatchPatches(target, current, base, PatchPlace::Node, {}, normalFormOf);
+        }
+
         /// Edits @p target, the element of a node paired with @p current, whose normal form was @p base
         void PatchNode(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
             PatchFieldsBesides(target, current, base, kNodeLists);
             if (IsReference(current)) {
-                PatchListOf(target, current, base, kComponentsElementName, &PatchOverrideList);
-                PatchPatches(target, current, base, PatchPlace::Node, {});
+                PatchReference(target, current, base, normalFormOf);
                 return;
             }
             PatchListOf(target, current, base, kComponentsElementName, &PatchComponentList);
@@ -723,7 +742,7 @@ namespace BECore {
             const Vector<pugi::xml_node> wanted = ElementsNamed(current, kComponentElementName);
 
             for (size_t i = 0; i < wanted.size(); ++i) {
-                const StringView type = wanted[i].attribute(kTypeAttribute).value();
+                const StringView type = wanted[i].attribute(kComponentTypeAttribute.data()).value();
                 const size_t ordinal = OrdinalOfType(wanted, i);
                 const pugi::xml_node was = NthOfType(loaded, type, ordinal);
                 if (was && SameText(wanted[i], was)) {
@@ -752,10 +771,14 @@ namespace BECore {
                 if (known && SameText(wanted[i], loaded[i])) {
                     continue;
                 }
-                if (known && pairs[i] != kUnpaired) {
+                if (!known || pairs[i] == kUnpaired) {
+                    target.append_copy(wanted[i]);
+                } else if (SameItemIdentity(wanted[i], loaded[i], kFileNodeIdentity)) {
                     PatchNodeElement(file[pairs[i]], wanted[i], loaded[i], normalFormOf);
                 } else {
-                    target.append_copy(wanted[i]);
+                    // The node is written as another one now, such as an instance that no reference can say any more: it takes the place of its element
+                    target.insert_copy_before(wanted[i], file[pairs[i]]);
+                    target.remove_child(file[pairs[i]]);
                 }
             }
             return false;
@@ -765,6 +788,10 @@ namespace BECore {
 
     void PatchNodeElement(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
         PatchFieldsBesides(target, current, base, kNodeLists);
+        if (IsReference(current)) {
+            PatchReference(target, current, base, normalFormOf);
+            return;
+        }
         PatchListOf(target, current, base, kComponentsElementName, &MergeComponentList);
         PatchListOf(target, current, base, kChildrenElementName,
                     [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node baseList) { return MergeNodeList(list, currentList, baseList, normalFormOf); });

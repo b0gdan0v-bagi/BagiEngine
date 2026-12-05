@@ -436,10 +436,9 @@ namespace BECore {
         }
 
         pugi::xml_document document;
-        AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true});
+        AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepSourceRefs = true});
         auto copy = DeserializeNode(document.document_element(), Format("{} copy of {}", _name.CStr(), node.GetName().CStr()));
         copy->SetName(FreeSiblingName(*parent, Format("{} (copy", node.GetName().CStr()), ")"));
-        copy->SetSourceRef(node.GetSourceRef());
 
         InvalidateDrawOrder();
         copy->WireToScene(this, parent);

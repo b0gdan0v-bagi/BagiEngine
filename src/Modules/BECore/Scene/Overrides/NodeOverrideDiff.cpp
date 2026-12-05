@@ -11,12 +11,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr const char* kTypeAttribute = "type";
-
-        // The attributes of a list item that say what the rest of it is read into: items that differ in one are not the same item
-        constexpr Array<const char*, 2> kItemTypeAttributes{kTypeAttribute, "index"};
-        constexpr Array<const char*, 2> kNodeTypeAttributes{kTypeAttribute, kNodeSourceAttribute.data()};
-
         // The fields of a node that a diff of node trees changes item by item, never whole
         constexpr Array<StringView, 2> kNodeListFields{kComponentsElementName, kChildrenElementName};
 
@@ -118,10 +112,6 @@ namespace BECore {
             return kListKeys;
         }
 
-        bool SameItemType(pugi::xml_node left, pugi::xml_node right, Span<const char* const> attributes = kItemTypeAttributes) {
-            return eastl::all_of(attributes.begin(), attributes.end(), [&](const char* attribute) { return StringView{left.attribute(attribute).value()} == right.attribute(attribute).value(); });
-        }
-
         /// How the live items of a list stand to those of the base
         struct ItemPairs {
             Vector<Optional<size_t>> keptFrom;  // per live item: the base item it still is
@@ -129,7 +119,7 @@ namespace BECore {
         };
 
         /// nullopt when no patch can say the change: the kept items changed their order, or the file holds the key of a new item
-        Optional<ItemPairs> PairItems(const KeyedLists& lists, Span<const char* const> typeAttributes = kItemTypeAttributes) {
+        Optional<ItemPairs> PairItems(const KeyedLists& lists, Span<const StringView> identity = kValueItemIdentity) {
             ItemPairs pairs{Vector<Optional<size_t>>(lists.live.items.size()), Vector<bool>(lists.base.items.size(), false)};
             size_t next = 0;
             for (size_t i = 0; i < lists.live.items.size(); ++i) {
@@ -142,7 +132,7 @@ namespace BECore {
                     }
                     continue;
                 }
-                if (!SameItemType(lists.base.items[was->second], lists.live.items[i], typeAttributes)) {
+                if (!SameItemIdentity(lists.base.items[was->second], lists.live.items[i], identity)) {
                     continue;
                 }
                 if (was->second < next) {
@@ -220,7 +210,7 @@ namespace BECore {
         /// The class of the object @p element holds for a pointer of @p access: the one it names, else the declared one
         const TypeInfo* PointeeType(const ValueAccess& access, pugi::xml_node element) {
             const TypeRegistry& registry = TypeRegistry::GetInstance();
-            if (const pugi::xml_attribute type = element.attribute(kTypeAttribute)) {
+            if (const pugi::xml_attribute type = element.attribute(kComponentTypeAttribute.data())) {
                 return registry.Find(StringView{type.value()});
             }
             return access.objectMeta ? registry.Find(access.objectMeta().typeHash) : nullptr;
@@ -333,7 +323,7 @@ namespace BECore {
                 if (!keyed || !HoldsEveryKey(keyed->target, keyed->base)) {
                     return std::unexpected(String("its child nodes differ from the node file and their names do not tell them apart"));
                 }
-                Optional<ItemPairs> pairs = PairItems(*keyed, kNodeTypeAttributes);
+                Optional<ItemPairs> pairs = PairItems(*keyed, kSourcedNodeIdentity);
                 if (!pairs) {
                     return std::unexpected(String("its child nodes changed their order"));
                 }
@@ -456,7 +446,7 @@ namespace BECore {
                     case ValueShape::Object:
                         return DiffMember(*field, TypeRegistry::GetInstance().Find(access->objectMeta().typeHash), name);
                     case ValueShape::Pointer:
-                        if (!SameItemType(field->base, field->live)) {
+                        if (!SameItemIdentity(field->base, field->live, kValueItemIdentity)) {
                             return false;
                         }
                         return DiffMember(*field, PointeeType(*access, field->live), name);

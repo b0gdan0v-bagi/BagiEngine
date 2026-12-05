@@ -437,6 +437,10 @@ namespace BECore {
 
     }  // namespace
 
+    bool SameItemIdentity(pugi::xml_node left, pugi::xml_node right, Span<const StringView> identity) {
+        return eastl::all_of(identity.begin(), identity.end(), [&](StringView attribute) { return StringView{left.attribute(attribute.data()).value()} == right.attribute(attribute.data()).value(); });
+    }
+
     bool IsValidNodeRef(StringView ref) {
         if (ref.empty()) {
             return false;

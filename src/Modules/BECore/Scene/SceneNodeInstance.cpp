@@ -371,6 +371,9 @@ namespace BECore {
             }
             // Apart from the other fields: it is written even when it is the default
             nodeEl.append_attribute(kNodeNameAttribute.data()).set_value(node.GetName().CStr());
+            if (options.keepSourceRefs && !node.GetSourceRef().Empty()) {
+                nodeEl.append_attribute(kNodeSourceAttribute.data()).set_value(node.GetSourceRef().CStr());
+            }
             SerializedFields own;
             SerializeFields(node, own);
             own.Root().remove_attribute(kNodeNameAttribute.data());
