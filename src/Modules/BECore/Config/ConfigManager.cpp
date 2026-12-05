@@ -183,13 +183,15 @@ namespace BECore {
 
     namespace {
 
-        UniquePtr<IDeserializer> MakeXmlDeserializer(const XmlNode& root) {
+        UniquePtr<IDeserializer> MakeXmlDeserializer(const XmlDocument& document) {
+            const XmlNode root = document.GetRoot();
             if (!root) {
                 return nullptr;
             }
             auto deserializer = MakeUnique<XmlDeserializer>();
             deserializer->SetDiagnostics(ConfigManager::GetDiagnostics());
-            if (!deserializer->LoadFromXmlNode(root)) {
+            deserializer->SetStrictLayout(ConfigManager::IsStrictLayout());
+            if (!deserializer->LoadFromXmlNode(root, &document.GetLines())) {
                 return nullptr;
             }
             return deserializer;
@@ -212,11 +214,15 @@ namespace BECore {
         if (entry->binary) {
             return MakeBinaryDeserializer(entry->content);
         }
-        return entry->doc ? MakeXmlDeserializer(entry->doc->GetRoot()) : nullptr;
+        return entry->doc ? MakeXmlDeserializer(*entry->doc) : nullptr;
     }
 
     DiagnosticsMode ConfigManager::GetDiagnostics() {
         return CoreManager::GetCommandLine().HasFlag(kStrictConfigFlag) ? DiagnosticsMode::Error : DiagnosticsMode::Warn;
+    }
+
+    bool ConfigManager::IsStrictLayout() {
+        return CoreManager::GetCommandLine().HasFlag(kStrictConfigFlag);
     }
 
     UniquePtr<IDeserializer> ConfigManager::CreateDeserializer(PoolString name) const {

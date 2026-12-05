@@ -56,7 +56,7 @@ namespace BECore {
             }
         });
 
-        auto opened = OpenDeserializer(configPath);
+        auto opened = OpenDeserializer(configPath, ConfigManager::IsStrictLayout());
         if (!opened) {
             LOG_ERROR("[SDLMainWindow] {}", opened.error());
             return false;

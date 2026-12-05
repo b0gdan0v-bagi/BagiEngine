@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Config/XmlLineIndex.h>
 #include <BECore/File/Path.h>
 #include <BECore/Memory/LinearArena.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -12,6 +13,9 @@ namespace BECore {
 
     /**
      * @brief Owns a pugi::xml_document; every XmlNode taken from it is valid only while the document lives
+     *
+     * A load keeps the text outside the root element and a second root in the document, so a read of strict layout
+     * (IDeserializer::SetStrictLayout) sees them, and a save writes them back.
      */
     class XmlDocument : public RefCountedAtomic {
     public:
@@ -63,12 +67,21 @@ namespace BECore {
         /// The root element of the document (the comments and the declaration before it are not the root), or an empty node
         XmlNode GetRoot() const;
 
+        /// The lines of the text the last load parsed, not those of a later save. Every line is 0 after LoadFromNode and for a text that is not UTF-8
+        [[nodiscard]] const XmlLineIndex& GetLines() const {
+            return _lines;
+        }
+
         void Clear();
 
         bool IsLoaded() const;
 
     private:
+        /// The load of both Load functions that parse
+        bool Parse(StringView text, pugi::xml_encoding encoding);
+
         pugi::xml_document _doc;
+        XmlLineIndex _lines;
         bool _hasByteOrderMark = false;
     };
 

@@ -27,7 +27,8 @@ namespace BECore {
      * is deserialized, so the cached config of ConfigManager is never changed and what reads the scene afterwards sees the
      * same tree as for a scene written inline. Every expanded node remembers its file (`SceneNode::GetSourceRef`). Every expansion error and
      * every deserializer error is one LOG_ERROR and every finding of ConfigManager::GetDiagnostics() (an unknown key) one LOG_WARNING
-     * (a LOG_ERROR with `--strict-config`); what could be read is kept. An invalid @p configRoot gives a manager with
+     * (a LOG_ERROR with `--strict-config`, which also reads with ConfigManager::IsStrictLayout(): the copy has no lines, so those errors
+     * carry the path alone); what could be read is kept. An invalid @p configRoot gives a manager with
      * default values, as MakeFromConfig does for a missing config.
      *
      * It does not check the content version of @p configRoot (tests and tools load inline XML of any version):

@@ -10,6 +10,25 @@
 
 namespace BECore {
 
+    namespace {
+
+        /// The copy of @p root in @p copy, with what stands beside a document element: a read of strict layout looks there
+        pugi::xml_node CopyWithSiblings(pugi::xml_node root, pugi::xml_document& copy) {
+            if (root.parent().type() != pugi::node_document) {
+                return copy.append_copy(root);
+            }
+            pugi::xml_node copied;
+            for (const pugi::xml_node sibling : root.parent().children()) {
+                const pugi::xml_node added = copy.append_copy(sibling);
+                if (sibling == root) {
+                    copied = added;
+                }
+            }
+            return copied;
+        }
+
+    }  // namespace
+
     IntrusivePtr<SceneManager> LoadSceneManager(const XmlNode& configRoot, NodeFileLoaderRef loader, StringView configName, SceneLoadFindings* findings) {
         auto manager = New<SceneManager>();
         if (!configRoot) {
@@ -18,8 +37,8 @@ namespace BECore {
 
         // The copy outlives the deserializer; the cached document of ConfigManager stays as it is
         pugi::xml_document expanded;
-        expanded.append_copy(configRoot.GetPugiNode());
-        const NodeExpansion expansion = ExpandNodeReferences(expanded.document_element(), loader, true);
+        const pugi::xml_node root = CopyWithSiblings(configRoot.GetPugiNode(), expanded);
+        const NodeExpansion expansion = ExpandNodeReferences(root, loader, true);
         for (const String& error : expansion.errors) {
             LOG_ERROR("Config '{}': {}", configName, error);
         }
@@ -29,7 +48,8 @@ namespace BECore {
 
         XmlDeserializer deserializer;
         deserializer.SetDiagnostics(ConfigManager::GetDiagnostics());
-        if (deserializer.LoadFromXmlNode(XmlNode{expanded.document_element()})) {
+        deserializer.SetStrictLayout(ConfigManager::IsStrictLayout());
+        if (deserializer.LoadFromXmlNode(XmlNode{root})) {
             // The root's contentVersion is read by CheckContentVersion and ExpandNodeReferences, not by the reflected SceneManager
             deserializer.NoteKnownKey(kContentVersionAttribute);
             manager->Deserialize(deserializer);

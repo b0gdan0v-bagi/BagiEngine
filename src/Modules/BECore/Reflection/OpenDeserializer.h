@@ -14,10 +14,11 @@ namespace BECore {
      * @note This header does not include CoreManager.h (ResourceManager.h includes it), the definition does.
      *
      * @param virtualPath  Virtual path of the file (e.g., "config/SDLWindowConfig.xml").
+     * @param strictLayout IDeserializer::SetStrictLayout of an `.xml`, set before the load so that its errors have lines; a `.bin` has no layout.
      * @return The deserializer positioned at the root of the file, or a message when the extension is not supported,
      *         the path does not resolve or the file does not load.
      */
-    std::expected<UniquePtr<IDeserializer>, String> OpenDeserializer(StringView virtualPath);
+    std::expected<UniquePtr<IDeserializer>, String> OpenDeserializer(StringView virtualPath, bool strictLayout = false);
 
     /**
      * @brief Write what the deserializer collected to the log: one LOG_ERROR per error, one LOG_WARNING per warning (finding).

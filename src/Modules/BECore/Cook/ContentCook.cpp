@@ -1,5 +1,6 @@
 #include "ContentCook.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Cook/DocumentCook.h>
@@ -102,10 +103,11 @@ namespace BECore {
             }
         }
 
-        /// Reads @p root as the reflected type of @p cooker
-        void CookWith(const ContentCooker& cooker, const XmlNode& root, BinarySerializer& writer, Vector<String>& findings) {
+        /// Reads the root of @p document as the reflected type of @p cooker
+        void CookWith(const ContentCooker& cooker, const XmlDocument& document, BinarySerializer& writer, Vector<String>& findings) {
             XmlDeserializer reader;
-            if (!reader.LoadFromXmlNode(root)) {
+            reader.SetStrictLayout(ConfigManager::IsStrictLayout());
+            if (!reader.LoadFromXmlNode(document.GetRoot(), &document.GetLines())) {
                 findings.push_back("the document cannot be read");
                 return;
             }
@@ -159,7 +161,7 @@ namespace BECore {
                 // A node file as `Scene::InstantiateNode` reads it: the node of the file, its children inline (it has no references of its own)
                 CookNodeDocument(stem, root, writer, findings);
             } else if (cooker != nullptr) {
-                CookWith(*cooker, root, writer, findings);
+                CookWith(*cooker, document, writer, findings);
             } else {
                 return false;
             }

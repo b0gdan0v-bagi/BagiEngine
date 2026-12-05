@@ -26,7 +26,11 @@ namespace BECore {
 
     void AppendFindings(const Vector<DeserializeError>& messages, Vector<String>& findings) {
         for (const DeserializeError& message : messages) {
-            findings.push_back(message.path.empty() ? message.errorMessage : Format("{}: {}", message.path, message.errorMessage));
+            String finding = message.path.empty() ? message.errorMessage : Format("{}: {}", message.path, message.errorMessage);
+            if (message.line != 0) {
+                finding = Format("{} (line {})", finding, message.line);
+            }
+            findings.push_back(eastl::move(finding));
         }
     }
 
