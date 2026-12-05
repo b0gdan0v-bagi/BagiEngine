@@ -15,6 +15,18 @@ A game keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardCo
 - A problem of a view (key zero or twice, unknown zone, unusable prefab) is one `LOG_ERROR` per distinct problem and board; the rest is shown.
 - A `Show()` that changes nothing writes nothing; with a warm pool it allocates nothing.
 
+### Faces
+
+A face is data: `ItemFaceComponent` on a node of the item prefab turns the `face` of the view into a sprite of the library. An item with an empty face keeps no picture in the scene, not even a hidden one: a client can read the components.
+
+### Refresh and life
+
+- **At every update of its scene** the board compares what its items were placed from (the zones: which, in what order, name, layout version, area, place against the board) with what is there, and places them again on a difference. So a drag in the editor, a `scene_set` and a view variant need no call from the game. Only writes that come with `OnPropertyWritten()` or a setter are seen in a layout's own fields.
+- **The size of an item** is read when it is placed; a later write of the root's box alone places nothing again.
+- **An instance taken away** (a client removed or moved its node) is forgotten and, the view still naming it, made anew. A Play Stop replaces the board with it: the game publishes again.
+- **A sleeping board** hides its items and keeps taking views; it places them anew when woken.
+- **A removed board component** leaves its items behind (the class comment): there is no hook at a removal.
+
 ## Zones
 
 A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base; each layout's contract is on its class.

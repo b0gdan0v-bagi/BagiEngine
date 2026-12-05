@@ -2,10 +2,12 @@
 
 #include <BECore/Board/BoardView.h>
 #include <BECore/Board/BoardZones.h>
+#include <BECore/Board/ItemFaceComponent.h>
 #include <BECore/Board/ItemPlacement.h>
 #include <BECore/Board/ItemPrefabPool.h>
 #include <BECore/Board/ItemStore.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
@@ -15,6 +17,10 @@
 
 namespace BECore {
 
+    namespace SceneEvents {
+        struct SceneUpdateEvent;
+    }  // namespace SceneEvents
+
     /**
      * @brief A board of items, assembled from data: it shows the view a game publishes (Show()), each item as an instance of a node file standing where
      * the zone of the item says
@@ -22,7 +28,10 @@ namespace BECore {
      * The zones are nodes with an ItemZoneComponent anywhere below the node of the board, found by the name of their node, the first in tree order. The
      * items are generated children of the board node, so no Save writes one and no copy holds one; the board owns the transform of the root of each and
      * its draw key: the board is a draw group, in which the items are drawn in the tree order of their zones and then in the order of their slots, over
-     * what is authored below the board on the same layer.
+     * what is authored below the board on the same layer. At every update of its scene it places the items of a zone that changed or moved against it,
+     * and makes an item anew whose instance was taken away. A sleeping board hides its items.
+     *
+     * **A limit:** a board component removed from a node that stays leaves its items there as they were; remove the node.
      *
      * Not to be called while the scene draws.
      */
@@ -61,6 +70,7 @@ namespace BECore {
         }
 
         void OnAttached() override;
+        void OnPropertyWritten(StringView field) override;
         bool HasOnDraw() const override {
             return false;
         }
@@ -68,10 +78,16 @@ namespace BECore {
             return true;
         }
 
+    protected:
+        void OnEnabledChanged() override;
+
     private:
+        using FaceList = SmallVector<IntrusivePtr<ItemFaceComponent>, 1>;
+
         struct Item {
             PoolString prefab;
             IntrusivePtr<SceneNode> node;
+            FaceList faces;  // of the instance, as it was made
             ItemPlacement placement;
         };
 
@@ -85,6 +101,11 @@ namespace BECore {
             int32_t order = 0;
         };
 
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
+
+        /// True when a zone or an instance is no longer what the items were placed from
+        [[nodiscard]] bool IsOutdated();
+
         /// Makes the items what _view and the zones say; nothing while the board is in no scene
         void Apply();
         void CollectEntries();
@@ -92,6 +113,9 @@ namespace BECore {
         void AddItems(SceneNode& boardNode);
         void PlaceItems();
         void OrderItems();
+
+        /// @return false when the root of the item is to be invisible for its face
+        bool ShowFace(const Item& item, PoolString face);
 
         [[nodiscard]] const Item* FindShown(uint32_t key) const;
 
@@ -103,8 +127,10 @@ namespace BECore {
         FlatMap<uint32_t, ItemHandle> _byKey;
         FlatSet<uint64_t> _itemNodes;  // the runtime id of every instance the pool ever gave: what is no zone of the board
         Vector<BoardZone> _zones;      // what the items were placed from
+        Vector<BoardZone> _scanned;    // scratch of IsOutdated()
         Vector<Entry> _entries;        // scratch of Apply()
         Vector<int32_t> _slotCounts;   // scratch of PlaceItems(), by zone
+        ItemFaceIds _faceIds;
 
         // What was reported, so that each problem is one line of the log
         bool _reportedZeroKey = false;

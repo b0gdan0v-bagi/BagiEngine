@@ -6,12 +6,26 @@
 #include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Events/SceneEvents.h>
 #include <Generated/BoardView.gen.hpp>
 #include <Generated/ItemBoardComponent.gen.hpp>
 
 namespace BECore {
 
     namespace {
+
+        struct ItemBoardNames {
+            static constexpr StringView prefabField = "prefab";
+        };
+
+        void CollectFaces(const SceneNode& node, auto& faces) {
+            if (IntrusivePtr<ItemFaceComponent> face = node.GetComponent<ItemFaceComponent>()) {
+                faces.push_back(eastl::move(face));
+            }
+            for (const auto& child : node.GetChildren()) {
+                CollectFaces(*child, faces);
+            }
+        }
 
         /// The number of slots a zone has when @p index is the highest among its items
         int32_t SlotsUpTo(int32_t index) {
@@ -56,12 +70,45 @@ namespace BECore {
 
     const ItemBoardComponent::Item* ItemBoardComponent::FindShown(uint32_t key) const {
         const Item* const item = _items.Find(FindItem(key));
-        // An instance somebody took from under the board is no item any more, whether or not another was made yet
+        // An instance somebody took from under the board is no item any more, though the next update is the first to make another
         return item != nullptr && TryGetNode() != nullptr && item->node->GetParent() == TryGetNode() ? item : nullptr;
     }
 
     void ItemBoardComponent::OnAttached() {
+        SubscribeInScene<SceneEvents::SceneUpdateEvent, &ItemBoardComponent::OnUpdate>(this);
         Apply();
+    }
+
+    void ItemBoardComponent::OnPropertyWritten(StringView field) {
+        if (field == ItemBoardNames::prefabField) {
+            Apply();
+        }
+    }
+
+    void ItemBoardComponent::OnEnabledChanged() {
+        Apply();
+    }
+
+    void ItemBoardComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
+        if (IsOutdated()) {
+            Apply();
+        }
+    }
+
+    bool ItemBoardComponent::IsOutdated() {
+        if (_view.items.empty() && _items.IsEmpty()) {
+            return false;
+        }
+        const SceneNode& boardNode = GetNode();
+        for (const Item& item : _items.GetRecords()) {
+            if (item.node->GetParent() != &boardNode) {
+                return true;
+            }
+        }
+        CollectBoardZones(boardNode, _itemNodes, _scanned);
+        const bool same = _scanned.size() == _zones.size() && eastl::equal(_scanned.begin(), _scanned.end(), _zones.begin(), [](const BoardZone& a, const BoardZone& b) { return a.IsSameAs(b); });
+        _scanned.clear();
+        return !same;
     }
 
     void ItemBoardComponent::Apply() {
@@ -154,7 +201,9 @@ namespace BECore {
                 _pool.Release(eastl::move(instance));
                 continue;
             }
-            entry.item = _items.Add({.prefab = entry.prefab, .node = eastl::move(instance)});
+            Item item{.prefab = entry.prefab, .node = eastl::move(instance)};
+            CollectFaces(*item.node, item.faces);
+            entry.item = _items.Add(eastl::move(item));
             _byKey.insert({entry.key, entry.item});
         }
     }
@@ -173,11 +222,13 @@ namespace BECore {
             }
             const BoardViewItem& shown = _view.items[entry.viewIndex];
             const BoardZone& zone = _zones[entry.zone];
+            const bool rootShown = ShowFace(*item, shown.face);
             const RectComponent* const rect = item->node->FindRect();
             const ItemPlacement slot = zone.layout->PlaceSlot({.index = shown.index, .count = _slotCounts[entry.zone], .area = zone.area, .itemSize = rect != nullptr ? rect->GetSize() : Vec2{}});
             entry.order = slot.order.value_or(shown.index);
             item->placement = PlaceInBoard(zone, slot, entry.order);
             WriteItemRoot(*item->node, item->placement);
+            item->node->SetVisible(IsEnabled() && rootShown);
         }
     }
 
@@ -195,6 +246,23 @@ namespace BECore {
                 item->node->SetDrawKey(++drawKey);
             }
         }
+    }
+
+    bool ItemBoardComponent::ShowFace(const Item& item, PoolString face) {
+        bool rootShown = true;
+        for (const auto& component : item.faces) {
+            SceneNode* const node = component->TryGetNode();
+            if (node == nullptr) {
+                continue;
+            }
+            component->ShowFace(face, _faceIds);
+            if (node == item.node.Get()) {
+                rootShown = !face.Empty();
+            } else {
+                node->SetVisible(!face.Empty());
+            }
+        }
+        return rootShown;
     }
 
 }  // namespace BECore

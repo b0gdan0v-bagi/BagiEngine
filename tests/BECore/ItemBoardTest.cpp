@@ -5,10 +5,13 @@
 #include <BECore/ItemBoardTestSupport.h>
 #include <BECore/ItemBoardTestTypes.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <Common/AllocCheck.h>
+#include <Common/EvictProbe.h>
 #include <Common/LogRecorder.h>
 #include <gtest/gtest.h>
 
@@ -22,6 +25,12 @@ namespace BECore::Tests {
             transform->SetRotationDegrees(degrees);
             transform->SetScale2D(scale);
             return transform;
+        }
+
+        /// Writes a field of @p component by name, as the control API and an editor do
+        void WriteField(IComponent& component, StringView field, const PropertyValue& value) {
+            ASSERT_TRUE(SetProperty(TypedRef::Of(component), field, value, {.allowInterning = true}).has_value()) << String(field).c_str();
+            component.OnPropertyWritten(field);
         }
 
     }  // namespace
@@ -60,9 +69,27 @@ namespace BECore::Tests {
             Draw();
             Vector<Vec2> corners;
             for (const DrawCall& call : _renderer->calls) {
-                corners.push_back({call.rect.x, call.rect.y});
+                if (call.kind == DrawKind::Rect) {
+                    corners.push_back({call.rect.x, call.rect.y});
+                }
             }
             return corners;
+        }
+
+        /// The node of the face of a Tile
+        [[nodiscard]] SceneNode& FaceOf(uint32_t key) const {
+            return Require(FindNodeBelow(ItemNode(key), "Face"));
+        }
+
+        [[nodiscard]] static SpriteRendererComponent& SpriteOf(const SceneNode& node) {
+            return Require(node.GetComponent<SpriteRendererComponent>());
+        }
+
+        [[nodiscard]] size_t DrawnPictures(const EvictProbeSprite& sprite) {
+            Draw();
+            const IntrusivePtr<IResource> texture = sprite.Cached();
+            return static_cast<size_t>(
+                eastl::count_if(_renderer->calls.begin(), _renderer->calls.end(), [&texture](const DrawCall& call) { return call.texture != nullptr && call.texture == texture.Get(); }));
         }
     };
 
@@ -303,6 +330,213 @@ namespace BECore::Tests {
             _board->Show(before);
         });
         ExpectCentre(1, 105.0f, 50.0f);
+    }
+
+    TEST_F(ItemBoardTest, AnItemShowsTheSpriteOfItsFaceAndNothingForAnEmptyOne) {
+        const EvictProbeSprite ace("BoardFace_A");
+        const EvictProbeSprite king("BoardFace_K");
+
+        Show({MakeBoardItem(1, "Hand"_intern, 0, "A"_intern), MakeBoardItem(2, "Hand"_intern, 1)});
+
+        EXPECT_EQ(SpriteOf(FaceOf(1))._spriteId, ace.Name());
+        EXPECT_TRUE(FaceOf(1).IsVisible());
+        EXPECT_FALSE(FaceOf(2).IsVisible());
+        EXPECT_TRUE(ItemNode(2).IsVisible()) << "the back is drawn";
+        EXPECT_EQ(DrawnPictures(ace), 1u);
+
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Hand"_intern, 1, "K"_intern)});
+
+        EXPECT_FALSE(FaceOf(1).IsVisible());
+        EXPECT_TRUE(SpriteOf(FaceOf(1))._spriteId.Empty()) << "a face that is hidden is not left in the scene";
+        EXPECT_FALSE(SpriteOf(FaceOf(1)).GetTexture());
+        EXPECT_EQ(DrawnPictures(ace), 0u);
+        EXPECT_EQ(DrawnPictures(king), 1u);
+    }
+
+    TEST_F(ItemBoardTest, AnInstanceUsedAgainCarriesNothingOfTheFormerItem) {
+        const EvictProbeSprite ace("BoardFace_A");
+        Show({MakeBoardItem(1, "Hand"_intern, 0, "A"_intern)});
+        const IntrusivePtr<SceneNode> instance(&ItemNode(1));
+
+        Show({});
+        Show({MakeBoardItem(2, "Discard"_intern, 0)});
+
+        ASSERT_EQ(&ItemNode(2), instance.Get());
+        EXPECT_FALSE(FaceOf(2).IsVisible());
+        EXPECT_TRUE(SpriteOf(FaceOf(2))._spriteId.Empty());
+        ExpectCentre(2, 105.0f, 200.0f);
+
+        Show({MakeBoardItem(1, "Hand"_intern, 0, "A"_intern)});
+        LogRecorder log;
+        // A face the library has no sprite of shows no picture, not the one before
+        Show({MakeBoardItem(1, "Hand"_intern, 0, "Unknown"_intern)});
+        LogEvent::Flush();
+
+        EXPECT_FALSE(SpriteOf(FaceOf(1)).GetTexture());
+        EXPECT_EQ(log.Count(LogLevel::Error, {"BoardFace_Unknown"}), 1u);
+    }
+
+    TEST_F(ItemBoardTest, AFaceOnTheRootOfAnItemHidesTheWholeItem) {
+        const EvictProbeSprite ace("BoardFace_A");
+
+        Show({MakeBoardItem(1, "Hand"_intern, 0, {}, "Chip"_intern)});
+        EXPECT_FALSE(ItemNode(1).IsVisible());
+
+        Show({MakeBoardItem(1, "Hand"_intern, 0, "A"_intern, "Chip"_intern)});
+        EXPECT_TRUE(ItemNode(1).IsVisible());
+        EXPECT_EQ(DrawnPictures(ace), 1u);
+    }
+
+    TEST_F(ItemBoardTest, AWrittenSpritePrefixShowsTheFaceAnew) {
+        const EvictProbeSprite ace("BoardFace_A");
+        const EvictProbeSprite other("BoardOtherFace_A");
+        Show({MakeBoardItem(1, "Hand"_intern, 0, "A"_intern)});
+
+        WriteField(Require(FaceOf(1).GetComponent<ItemFaceComponent>()), "spritePrefix", String("BoardOtherFace_"));
+
+        EXPECT_EQ(SpriteOf(FaceOf(1))._spriteId, other.Name());
+        EXPECT_EQ(DrawnPictures(other), 1u);
+    }
+
+    TEST_F(ItemBoardTest, AnEditOfAZoneReachesItsItemsAtTheNextUpdate) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Hand"_intern, 1)});
+        Update();
+        SceneNode& hand = Node("Hand");
+
+        hand.FindTransform()->SetPosition2D({200.0f, 60.0f});
+        ExpectCentre(2, 115.0f, 50.0f);
+        Update();
+        ExpectCentre(1, 205.0f, 60.0f);
+        ExpectCentre(2, 215.0f, 60.0f);
+
+        // A box too narrow for the row, then one with a height
+        auto rect = BECore::New<RectComponent>();
+        rect->SetSize({15.0f, 0.0f});
+        hand.AddComponent(rect);
+        Update();
+        ExpectCentre(2, 210.0f, 60.0f);
+        rect->SetSize({0.0f, 40.0f});
+        Update();
+        ExpectCentre(2, 215.0f, 80.0f);
+
+        WriteField(Require(hand.GetComponent<RowZoneComponent>()), "gapX", 4.0);
+        Update();
+        ExpectCentre(2, 219.0f, 80.0f);
+    }
+
+    TEST_F(ItemBoardTest, TheItemsOfAZoneThatIsGoneWaitForOne) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Pile"_intern, 0)});
+        const IntrusivePtr<SceneNode> first(&ItemNode(1));
+
+        Node("Hand").RemoveComponent(PoolString::Intern(RowZoneComponent::GetStaticTypeName()));
+        Update();
+
+        EXPECT_EQ(_board->GetItemCount(), 0u);
+        EXPECT_FALSE(first->IsVisible());
+
+        // A zone added to the node again, and one that was moved in from outside the board
+        Node("Hand").AddComponent(BECore::New<RowZoneComponent>());
+        auto pile = GetScene().CreateNode("Pile"_intern);
+        pile->AddComponent(MakeTransform({600.0f, 100.0f}));
+        pile->AddComponent(BECore::New<RowZoneComponent>());
+        ASSERT_TRUE(GetScene().MoveNode(*pile, &Node("Board")));
+        Update();
+
+        EXPECT_EQ(_board->GetItemCount(), 2u);
+        ExpectCentre(1, 105.0f, 50.0f);
+        ExpectCentre(2, 605.0f, 100.0f);
+
+        const IntrusivePtr<SceneNode> second(&ItemNode(2));
+        Node("Board").RemoveChild(pile.Get());
+        Update();
+
+        EXPECT_EQ(_board->GetItemCount(), 1u);
+        EXPECT_FALSE(second->IsVisible());
+    }
+
+    TEST_F(ItemBoardTest, AnItemNodeTakenFromTheBoardIsForgottenAndMadeAnew) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Hand"_intern, 1)});
+        const IntrusivePtr<SceneNode> removed(&ItemNode(1));
+        const IntrusivePtr<SceneNode> moved(&ItemNode(2));
+
+        Node("Board").RemoveChild(removed.Get());
+        ASSERT_TRUE(GetScene().MoveNode(*moved, &GetScene().GetRootNode()));
+        EXPECT_EQ(_board->FindItemNode(1), nullptr);
+        Update();
+
+        EXPECT_NE(&ItemNode(1), removed.Get());
+        EXPECT_NE(&ItemNode(2), moved.Get());
+        ExpectCentre(1, 105.0f, 50.0f);
+        ExpectCentre(2, 115.0f, 50.0f);
+        EXPECT_EQ(removed->GetRefCount(), 1) << "the board let it go";
+        EXPECT_TRUE(moved->IsVisible()) << "it is not the board's to hide any more";
+    }
+
+    TEST_F(ItemBoardTest, ASleepingBoardHidesItsItemsAndAWokenOneShowsThemWhereTheyAreNow) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0)});
+
+        _board->SetEnabled(false);
+        EXPECT_TRUE(DrawnCorners().empty());
+
+        Show({MakeBoardItem(1, "Hand"_intern, 1), MakeBoardItem(2, "Discard"_intern, 0)});
+        Node("Discard").FindTransform()->SetPosition2D({100.0f, 300.0f});
+        Update();
+        EXPECT_TRUE(DrawnCorners().empty());
+
+        _board->SetEnabled(true);
+
+        EXPECT_TRUE(ItemNode(1).IsVisible());
+        ExpectCentre(1, 115.0f, 50.0f);
+        ExpectCentre(2, 105.0f, 300.0f);
+    }
+
+    TEST_F(ItemBoardTest, AWrittenPrefabOfTheBoardMakesTheItemsAnew) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Hand"_intern, 1, {}, "Tile"_intern)});
+        const IntrusivePtr<SceneNode> own(&ItemNode(2));
+
+        WriteField(*_board, "prefab", String("Corner"));
+
+        EXPECT_EQ(ItemNode(1).GetSourceRef(), "Corner"_intern);
+        EXPECT_EQ(&ItemNode(2), own.Get()) << "it names its own";
+        ExpectCentre(1, 105.0f, 50.0f);
+    }
+
+    TEST_F(ItemBoardTest, ASaveWritesNoItemAndACopyOfTheBoardHoldsNone) {
+        const String authored = AuthoredNodesText(GetScene().GetRootNode());
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Hand"_intern, 1)});
+        Show({MakeBoardItem(1, "Hand"_intern, 0)});
+
+        EXPECT_EQ(AuthoredNodesText(GetScene().GetRootNode()), authored);
+        const IntrusivePtr<SceneNode> copy = GetScene().DuplicateNode(Node("Board"));
+
+        ASSERT_NE(copy, nullptr);
+        EXPECT_EQ(TreeOf(*copy), "Hand Discard");
+        EXPECT_EQ(Require(copy->GetComponent<ItemBoardComponent>()).GetItemCount(), 0u);
+    }
+
+    TEST_F(ItemBoardTest, AnUpdateOfAnUnchangedBoardWritesAndAllocatesNothing) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0, "A"_intern, "Chip"_intern), MakeBoardItem(2, "Discard"_intern, 0)});
+        const EvictProbeSprite ace("BoardFace_A");
+        Update();
+        Draw();
+        const uint32_t builds = GetScene().GetDrawListBuilds();
+        const uint64_t resolves = GetScene().GetWorldResolves();
+
+        Update();
+        Update();
+        Draw();
+
+        EXPECT_EQ(GetScene().GetDrawListBuilds(), builds);
+        EXPECT_EQ(GetScene().GetWorldResolves(), resolves);
+        // A zone that is dragged: its items are placed again, within what is there already
+        TransformComponent& hand = *Node("Hand").FindTransform();
+        hand.SetPosition2D({101.0f, 50.0f});
+        Update();
+        ExpectNoAllocations([&] {
+            Update();
+            hand.SetPosition2D({102.0f, 50.0f});
+            Update();
+        });
     }
 
 }  // namespace BECore::Tests

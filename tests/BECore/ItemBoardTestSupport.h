@@ -17,12 +17,16 @@
 
 namespace BECore::Tests {
 
-    /// A tile of 10 x 20 about its middle, with a shadow one unit down and right on a layer under it
+    /// A tile of 10 x 20 about its middle, with a shadow one unit down and right on a layer under it and a face above
     inline constexpr StringView kTileItem = R"(<node name="Tile"><components>
   <component type="TransformComponent"/><component type="RectComponent" width="10" height="20"/><component type="QuadRendererComponent"/>
 </components><children>
   <node name="Shadow" layer="-1"><components>
     <component type="TransformComponent" x="1" y="1"/><component type="RectComponent" width="10" height="20"/><component type="QuadRendererComponent"/>
+  </components></node>
+  <node name="Face"><components>
+    <component type="TransformComponent"/><component type="RectComponent" width="10" height="20"/>
+    <component type="ItemFaceComponent" spritePrefix="BoardFace_"/><component type="SpriteRendererComponent"/>
   </components></node>
 </children></node>)";
 
@@ -30,6 +34,12 @@ namespace BECore::Tests {
     inline constexpr StringView kCornerItem = R"(<node name="Corner"><components>
   <component type="TransformComponent" x="7" y="9" scaleX="3"/><component type="RectComponent" width="10" height="20" pivotX="0" pivotY="0"/>
   <component type="AttachCountTestComponent"/>
+</components></node>)";
+
+    /// The face on the root itself
+    inline constexpr StringView kChipItem = R"(<node name="Chip"><components>
+  <component type="TransformComponent"/><component type="RectComponent" width="8" height="8"/>
+  <component type="ItemFaceComponent" spritePrefix="BoardFace_"/><component type="SpriteRendererComponent"/>
 </components></node>)";
 
     /// Nothing a board could place
@@ -70,6 +80,7 @@ namespace BECore::Tests {
             _renderer = BECore::New<RecordingRenderer>();
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             _folder.Write("Corner.xml", String(kCornerItem));
+            _folder.Write("Chip.xml", String(kChipItem));
             _folder.Write("Unplaced.xml", String(kUnplacedItem));
             _itemFolder = Path(_folder.Write("Tile.xml", String(kTileItem))).Parent();
 
