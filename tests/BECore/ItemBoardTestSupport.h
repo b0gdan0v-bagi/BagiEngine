@@ -85,7 +85,7 @@ namespace BECore::Tests {
             _itemFolder = Path(_folder.Write("Tile.xml", String(kTileItem))).Parent();
 
             XmlDeserializer deserializer;
-            ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText(kBoardNodes)));
+            ASSERT_TRUE(deserializer.LoadFromString(SceneConfigText(GetBoardNodes())));
             _manager = BECore::New<SceneManager>();
             _manager->Deserialize(deserializer);
             ASSERT_FALSE(deserializer.HasErrors());
@@ -99,6 +99,11 @@ namespace BECore::Tests {
             _board.Reset();
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
+        }
+
+        /// The authored nodes of the scene, the board and its zones
+        [[nodiscard]] virtual StringView GetBoardNodes() const {
+            return kBoardNodes;
         }
 
         [[nodiscard]] Scene& GetScene() const {

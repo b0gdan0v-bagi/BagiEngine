@@ -3,12 +3,14 @@
 #include <BECore/Board/BoardView.h>
 #include <BECore/Board/BoardZones.h>
 #include <BECore/Board/ItemFaceComponent.h>
+#include <BECore/Board/ItemMoves.h>
 #include <BECore/Board/ItemPlacement.h>
 #include <BECore/Board/ItemPrefabPool.h>
 #include <BECore/Board/ItemStore.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Reflection/ObjectEvent.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
@@ -31,6 +33,11 @@ namespace BECore {
      * what is authored below the board on the same layer. At every update of its scene it places the items of a zone that changed or moved against it,
      * and makes an item anew whose instance was taken away. A sleeping board hides its items.
      *
+     * An item whose slot a view changes moves there as the first rule of `moves` for the two zones says, by the time of the scene's updates, and is
+     * drawn on layers raised by `flightLayer` on the way. A change the scene makes (a zone dragged, resized or written) is no move: it places a resting
+     * item at once and bends the way of a moving one. When a move lands, the member event `itemArrived` (ItemArrival) is emitted, with the board
+     * consistent, so a listener may publish the next view.
+     *
      * **A limit:** a board component removed from a node that stays leaves its items there as they were; remove the node.
      *
      * Not to be called while the scene draws.
@@ -47,8 +54,28 @@ namespace BECore {
          *
          * A board that is in no scene yet keeps the view and shows it when it is attached. An item the board cannot show (key zero, a key twice, an
          * unknown zone, a prefab that cannot be used) is left out with one LOG_ERROR for each such problem.
+         *
+         * The moves of a view begin here, of a board that is in a scene and awake. An instance whose key is gone stays where it is in the draw order
+         * until the moves this call began have landed; its key may be published again meanwhile, for another instance. Emits no event.
          */
         BE_FUNCTION void Show(const BoardView& view);
+
+        /// Lands every move now and lets go of what waits for one: for a reset or a load
+        BE_FUNCTION void FinishMoves();
+
+        /// Multiplies the duration of every move, the running ones included: a game's animation speed. Zero (also a negative or no number): no moves
+        BE_FUNCTION void SetMoveDurationScale(float scale);
+
+        [[nodiscard]] float GetMoveDurationScale() const {
+            return _durationScale;
+        }
+
+        [[nodiscard]] bool IsMoving() const {
+            return !_moving.empty();
+        }
+
+        /// True while the item of @p key is on its way
+        [[nodiscard]] bool IsMoving(uint32_t key) const;
 
         /// The node file of the items that name none; the items are made anew from it
         void SetPrefab(PoolString prefab);
@@ -62,11 +89,12 @@ namespace BECore {
         /// The root node of the item of @p key, null while the board shows none; valid until the board or its tree changes
         [[nodiscard]] SceneNode* FindItemNode(uint32_t key) const;
 
-        /// Where the item of @p key stands in the box space the children of the board node are placed in, with its place in the draw order of its zone
+        /// Where the item of @p key stands now in the box space the children of the board node are placed in, with its place in the draw order of its zone
         [[nodiscard]] Optional<ItemPlacement> FindPlacement(uint32_t key) const;
 
+        /// The items of the keys that are shown; an instance that waits for a move to land is none
         [[nodiscard]] size_t GetItemCount() const {
-            return _items.GetSize();
+            return _byKey.size();
         }
 
         void OnAttached() override;
@@ -85,10 +113,20 @@ namespace BECore {
         using FaceList = SmallVector<IntrusivePtr<ItemFaceComponent>, 1>;
 
         struct Item {
+            uint32_t key = 0;
             PoolString prefab;
-            IntrusivePtr<SceneNode> node;
-            FaceList faces;  // of the instance, as it was made
-            ItemPlacement placement;
+            IntrusivePtr<SceneNode> node;  // null only while Apply() swaps the prefab
+            FaceList faces;                // of the instance, as it was made
+            ItemPlacement placement;       // where it stands now
+            ItemPlacement target;          // the slot it stands on or is bound for
+            PoolString zone;               // of the slot
+            int32_t index = 0;             // of the slot
+            uint32_t zoneAt = 0;           // the position of the zone in _zones when it was last placed
+            int32_t order = 0;             // in the draw order of the zone
+            Optional<ItemMove> move;
+            Optional<uint32_t> leftWith;  // set once the key is gone: the batch whose moves the instance waits for
+            int32_t lift = 0;             // what is added to the layers of the instance now
+            bool isNew = true;            // not placed yet
         };
 
         /// An item of the view that has a zone, while the view is applied
@@ -99,20 +137,52 @@ namespace BECore {
             PoolString prefab;
             ItemHandle item;
             int32_t order = 0;
+            bool leaving = false;  // of an item whose key is gone, in OrderItems()
         };
 
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
 
+        /// The node of the board while it is in the tree of a scene
+        [[nodiscard]] SceneNode* TryGetBoardNode() const;
+
         /// True when a zone or an instance is no longer what the items were placed from
         [[nodiscard]] bool IsOutdated();
 
-        /// Makes the items what _view and the zones say; nothing while the board is in no scene
-        void Apply();
+        /// Places the items anew when the scene changed what they were placed from
+        void CatchUp();
+
+        /**
+         * @brief Makes the items what _view and the zones say; nothing while the board is in no scene
+         *
+         * @p published: the view is new, so a changed slot is a move. Otherwise the scene changed, which moves nothing
+         */
+        void Apply(bool published);
         void CollectEntries();
-        void DropItems(const SceneNode& boardNode);
+        void DropItems(const SceneNode& boardNode, bool mayWait);
         void AddItems(SceneNode& boardNode);
-        void PlaceItems();
+        void PlaceItems(bool published, bool mayMove);
         void OrderItems();
+
+        /// Gives @p item an instance of @p prefab; false when the prefab cannot be used
+        bool MakeInstance(PoolString prefab, SceneNode& boardNode, Item& item);
+        /// Gives the instance of @p item back to the pool, as it was but for what it shows; one that was taken from under the board is only forgotten
+        void ReleaseInstance(Item& item);
+        void RemoveItem(ItemHandle handle);
+
+        /// The slot of the zone at @p zoneAt of _zones in the board's space, its order filled in
+        [[nodiscard]] ItemPlacement SlotInBoard(uint32_t zoneAt, int32_t index, Vec2 itemSize) const;
+        /// Where a new item of @p shown comes from; empty when it just appears
+        [[nodiscard]] Optional<ItemPlacement> SpawnPlace(const BoardViewItem& shown, Vec2 itemSize);
+        void StartMove(ItemHandle handle, Item& item, PoolString from, PoolString to, const ItemPlacement& start);
+        void StopMove(ItemHandle handle, Item& item);
+        void StepMoves(float seconds);
+        /// Puts @p item on its slot; the caller takes it out of _moving
+        void Land(Item& item);
+        void LandAll();
+        void ReleaseLandedLeavers();
+        void ReportArrivals();
+        void SetLift(Item& item, int32_t lift) const;
+        void ReportUnknownZone(PoolString zone, StringView consequence);
 
         /// @return false when the root of the item is to be invisible for its face
         bool ShowFace(const Item& item, PoolString face);
@@ -120,16 +190,25 @@ namespace BECore {
         [[nodiscard]] const Item* FindShown(uint32_t key) const;
 
         BE_REFLECT_FIELD PoolString _prefab;
+        BE_REFLECT_FIELD Vector<ItemMoveRule> _moves;  // the first that matches counts
+        BE_REFLECT_FIELD int32_t _flightLayer = 1;     // added to the layers of an item in the air
+        BE_EVENT_FIELD ObjectEvent<ItemArrival> _itemArrived;
 
         BoardView _view;  // the last one published
         ItemPrefabPool _pool;
         ItemStore<Item> _items;
         FlatMap<uint32_t, ItemHandle> _byKey;
-        FlatSet<uint64_t> _itemNodes;  // the runtime id of every instance the pool ever gave: what is no zone of the board
-        Vector<BoardZone> _zones;      // what the items were placed from
-        Vector<BoardZone> _scanned;    // scratch of IsOutdated()
-        Vector<Entry> _entries;        // scratch of Apply()
-        Vector<int32_t> _slotCounts;   // scratch of PlaceItems(), by zone
+        FlatSet<uint64_t> _itemNodes;   // the runtime id of every instance the pool ever gave: what is no zone of the board
+        Vector<BoardZone> _zones;       // what the items were placed from
+        Vector<BoardZone> _scanned;     // scratch of IsOutdated()
+        Vector<Entry> _entries;         // scratch of Apply()
+        Vector<int32_t> _slotCounts;    // scratch of PlaceItems(), by zone
+        Vector<ItemHandle> _moving;     // the items with a move, in the order the moves began
+        Vector<ItemHandle> _leaving;    // the items whose key is gone
+        Vector<ItemArrival> _arrivals;  // landed and not yet reported
+        uint32_t _batch = 0;            // of the last view published
+        float _durationScale = 1.0f;
+        bool _reporting = false;
         ItemFaceIds _faceIds;
 
         // What was reported, so that each problem is one line of the log

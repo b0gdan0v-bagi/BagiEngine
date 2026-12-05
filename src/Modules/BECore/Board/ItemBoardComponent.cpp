@@ -1,14 +1,17 @@
 #include "ItemBoardComponent.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Time/FrameDemand.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Events/SceneEvents.h>
 #include <Generated/BoardView.gen.hpp>
 #include <Generated/ItemBoardComponent.gen.hpp>
+#include <cmath>
 
 namespace BECore {
 
@@ -16,6 +19,7 @@ namespace BECore {
 
         struct ItemBoardNames {
             static constexpr StringView prefabField = "prefab";
+            static constexpr StringView flightLayerField = "flightLayer";
         };
 
         void CollectFaces(const SceneNode& node, auto& faces) {
@@ -32,17 +36,57 @@ namespace BECore {
             return eastl::clamp(index, 0, std::numeric_limits<int32_t>::max() - 1) + 1;
         }
 
+        Vec2 BoxSizeOf(const SceneNode& node) {
+            const RectComponent* const rect = node.FindRect();
+            return rect != nullptr ? rect->GetSize() : Vec2{};
+        }
+
+        /// True when an item standing on @p a stands on @p b, whatever their places in the draw order
+        bool IsSamePlace(const ItemPlacement& a, const ItemPlacement& b) {
+            return a.position == b.position && a.rotation == b.rotation && a.scale == b.scale;
+        }
+
+        /// Adds @p by to the layer of @p node and of every node below. It wraps around, so the opposite number takes it back whatever the layers are
+        void ShiftLayers(SceneNode& node, uint32_t by) {
+            node.SetLayer(static_cast<int32_t>(static_cast<uint32_t>(node.GetLayer()) + by));
+            for (const auto& child : node.GetChildren()) {
+                ShiftLayers(*child, by);
+            }
+        }
+
+        void NeedFrames() {
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
+        }
+
     }  // namespace
 
     void ItemBoardComponent::Show(const BoardView& view) {
+        // What the scene changed since the board last looked is no move of this view
+        CatchUp();
         _view = view;
-        Apply();
+        Apply(true);
+    }
+
+    void ItemBoardComponent::FinishMoves() {
+        CatchUp();
+        LandAll();
+        ReleaseLandedLeavers();
+        ReportArrivals();
+    }
+
+    void ItemBoardComponent::SetMoveDurationScale(float scale) {
+        _durationScale = std::isfinite(scale) && scale > 0.0f ? scale : 0.0f;
+    }
+
+    bool ItemBoardComponent::IsMoving(uint32_t key) const {
+        const Item* const item = FindShown(key);
+        return item != nullptr && item->move.has_value();
     }
 
     void ItemBoardComponent::SetPrefab(PoolString prefab) {
         if (prefab != _prefab) {
             _prefab = prefab;
-            Apply();
+            Apply(false);
         }
     }
 
@@ -71,28 +115,45 @@ namespace BECore {
     const ItemBoardComponent::Item* ItemBoardComponent::FindShown(uint32_t key) const {
         const Item* const item = _items.Find(FindItem(key));
         // An instance somebody took from under the board is no item any more, though the next update is the first to make another
-        return item != nullptr && TryGetNode() != nullptr && item->node->GetParent() == TryGetNode() ? item : nullptr;
+        return item != nullptr && item->node && TryGetNode() != nullptr && item->node->GetParent() == TryGetNode() ? item : nullptr;
+    }
+
+    SceneNode* ItemBoardComponent::TryGetBoardNode() const {
+        SceneNode* const node = TryGetNode();
+        return node != nullptr && node->TryGetScene() != nullptr ? node : nullptr;
     }
 
     void ItemBoardComponent::OnAttached() {
         SubscribeInScene<SceneEvents::SceneUpdateEvent, &ItemBoardComponent::OnUpdate>(this);
-        Apply();
+        Apply(false);
     }
 
     void ItemBoardComponent::OnPropertyWritten(StringView field) {
-        if (field == ItemBoardNames::prefabField) {
-            Apply();
+        if (field == ItemBoardNames::prefabField || field == ItemBoardNames::flightLayerField) {
+            Apply(false);
         }
     }
 
     void ItemBoardComponent::OnEnabledChanged() {
-        Apply();
+        // A sleeping board gets no update to move anything in
+        if (!IsEnabled()) {
+            LandAll();
+        }
+        Apply(false);
+        ReportArrivals();
     }
 
-    void ItemBoardComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
-        if (IsOutdated()) {
-            Apply();
+    void ItemBoardComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& event) {
+        CatchUp();
+        if (!_moving.empty()) {
+            StepMoves(event.deltaTime);
+            ReleaseLandedLeavers();
+            if (!_moving.empty()) {
+                NeedFrames();
+            }
         }
+        // Last: a listener may do anything with the board
+        ReportArrivals();
     }
 
     bool ItemBoardComponent::IsOutdated() {
@@ -111,18 +172,32 @@ namespace BECore {
         return !same;
     }
 
-    void ItemBoardComponent::Apply() {
-        SceneNode* const boardNode = TryGetNode();
-        if (boardNode == nullptr || boardNode->TryGetScene() == nullptr || (_view.items.empty() && _items.IsEmpty())) {
+    void ItemBoardComponent::CatchUp() {
+        if (TryGetBoardNode() != nullptr && IsOutdated()) {
+            Apply(false);
+        }
+    }
+
+    void ItemBoardComponent::Apply(bool published) {
+        SceneNode* const boardNode = TryGetBoardNode();
+        if (boardNode == nullptr || (_view.items.empty() && _items.IsEmpty())) {
             return;
         }
+        if (published) {
+            ++_batch;
+        }
+        const bool mayMove = published && IsEnabled() && _durationScale > 0.0f && !_moves.empty();
         CollectBoardZones(*boardNode, _itemNodes, _zones);
         CollectEntries();
         // Before the new ones are made, so that an instance one key leaves serves another
-        DropItems(*boardNode);
+        DropItems(*boardNode, mayMove);
         AddItems(*boardNode);
-        PlaceItems();
+        PlaceItems(published, mayMove);
+        ReleaseLandedLeavers();
         OrderItems();
+        if (!_moving.empty()) {
+            NeedFrames();
+        }
     }
 
     void ItemBoardComponent::CollectEntries() {
@@ -139,10 +214,7 @@ namespace BECore {
             }
             const auto zone = eastl::find_if(_zones.begin(), _zones.end(), [&shown](const BoardZone& candidate) { return candidate.name == shown.zone; });
             if (zone == _zones.end()) {
-                if (_reportedZones.find(shown.zone) == _reportedZones.end()) {
-                    _reportedZones.insert(shown.zone);
-                    LOG_ERROR("Item board '{}': no zone '{}', its items are left out", boardName, shown.zone.CStr());
-                }
+                ReportUnknownZone(shown.zone, "its items are left out");
                 continue;
             }
             const PoolString prefab = shown.prefab.Empty() ? _prefab : shown.prefab;
@@ -162,53 +234,127 @@ namespace BECore {
         _entries.resize(kept);
     }
 
-    void ItemBoardComponent::DropItems(const SceneNode& boardNode) {
+    void ItemBoardComponent::ReportUnknownZone(PoolString zone, StringView consequence) {
+        if (_reportedZones.find(zone) == _reportedZones.end()) {
+            _reportedZones.insert(zone);
+            LOG_ERROR("Item board '{}': no zone '{}', {}", GetNode().GetName().CStr(), zone.CStr(), consequence);
+        }
+    }
+
+    void ItemBoardComponent::DropItems(const SceneNode& boardNode, bool mayWait) {
         // From the back, so that a removal moves nothing that is still to be looked at
         for (size_t end = _byKey.size(); end > 0; --end) {
             const auto byKey = _byKey.begin() + static_cast<ptrdiff_t>(end - 1);
-            Item* const item = _items.Find(byKey->second);
+            const ItemHandle handle = byKey->second;
+            Item& item = *_items.Find(handle);
             const auto entry = eastl::lower_bound(_entries.begin(), _entries.end(), byKey->first, [](const Entry& candidate, uint32_t key) { return candidate.key < key; });
-            const bool present = item->node->GetParent() == &boardNode;
-            if (present && entry != _entries.end() && entry->key == byKey->first && entry->prefab == item->prefab) {
+            const bool present = item.node->GetParent() == &boardNode;
+            if (present && entry != _entries.end() && entry->key == byKey->first) {
+                // The record stays, and with it the move of the item
+                if (entry->prefab != item.prefab) {
+                    ReleaseInstance(item);
+                }
                 continue;
             }
-            // One that was taken away is only forgotten: it is somebody else's now
-            if (present) {
-                _pool.Release(eastl::move(item->node));
-            }
-            _items.Remove(byKey->second);
             _byKey.erase(byKey);
+            if (present && mayWait) {
+                item.leftWith = _batch;
+                _leaving.push_back(handle);
+            } else {
+                RemoveItem(handle);
+            }
         }
+        // One that waits and was taken away is forgotten like any other
+        for (size_t end = _leaving.size(); end > 0; --end) {
+            const ItemHandle handle = _leaving[end - 1];
+            if (_items.Find(handle)->node->GetParent() != &boardNode) {
+                _leaving.erase(_leaving.begin() + static_cast<ptrdiff_t>(end - 1));
+                RemoveItem(handle);
+            }
+        }
+    }
+
+    bool ItemBoardComponent::MakeInstance(PoolString prefab, SceneNode& boardNode, Item& item) {
+        if (_rootlessPrefabs.find(prefab) != _rootlessPrefabs.end()) {
+            return false;
+        }
+        IntrusivePtr<SceneNode> instance = _pool.Acquire(prefab, boardNode);
+        if (!instance) {
+            return false;
+        }
+        _itemNodes.insert(instance->GetRuntimeId());
+        if (instance->FindTransform() == nullptr) {
+            LOG_ERROR("Item board '{}': the root of the item prefab '{}' has no TransformComponent, its items are left out", boardNode.GetName().CStr(), prefab.CStr());
+            _rootlessPrefabs.insert(prefab);
+            _pool.Release(eastl::move(instance));
+            return false;
+        }
+        item.prefab = prefab;
+        item.node = eastl::move(instance);
+        CollectFaces(*item.node, item.faces);
+        return true;
+    }
+
+    void ItemBoardComponent::ReleaseInstance(Item& item) {
+        if (!item.node) {
+            return;
+        }
+        SetLift(item, 0);
+        // One that was taken away is somebody else's now
+        if (item.node->GetParent() == TryGetNode()) {
+            _pool.Release(eastl::move(item.node));
+        }
+        item.node.Reset();
+        item.faces.clear();
+    }
+
+    void ItemBoardComponent::RemoveItem(ItemHandle handle) {
+        Item& item = *_items.Find(handle);
+        StopMove(handle, item);
+        ReleaseInstance(item);
+        _items.Remove(handle);
     }
 
     void ItemBoardComponent::AddItems(SceneNode& boardNode) {
         for (Entry& entry : _entries) {
             if (const auto found = _byKey.find(entry.key); found != _byKey.end()) {
                 entry.item = found->second;
+                Item& item = *_items.Find(entry.item);
+                if (!item.node && !MakeInstance(entry.prefab, boardNode, item)) {
+                    _byKey.erase(found);
+                    RemoveItem(entry.item);
+                }
                 continue;
             }
-            if (_rootlessPrefabs.find(entry.prefab) != _rootlessPrefabs.end()) {
+            Item item{.key = entry.key};
+            if (!MakeInstance(entry.prefab, boardNode, item)) {
                 continue;
             }
-            IntrusivePtr<SceneNode> instance = _pool.Acquire(entry.prefab, boardNode);
-            if (!instance) {
-                continue;
-            }
-            _itemNodes.insert(instance->GetRuntimeId());
-            if (instance->FindTransform() == nullptr) {
-                LOG_ERROR("Item board '{}': the root of the item prefab '{}' has no TransformComponent, its items are left out", boardNode.GetName().CStr(), entry.prefab.CStr());
-                _rootlessPrefabs.insert(entry.prefab);
-                _pool.Release(eastl::move(instance));
-                continue;
-            }
-            Item item{.prefab = entry.prefab, .node = eastl::move(instance)};
-            CollectFaces(*item.node, item.faces);
             entry.item = _items.Add(eastl::move(item));
             _byKey.insert({entry.key, entry.item});
         }
     }
 
-    void ItemBoardComponent::PlaceItems() {
+    ItemPlacement ItemBoardComponent::SlotInBoard(uint32_t zoneAt, int32_t index, Vec2 itemSize) const {
+        const BoardZone& zone = _zones[zoneAt];
+        const int32_t count = eastl::max(_slotCounts[zoneAt], SlotsUpTo(index));
+        const ItemPlacement slot = zone.layout->PlaceSlot({.index = index, .count = count, .area = zone.area, .itemSize = itemSize});
+        return PlaceInBoard(zone, slot, slot.order.value_or(index));
+    }
+
+    Optional<ItemPlacement> ItemBoardComponent::SpawnPlace(const BoardViewItem& shown, Vec2 itemSize) {
+        if (shown.from.Empty()) {
+            return std::nullopt;
+        }
+        const auto zone = eastl::find_if(_zones.begin(), _zones.end(), [&shown](const BoardZone& candidate) { return candidate.name == shown.from; });
+        if (zone == _zones.end()) {
+            ReportUnknownZone(shown.from, "an item that comes from it appears on its slot");
+            return std::nullopt;
+        }
+        return SlotInBoard(static_cast<uint32_t>(zone - _zones.begin()), shown.fromIndex, itemSize);
+    }
+
+    void ItemBoardComponent::PlaceItems(bool published, bool mayMove) {
         _slotCounts.assign(_zones.size(), 0);
         for (const Entry& entry : _entries) {
             if (_items.Find(entry.item) != nullptr) {
@@ -221,23 +367,137 @@ namespace BECore {
                 continue;
             }
             const BoardViewItem& shown = _view.items[entry.viewIndex];
-            const BoardZone& zone = _zones[entry.zone];
             const bool rootShown = ShowFace(*item, shown.face);
-            const RectComponent* const rect = item->node->FindRect();
-            const ItemPlacement slot = zone.layout->PlaceSlot({.index = shown.index, .count = _slotCounts[entry.zone], .area = zone.area, .itemSize = rect != nullptr ? rect->GetSize() : Vec2{}});
-            entry.order = slot.order.value_or(shown.index);
-            item->placement = PlaceInBoard(zone, slot, entry.order);
+            const Vec2 itemSize = BoxSizeOf(*item->node);
+            const ItemPlacement target = SlotInBoard(entry.zone, shown.index, itemSize);
+            entry.order = *target.order;
+            if (item->isNew) {
+                if (const Optional<ItemPlacement> start = mayMove ? SpawnPlace(shown, itemSize) : std::nullopt) {
+                    StartMove(entry.item, *item, shown.from, shown.zone, *start);
+                }
+            } else if (published && !IsSamePlace(item->target, target)) {
+                // Another slot: the way to the former one ends where the item is
+                const ItemPlacement start = item->placement;
+                StopMove(entry.item, *item);
+                if (mayMove) {
+                    StartMove(entry.item, *item, item->zone, shown.zone, start);
+                }
+            }
+            item->isNew = false;
+            item->target = target;
+            item->zone = shown.zone;
+            item->index = shown.index;
+            item->zoneAt = entry.zone;
+            item->order = entry.order;
+            item->placement = item->move ? item->move->PlaceTowards(target) : target;
+            SetLift(*item, item->move ? _flightLayer : 0);
             WriteItemRoot(*item->node, item->placement);
             item->node->SetVisible(IsEnabled() && rootShown);
         }
     }
 
+    void ItemBoardComponent::StartMove(ItemHandle handle, Item& item, PoolString from, PoolString to, const ItemPlacement& start) {
+        item.move = PlanItemMove({_moves.data(), _moves.size()}, from, to, start);
+        if (item.move) {
+            item.move->batch = _batch;
+            item.placement = start;
+            _moving.push_back(handle);
+        }
+    }
+
+    void ItemBoardComponent::StopMove(ItemHandle handle, Item& item) {
+        if (item.move) {
+            item.move.reset();
+            _moving.erase(eastl::find(_moving.begin(), _moving.end(), handle));
+        }
+    }
+
+    void ItemBoardComponent::StepMoves(float seconds) {
+        size_t kept = 0;
+        for (const ItemHandle handle : _moving) {
+            Item& item = *_items.Find(handle);
+            ItemMove& move = *item.move;
+            move.elapsed = _durationScale > 0.0f ? move.elapsed + eastl::max(seconds, 0.0f) / _durationScale : move.duration;
+            if (move.elapsed >= move.duration) {
+                Land(item);
+                continue;
+            }
+            item.placement = move.PlaceTowards(item.target);
+            WriteItemRoot(*item.node, item.placement);
+            _moving[kept++] = handle;
+        }
+        _moving.resize(kept);
+    }
+
+    void ItemBoardComponent::Land(Item& item) {
+        item.move.reset();
+        item.placement = item.target;
+        SetLift(item, 0);
+        WriteItemRoot(*item.node, item.placement);
+        if (!item.leftWith) {
+            _arrivals.push_back({.key = item.key, .zone = item.zone, .index = item.index});
+        }
+    }
+
+    void ItemBoardComponent::LandAll() {
+        for (const ItemHandle handle : _moving) {
+            Land(*_items.Find(handle));
+        }
+        _moving.clear();
+    }
+
+    void ItemBoardComponent::ReleaseLandedLeavers() {
+        for (size_t end = _leaving.size(); end > 0; --end) {
+            const ItemHandle handle = _leaving[end - 1];
+            const uint32_t batch = *_items.Find(handle)->leftWith;
+            const bool awaited = eastl::any_of(_moving.begin(), _moving.end(), [this, batch](ItemHandle moving) {
+                const Item& item = *_items.Find(moving);
+                return !item.leftWith && item.move->batch == batch;
+            });
+            if (!awaited) {
+                _leaving.erase(_leaving.begin() + static_cast<ptrdiff_t>(end - 1));
+                RemoveItem(handle);
+            }
+        }
+    }
+
+    void ItemBoardComponent::ReportArrivals() {
+        // A listener that lands more moves adds to the list the outer call walks
+        if (_reporting || _arrivals.empty()) {
+            return;
+        }
+        // A listener may remove the board
+        const IntrusivePtr<ItemBoardComponent> alive(this);
+        _reporting = true;
+        for (size_t i = 0; i < _arrivals.size(); ++i) {
+            const ItemArrival arrival = _arrivals[i];
+            _itemArrived.Emit(arrival);
+        }
+        _arrivals.clear();
+        _reporting = false;
+    }
+
+    void ItemBoardComponent::SetLift(Item& item, int32_t lift) const {
+        if (lift != item.lift) {
+            ShiftLayers(*item.node, static_cast<uint32_t>(lift) - static_cast<uint32_t>(item.lift));
+            item.lift = lift;
+        }
+    }
+
     void ItemBoardComponent::OrderItems() {
+        // What waits to leave keeps its place, under an item that takes it
+        for (const ItemHandle handle : _leaving) {
+            const Item& item = *_items.Find(handle);
+            _entries.push_back({.key = item.key, .zone = item.zoneAt, .item = handle, .order = item.order, .leaving = true});
+        }
         eastl::sort(_entries.begin(), _entries.end(), [](const Entry& a, const Entry& b) {
             if (a.zone != b.zone) {
                 return a.zone < b.zone;
             }
-            return a.order != b.order ? a.order < b.order : a.key < b.key;
+            if (a.order != b.order) {
+                return a.order < b.order;
+            }
+            return a.leaving != b.leaving ? a.leaving : a.key < b.key;
         });
         // Above zero, the key of the authored nodes below the board
         int32_t drawKey = 0;

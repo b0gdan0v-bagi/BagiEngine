@@ -13,7 +13,18 @@ A game keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardCo
 - **The place** is composed from the local transforms between the board node and the zone, so the board's own transform rewrites no item. 2D composition: the types are 3D, a turn off the Z axis of those nodes counts by its heading and a shear is dropped.
 - **The board owns an item's root transform and draw key** (and its visibility, `SceneNode::SetVisible`): what the file says there is overwritten. It is a draw group, so a negative layer in a prefab is a pass under every item (shadows), and what is authored below the board is under the items of its layer.
 - A problem of a view (key zero or twice, unknown zone, unusable prefab) is one `LOG_ERROR` per distinct problem and board; the rest is shown.
-- A `Show()` that changes nothing writes nothing; with a warm pool it allocates nothing.
+- A `Show()` that changes nothing writes nothing; with a warm pool it allocates nothing, and so does a frame of a running move.
+
+### Moves
+
+A move is data: the board's `moves` are rules (`ItemMoves.h`) of two zones, and a view that gives an item another slot makes it travel by the first rule that matches. A row closing up is a rule of a zone to itself; no rule means the item is simply there.
+
+- **Only a view moves an item.** What the scene changed (a zone dragged, resized, flipped or written, a woken board, another prefab of the board) places a resting item at once and moves the target of a moving one, which keeps its time. So `Show()` first catches up with the scene: a layout the game writes right before it flies nothing.
+- **Moves are the board's own run-time state**, not tweens: stepped by the scene's update (so a pause holds them), retargeted in place, asking the loop for frames while any runs.
+- **A new item may come from somewhere** (`BoardViewItem::from`, `fromIndex`): a draw from a wall, a tile out of a hidden hand, where the former key is gone.
+- **An item in the air** has `flightLayer` added to the layers of all its nodes, so its parts keep their order; its shadow falls over the resting items only as far as the lift takes it above their layer.
+- **A key that is gone leaves late** when its view begins moves: the instance stays in its place of the draw order, so a captured piece waits under the one that takes it. Its key is free at once.
+- **`itemArrived` reports landings only**, never a snap, a move that another slot cut off or one of an instance that is leaving: a game that waits asks `IsMoving()` after `Show()` and waits only then. `Show()` emits nothing; the reports come from the update, `FinishMoves()` and a board falling asleep (which has no update to move in), after the board is consistent.
 
 ### Faces
 
@@ -24,7 +35,7 @@ A face is data: `ItemFaceComponent` on a node of the item prefab turns the `face
 - **At every update of its scene** the board compares what its items were placed from (the zones: which, in what order, name, layout version, area, place against the board) with what is there, and places them again on a difference. So a drag in the editor, a `scene_set` and a view variant need no call from the game. Only writes that come with `OnPropertyWritten()` or a setter are seen in a layout's own fields.
 - **The size of an item** is read when it is placed; a later write of the root's box alone places nothing again.
 - **An instance taken away** (a client removed or moved its node) is forgotten and, the view still naming it, made anew. A Play Stop replaces the board with it: the game publishes again.
-- **A sleeping board** hides its items and keeps taking views; it places them anew when woken.
+- **A sleeping board** hides its items, keeps taking views and moves nothing; it places them anew when woken.
 - **A removed board component** leaves its items behind (the class comment): there is no hook at a removal.
 
 ## Zones
