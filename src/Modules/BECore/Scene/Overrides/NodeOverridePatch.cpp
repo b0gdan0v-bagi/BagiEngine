@@ -248,8 +248,12 @@ namespace BECore {
             if (field.type() != pugi::node_element || IsNodePatchElement(field) || field.previous_sibling(field.name())) {
                 continue;
             }
-            target.remove_attribute(field.name());
             const pugi::xml_node first = target.child(field.name());
+            const bool empty = !field.first_attribute() && !field.first_child() && !field.next_sibling(field.name());
+            // Back at its default: over a field spelled as an attribute that is the attribute gone, as an element no reader asks for would be reported unknown
+            if (target.remove_attribute(field.name()) && empty && !first) {
+                continue;
+            }
             for (pugi::xml_node copy = field; copy; copy = copy.next_sibling(field.name())) {
                 if (first) {
                     target.insert_copy_before(copy, first);

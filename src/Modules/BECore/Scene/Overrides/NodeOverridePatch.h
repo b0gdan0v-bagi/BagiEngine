@@ -47,7 +47,8 @@ namespace BECore {
      * is no patch element
      *
      * A field is replaced whole in either spelling: the attribute of the target and all its child elements of that name go,
-     * and what @p source has takes their place (elements where the first old one stood). No deep merge.
+     * and what @p source has takes their place (elements where the first old one stood). No deep merge. An empty element
+     * stands for a field back at its default: over one the target spells as an attribute it only takes the attribute away.
      */
     void MergeOverrideFields(pugi::xml_node target, pugi::xml_node source, StringView keyAttribute);
 
