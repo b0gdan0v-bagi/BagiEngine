@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/HashSerializer.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -45,22 +46,6 @@ namespace BECore {
             return nullptr;
         }
 
-        /// The path from @p parent down to @p searched, appended to @p path; false, with @p path as it was, when it is not below
-        bool FindPathOf(const UIElement& parent, const UIElement& searched, UIElementPath& path) {
-            for (size_t i = 0; i < parent.children.size(); ++i) {
-                const UIElement* const child = parent.children[i].Get();
-                if (child == nullptr) {
-                    continue;
-                }
-                path.push_back(static_cast<uint32_t>(i));
-                if (child == &searched || FindPathOf(*child, searched, path)) {
-                    return true;
-                }
-                path.pop_back();
-            }
-            return false;
-        }
-
     }  // namespace
 
     Optional<DrawWriteLedger::Target> DrawWriteLedger::Resolve(SceneNode& node, Record& record) {
@@ -79,7 +64,7 @@ namespace BECore {
             if (element == nullptr || element != record.element.Get()) {
                 // The element itself first, wherever a list edit took it; a new object that stands for it is known by its place and name
                 UIElementPath moved;
-                if (record.element && FindPathOf(root, *record.element, moved)) {
+                if (record.element && FindPathOfElement(root, *record.element, moved)) {
                     element = record.element.Get();
                     record.path = eastl::move(moved);
                 } else if (element == nullptr || element->name != record.elementName) {
@@ -274,6 +259,46 @@ namespace BECore {
         return nullptr;
     }
 
+    PoolString DrawWriteLedger::FindAuthoredName(IComponent& component, const UIElement& element) {
+        SceneNode* const node = component.TryGetNode();
+        if (node == nullptr || !IsEditing()) {
+            return element.name;
+        }
+        LookAtNode(*node, false);
+        if (const auto found = _records.find(node->GetRuntimeId()); found != _records.end()) {
+            for (const Record& record : found->second) {
+                if (record.element.Get() == &element && record.part.empty() && record.field->name == kNameField && (record.view != 0 || record.Applies())) {
+                    return record.authoredName;
+                }
+            }
+        }
+        return element.name;
+    }
+
+    uint64_t DrawWriteLedger::HashApplying(SceneNode& node) {
+        if (!IsEditing()) {
+            return 0;
+        }
+        LookAtNode(node, false);
+        const auto found = _records.find(node.GetRuntimeId());
+        if (found == _records.end()) {
+            return 0;
+        }
+        HashSerializer hash;
+        for (const Record& record : found->second) {
+            if (record.view == 0 && !record.Applies()) {
+                continue;
+            }
+            hash.WriteAttribute("component", record.componentType);
+            hash.WriteAttribute("ordinal", record.componentOrdinal);
+            hash.WriteAttribute("element", static_cast<uint64_t>(reinterpret_cast<uintptr_t>(record.element.Get())));
+            hash.WriteAttribute("part", record.part);
+            hash.WriteAttribute("field", static_cast<uint64_t>(reinterpret_cast<uintptr_t>(record.field)));
+            hash.WriteAttribute("authored", StringView(record.authored.data(), record.authored.size()));
+        }
+        return hash.Hash();
+    }
+
     void DrawWriteLedger::Forget(Span<const uint64_t> nodes) {
         for (const uint64_t node : nodes) {
             _records.erase(node);
@@ -293,6 +318,21 @@ namespace BECore {
         _slots.clear();
         _slotCount = 0;
         _drawn = nullptr;
+    }
+
+    void DrawWriteLedger::AddToEdit(const Record& record, ComponentEdit& edit) {
+        EditedField change{{}, record.part, record.field, record.authored, record.drawn};
+        if (!record.path.empty()) {
+            auto element = eastl::find_if(edit.elements.begin(), edit.elements.end(), [&record](const EditedElement& known) { return known.path == record.path; });
+            if (element == edit.elements.end()) {
+                element = &edit.elements.emplace_back(EditedElement{record.path, record.elementName, record.elementName, {}, {}});
+            }
+            if (record.part.empty() && record.field->name == kNameField) {
+                element->nameBefore = record.authoredName;
+            }
+            change.element = static_cast<size_t>(element - edit.elements.begin());
+        }
+        edit.fields.push_back(eastl::move(change));
     }
 
     uint32_t DrawWriteLedger::OpenView(Scene& scene, Vector<Written>& written) {
@@ -317,18 +357,7 @@ namespace BECore {
                     if (record.view != 0 || !record.Applies() || record.componentOrdinal != ordinal || record.componentType != type) {
                         continue;
                     }
-                    EditedField change{{}, record.part, record.field, record.authored, record.drawn};
-                    if (!record.path.empty()) {
-                        auto element = eastl::find_if(edit.elements.begin(), edit.elements.end(), [&record](const EditedElement& known) { return known.path == record.path; });
-                        if (element == edit.elements.end()) {
-                            element = &edit.elements.emplace_back(EditedElement{record.path, record.elementName, record.elementName, {}, {}});
-                        }
-                        if (record.part.empty() && record.field->name == kNameField) {
-                            element->nameBefore = record.authoredName;
-                        }
-                        change.element = static_cast<size_t>(element - edit.elements.begin());
-                    }
-                    edit.fields.push_back(eastl::move(change));
+                    AddToEdit(record, edit);
                     record.view = view;
                 }
                 if (!edit.fields.empty()) {

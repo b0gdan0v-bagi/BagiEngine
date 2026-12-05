@@ -68,6 +68,17 @@ Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEdit
 
 Tests: `tests/BECore/NodeFileSyncTest.cpp`.
 
+## What an instance overrides
+
+`InstanceOverrides` lists, for a node of a scene, what it and everything below it differ in from their node files, item by item, with the authored values: what only a draw wrote (`DrawWriteLedger`) is no item. An instance has none exactly when a save writes its reference bare. It reads and never writes the scene.
+
+- **Base and prefab.** A node is read against the node file of the outermost instance at or above it, expanded without overrides from the images ("A changed node file"): what a file overrides in an instance it nests is therefore no item, what the scene writes there is. A child pairs with the prefab's by the n-th of a name, its class and its node file; one without a pair is added, and an added instance is a base of its own. A node under no instance and a generated one have none.
+- **Items** (`InstanceOverrideKind`): an own field of a node; a saved field of a paired component, of a canvas element or of a UI component of one; a UI component, element, component or child node added or removed. A component or child that moved ahead of a kept one is a removal and an addition.
+- **The whole component** is one item where the element lists of a canvas cannot be read item by item: kept ones changed their order, or something differs in a list whose names do not tell its items apart.
+- **Cost:** the prefabs are kept until an image changes, and asking again about an unchanged node allocates nothing. They are objects of the game's types, so the list is a member of whoever shows it.
+
+Tests: `tests/BECore/InstanceOverridesTest.cpp`.
+
 ## Play session
 
 A Play runs the game on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) holds the state and does the way both ways; the game is behind `IPlayHost`, since BECore knows no game.

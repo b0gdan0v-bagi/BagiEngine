@@ -1,0 +1,378 @@
+// What an instance of a node file overrides of it, item by item, as a save of the edited scene would write it.
+
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/InstanceOverrides.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/RefCounted/New.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Components/ClickableComponent.h>
+#include <BECore/Scene/Components/ClipRectComponent.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIImageComponent.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <EASTL/sort.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        // The scene writes overrides into Changed, into the instance its file nests too
+        constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node ref="nodes/Badge"/>
+  <node ref="nodes/Badge" name="Changed">
+    <components><component type="QuadRendererComponent"><color r="200" g="2" b="3" a="255"/></component></components>
+    <patch-set at-path="children[Pin].components[type=TransformComponent]" x="30"/>
+  </node>
+  <node ref="nodes/Screen"/>
+  <node ref="nodes/Twins"/>
+  <node name="Holder"><components><component type="TransformComponent"/></components><children><node ref="nodes/Leaf"/></children></node>
+</nodes></scene></scenes></SceneManager>)";
+
+        constexpr const char* kBadgeBody = R"(<components>
+  <component type="TransformComponent" x="{}"/>
+  <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
+  <component type="ClipRectComponent"/>
+</components><children>
+  <node name="Dot"><components><component type="TransformComponent" x="1"/></components></node>
+  <node ref="nodes/Leaf" name="Pin"><components><component type="TransformComponent" y="2"/></components></node>
+</children>)";
+
+        constexpr const char* kLeafBody = R"(<components><component type="TransformComponent" x="7"/></components>)";
+
+        constexpr const char* kScreenBody = R"(<components><component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"><elements>
+  <element type="UIElement" name="Plate" width="200" height="100"><children>
+    <element type="UIElement" name="Seat" width="10" height="10"/>
+    <element type="UIElement" name="Picture" width="10" height="10"><components><component type="UIImageComponent" sprite="OverrideProbeAuthored"/></components></element>
+  </children></element>
+</elements></component></components>)";
+
+        constexpr const char* kTwinsBody = R"(<components><component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"><elements>
+  <element type="UIElement" name="Same" width="10" height="10"/>
+  <element type="UIElement" name="Same" width="20" height="20"/>
+</elements></component></components>)";
+
+        constexpr float kBadgeX = 10.0f;
+        constexpr float kNewX = 50.0f;
+        constexpr float kPersonX = 33.0f;
+        constexpr int32_t kPersonLayer = 3;
+        constexpr Color kPrefabColor{1, 2, 3, 255};
+        constexpr Color kPersonColor{90, 2, 3, 255};
+
+        using Labels = Vector<String>;
+
+        class InstanceOverridesTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _folder = TestTempDirectory("BagiEngineInstanceOverridesTest");
+                RemoveDirectory(_folder);
+                WriteBadge(kBadgeX);
+                WriteNodeFile("Leaf", kLeafBody);
+                WriteNodeFile("Screen", kScreenBody);
+                WriteNodeFile("Twins", kTwinsBody);
+                _fileSystem.AddContentRoot(_folder / "root");
+                _fileSystem.Initialize();
+                ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
+                const NodeFileLoader loader = _images.MakeLoader();
+                _manager = LoadSceneManager(_config.GetRoot(), loader);
+                _manager->Initialize();
+                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NE(_scene, nullptr);
+                EngineEnvironment::UseSceneManager(_manager);
+                CoreManager::GetSceneEditHistory().Clear();
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetPlaySession().BeginEditing();
+            }
+
+            void TearDown() override {
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetSceneEditHistory().Clear();
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+                RemoveDirectory(_folder);
+            }
+
+            void WriteNodeFile(StringView name, StringView body) const {
+                WriteFile(_folder / "root" / "config" / "nodes" / Format("{}.xml", name), Format(R"(<node name="{}" contentVersion="{}">{}</node>)", name, kContentVersion, body));
+            }
+
+            void WriteBadge(float x) const {
+                WriteNodeFile("Badge", Format(kBadgeBody, x));
+            }
+
+            SceneNode& Node(StringView name) const {
+                return Require(FindNodeBelow(_scene->GetRootNode(), name));
+            }
+
+            static SceneNode& Below(SceneNode& node, StringView name) {
+                return Require(FindNodeBelow(node, name));
+            }
+
+            static TransformComponent& TransformOf(const SceneNode& node) {
+                return Require(node.GetComponent<TransformComponent>());
+            }
+
+            static QuadRendererComponent& QuadOf(const SceneNode& node) {
+                return Require(node.GetComponent<QuadRendererComponent>());
+            }
+
+            static UICanvasComponent& CanvasOf(const SceneNode& node) {
+                return Require(node.GetComponent<UICanvasComponent>());
+            }
+
+            /// The authored element of the canvas of @p node at @p path of child places from `elements`
+            static UIElement& ElementOf(const SceneNode& node, size_t top, Optional<size_t> child = {}) {
+                UIElement& element = Require(At(CanvasOf(node)._elements, top));
+                return child ? Require(At(element.children, *child)) : element;
+            }
+
+            static UIImageComponent& PictureOf(const SceneNode& screen) {
+                UIElement& picture = ElementOf(screen, 0, 1);
+                return Require(static_cast<UIImageComponent*>(Require(At(picture.components, 0)).Cast<UIImageComponent>()));
+            }
+
+            void AddElement(const SceneNode& node, StringView path, Optional<size_t> at, StringView name) const {
+                XmlDocument data;
+                ASSERT_TRUE(data.LoadFromString(Format(R"(<element type="UIElement" name="{}" width="5" height="5"/>)", name)));
+                XmlDeserializer reader;
+                ASSERT_TRUE(reader.LoadFromXmlNode(data.GetRoot()));
+                ASSERT_TRUE(CoreManager::GetSceneEditHistory().InsertLoadedListElement(*_scene, CanvasOf(node), path, at, reader).has_value());
+            }
+
+            void RemoveElement(const SceneNode& node, StringView path, size_t at) const {
+                ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveListElement(*_scene, CanvasOf(node), path, at).has_value());
+            }
+
+            /// An authored child of @p parent made of the reference @p text
+            SceneNode& AddInstance(SceneNode& parent, StringView text) {
+                pugi::xml_document reference;
+                EXPECT_TRUE(reference.load_buffer(text.data(), text.size()));
+                const NodeFileLoader loader = _images.MakeLoader();
+                const IntrusivePtr<SceneNode> node = _scene->InstantiateNode(reference.document_element(), loader, &parent);
+                SceneNode& made = Require(node);
+                made.SetGenerated(false);
+                return made;
+            }
+
+            static SceneNode& AddPlain(SceneNode& parent, StringView name) {
+                SceneNode& child = Require(parent.AddChild(PoolString::Intern(name)));
+                child.SetGenerated(false);
+                return child;
+            }
+
+            /// What @p write does, as a draw of the edited scene
+            template <typename TWrite>
+            void Drawn(const TWrite& write) {
+                DrawWriteLedger& ledger = CoreManager::GetDrawWriteLedger();
+                ledger.BeginDraw(*_scene);
+                write();
+                ledger.EndDraw(*_scene);
+            }
+
+            Labels LabelsOf(SceneNode& node) {
+                Labels labels;
+                for (const InstanceOverride& item : _overrides.Of(node)) {
+                    labels.push_back(item.label);
+                }
+                eastl::sort(labels.begin(), labels.end());
+                return labels;
+            }
+
+            static Labels Sorted(Labels labels) {
+                eastl::sort(labels.begin(), labels.end());
+                return labels;
+            }
+
+            /// Whether a save writes the node at @p place of the scene as a reference with nothing but its node file
+            bool IsSavedBare(size_t place) {
+                XmlDocument document;
+                EXPECT_TRUE(document.LoadFromString(kSceneConfig));
+                const NodeFileLoader loader = _images.MakeLoader();
+                const AuthoredView authored(*_scene);
+                EXPECT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), *_scene, &loader));
+                pugi::xml_node node = document.GetRoot().GetPugiNode().child("scenes").child("scene").child("nodes").child("node");
+                while (place-- > 0) {
+                    node = node.next_sibling();
+                }
+                const pugi::xml_attribute first = node.first_attribute();
+                return StringView(first.name()) == "ref" && !first.next_attribute() && !node.first_child();
+            }
+
+            /// For each instance at the top of the scene: no item exactly when its saved reference is bare
+            void ExpectAgreementWithTheSave() {
+                const auto& nodes = _scene->GetRootNode().GetChildren();
+                for (size_t i = 0; i < nodes.size(); ++i) {
+                    if (!nodes[i]->GetSourceRef().Empty()) {
+                        EXPECT_EQ(_overrides.Of(*nodes[i]).empty(), IsSavedBare(i)) << "instance " << nodes[i]->GetName().CStr();
+                    }
+                }
+            }
+
+            Path _folder;
+            FileSystem _fileSystem;
+            NodeFileImages _images{_fileSystem};
+            XmlDocument _config;
+            IntrusivePtr<SceneManager> _manager;
+            Scene* _scene = nullptr;
+            InstanceOverrides _overrides{_images};
+        };
+
+        TEST_F(InstanceOverridesTest, AnUntouchedInstanceHasNoneWhateverItsFileDeclaresForWhatItNests) {
+            EXPECT_TRUE(LabelsOf(Node("Badge")).empty());
+            EXPECT_TRUE(LabelsOf(Node("Screen")).empty());
+            // Two elements of one name, which differ from nothing
+            EXPECT_TRUE(LabelsOf(Node("Twins")).empty());
+            EXPECT_TRUE(LabelsOf(Below(Node("Badge"), "Pin")).empty());
+        }
+
+        TEST_F(InstanceOverridesTest, WhatTheSceneWritesIsListedBelowTheAskedNode) {
+            EXPECT_EQ(LabelsOf(Node("Changed")), Sorted({"name", "QuadRendererComponent.color", "Pin: TransformComponent.x"}));
+            // The nested instance is read against what the outer file makes of it
+            SceneNode& pin = Below(Node("Changed"), "Pin");
+            EXPECT_EQ(LabelsOf(pin), Labels{"TransformComponent.x"});
+            EXPECT_EQ(_overrides.FindBase(pin), &Node("Changed"));
+        }
+
+        TEST_F(InstanceOverridesTest, ComponentsAndChildrenThatComeAndGoAreOneItemEach) {
+            SceneNode& badge = Node("Badge");
+            badge.SetLayer(kPersonLayer);
+            QuadOf(badge).SetEnabled(false);
+            badge.AddComponent(New<ClickableComponent>());
+            badge.RemoveComponent("ClipRectComponent"_intern);
+            badge.RemoveChild(&Below(badge, "Dot"));
+            SceneNode& star = AddPlain(badge, "Star");
+            star.AddComponent(New<TransformComponent>());
+            SceneNode& tip = AddPlain(star, "Tip");
+            // A generated node is on neither side
+            badge.AddChild("Made"_intern);
+
+            EXPECT_EQ(LabelsOf(badge), Sorted({"layer", "QuadRendererComponent.enabled", "ClickableComponent added", "ClipRectComponent removed", "child Dot removed", "child Star added"}));
+            EXPECT_EQ(LabelsOf(star), Labels{"child Star added"});
+            EXPECT_TRUE(LabelsOf(tip).empty());
+            EXPECT_EQ(_overrides.FindBase(tip), &badge);
+        }
+
+        TEST_F(InstanceOverridesTest, AnAddedInstanceIsReadAgainstItsOwnNodeFile) {
+            SceneNode& added = AddInstance(Node("Badge"), R"(<node ref="nodes/Leaf" name="Extra"/>)");
+            TransformOf(added).SetPosition2D({kPersonX, 0.0f});
+
+            EXPECT_EQ(LabelsOf(Node("Badge")), Sorted({"child Extra added", "Extra: name", "Extra: TransformComponent.x"}));
+            EXPECT_EQ(LabelsOf(added), Sorted({"name", "TransformComponent.x"}));
+            EXPECT_EQ(_overrides.FindBase(added), &added);
+        }
+
+        TEST_F(InstanceOverridesTest, ACanvasIsListedElementByElement) {
+            SceneNode& screen = Node("Screen");
+            ElementOf(screen, 0).blocksInput = true;
+            PictureOf(screen).sprite = "OverrideProbeOther"_intern;
+            RemoveElement(screen, "elements[0].children", 0);
+            AddElement(screen, "elements[0].children", {}, "Extra");
+
+            EXPECT_EQ(LabelsOf(screen), Sorted({"UICanvasComponent Plate.blocksInput", "UICanvasComponent Plate/Picture UIImageComponent.sprite", "UICanvasComponent Plate/Seat element removed",
+                                                "UICanvasComponent Plate/Extra element added"}));
+        }
+
+        TEST_F(InstanceOverridesTest, ACanvasWhoseElementsNamesCannotTellApartIsOneItem) {
+            SceneNode& twins = Node("Twins");
+            ElementOf(twins, 1).blocksInput = true;
+
+            EXPECT_EQ(LabelsOf(twins), Labels{"UICanvasComponent as a whole"});
+
+            // Kept elements in another order are no item by item change either
+            SceneNode& screen = Node("Screen");
+            auto& children = ElementOf(screen, 0).children;
+            eastl::swap(children[0], children[1]);
+            EXPECT_EQ(LabelsOf(screen), Labels{"UICanvasComponent as a whole"});
+        }
+
+        TEST_F(InstanceOverridesTest, AValueOnlyADrawWroteIsNoOverrideAndAnOverrideADrawCoversStaysOne) {
+            SceneNode& badge = Node("Badge");
+            SceneNode& changed = Node("Changed");
+            SceneNode& screen = Node("Screen");
+            EXPECT_TRUE(LabelsOf(badge).empty());
+
+            Drawn([&] {
+                QuadOf(badge)._color = kPersonColor;
+                QuadOf(changed)._color = kPrefabColor;
+                ElementOf(screen, 0, 0).name = "Shown"_intern;
+                PictureOf(screen).sprite = "OverrideProbeDrawn"_intern;
+            });
+
+            EXPECT_TRUE(LabelsOf(badge).empty());
+            EXPECT_TRUE(LabelsOf(screen).empty());
+            EXPECT_EQ(LabelsOf(changed), Sorted({"name", "QuadRendererComponent.color", "Pin: TransformComponent.x"}));
+        }
+
+        TEST_F(InstanceOverridesTest, AnInstanceHasNoItemExactlyWhenItsSavedReferenceIsBare) {
+            ExpectAgreementWithTheSave();
+
+            Node("Badge").SetLayer(kPersonLayer);
+            ElementOf(Node("Screen"), 0, 0).blocksInput = true;
+            ElementOf(Node("Twins"), 0).blocksInput = true;
+            ExpectAgreementWithTheSave();
+
+            Node("Badge").SetLayer(0);
+            ElementOf(Node("Screen"), 0, 0).blocksInput = false;
+            ElementOf(Node("Twins"), 0).blocksInput = false;
+            Drawn([this] { PictureOf(Node("Screen")).sprite = "OverrideProbeDrawn"_intern; });
+            ExpectAgreementWithTheSave();
+        }
+
+        TEST_F(InstanceOverridesTest, ANodeUnderNoInstanceHasNone) {
+            SceneNode& holder = Node("Holder");
+            TransformOf(holder).SetPosition2D({kPersonX, 0.0f});
+
+            EXPECT_TRUE(LabelsOf(holder).empty());
+            EXPECT_TRUE(LabelsOf(_scene->GetRootNode()).empty());
+            EXPECT_EQ(_overrides.FindBase(holder), nullptr);
+        }
+
+        TEST_F(InstanceOverridesTest, TheListFollowsTheNodeAndTheImages) {
+            SceneNode& badge = Node("Badge");
+            EXPECT_TRUE(LabelsOf(badge).empty());
+
+            TransformOf(Below(badge, "Dot")).SetPosition2D({kPersonX, 0.0f});
+            EXPECT_EQ(LabelsOf(badge), Labels{"Dot: TransformComponent.x"});
+
+            WriteBadge(kNewX);
+            Vector<NodeFileImages::Change> changes;
+            _images.CollectChanges(changes);
+            _images.Take(eastl::move(changes));
+            EXPECT_EQ(LabelsOf(badge), Sorted({"Dot: TransformComponent.x", "TransformComponent.x"}));
+        }
+
+        TEST_F(InstanceOverridesTest, ASettledQuestionAllocatesNothing) {
+            SceneNode& screen = Node("Screen");
+            ElementOf(screen, 0).blocksInput = true;
+            Drawn([&] { PictureOf(screen).sprite = "OverrideProbeDrawn"_intern; });
+            ASSERT_EQ(_overrides.Of(screen).size(), 1u);
+            ASSERT_EQ(_overrides.Of(screen).size(), 1u);
+
+            ExpectNoAllocations([&] { EXPECT_EQ(_overrides.Of(screen).size(), 1u); });
+        }
+
+    }  // namespace
+
+}  // namespace BECore::Tests

@@ -49,6 +49,12 @@ namespace BECore {
          */
         [[nodiscard]] const String* FindAuthoredText(IComponent& component, const UIElement* element, const UIComponent* part, const FieldDesc& field);
 
+        /// The name @p element of the canvas @p component was authored with, for a reader as of FindAuthoredText()
+        [[nodiscard]] PoolString FindAuthoredName(IComponent& component, const UIElement& element);
+
+        /// Moves with the records that apply to the components of @p node and with their authored values; 0 when none applies. For a reader that keeps what it made of them
+        [[nodiscard]] uint64_t HashApplying(SceneNode& node);
+
         /// Drops the records of these nodes (SceneNode::GetRuntimeId()), whose objects were made anew from authored data
         void Forget(Span<const uint64_t> nodes);
 
@@ -108,6 +114,9 @@ namespace BECore {
         void LookAtScene(Scene& scene, bool undone);
         /// Records what @p edit, the difference a draw made to @p component, changed
         void RecordDrawn(IComponent& component, const ComponentEdit& edit);
+
+        /// Adds to @p edit, of the component of @p record, the change from the authored to the drawn value
+        static void AddToEdit(const Record& record, ComponentEdit& edit);
 
         /// Writes the authored side of every applying record of @p scene; the number of the view, 0 when it wrote nothing and needs no CloseView()
         [[nodiscard]] uint32_t OpenView(Scene& scene, Vector<Written>& written);
