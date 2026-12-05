@@ -7,6 +7,9 @@ namespace BECore {
         vkDestroyFramebuffer(device, framebuffer, nullptr);
         vkDestroyPipeline(device, pipeline, nullptr);
         vkDestroyPipelineLayout(device, pipelineLayout, nullptr);
+        if (descriptorSet != VK_NULL_HANDLE) {
+            vkFreeDescriptorSets(device, descriptorPool, 1, &descriptorSet);
+        }
         vkDestroyImageView(device, imageView, nullptr);
         vkDestroyImage(device, image, nullptr);
         vkDestroyBuffer(device, buffer, nullptr);

@@ -184,7 +184,7 @@ namespace BECore {
         // The shaders write linear colours, which only an sRGB attachment encodes
         if (!_gpuDevice && _started && _linearColors && !_gpuDeviceFailed) {
             IntrusivePtr<VulkanGpuDevice> device = New<VulkanGpuDevice>();
-            const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), _texturePipeline.GetDescriptorSetLayout(), kMaxFramesInFlight, _currentFrame};
+            const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), &_texturePipeline, kMaxFramesInFlight, _currentFrame};
             if (device->Initialize(*this, setup)) {
                 _gpuDevice = std::move(device);
             } else {
@@ -559,6 +559,12 @@ namespace BECore {
     }
 
     std::expected<VulkanGpuTarget, StringView> VulkanRendererBackend::FindGpuTarget(PassKey<VulkanGpuDevice>, const PassDesc& desc) const {
+        VulkanGpuTarget target;
+        target.commandBuffer = _commandBuffers[_currentFrame];
+        if (!desc.colorAttachment) {
+            return target;
+        }
+
         VulkanRenderTarget* renderTarget = _boundTarget.Get();
         if (desc.target != nullptr) {
             renderTarget = dynamic_cast<VulkanRenderTarget*>(desc.target);
@@ -567,8 +573,6 @@ namespace BECore {
             }
         }
 
-        VulkanGpuTarget target;
-        target.commandBuffer = _commandBuffers[_currentFrame];
         target.renderTarget = renderTarget;
         // The layout of the content a load would keep, undefined when there is none
         VkImageLayout content = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -602,11 +606,12 @@ namespace BECore {
         } else if (_inOffscreenPass) {
             EndTargetPass();
         }
-        _gpuPassOnBackBuffer = target.renderTarget == nullptr;
+        // A depth-only pass has no colour view: it writes neither the back buffer nor a target
+        _gpuPassOnBackBuffer = target.colorView != VK_NULL_HANDLE && target.renderTarget == nullptr;
         if (target.renderTarget != nullptr) {
             target.renderTarget->MarkWritten(_writeEpoch);
             target.renderTarget->SetGpuDevice(_gpuDevice);
-        } else if (_offscreen && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED) {
+        } else if (_gpuPassOnBackBuffer && _offscreen && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED) {
             _offscreenOutput.RecordFrameBarrier(_commandBuffers[_currentFrame]);
         }
     }

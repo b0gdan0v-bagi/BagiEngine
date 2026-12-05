@@ -19,7 +19,7 @@ A load is a flag of this scene, not a scene of its own: they combine, and the co
 
 ## The `cube` scene
 
-`StressCubeComponent` renders a `Scene3D` of one cube (`Renderer3D`, a checker texture made in code) from its `OnDraw()`, the angle from the game clock. The pass **loads** the colour and covers the whole output, not the scene's view: what the 2D nodes of the scene put over the cube comes after `Field` in the draw order. There is no engine step that renders a scene's meshes yet (`scene-3d`), which is why a component does it from the draw list.
+`StressCubeComponent` renders a `Scene3D` of a cube above a floor (`Renderer3D`, one mesh for both, a checker texture made in code, the light casting a shadow) from its `OnDraw()`, the cube's angle from the game clock. The lit pass **loads** the colour and covers the whole output, not the scene's view: what the 2D nodes of the scene put over the picture comes after `Field` in the draw order. There is no engine step that renders a scene's meshes yet (`scene-3d`), which is why a component does it from the draw list.
 
 - **No 3D** (the SDL renderers, so headless and the browser): one `LOG_ERROR` per renderer and the 2D alone. The smoke expects that line and the QA monkey stays off the scene.
 - **Lifetimes:** what was made belongs to the renderer of that `GetId()`; it goes, after `WaitIdle()`, for another renderer, with the component, and on `ApplicationCleanUpEvent`, which comes before the renderer's own `Destroy()`.

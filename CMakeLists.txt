@@ -10,6 +10,9 @@ if(ENGINE_BUILD_TESTS)
     if(ENGINE_WITH_VULKAN)
         add_subdirectory(tests/Vulkan)
     endif()
+    if(ENGINE_WITH_SDL_GPU)
+        add_subdirectory(tests/SdlGpu)
+    endif()
 endif()
 
 # The engine's own 2D stress app (BagiStress): perf and control-smoke target

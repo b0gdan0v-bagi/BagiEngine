@@ -14,12 +14,13 @@ namespace BECore {
 namespace BECore::Stress {
 
     /**
-     * @brief The scene `StressCube`: one lit textured cube that turns with the game clock, drawn in 3D into the whole output.
+     * @brief The scene `StressCube`: one lit textured cube that turns with the game clock above a floor that shows its shadow, drawn in 3D into
+     * the whole output.
      *
-     * The 3D pass is recorded in OnDraw() and loads the colour, so the node stands before the 2D nodes that are to cover the cube. The texture
-     * (a checker made in code) and the mesh are made at the first draw, for the renderer that draws: another renderer gets its own. A renderer
-     * that cannot draw 3D is named in one error and draws no cube. The object count does not change the scene. Does nothing while the game is not
-     * the active `StressGame`.
+     * The 3D passes are recorded in OnDraw() and the lit one loads the colour, so the node stands before the 2D nodes that are to cover the
+     * picture. The texture (a checker made in code) and the mesh, which the cube and the floor share, are made at the first draw, for the renderer
+     * that draws: another renderer gets its own. A renderer that cannot draw 3D is named in one error and draws neither. The object count does
+     * not change the scene. Does nothing while the game is not the active `StressGame`.
      */
     class StressCubeComponent : public IComponent {
         BE_CLASS(StressCubeComponent, CATEGORY = render)

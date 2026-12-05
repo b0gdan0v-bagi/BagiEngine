@@ -22,15 +22,15 @@ namespace BECore {
      * (BeginPass() to EndPass()) are made between BeginFrame() and EndFrame() of the owning IRenderer. Textures stay ITexture, made by
      * IRenderer::CreateTexture().
      *
-     * **Constants.** A draw reads two blocks, ConstantsSlot::Frame and ConstantsSlot::Draw. Each is at most kMaxConstantsBytes and a multiple
-     * of kConstantsAlignment; the pipeline declares the size of each, and SetConstants() takes exactly that many bytes. Constants live until the pass
+     * **Constants.** A draw reads two blocks, ConstantsSlot::Frame and ConstantsSlot::Draw. Each is at most MaxConstantsBytes() of its slot and
+     * a multiple of kConstantsAlignment; the pipeline declares the size of each, and SetConstants() takes exactly that many bytes. Constants live until the pass
      * ends or the next SetPipeline() (the layouts of two pipelines may differ), and a draw needs every declared block set.
      *
      * **Conventions.** Front faces are counter-clockwise as seen from the camera; clip space has depth 0 to 1 and Y up (the Vulkan backend flips
      * the viewport, no matrix has a variant per backend); the viewport and the scissor default to the whole target at the start of a pass.
      *
-     * **Errors.** A call that breaks the contract (a draw without a pipeline, a block of the wrong size, a pipeline for another depth
-     * attachment) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules. In a
+     * **Errors.** A call that breaks the contract (a draw without a pipeline, a block of the wrong size, a pipeline for other
+     * attachments) is dropped and reported in the backend's log; ValidateConstants() and ValidatePipelineDesc() hold the shared rules. In a
      * frame the renderer skips (a minimized window) the recording calls do nothing and say nothing.
      *
      * **Lifetime.** A caller may hold the device and its resources after the renderer's Destroy(): they make and record nothing from then on.
@@ -50,6 +50,7 @@ namespace BECore {
 
         /// Opens a pass; no pass may be open. Clears or loads the attachments as @p desc says; a load of an attachment nothing has written clears
         /// it. The renderer draws nothing in 2D between this and EndPass(); after it the 2D draws go on into the output they were drawing into.
+        /// A depth-only pass (PassDesc::colorAttachment false) writes its depth texture and leaves every color image as it was.
         virtual void BeginPass(const PassDesc& desc) = 0;
         virtual void EndPass() = 0;
 
@@ -59,6 +60,10 @@ namespace BECore {
         virtual void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) = 0;
         /// Binds @p texture to @p slot (below kMaxTextureSlots); it stays bound until replaced or the pass ends
         virtual void SetTexture(uint32_t slot, ITexture& texture) = 0;
+        /// Binds what an earlier pass wrote into @p texture to @p slot, the slots of SetTexture(): the later call owns the slot, and the binding
+        /// lasts as long. The shader reads the stored depth in `.r` through a nearest, clamp-to-edge sampler that compares nothing. Dropped and
+        /// reported: a texture no earlier pass has written, and the depth attachment of the open pass.
+        virtual void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) = 0;
         virtual void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) = 0;
         /// In pixels of the target, depth range 0 to 1
         virtual void SetViewport(const Rect& rect) = 0;

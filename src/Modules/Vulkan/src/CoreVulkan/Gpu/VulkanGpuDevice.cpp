@@ -4,10 +4,8 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
-#include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanScissor.h>
-#include <cmath>
 
 namespace BECore {
 
@@ -95,17 +93,19 @@ namespace BECore {
             Report(VulkanGpuFault::Pass, valid.error());
             return;
         }
-        const std::expected<VulkanGpuTarget, StringView> target = _backend->FindGpuTarget({}, desc);
+        std::expected<VulkanGpuTarget, StringView> target = _backend->FindGpuTarget({}, desc);
         if (!target) {
             Report(VulkanGpuFault::Pass, target.error());
             return;
         }
 
         VulkanGpuPassKey key;
-        key.colorFormat = _resources.GetColorFormat();
-        key.colorLoadOp = target->colorLoadOp;
-        key.initialLayout = target->initialLayout;
-        key.finalLayout = target->finalLayout;
+        if (desc.colorAttachment) {
+            key.colorFormat = _resources.GetColorFormat();
+            key.colorLoadOp = target->colorLoadOp;
+            key.initialLayout = target->initialLayout;
+            key.finalLayout = target->finalLayout;
+        }
 
         VulkanGpuDepthTexture* depth = nullptr;
         if (desc.depth) {
@@ -114,9 +114,10 @@ namespace BECore {
                 Report(VulkanGpuFault::Pass, "the depth texture of the pass is not one of this device");
                 return;
             }
-            if (depth->GetWidth() != target->extent.width || depth->GetHeight() != target->extent.height) {
-                Report(VulkanGpuFault::Pass,
-                       Format("the depth texture is {} x {}, the target of the pass {} x {}", depth->GetWidth(), depth->GetHeight(), target->extent.width, target->extent.height));
+            if (!desc.colorAttachment) {
+                target->extent = {depth->GetWidth(), depth->GetHeight()};
+            } else if (const GpuValidation fits = ValidateDepthSize(depth->GetWidth(), depth->GetHeight(), target->extent.width, target->extent.height); !fits) {
+                Report(VulkanGpuFault::Pass, fits.error());
                 return;
             }
             // A texture nothing has written has no content to load, nor the layout a load starts from
@@ -133,10 +134,14 @@ namespace BECore {
             return;
         }
 
+        // In the order of the attachments
         Array<VkClearValue, 2> clearValues{};
-        clearValues[0].color = target->clearColor;
+        uint32_t clearValueCount = 0;
+        if (desc.colorAttachment) {
+            clearValues[clearValueCount++].color = target->clearColor;
+        }
         if (depth != nullptr) {
-            clearValues[1].depthStencil = {desc.depth->clearValue, 0};
+            clearValues[clearValueCount++].depthStencil = {desc.depth->clearValue, 0};
         }
 
         _backend->BeginGpuTarget({}, *target);
@@ -146,7 +151,7 @@ namespace BECore {
         beginInfo.renderPass = renderPass;
         beginInfo.framebuffer = framebuffer;
         beginInfo.renderArea = {{0, 0}, target->extent};
-        beginInfo.clearValueCount = depth != nullptr ? 2 : 1;
+        beginInfo.clearValueCount = clearValueCount;
         beginInfo.pClearValues = clearValues.data();
         {
             BE_MEM_TAG(Driver);
@@ -159,7 +164,8 @@ namespace BECore {
         _pass = VulkanGpuPassState::Recording;
         _cmd = target->commandBuffer;
         _extent = target->extent;
-        _passHasDepth = depth != nullptr;
+        _passHasColor = desc.colorAttachment;
+        _passDepth = depth;
         _bound = {};
         SetWholeTarget();
     }
@@ -190,8 +196,8 @@ namespace BECore {
             Report(VulkanGpuFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (_passHasDepth != (vkPipeline->GetDesc().depthFormat != DepthFormat::None)) {
-            Report(VulkanGpuFault::Pipeline, "the pipeline and the pass disagree about the depth attachment");
+        if (const GpuValidation fits = ValidatePipelineInPass(vkPipeline->GetDesc(), _passHasColor, _passDepth != nullptr); !fits) {
+            Report(VulkanGpuFault::Pipeline, fits.error());
             return;
         }
         vkCmdBindPipeline(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vkPipeline->GetVkPipeline());
@@ -242,6 +248,33 @@ namespace BECore {
             return;
         }
         _bound.textures[slot] = IntrusivePtr<VulkanTexture>(vkTexture);
+        _bound.depthTextures[slot] = {};
+        _bound.staleTextures |= 1u << slot;
+    }
+
+    void VulkanGpuDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
+        if (!RequirePass("SetDepthTexture")) {
+            return;
+        }
+        if (slot >= kMaxTextureSlots) {
+            Report(VulkanGpuFault::Texture, Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
+            return;
+        }
+        auto* depth = dynamic_cast<VulkanGpuDepthTexture*>(&texture);
+        if (depth == nullptr || depth->GetDescriptorSet() == VK_NULL_HANDLE) {
+            Report(VulkanGpuFault::Texture, "SetDepthTexture got no depth texture of this device");
+            return;
+        }
+        if (_passDepth == depth) {
+            Report(VulkanGpuFault::Texture, "SetDepthTexture got the depth attachment of the open pass");
+            return;
+        }
+        if (!depth->IsWritten(_backend->GetWriteEpoch({}))) {
+            Report(VulkanGpuFault::Texture, "SetDepthTexture got a depth texture no earlier pass has written");
+            return;
+        }
+        _bound.depthTextures[slot] = IntrusivePtr<VulkanGpuDepthTexture>(depth);
+        _bound.textures[slot] = {};
         _bound.staleTextures |= 1u << slot;
     }
 
@@ -294,32 +327,23 @@ namespace BECore {
     }
 
     void VulkanGpuDevice::ApplyViewport(const Rect& rect) {
-        const float width = static_cast<float>(_extent.width);
-        const float height = static_cast<float>(_extent.height);
-        // fmax and fmin answer the other argument for a NaN
-        const float left = std::fmin(std::fmax(rect.x, 0.0f), width);
-        const float top = std::fmin(std::fmax(rect.y, 0.0f), height);
-        const float right = std::fmin(std::fmax(rect.x + rect.w, 0.0f), width);
-        const float bottom = std::fmin(std::fmax(rect.y + rect.h, 0.0f), height);
-        _viewportEmpty = right <= left || bottom <= top;
-        if (_viewportEmpty) {
+        const Optional<Rect> inside = ViewportInTarget(rect, _extent.width, _extent.height);
+        _viewportEmpty = !inside;
+        if (!inside) {
             return;  // Vulkan takes no viewport without a width
         }
         // From the bottom edge upwards: Y of the clip space points up, and counter-clockwise stays the front
-        const VkViewport viewport{left, bottom, right - left, top - bottom, 0.0f, 1.0f};
+        const VkViewport viewport{inside->x, inside->y + inside->h, inside->w, -inside->h, 0.0f, 1.0f};
         vkCmdSetViewport(_cmd, 0, 1, &viewport);
     }
 
     bool VulkanGpuDevice::HasAllInputs() {
-        const PipelineDesc& desc = _bound.pipeline->GetDesc();
-        for (size_t slot = 0; slot < kConstantsSlotCount; ++slot) {
-            if (desc.ConstantsSize(static_cast<ConstantsSlot>(slot)) != 0 && !_bound.constantsSet[slot]) {
-                Report(VulkanGpuFault::Draw, Format("DrawIndexed before the constants of slot {} were set", slot));
-                return false;
-            }
+        if (const GpuValidation set = ValidateConstantsSet(_bound.pipeline->GetDesc(), _bound.constantsSet); !set) {
+            Report(VulkanGpuFault::Draw, set.error());
+            return false;
         }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
-            if (!_bound.textures[slot]) {
+            if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
                 Report(VulkanGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
                 return false;
             }
@@ -342,8 +366,8 @@ namespace BECore {
         if (!HasAllInputs()) {
             return;
         }
-        if (static_cast<uint64_t>(firstIndex) + indexCount > _bound.indexCapacity) {
-            Report(VulkanGpuFault::Draw, Format("DrawIndexed reads {} indices from {}, the index buffer holds {}", indexCount, firstIndex, _bound.indexCapacity));
+        if (const GpuValidation inside = ValidateIndexRange(indexCount, firstIndex, _bound.indexCapacity); !inside) {
+            Report(VulkanGpuFault::Draw, inside.error());
             return;
         }
         if (indexCount == 0 || _viewportEmpty) {
@@ -353,7 +377,7 @@ namespace BECore {
         const uint32_t textureSlots = _bound.pipeline->GetTextureSlotCount();
         for (uint32_t slot = 0; slot < textureSlots; ++slot) {
             if ((_bound.staleTextures & (1u << slot)) != 0) {
-                const VkDescriptorSet set = _bound.textures[slot]->GetDescriptorSet();
+                const VkDescriptorSet set = _bound.textures[slot] ? _bound.textures[slot]->GetDescriptorSet() : _bound.depthTextures[slot]->GetDescriptorSet();
                 vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFirstTextureSet + slot, 1, &set, 0, nullptr);
                 _bound.staleTextures &= ~(1u << slot);
             }

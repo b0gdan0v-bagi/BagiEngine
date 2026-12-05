@@ -60,6 +60,9 @@ namespace BECore {
         /// A full pool makes a new one; an empty result (set is null) means the allocation failed and is logged.
         DescriptorAllocation AllocateDescriptorSet(VkDevice device, VkImageView imageView);
 
+        /// The same with what @p image says: a sampler of the caller's, alive as long as the set, and the layout the image is sampled in
+        DescriptorAllocation AllocateDescriptorSet(VkDevice device, const VkDescriptorImageInfo& image);
+
         VkDescriptorSetLayout GetDescriptorSetLayout() const {
             return _descriptorSetLayout;
         }
@@ -74,7 +77,7 @@ namespace BECore {
         // The last one is the pool that is allocated from; earlier ones are full but still hold the sets they gave out
         Vector<VkDescriptorPool> _descriptorPools;
         Vector<VulkanTexture*> _textures;
-        // Linear, clamp to edge: the only mode of the textures, so one sampler serves every set
+        // Linear, clamp to edge: the only mode of the textures, so one sampler serves every set of a texture
         VkSampler _sampler = VK_NULL_HANDLE;
         VkPipelineLayout _pipelineLayout = VK_NULL_HANDLE;
         VkPipeline _pipeline = VK_NULL_HANDLE;

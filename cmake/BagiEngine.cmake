@@ -726,8 +726,13 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SDL)
 
 # Optional: path to Vulkan SDK (Windows). If set and Lib/vulkan-1.lib exists, used for linking; else vendored external/Vulkan-Loader is used.
 set(VULKAN_SDK "C:/VulkanSDK/1.4.341.1" CACHE PATH "Path to Vulkan SDK (optional; used for loader on Windows)")
+# The shader steps of the two GPU backends
+include(${BAGI_ENGINE_DIR}/cmake/BagiShaders.cmake)
 if(ENGINE_WITH_VULKAN)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Vulkan)
+endif()
+if(ENGINE_WITH_SDL_GPU)
+    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SdlGpu)
 endif()
 
 # Game infrastructure (IGame, GameManager). Concrete games live outside the engine and register through it.
@@ -787,7 +792,7 @@ endif()
 set(VULKAN_LOADER_ROOT "${BAGI_ENGINE_DIR}/external/Vulkan-Loader")
 
 # be_deploy_vulkan_loader(<target> [<out variable>])
-# Copies the Vulkan loader (vulkan-1.dll / libvulkan.1.dylib) next to an executable that links VulkanModule: on Windows the one of
+# Copies the Vulkan loader (vulkan-1.dll / libvulkan.1.dylib) next to an executable that links VulkanModule (or points SDL's Vulkan driver at it): on Windows the one of
 # VULKAN_SDK/Bin first, else the vendored one; Linux uses the system's. The out variable gets the path of the copied file, or nothing.
 function(be_deploy_vulkan_loader TARGET_NAME)
     set(_LOADER "")

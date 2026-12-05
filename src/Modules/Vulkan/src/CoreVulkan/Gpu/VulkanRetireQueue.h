@@ -14,12 +14,14 @@ namespace BECore {
         VkFramebuffer framebuffer = VK_NULL_HANDLE;
         VkPipeline pipeline = VK_NULL_HANDLE;
         VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
+        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+        VkDescriptorPool descriptorPool = VK_NULL_HANDLE;  ///< where descriptorSet is freed to; not owned, and alive while the set is
         VkImageView imageView = VK_NULL_HANDLE;
         VkImage image = VK_NULL_HANDLE;
         VkBuffer buffer = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
 
-        /// Destroys every handle and nulls it; the GPU must be done with them
+        /// Destroys (or frees) every owned handle and nulls all; the GPU must be done with them
         void Destroy(VkDevice device);
     };
 

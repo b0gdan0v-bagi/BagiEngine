@@ -142,6 +142,10 @@ namespace BECore {
     }
 
     VulkanTexturePipeline::DescriptorAllocation VulkanTexturePipeline::AllocateDescriptorSet(VkDevice device, VkImageView imageView) {
+        return AllocateDescriptorSet(device, VkDescriptorImageInfo{_sampler, imageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+    }
+
+    VulkanTexturePipeline::DescriptorAllocation VulkanTexturePipeline::AllocateDescriptorSet(VkDevice device, const VkDescriptorImageInfo& image) {
         if (_descriptorPools.empty()) {
             LOG_ERROR("VulkanTexturePipeline: AllocateDescriptorSet before Initialize");
             return {};
@@ -170,11 +174,6 @@ namespace BECore {
             return {};
         }
 
-        VkDescriptorImageInfo imageInfo{};
-        imageInfo.sampler = _sampler;
-        imageInfo.imageView = imageView;
-        imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
         VkWriteDescriptorSet write{};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         write.dstSet = descriptorSet;
@@ -182,7 +181,7 @@ namespace BECore {
         write.dstArrayElement = 0;
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write.descriptorCount = 1;
-        write.pImageInfo = &imageInfo;
+        write.pImageInfo = &image;
 
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
 
