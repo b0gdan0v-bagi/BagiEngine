@@ -19,12 +19,20 @@ A game keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardCo
 
 A move is data: the board's `moves` are rules (`ItemMoves.h`) of two zones, and a view that gives an item another slot makes it travel by the first rule that matches. A row closing up is a rule of a zone to itself; no rule means the item is simply there.
 
-- **Only a view moves an item.** What the scene changed (a zone dragged, resized, flipped or written, a woken board, another prefab of the board) places a resting item at once and moves the target of a moving one, which keeps its time. So `Show()` first catches up with the scene: a layout the game writes right before it flies nothing.
+- **Only a view moves an item** (and the end of a grab). What the scene changed (a zone dragged, resized, flipped or written, a woken board, another prefab of the board) places a resting item at once and moves the target of a moving one, which keeps its time. So `Show()` first catches up with the scene: a layout the game writes right before it flies nothing.
 - **Moves are the board's own run-time state**, not tweens: stepped by the scene's update (so a pause holds them), retargeted in place, asking the loop for frames while any runs. `SetDurationScale()` is the speed of these and of the transitions of the states.
 - **A new item may come from somewhere** (`BoardViewItem::from`, `fromIndex`): a draw from a wall, a tile out of a hidden hand, where the former key is gone.
 - **An item in the air** has `flightLayer` added to the layers of all its nodes, so its parts keep their order; its shadow falls over the resting items only as far as the lift takes it above their layer.
 - **A key that is gone leaves late** when its view begins moves: the instance stays in its place of the draw order, so a captured piece waits under the one that takes it. Its key is free at once.
 - **`itemArrived` reports landings only**, never a snap, a move that another slot cut off or one of an instance that is leaving: a game that waits asks `IsMoving()` after `Show()` and waits only then. `Show()` emits nothing; the reports come from the update, `FinishMoves()` and a board falling asleep (which has no update to move in), after the board is consistent.
+
+### Grab
+
+`GrabItem()`, `CarryItem()` and `ReleaseItem()` let code hold an item out of its slot: what a drag is made of. The contract is on the methods.
+
+- **The view stays the only truth.** A view that gives a held item another slot takes it back, and moves it from where it was carried; so a game that answers a drop by publishing at once gets the flight from the drop point, and one that answers later gets the item back first. A released item that no rule moves is simply on its slot.
+- **Another slot means another zone or index**, not another place: a row that shifts as items come and go does not tear an item out of the hand.
+- A grab is run-time state of the board like a move: not reflected, and never stepped, so a pause or `FinishMoves()` has nothing to do with it.
 
 ### View states
 

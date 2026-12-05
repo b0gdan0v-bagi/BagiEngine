@@ -102,6 +102,66 @@ namespace BECore {
         return item != nullptr && item->move.has_value();
     }
 
+    bool ItemBoardComponent::GrabItem(uint32_t key) {
+        CatchUp();
+        const Item* const shown = FindShown(key);
+        if (shown == nullptr || shown->grabbedAt || !IsEnabled() || TryGetBoardNode() == nullptr || !shown->node->IsVisibleInTree()) {
+            return false;
+        }
+        const ItemHandle handle = FindItem(key);
+        Item& item = *_items.Find(handle);
+        StopMove(handle, item);
+        item.grabbedAt = item.placement;
+        SetLift(item, _flightLayer);
+        // The move that ended here may have been the last one something waited for
+        ReleaseLandedLeavers();
+        return true;
+    }
+
+    void ItemBoardComponent::CarryItem(uint32_t key, const Vec3& sceneDelta) {
+        const SceneNode* const boardNode = TryGetBoardNode();
+        if (boardNode == nullptr || !IsGrabbed(key)) {
+            return;
+        }
+        const Optional<BoardSpace> space = FindBoardSpace(*boardNode);
+        if (!space) {
+            return;
+        }
+        Item& item = *_items.Find(FindItem(key));
+        const Vec2 across = space->toBoard.TransformDirection({sceneDelta.x, sceneDelta.y});
+        const float up = space->depthScale != 0.0f ? sceneDelta.z / space->depthScale : 0.0f;
+        item.placement.position = item.grabbedAt->position + Vec3{across.x, across.y, up};
+        WriteRoot(item);
+    }
+
+    void ItemBoardComponent::ReleaseItem(uint32_t key) {
+        CatchUp();
+        if (!IsGrabbed(key)) {
+            return;
+        }
+        const ItemHandle handle = FindItem(key);
+        Item& item = *_items.Find(handle);
+        item.grabbedAt.reset();
+        if (_durationScale > 0.0f) {
+            // A batch of its own: what the last view left behind does not wait for this move
+            ++_batch;
+            StartMove(handle, item, item.zone, item.zone, item.placement);
+        }
+        if (!item.move) {
+            item.placement = item.target;
+        }
+        SetLift(item, item.move ? _flightLayer : 0);
+        WriteRoot(item);
+        if (item.move) {
+            NeedFrames();
+        }
+    }
+
+    bool ItemBoardComponent::IsGrabbed(uint32_t key) const {
+        const Item* const item = FindShown(key);
+        return item != nullptr && item->grabbedAt.has_value();
+    }
+
     void ItemBoardComponent::SetPrefab(PoolString prefab) {
         if (prefab != _prefab) {
             _prefab = prefab;
@@ -173,13 +233,13 @@ namespace BECore {
                 continue;
             }
             const Vec2 size = BoxSizeOf(*item->node);
-            const bool resting = !item->move;
+            const bool resting = !item->move && !item->grabbedAt;
             const int32_t drawKey = item->node->GetDrawKey();
             const auto zone = eastl::find_if(_hitZones.begin(), _hitZones.end(), [item](const BoardZone& candidate) { return candidate.name == item->zone; });
             if (zone != _hitZones.end()) {
                 _standing.push_back({.zone = static_cast<uint32_t>(zone - _hitZones.begin()), .index = item->index, .drawKey = drawKey, .key = key, .size = size, .resting = resting});
             }
-            if (!resting || !item->node->IsVisibleInTree()) {
+            if (item->move || !item->node->IsVisibleInTree()) {
                 continue;
             }
             const ItemPlacement shown = item->states != nullptr ? item->states->ChangePlacement(item->placement) : item->placement;
@@ -255,6 +315,7 @@ namespace BECore {
     void ItemBoardComponent::OnEnabledChanged() {
         // A sleeping board gets no update to move anything in
         if (!IsEnabled()) {
+            DropGrabs();
             LandAll();
         }
         Apply(false);
@@ -378,6 +439,7 @@ namespace BECore {
                 continue;
             }
             _byKey.erase(byKey);
+            item.grabbedAt.reset();
             if (present && mayWait) {
                 item.leftWith = _batch;
                 _leaving.push_back(handle);
@@ -506,6 +568,14 @@ namespace BECore {
                 if (const Optional<ItemPlacement> start = mayMove ? SpawnPlace(shown, itemSize) : std::nullopt) {
                     StartMove(entry.item, *item, shown.from, shown.zone, *start);
                 }
+            } else if (item->grabbedAt) {
+                // By the slot and not by its place, which may shift as others come and go while the item is held
+                if (published && (item->zone != shown.zone || item->index != shown.index)) {
+                    item->grabbedAt.reset();
+                    if (mayMove) {
+                        StartMove(entry.item, *item, item->zone, shown.zone, item->placement);
+                    }
+                }
             } else if (published && !IsSamePlace(item->target, target)) {
                 // Another slot: the way to the former one ends where the item is
                 const ItemPlacement start = item->placement;
@@ -520,8 +590,12 @@ namespace BECore {
             item->index = shown.index;
             item->zoneAt = entry.zone;
             item->order = entry.order;
-            item->placement = item->move ? item->move->PlaceTowards(target) : target;
-            SetLift(*item, item->move ? _flightLayer : 0);
+            if (item->move) {
+                item->placement = item->move->PlaceTowards(target);
+            } else if (!item->grabbedAt) {
+                item->placement = target;
+            }
+            SetLift(*item, item->move || item->grabbedAt ? _flightLayer : 0);
             WriteRoot(*item);
             ShowNodes(*item);
         }
@@ -567,6 +641,12 @@ namespace BECore {
         WriteRoot(item);
         if (!item.leftWith) {
             _arrivals.push_back({.key = item.key, .zone = item.zone, .index = item.index});
+        }
+    }
+
+    void ItemBoardComponent::DropGrabs() {
+        for (Item& item : _items.GetRecords()) {
+            item.grabbedAt.reset();
         }
     }
 

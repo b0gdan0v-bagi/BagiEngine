@@ -10,6 +10,7 @@
 #include <BECore/Board/ItemPrefabPool.h>
 #include <BECore/Board/ItemStateRun.h>
 #include <BECore/Board/ItemStore.h>
+#include <BECore/Math/Vec3.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
@@ -46,8 +47,9 @@ namespace BECore {
      *
      * HitTest() says what is under a ray. It reads the zones as they are now and changes nothing of the board. An item is hit by the box of its root
      * both where its slot puts it and where its states show it, so one that a state lifts does not flicker under a pointer that rests; an item that
-     * cannot be seen, one in flight and one that waits to leave are passed over. A slot has the box its zone gives an item there, and a zone whose
-     * node is not visible in the tree has no slot and no area. A board that sleeps or is in no scene has nothing under any ray.
+     * cannot be seen, one in flight and one that waits to leave are passed over, and one that is grabbed is hit where it is carried and rests on no
+     * slot. A slot has the box its zone gives an item there, and a zone whose node is not visible in the tree has no slot and no area. A board that
+     * sleeps or is in no scene has nothing under any ray.
      *
      * **A limit:** a board component removed from a node that stays leaves its items there as they were; remove the node.
      *
@@ -96,6 +98,28 @@ namespace BECore {
 
         /// True while the item of @p key is on its way
         [[nodiscard]] bool IsMoving(uint32_t key) const;
+
+        /**
+         * @brief Takes the item of @p key out of the hold of its slot, to be carried (CarryItem()) until it is let go (ReleaseItem()): what a drag does
+         *
+         * A grabbed item ends its move where it is, reporting no landing, and is drawn on layers raised by `flightLayer`. It keeps the place it was
+         * carried to through a view that leaves it its zone and index, a swap of its prefab and every change of the zones. A view that gives it
+         * another slot ends the grab and moves it from there as the rule of the two zones says. A key that is gone, a board that falls asleep and an
+         * instance that is taken away end the grab too; FinishMoves() leaves it alone.
+         *
+         * @return false, with nothing taken, for a key that is not shown, an item that cannot be seen or is held already, and a board that sleeps or
+         * is in no scene
+         */
+        bool GrabItem(uint32_t key);
+
+        /// Puts the centre of the grabbed item of @p key @p sceneDelta, in scene space, from where it was grabbed; its turn and scale stay. Nothing for an item that is not held
+        void CarryItem(uint32_t key, const Vec3& sceneDelta);
+
+        /// Ends the grab of @p key: the item goes back to its slot as the rule of its zone to itself says, and that landing is reported; without such a rule it is there at once. Nothing for an item
+        /// that is not held
+        void ReleaseItem(uint32_t key);
+
+        [[nodiscard]] bool IsGrabbed(uint32_t key) const;
 
         /// The node file of the items that name none; the items are made anew from it
         void SetPrefab(PoolString prefab);
@@ -146,9 +170,10 @@ namespace BECore {
             uint32_t zoneAt = 0;           // the position of the zone in _zones when it was last placed
             int32_t order = 0;             // in the draw order of the zone
             Optional<ItemMove> move;
-            Optional<uint32_t> leftWith;  // set once the key is gone: the batch whose moves the instance waits for
-            int32_t lift = 0;             // what is added to the layers of the instance now
-            PoolString face;              // the one shown now
+            Optional<ItemPlacement> grabbedAt;  // set while code holds the item: where it stood when it was taken. There is no move then
+            Optional<uint32_t> leftWith;        // set once the key is gone: the batch whose moves the instance waits for
+            int32_t lift = 0;                   // what is added to the layers of the instance now
+            PoolString face;                    // the one shown now
             SmallVector<PoolString, 2> viewStates;
             SmallVector<PoolString, 2> marks;
             ItemStateRun* states = nullptr;  // that of the instance, in _stateRuns; null when the prefab declares none
@@ -221,6 +246,8 @@ namespace BECore {
         void StepMoves(float seconds);
         /// Puts @p item on its slot; the caller takes it out of _moving
         void Land(Item& item);
+        /// Forgets every grab; the next Apply() puts the items on their slots
+        void DropGrabs();
         void LandAll();
         void ReleaseLandedLeavers();
         void ReportArrivals();
