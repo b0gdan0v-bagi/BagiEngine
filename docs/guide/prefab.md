@@ -35,7 +35,7 @@ The file is `docs/guide/examples/prefab/config/nodes/Badge.xml`, and in a game i
 <!-- source: docs/guide/examples/prefab/config/nodes/Badge.xml -->
 ```xml
 <?xml version="1.0"?>
-<node contentVersion="7" name="Badge">
+<node contentVersion="8" name="Badge">
   <components>
     <component type="TransformComponent" x="0" y="0" />
     <component type="RectComponent" width="220" height="44" />

@@ -1,4 +1,5 @@
 #include <BECore/Input/UIInput.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNode.h>
@@ -508,6 +509,53 @@ namespace BECore::Tests {
 
         // Box 5, its child 1, the node file with its override 4 and its child 1, the canvas 1
         EXPECT_EQ(CountAwakeComponents(scene->GetRootNode()), 12u);
+    }
+
+    class ContentMigrationOverridesTest : public Fixture {};
+
+    /// Step 7 (`node_override_patches/`): it rewrites nothing, so the override forms from before the patch elements load with nothing to report and mean what they did: a field
+    /// an override gives replaces the file's field whole, a list too
+    TEST_F(ContentMigrationOverridesTest, AnOverrideFromBeforeThePatchElementsStillReplacesItsFieldWhole) {
+        const Path folder = FixtureFolder("node_override_patches");
+        const XmlConfig config = XmlConfig::Create();
+        ASSERT_TRUE(config.LoadFromString(ReadFile(folder / "scene_config.after.xml")));
+        const NodeFileLoader loader = [&folder](StringView, pugi::xml_document& out, String&) { return static_cast<bool>(out.load_string(ReadFile(folder / "node_file.after.xml").c_str())); };
+        SceneLoadFindings findings;
+        _manager = LoadSceneManager(config.GetRoot(), loader, "node_override_patches", &findings);
+        EXPECT_TRUE(findings.expansionErrors.empty());
+        EXPECT_TRUE(findings.expansionWarnings.empty());
+        EXPECT_TRUE(findings.errors.empty());
+        EXPECT_TRUE(findings.warnings.empty());
+        _manager->Initialize();
+        Scene* scene = _manager->GetSceneByName("Main"_intern);
+        ASSERT_NE(scene, nullptr);
+
+        const auto canvasOf = [scene](StringView name) -> const UICanvasComponent& {
+            const SceneNode* node = FindNodeBelow<const SceneNode>(scene->GetRootNode(), name);
+            return Require(Require(node).GetComponent<UICanvasComponent>());
+        };
+        const auto namesOf = [](const Vector<IntrusivePtr<UIElement>>& elements) {
+            Vector<String> names;
+            for (const auto& element : elements) {
+                names.push_back(element->name.CStr());
+            }
+            return names;
+        };
+
+        EXPECT_EQ(namesOf(canvasOf("Plain")._elements), (Vector<String>{"Plate", "Title"}));
+        EXPECT_EQ(namesOf(Require(At(canvasOf("Plain")._elements, 0)).children), (Vector<String>{"Seat"}));
+        EXPECT_FALSE(canvasOf("Plain")._visible);
+        EXPECT_EQ(namesOf(canvasOf("Retitled")._elements), (Vector<String>{"Heading"}));
+        EXPECT_TRUE(canvasOf("Retitled")._visible);
+        EXPECT_TRUE(canvasOf("Emptied")._elements.empty());
+
+        const SceneNode& moved = Require(FindNodeBelow<const SceneNode>(scene->GetRootNode(), "Moved"));
+        const NodeBoxValues box = ReadNodeBox(Require(moved.FindTransform()), moved.FindRect());
+        EXPECT_EQ(box.rect.x, 100.0f);
+        EXPECT_EQ(box.rect.y, 20.0f);
+        const Color color = Require(moved.GetComponent<QuadRendererComponent>())._color;
+        EXPECT_EQ((Vector<int>{color.r, color.g, color.b, color.a}), (Vector<int>{200, 110, 40, 255}));
+        EXPECT_EQ(moved.GetChildren().size(), 1u);
     }
 
     class ContentMigrationBoxTest : public Fixture {
