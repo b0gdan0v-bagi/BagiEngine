@@ -9,7 +9,8 @@ Run it from the root of the project that holds the server target (the engine, or
 The steps, in order:
   1. docker build --platform linux/amd64 --target build -f tools/rooms/Dockerfile --build-arg SERVER_TARGET=.. --build-arg PRESET=.. <source>
      (the build stage of the image: the compiler runs in a container, in emulation on an arm machine; --platform is the architecture of Railway)
-  2. docker create, docker cp <container>:/out/. <stage>/app, docker rm: the executable `room-server` and its shared libraries are taken out
+  2. docker create, docker cp <container>:/out/. <stage>/app, docker rm: the executable `room-server`, its third-party notices
+     and its shared libraries are taken out
   3. stage Dockerfile.prebuilt as <stage>/Dockerfile (debian-slim, libstdc++6, COPY, USER nobody, the settings of the real Dockerfile)
   4. with --deploy: `railway up <stage> --path-as-root --service <name> --detach` (the Railway CLI, logged in and the project linked with
      `railway link`, or RAILWAY_TOKEN of the project). The upload is the stage folder only, a few MB. Before step 1, --deploy checks the

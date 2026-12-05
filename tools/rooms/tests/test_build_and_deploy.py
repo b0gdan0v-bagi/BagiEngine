@@ -374,6 +374,15 @@ class RuntimeDockerfileTest(unittest.TestCase):
         for argument in ("SERVER_TARGET", "PRESET"):
             self.assertIn(f"ARG {argument}=", text)
 
+    def test_the_build_stage_hands_on_the_notices_of_the_server_it_built(self):
+        text = build_and_deploy.BUILD_DOCKERFILE.read_text(encoding="utf-8")
+        build_stage = re.split(r"^FROM ", text, flags=re.MULTILINE)[1]
+        copies = [line for line in build_stage.splitlines() if f"{build_and_deploy.OUT_FOLDER}/THIRD_PARTY_NOTICES.txt" in line]
+        self.assertEqual(len(copies), 1)
+        self.assertIn("$SERVER_TARGET.notices.txt", copies[0])
+        # A server without its notices must not become an image
+        self.assertNotIn("|| true", copies[0])
+
     def test_no_secret_is_written_in_the_deploy_files(self):
         for name in ("build_and_deploy.py", "Dockerfile.prebuilt"):
             text = (TOOLS_ROOMS / name).read_text(encoding="utf-8")

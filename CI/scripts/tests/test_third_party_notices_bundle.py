@@ -4,6 +4,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import check_third_party_notices as checker  # noqa: E402
@@ -44,9 +46,12 @@ ROWS = (
 )
 
 
+WEB_ROW = "| `external/Web` | Web runtime | 1 | MIT | `web/Web-LICENSE.txt` | ships on the web |\n"
+
+
 def build_text(root: Path, tmp_path: Path, **kwargs) -> str:
     out = tmp_path / "out" / "THIRD_PARTY_NOTICES.txt"
-    assert bundle.build(root, out, kwargs.get("game_notices"), kwargs.get("game_root")) == []
+    assert bundle.build(root, out, kwargs.get("game_notices"), kwargs.get("game_root"), kwargs.get("platform")) == []
     return out.read_text()
 
 
@@ -107,6 +112,33 @@ def test_a_game_row_is_added_with_paths_relative_to_the_game(tmp_path):
     assert "* Music\n" in text and "CC0 text of the music" in text and "zlib licence text of SDL" in text
 
 
+def test_a_row_that_ships_on_the_web_is_in_the_file_of_a_web_build_only(tmp_path):
+    # "off on the web" inside another condition is no mark
+    desktop = "| `external/Desk` | Desk codec | 1 | MIT | `external/SDL/LICENSE.txt` | ships on desktop (off on the web) |\n"
+    make_tree(tmp_path, ROWS + WEB_ROW + desktop)
+    write(tmp_path, "web/Web-LICENSE.txt", "licence text of the web runtime\n")
+    plain, web = tmp_path / "plain.txt", tmp_path / "web.txt"
+    assert bundle.build(tmp_path, plain, None, None) == []
+    assert bundle.build(tmp_path, web, None, None, "web") == []
+    assert "Web runtime" not in plain.read_text() and "licence text of the web runtime" not in plain.read_text()
+    assert "* Web runtime\n" in web.read_text() and "licence text of the web runtime" in web.read_text()
+    assert "* Desk codec\n" in plain.read_text() and "* Desk codec\n" in web.read_text()
+    assert bundle.verify(tmp_path, plain, None, None) == []
+    assert bundle.verify(tmp_path, web, None, None, "web") == []
+    assert bundle.verify(tmp_path, plain, None, None, "web") == [
+        "external/Web: not in plain.txt", "web/Web-LICENSE.txt: the licence text is not in plain.txt"]
+
+
+def test_a_web_row_of_a_game_is_filtered_like_one_of_the_engine(tmp_path):
+    engine, game = tmp_path / "engine", tmp_path / "game"
+    make_tree(engine, ROWS)
+    write(game, "web/Web-LICENSE.txt", "licence text of a script of the page\n")
+    write(game, "THIRD_PARTY_NOTICES.md", HEADER + WEB_ROW)
+    paths = {"game_notices": game / "THIRD_PARTY_NOTICES.md", "game_root": game}
+    assert "Web runtime" not in build_text(engine, tmp_path, **paths)
+    assert "licence text of a script of the page" in build_text(engine, tmp_path, platform="web", **paths)
+
+
 def test_a_second_build_leaves_the_file_alone(tmp_path):
     make_tree(tmp_path, ROWS)
     out = tmp_path / "out.txt"
@@ -136,16 +168,20 @@ def test_a_row_with_the_wrong_count_of_cells_is_an_error(tmp_path):
     assert bundle.build(tmp_path, tmp_path / "out.txt", None, None) == ["THIRD_PARTY_NOTICES.md: external/x: 3 cells, expected 6"]
 
 
-def test_the_engine_table_builds_and_every_shipped_row_and_excerpt_is_in_it(tmp_path):
+@pytest.mark.parametrize("platform", [None, "web"])
+def test_the_engine_table_builds_and_every_shipped_row_and_excerpt_is_in_it(tmp_path, platform):
     out = tmp_path / "THIRD_PARTY_NOTICES.txt"
-    assert bundle.build(ENGINE_ROOT, out, None, None) == []
-    assert bundle.verify(ENGINE_ROOT, out, None, None) == []
+    assert bundle.build(ENGINE_ROOT, out, None, None, platform) == []
+    assert bundle.verify(ENGINE_ROOT, out, None, None, platform) == []
     text = out.read_text()
+    assert bundle.NO_LICENCE_FILE not in text
     rows, problems = bundle.read_table((ENGINE_ROOT / checker.NOTICES).read_text(encoding="utf-8"), ENGINE_ROOT, checker.NOTICES)
     assert problems == []
     assert any(row.build_only for row in rows)
+    assert ("Licence file: web/licenses/musl-COPYRIGHT.txt" in text) == (platform == "web")
     for row in rows:
-        assert (f"path: {row.path}\n" in text) != row.build_only
+        # Rows may share a path, so a row is told by its component
+        assert (f"* {row.component}\n" in text) == row.ships(platform), row.component
         if row.excerpt and not checker.in_missing_submodule(ENGINE_ROOT, row.licence_file):
             excerpt = bundle.excerpt_of(ENGINE_ROOT / row.licence_file, row.excerpt)
             assert any(word in excerpt for word in ("Permission", "MIT", "zlib", "public domain")), row.path
