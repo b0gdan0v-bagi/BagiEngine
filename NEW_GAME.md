@@ -168,6 +168,8 @@ Ask the owner first (a key is the owner's). Make the game's own key once (`keyto
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 
+Before an APK is released: its third-party notices lie in it as `assets/THIRD_PARTY_NOTICES.txt`, and no screen of the engine shows them. The NDK's licence texts named in `engine/THIRD_PARTY_NOTICES.md`, "Android builds", are not in that file, so they go with the release by another way.
+
 ### A web page from BagiTodo Builds (optional)
 
 Builds builds the page of a commit in a worktree of its own and keeps the package on the Mac; Publish sends that same file later. Nothing is added in BagiTodo: the game gets a target in `web/targets.json` (a site page or a Railway service, with `"area": "<area>"` for the test run: `engine/tools/web/DEPLOY.md`, "Targets") and one row of `## Build targets` in its rules file, **named as the target** (Publish refuses another name):

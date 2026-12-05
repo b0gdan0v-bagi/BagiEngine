@@ -5,6 +5,7 @@ built on the engine contains the rows marked **ships** (always) or **ships if** 
 and OFL ask that their notice goes with the binary, so a released game carries the licence files named in the column `Licence file`.
 A row marked **ships on the web** is part of a web page only ("Web builds"): no desktop or Android build contains it.
 The rows marked **build only** are tools or test code that never reach a player.
+What an APK takes from the NDK is in no table: whoever releases one also reads "Android builds".
 
 `CI/scripts/check_third_party_notices.py` (ctest `BagiThirdPartyNotices`) holds this file to the tree: every folder of `external/`,
 every module of `src/Modules/` without a `CLAUDE.md` of its own (the engine's own modules have one), every font of `assets/fonts/` and
@@ -55,6 +56,32 @@ licence files are committed copies of the SDK's own texts (`web/licenses/README.
 | `external/emsdk` | musl libc (Rich Felker and contributors), the C library as Emscripten builds it | 1.2.5 (emsdk 4.0.23) | MIT, with parts under other permissive terms | `web/licenses/musl-COPYRIGHT.txt` | ships on the web |
 | `external/emsdk` | LLVM runtime libraries: libc++, libc++abi and compiler-rt (the LLVM Project), with the llvm-libc headers libc++ uses | emsdk 4.0.23 | Apache 2.0 with LLVM Exceptions | `web/licenses/LLVM-LICENSE.txt` | ships on the web |
 | `external/emsdk` | dlmalloc (Doug Lea), the memory allocator | 2.8.6 (emsdk 4.0.23) | public domain (CC0) | `web/licenses/dlmalloc-LICENSE.txt` | ships on the web |
+
+## Android builds
+
+What an APK holds from the NDK and from SDL's Android template. This section is prose, not a table: nothing in it goes into a notices
+file. `<ndk>` is the NDK of the build (`mobile/CLAUDE.md`, "Build", says how it is found) and `<host>` its folder for
+the machine that builds (`darwin-x86_64`, `windows-x86_64`).
+
+From the NDK, linked into the libraries of the APK (the game's `lib<Game>.so` and `libSDL3.so`):
+
+- The LLVM runtime: libc++ (the preset `android` links it statically, `c++_static`), libc++abi, libunwind and compiler-rt's builtins.
+  Apache 2.0 with LLVM Exceptions; text: `<ndk>/toolchains/llvm/prebuilt/<host>/NOTICE`.
+- bionic's start and end objects of a shared library, `crtbegin_so.o` and `crtend_so.o`. Their licence texts are in
+  `<ndk>/toolchains/llvm/prebuilt/<host>/sysroot/NOTICE`.
+
+SDL's build also compiles the NDK's cpufeatures (`<ndk>/sources/android/cpufeatures`), but nothing of it ships under the engine's presets:
+nothing references it there and the linker drops it. The system libraries that the APK's libraries load (libc, libm, liblog, libandroid,
+OpenGL ES, OpenSL ES) belong to the phone and are not in the APK.
+
+From SDL's Android template (`external/SDL/android-project`): the Java sources of `app/src/main/java/org/libsdl/app/`, compiled into
+`classes.dex`, and the resources of `app/src/main/res/`, among them the launcher icon `mipmap-*/ic_launcher.png`, which is SDL's logo. They
+have no licence header or file of their own: they are part of SDL, under `external/SDL/LICENSE.txt`, so SDL's row covers them and its
+text is in the APK's notices file.
+
+That file lies in the APK as `assets/THIRD_PARTY_NOTICES.txt`. No screen of the engine shows it (`unzip -p <apk>
+assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and it does not name the NDK's pieces above: whoever releases an APK takes
+the NDK's licence texts along with it, from the files named here.
 
 ## System libraries of the room server
 
