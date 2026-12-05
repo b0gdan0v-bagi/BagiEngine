@@ -147,6 +147,9 @@ namespace BECore {
         void CountGpuDraw(PassKey<VulkanGpuDevice>, const ITexture* texture, uint64_t triangles) {
             CountDraw(texture, triangles);
         }
+        void CountGpuUpload(PassKey<VulkanGpuDevice>, uint64_t bytes) {
+            CountGeometryUpload(bytes);
+        }
 
     protected:
         // The whole minimum of IRenderer: one geometry draw under the scissor of the clip in effect, for a batch and for a draw made at once

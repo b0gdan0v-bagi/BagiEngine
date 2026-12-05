@@ -4,6 +4,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
+#include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanScissor.h>
 
@@ -24,6 +25,11 @@ namespace BECore {
             return false;
         }
         _frameConstants.Initialize(*setup.device, _resources.GetFrameSetLayout(), setup.framesInFlight);
+        if (!_frameGeometry.Initialize(*setup.device, setup.framesInFlight)) {
+            Destroy();
+            return false;
+        }
+        _vkDevice = setup.device->GetDevice();
         _frameSlot = setup.frameSlot;
         _backend = &backend;
         return true;
@@ -33,6 +39,7 @@ namespace BECore {
         _pass = VulkanGpuPassState::Closed;
         _bound = {};
         _frameConstants.Destroy();
+        _frameGeometry.Destroy(_vkDevice);
         _resources.Destroy();
         _backend = nullptr;
     }
@@ -43,6 +50,7 @@ namespace BECore {
         _frameSlot = slot;
         _resources.BeginFrame(slot);
         _frameConstants.BeginFrame(slot);
+        _frameGeometry.BeginFrame(slot);
     }
 
     void VulkanGpuDevice::AbandonFrame() {
@@ -232,6 +240,30 @@ namespace BECore {
         }
         vkCmdBindIndexBuffer(_cmd, vkBuffer->GetVkBuffer(), 0, type == IndexType::Uint16 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
         _bound.indexCapacity = buffer.GetDesc().size / IndexTypeSize(type);
+    }
+
+    void VulkanGpuDevice::SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) {
+        if (!RequirePass("SetFrameGeometry")) {
+            return;
+        }
+        if (const GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
+            Report(VulkanGpuFault::Buffer, valid.error());
+            return;
+        }
+        VulkanGeometryBuffer::Allocation allocation;
+        if (!_frameGeometry.Allocate(_frameSlot, vertices.size(), indices.size_bytes(), allocation)) {
+            // Logged. A draw that follows is dropped, not made of the geometry bound before
+            _bound.hasVertexBuffer = false;
+            _bound.indexCapacity = 0;
+            return;
+        }
+        std::memcpy(allocation.vertices, vertices.data(), vertices.size());
+        std::memcpy(allocation.indices, indices.data(), indices.size_bytes());
+        vkCmdBindVertexBuffers(_cmd, 0, 1, &allocation.buffer, &allocation.vertexOffset);
+        vkCmdBindIndexBuffer(_cmd, allocation.buffer, allocation.indexOffset, VK_INDEX_TYPE_UINT32);
+        _bound.hasVertexBuffer = true;
+        _bound.indexCapacity = static_cast<uint32_t>(indices.size());
+        _backend->CountGpuUpload({}, vertices.size() + indices.size_bytes());
     }
 
     void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {

@@ -302,6 +302,9 @@ namespace BECore::Tests::GpuPass {
 
         // Between frames nothing is recorded and nothing is wrong
         everyCallOfAPass();
+        const MeshData quad = QuadData(-1.0f, -1.0f, 1.0f, 1.0f, 0.1f);
+        const Span<const std::byte> quadVertices{reinterpret_cast<const std::byte*>(quad.vertices.data()), quad.vertices.size() * sizeof(Vertex3D)};
+        device.SetFrameGeometry(quadVertices, quad.indices);
 
         const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
             painter.Draw(*whole, kGrey);
@@ -327,6 +330,10 @@ namespace BECore::Tests::GpuPass {
             device.DrawIndexed(kQuadIndexCount, 0, 0);
             device.SetTexture(kMaxTextureSlots, *painter.white);
             device.SetTexture(0, *painter.white);
+            device.DrawIndexed(kQuadIndexCount, 1, 0);
+            device.SetFrameGeometry({}, quad.indices);
+            device.SetFrameGeometry(quadVertices, {});
+            device.SetFrameGeometry(quadVertices, quad.indices);
             device.DrawIndexed(kQuadIndexCount, 1, 0);
             backend.DrawFilledRect(40.0f, 8.0f, 8.0f, 8.0f, kGrey);
             painter.Draw(*left, kGreen);
@@ -373,6 +380,98 @@ namespace BECore::Tests::GpuPass {
         });
         ExpectPixel(mixed, 16, 24, kGreen);
         ExpectPixel(mixed, 48, 24, kBackground);
+    }
+
+    /// A quad as frame geometry, its four vertices behind @p unusedVertices others and its six indices behind @p unusedIndices that draw nothing:
+    /// a set that is only drawn right when all of it reached the GPU
+    struct FrameQuad {
+        FrameQuad(float left, float bottom, float right, float top, uint32_t unusedVertices = 0, uint32_t unusedIndices = 0) {
+            const MeshData quad = QuadData(left, bottom, right, top, 0.5f);
+            vertices.resize(unusedVertices);
+            vertices.insert(vertices.end(), quad.vertices.begin(), quad.vertices.end());
+            indices.resize(unusedIndices, 0u);
+            for (const uint32_t index : quad.indices) {
+                indices.push_back(unusedVertices + index);
+            }
+        }
+
+        void Draw(IGpuDevice& device) const {
+            device.SetFrameGeometry({reinterpret_cast<const std::byte*>(vertices.data()), vertices.size() * sizeof(Vertex3D)}, indices);
+            device.DrawIndexed(static_cast<uint32_t>(indices.size()), 0, 0);
+        }
+
+        [[nodiscard]] uint64_t Bytes() const {
+            return vertices.size() * sizeof(Vertex3D) + indices.size() * sizeof(uint32_t);
+        }
+
+        Vector<Vertex3D> vertices;
+        Vector<uint32_t> indices;
+    };
+
+    /// Every set of frame geometry of a pass keeps its own vertices and indices: a small one, one past the first memory of a device and a small
+    /// one again. The frames, more than are in flight, draw into a target each and none is waited for, so a set written over by a later frame
+    /// shows; their geometry alternates between two mirrored layouts. @p readTarget as above, @p capacity the bytes behind SetFrameGeometry()
+    inline void ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(IRenderer& backend, uint32_t framesInFlight, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget,
+                                                                    FunctionRef<uint64_t()> capacity) {
+        const Painter painter(backend, false);
+        ASSERT_TRUE(painter.device);
+        IGpuDevice& device = *painter.device;
+        // About 1.3 MB of vertices and 1.2 MB of indices; the last frame asks for several times that again
+        constexpr uint32_t kUnusedVertices = 40000;
+        constexpr uint32_t kUnusedIndices = 300000;
+        constexpr uint32_t kLastGrowth = 4;
+        const uint32_t steadyFrames = framesInFlight * 3;
+        const Array<Color, 3> colors{kOrange, kGreen, kPurple};
+        Vector<IntrusivePtr<IRenderTarget>> targets;
+        uint64_t warmedUp = 0;
+
+        for (uint32_t frame = 0; frame <= steadyFrames; ++frame) {
+            const bool last = frame == steadyFrames;
+            const float side = frame % 2 == 0 ? 1.0f : -1.0f;  // the big quad on the right, or mirrored on the left
+            const uint32_t growth = last ? kLastGrowth : 1;
+            const FrameQuad upper(std::min(-side, 0.0f), 0.0f, std::max(-side, 0.0f), 1.0f);
+            const FrameQuad big(std::min(side, 0.0f), -1.0f, std::max(side, 0.0f), 1.0f, kUnusedVertices * growth, kUnusedIndices * growth);
+            const FrameQuad lower(std::min(-side, 0.0f), -1.0f, std::max(-side, 0.0f), 0.0f);
+            targets.push_back(backend.CreateRenderTarget(kWidth, kHeight));
+            ASSERT_TRUE(targets.back());
+
+            backend.BeginFrame(kBackground);
+            backend.TakeRenderCounters();
+            PassDesc pass;
+            pass.target = targets.back().Get();
+            pass.clearColor = kBackground;
+            device.BeginPass(pass);
+            painter.Bind(colors[frame % 3]);
+            upper.Draw(device);
+            const DrawConstants second{Mat4::Identity(), ColorToLinear(colors[(frame + 1) % 3])};
+            device.SetConstants(ConstantsSlot::Draw, BytesOf(second));
+            big.Draw(device);
+            const DrawConstants third{Mat4::Identity(), ColorToLinear(colors[(frame + 2) % 3])};
+            device.SetConstants(ConstantsSlot::Draw, BytesOf(third));
+            lower.Draw(device);
+            device.EndPass();
+            EXPECT_EQ(backend.TakeRenderCounters().geometryUploadBytes, upper.Bytes() + big.Bytes() + lower.Bytes());
+            backend.EndFrame();
+            backend.Present();
+
+            if (frame + 1 == framesInFlight * 2) {
+                warmedUp = capacity();
+            }
+            if (frame + 1 == steadyFrames) {
+                EXPECT_EQ(capacity(), warmedUp) << "a steady frame makes no memory";
+            }
+        }
+        EXPECT_GT(capacity(), warmedUp);
+
+        for (uint32_t frame = 0; frame <= steadyFrames; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer image = readTarget(*targets[frame]);
+            const bool mirrored = frame % 2 != 0;
+            const uint32_t small = mirrored ? 48 : 16;
+            ExpectPixel(image, small, 12, colors[frame % 3]);
+            ExpectPixel(image, mirrored ? 16 : 48, 24, colors[(frame + 1) % 3]);
+            ExpectPixel(image, small, 36, colors[(frame + 2) % 3]);
+        }
     }
 
 }  // namespace BECore::Tests::GpuPass

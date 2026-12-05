@@ -69,6 +69,7 @@ namespace BECore {
             ReleaseSampler(&device, _textureSampler);
             return false;
         }
+        _frameGeometry.Initialize(device);
         _backend = &backend;
         _device = &device;
         _driver = driver;
@@ -83,6 +84,7 @@ namespace BECore {
         }
         _pass = SdlGpuPassState::Closed;
         _bound = {};
+        _frameGeometry.Destroy();
         ReleaseSampler(_device, _textureSampler);
         ReleaseSampler(_device, _depthSampler);
         _backend = nullptr;
@@ -93,6 +95,7 @@ namespace BECore {
     void SdlGpuDevice::BeginFrame() {
         _pass = SdlGpuPassState::Closed;
         _bound = {};
+        _frameGeometry.BeginFrame();
     }
 
     void SdlGpuDevice::ClosePassAtPresent() {
@@ -288,6 +291,31 @@ namespace BECore {
         const SDL_GPUBufferBinding binding{sdlBuffer->GetSdlBuffer(), 0};
         SDL_BindGPUIndexBuffer(_renderPass, &binding, type == IndexType::Uint16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
         _bound.indexCapacity = buffer.GetDesc().size / IndexTypeSize(type);
+    }
+
+    void SdlGpuDevice::SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) {
+        if (!RequirePass("SetFrameGeometry")) {
+            return;
+        }
+        if (const GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
+            Report(SdlGpuFault::Buffer, valid.error());
+            return;
+        }
+        const Span<const std::byte> indexBytes{reinterpret_cast<const std::byte*>(indices.data()), indices.size_bytes()};
+        const Optional<SdlGpuFrameGeometry::Range> range = _frameGeometry.Add(vertices, indexBytes);
+        if (!range) {
+            // Logged. A draw that follows is dropped, not made of the geometry bound before
+            _bound.hasVertexBuffer = false;
+            _bound.indexCapacity = 0;
+            return;
+        }
+        const SDL_GPUBufferBinding vertexBinding{range->vertices, range->vertexOffset};
+        SDL_BindGPUVertexBuffers(_renderPass, kVertexBufferSlot, &vertexBinding, 1);
+        const SDL_GPUBufferBinding indexBinding{range->indices, range->indexOffset};
+        SDL_BindGPUIndexBuffer(_renderPass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        _bound.hasVertexBuffer = true;
+        _bound.indexCapacity = static_cast<uint32_t>(indices.size());
+        _backend->CountGpuUpload({}, vertices.size() + indexBytes.size());
     }
 
     void SdlGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {

@@ -333,6 +333,14 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectViewportAndScissorInTargetPixelsFromTheTopAndCutToTheTarget(backend); });
     }
 
+    TEST(VulkanGpuPassTest, EverySetOfFrameGeometryOfAPassIsDrawnAsItWasHanded) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(
+                backend, VulkanRendererBackend::kMaxFramesInFlight, [&backend](IRenderTarget& target) { return ReadTarget(backend, target); },
+                [&backend] { return static_cast<VulkanGpuDevice&>(*backend.GetGpuDevice()).GetFrameGeometryCapacity(); });
+        });
+    }
+
     TEST(VulkanGpuPassTest, ABrokenCallIsDroppedWithoutHarmToTheDrawsThatFollow) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
             ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(

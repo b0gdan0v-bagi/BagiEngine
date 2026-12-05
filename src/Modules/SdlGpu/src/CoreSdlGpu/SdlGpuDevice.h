@@ -6,6 +6,7 @@
 #include <CoreSdlGpu/SdlGpuBuffer.h>
 #include <CoreSdlGpu/SdlGpuDepthTexture.h>
 #include <CoreSdlGpu/SdlGpuDriver.h>
+#include <CoreSdlGpu/SdlGpuFrameGeometry.h>
 #include <CoreSdlGpu/SdlGpuPipeline.h>
 #include <CoreSdlGpu/SdlGpuTexture.h>
 #include <cstdint>
@@ -58,6 +59,14 @@ namespace BECore {
         void BeginFrame();
         /// The frame ends: a pass still open is reported and ended
         void ClosePassAtPresent();
+        /// Called right before the frame's command buffer is submitted: hands the GPU the frame geometry that its draws read
+        void SubmitFrameGeometry() {
+            _frameGeometry.Submit();
+        }
+        /// The bytes of the buffers behind SetFrameGeometry()
+        [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
+            return _frameGeometry.GetCapacity();
+        }
         /// A render pass of SDL is open, in which no other can begin
         [[nodiscard]] bool IsPassOpen() const {
             return _pass == SdlGpuPassState::Recording;
@@ -72,6 +81,7 @@ namespace BECore {
         void SetPipeline(IGpuPipeline& pipeline) override;
         void SetVertexBuffer(IGpuBuffer& buffer) override;
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
+        void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -107,6 +117,7 @@ namespace BECore {
         SdlGpuDriver _driver = SdlGpuDriver::Metal;
         SDL_GPUSampler* _textureSampler = nullptr;
         SDL_GPUSampler* _depthSampler = nullptr;
+        SdlGpuFrameGeometry _frameGeometry;
 
         SdlGpuPassState _pass = SdlGpuPassState::Closed;
         // Of the open pass

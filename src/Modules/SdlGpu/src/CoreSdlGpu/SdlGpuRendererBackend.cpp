@@ -287,6 +287,9 @@ namespace BECore {
         const bool wantsCapture = static_cast<bool>(_captureCallback);
         const bool copied = wantsCapture && RecordCapture();
 
+        if (_gpuDevice) {
+            _gpuDevice->SubmitFrameGeometry();
+        }
         SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(_commands);
         _commands = nullptr;
         if (!fence) {

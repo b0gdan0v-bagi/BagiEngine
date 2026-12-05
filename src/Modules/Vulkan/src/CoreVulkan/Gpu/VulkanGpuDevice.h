@@ -8,6 +8,7 @@
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
 #include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
+#include <CoreVulkan/VulkanGeometryBuffer.h>
 #include <CoreVulkan/VulkanTexture.h>
 #include <cstddef>
 #include <cstdint>
@@ -67,6 +68,10 @@ namespace BECore {
         [[nodiscard]] VulkanGpuResources& GetResources() {
             return _resources;
         }
+        /// The bytes of the memory behind SetFrameGeometry(), over every frame slot
+        [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
+            return _frameGeometry.GetCapacity();
+        }
 
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override {
             return _resources.CreateBuffer(desc, initial);
@@ -83,6 +88,7 @@ namespace BECore {
         void SetPipeline(IGpuPipeline& pipeline) override;
         void SetVertexBuffer(IGpuBuffer& buffer) override;
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
+        void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -116,6 +122,8 @@ namespace BECore {
         VulkanRendererBackend* _backend = nullptr;
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
+        VulkanGeometryBuffer _frameGeometry;
+        VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
         uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault
 

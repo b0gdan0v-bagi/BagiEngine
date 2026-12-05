@@ -31,6 +31,14 @@ namespace BECore::Tests {
         ForEachPassBackend([](SdlGpuRendererBackend& backend) { GpuPass::ExpectViewportAndScissorInTargetPixelsFromTheTopAndCutToTheTarget(backend); });
     }
 
+    TEST(SdlGpuPassTest, EverySetOfFrameGeometryOfAPassIsDrawnAsItWasHanded) {
+        ForEachPassBackend([](SdlGpuRendererBackend& backend) {
+            GpuPass::ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(
+                backend, SdlGpuRendererBackend::kMaxFramesInFlight, [&backend](IRenderTarget& target) { return ReadSdlGpuTarget(backend, target); },
+                [&backend] { return static_cast<SdlGpuDevice&>(*backend.GetGpuDevice()).GetFrameGeometryCapacity(); });
+        });
+    }
+
     // A broken call that reached SDL would end the process
     TEST(SdlGpuPassTest, ABrokenCallIsDroppedWithoutHarmToTheDrawsThatFollow) {
         ForEachPassBackend([](SdlGpuRendererBackend& backend) {

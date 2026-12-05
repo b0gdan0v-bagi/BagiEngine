@@ -103,6 +103,9 @@ namespace BECore {
         void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles) {
             CountDraw(texture, triangles);
         }
+        void CountGpuUpload(PassKey<SdlGpuDevice>, uint64_t bytes) {
+            CountGeometryUpload(bytes);
+        }
 
     protected:
         // It has no 2D: every draw is refused here and logged once
