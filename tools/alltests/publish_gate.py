@@ -1,6 +1,7 @@
 """What the command of a build target of BagiTodo's page Builds asks of the test run before and after a build: publishing only a
 commit that is green and no branch under review, and the run of a built commit started ahead of its Publish. The APK
-(`tools/mobile/apk_target.py`) and the web targets share it, so what may be published is one rule. That run is the full one, or
+(`tools/mobile/apk_target.py`) and the web targets share it, so what may be published is one rule; `require_build_commit` alone
+serves only a page the owner alone opens (`web_target.is_preview`). That run is the full one, or
 for a caller that names a `suite` the one of that suite, which a green full run satisfies too. Standard library only.
 """
 
