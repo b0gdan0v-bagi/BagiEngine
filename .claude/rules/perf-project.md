@@ -481,6 +481,24 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
       }
     },
     {
+      "name": "item-board",
+      "about": "A board with many items (ItemBoardCostTest): 144 and 1000 tiles dealt over four grid zones, a tile a quad with a shadow quad and a hidden face, run by a SceneManager and drawn into the RecordingRenderer of the tests, so a drawn frame includes the recording. Each value is a median of 201 timed runs: steady_us a frame of a resting board (update and draw), update_us its update alone, show_us a Show() of the view the board already shows, moving_us a frame while every item flies, hit_us one HitTest through the middle of an item. The walk of the zones, the placing and the hit test grow with the items, so compare the two sizes: a number that grows much faster than the count is the finding. On a Mac16,7 (M4 Pro), macos-release, five runs at load average about 175 (28 busy processes of other sessions), medians of the runs: 144 items steady 4.0, update 1.2, show 13.5, moving 9.9, hit 17.0 us; 1000 items steady 31.7, update 10.5, show 113, moving 73, hit 97 us. One run in five read some of the steady, update and show values about three times higher (it lost its core), so trust the median of the samples over the mean. Nothing gates until a baseline shows the noise",
+      "fast": false,
+      "command": ["{bin}/BagiEngineTests", "--gtest_also_run_disabled_tests", "--gtest_filter=ItemBoardCostTest.DISABLED_*"],
+      "metrics": {
+        "steady_us_144": {"source": "regex", "pattern": "^ItemBoardCost items=144 .*steady_us=([0-9.]+)", "unit": "us/frame", "better": "lower", "gate": false},
+        "update_us_144": {"source": "regex", "pattern": "^ItemBoardCost items=144 .*update_us=([0-9.]+)", "unit": "us/frame", "better": "lower", "gate": false},
+        "show_us_144": {"source": "regex", "pattern": "^ItemBoardCost items=144 .*show_us=([0-9.]+)", "unit": "us/call", "better": "lower", "gate": false},
+        "moving_us_144": {"source": "regex", "pattern": "^ItemBoardCost items=144 .*moving_us=([0-9.]+)", "unit": "us/frame", "better": "lower", "gate": false},
+        "hit_us_144": {"source": "regex", "pattern": "^ItemBoardCost items=144 .*hit_us=([0-9.]+)", "unit": "us/call", "better": "lower", "gate": false},
+        "steady_us_1000": {"source": "regex", "pattern": "^ItemBoardCost items=1000 .*steady_us=([0-9.]+)", "unit": "us/frame", "better": "lower", "gate": false},
+        "update_us_1000": {"source": "regex", "pattern": "^ItemBoardCost items=1000 .*update_us=([0-9.]+)", "unit": "us/frame", "better": "lower", "gate": false},
+        "show_us_1000": {"source": "regex", "pattern": "^ItemBoardCost items=1000 .*show_us=([0-9.]+)", "unit": "us/call", "better": "lower", "gate": false},
+        "moving_us_1000": {"source": "regex", "pattern": "^ItemBoardCost items=1000 .*moving_us=([0-9.]+)", "unit": "us/frame", "better": "lower", "gate": false},
+        "hit_us_1000": {"source": "regex", "pattern": "^ItemBoardCost items=1000 .*hit_us=([0-9.]+)", "unit": "us/call", "better": "lower", "gate": false}
+      }
+    },
+    {
       "name": "engine-tests",
       "about": "BagiEngineTests in one process (it waits on threads and sockets, so wall time, not CPU)",
       "command": ["{bin}/BagiEngineTests", "--gtest_brief=1"],
