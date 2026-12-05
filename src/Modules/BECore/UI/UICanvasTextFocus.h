@@ -19,7 +19,7 @@ namespace BECore {
      */
     class UICanvasTextFocus : public IUITextHandler {
     public:
-        explicit UICanvasTextFocus(const UICanvasComponent& canvas) : _canvas(canvas) {}
+        explicit UICanvasTextFocus(const UICanvasComponent& canvas);
         /// Releases the focus with no callback: the canvas is being destroyed
         ~UICanvasTextFocus() override;
 

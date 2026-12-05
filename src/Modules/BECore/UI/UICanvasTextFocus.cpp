@@ -34,6 +34,8 @@ namespace BECore {
 
     }  // namespace
 
+    UICanvasTextFocus::UICanvasTextFocus(const UICanvasComponent& canvas) : _canvas(canvas) {}
+
     UICanvasTextFocus::~UICanvasTextFocus() {
         if (_element) {
             TextInput().Release(*this);
