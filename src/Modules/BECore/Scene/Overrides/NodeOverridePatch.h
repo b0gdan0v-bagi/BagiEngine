@@ -74,7 +74,9 @@ namespace BECore {
      * @p placed is called after the patch that put it, before the next one applies, with every `<node>` that came to stand where
      * a node does (in the `<children>` of @p target or of a node below it): the item of a `patch-add` into such a list, the
      * nodes a `patch-set` wrote into one and those of a `<children>` that either put into a node. It may replace the element or take it out.
+     *
+     * @param skippedWrites When not null, receives again the warning of every `patch-set` and `patch-add` that was skipped: what it writes is nowhere in @p target
      */
-    void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed);
+    void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed, Vector<String>* skippedWrites = nullptr);
 
 }  // namespace BECore

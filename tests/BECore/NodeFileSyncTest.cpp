@@ -168,6 +168,12 @@ namespace BECore::Tests {
                 return XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode());
             }
 
+            /// The reference of the top level node @p name in the scene document a save writes now
+            pugi::xml_node SavedReference(XmlDocument& document, const char* name) {
+                EXPECT_TRUE(document.LoadFromString(Written()));
+                return document.GetRoot().GetPugiNode().child("scenes").child("scene").child("nodes").find_child_by_attribute("node", "name", name);
+            }
+
             /// An edit of a person, as a step of the history
             void EditX(SceneNode& node, float x) {
                 SceneEditHistory& history = CoreManager::GetSceneEditHistory();
@@ -247,6 +253,65 @@ namespace BECore::Tests {
             EXPECT_EQ(XOf(Node("Two")), kBadgeX);
             EXPECT_FALSE(Node("One").GetComponent<QuadRendererComponent>());
             EXPECT_EQ(log.Count(LogLevel::Warning, {"'Two'", "keeps its values"}), 1u);
+        }
+
+        TEST_F(NodeFileSyncTest, AnInstanceKeepsItsOverrideWhenTheFileGetsBackTheComponentItLost) {
+            WriteBadge({.x = kNewX, .components = Format("{}{}", kRect, kClip)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances - 1);
+            const SceneNode* const two = &Node("Two");
+            LogRecorder log;
+
+            WriteBadge({.x = kNewX});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances - 1);
+            LogEvent::Flush();
+
+            EXPECT_EQ(&Node("Two"), two);
+            EXPECT_EQ(RedOf(Node("Two")), kTwoRed);
+            EXPECT_EQ(RedOf(Node("One")), kBadgeRed);
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"'Two'", "keeps its values"}), 1u);
+            XmlDocument saved;
+            const pugi::xml_node components = SavedReference(saved, "Two").child("components");
+            EXPECT_EQ(components.find_child_by_attribute("component", "type", "QuadRendererComponent").child("color").attribute("r").as_uint(), kTwoRed);
+        }
+
+        TEST_F(NodeFileSyncTest, AnInstanceKeepsAChildItOverridesWhenItsFileLosesItAndGetsItBack) {
+            TransformOf(Child("Two", "Dot")).SetPosition2D({kPersonX, 0.0f});
+            const SceneNode* const two = &Node("Two");
+            LogRecorder log;
+
+            WriteBadge({.x = kNewX, .children = ""});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances - 1);
+            EXPECT_EQ(&Node("Two"), two);
+            EXPECT_EQ(XOf(Child("Two", "Dot")), kPersonX);
+            EXPECT_EQ(FindNodeBelow(Node("One"), "Dot"), nullptr);
+
+            WriteBadge({.x = kNewX});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances - 1);
+            LogEvent::Flush();
+            EXPECT_EQ(&Node("Two"), two);
+            EXPECT_EQ(XOf(Child("Two", "Dot")), kPersonX);
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"'Two'", "keeps its values"}), 2u);
+            XmlDocument saved;
+            const pugi::xml_node patch = SavedReference(saved, "Two").find_child_by_attribute("patch-set", "at-path", "children[Dot].components[type=TransformComponent]");
+            EXPECT_EQ(patch.attribute("x").as_float(), kPersonX);
+
+            // The file has a place for everything again, so the instance follows it
+            WriteBadge({.x = kNewX, .children = Format("{}{}", kDot, kStar)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+            EXPECT_EQ(XOf(Child("Two", "Dot")), kPersonX);
+            EXPECT_NE(FindNodeBelow(Node("Two"), "Star"), nullptr);
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatGainsWhatAnInstanceAddedLeavesItAloneWithoutAKeptValuesWarning) {
+            const SceneNode* const three = &Node("Three");
+            LogRecorder log;
+
+            WriteBadge({.children = Format(R"({}<node ref="nodes/Leaf" name="Added"/>)", kDot)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances - 1);
+            LogEvent::Flush();
+
+            EXPECT_EQ(&Node("Three"), three);
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"keeps its values"}), 0u);
         }
 
         TEST_F(NodeFileSyncTest, AnInstanceThatWouldLoseANestedInstanceKeepsItsValues) {

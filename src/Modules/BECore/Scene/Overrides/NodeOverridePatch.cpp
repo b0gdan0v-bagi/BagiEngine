@@ -193,12 +193,13 @@ namespace BECore {
             }
         }
 
-        void ApplyAdd(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
+        /// False when the patch is skipped, which the last of @p warnings says
+        bool ApplyAdd(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
             const NodeOverrideStep& last = patch.path.back();
             pugi::xml_node parent = ResolveNodeOverridePath(target, Span<const NodeOverrideStep>{patch.path.data(), patch.path.size() - 1});
             if (!parent) {
                 Warn(warnings, patch, "there is no element to add into; skipped");
-                return;
+                return false;
             }
 
             pugi::xml_node list = FindOnlyChildElement(parent, last.field);
@@ -207,12 +208,12 @@ namespace BECore {
                 // Several elements of the name are no one list, and beside an attribute of the name an element is a second spelling
                 if (parent.child(field.c_str()) || parent.attribute(field.c_str())) {
                     Warn(warnings, patch, Format("'{}' is no list there; skipped", last.field));
-                    return;
+                    return false;
                 }
                 list = parent.append_child(field.c_str());
             } else if (FindSelectedElement(list, *last.selector)) {
                 Warn(warnings, patch, Format("the list holds '{}' already; skipped", last.selector->value));
-                return;
+                return false;
             }
 
             const pugi::xml_node item = patch.element.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
@@ -232,23 +233,25 @@ namespace BECore {
             } else if (StringView{added.name()} == kChildrenElementName && IsNodeOfTree(added.parent(), target)) {
                 VisitListedNodes(added, placed);
             }
+            return true;
         }
 
-        void ApplyPatch(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
+        /// False when the patch is skipped, which the last of @p warnings says
+        bool ApplyPatch(pugi::xml_node target, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
             if (patch.kind == NodePatchKind::Add) {
-                ApplyAdd(target, patch, warnings, placed);
-                return;
+                return ApplyAdd(target, patch, warnings, placed);
             }
             pugi::xml_node found = ResolveNodeOverridePath(target, patch.path);
             if (!found) {
                 Warn(warnings, patch, "the target is not there; skipped");
-                return;
+                return false;
             }
             if (patch.kind == NodePatchKind::Set) {
                 ApplySet(target, found, patch, warnings, placed);
             } else {
                 found.parent().remove_child(found);
             }
+            return true;
         }
 
     }  // namespace
@@ -327,13 +330,15 @@ namespace BECore {
         ApplyNodePatches(target, source, warnings, [](pugi::xml_node) {});
     }
 
-    void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
+    void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed, Vector<String>* skippedWrites) {
         for (pugi::xml_node child = source.first_child(); child; child = child.next_sibling()) {
             if (!IsNodePatchElement(child)) {
                 continue;
             }
             if (const auto patch = ReadPatch(child)) {
-                ApplyPatch(target, *patch, warnings, placed);
+                if (!ApplyPatch(target, *patch, warnings, placed) && patch->kind != NodePatchKind::Remove && skippedWrites != nullptr) {
+                    skippedWrites->push_back(warnings.back());
+                }
             } else {
                 warnings.push_back(patch.error());
             }

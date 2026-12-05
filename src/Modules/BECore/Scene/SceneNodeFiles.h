@@ -127,6 +127,8 @@ namespace BECore {
     struct NestedNodeFindings {
         Vector<String> errors;    // one per nested reference that was dropped; each names it
         Vector<String> warnings;  // of patches written in node files, which the reference only brings with it
+        // Again those warnings of the reference's own text whose `patch-set` or `patch-add` was skipped: what it writes is not in the result
+        Vector<String> skippedWrites;
     };
 
     /// The result of an expansion: how many references were replaced, one message per reference that was not and per patch

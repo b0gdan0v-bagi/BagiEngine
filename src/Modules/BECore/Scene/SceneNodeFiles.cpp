@@ -124,8 +124,9 @@ namespace BECore {
             return true;
         }
 
-        /// Writes what CollectOverrides accepted. @p placed gets what a patch of the node puts where a node stands
-        void ApplyCollected(pugi::xml_node node, pugi::xml_node reference, const Vector<ComponentOverride>& overrides, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
+        /// Writes what CollectOverrides accepted. @p placed gets what a patch of the node puts where a node stands, @p skippedWrites what ApplyNodePatches gives it
+        void ApplyCollected(pugi::xml_node node, pugi::xml_node reference, const Vector<ComponentOverride>& overrides, Vector<String>& warnings, Vector<String>& skippedWrites,
+                            FunctionRef<void(pugi::xml_node)> placed) {
             for (const StringView name : kNodeOverrideAttributes) {
                 if (const pugi::xml_attribute attr = reference.attribute(name.data())) {
                     SetXmlAttribute(node, name.data(), attr.value());
@@ -134,12 +135,15 @@ namespace BECore {
             for (const ComponentOverride& item : overrides) {
                 MergeOverrideFields(item.target, item.source, kComponentTypeAttribute);
                 const size_t known = warnings.size();
-                ApplyNodePatches(item.target, item.source, warnings);
+                const size_t knownSkipped = skippedWrites.size();
+                ApplyNodePatches(item.target, item.source, warnings, [](pugi::xml_node) {}, &skippedWrites);
                 if (warnings.size() != known) {
-                    Prefix(warnings, known, Format("component '{}'", item.source.attribute(kComponentTypeAttribute.data()).as_string()));
+                    const String label = Format("component '{}'", item.source.attribute(kComponentTypeAttribute.data()).as_string());
+                    Prefix(warnings, known, label);
+                    Prefix(skippedWrites, knownSkipped, label);
                 }
             }
-            ApplyNodePatches(node, reference, warnings, placed);
+            ApplyNodePatches(node, reference, warnings, placed, &skippedWrites);
         }
 
         /// Parses @p file into @p out and checks that its document element is a node that is not a reference itself and, when
@@ -263,9 +267,10 @@ namespace BECore {
 
         /// Where an expansion puts what it meets below the references it was asked for. The two lists of warnings may be one
         struct NestedSinks {
-            Vector<String>& errors;        // one per nested reference that was dropped
-            Vector<String>& textWarnings;  // of patches written where the expansion was asked to look
-            Vector<String>& fileWarnings;  // of patches written in the node files it opened
+            Vector<String>& errors;                       // one per nested reference that was dropped
+            Vector<String>& textWarnings;                 // of patches written where the expansion was asked to look
+            Vector<String>& fileWarnings;                 // of patches written in the node files it opened
+            Vector<String>* textSkippedWrites = nullptr;  // NestedNodeFindings::skippedWrites of the nested references of the text
         };
 
         /// The one implementation of a reference, for one call: the files it read, the ones it has open and what it took up
@@ -281,8 +286,9 @@ namespace BECore {
              * into the document that keeps it: a `xml_document` of its own per reference would cost a page
              *
              * @param warnings Of the patches written in @p reference itself
+             * @param skippedWrites Those of them that say a write was skipped
              */
-            bool Insert(pugi::xml_node reference, NodeFileLoaderRef loader, pugi::xml_node parent, pugi::xml_node before, String& error, Vector<String>& warnings) {
+            bool Insert(pugi::xml_node reference, NodeFileLoaderRef loader, pugi::xml_node parent, pugi::xml_node before, String& error, Vector<String>& warnings, Vector<String>& skippedWrites) {
                 const char* ref = reference.attribute(kNodeRefAttribute.data()).as_string();
                 if (!IsValidNodeRef(ref)) {
                     error = "not a valid reference (segments of letters, digits, '_' and '-' separated by '/')";
@@ -320,7 +326,7 @@ namespace BECore {
                 _chain.push_back(ref);
                 ExpandChildren(node, loader);
                 _chain.pop_back();
-                ApplyCollected(node, reference, overrides, warnings, [this, loader](pugi::xml_node placed) { ExpandNode(placed, loader); });
+                ApplyCollected(node, reference, overrides, warnings, skippedWrites, [this, loader](pugi::xml_node placed) { ExpandNode(placed, loader); });
                 if (_markSource) {
                     SetXmlAttribute(node, kNodeSourceAttribute.data(), ref);
                 }
@@ -353,17 +359,23 @@ namespace BECore {
                 pugi::xml_node parent = node.parent();
                 String error;
                 Vector<String> warnings;
+                Vector<String> skippedWrites;
                 bool inserted = false;
                 // What a text nests is as long as the text; what node files bring can multiply
                 if (!_chain.empty() && ++_takenFromFiles > kMaxNestedNodeReferences) {
                     error = Format("more than {} references nested in node files in one expansion", kMaxNestedNodeReferences);
                 } else {
-                    inserted = Insert(node, loader, parent, node, error, warnings);
+                    inserted = Insert(node, loader, parent, node, error, warnings, skippedWrites);
                 }
                 if (inserted) {
                     _expandedInText += inText ? 1 : 0;
                     for (const String& warning : warnings) {
                         (inText ? _sinks.textWarnings : _sinks.fileWarnings).push_back(Format("{}: {}", label(), warning));
+                    }
+                    if (inText && _sinks.textSkippedWrites != nullptr) {
+                        for (const String& warning : skippedWrites) {
+                            _sinks.textSkippedWrites->push_back(Format("{}: {}", label(), warning));
+                        }
                     }
                 } else {
                     _sinks.errors.push_back(Format("{}: {}", label(), error));
@@ -397,7 +409,8 @@ namespace BECore {
             String error;
             const size_t knownErrors = result.errors.size();
             const size_t knownWarnings = result.warnings.size();
-            const bool inserted = expander.Insert(el, loader, parent, el, error, result.warnings);
+            Vector<String> unheardSkipped;
+            const bool inserted = expander.Insert(el, loader, parent, el, error, result.warnings, unheardSkipped);
             if (result.errors.size() != knownErrors || result.warnings.size() != knownWarnings) {
                 const String label = ReferenceLabel(scene, refAttr.as_string());
                 Prefix(result.errors, knownErrors, label);
@@ -465,7 +478,8 @@ namespace BECore {
             return false;
         }
         Vector<String> unheard;
-        ApplyCollected(node, reference, overrides, warnings != nullptr ? *warnings : unheard, [](pugi::xml_node) {});
+        Vector<String> unheardSkipped;
+        ApplyCollected(node, reference, overrides, warnings != nullptr ? *warnings : unheard, unheardSkipped, [](pugi::xml_node) {});
         return true;
     }
 
@@ -476,8 +490,8 @@ namespace BECore {
         Vector<String> unheard;
         NestedNodeFindings& below = nested != nullptr ? *nested : unheardNested;
         Vector<String>& own = warnings != nullptr ? *warnings : unheard;
-        NodeExpander expander(markSource, chain, {below.errors, own, below.warnings});
-        return expander.Insert(reference, loader, out, {}, error, own);
+        NodeExpander expander(markSource, chain, {below.errors, own, below.warnings, &below.skippedWrites});
+        return expander.Insert(reference, loader, out, {}, error, own, below.skippedWrites);
     }
 
     NodeExpansion ExpandChildReferences(pugi::xml_node node, NodeFileLoaderRef loader, NodeFileChain chain, bool markSource) {

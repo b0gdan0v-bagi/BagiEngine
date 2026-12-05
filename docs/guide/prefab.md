@@ -232,7 +232,7 @@ Leave the editor open. In your copy open `$HOME/bagi-prefab/config/nodes/Badge.x
 
 The editor built the three badges again from the new file and put on each what it overrides. This does not mark the scene unsaved, since your scene file did not change, and what was unsaved before stays unsaved. But the editor forgets the undo steps of the scene: an old step could point at a place in a list that holds something else now.
 
-An instance that cannot take a change keeps all it has. Delete the `<component type="QuadRendererComponent">` element from `Badge.xml`, all three of its lines, and save the file. `One` and `Two` lose their bars. `Three` overrides the colour of a quad that the file no longer has, so it keeps its orange bar, and the log says why:
+An instance that cannot take a change, because something it overrides has no place in the new file, keeps all it has. Delete the `<component type="QuadRendererComponent">` element from `Badge.xml`, all three of its lines, and save the file. `One` and `Two` lose their bars. `Three` overrides the colour of a quad that the file no longer has, so it keeps its orange bar, and the log says why:
 
 <!-- illustration: the warning the engine writes for an instance that cannot take the change; the time of day is whenever you do it -->
 ```text
@@ -240,6 +240,15 @@ An instance that cannot take a change keeps all it has. Delete the `<component t
 ```
 
 The next save of the scene writes what `BadgeThree` has beyond the new file, here a `patch-add` of its quad (patches are above).
+
+Put the three lines back and save the file. `One` and `Two` get their bars again. `BadgeThree` keeps what it has once more, because the file now brings a quad where the badge brings one of its own:
+
+<!-- illustration: the warning the engine writes for an instance whose own quad the node file gets back; the time of day is whenever you do it -->
+```text
+[Warning] [12:00:00.000] Node files: scene 'DemoScene': instance 'BadgeThree' of 'nodes/Badge' keeps its values: the new node files have no place for what it overrides: 'patch-add' at 'components[type=QuadRendererComponent]': the list holds 'QuadRendererComponent' already; skipped
+```
+
+Nothing of the badge is lost: the next save writes the orange as an override of the file's quad again.
 
 A file that does not load, one you saved half written for instance, changes nothing. The instances stay as they are, and the log names the file and what is wrong with it:
 

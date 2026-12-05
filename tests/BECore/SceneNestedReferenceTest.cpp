@@ -331,6 +331,27 @@ namespace BECore::Tests {
         ExpectMentions(nested.errors[0], {"nested reference 'nodes/Missing'"});
     }
 
+    /// What a caller that must lose nothing of a reference goes by: a removal or a missing anchor loses nothing
+    TEST_F(SceneNestedReferenceTest, ExpandingOneReferenceTellsWhichWritesOfItsTextHadNoPlace) {
+        Node("Panel", NodeWith("Panel", R"(<node ref="nodes/Leaf"><patch-set at-path="children[InTheFile]" layer="1"/></node>)"));
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(R"(<node ref="nodes/Panel"><patch-remove at-path="children[Removed]"/><patch-set at-path="children[Set]" layer="1"/>
+            <patch-add at-path="children[Added]" after="Nobody"><node ref="nodes/Leaf" name="Added"><components><component type="TransformComponent">
+                <patch-set at-path="points[Below]" x="1"/></component></components></node></patch-add></node>)"));
+
+        pugi::xml_document out;
+        String error;
+        Vector<String> warnings;
+        NestedNodeFindings nested;
+        NodeFileLoader loader = Loader();
+        ASSERT_TRUE(ExpandNodeReference(reference.document_element(), loader, false, out, error, &warnings, &nested)) << error.c_str();
+
+        EXPECT_EQ(warnings.size(), 4u);
+        ASSERT_EQ(nested.skippedWrites.size(), 2u);
+        ExpectMentions(nested.skippedWrites[0], {"children[Set]"});
+        ExpectMentions(nested.skippedWrites[1], {"nested reference 'nodes/Leaf': ", "component 'TransformComponent'", "points[Below]"});
+    }
+
     TEST_F(SceneNestedReferenceTest, EveryInstanceOfEveryLevelIsMarkedWithItsFile) {
         Node("Middle", NodeWith("Middle", R"(<node ref="nodes/Leaf"/><node name="Plain"/>)"));
         Node("Outer", NodeWith("Outer", R"(<node ref="nodes/Middle"/>)"));

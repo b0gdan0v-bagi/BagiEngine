@@ -50,7 +50,7 @@ A `<node ref>` is a reference wherever a node stands: in a scene's `<nodes>`, in
 - **Chain** (`NodeFileChain`): the node files whose content is being expanded. A reference written in the file F, in its children or in its overrides, names none of its chain, F included. One written in a scene's text, in a patch of an instance of F too, may name F: a text ends, only files can loop.
 - **Limits**, against hostile content: `kMaxNodeNestingDepth` files open one inside the other, and `kMaxNestedNodeReferences` references taken up from node files in one call, usable or not.
 - **A nested reference that cannot be used** (for what drops a top-level one, a cycle, a limit) goes alone: one error that names it and the node file it is written in; the instance around it stays. A `patch-add` item that is such is not added.
-- `ExpandNodeReference` keeps the warnings of the reference's own text apart from what the node files bring (`NestedNodeFindings`): a writer judges its text by the former. `ExpandChildReferences` expands below a node that is no reference.
+- `ExpandNodeReference` keeps the warnings of the reference's own text apart from what the node files bring (`NestedNodeFindings`): a writer judges its text by the former. `skippedWrites` there names those of them that lose a value (a skipped `patch-set` or `patch-add`), for a caller that must lose none. `ExpandChildReferences` expands below a node that is no reference.
 
 ## The diff
 

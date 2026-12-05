@@ -125,6 +125,11 @@ namespace BECore {
             if (!nested.errors.empty() && LacksInstanceOf(instance, *fresh)) {
                 return keeps(Format("the new node files drop a nested instance: {}", nested.errors.front()));
             }
+            const bool changes = !HoldsSameData(instance, *fresh);
+            // Else the node made anew would lack what was authored. A skipped removal is not among these: what it would take out is gone
+            if (changes && !nested.skippedWrites.empty()) {
+                return keeps(Format("the new node files have no place for what it overrides: {}", nested.skippedWrites.front()));
+            }
             for (const String& message : nested.errors) {
                 LOG_ERROR("{}: {}", what, message);
             }
@@ -133,7 +138,7 @@ namespace BECore {
                     LOG_WARNING("{}: {}", what, message);
                 }
             }
-            return HoldsSameData(instance, *fresh) ? IntrusivePtr<SceneNode>() : fresh;
+            return changes ? fresh : IntrusivePtr<SceneNode>();
         }
 
         struct Replacement {
