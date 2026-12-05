@@ -30,9 +30,15 @@ namespace BECore {
      *   stay where they are); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
      *   removed, a new `<components>` stands before `<children>`.
      * - **Reference:** `name`, `layer` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
-     *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays. When the
-     *   patch elements (Overrides/NodeOverridePatch.h) of the two normal forms differ, those of the element that lead into the fields they patch are
-     *   replaced by the current ones, and such a field written whole in the file goes.
+     *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays.
+     * - **Patch elements** (Overrides/NodeOverridePatch.h), of a `<component>` and of the reference, are told apart by their name and path. One that
+     *   is the same in both normal forms is not touched, nor is one of the file that neither has (a stale one). The others are edited where they
+     *   stand (a `patch-set` and the item of a `patch-add` field by field), added at the end, or removed with the comments directly above; a
+     *   `patch-set` left with nothing to set goes. A `patch-add` moves only where the order the current form applies in needs it, and a
+     *   `patch-remove` stands before the `patch-add` of its path.
+     * - **What the file spells another way** is replaced by the patches of the current form: in a `<component>`, everything of a field that
+     *   changes and is both patched and written whole (by the file or a normal form); in a `<component>` all patches into a field, and on a
+     *   reference all patches under one first step (`children[Name]`), when the file holds no patch for one that changed.
      *
      * Pure pugixml: no scene, no file. The result is not checked here: the caller that must not lose data compares its normal form with @p current.
      *

@@ -1407,6 +1407,28 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(Require(other.GetComponent<TransformComponent>()).GetPosition2D().x, 9.0f);
     }
 
+    TEST_F(SceneEditorSaveReferencesTest, ASaveKeepsThePatchesOfAReferenceThatItDoesNotChange) {
+        WriteFile(_dir / "nodes" / "Tree.xml", kTreeFile);
+        ASSERT_TRUE(_document.LoadFromString(SceneConfigText(R"(<node ref="nodes/Tree"><patch-add at-path="children[Last]"><node name="Last"/></patch-add>
+<!-- ghost --><patch-set at-path="children[Ghost]" layer="1"/><!-- label --><patch-set layer="2" at-path="children[name=Label]"/></node>)")));
+        _manager = LoadSceneManager(_document.GetRoot(), _loader);
+        _manager->Initialize();
+        SceneNode& tree = Child("Main", 0);
+        Require(FindNodeBelow(tree, "Label")).SetLayer(5);
+        const IntrusivePtr<SceneNode> first = tree.AddChild("First"_intern);
+        first->SetGenerated(false);
+        ASSERT_TRUE(GetScene("Main").MoveNode(*first, &tree, 2));
+
+        ASSERT_TRUE(Save(GetScene("Main")));
+
+        EXPECT_TRUE(_notes.empty());
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)),
+                  "<node ref=\"nodes/Tree\"><patch-add at-path=\"children[First]\"><node name=\"First\"/></patch-add><patch-add at-path=\"children[Last]\"><node name=\"Last\"/></patch-add>"
+                  "<!-- ghost --><patch-set at-path=\"children[Ghost]\" layer=\"1\"/><!-- label --><patch-set layer=\"5\" at-path=\"children[name=Label]\"/></node>");
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        EXPECT_EQ(AuthoredNodesText(Reloaded("Main").GetRootNode()), AuthoredNodesText(GetScene("Main").GetRootNode()));
+    }
+
     TEST_F(SceneEditorSaveReferencesTest, ANestedInstanceUnderAnInstanceIsAChildOfTheReferenceAndItsLinkIsNoted) {
         ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
         Scene& main = GetScene("Main");

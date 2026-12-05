@@ -11,12 +11,16 @@ namespace BECore {
 
         constexpr const char* kNameAttribute = "name";
         constexpr const char* kTypeAttribute = "type";
+        constexpr const char* kIndexAttribute = "index";
 
         // The child elements that are not fields: each is a list with rules of its own
         constexpr Array<StringView, 1> kSceneLists{kNodesElementName};
         constexpr Array<StringView, 2> kNodeLists{kComponentsElementName, kChildrenElementName};
 
         constexpr size_t kUnpaired = static_cast<size_t>(-1);
+
+        // What patch elements stand in
+        CORE_ENUM(PatchPlace, uint8_t, Node, Component)
 
         /// An element of a list of the file with what goes where it goes: the siblings from `first` to `element`
         struct Block {
@@ -46,11 +50,30 @@ namespace BECore {
             return StringView{left.attribute(name).value()} == right.attribute(name).value();
         }
 
+        Vector<pugi::xml_node> PatchElements(pugi::xml_node holder) {
+            Vector<pugi::xml_node> patches;
+            for (pugi::xml_node child = holder.first_child(); child; child = child.next_sibling()) {
+                if (IsNodePatchElement(child)) {
+                    patches.push_back(child);
+                }
+            }
+            return patches;
+        }
+
+        /// @p element without its patch elements, copied into @p holder
+        pugi::xml_node FieldsOf(pugi::xml_node element, pugi::xml_document& holder) {
+            pugi::xml_node fields = holder.append_copy(element);
+            for (const pugi::xml_node patch : PatchElements(fields)) {
+                fields.remove_child(patch);
+            }
+            return fields;
+        }
+
         void PatchFieldsBesides(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, Span<const StringView> lists) {
             pugi::xml_document currentCopy;
             pugi::xml_document baseCopy;
-            pugi::xml_node currentFields = currentCopy.append_copy(current);
-            pugi::xml_node baseFields = baseCopy.append_copy(base);
+            pugi::xml_node currentFields = FieldsOf(current, currentCopy);
+            pugi::xml_node baseFields = FieldsOf(base, baseCopy);
             for (const StringView list : lists) {
                 while (currentFields.remove_child(list.data())) {
                 }
@@ -276,9 +299,9 @@ namespace BECore {
                 if (!currentList.first_child()) {
                     return;
                 }
-                const pugi::xml_node children = node.child(kChildrenElementName.data());
-                const bool beforeChildren = name == kComponentsElementName && children;
-                list = beforeChildren ? node.insert_child_before(name.data(), children) : node.append_child(name.data());
+                const auto follows = [](pugi::xml_node child) { return IsNodePatchElement(child) || StringView{child.name()} == kChildrenElementName; };
+                const pugi::xml_node next = name == kComponentsElementName ? node.find_child(follows) : pugi::xml_node{};
+                list = next ? node.insert_child_before(name.data(), WithCommentsAbove(next).first) : node.append_child(name.data());
             }
             if (patch(list, currentList, baseList) && !list.first_child()) {
                 node.remove_child(list);
@@ -295,82 +318,353 @@ namespace BECore {
             return StringView{first.name()} == kTypeAttribute && !first.next_attribute() && !component.first_child();
         }
 
-        /// The field of its element that the path of the patch element @p patch leads into; empty for a path that does not parse
-        String PatchedField(pugi::xml_node patch) {
-            const auto path = ParseNodeOverridePath(patch.attribute(kPatchPathAttribute.data()).value());
-            return path ? String(path->front().field) : String{};
+        /// A patch element with what a save compares it by
+        struct PatchEntry {
+            pugi::xml_node element;
+            String key;    // its name and path, however the path is spelled
+            String path;   // the path alone
+            String list;   // the list that the last step of the path names an item of
+            String group;  // the patches of one group are replaced together when they cannot be edited one by one
+        };
+
+        PatchEntry ReadEntry(pugi::xml_node patch, PatchPlace place) {
+            const StringView written = patch.attribute(kPatchPathAttribute.data()).value();
+            PatchEntry entry{.element = patch, .path = String(written)};
+            if (const auto steps = ParseNodeOverridePath(written)) {
+                entry.path = WriteNodeOverridePath(*steps);
+                entry.list = Format("{} {}", WriteNodeOverridePath(Span<const NodeOverrideStep>{steps->data(), steps->size() - 1}), steps->back().field);
+                entry.group = place == PatchPlace::Component ? String(steps->front().field) : WriteNodeOverridePath(Span<const NodeOverrideStep>{steps->data(), 1});
+            }
+            entry.key = Format("{} {}", patch.name(), entry.path);
+            return entry;
         }
 
-        Vector<pugi::xml_node> PatchElements(pugi::xml_node component) {
+        Vector<PatchEntry> PatchEntries(pugi::xml_node holder, PatchPlace place) {
+            Vector<PatchEntry> entries;
+            for (const pugi::xml_node patch : PatchElements(holder)) {
+                entries.push_back(ReadEntry(patch, place));
+            }
+            return entries;
+        }
+
+        const PatchEntry* FindEntry(Span<const PatchEntry> entries, StringView key) {
+            const auto found = eastl::find_if(entries.begin(), entries.end(), [&](const PatchEntry& entry) { return StringView{entry.key} == key; });
+            return found != entries.end() ? &*found : nullptr;
+        }
+
+        /// The patch elements of @p holder with the key @p key, in document order
+        Vector<pugi::xml_node> PatchesOfKey(pugi::xml_node holder, StringView key, PatchPlace place) {
             Vector<pugi::xml_node> patches;
-            for (pugi::xml_node child = component.first_child(); child; child = child.next_sibling()) {
-                if (IsNodePatchElement(child)) {
-                    patches.push_back(child);
+            for (const PatchEntry& entry : PatchEntries(holder, place)) {
+                if (StringView{entry.key} == key) {
+                    patches.push_back(entry.element);
                 }
             }
             return patches;
         }
 
-        bool SamePatches(pugi::xml_node left, pugi::xml_node right) {
-            const Vector<pugi::xml_node> ours = PatchElements(left);
-            const Vector<pugi::xml_node> theirs = PatchElements(right);
-            return ours.size() == theirs.size() && eastl::equal(ours.begin(), ours.end(), theirs.begin(), &SameText);
+        bool IsNamed(pugi::xml_node element, StringView name) {
+            return StringView{element.name()} == name;
         }
 
-        /// @p component without its patch elements, copied into @p holder
-        pugi::xml_node FieldsOf(pugi::xml_node component, pugi::xml_document& holder) {
-            pugi::xml_node fields = holder.append_copy(component);
-            for (const pugi::xml_node patch : PatchElements(fields)) {
-                fields.remove_child(patch);
+        pugi::xml_node FirstElementChild(pugi::xml_node node) {
+            return node.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
+        }
+
+        void RemoveWithComments(pugi::xml_node element) {
+            RemoveBlock(element.parent(), WithCommentsAbove(element));
+        }
+
+        void RemoveWithComments(Span<const pugi::xml_node> elements) {
+            for (const pugi::xml_node element : elements) {
+                RemoveWithComments(element);
             }
-            return fields;
+        }
+
+        bool Precedes(pugi::xml_node first, pugi::xml_node second) {
+            for (pugi::xml_node node = first.next_sibling(); node; node = node.next_sibling()) {
+                if (node == second) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// The patch elements after @p add, a `patch-add` at @p path, that write into the item it brings
+        Vector<pugi::xml_node> PatchesInto(pugi::xml_node add, StringView path, PatchPlace place) {
+            Vector<pugi::xml_node> patches;
+            for (const PatchEntry& entry : PatchEntries(add.parent(), place)) {
+                const StringView written = entry.path;
+                const bool item = written == path && IsNamed(entry.element, kPatchSetElementName);
+                const bool below = written.size() > path.size() && written.starts_with(path) && written[path.size()] == kOverrideStepSeparator;
+                if ((item || below) && Precedes(add, entry.element)) {
+                    patches.push_back(entry.element);
+                }
+            }
+            return patches;
+        }
+
+        void MoveWithCommentsBefore(pugi::xml_node element, pugi::xml_node place) {
+            MoveBlockBefore(element.parent(), WithCommentsAbove(element), WithCommentsAbove(place).first);
         }
 
         bool Contains(Span<const String> names, StringView name) {
             return eastl::any_of(names.begin(), names.end(), [&](const String& known) { return StringView{known} == name; });
         }
 
+        void AddOnce(Vector<String>& names, const String& name) {
+            if (!Contains(names, name)) {
+                names.push_back(name);
+            }
+        }
+
+        bool HasField(pugi::xml_node fields, const char* name) {
+            return XmlFieldDiff::ReadField(fields, name) != XmlFieldDiff::Field{};
+        }
+
+        /// Takes the field @p name out of @p fields, in both of its spellings
+        void RemoveField(pugi::xml_node fields, const char* name) {
+            fields.remove_attribute(name);
+            while (fields.remove_child(name)) {
+            }
+        }
+
+        bool SetsNothing(pugi::xml_node set) {
+            for (pugi::xml_attribute attr = set.first_attribute(); attr; attr = attr.next_attribute()) {
+                if (StringView{attr.name()} != kPatchPathAttribute) {
+                    return false;
+                }
+            }
+            return !FirstElementChild(set);
+        }
+
+        /// A `patch-set` at the path of @p like that sets nothing, made in @p holder
+        pugi::xml_node EmptySet(pugi::xml_document& holder, pugi::xml_node like) {
+            pugi::xml_node set = holder.append_child(kPatchSetElementName.data());
+            set.append_attribute(kPatchPathAttribute.data()).set_value(like.attribute(kPatchPathAttribute.data()).value());
+            return set;
+        }
+
+        /// Makes the `patch-set` elements of one path set what @p now sets where it differs from @p was: the last one, which wins, is edited
+        /// and the earlier ones stop setting those fields
+        void PatchSets(Span<const pugi::xml_node> sets, pugi::xml_node now, pugi::xml_node was) {
+            for (size_t i = 0; i < sets.size(); ++i) {
+                const pugi::xml_node set = sets[i];
+                if (i + 1 == sets.size()) {
+                    XmlFieldDiff::PatchChangedFields(now, was, set);
+                } else {
+                    for (const String& name : XmlFieldDiff::FieldNames(now, was)) {
+                        if (XmlFieldDiff::ReadField(now, name.c_str()) != XmlFieldDiff::ReadField(was, name.c_str())) {
+                            RemoveField(set, name.c_str());
+                        }
+                    }
+                }
+                if (SetsNothing(set)) {
+                    RemoveWithComments(set);
+                }
+            }
+        }
+
+        bool SameItemType(pugi::xml_node left, pugi::xml_node right) {
+            return SameAttribute(left, right, kTypeAttribute) && SameAttribute(left, right, kIndexAttribute);
+        }
+
         /**
-         * @brief Edits @p element, the override of a component in the file, from the normal form @p was to @p now
+         * @brief Edits @p add, a `patch-add` of the file, from @p was to @p now
          *
-         * Fields are edited one by one. The patch elements into a field that changes go as a block and those of @p now are appended in
-         * their order; a field the file writes whole and the normal forms change by patches goes with them.
+         * @param was Empty when what the file loads as has no such patch
+         * @param into The patches of the file that write into the item: when it changes, the item of @p now takes the place of it and of them
          */
+        void PatchAdd(pugi::xml_node add, pugi::xml_node now, pugi::xml_node was, Span<const pugi::xml_node> into) {
+            const char* after = kPatchAfterAttribute.data();
+            const char* before = kPatchBeforeAttribute.data();
+            if (!was || !SameAttribute(now, was, after) || !SameAttribute(now, was, before)) {
+                for (const char* name : {after, before}) {
+                    add.remove_attribute(name);
+                    if (const pugi::xml_attribute anchor = now.attribute(name)) {
+                        add.append_copy(anchor);
+                    }
+                }
+            }
+
+            const pugi::xml_node item = FirstElementChild(now);
+            const pugi::xml_node oldItem = FirstElementChild(was);
+            if (was && SameText(item, oldItem)) {
+                return;
+            }
+            const pugi::xml_node fileItem = FirstElementChild(add);
+            if (was && into.empty() && SameItemType(item, oldItem) && SameItemType(item, fileItem)) {
+                XmlFieldDiff::PatchChangedFields(item, oldItem, fileItem);
+                return;
+            }
+            add.insert_copy_before(item, fileItem);
+            add.remove_child(fileItem);
+            RemoveWithComments(into);
+        }
+
+        /// Takes out of @p target what @p old, a patch that the current form no longer has, does
+        void DropPatch(pugi::xml_node target, const PatchEntry& old, PatchPlace place) {
+            const Vector<pugi::xml_node> patches = PatchesOfKey(target, old.key, place);
+            if (IsNamed(old.element, kPatchSetElementName)) {
+                pugi::xml_document holder;
+                PatchSets(patches, EmptySet(holder, old.element), old.element);
+                return;
+            }
+            if (!patches.empty() && IsNamed(old.element, kPatchAddElementName)) {
+                RemoveWithComments(PatchesInto(patches.front(), old.path, place));
+            }
+            RemoveWithComments(patches);
+        }
+
+        /// Makes the patches of @p target do what @p wanted does; @p was is the patch of its key in what the file loads as, empty when there is none
+        void EditPatch(pugi::xml_node target, const PatchEntry& wanted, pugi::xml_node was, PatchPlace place) {
+            const Vector<pugi::xml_node> patches = PatchesOfKey(target, wanted.key, place);
+            if (patches.empty()) {
+                target.append_copy(wanted.element);
+            } else if (IsNamed(wanted.element, kPatchSetElementName)) {
+                pugi::xml_document holder;
+                PatchSets(patches, wanted.element, was ? was : EmptySet(holder, wanted.element));
+            } else if (IsNamed(wanted.element, kPatchAddElementName)) {
+                // The first one adds the item; a later one of the key finds it there and is skipped
+                PatchAdd(patches.front(), wanted.element, was, PatchesInto(patches.front(), wanted.path, place));
+            }
+        }
+
+        /// Moves the `patch-add` elements of @p target that a change from @p was to @p now leaves in another order than they have to apply in
+        void OrderAdds(pugi::xml_node target, Span<const PatchEntry> now, Span<const PatchEntry> was, PatchPlace place) {
+            /// The add of a list that applies after the one looked at
+            struct Follower {
+                StringView list;
+                pugi::xml_node element;
+                const PatchEntry* old = nullptr;
+                bool changed = false;
+            };
+            Vector<Follower> followers;
+            for (size_t i = now.size(); i-- > 0;) {
+                if (!IsNamed(now[i].element, kPatchAddElementName)) {
+                    continue;
+                }
+                const Vector<pugi::xml_node> patches = PatchesOfKey(target, now[i].key, place);
+                if (patches.empty()) {
+                    continue;
+                }
+                const PatchEntry* old = FindEntry(was, now[i].key);
+                Follower add{now[i].list, patches.front(), old, !old || !SameText(old->element, now[i].element)};
+                const auto next = eastl::find_if(followers.begin(), followers.end(), [&](const Follower& follower) { return follower.list == add.list; });
+                if (next == followers.end()) {
+                    followers.push_back(add);
+                    continue;
+                }
+                // Two that did not change keep the order of the file, which its own anchors may rely on
+                if ((add.changed || next->changed || add.old > next->old) && !Precedes(add.element, next->element)) {
+                    MoveWithCommentsBefore(add.element, next->element);
+                    add.changed = true;
+                }
+                *next = add;
+            }
+        }
+
+        /// An item that is removed and added again under one key has to be removed first
+        void OrderRemoves(pugi::xml_node target, Span<const PatchEntry> now, PatchPlace place) {
+            for (const PatchEntry& entry : now) {
+                if (!IsNamed(entry.element, kPatchAddElementName)) {
+                    continue;
+                }
+                const Vector<pugi::xml_node> removes = PatchesOfKey(target, Format("{} {}", kPatchRemoveElementName, entry.path), place);
+                const Vector<pugi::xml_node> adds = PatchesOfKey(target, entry.key, place);
+                if (!removes.empty() && !adds.empty() && Precedes(adds.front(), removes.front())) {
+                    MoveWithCommentsBefore(removes.front(), adds.front());
+                }
+            }
+        }
+
+        /**
+         * @brief Edits the patch elements of @p target from those of the normal form @p base to those of @p current (PatchSceneElement)
+         *
+         * @param replaced The groups whose patches in the file go, those of @p current taking their place
+         */
+        void PatchPatches(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, PatchPlace place, Vector<String> replaced) {
+            const Vector<PatchEntry> now = PatchEntries(current, place);
+            const Vector<PatchEntry> was = PatchEntries(base, place);
+
+            // A change of a patch that the file does not hold is one it spells another way
+            for (const PatchEntry& old : was) {
+                const PatchEntry* same = FindEntry(now, old.key);
+                if (!(same && SameText(same->element, old.element)) && PatchesOfKey(target, old.key, place).empty()) {
+                    AddOnce(replaced, old.group);
+                }
+            }
+            for (const PatchEntry& entry : PatchEntries(target, place)) {
+                if (Contains(replaced, entry.group)) {
+                    RemoveWithComments(entry.element);
+                }
+            }
+
+            for (const PatchEntry& old : was) {
+                if (!Contains(replaced, old.group) && !FindEntry(now, old.key)) {
+                    DropPatch(target, old, place);
+                }
+            }
+            for (const PatchEntry& entry : now) {
+                const PatchEntry* old = FindEntry(was, entry.key);
+                if (Contains(replaced, entry.group)) {
+                    target.append_copy(entry.element);
+                } else if (!old || !SameText(old->element, entry.element)) {
+                    EditPatch(target, entry, old ? old->element : pugi::xml_node{}, place);
+                }
+            }
+            OrderAdds(target, now, was, place);
+            OrderRemoves(target, now, place);
+        }
+
+        /// True when the patches of @p left and of @p right into the field @p field are the same ones in the same order
+        bool SamePatchesInto(pugi::xml_node left, pugi::xml_node right, StringView field) {
+            const auto textOf = [&](pugi::xml_node component) {
+                String text;
+                for (const PatchEntry& entry : PatchEntries(component, PatchPlace::Component)) {
+                    if (StringView{entry.group} == field) {
+                        text += XmlFieldDiff::CompactText(entry.element);
+                    }
+                }
+                return text;
+            };
+            return textOf(left) == textOf(right);
+        }
+
+        /// Edits @p element, the override of a component in the file, from the normal form @p was to @p now
         void PatchComponentOverride(pugi::xml_node element, pugi::xml_node now, pugi::xml_node was) {
             pugi::xml_document nowCopy;
             pugi::xml_document wasCopy;
             const pugi::xml_node nowFields = FieldsOf(now, nowCopy);
             const pugi::xml_node wasFields = FieldsOf(was, wasCopy);
+            const auto changesWhole = [&](const char* field) { return XmlFieldDiff::ReadField(nowFields, field) != XmlFieldDiff::ReadField(wasFields, field); };
 
-            const bool repatch = !SamePatches(now, was);
-            Vector<String> patched;  // the fields the patches of the normal forms lead into, when those differ
-            if (repatch) {
-                for (const pugi::xml_node side : {now, was}) {
-                    for (const pugi::xml_node patch : PatchElements(side)) {
-                        patched.push_back(PatchedField(patch));
-                    }
+            Vector<String> patched;  // the fields the normal forms patch
+            for (const pugi::xml_node side : {now, was}) {
+                for (const PatchEntry& entry : PatchEntries(side, PatchPlace::Component)) {
+                    AddOnce(patched, entry.group);
                 }
             }
 
-            for (const pugi::xml_node patch : PatchElements(element)) {
-                const String field = PatchedField(patch);
-                if (Contains(patched, field) || XmlFieldDiff::ReadField(nowFields, field.c_str()) != XmlFieldDiff::ReadField(wasFields, field.c_str())) {
-                    element.remove_child(patch);
+            // A patch of the file into a field that changes as a whole would write over its new value
+            for (const PatchEntry& entry : PatchEntries(element, PatchPlace::Component)) {
+                if (!Contains(patched, entry.group) && changesWhole(entry.group.c_str())) {
+                    RemoveWithComments(entry.element);
                 }
             }
+
+            Vector<String> replaced;
             for (const String& field : patched) {
-                if (XmlFieldDiff::ReadField(nowFields, field.c_str()) == XmlFieldDiff::Field{}) {
-                    element.remove_attribute(field.c_str());
-                    while (element.remove_child(field.c_str())) {
-                    }
+                const char* name = field.c_str();
+                const bool whole = HasField(element, name) || HasField(nowFields, name) || HasField(wasFields, name);
+                if (whole && (changesWhole(name) || !SamePatchesInto(now, was, field))) {
+                    RemoveField(element, name);
+                    RemoveField(wasFields, name);
+                    replaced.push_back(field);
                 }
             }
             XmlFieldDiff::PatchChangedFields(nowFields, wasFields, element);
-            for (const pugi::xml_node patch : PatchElements(now)) {
-                if (repatch && Contains(patched, PatchedField(patch))) {
-                    element.append_copy(patch);
-                }
-            }
+            PatchPatches(element, now, was, PatchPlace::Component, eastl::move(replaced));
         }
 
         /// Patches the `<components>` of a reference, whose entries are matched by type; true when an override was removed
@@ -395,7 +689,9 @@ namespace BECore {
                 }
                 const pugi::xml_node element = FindOverride(target, type);
                 if (!element) {
-                    target.append_copy(now);
+                    if (!OverridesNothing(now)) {
+                        target.append_copy(now);
+                    }
                     continue;
                 }
                 PatchComponentOverride(element, now, was);
@@ -412,6 +708,7 @@ namespace BECore {
             PatchFieldsBesides(target, current, base, kNodeLists);
             if (IsReference(current)) {
                 PatchListOf(target, current, base, kComponentsElementName, &PatchOverrideList);
+                PatchPatches(target, current, base, PatchPlace::Node, {});
                 return;
             }
             PatchListOf(target, current, base, kComponentsElementName, &PatchComponentList);
