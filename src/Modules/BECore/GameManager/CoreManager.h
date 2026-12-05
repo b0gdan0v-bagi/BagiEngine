@@ -20,6 +20,7 @@ namespace BECore {
     class ContentDocuments;
     class ContentDocumentsHandle;
     class ControlService;
+    class DrawWriteLedger;
     class EventsProviderManager;
     class FileSystem;
     class EditorDocuments;
@@ -215,6 +216,11 @@ namespace BECore {
             return *GetInstance()._playSession;
         }
 
+        /// What the draws of the edited scenes wrote, which a save leaves out (`Edit/CLAUDE.md`, "What a draw writes"). Main thread only
+        static DrawWriteLedger& GetDrawWriteLedger() {
+            return *GetInstance()._drawWriteLedger;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
@@ -351,6 +357,7 @@ namespace BECore {
         UniquePtr<UIThemes> _uiThemes;
         UniquePtr<TutorialHub> _tutorials;
         IntrusivePtr<SceneManager> _sceneManager;
+        UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
         UniquePtr<TextureLibrary> _textureLibrary;
         UniquePtr<FontAtlasLibrary> _fontAtlasLibrary;
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;

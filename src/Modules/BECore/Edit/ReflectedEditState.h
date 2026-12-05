@@ -67,6 +67,12 @@ namespace BECore {
         Vector<Field> _fields;
     };
 
+    /// The hash of what `save` of @p field, a field of the type of @p object, writes; allocates nothing (unless that save does)
+    [[nodiscard]] uint64_t HashReflectedField(const TypedRef& object, const FieldRef& field);
+
+    /// What that `save` writes, as the XML text a ReflectedEditState holds
+    [[nodiscard]] String SaveReflectedField(const TypedRef& object, const FieldRef& field);
+
     /**
      * @brief Replaces @p field of @p object by what @p text, written by the `save` of that field, holds
      *

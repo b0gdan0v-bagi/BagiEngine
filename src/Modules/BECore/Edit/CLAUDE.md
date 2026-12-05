@@ -53,7 +53,7 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 - **No editor lock here:** whoever starts an edit asks it, and undo and redo ignore it.
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, so `CollectUnsavedRects` names the elements whose rect the saved scene may hold differently.
 
-Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.
+Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`, `DrawWriteLedgerTest.cpp`.
 
 ## Play session
 

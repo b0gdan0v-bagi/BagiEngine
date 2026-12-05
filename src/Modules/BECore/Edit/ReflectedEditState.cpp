@@ -14,19 +14,19 @@ namespace BECore {
             return static_cast<char*>(object.object) + field.offset - field.field->offset;
         }
 
-        uint64_t HashOf(const FieldRef& field, const TypedRef& object) {
-            HashSerializer hash;
-            field.field->save(FieldOwner(object, field), hash);
-            return hash.Hash();
-        }
-
-        String TextOf(const FieldRef& field, const TypedRef& object) {
-            XmlSerializer saved;
-            field.field->save(FieldOwner(object, field), saved);
-            return saved.SaveToString();
-        }
-
     }  // namespace
+
+    uint64_t HashReflectedField(const TypedRef& object, const FieldRef& field) {
+        HashSerializer hash;
+        field.field->save(FieldOwner(object, field), hash);
+        return hash.Hash();
+    }
+
+    String SaveReflectedField(const TypedRef& object, const FieldRef& field) {
+        XmlSerializer saved;
+        field.field->save(FieldOwner(object, field), saved);
+        return saved.SaveToString();
+    }
 
     const Vector<FieldRef>& ReflectedFieldLayouts::Of(const TypeInfo& type) {
         if (const auto found = _layouts.find(type.Hash()); found != _layouts.end()) {
@@ -48,9 +48,9 @@ namespace BECore {
         for (size_t i = 0; i < _fields.size(); ++i) {
             const FieldRef& ref = (*_layout)[i];
             Field& field = _fields[i];
-            const uint64_t hash = HashOf(ref, object);
+            const uint64_t hash = HashReflectedField(object, ref);
             if (field.desc != ref.field || field.hash != hash) {
-                field = {ref.field, hash, TextOf(ref, object)};
+                field = {ref.field, hash, SaveReflectedField(object, ref)};
             }
         }
     }
@@ -60,8 +60,8 @@ namespace BECore {
         for (size_t i = 0; i < _fields.size(); ++i) {
             const FieldRef& ref = (*_layout)[i];
             const Field& captured = _fields[i];
-            if (HashOf(ref, object) != captured.hash) {
-                changes.push_back({ref.field, captured.text, TextOf(ref, object)});
+            if (HashReflectedField(object, ref) != captured.hash) {
+                changes.push_back({ref.field, captured.text, SaveReflectedField(object, ref)});
             }
         }
         return changes;

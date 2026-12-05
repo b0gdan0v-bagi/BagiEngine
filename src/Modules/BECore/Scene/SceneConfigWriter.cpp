@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -228,7 +229,12 @@ namespace BECore {
         XmlNode root = configs.GetConfig(ConfigNames::scene);
         const NodeFileLoader loader = MakeFileSystemNodeLoader(configs.GetFileSystem());
         Vector<String> notes;
-        if (!root || !WriteSceneToConfig(root.GetPugiNode(), scene, &loader, &notes)) {
+        bool written = false;
+        if (root) {
+            const AuthoredView authored(scene);
+            written = WriteSceneToConfig(root.GetPugiNode(), scene, &loader, &notes);
+        }
+        if (!written) {
             return std::unexpected(StringView("there is no SceneConfig"));
         }
         for (const String& note : notes) {

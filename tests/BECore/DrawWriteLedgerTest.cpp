@@ -1,0 +1,402 @@
+// What a draw of an edited scene writes is no edit: a save and a copy leave it out, and whatever was written outside a draw is kept.
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/DrawWriteLedgerTypes.h>
+#include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIImageComponent.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Generated/DrawWriteLedgerTypes.gen.hpp>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kSceneConfig = R"(<?xml version="1.0" encoding="UTF-8"?>
+<SceneManager>
+  <scenes>
+    <scene type="Scene" name="Main">
+      <nodes>
+        <node ref="nodes/Screen" />
+        <node name="Driver">
+          <components>
+            <component type="TransformComponent" x="10" />
+            <component type="QuadRendererComponent" />
+            <component type="DrawWriteTestComponent" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>
+)";
+
+        // The screen of a game as its node file keeps it: hidden until a component shows it in its draw
+        constexpr const char* kScreenFile = R"(<node name="Screen" contentVersion="{}"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" visible="false">
+    <elements>
+      <element type="UIElement" name="Plate" width="200" height="100">
+        <children>
+          <element type="UIElement" name="Seat" width="10" height="10"/>
+          <element type="UIElement" name="Picture" width="10" height="10"><components><component type="UIImageComponent" sprite="DrawProbeAuthored"/></components></element>
+        </children>
+      </element>
+    </elements>
+  </component>
+</components></node>)";
+
+        constexpr const char* kBareReference = R"(<node ref="nodes/Screen" />)";
+
+        constexpr float kAuthoredX = 10.0f;
+        constexpr float kDrawnX = 50.0f;
+        constexpr float kPersonX = 70.0f;
+        constexpr int32_t kSettlingDraws = 3;
+
+        PoolString AuthoredSprite() {
+            return "DrawProbeAuthored"_intern;
+        }
+
+        PoolString DrawnSprite() {
+            return "DrawProbeDrawn"_intern;
+        }
+
+        class DrawWriteLedgerTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _folder = TestTempDirectory("BagiEngineDrawWriteLedgerTest");
+                RemoveDirectory(_folder);
+                WriteFile(ConfigFile(), kSceneConfig);
+                WriteFile(_folder / "root" / "config" / "nodes" / "Screen.xml", Format(kScreenFile, kContentVersion));
+                _fileSystem.AddContentRoot(_folder / "root");
+                _fileSystem.Initialize();
+                _configs.Initialize();
+                const NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
+                _manager = LoadSceneManager(_configs.GetConfig(ConfigNames::scene), loader);
+                _manager->Initialize();
+                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NE(_scene, nullptr);
+                EngineEnvironment::UseSceneManager(_manager);
+                CoreManager::GetSceneEditHistory().Clear();
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetPlaySession().BeginEditing();
+            }
+
+            void TearDown() override {
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetSceneEditHistory().Clear();
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+                RemoveDirectory(_folder);
+            }
+
+            Path ConfigFile() const {
+                return _folder / "root" / "config" / "SceneConfig.xml";
+            }
+
+            /// The text of the scene file after a save of the live scene
+            String Save() {
+                const auto saved = SaveSceneToConfig(_configs, *_scene);
+                EXPECT_TRUE(saved.has_value());
+                return ReadFile(ConfigFile());
+            }
+
+            SceneNode& Node(StringView name) const {
+                return Require(FindNodeBelow(_scene->GetRootNode(), name));
+            }
+
+            UICanvasComponent& Canvas(StringView node = "Screen") const {
+                return Require(Node(node).GetComponent<UICanvasComponent>());
+            }
+
+            UIElement& Element(PoolString name, StringView node = "Screen") const {
+                return Require(Canvas(node).GetRoot().FindByName(name));
+            }
+
+            UIImageComponent& Image(StringView node = "Screen") const {
+                return Require(Element("Picture"_intern, node).GetComponent<UIImageComponent>());
+            }
+
+            TransformComponent& DriverTransform() const {
+                return Require(Node("Driver").GetComponent<TransformComponent>());
+            }
+
+            DrawWriteTestComponent& Probe() const {
+                return Require(Node("Driver").GetComponent<DrawWriteTestComponent>());
+            }
+
+            /// What the component of the case writes: the visibility of a canvas and of an element, and a sprite by a plain assignment
+            void WriteTheScreen() {
+                EXPECT_TRUE(UICanvasComponent::SetVisibleByName(*_scene, "Screen"_intern, true));
+                EXPECT_TRUE(UICanvasComponent::SetElementVisibleByName(*_scene, "Seat"_intern, false));
+                Image().sprite = DrawnSprite();
+            }
+
+            void ExpectTheScreenDrawn(StringView node = "Screen") const {
+                EXPECT_TRUE(Canvas(node)._visible);
+                EXPECT_FALSE(Element("Seat"_intern, node).style.visible);
+                EXPECT_EQ(Image(node).sprite, DrawnSprite());
+            }
+
+            void ExpectTheScreenAuthored(StringView node = "Screen") const {
+                EXPECT_FALSE(Canvas(node)._visible);
+                EXPECT_TRUE(Element("Seat"_intern, node).style.visible);
+                EXPECT_EQ(Image(node).sprite, AuthoredSprite());
+            }
+
+            /// One draw that makes @p write, and none after it
+            template <typename TWrite>
+            void DrawOnce(TWrite&& write) {
+                Probe().onDraw = eastl::forward<TWrite>(write);
+                _scene->Draw();
+                Probe().onDraw = {};
+            }
+
+            void DrawDriverX(float x) {
+                DrawOnce([this, x] { MoveToX(DriverTransform(), x); });
+            }
+
+            /// An edit of the x of the driver as an inspector makes one: a step of the history
+            void EditDriverX(float x) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                IComponent* const edited[] = {&DriverTransform()};
+                history.BeginEdit(*_scene, _capture, edited);
+                MoveToX(DriverTransform(), x);
+                EXPECT_TRUE(history.CommitEdit(*_scene, _capture, "Move"));
+            }
+
+            const FieldDesc* FindDriverXField() const {
+                for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(*TypedRef::Of(DriverTransform()).type)) {
+                    if (field.field->name == "x") {
+                        return field.field;
+                    }
+                }
+                return nullptr;
+            }
+
+            Path _folder;
+            FileSystem _fileSystem;
+            ConfigManager _configs{_fileSystem};
+            IntrusivePtr<SceneManager> _manager;
+            Scene* _scene = nullptr;
+            SceneEditCapture _capture;
+        };
+
+    }  // namespace
+
+    TEST_F(DrawWriteLedgerTest, ASaveLeavesOutWhatADrawWroteIntoAnInstance) {
+        const String authored = Save();
+        ASSERT_NE(authored.find(kBareReference), String::npos) << authored.c_str();
+        Probe().onDraw = [this] { WriteTheScreen(); };
+
+        _scene->Draw();
+
+        EXPECT_EQ(Save(), authored);
+        ExpectTheScreenDrawn();
+        _scene->Draw();
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, ASaveLeavesOutWhatADrawWroteIntoAnInlineNode) {
+        const String authored = Save();
+        QuadRendererComponent& quad = Require(Node("Driver").GetComponent<QuadRendererComponent>());
+
+        DrawOnce([this, &quad] {
+            MoveToX(DriverTransform(), kDrawnX);
+            quad.SetEnabled(false);
+        });
+
+        EXPECT_EQ(Save(), authored);
+        EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kDrawnX);
+        EXPECT_FALSE(quad.IsEnabled());
+    }
+
+    TEST_F(DrawWriteLedgerTest, AValueSetByHandAfterADrawIsSaved) {
+        DrawDriverX(kDrawnX);
+        EditDriverX(kPersonX);
+        _scene->Draw();
+
+        const String saved = Save();
+
+        EXPECT_NE(saved.find(R"(x="70")"), String::npos) << saved.c_str();
+    }
+
+    TEST_F(DrawWriteLedgerTest, ADrawThatWritesEveryFrameOverAnEditLeavesTheEditToBeSaved) {
+        Probe().onDraw = [this] { MoveToX(DriverTransform(), kDrawnX); };
+        _scene->Draw();
+        EditDriverX(kPersonX);
+        _scene->Draw();
+
+        const String saved = Save();
+
+        EXPECT_NE(saved.find(R"(x="70")"), String::npos) << saved.c_str();
+        EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kDrawnX);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnUndoThatBringsTheDrawnValueBackIsNoEdit) {
+        const String authored = Save();
+        DrawDriverX(kDrawnX);
+        EditDriverX(kPersonX);
+        _scene->Draw();
+
+        ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+
+        EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kDrawnX);
+        EXPECT_EQ(Save(), authored);
+        // The redo brings the edit back as one, and its undo the drawn value, with no draw in between
+        ASSERT_EQ(CoreManager::GetSceneEditHistory().Redo(*_scene), EditResult::Applied);
+        EXPECT_NE(Save().find(R"(x="70")"), String::npos);
+        ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, TheDrawnValueSetByHandStaysAnEditThroughTheUndoOfSomethingElse) {
+        DrawDriverX(kDrawnX);
+        EditDriverX(kPersonX);
+        _scene->Draw();
+        EditDriverX(kDrawnX);
+        _scene->Draw();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(history.SetNodeLayer(*_scene, Node("Driver"), 2));
+
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+
+        const String saved = Save();
+        EXPECT_NE(saved.find(R"(x="50")"), String::npos) << saved.c_str();
+    }
+
+    TEST_F(DrawWriteLedgerTest, ADrawThatWritesTheAuthoredValueBackLeavesNoRecord) {
+        DrawWriteLedger& ledger = CoreManager::GetDrawWriteLedger();
+        const FieldDesc& x = Require(FindDriverXField());
+        DrawDriverX(kDrawnX);
+        const String* const authored = ledger.FindAuthoredText(DriverTransform(), nullptr, nullptr, x);
+        ASSERT_NE(authored, nullptr);
+        EXPECT_NE(authored->find("10"), String::npos) << authored->c_str();
+
+        DrawDriverX(kAuthoredX);
+
+        EXPECT_EQ(ledger.FindAuthoredText(DriverTransform(), nullptr, nullptr, x), nullptr);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnElementInsertedAboveADrawnOneLeavesNoOverrideOfIt) {
+        const String authored = Save();
+        DrawOnce([this] { EXPECT_TRUE(UICanvasComponent::SetElementVisibleByName(*_scene, "Seat"_intern, false)); });
+
+        ASSERT_TRUE(CoreManager::GetSceneEditHistory().InsertListElement(*_scene, Canvas(), "elements[0].children", 0, "UIElement").has_value());
+        _scene->Draw();
+        const String saved = Save();
+
+        EXPECT_NE(saved, authored) << "the inserted element is saved";
+        EXPECT_EQ(saved.find(R"(visible="false")"), String::npos) << saved.c_str();
+        EXPECT_FALSE(Element("Seat"_intern).style.visible);
+    }
+
+    TEST_F(DrawWriteLedgerTest, ADuplicateOfAnInstanceCopiesTheAuthoredValues) {
+        DrawOnce([this] { WriteTheScreen(); });
+
+        const IntrusivePtr<SceneNode> copy = CoreManager::GetSceneEditHistory().DuplicateNode(*_scene, Node("Screen"));
+
+        ASSERT_TRUE(copy);
+        ExpectTheScreenAuthored(copy->GetName().ToStringView());
+        ExpectTheScreenDrawn();
+    }
+
+    TEST_F(DrawWriteLedgerTest, TheRecordsLastThroughAPlayAndItsStop) {
+        const String authored = Save();
+        DrawOnce([this] { WriteTheScreen(); });
+        PlaySession& session = CoreManager::GetPlaySession();
+
+        session.Play(true);
+        session.Stop();
+
+        ExpectTheScreenDrawn();
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, ARemovedNodeThatAnUndoBringsBackStillLeavesTheDrawOut) {
+        const String authored = Save();
+        DrawOnce([this] { WriteTheScreen(); });
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(history.RemoveNode(*_scene, Node("Screen")));
+        _scene->Draw();
+
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+
+        ExpectTheScreenDrawn();
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, OutsideTheEditStateWhatADrawWroteIsSaved) {
+        const String authored = Save();
+        DrawOnce([this] { WriteTheScreen(); });
+        // The Game mode runs the scenes as they are
+        CoreManager::GetPlaySession().Play(false);
+        DrawDriverX(kDrawnX);
+
+        const String saved = Save();
+
+        EXPECT_EQ(saved.find(kBareReference), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find(R"(x="50")"), String::npos) << saved.c_str();
+        ExpectTheScreenDrawn();
+    }
+
+    TEST_F(DrawWriteLedgerTest, AuthoredViewsNestAndGiveTheDrawnValuesBack) {
+        DrawOnce([this] { WriteTheScreen(); });
+
+        {
+            const AuthoredView outer(*_scene);
+            ExpectTheScreenAuthored();
+            {
+                const AuthoredView inner(*_scene);
+                ExpectTheScreenAuthored();
+            }
+            ExpectTheScreenAuthored();
+        }
+
+        ExpectTheScreenDrawn();
+    }
+
+    TEST_F(DrawWriteLedgerTest, SettledDrawsOfAnEditedSceneAllocateNothing) {
+        // One record a person's value supersedes, and those the draws go on writing
+        DrawDriverX(kDrawnX);
+        MoveToX(DriverTransform(), kPersonX);
+        Probe().onDraw = [this] {
+            UICanvasComponent::SetVisibleByName(*_scene, "Screen"_intern, true);
+            UICanvasComponent::SetElementVisibleByName(*_scene, "Seat"_intern, false);
+            Image().sprite = DrawnSprite();
+        };
+        for (int32_t i = 0; i < kSettlingDraws; ++i) {
+            _scene->Draw();
+        }
+
+        ExpectNoAllocations([this] {
+            _scene->Draw();
+            _scene->Draw();
+        });
+    }
+
+}  // namespace BECore::Tests

@@ -1,5 +1,6 @@
 #include "Scene.h"
 
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
@@ -88,7 +89,11 @@ namespace BECore {
             renderer->SetViewTransform(_viewTransform);
         }
 
+        // While the scenes are edited, what a component writes in this pass is noted: a save leaves it out
+        DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
+        drawn.BeginDraw(*this);
         SceneDrawSystem::Run(*this);
+        drawn.EndDraw(*this);
 
         // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
         if (renderer) {
