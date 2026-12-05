@@ -63,6 +63,9 @@ namespace BECore {
     }
 
     std::expected<void, String> UnpackBundle(const Path& source, const Path& destination) {
+        if (source == destination) {
+            return std::unexpected(Format("The bundle cannot be unpacked onto its own source '{}'", source.View()));
+        }
         const auto sourceIndexText = ReadTextFile((source / BundleLayout::kIndexFile).View());
         if (!sourceIndexText) {
             return std::unexpected(sourceIndexText.error());
@@ -103,6 +106,24 @@ namespace BECore {
             return std::unexpected(written.error());
         }
         return {};
+    }
+
+    Path BundleUnpackFolder(const Path& storage) {
+        return storage / BundleLayout::kUnpackedFolder;
+    }
+
+    std::expected<Path, String> UnpackBundleIntoStorage(const Path& source, const Path& storage) {
+        const Path legacy = storage / BundleLayout::kFolder;
+        if (GetFileInfo(legacy.View())) {
+            if (auto removed = RemoveTree(legacy.View()); !removed) {
+                return std::unexpected(removed.error());
+            }
+        }
+        Path unpacked = BundleUnpackFolder(storage);
+        if (auto result = UnpackBundle(source, unpacked); !result) {
+            return std::unexpected(result.error());
+        }
+        return unpacked;
     }
 
     Path MobileAppStorage() {
