@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/SchemaHash.h>
+#include <BECore/Scene/Overrides/NodeOverridePatch.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 
 namespace BECore {
@@ -44,10 +45,8 @@ namespace BECore {
 
         /// A field written in both spellings in one override has no single winner; empty when fine, else the reason
         String CheckFieldSpelling(pugi::xml_node source, StringView type) {
-            for (pugi::xml_attribute attr = source.first_attribute(); attr; attr = attr.next_attribute()) {
-                if (StringView{attr.name()} != kComponentTypeAttribute && source.child(attr.name())) {
-                    return Format("component '{}': field '{}' is written both as an attribute and as an element", type, attr.name());
-                }
+            if (const StringView field = FindFieldInBothSpellings(source, kComponentTypeAttribute); !field.empty()) {
+                return Format("component '{}': field '{}' is written both as an attribute and as an element", type, field);
             }
             return {};
         }
@@ -109,47 +108,6 @@ namespace BECore {
                 overrides.push_back({source, target});
             }
             return true;
-        }
-
-        void SetAttribute(pugi::xml_node node, const char* name, const char* value) {
-            pugi::xml_attribute attr = node.attribute(name);
-            if (!attr) {
-                attr = node.append_attribute(name);
-            }
-            attr.set_value(value);
-        }
-
-        /// Writes the override's fields over @p target; each field is replaced whole, in the spelling of the override
-        void MergeComponent(pugi::xml_node target, pugi::xml_node source) {
-            for (pugi::xml_attribute attr = source.first_attribute(); attr; attr = attr.next_attribute()) {
-                if (StringView{attr.name()} == kComponentTypeAttribute) {
-                    continue;
-                }
-                while (target.remove_child(attr.name())) {
-                }
-                SetAttribute(target, attr.name(), attr.value());
-            }
-
-            for (pugi::xml_node field = source.first_child(); field; field = field.next_sibling()) {
-                // One pass per distinct name: a repeated element is copied together with its first one
-                if (field.type() != pugi::node_element || field.previous_sibling(field.name())) {
-                    continue;
-                }
-                target.remove_attribute(field.name());
-                const pugi::xml_node first = target.child(field.name());
-                for (pugi::xml_node copy = field; copy; copy = copy.next_sibling(field.name())) {
-                    if (first) {
-                        target.insert_copy_before(copy, first);
-                    } else {
-                        target.append_copy(copy);
-                    }
-                }
-                for (pugi::xml_node old = first; old;) {
-                    const pugi::xml_node next = old.next_sibling(field.name());
-                    target.remove_child(old);
-                    old = next;
-                }
-            }
         }
 
         /// Parses @p file into @p out and checks that its document element is a node that is not a reference itself and, when
@@ -296,7 +254,7 @@ namespace BECore {
                 return false;
             }
             if (markSource) {
-                SetAttribute(node, kNodeSourceAttribute.data(), ref);
+                SetXmlAttribute(node, kNodeSourceAttribute.data(), ref);
             }
             return true;
         }
@@ -359,11 +317,11 @@ namespace BECore {
 
         for (const StringView name : kNodeOverrideAttributes) {
             if (const pugi::xml_attribute attr = reference.attribute(name.data())) {
-                SetAttribute(node, name.data(), attr.value());
+                SetXmlAttribute(node, name.data(), attr.value());
             }
         }
         for (const ComponentOverride& item : overrides) {
-            MergeComponent(item.target, item.source);
+            MergeOverrideFields(item.target, item.source, kComponentTypeAttribute);
         }
         return true;
     }
