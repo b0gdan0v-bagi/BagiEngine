@@ -77,7 +77,9 @@ namespace BECore {
         struct Bound {
             IntrusivePtr<SdlGpuPipeline> pipeline;
             Array<bool, kConstantsSlotCount> constantsSet{};
+            // A slot holds one of the two
             Array<IntrusivePtr<SdlGpuTexture>, kMaxTextureSlots> textures;
+            Array<IntrusivePtr<SdlGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             bool hasVertexBuffer = false;
             uint32_t indexCapacity = 0;  // in indices, 0 without an index buffer
             // SDL forgets the textures of a pipeline bound before, so they are bound at the draw
@@ -87,6 +89,8 @@ namespace BECore {
         void Report(SdlGpuFault fault, StringView reason);
         // True in a recording pass; outside any pass the call is reported
         [[nodiscard]] bool RequirePass(StringView call);
+        // False and reported for a slot past the last one
+        [[nodiscard]] bool CheckSlot(uint32_t slot);
         [[nodiscard]] bool HasAllInputs();
         void BindTextures();
 
@@ -95,6 +99,7 @@ namespace BECore {
         SdlGpuObjects* _objects = nullptr;
         SdlGpuDriver _driver = SdlGpuDriver::Metal;
         SDL_GPUSampler* _textureSampler = nullptr;
+        SDL_GPUSampler* _depthSampler = nullptr;
 
         SdlGpuPassState _pass = SdlGpuPassState::Closed;
         // Of the open pass

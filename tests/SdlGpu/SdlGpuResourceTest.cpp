@@ -119,6 +119,12 @@ namespace BECore::Tests {
             ExpectPipeline(device, writeOnly);
 
             ExpectPipeline(device, Renderer3D::MakeShadowedLitPipelineDesc());
+
+            ExpectPipeline(device, Renderer3D::MakeShadowDepthPipelineDesc());
+            PipelineDesc untested = Renderer3D::MakeShadowDepthPipelineDesc();
+            untested.depthTest = false;
+            untested.cullMode = CullMode::None;
+            ExpectPipeline(device, untested);
         });
     }
 
@@ -138,6 +144,10 @@ namespace BECore::Tests {
             noNormal.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
             noNormal.vertexLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, offsetof(Vertex3D, uv));
             ExpectRefusal(device, noNormal, "reads location 1");
+
+            PipelineDesc withColor = Renderer3D::MakeShadowDepthPipelineDesc();
+            withColor.colorAttachment = true;
+            ExpectRefusal(device, withColor, "no fragment stage");
 
             // A rule every backend applies (ValidatePipelineDesc)
             PipelineDesc noDepthFormat = Renderer3D::MakeLitPipelineDesc();

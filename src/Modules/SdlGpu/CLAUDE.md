@@ -17,7 +17,9 @@ An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`
 
 `GetGpuDevice()` makes it on the first call after a start; `Destroy()` takes it first, and a caller that still holds it gets nothing from it. Its contract is that of `RecordingGpuDevice` and of the Vulkan device (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Frame integration", "Dropped calls"); a rule both devices need and that needs no GPU type goes into `GpuValidation`.
 
-- Passes are recorded into the frame's command buffer; without one (no `BeginFrame()`) they are skipped silently. A load of a back buffer nothing wrote this frame clears to the frame colour, and one of a depth texture nothing wrote clears too. Depth-only passes and `SetDepthTexture()` are refused so far.
+- Passes are recorded into the frame's command buffer; without one (no `BeginFrame()`) they are skipped silently. A load of a back buffer nothing wrote this frame clears to the frame colour, and one of a depth texture nothing wrote clears too.
+- A depth-only pass opens no colour target, has the size of its depth texture and counts no colour image as written, so a frame of such passes alone is still cleared to the frame colour at `Present()`.
+- A depth texture is sampled in the fragment slots of the textures, through a sampler of the device that is nearest and compares nothing. SDL orders the writes of a pass before the samples of a later one by itself.
 - **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
 - Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
 

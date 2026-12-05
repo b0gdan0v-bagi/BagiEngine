@@ -1,11 +1,11 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <Common/GpuQuads.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
-#include <Vulkan/VulkanGpuTestSupport.h>
 #include <Vulkan/VulkanTestSupport.h>
 #include <cmath>
 
