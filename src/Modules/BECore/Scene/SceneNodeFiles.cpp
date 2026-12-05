@@ -329,13 +329,7 @@ namespace BECore {
 
             /// Expands what is a reference in the `<children>` of @p node, at any depth
             void ExpandChildren(pugi::xml_node node, NodeFileLoaderRef loader) {
-                for (pugi::xml_node list = node.child(kChildrenElementName.data()); list; list = list.next_sibling(kChildrenElementName.data())) {
-                    pugi::xml_node next;
-                    for (pugi::xml_node child = list.child(kNodeElementName.data()); child; child = next) {
-                        next = child.next_sibling(kNodeElementName.data());
-                        ExpandNode(child, loader);
-                    }
-                }
+                VisitChildNodes(node, [this, loader](pugi::xml_node child) { ExpandNode(child, loader); });
             }
 
             /// How many references written where the expansion was asked to look were replaced below the nodes it was given
@@ -395,13 +389,7 @@ namespace BECore {
         void ExpandSceneNode(pugi::xml_node el, StringView scene, NodeExpander& expander, NodeFileLoaderRef loader, NodeExpansion& result) {
             const pugi::xml_attribute refAttr = el.attribute(kNodeRefAttribute.data());
             if (!refAttr) {
-                for (pugi::xml_node list = el.child(kChildrenElementName.data()); list; list = list.next_sibling(kChildrenElementName.data())) {
-                    pugi::xml_node next;
-                    for (pugi::xml_node child = list.child(kNodeElementName.data()); child; child = next) {
-                        next = child.next_sibling(kNodeElementName.data());
-                        ExpandSceneNode(child, scene, expander, loader, result);
-                    }
-                }
+                VisitChildNodes(el, [&](pugi::xml_node child) { ExpandSceneNode(child, scene, expander, loader, result); });
                 return;
             }
 
@@ -427,11 +415,7 @@ namespace BECore {
             const StringView sceneName = sceneEl.attribute(kSceneNameAttribute.data()).as_string();
 
             for (pugi::xml_node nodesEl = sceneEl.child(kNodesElementName.data()); nodesEl; nodesEl = nodesEl.next_sibling(kNodesElementName.data())) {
-                pugi::xml_node next;
-                for (pugi::xml_node el = nodesEl.child(kNodeElementName.data()); el; el = next) {
-                    next = el.next_sibling(kNodeElementName.data());
-                    ExpandSceneNode(el, sceneName, expander, loader, result);
-                }
+                VisitListedNodes(nodesEl, [&](pugi::xml_node el) { ExpandSceneNode(el, sceneName, expander, loader, result); });
             }
         }
 
@@ -439,6 +423,20 @@ namespace BECore {
 
     bool SameItemIdentity(pugi::xml_node left, pugi::xml_node right, Span<const StringView> identity) {
         return eastl::all_of(identity.begin(), identity.end(), [&](StringView attribute) { return StringView{left.attribute(attribute.data()).value()} == right.attribute(attribute.data()).value(); });
+    }
+
+    void VisitListedNodes(pugi::xml_node list, FunctionRef<void(pugi::xml_node)> visit) {
+        pugi::xml_node next;
+        for (pugi::xml_node node = list.child(kNodeElementName.data()); node; node = next) {
+            next = node.next_sibling(kNodeElementName.data());
+            visit(node);
+        }
+    }
+
+    void VisitChildNodes(pugi::xml_node node, FunctionRef<void(pugi::xml_node)> visit) {
+        for (pugi::xml_node list = node.child(kChildrenElementName.data()); list; list = list.next_sibling(kChildrenElementName.data())) {
+            VisitListedNodes(list, visit);
+        }
     }
 
     bool IsValidNodeRef(StringView ref) {
@@ -530,6 +528,13 @@ namespace BECore {
             const String virtualPath = Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension);
             // No layer has it: what a mount that is not a layer of `config` resolves to, and the usual "does not exist"
             return ReadNodeFile(found.xml.Empty() ? fs.ResolvePath(virtualPath) : found.xml, out, error, virtualPath);
+        };
+    }
+
+    NodeFileLoader MakeFailingNodeLoader(StringView reason) {
+        return [reason = String(reason)](StringView, pugi::xml_document&, String& error) {
+            error = reason;
+            return false;
         };
     }
 

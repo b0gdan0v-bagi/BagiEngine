@@ -111,6 +111,9 @@ namespace BECore {
 
         void MarkSaved();
 
+        /// Drops the steps and nothing else, for objects of the scene made anew by what is no step: what was unsaved stays so, what was saved stays so
+        void DropSteps();
+
         /// Drops the steps, the binding and the unsaved mark; in a trial, those of the trial
         void Clear();
 

@@ -75,10 +75,7 @@ namespace BECore {
     }
 
     void CookNodeDocument(StringView stem, const XmlNode& root, BinarySerializer& writer, Vector<String>& findings) {
-        const auto noFiles = [](StringView, pugi::xml_document&, String& error) {
-            error = "this cook was given no node files to read";
-            return false;
-        };
+        const NodeFileLoader noFiles = MakeFailingNodeLoader("this cook was given no node files to read");
         CookNodeDocument(stem, root, {}, noFiles, writer, findings);
     }
 

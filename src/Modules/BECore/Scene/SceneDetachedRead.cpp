@@ -129,10 +129,7 @@ namespace BECore {
     }
 
     DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what) {
-        const auto noFiles = [](StringView, pugi::xml_document&, String& error) {
-            error = "this read was given no node files";
-            return false;
-        };
+        const NodeFileLoader noFiles = MakeFailingNodeLoader("this read was given no node files");
         return ReadNodeFileDetached(root, {}, noFiles, diagnostics, what);
     }
 

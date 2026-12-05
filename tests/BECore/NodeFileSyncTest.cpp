@@ -1,0 +1,387 @@
+// A node file that changed on disk reaches the instances of the edited scenes, each of which keeps its own difference to the file.
+
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/Components/ClickableComponent.h>
+#include <BECore/Scene/Components/ClipRectComponent.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        // One and Two are instances at the top, Three holds an instance a patch added and lacks a component of its file, Below stands under an inline node
+        constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node ref="nodes/Badge" name="One"/>
+  <node ref="nodes/Badge" name="Two"><components><component type="QuadRendererComponent"><color r="200" g="2" b="3" a="255"/></component></components></node>
+  <node ref="nodes/Badge" name="Three">
+    <patch-remove at-path="components[type=ClipRectComponent]"/>
+    <patch-add at-path="children[Added]"><node ref="nodes/Leaf" name="Added"/></patch-add>
+  </node>
+  <node ref="nodes/Panel"/>
+  <node name="Holder"><components><component type="TransformComponent"/></components><children><node ref="nodes/Badge" name="Below"/></children></node>
+</nodes></scene></scenes></SceneManager>)";
+
+        constexpr const char* kQuad = R"(<component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>)";
+        constexpr const char* kClip = R"(<component type="ClipRectComponent"/>)";
+        constexpr const char* kRect = R"(<component type="RectComponent" width="30" height="40"/>)";
+        constexpr const char* kClickable = R"(<component type="ClickableComponent" actionName="badge"/>)";
+        constexpr const char* kDot = R"(<node name="Dot"><components><component type="TransformComponent" x="1"/></components></node>)";
+        constexpr const char* kStar = R"(<node name="Star"/>)";
+
+        constexpr const char* kPanelChildren = R"(<node ref="nodes/Leaf" name="Inner"><components><component type="TransformComponent" y="2"/></components></node>)";
+
+        constexpr float kBadgeX = 10.0f;
+        constexpr float kNewX = 50.0f;
+        constexpr float kLeafX = 7.0f;
+        constexpr float kDrawnX = 90.0f;
+        constexpr float kPersonX = 33.0f;
+        constexpr float kInnerY = 2.0f;
+        constexpr uint8_t kBadgeRed = 1;
+        constexpr uint8_t kTwoRed = 200;
+        constexpr size_t kBadgeInstances = 4;
+
+        /// What a Badge file holds; the default is what the scene is loaded from
+        struct Badge {
+            float x = kBadgeX;
+            String components = Format("{}{}{}", kRect, kQuad, kClip);
+            String children = kDot;
+            StringView attributes;
+        };
+
+        class NodeFileSyncTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _folder = TestTempDirectory("BagiEngineNodeFileSyncTest");
+                RemoveDirectory(_folder);
+                WriteBadge({});
+                WriteLeaf(kLeafX);
+                WritePanel(0.0f);
+                _fileSystem.AddContentRoot(_folder / "root");
+                _fileSystem.Initialize();
+                ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
+                const NodeFileLoader loader = _images.MakeLoader();
+                _manager = LoadSceneManager(_config.GetRoot(), loader);
+                _manager->Initialize();
+                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NE(_scene, nullptr);
+                EngineEnvironment::UseSceneManager(_manager);
+                CoreManager::GetSceneEditHistory().Clear();
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetPlaySession().BeginEditing();
+            }
+
+            void TearDown() override {
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetSceneEditHistory().Clear();
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+                RemoveDirectory(_folder);
+            }
+
+            Path NodeFile(StringView name) const {
+                return _folder / "root" / "config" / "nodes" / Format("{}.xml", name);
+            }
+
+            void WriteNodeFile(StringView name, StringView attributes, StringView components, StringView children) const {
+                WriteFile(NodeFile(name),
+                          Format(R"(<node name="{}" contentVersion="{}"{}><components>{}</components><children>{}</children></node>)", name, kContentVersion, attributes, components, children));
+            }
+
+            void WriteBadge(const Badge& badge) const {
+                WriteNodeFile("Badge", badge.attributes, Format(R"(<component type="TransformComponent" x="{}"/>{})", badge.x, badge.components), badge.children);
+            }
+
+            void WriteLeaf(float x) const {
+                WriteNodeFile("Leaf", "", Format(R"(<component type="TransformComponent" x="{}"/>)", x), "");
+            }
+
+            void WritePanel(float x) const {
+                WriteNodeFile("Panel", "", Format(R"(<component type="TransformComponent" x="{}"/>)", x), kPanelChildren);
+            }
+
+            SceneNode& Node(StringView name) const {
+                return Require(FindNodeBelow(_scene->GetRootNode(), name));
+            }
+
+            bool Has(StringView name) const {
+                return FindNodeBelow(_scene->GetRootNode(), name) != nullptr;
+            }
+
+            SceneNode& Child(StringView parent, StringView name) const {
+                return Require(FindNodeBelow(Node(parent), name));
+            }
+
+            static TransformComponent& TransformOf(const SceneNode& node) {
+                return Require(node.GetComponent<TransformComponent>());
+            }
+
+            static float XOf(const SceneNode& node) {
+                return TransformOf(node).GetPosition2D().x;
+            }
+
+            static uint8_t RedOf(const SceneNode& node) {
+                return Require(node.GetComponent<QuadRendererComponent>())._color.r;
+            }
+
+            /// The scene document as a save through the images writes it now
+            String Written() {
+                XmlDocument document;
+                EXPECT_TRUE(document.LoadFromString(kSceneConfig));
+                const NodeFileLoader loader = _images.MakeLoader();
+                const AuthoredView authored(*_scene);
+                EXPECT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), *_scene, &loader));
+                return XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode());
+            }
+
+            /// An edit of a person, as a step of the history
+            void EditX(SceneNode& node, float x) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                SceneEditCapture capture;
+                IComponent* const edited[] = {&TransformOf(node)};
+                history.BeginEdit(*_scene, capture, edited);
+                TransformOf(node).SetPosition2D({x, 0.0f});
+                EXPECT_TRUE(history.CommitEdit(*_scene, capture, "Move"));
+            }
+
+            Path _folder;
+            FileSystem _fileSystem;
+            NodeFileImages _images{_fileSystem};
+            NodeFileSync _sync{_images};
+            XmlDocument _config;
+            IntrusivePtr<SceneManager> _manager;
+            Scene* _scene = nullptr;
+        };
+
+        TEST_F(NodeFileSyncTest, AChangedFieldReachesEveryInstanceAndEachKeepsItsOwnDifference) {
+            EXPECT_EQ(_sync.Apply(), 0u);
+            const SceneNode* const panel = &Node("Panel");
+            const SceneNode* const holder = &Node("Holder");
+
+            WriteBadge({.x = kNewX});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+            EXPECT_EQ(XOf(Node("Two")), kNewX);
+            EXPECT_EQ(RedOf(Node("One")), kBadgeRed);
+            EXPECT_EQ(RedOf(Node("Two")), kTwoRed);
+            EXPECT_EQ(XOf(Child("Holder", "Below")), kNewX);
+            // What does not use the file is left alone
+            EXPECT_EQ(&Node("Panel"), panel);
+            EXPECT_EQ(&Node("Holder"), holder);
+            EXPECT_EQ(_sync.Apply(), 0u);
+        }
+
+        TEST_F(NodeFileSyncTest, ComponentsAndChildrenTheFileGainsAndLosesFollowAndTheInstancesOwnStay) {
+            WriteBadge({.components = Format("{}{}{}", kQuad, kClip, kClickable), .children = kStar});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+
+            EXPECT_FALSE(Node("One").GetComponent<RectComponent>());
+            EXPECT_TRUE(Node("One").GetComponent<ClickableComponent>());
+            EXPECT_TRUE(Node("One").GetComponent<ClipRectComponent>());
+            EXPECT_EQ(FindNodeBelow(Node("One"), "Dot"), nullptr);
+            EXPECT_NE(FindNodeBelow(Node("One"), "Star"), nullptr);
+
+            EXPECT_FALSE(Node("Three").GetComponent<ClipRectComponent>());
+            EXPECT_TRUE(Node("Three").GetComponent<ClickableComponent>());
+            EXPECT_NE(FindNodeBelow(Node("Three"), "Star"), nullptr);
+            EXPECT_EQ(Child("Three", "Added").GetSourceRef(), "nodes/Leaf"_intern);
+        }
+
+        TEST_F(NodeFileSyncTest, ANestedFileReachesTheInstancesThatHoldIt) {
+            const SceneNode* const one = &Node("One");
+
+            WriteLeaf(kNewX);
+            EXPECT_EQ(_sync.Apply(), 2u);
+
+            EXPECT_EQ(XOf(Child("Panel", "Inner")), kNewX);
+            EXPECT_EQ(TransformOf(Child("Panel", "Inner")).GetPosition2D().y, kInnerY);
+            EXPECT_EQ(XOf(Child("Three", "Added")), kNewX);
+            EXPECT_EQ(&Node("One"), one);
+        }
+
+        TEST_F(NodeFileSyncTest, AnInstanceThatOverridesAComponentTheNewFileLacksKeepsItsValues) {
+            const SceneNode* const two = &Node("Two");
+            LogRecorder log;
+
+            WriteBadge({.x = kNewX, .components = Format("{}{}", kRect, kClip)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances - 1);
+            LogEvent::Flush();
+
+            EXPECT_EQ(&Node("Two"), two);
+            EXPECT_EQ(RedOf(Node("Two")), kTwoRed);
+            EXPECT_EQ(XOf(Node("Two")), kBadgeX);
+            EXPECT_FALSE(Node("One").GetComponent<QuadRendererComponent>());
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"'Two'", "keeps its values"}), 1u);
+        }
+
+        TEST_F(NodeFileSyncTest, AnInstanceThatWouldLoseANestedInstanceKeepsItsValues) {
+            const SceneNode* const panel = &Node("Panel");
+            LogRecorder log;
+
+            // The Panel file overrides the transform of the Leaf it nests, so without one that reference is dropped
+            WriteNodeFile("Leaf", "", "", "");
+            EXPECT_EQ(_sync.Apply(), 1u);
+            LogEvent::Flush();
+
+            EXPECT_EQ(&Node("Panel"), panel);
+            EXPECT_EQ(XOf(Child("Panel", "Inner")), kLeafX);
+            EXPECT_FALSE(Child("Three", "Added").GetComponent<TransformComponent>());
+            EXPECT_NE(log.Find(LogLevel::Warning, {"'Panel'", "keeps its values", "nested instance"}), nullptr);
+        }
+
+        TEST_F(NodeFileSyncTest, APatchWhoseTargetTheFileLostWarnsAsALoadDoes) {
+            LogRecorder log;
+
+            WriteBadge({.x = kNewX, .components = Format("{}{}", kRect, kQuad)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+            LogEvent::Flush();
+
+            EXPECT_EQ(XOf(Node("Three")), kNewX);
+            EXPECT_NE(log.Find(LogLevel::Warning, {"'Three'", "ClipRectComponent", "skipped"}), nullptr);
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatStopsLoadingChangesNothingAndAppliesOnceItIsGood) {
+            LogRecorder log;
+
+            WriteFile(NodeFile("Badge"), "<node name=");
+            EXPECT_EQ(_sync.Apply(), 0u);
+            EXPECT_EQ(_sync.Apply(), 0u);
+            LogEvent::Flush();
+            EXPECT_EQ(log.Count(LogLevel::Warning, {"nodes/Badge", "no longer loads"}), 1u);
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+
+            WriteBadge({.x = kNewX});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+        }
+
+        TEST_F(NodeFileSyncTest, TheNewNodesHaveTheRuntimeIdsAndEditorFlagsOfTheOldOnes) {
+            Node("One").SetEditorFlags(EditorFlags::Hidden);
+            Child("One", "Dot").SetEditorFlags(EditorFlags::Locked);
+            const uint64_t one = Node("One").GetRuntimeId();
+            const uint64_t dot = Child("One", "Dot").GetRuntimeId();
+            const uint64_t below = Child("Holder", "Below").GetRuntimeId();
+            const SceneNode* const old = &Node("One");
+
+            WriteBadge({.x = kNewX, .children = Format("{}{}", kStar, kDot)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+
+            EXPECT_NE(&Node("One"), old);
+            EXPECT_EQ(Node("One").GetRuntimeId(), one);
+            EXPECT_EQ(Node("One").GetEditorFlags(), EditorFlags::Hidden);
+            EXPECT_FALSE(Node("One").IsGenerated());
+            EXPECT_EQ(Child("One", "Dot").GetRuntimeId(), dot);
+            EXPECT_EQ(Child("One", "Dot").GetEditorFlags(), EditorFlags::Locked);
+            EXPECT_NE(Child("One", "Star").GetRuntimeId(), dot);
+            EXPECT_EQ(Child("Holder", "Below").GetRuntimeId(), below);
+            // The order of the nodes is that of the scene as it was
+            const auto& nodes = _scene->GetRootNode().GetChildren();
+            ASSERT_EQ(nodes.size(), 5u);
+            EXPECT_EQ(nodes[0]->GetName(), "One"_intern);
+            EXPECT_EQ(nodes[1]->GetName(), "Two"_intern);
+            EXPECT_EQ(nodes[2]->GetName(), "Three"_intern);
+            EXPECT_EQ(nodes[3]->GetName(), "Panel"_intern);
+        }
+
+        TEST_F(NodeFileSyncTest, AChangeThatReplacesNothingKeepsTheStepsOfTheHistory) {
+            // As the editor's own save of a value into the only instance of a file: the live node holds what the file gets
+            EditX(Node("Panel"), kPersonX);
+            const uint64_t version = _images.GetVersion();
+
+            WritePanel(kPersonX);
+            EXPECT_EQ(_sync.Apply(), 0u);
+
+            EXPECT_NE(_images.GetVersion(), version);
+            EXPECT_EQ(CoreManager::GetSceneEditHistory().GetSteps().GetStepCount(), 1u);
+            EXPECT_TRUE(CoreManager::GetSceneEditHistory().IsDirty());
+        }
+
+        TEST_F(NodeFileSyncTest, AReplacementDropsTheStepsAndKeepsTheUnsavedMark) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            EditX(Node("Holder"), kPersonX);
+
+            WriteBadge({.x = kNewX});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+            EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+            EXPECT_TRUE(history.IsDirty());
+
+            history.MarkSaved();
+            EditX(Node("Holder"), kDrawnX);
+            history.MarkSaved();
+            WriteBadge({});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+            EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+            EXPECT_FALSE(history.IsDirty());
+        }
+
+        TEST_F(NodeFileSyncTest, ARequestWaitsThroughAPlayAndAppliesAfterItsStop) {
+            PlaySession& session = CoreManager::GetPlaySession();
+            session.Play(false);
+            WriteBadge({.x = kNewX});
+
+            EXPECT_EQ(_sync.Apply(), 0u);
+            _sync.Request();
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+
+            session.Stop();
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+        }
+
+        TEST_F(NodeFileSyncTest, WhatADrawWroteIsNotCarriedIntoTheNewInstance) {
+            DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
+            drawn.BeginDraw(*_scene);
+            TransformOf(Node("One")).SetPosition2D({kDrawnX, 0.0f});
+            drawn.EndDraw(*_scene);
+
+            WriteBadge({.components = Format("{}{}", kQuad, kClip)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+            const AuthoredView authored(*_scene);
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+        }
+
+        TEST_F(NodeFileSyncTest, ASaveBeforeAndAfterTheApplyWritesTheSameScene) {
+            const String untouched = Written();
+
+            WriteBadge({.x = kNewX, .components = Format("{}{}{}{}", kRect, kQuad, kClip, kClickable), .children = Format("{}{}", kDot, kStar)});
+            WriteLeaf(kNewX);
+            const String before = Written();
+            EXPECT_GT(_sync.Apply(), 0u);
+
+            EXPECT_EQ(before, untouched);
+            EXPECT_EQ(Written(), before);
+        }
+
+    }  // namespace
+
+}  // namespace BECore::Tests

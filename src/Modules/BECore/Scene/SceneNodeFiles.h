@@ -111,6 +111,12 @@ namespace BECore {
     /// A loader as a parameter that is only called during the call (it is passed down, never stored)
     using NodeFileLoaderRef = FunctionRef<NodeFileLoaderSignature>;
 
+    /// Calls @p visit with every `<node>` of @p list, such as a `<children>`; @p visit may replace or remove the one it is given
+    void VisitListedNodes(pugi::xml_node list, FunctionRef<void(pugi::xml_node)> visit);
+
+    /// VisitListedNodes() of every `<children>` of the `<node>` @p node
+    void VisitChildNodes(pugi::xml_node node, FunctionRef<void(pugi::xml_node)> visit);
+
     /**
      * @brief The node files whose content is being read, outermost first: none for the text of a scene, `{F}` for the content of
      * the node file F. A reference written there must name none of them (it would close a cycle)
@@ -236,6 +242,9 @@ namespace BECore {
      * a cooked node as on its XML. @p fs must outlive the loader.
      */
     NodeFileLoader MakeFileSystemNodeLoader(const FileSystem& fs);
+
+    /// Loader of a read that has no node files: every load fails with @p reason
+    NodeFileLoader MakeFailingNodeLoader(StringView reason);
 
     /// The `.xml` that MakeFileSystemNodeLoader reads for @p ref, or why there is none to edit: no file, a cooked one, both forms in one layer, a bad reference
     std::expected<Path, String> FindEditableNodeFile(const FileSystem& fs, StringView ref);

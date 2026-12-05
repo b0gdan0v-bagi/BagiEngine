@@ -99,6 +99,12 @@ namespace BECore {
     void AppendInlineNodeElement(pugi::xml_node parent, const SceneNode& node, NodeFileLoaderRef loader, NodeFileChain chain, Vector<LostNodeLink>& lost);
 
     /**
+     * @brief Whether @p other holds the data of @p live: every own field, every component field that @p live saves and the authored children, the same way,
+     * instances told apart by their node files. As BuildNodeReference compares
+     */
+    bool HoldsSameData(const SceneNode& live, const SceneNode& other);
+
+    /**
      * @brief Appends to @p nodesEl the `<node ref="..">` that stands for @p live: its node file and the smallest overrides
      *
      * The reference is the node's SceneNode::GetSourceRef(). What differs from the node file is the override; what equals it is

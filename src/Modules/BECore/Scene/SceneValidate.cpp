@@ -366,10 +366,7 @@ namespace BECore {
         }
         const String what = Format("Content check: node file '{}'", ref.ToStringView());
         const FileSystem* const files = sources.references.files;
-        const NodeFileLoader loader = files != nullptr ? MakeFileSystemNodeLoader(*files) : NodeFileLoader([](StringView, pugi::xml_document&, String& error) {
-            error = "there is no file system";
-            return false;
-        });
+        const NodeFileLoader loader = files != nullptr ? MakeFileSystemNodeLoader(*files) : MakeFailingNodeLoader("there is no file system");
         const DetachedNode read = ReadNodeFileDetached(document.GetRoot().GetPugiNode(), ref.ToStringView(), loader, ConfigManager::GetDiagnostics(), StringView(what));
         // Without a file system a reference cannot be told from a broken one, so neither the nested nodes nor a cook of them say anything
         const bool unread = files == nullptr && !read.nestedErrors.empty();

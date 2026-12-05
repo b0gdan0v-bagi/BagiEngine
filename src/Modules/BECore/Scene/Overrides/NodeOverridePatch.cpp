@@ -167,15 +167,6 @@ namespace BECore {
             return false;
         }
 
-        /// Hands @p placed every `<node>` of the list @p list, which it may replace or take out
-        void ReportNodes(pugi::xml_node list, FunctionRef<void(pugi::xml_node)> placed) {
-            pugi::xml_node next;
-            for (pugi::xml_node node = list.child(kNodeElementName.data()); node; node = next) {
-                next = node.next_sibling(kNodeElementName.data());
-                placed(node);
-            }
-        }
-
         void ApplySet(pugi::xml_node root, pugi::xml_node found, const NodePatch& patch, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed) {
             const bool isNode = IsNodeOfTree(found, root);
             const bool writesRef = isNode && patch.element.attribute(kNodeRefAttribute.data());
@@ -195,10 +186,10 @@ namespace BECore {
             // Only what the patch wrote is told of: the list it wrote into a node, or the nodes it wrote into a list
             if (isNode && patch.element.child(kChildrenElementName.data())) {
                 for (pugi::xml_node list = found.child(kChildrenElementName.data()); list; list = list.next_sibling(kChildrenElementName.data())) {
-                    ReportNodes(list, placed);
+                    VisitListedNodes(list, placed);
                 }
             } else if (patch.element.child(kNodeElementName.data()) && StringView{found.name()} == kChildrenElementName && IsNodeOfTree(found.parent(), root)) {
-                ReportNodes(found, placed);
+                VisitListedNodes(found, placed);
             }
         }
 
@@ -239,7 +230,7 @@ namespace BECore {
             if (IsNodeOfTree(added, target)) {
                 placed(added);
             } else if (StringView{added.name()} == kChildrenElementName && IsNodeOfTree(added.parent(), target)) {
-                ReportNodes(added, placed);
+                VisitListedNodes(added, placed);
             }
         }
 

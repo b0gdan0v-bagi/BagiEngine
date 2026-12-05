@@ -173,10 +173,7 @@ namespace BECore {
         if (!configRoot) {
             return false;
         }
-        const auto noLoader = [](StringView, pugi::xml_document&, String& error) {
-            error = kNoLoaderReason;
-            return false;
-        };
+        const NodeFileLoader noLoader = MakeFailingNodeLoader(kNoLoaderReason);
         const NodeFileLoaderRef files = loader ? NodeFileLoaderRef(*loader) : NodeFileLoaderRef(noLoader);
 
         scene.PrepareForSave();

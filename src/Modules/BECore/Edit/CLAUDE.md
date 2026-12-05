@@ -55,6 +55,18 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 
 Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`, `DrawWriteLedgerTest.cpp`.
 
+## A changed node file
+
+`NodeFileSync` takes a node file that changed on disk into the instances of the loaded scenes while those are edited. A running game holds objects of the instances, so a request waits for the edit state: a Play takes the change after its Stop, the Game mode never. A generated instance is left to what made it.
+
+- **Made from, not on disk.** `NodeFileImages` (`BECore/Scene/`) keeps per node file the `<node>` the instances were made from, and whatever makes or compares an authored instance of a loaded scene reads through it, so a save ahead of the apply writes no old value as an override. A file that no longer loads keeps its image and counts as unchanged.
+- **The unit** is the first instance on a path from the root, concerned when a changed file is in its live subtree or in what its node file loaded or loads as. Its difference is the reference a save of the authored values would write against the images; that is read with the new files. So an override a scene file writes with the file's own value follows the file.
+- **A unit that cannot take the change keeps all its values**, with one warning: no reference can say its difference and keep every link below, the new files make that reference unusable (a `<component type>` override of a component the file no longer has), or an instance nested in it would be dropped. Its next save writes its difference to the new file. A patch whose target is gone is skipped with a warning, as at a load.
+- **The swap:** every new node is made before the first old one goes, between `ScenesWillRestoreEvent` and `ScenesRestoredEvent`. A new node takes the runtime id and editor flags of the old one it pairs with by name; the rest is new, as after an undo ("What was removed"), and what draws wrote into the old nodes is forgotten.
+- **History:** a replacement drops the steps and keeps the unsaved mark, since a step of a list addresses by index, which may name another element now. A change that gives every unit the data it has replaces nothing and keeps the steps, which is what an editor's own save of a value into a node file does.
+
+Tests: `tests/BECore/NodeFileSyncTest.cpp`.
+
 ## Play session
 
 A Play runs the game on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) holds the state and does the way both ways; the game is behind `IPlayHost`, since BECore knows no game.

@@ -508,6 +508,14 @@ namespace BECore {
         AppendFileInline(parent, node, loader, write);
     }
 
+    bool HoldsSameData(const SceneNode& live, const SceneNode& other) {
+        pugi::xml_document liveForm;
+        AppendComparedNode(liveForm, live, live, ComparedLinks::Named);
+        pugi::xml_document otherForm;
+        AppendComparedNode(otherForm, other, live, ComparedLinks::Named);
+        return XmlFieldDiff::CompactText(liveForm.document_element()) == XmlFieldDiff::CompactText(otherForm.document_element());
+    }
+
     bool BuildNodeReference(const SceneNode& live, NodeFileLoaderRef loader, pugi::xml_node nodesEl, String& reason, NodeFileChain chain, Vector<LostNodeLink>* lost) {
         const String ref = live.GetSourceRef().CStr();
         if (ref.empty()) {

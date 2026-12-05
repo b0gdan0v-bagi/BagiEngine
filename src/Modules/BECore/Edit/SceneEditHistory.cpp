@@ -420,6 +420,15 @@ namespace BECore {
         }
     }
 
+    void SceneEditHistory::DropSteps() {
+        ASSERT(!_group, "steps are not dropped inside a group of edits");
+        const uint64_t version = Version();
+        const bool dirty = IsDirty();
+        _steps.Clear();
+        _changedOutside = dirty;
+        ContinueVersion(version);
+    }
+
     void SceneEditHistory::Clear() {
         if (_changedOutside) {
             _changedOutside = false;

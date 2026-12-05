@@ -1,0 +1,257 @@
+#include "NodeFileSync.h"
+
+#include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneNodeInstance.h>
+#include <EASTL/algorithm.h>
+
+namespace BECore {
+
+    namespace {
+
+        using Changes = Vector<NodeFileImages::Change>;
+
+        const NodeFileImages::Change* FindChange(const Changes& changes, StringView ref) {
+            const auto found = eastl::find_if(changes.begin(), changes.end(), [ref](const NodeFileImages::Change& change) { return StringView(change.ref) == ref; });
+            return found != changes.end() ? &*found : nullptr;
+        }
+
+        /// The first authored instance on every path down from @p parent: what a save writes as one reference, with all that is below it
+        void CollectOuterInstances(const SceneNode& parent, Vector<IntrusivePtr<SceneNode>>& out) {
+            for (const IntrusivePtr<SceneNode>& child : parent.GetChildren()) {
+                if (child->IsGenerated()) {
+                    continue;
+                }
+                if (child->GetSourceRef().Empty()) {
+                    CollectOuterInstances(*child, out);
+                } else {
+                    out.push_back(child);
+                }
+            }
+        }
+
+        /// The node files of the authored instances at and below @p node, one entry per instance
+        void CollectInstanceRefs(const SceneNode& node, Vector<PoolString>& out) {
+            if (!node.GetSourceRef().Empty()) {
+                out.push_back(node.GetSourceRef());
+            }
+            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                if (!child->IsGenerated()) {
+                    CollectInstanceRefs(*child, out);
+                }
+            }
+        }
+
+        /// Whether a load of the node file @p ref through @p loader asks for a changed file, @p ref itself or one it nests
+        bool LoadReadsChange(PoolString ref, NodeFileLoaderRef loader, const Changes& changes) {
+            bool reads = false;
+            const auto noting = [&](StringView asked, pugi::xml_document& out, String& error) {
+                reads = reads || FindChange(changes, asked) != nullptr;
+                return loader(asked, out, error);
+            };
+            pugi::xml_document bare;
+            bare.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(ref.CStr());
+            pugi::xml_document expanded;
+            String unheard;
+            static_cast<void>(ExpandNodeReference(bare.document_element(), noting, false, expanded, unheard));
+            return reads;
+        }
+
+        /// Whether a changed file is part of @p instance, as it is, as its node file loaded or as it loads now
+        bool IsConcerned(const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes) {
+            Vector<PoolString> held;
+            CollectInstanceRefs(instance, held);
+            if (eastl::any_of(held.begin(), held.end(), [&changes](PoolString ref) { return FindChange(changes, ref.ToStringView()) != nullptr; })) {
+                return true;
+            }
+            return LoadReadsChange(instance.GetSourceRef(), before, changes) || LoadReadsChange(instance.GetSourceRef(), after, changes);
+        }
+
+        /// Whether @p fresh holds fewer instances of some node file than @p old
+        bool LacksInstanceOf(const SceneNode& old, const SceneNode& fresh) {
+            Vector<PoolString> held;
+            CollectInstanceRefs(old, held);
+            Vector<PoolString> kept;
+            CollectInstanceRefs(fresh, kept);
+            return eastl::any_of(held.begin(), held.end(), [&](PoolString ref) { return eastl::count(kept.begin(), kept.end(), ref) < eastl::count(held.begin(), held.end(), ref); });
+        }
+
+        /**
+         * @brief @p instance of @p scene made anew: its difference to the files of @p before, read with those of @p after
+         *
+         * Empty when it stays as it is: the new files give it the data it has, or it cannot take them, which a warning explains
+         */
+        IntrusivePtr<SceneNode> MakeAnew(Scene& scene, const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after) {
+            const String what = Format("Node files: scene '{}': instance '{}' of '{}'", scene.GetName().CStr(), instance.GetName().CStr(), instance.GetSourceRef().CStr());
+            const auto keeps = [&what](StringView reason) {
+                LOG_WARNING("{} keeps its values: {}", what, reason);
+                return IntrusivePtr<SceneNode>();
+            };
+
+            // As a save writes it where it stands
+            pugi::xml_document written;
+            pugi::xml_node list = written.append_child(kChildrenElementName.data());
+            Vector<LostNodeLink> lost;
+            if (instance.GetParent() == &scene.GetRootNode()) {
+                String reason;
+                if (!BuildNodeReference(instance, before, list, reason, {}, &lost)) {
+                    return keeps(reason);
+                }
+            } else {
+                AppendChildNodeElement(list, instance, before, {}, lost);
+            }
+            if (!lost.empty()) {
+                return keeps(Format("'{}' cannot be said as a reference to its node file: {}", lost.front().node->GetName().CStr(), lost.front().reason));
+            }
+
+            pugi::xml_document expanded;
+            String error;
+            Vector<String> warnings;
+            NestedNodeFindings nested;
+            if (!ExpandNodeReference(list.first_child(), after, true, expanded, error, &warnings, &nested)) {
+                return keeps(Format("what it overrides does not apply to the new node files: {}", error));
+            }
+            IntrusivePtr<SceneNode> fresh = DeserializeNode(expanded.document_element(), what);
+            if (!nested.errors.empty() && LacksInstanceOf(instance, *fresh)) {
+                return keeps(Format("the new node files drop a nested instance: {}", nested.errors.front()));
+            }
+            for (const String& message : nested.errors) {
+                LOG_ERROR("{}: {}", what, message);
+            }
+            for (const Vector<String>* messages : {&warnings, &nested.warnings}) {
+                for (const String& message : *messages) {
+                    LOG_WARNING("{}: {}", what, message);
+                }
+            }
+            return HoldsSameData(instance, *fresh) ? IntrusivePtr<SceneNode>() : fresh;
+        }
+
+        struct Replacement {
+            IntrusivePtr<Scene> scene;
+            IntrusivePtr<SceneNode> old;
+            IntrusivePtr<SceneNode> fresh;
+            SceneNode* parent = nullptr;   // an inline node or the root, which stay
+            IntrusivePtr<SceneNode> next;  // the first authored node behind `old` that stays: `fresh` goes ahead of it
+            size_t index = 0;              // where `old` stood, the place of `fresh` when there is no such node
+        };
+
+        void PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out) {
+            Vector<IntrusivePtr<SceneNode>> instances;
+            CollectOuterInstances(scene.GetRootNode(), instances);
+            eastl::erase_if(instances, [&](const IntrusivePtr<SceneNode>& instance) { return !IsConcerned(*instance, before, after, changes); });
+            if (instances.empty()) {
+                return;
+            }
+            // The difference of an instance is what was authored, so what a draw wrote into it goes with the old objects
+            const AuthoredView authored(scene);
+            for (const IntrusivePtr<SceneNode>& instance : instances) {
+                if (IntrusivePtr<SceneNode> fresh = MakeAnew(scene, *instance, before, after)) {
+                    out.push_back({IntrusivePtr<Scene>(&scene), instance, eastl::move(fresh)});
+                }
+            }
+        }
+
+        void CollectRuntimeIds(const SceneNode& node, Vector<uint64_t>& out) {
+            out.push_back(node.GetRuntimeId());
+            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                CollectRuntimeIds(*child, out);
+            }
+        }
+
+        void Replace(Vector<Replacement>& replacements) {
+            const auto isReplaced = [&replacements](const SceneNode& node) {
+                return eastl::any_of(replacements.begin(), replacements.end(), [&node](const Replacement& one) { return one.old.Get() == &node; });
+            };
+            Vector<uint64_t> replaced;
+            for (Replacement& one : replacements) {
+                one.parent = one.old->GetParent();
+                one.index = PlaceOf(*one.old).index;
+                const auto& siblings = one.parent->GetChildren();
+                const auto next = eastl::find_if(siblings.begin() + static_cast<ptrdiff_t>(one.index) + 1, siblings.end(),
+                                                 [&isReplaced](const IntrusivePtr<SceneNode>& node) { return !node->IsGenerated() && !isReplaced(*node); });
+                if (next != siblings.end()) {
+                    one.next = *next;
+                }
+                NodeSnapshot::HandOver(*one.old, *one.fresh);
+                CollectRuntimeIds(*one.old, replaced);
+            }
+            // Every old node goes before the first new one comes, so a component that is attached meets nothing of the old state
+            for (Replacement& one : replacements) {
+                one.parent->RemoveChild(one.old.Get());
+                one.scene->PrepareForSave();  // the scene lets go of the authored nodes too
+            }
+            CoreManager::GetDrawWriteLedger().Forget(replaced);
+            for (Replacement& one : replacements) {
+                // Released only now: the destructors of its components must find the tree whole
+                one.old.Reset();
+            }
+            for (Replacement& one : replacements) {
+                const size_t index = one.next && one.next->GetParent() == one.parent ? PlaceOf(*one.next).index : one.index;
+                if (!one.scene->InsertNode(one.fresh, one.parent, index)) {
+                    LOG_ERROR("Node files: scene '{}': node '{}' made anew cannot be put back", one.scene->GetName().CStr(), one.fresh->GetName().CStr());
+                }
+                one.scene->PrepareForSave();
+            }
+        }
+
+    }  // namespace
+
+    void NodeFileSync::Update() {
+        if (_requested && CoreManager::GetPlaySession().IsEditing()) {
+            _requested = false;
+            Apply();
+        }
+    }
+
+    size_t NodeFileSync::Apply() {
+        if (!CoreManager::GetPlaySession().IsEditing()) {
+            return 0;
+        }
+        Changes changes;
+        _images.CollectChanges(changes);
+        if (changes.empty()) {
+            return 0;
+        }
+        BE_PROFILE_SCOPE("NodeFileSync::Apply");
+        const auto before = [this](StringView ref, pugi::xml_document& out, String& error) { return _images.Load(ref, out, error); };
+        const auto after = [this, &changes](StringView ref, pugi::xml_document& out, String& error) {
+            if (const NodeFileImages::Change* const change = FindChange(changes, ref)) {
+                out.reset(*change->document);
+                return true;
+            }
+            return _images.Load(ref, out, error);
+        };
+
+        // Every new node before the first replacement: each is made against the scenes as they were
+        Vector<Replacement> replacements;
+        if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+            for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                if (scene) {
+                    PlanScene(*scene, before, after, changes, replacements);
+                }
+            }
+        }
+        if (replacements.empty()) {
+            _images.Take(eastl::move(changes));
+            return 0;
+        }
+
+        ScenesWillRestoreEvent::Emit();
+        _images.Take(eastl::move(changes));
+        Replace(replacements);
+        // The steps of a list address by index, which may name another element now
+        CoreManager::GetSceneEditHistory().DropSteps();
+        ScenesRestoredEvent::Emit();
+        LOG_INFO("Node files: {} instance(s) in the edited scenes made anew from changed files", replacements.size());
+        return replacements.size();
+    }
+
+}  // namespace BECore
