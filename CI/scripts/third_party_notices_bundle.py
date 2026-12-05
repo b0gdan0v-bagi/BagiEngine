@@ -2,17 +2,18 @@
 """Writes the third-party notices file of a game's release build from the tables of THIRD_PARTY_NOTICES.md.
 
 `build` reads the engine's table and, when given, a game's own file of the same format (its paths are relative to the game root), drops
-the rows whose "In a game" cell starts with `build only` and writes one text file: the list of the components with version, licence
-and the condition of the row, then every distinct licence text once. A licence that lives in a source file is carried as an excerpt
+the rows whose "In a game" cell starts with `build only`, and the rows marked for another platform than `--platform` names (`ships on
+the web`: only with `--platform web`), and writes one text file: the list of the components with version, licence and the condition of
+the row, then every distinct licence text once. A licence that lives in a source file is carried as an excerpt
 (the last block comment for `(end of file)`, the leading comment for `(its header)`). A row without a licence file is listed with a
 line saying so; a missing licence file is an error, except inside a submodule that is not checked out. The file is written only when
 its content changed, so a build that finds nothing new does not touch it.
 
-`verify` checks a bundle against the tables: every path that is not build only is in it, and so is the first line of each licence
-text. Both exit 0, or 1 with one line per problem; `verify --skip-missing` exits 77 when there is no bundle yet.
+`verify` checks a bundle against the tables: every path of a row that ships on the platform is in it, and so is the first line of each
+licence text. Both exit 0, or 1 with one line per problem; `verify --skip-missing` exits 77 when there is no bundle yet.
 
-    python3 CI/scripts/third_party_notices_bundle.py build --root <engine> --out <file> [--game-notices <file> [--game-root <dir>]]
-    python3 CI/scripts/third_party_notices_bundle.py verify --root <engine> --bundle <file> [--game-notices <file> [--game-root <dir>]]
+    python3 CI/scripts/third_party_notices_bundle.py build --root <engine> --out <file> [--platform web] [--game-notices <file> [--game-root <dir>]]
+    python3 CI/scripts/third_party_notices_bundle.py verify --root <engine> --bundle <file> [--platform web] [--game-notices <file> [--game-root <dir>]]
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ from check_third_party_notices import CELL_PATH, NOTICES, ROW, in_missing_submod
 CELLS_PER_ROW = 6
 PATH_CELL, COMPONENT_CELL, VERSION_CELL, LICENCE_CELL, LICENCE_FILE_CELL, CONDITION_CELL = range(CELLS_PER_ROW)
 BUILD_ONLY = "build only"
+# platform -> how the condition of a row starts when only a build of that platform ships it
+PLATFORM_CONDITIONS = {"web": "ships on the web"}
 EXCERPT_NOTE = re.compile(r"\((end of file|its header)\)")
 END_OF_FILE = "end of file"
 # A source file's licence text is a bounded excerpt: stb_image.h is thousands of lines, the licence is its last comment.
@@ -42,7 +45,7 @@ LINE_COMMENT = "//"
 SKIPPED = 77
 RULE = "=" * 78
 SUB_RULE = "-" * 78
-NO_LICENCE_FILE = "no licence file in the folder (the owner has to add one)"
+NO_LICENCE_FILE = "no licence file is included for this component"
 NOT_CHECKED_OUT = "licence file not available: the submodule is not checked out in this build"
 
 
@@ -60,6 +63,12 @@ class Row:
     @property
     def build_only(self) -> bool:
         return self.condition.lower().startswith(BUILD_ONLY)
+
+    def ships(self, platform: str | None) -> bool:
+        """Whether the row goes into the file of a build for `platform` (None: a platform without rows of its own)."""
+        condition = self.condition.lower()
+        marked = [name for name, mark in PLATFORM_CONDITIONS.items() if condition.startswith(mark)]
+        return not self.build_only and (not marked or platform in marked)
 
 
 @dataclass
@@ -149,12 +158,12 @@ def licence_of(row: Row) -> tuple[str | None, str | None, str | None]:
     return key, None, f"the licence file {row.licence_file} does not exist"
 
 
-def collect(rows: list[Row]) -> tuple[list[Licence], list[str]]:
-    """The licence texts of the rows that ship, each once; the rows without any are in `users` of a keyless entry."""
+def collect(rows: list[Row], platform: str | None) -> tuple[list[Licence], list[str]]:
+    """The licence texts of the rows that ship on `platform`, each once; the rows without any are in `users` of a keyless entry."""
     licences: dict[str | None, Licence] = {}
     problems = []
     for row in rows:
-        if row.build_only:
+        if not row.ships(platform):
             continue
         key, text, note = licence_of(row)
         if text is None and key is not None and note != NOT_CHECKED_OUT:
@@ -172,8 +181,8 @@ def first_line(text: str) -> str:
     return ""
 
 
-def render(rows: list[Row], licences: list[Licence]) -> str:
-    shipped = [row for row in rows if not row.build_only]
+def render(rows: list[Row], licences: list[Licence], platform: str | None) -> str:
+    shipped = [row for row in rows if row.ships(platform)]
     out = [
         "THIRD-PARTY NOTICES",
         "",
@@ -198,13 +207,13 @@ def render(rows: list[Row], licences: list[Licence]) -> str:
     return "\n".join(out) + "\n"
 
 
-def build(root: Path, out: Path, game_notices: Path | None, game_root: Path | None) -> list[str]:
+def build(root: Path, out: Path, game_notices: Path | None, game_root: Path | None, platform: str | None = None) -> list[str]:
     rows, problems = read_all(root, game_notices, game_root)
-    licences, more = collect(rows)
+    licences, more = collect(rows, platform)
     problems += more
     if problems:
         return problems
-    text = render(rows, licences)
+    text = render(rows, licences, platform)
     if out.is_file() and out.read_text(encoding="utf-8") == text:
         return []
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -212,15 +221,15 @@ def build(root: Path, out: Path, game_notices: Path | None, game_root: Path | No
     return []
 
 
-def verify(root: Path, bundle: Path, game_notices: Path | None, game_root: Path | None) -> list[str]:
+def verify(root: Path, bundle: Path, game_notices: Path | None, game_root: Path | None, platform: str | None = None) -> list[str]:
     if not bundle.is_file():
         return [f"{bundle}: the bundle does not exist"]
     text = bundle.read_text(encoding="utf-8")
     rows, problems = read_all(root, game_notices, game_root)
-    licences, more = collect(rows)
+    licences, more = collect(rows, platform)
     problems += more
     for row in rows:
-        if not row.build_only and f"path: {row.path}\n" not in text:
+        if row.ships(platform) and f"path: {row.path}\n" not in text:
             problems.append(f"{row.path}: not in {bundle.name}")
     for licence in licences:
         if licence.text is not None and first_line(licence.text) not in text:
@@ -235,6 +244,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", type=Path, help="build: the file to write")
     parser.add_argument("--bundle", type=Path, help="verify: the file to check")
     parser.add_argument("--skip-missing", action="store_true", help="verify: exit 77 (a ctest skip) when the bundle was not built")
+    parser.add_argument("--platform", choices=sorted(PLATFORM_CONDITIONS), help="the platform of the build: its own rows ship too")
     parser.add_argument("--game-notices", type=Path, help="the game's own table, the format of THIRD_PARTY_NOTICES.md")
     parser.add_argument("--game-root", type=Path, help="the folder the game's paths are relative to (default: where its table is)")
     args = parser.parse_args(argv)
@@ -245,9 +255,9 @@ def main(argv: list[str]) -> int:
         print(f"{target}: not built, skipped")
         return SKIPPED
     if args.command == "build":
-        problems = build(args.root, target, args.game_notices, args.game_root)
+        problems = build(args.root, target, args.game_notices, args.game_root, args.platform)
     else:
-        problems = verify(args.root, target, args.game_notices, args.game_root)
+        problems = verify(args.root, target, args.game_notices, args.game_root, args.platform)
     for problem in problems:
         print(problem)
     return 1 if problems else 0

@@ -3,9 +3,12 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import check_third_party_notices as notices  # noqa: E402
+import setup_emsdk  # noqa: E402
 
 HEADER = "| Path | Component | Version | Licence | Licence file | In a game |\n|---|---|---|---|---|---|\n"
 
@@ -77,3 +80,62 @@ def test_a_row_inside_a_submodule_that_is_not_checked_out_is_left_alone(tmp_path
     (tmp_path / "external" / "emsdk").mkdir()
     (tmp_path / "external" / "SDL" / "external" / "libwebp").mkdir(parents=True)
     assert notices.check(tmp_path) == []
+
+
+SDK_ROWS = (
+    "| `external/emsdk` | Runtime | emsdk {version} | MIT | `web/licenses/Emscripten-LICENSE.txt` | ships on the web |\n"
+    "| `external/emsdk` | dlmalloc | 2.8.6 (emsdk {version}) | CC0 | `web/licenses/dlmalloc-LICENSE.txt` | ships on the web |\n"
+)
+SDK_SOURCES = Path("external") / "emsdk" / setup_emsdk.VERSION_FILE.parent
+
+
+def make_web_tree(root: Path, row_version: str = setup_emsdk.EMSDK_VERSION) -> None:
+    """A tree with two copies of SDK licences and external/emsdk as a worker folder has it: empty."""
+    make_tree(root, FULL + SDK_ROWS.format(version=row_version))
+    (root / "web" / "licenses").mkdir(parents=True)
+    (root / "web" / "licenses" / "Emscripten-LICENSE.txt").write_bytes(b"MIT\nor NCSA\n")
+    (root / "web" / "licenses" / "dlmalloc-LICENSE.txt").write_bytes(b"public domain\n")
+    (root / "external" / "emsdk").mkdir()
+
+
+def install_sdk(root: Path, version: str, licence: bytes) -> None:
+    (root / SDK_SOURCES).mkdir(parents=True)
+    (root / "external" / "emsdk" / setup_emsdk.VERSION_FILE).write_text(f'"{version}"\n')
+    (root / SDK_SOURCES / "LICENSE").write_bytes(licence)
+
+
+def test_the_copies_of_the_sdk_licences_pass_without_an_installed_sdk(tmp_path):
+    make_web_tree(tmp_path)
+    assert notices.check(tmp_path) == []
+
+
+def test_a_row_of_a_copy_that_names_another_sdk_version_is_named(tmp_path):
+    make_web_tree(tmp_path, setup_emsdk.EMSDK_VERSION + "0")
+    expected = "external/emsdk: the row of web/licenses/{} does not say emsdk " + setup_emsdk.EMSDK_VERSION
+    assert notices.check(tmp_path) == [expected.format("Emscripten-LICENSE.txt"), expected.format("dlmalloc-LICENSE.txt")]
+
+
+@pytest.mark.parametrize("source", [b"MIT\nor NCSA\n", b"MIT\r\nor NCSA\r\n"])
+def test_a_copy_that_reads_as_its_source_in_the_installed_sdk_passes(tmp_path, source):
+    make_web_tree(tmp_path)
+    install_sdk(tmp_path, setup_emsdk.EMSDK_VERSION, source)
+    assert notices.check(tmp_path) == []
+
+
+def test_a_copy_that_differs_from_the_installed_sdk_is_named(tmp_path):
+    make_web_tree(tmp_path)
+    install_sdk(tmp_path, setup_emsdk.EMSDK_VERSION, b"MIT\nonly\n")
+    assert notices.check(tmp_path) == ["web/licenses/Emscripten-LICENSE.txt: differs from external/emsdk/upstream/emscripten/LICENSE "
+                                       "of the installed SDK, copy it again"]
+
+
+def test_an_installed_sdk_of_another_version_is_not_compared(tmp_path):
+    make_web_tree(tmp_path)
+    install_sdk(tmp_path, "1.0.0", b"another text\n")
+    assert notices.check(tmp_path) == []
+
+
+def test_a_deleted_copy_is_named_while_the_sdk_submodule_is_not_checked_out(tmp_path):
+    make_web_tree(tmp_path)
+    (tmp_path / "web" / "licenses" / "dlmalloc-LICENSE.txt").unlink()
+    assert notices.check(tmp_path) == ["external/emsdk: the licence file web/licenses/dlmalloc-LICENSE.txt does not exist"]
