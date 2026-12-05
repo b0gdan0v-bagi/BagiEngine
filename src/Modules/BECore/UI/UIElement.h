@@ -235,6 +235,9 @@ namespace BECore {
          */
         void DrawPart(IRenderer& renderer, const Rect& area, const Color& fill, UIPartShape shape);
 
+        /// A ring of @p width units inside the rect, following the corners of the box: the frame of the field that is typed into
+        void DrawFrame(IRenderer& renderer, const Color& color, float width);
+
         /// The box, the fill and the gradient end for the state the element is in now (pure: reads the state and changes nothing)
         [[nodiscard]] UIStateLook::Look GetStateLook() const;
 
