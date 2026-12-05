@@ -259,6 +259,24 @@ namespace BECore::Tests {
         EXPECT_EQ(counter->updateCount, 1);
     }
 
+    TEST_F(SceneInstantiateTest, ANestedInstanceIsWiredAndOneThatCannotBeUsedIsLeftOutWithAnError) {
+        WriteFile(_dir / "nodes" / "Crate.xml", R"(<node name="Crate"><children><node ref="nodes/Box" name="Lid"/><node ref="nodes/Missing"/></children></node>)");
+        Scene& scene = Load(SceneConfigText(kPlainNodes, kMainSceneView800x600));
+        _manager->SetActiveScene("Main"_intern);
+        const LogRecorder log;
+
+        const auto crate = scene.InstantiateNode(Ref(R"(<node ref="nodes/Crate"/>)"), _loader);
+
+        ASSERT_TRUE(crate);
+        EXPECT_EQ(ChildNames(*crate), (Vector<String>{"Lid"}));
+        SceneNode& lid = Require(FindNodeBelow(*crate, "Lid"));
+        EXPECT_EQ(lid.GetSourceRef(), PoolString::Intern(kBoxRef));
+        _manager->UpdateAll();
+        EXPECT_EQ(Require(lid.GetComponent<SceneEventCounter>()).updateCount, 1);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"'Main'", "nodes/Crate", "nodes/Missing"}), 1u);
+    }
+
     TEST_F(SceneInstantiateTest, ANodeFileWithACanvasIsALiveCanvas) {
         Scene& scene = Load(SceneConfigText(kPlainNodes, kMainSceneView800x600));
         const auto node = scene.InstantiateNode(Ref(R"(<node ref="nodes/Panel"/>)"), _loader);

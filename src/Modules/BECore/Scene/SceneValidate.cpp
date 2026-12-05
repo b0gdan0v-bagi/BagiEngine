@@ -95,12 +95,21 @@ namespace BECore {
                     findings.Add(eastl::move(finding));
                     continue;
                 }
+                // Of a node written inline, the messages below name the nested reference alone
+                const String subject = read.ref.empty() ? String() : Format("the node reference '{}': ", ShownClientText(read.ref));
+                for (const String& error : read.nestedErrors) {
+                    ContentFinding finding;
+                    finding.node = read.path;
+                    finding.kind = ContentFindingKind::Dropped;
+                    finding.message = Format("{}{}, so the scene lacks that nested node", subject, error);
+                    findings.Add(eastl::move(finding));
+                }
                 for (const String& warning : read.expansionWarnings) {
                     ContentFinding finding;
                     finding.node = read.path;
                     finding.kind = ContentFindingKind::Read;
                     finding.severity = ContentSeverity::Warning;
-                    finding.message = Format("the node reference '{}': {}", ShownClientText(read.ref), warning);
+                    finding.message = Format("{}{}", subject, warning);
                     findings.Add(eastl::move(finding));
                 }
                 add(StringView(read.path), read.errors, read.warnings);

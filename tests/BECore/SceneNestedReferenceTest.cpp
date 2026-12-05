@@ -137,6 +137,18 @@ namespace BECore::Tests {
         EXPECT_STREQ(ComponentOf(NodeAt(box, "Slot/Written"), "RectComponent").attribute("width").as_string(), "5");
     }
 
+    /// A path through the only `node` of a list adds into that node, where a whole `<children>` is a place of nodes too
+    TEST_F(SceneNestedReferenceTest, TheNodesOfAListAPatchAddsToANodeAreExpanded) {
+        Node("Box", NodeWith("Box", R"(<node name="Slot"/>)"));
+
+        const NodeExpansion result = Expand(R"(<node ref="nodes/Box"><patch-add at-path="children.node[Kids]"><children name="Kids"><node ref="nodes/Leaf"/></children></patch-add></node>)");
+
+        EXPECT_TRUE(result.Ok());
+        EXPECT_TRUE(result.warnings.empty());
+        EXPECT_FALSE(HasRefAnywhere(_document));
+        EXPECT_TRUE(NodeAt(SceneNodeCalled(_document, "Box"), "Slot/Leaf"));
+    }
+
     TEST_F(SceneNestedReferenceTest, AReferenceBelowInlineNodesOfASceneIsExpandedAndOneInAFieldIsData) {
         const NodeExpansion result = Expand(R"(<node name="Holder">
             <components><component type="Anything"><children><node ref="nodes/Leaf"/></children></component></components>

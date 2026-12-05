@@ -57,13 +57,28 @@ namespace BECore {
             DetachedNode read;
             pugi::xml_document expanded;
             pugi::xml_node element = nodeEl;
-            // Only a `<node>` can be a reference (ExpandNodeReferences)
-            if (const pugi::xml_attribute ref = nodeEl.attribute(kNodeRefAttribute.data()); ref && StringView(nodeEl.name()) == kNodeElementName) {
+            // Only a `<node>` can be a reference or hold one (ExpandNodeReferences)
+            const bool isNode = StringView(nodeEl.name()) == kNodeElementName;
+            if (const pugi::xml_attribute ref = nodeEl.attribute(kNodeRefAttribute.data()); ref && isNode) {
                 read.ref = ref.value();
-                if (!ExpandNodeReference(nodeEl, loader, true, expanded, read.expansionError, &read.expansionWarnings)) {
+                NestedNodeFindings nested;
+                if (!ExpandNodeReference(nodeEl, loader, true, expanded, read.expansionError, &read.expansionWarnings, &nested)) {
                     return read;
                 }
+                read.nestedErrors = eastl::move(nested.errors);
+                for (String& warning : nested.warnings) {
+                    read.expansionWarnings.push_back(eastl::move(warning));
+                }
                 element = expanded.document_element();
+            } else if (isNode) {
+                const pugi::xml_node copy = expanded.append_copy(nodeEl);
+                NodeExpansion below = ExpandChildReferences(copy, loader, {}, true);
+                // Without a reference below, the element itself is read: only it knows the lines of its findings
+                if (below.expanded != 0 || !below.errors.empty()) {
+                    read.nestedErrors = eastl::move(below.errors);
+                    read.expansionWarnings = eastl::move(below.warnings);
+                    element = copy;
+                }
             }
             ReadElementDetached(element, diagnostics, what, read);
             return read;

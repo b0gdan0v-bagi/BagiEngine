@@ -238,6 +238,8 @@ namespace BECore {
             }
             if (IsNodeOfTree(added, target)) {
                 placed(added);
+            } else if (StringView{added.name()} == kChildrenElementName && IsNodeOfTree(added.parent(), target)) {
+                ReportNodes(added, placed);
             }
         }
 

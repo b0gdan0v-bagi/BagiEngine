@@ -27,7 +27,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 |--------|------|------------|
 | `Reference` | A sprite name, a file or a node file that a field names and that is not there | `Error` |
 | `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know; a patch of a `<node ref>` that is skipped or placed elsewhere (`Scene/Overrides/CLAUDE.md`) | `Error`, an unknown key and a patch `Warning` |
-| `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line | `Error` |
+| `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line. A nested one, below a node of the element or in a node file: the live scene lacks that nested node | `Error` |
 | `SaveNote` | A note a save would write now. An authored node of a scene under a generated one, which is not saved, is `Error`; an instance written inline, the lost link of a nested one and an element rewritten whole (of a scene or a node file) are `Warning` | both |
 | `Layout` | A finding of `UILayoutValidator` for an authored canvas, its kind and rect in the message, with the options of `ui_tree`. `MissingRegion` is `Warning` (a game publishes regions while it runs) | `Error`, `MissingRegion` `Warning` |
 | `RoundTrip` | What a load of the form a save writes would not give back ("The round trip"); a save of a node file or a screen that would fail | `Error` |
@@ -54,7 +54,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 
 ## What is checked in a scene
 
-- **The file** (the scene's `<scene>` in the cached SceneConfig, after its content version; none of that name: nothing): its fields and every element of `<nodes>` (a load makes a node of any of them) are read into detached objects (`SceneDetachedRead.h`). A finding of it has `id` 0 and in `node` the name of the file's node, `[n]` for the n-th namesake, empty for the scene's own fields and for a `Dropped` one; the place below the node is in the message. An unknown component or child type is looked for in the XML, because the reader says nothing about it: a load makes a plain component or node in its place, which a save writes.
+- **The file** (the scene's `<scene>` in the cached SceneConfig, after its content version; none of that name: nothing): its fields and every element of `<nodes>` (a load makes a node of any of them) are read into detached objects (`SceneDetachedRead.h`). A finding of it has `id` 0 and in `node` the name of the file's node, `[n]` for the n-th namesake, empty for the scene's own fields and for a dropped reference of `<nodes>` (a dropped nested one has the node that holds it); the place below the node is in the message. An unknown component or child type is looked for in the XML, because the reader says nothing about it: a load makes a plain component or node in its place, which a save writes.
 - **The save:** `WriteSceneToConfig` runs on a copy of the cached document; its notes are the findings, at the live node. What it wrote is then checked as "The round trip" and "The cook" say.
 - **Layout:** each authored canvas is laid out first, for the size of its last layout, else of the scene's last draw, else the renderer's output.
 - **Nodes** of the live scene, for what follows: the authored ones; a generated node and everything below it is left out.

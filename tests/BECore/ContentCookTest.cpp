@@ -440,6 +440,36 @@ namespace BECore::Tests {
         EXPECT_EQ(SceneManagerText(cooked.Configs(), cooked.Files()), fromXml);
     }
 
+    TEST_F(ContentCookTest, ASceneWithReferencesBelowItsNodesCooksAndLoadsLikeItsXml) {
+        _tree.Write(0, "nodes/Hud.xml", HudNodeText("Hud"));
+        _tree.Write(1, "SceneConfig.xml", SceneText(R"(<node name="A"><children><node ref="nodes/Hud" name="Below"/></children></node>
+<node ref="nodes/Hud" name="Crate"><patch-add at-path="children[Twin]"><node ref="nodes/Hud" name="Twin"/></patch-add></node>)"));
+
+        const CookReport report = Cook();
+        ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
+
+        SourceContent source(_tree);
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        const String fromXml = SceneManagerText(source.Configs(), _tree.Sources());
+        EXPECT_TRUE(Contains(fromXml, "Below"));
+        EXPECT_TRUE(Contains(fromXml, "Twin"));
+        EXPECT_EQ(SceneManagerText(cooked.Configs(), cooked.Files()), fromXml);
+    }
+
+    TEST_F(ContentCookTest, ASceneOverANodeFileThatRefersToItselfFailsTheCook) {
+        _tree.Write(0, "nodes/Loop.xml", Format(R"(<node name="Loop" contentVersion="{}"><children><node ref="nodes/Loop"/></children></node>)", kContentVersion));
+        _tree.Write(1, "SceneConfig.xml", SceneText(R"(<node ref="nodes/Loop"/>)"));
+
+        const CookReport report = Cook();
+
+        const CookRow* row = FindRow(report, 1, "SceneConfig.xml");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->outcome, CookOutcome::Failed);
+        ASSERT_EQ(row->messages.size(), 1u) << report.ToText().c_str();
+        EXPECT_TRUE(Contains(row->messages.front(), "cycle: nodes/Loop -> nodes/Loop")) << row->messages.front().c_str();
+        EXPECT_FALSE(PathExists(_tree.OutConfig(1) / "SceneConfig.bin"));
+    }
+
     TEST_F(ContentCookTest, ASceneWithADanglingReferenceFailsTheCookWithTheExpansionMessage) {
         _tree.Write(1, "SceneConfig.xml", SceneText(R"(<node name="A"/><node ref="nodes/Missing"/>)"));
 

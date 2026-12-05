@@ -15,7 +15,7 @@ namespace BECore {
 
     /// The errors and the warnings (findings) the deserializer of a scene collected, and what the expansion of its node references said; the log has them too
     struct SceneLoadFindings {
-        Vector<String> expansionErrors;    ///< One per node reference that was dropped (NodeExpansion::errors); the cook of a scene fails on any
+        Vector<String> expansionErrors;    ///< One per node reference that was dropped, nested ones included (NodeExpansion::errors); the cook of a scene fails on any
         Vector<String> expansionWarnings;  ///< NodeExpansion::warnings; the cook fails on any
         Vector<DeserializeError> errors;
         Vector<DeserializeError> warnings;

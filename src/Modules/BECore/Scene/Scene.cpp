@@ -326,11 +326,17 @@ namespace BECore {
         pugi::xml_document expanded;
         String error;
         Vector<String> warnings;
-        if (!ExpandNodeReference(reference, loader, true, expanded, error, &warnings)) {
+        NestedNodeFindings nested;
+        if (!ExpandNodeReference(reference, loader, true, expanded, error, &warnings, &nested)) {
             return fail(error);
         }
-        for (const String& warning : warnings) {
-            LOG_WARNING("Scene '{}': instance of '{}': {}", _name.CStr(), ref, warning);
+        for (const String& dropped : nested.errors) {
+            LOG_ERROR("Scene '{}': instance of '{}': {}", _name.CStr(), ref, dropped);
+        }
+        for (const auto* skipped : {&warnings, &nested.warnings}) {
+            for (const String& warning : *skipped) {
+                LOG_WARNING("Scene '{}': instance of '{}': {}", _name.CStr(), ref, warning);
+            }
         }
 
         auto node = DeserializeNode(expanded.document_element(), Format("{} instance of {}", _name.CStr(), ref));

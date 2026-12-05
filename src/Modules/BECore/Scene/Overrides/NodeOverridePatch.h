@@ -72,8 +72,8 @@ namespace BECore {
      * @brief As above for a @p target that is a `<node>`, and tells of the nodes the patches put into its tree
      *
      * @p placed is called after the patch that put it, before the next one applies, with every `<node>` that came to stand where
-     * a node does (in the `<children>` of @p target or of a node below it): the item of a `patch-add` into such a list and the
-     * nodes a `patch-set` wrote into one. It may replace the element or take it out.
+     * a node does (in the `<children>` of @p target or of a node below it): the item of a `patch-add` into such a list, the
+     * nodes a `patch-set` wrote into one and those of a `<children>` that either put into a node. It may replace the element or take it out.
      */
     void ApplyNodePatches(pugi::xml_node target, pugi::xml_node source, Vector<String>& warnings, FunctionRef<void(pugi::xml_node)> placed);
 

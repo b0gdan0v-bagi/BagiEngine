@@ -31,8 +31,10 @@ namespace BECore {
         String ref;
         /// Why the reference cannot be used
         String expansionError;
-        /// The patches of a usable reference that were skipped or placed elsewhere (ApplyNodeOverrides)
+        /// The patches that were skipped or placed elsewhere, those of a usable reference and of what is nested in the node
         Vector<String> expansionWarnings;
+        /// One per reference nested in the node that was dropped, which the node is read without; each names it
+        Vector<String> nestedErrors;
         Vector<DeserializeError> errors;
         Vector<DeserializeError> warnings;
     };
@@ -49,8 +51,8 @@ namespace BECore {
     [[nodiscard]] DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what);
 
     /**
-     * @brief The nodes of @p sceneEl, one entry per element of its `<nodes>` in their order (a load makes a node of any of them), references expanded with
-     * the source marked
+     * @brief The nodes of @p sceneEl, one entry per element of its `<nodes>` in their order (a load makes a node of any of them), references expanded at
+     * every depth, below inline nodes too, with the source marked
      *
      * @param what Names the scene in the log messages
      */

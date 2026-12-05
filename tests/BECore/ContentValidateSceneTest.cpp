@@ -53,6 +53,25 @@ namespace BECore::Tests {
         EXPECT_NE(message.find("components[type=RectComponent]"), String::npos) << message.c_str();
     }
 
+    TEST_F(ContentValidateSceneTest, ANestedReferenceThatCannotBeUsedOrApplyIsReportedAtTheNodeOfTheFileThatHoldsIt) {
+        WriteNodeFile("Part", R"(<component type="TransformComponent"/>)");
+        Write("config/nodes/Hero.xml",
+              Format(R"(<node name="Hero" contentVersion="{}"><children><node ref="nodes/Gone"/><node ref="nodes/Part"><patch-remove at-path="children[Nothing]"/></node></children></node>)",
+                     kContentVersion));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Hero"/><node name="Plain"><children><node ref="nodes/Lost"/></children></node>)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        const String dropped = MessageOf(answer, "Error Dropped Hero||");
+        EXPECT_NE(dropped.find("nodes/Hero"), String::npos) << dropped.c_str();
+        EXPECT_NE(dropped.find("nodes/Gone"), String::npos) << dropped.c_str();
+        const String stale = MessageOf(answer, "Warning Read Hero||");
+        EXPECT_NE(stale.find("nodes/Part"), String::npos) << stale.c_str();
+        EXPECT_NE(stale.find("children[Nothing]"), String::npos) << stale.c_str();
+        const String below = MessageOf(answer, "Error Dropped Plain||");
+        EXPECT_NE(below.find("nodes/Lost"), String::npos) << below.c_str();
+    }
+
     TEST_F(ContentValidateSceneTest, WhatTheReaderRefusesOrDoesNotKnowStandsAtTheNodeOfTheFile) {
         ASSERT_NO_FATAL_FAILURE(Start(R"(
 <node name="Hero"/>
