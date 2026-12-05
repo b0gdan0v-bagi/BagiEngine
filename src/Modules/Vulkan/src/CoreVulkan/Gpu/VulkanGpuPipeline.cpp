@@ -74,29 +74,19 @@ namespace BECore {
             return std::unexpected(Refusal(desc, "the build has no such shader"));
         }
         const ShaderInterface& declared = *shader->declared;
-        const bool hasFragment = declared.fragmentStage;
-        if (desc.colorAttachment != hasFragment) {
-            return std::unexpected(
-                Refusal(desc, hasFragment ? "the shader writes a colour, the description has no colour attachment" : "the shader has no fragment stage, the description has a colour attachment"));
-        }
-        if (desc.frameConstantsSize != declared.frameConstantsSize || desc.drawConstantsSize != declared.drawConstantsSize) {
-            return std::unexpected(Refusal(desc, Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize,
-                                                        declared.drawConstantsSize, desc.frameConstantsSize, desc.drawConstantsSize)));
+        if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
+            return std::unexpected(Refusal(desc, valid.error()));
         }
 
         // Only the attributes the shader reads: a location it does not read may be beyond what the device has
         Array<VkVertexInputAttributeDescription, kMaxVertexAttributes> attributes{};
         uint32_t attributeCount = 0;
         for (const uint32_t location : declared.vertexLocations) {
-            const uint32_t before = attributeCount;
             for (uint32_t i = 0; i < desc.vertexLayout.attributeCount; ++i) {
                 const VertexAttribute& attribute = desc.vertexLayout.attributes[i];
                 if (attribute.location == location) {
                     attributes[attributeCount++] = {location, 0, ToVkFormat(attribute.format), attribute.offset};
                 }
-            }
-            if (attributeCount == before) {
-                return std::unexpected(Refusal(desc, Format("the shader reads location {}, which the vertex layout lacks", location)));
             }
         }
 

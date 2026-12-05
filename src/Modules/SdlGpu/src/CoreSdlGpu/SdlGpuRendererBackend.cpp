@@ -3,7 +3,9 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
+#include <CoreSdlGpu/SdlGpuTexture.h>
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -13,8 +15,6 @@ namespace BECore {
 
     namespace {
 
-        // Red first, so a read-back needs no swizzle; sRGB, so the shaders and the clear write linear colours
-        constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
         constexpr size_t kBytesPerPixel = 4;
         // SDL checks the calls of the device (and Metal's own layer is on): a broken one stops the process instead of drawing something else
         constexpr bool kDebugMode = true;
@@ -88,6 +88,8 @@ namespace BECore {
             Destroy();
             return std::unexpected(SdlGpuError::Failed);
         }
+        _objects.Initialize(*_device);
+        _driver = driver;
         if (!CreateBackBuffer(width, height)) {
             Destroy();
             return std::unexpected(SdlGpuError::Failed);
@@ -119,7 +121,7 @@ namespace BECore {
     bool SdlGpuRendererBackend::CreateBackBuffer(uint32_t width, uint32_t height) {
         SDL_GPUTextureCreateInfo texture{};
         texture.type = SDL_GPU_TEXTURETYPE_2D;
-        texture.format = kColorFormat;
+        texture.format = kSdlGpuColorFormat;
         texture.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
         texture.width = width;
         texture.height = height;
@@ -149,6 +151,11 @@ namespace BECore {
         // The open batch is not submitted; dropping it releases its texture while the device is there
         DiscardBatch();
         if (_device) {
+            // First: it ends a pass still open in the command buffer
+            if (_gpuDevice) {
+                _gpuDevice->Destroy();
+                _gpuDevice = {};
+            }
             if (_commands) {
                 SDL_CancelGPUCommandBuffer(_commands);
                 _commands = nullptr;
@@ -168,6 +175,7 @@ namespace BECore {
                 SDL_ReleaseGPUTexture(_device, _backBuffer);
                 _backBuffer = nullptr;
             }
+            _objects.Destroy();
             SDL_DestroyGPUDevice(_device);
             _device = nullptr;
         }
@@ -181,6 +189,7 @@ namespace BECore {
         _currentFrame = 0;
         _backBufferWritten = false;
         _logged2dDraw = false;
+        _gpuDeviceFailed = false;
 
         // Last: the callback may call the renderer
         AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
@@ -220,6 +229,9 @@ namespace BECore {
                 return;
             }
             _backBufferWritten = false;
+            if (_gpuDevice) {
+                _gpuDevice->BeginFrame();
+            }
         }
         _frameClearColor = ColorToLinear(clearColor);
     }
@@ -250,6 +262,9 @@ namespace BECore {
     void SdlGpuRendererBackend::Present() {
         BE_PROFILE_SCOPE("SdlGpu::Present");
         Flush();
+        if (_gpuDevice) {
+            _gpuDevice->ClosePassAtPresent();
+        }
         if (!_commands) {
             return;
         }
@@ -351,8 +366,43 @@ namespace BECore {
         DropDraw2D();
     }
 
-    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateTexture(const uint8_t* /*rgba*/, uint32_t /*width*/, uint32_t /*height*/, TextureMips /*mips*/) {
-        return {};
+    IGpuDevice* SdlGpuRendererBackend::GetGpuDevice() {
+        if (!_gpuDevice && _device && !_gpuDeviceFailed) {
+            IntrusivePtr<SdlGpuDevice> device = New<SdlGpuDevice>();
+            if (device->Initialize(*this, *_device, _driver, _objects)) {
+                _gpuDevice = std::move(device);
+            } else {
+                _gpuDeviceFailed = true;
+            }
+        }
+        return _gpuDevice.Get();
+    }
+
+    String SdlGpuRendererBackend::GetNoGpuDeviceReason() const {
+        if (!_device) {
+            return String("the SDL GPU backend is not started");
+        }
+        return String("the shared GPU objects of the SDL GPU backend could not be made");
+    }
+
+    std::expected<SdlGpuColorTarget, StringView> SdlGpuRendererBackend::FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const {
+        if (desc.target) {
+            return std::unexpected(StringView("the target of the pass is not a render target of this backend"));
+        }
+        SdlGpuColorTarget target{_backBuffer, _width, _height, desc.colorLoadOp, ColorToLinear(desc.clearColor)};
+        // A back buffer nothing has written in this frame holds the frame before, or nothing
+        if (desc.colorLoadOp == PassLoadOp::Load && !_backBufferWritten) {
+            target.loadOp = PassLoadOp::Clear;
+            target.clearColor = _frameClearColor;
+        }
+        return target;
+    }
+
+    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuTexture::Create(*this, *_device, _objects, rgba, width, height, mips);
     }
 
     IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateRenderTarget(uint32_t /*width*/, uint32_t /*height*/) {

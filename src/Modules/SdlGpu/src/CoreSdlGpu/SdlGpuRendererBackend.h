@@ -6,7 +6,10 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/PassKey.h>
+#include <CoreSdlGpu/SdlGpuDevice.h>
 #include <CoreSdlGpu/SdlGpuDriver.h>
+#include <CoreSdlGpu/SdlGpuObjects.h>
 #include <cstdint>
 #include <expected>
 
@@ -26,7 +29,8 @@ namespace BECore {
      * IRenderer on the SDL3 GPU API, without a window: the back buffer is a texture of its own that RequestCapture() reads back. It is not
      * registered with the factory, and the 2D draws are dropped.
      *
-     * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. Main thread only.
+     * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. The passes of GetGpuDevice() are recorded
+     * into it. Main thread only.
      */
     class SdlGpuRendererBackend : public IRenderer {
     public:
@@ -57,12 +61,16 @@ namespace BECore {
         void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override;
 
         using IRenderer::CreateTexture;
-        /// Empty: the backend makes no textures
+        /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         /// Empty: the backend makes no render targets
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
+
+        /// Made on the first call after a start, null before one and after Destroy()
+        [[nodiscard]] IGpuDevice* GetGpuDevice() override;
+        [[nodiscard]] String GetNoGpuDeviceReason() const override;
 
         float GetOutputWidth() const override {
             return static_cast<float>(_width);
@@ -78,6 +86,19 @@ namespace BECore {
         /// The device of a started backend, else null. The backend owns it until Destroy()
         [[nodiscard]] SDL_GPUDevice* GetSdlDevice() const {
             return _device;
+        }
+
+        /// The command buffer of the open frame, null between frames
+        [[nodiscard]] SDL_GPUCommandBuffer* GetFrameCommands(PassKey<SdlGpuDevice>) const {
+            return _commands;
+        }
+        /// The colour attachment of a pass of @p desc, or why it has none
+        [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const;
+        void MarkBackBufferWritten(PassKey<SdlGpuDevice>) {
+            _backBufferWritten = true;
+        }
+        void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles) {
+            CountDraw(texture, triangles);
         }
 
     private:
@@ -100,6 +121,12 @@ namespace BECore {
         SDL_GPUTransferBuffer* _readback = nullptr;
         // The command buffer of the open frame, null between frames
         SDL_GPUCommandBuffer* _commands = nullptr;
+        // What the textures and the resources of the device own on _device
+        SdlGpuObjects _objects;
+        // Null until GetGpuDevice() is asked after a start
+        IntrusivePtr<SdlGpuDevice> _gpuDevice;
+        bool _gpuDeviceFailed = false;
+        SdlGpuDriver _driver = SdlGpuDriver::Metal;
         // The fence of the last submit of each frame slot, null for a slot with nothing to wait for
         Array<SDL_GPUFence*, kMaxFramesInFlight> _fences{};
         uint32_t _currentFrame = 0;

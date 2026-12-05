@@ -1,5 +1,7 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Gpu/IGpuDepthTexture.h>
+#include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <cmath>
 
 namespace BECore {
 
@@ -57,6 +59,34 @@ namespace BECore {
         return {};
     }
 
+    GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared) {
+        if (desc.colorAttachment != declared.fragmentStage) {
+            return std::unexpected(
+                String(declared.fragmentStage ? "the shader writes a colour, the description has no colour attachment" : "the shader has no fragment stage, the description has a colour attachment"));
+        }
+        if (desc.frameConstantsSize != declared.frameConstantsSize || desc.drawConstantsSize != declared.drawConstantsSize) {
+            return std::unexpected(Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize, declared.drawConstantsSize,
+                                          desc.frameConstantsSize, desc.drawConstantsSize));
+        }
+        const auto attributes = desc.vertexLayout.attributes.begin();
+        for (const uint32_t location : declared.vertexLocations) {
+            if (std::none_of(attributes, attributes + desc.vertexLayout.attributeCount, [location](const VertexAttribute& attribute) { return attribute.location == location; })) {
+                return std::unexpected(Format("the shader reads location {}, which the vertex layout lacks", location));
+            }
+        }
+        return {};
+    }
+
+    GpuValidation ValidatePipelineInPass(const PipelineDesc& desc, bool passHasColor, bool passHasDepth) {
+        if (passHasDepth != (desc.depthFormat != DepthFormat::None)) {
+            return std::unexpected(String("the pipeline and the pass disagree about the depth attachment"));
+        }
+        if (passHasColor != desc.colorAttachment) {
+            return std::unexpected(String("the pipeline and the pass disagree about the color attachment"));
+        }
+        return {};
+    }
+
     GpuValidation ValidateConstants(const PipelineDesc& desc, ConstantsSlot slot, size_t byteCount) {
         const uint32_t declared = desc.ConstantsSize(slot);
         if (byteCount > MaxConstantsBytes(slot)) {
@@ -64,6 +94,15 @@ namespace BECore {
         }
         if (byteCount != declared) {
             return std::unexpected(Format("the pipeline declares {} bytes for this constants slot, not {}", declared, byteCount));
+        }
+        return {};
+    }
+
+    GpuValidation ValidateConstantsSet(const PipelineDesc& desc, const Array<bool, kConstantsSlotCount>& set) {
+        for (size_t slot = 0; slot < kConstantsSlotCount; ++slot) {
+            if (desc.ConstantsSize(static_cast<ConstantsSlot>(slot)) != 0 && !set[slot]) {
+                return std::unexpected(Format("DrawIndexed before the constants of slot {} were set", slot));
+            }
         }
         return {};
     }
@@ -86,6 +125,47 @@ namespace BECore {
             }
         }
         return {};
+    }
+
+    GpuValidation ValidateDepthSize(uint32_t depthWidth, uint32_t depthHeight, uint32_t targetWidth, uint32_t targetHeight) {
+        if (depthWidth != targetWidth || depthHeight != targetHeight) {
+            return std::unexpected(Format("the depth texture is {} x {}, the target of the pass {} x {}", depthWidth, depthHeight, targetWidth, targetHeight));
+        }
+        return {};
+    }
+
+    GpuValidation ValidateIndexRange(uint32_t indexCount, uint32_t firstIndex, uint32_t capacity) {
+        if (static_cast<uint64_t>(firstIndex) + indexCount > capacity) {
+            return std::unexpected(Format("DrawIndexed reads {} indices from {}, the index buffer holds {}", indexCount, firstIndex, capacity));
+        }
+        return {};
+    }
+
+    Optional<GpuPixelRect> ScissorInTarget(const Rect& rect, uint32_t width, uint32_t height) {
+        // fmax and fmin answer the other argument for a NaN, so the casts below get a number
+        const auto cut = [](float value, uint32_t limit) { return static_cast<uint32_t>(std::fmin(std::fmax(value, 0.0f), static_cast<float>(limit))); };
+        const uint32_t left = cut(std::floor(rect.x), width);
+        const uint32_t top = cut(std::floor(rect.y), height);
+        const uint32_t right = cut(std::ceil(rect.x + rect.w), width);
+        const uint32_t bottom = cut(std::ceil(rect.y + rect.h), height);
+        if (right <= left || bottom <= top) {
+            return {};
+        }
+        return GpuPixelRect{left, top, right - left, bottom - top};
+    }
+
+    Optional<Rect> ViewportInTarget(const Rect& rect, uint32_t width, uint32_t height) {
+        const auto widthLimit = static_cast<float>(width);
+        const auto heightLimit = static_cast<float>(height);
+        // fmax and fmin answer the other argument for a NaN
+        const float left = std::fmin(std::fmax(rect.x, 0.0f), widthLimit);
+        const float top = std::fmin(std::fmax(rect.y, 0.0f), heightLimit);
+        const float right = std::fmin(std::fmax(rect.x + rect.w, 0.0f), widthLimit);
+        const float bottom = std::fmin(std::fmax(rect.y + rect.h, 0.0f), heightLimit);
+        if (right <= left || bottom <= top) {
+            return {};
+        }
+        return Rect{left, top, right - left, bottom - top};
     }
 
 }  // namespace BECore

@@ -4,7 +4,22 @@
 
 ## `SdlGpuRendererBackend`
 
-An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (the 2D draws are dropped and logged once). It makes no textures and no render targets.
+An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (the 2D draws are dropped and logged once). It makes textures and an `IGpuDevice`, and no render targets.
+
+## Resources
+
+- **Release:** SDL defers every `SDL_ReleaseGPU*` until the GPU is done with the object, so there is no retire queue, and nothing is cycled. A resource (textures included) keeps its SDL handle in a `SdlGpuOwnedHandles` member; the `SdlGpuObjects` of the backend releases those of the live resources at `Destroy()`, from then on they read null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused before SDL sees it.
+- **Uploads** go through a command buffer of their own, submitted at once (`UploadToSdlGpu()`), so what is made in the middle of a frame, or of a pass, is filled before the frame's buffer runs.
+- **Textures** are `R8G8B8A8_UNORM_SRGB` with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on Vulkan.
+- **What Metal would end the process for** is refused or avoided: a vertex stride or attribute offset that is no multiple of 4 (a pipeline refusal of this backend alone), a buffer copy of another size (the buffer is made larger than asked), a texture past `kSdlGpuMaxTextureSide`.
+
+## `SdlGpuDevice`
+
+`GetGpuDevice()` makes it on the first call after a start; `Destroy()` takes it first, and a caller that still holds it gets nothing from it. Its contract is that of `RecordingGpuDevice` and of the Vulkan device (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Frame integration", "Dropped calls"); a rule both devices need and that needs no GPU type goes into `GpuValidation`.
+
+- Passes are recorded into the frame's command buffer; without one (no `BeginFrame()`) they are skipped silently. A load of a back buffer nothing wrote this frame clears to the frame colour, and one of a depth texture nothing wrote clears too. Depth-only passes and `SetDepthTexture()` are refused so far.
+- **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
+- Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
 
 ## Shaders
 
@@ -32,4 +47,4 @@ An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`
 
 ## SDL asserts instead of answering
 
-A call that breaks a rule of the SDL GPU API is an `SDL_assert_release` in debug mode, not an error return: a dialog, or the end of the process with `SDL_ASSERT=abort`. So the backend checks **before** it calls SDL (a stopped backend, a frame that is not open), and a new call into SDL gets its check in this module.
+A call that breaks a rule of the SDL GPU API is an `SDL_assert_release` in debug mode, not an error return: a dialog, or the end of the process with `SDL_ASSERT=abort`. So the backend and its device check **before** they call SDL, and a new call into SDL gets its check in this module.
