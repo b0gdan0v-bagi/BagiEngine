@@ -10,6 +10,7 @@
 #include <BECore/UI/UIAmbient.h>
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UICanvasSeam.h>
+#include <BECore/UI/UICanvasTextFocus.h>
 #include <BECore/UI/UIDrawList.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITooltip.h>
@@ -41,6 +42,8 @@ namespace BECore {
      *
      * **Tooltips.** The rules are `UITooltip::Tracker`, the time is `CoreManager::GetTime()`. The plate is drawn last, over the popups, by a text element the canvas owns: it is no element of
      * the tree, so it takes no input, is never hit, and the layout, `ui_tree` and the validator do not see it.
+     *
+     * **Text.** A click on a field (`UITextFieldComponent`) gives it the keyboard through UICanvasTextFocus.
      *
      * **Regions.** The game publishes named rectangles with SetRegion() and an element places itself in one with `region="name"` (UIRectSpec::region).
      */
@@ -167,6 +170,11 @@ namespace BECore {
         /// True while the canvas is enabled and shown, has input on and its scene is the active one: the only time it consumes an event. A canvas that is hiding takes none, unless `_transitionInput`
         [[nodiscard]] bool TakesInput() const;
 
+        /// The text field of this canvas that is typed into, null for none
+        [[nodiscard]] UIElement* GetTextFocus() const {
+            return _textFocus.GetFocused();
+        }
+
         /// True between a mouse press that this canvas took and its release: the canvas keeps consuming the motion in between
         [[nodiscard]] bool HoldsPress() const {
             return _input.HoldsAnyButton();
@@ -231,6 +239,7 @@ namespace BECore {
         UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
         uint64_t _windowVersion = 0;  // bumped with _windowView
         UICanvasInput _input;
+        UICanvasTextFocus _textFocus{*this};
         IntrusivePtr<UIElement> _hovered;          // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;          // the interactive element the left button went down on and is not up yet
         IntrusivePtr<UIElement> _popup;            // the open popup the last SyncPopups() saw

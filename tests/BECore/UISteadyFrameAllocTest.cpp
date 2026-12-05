@@ -6,7 +6,6 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDropdown.h>
-#include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UITooltip.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/UIInputEvents.h>
@@ -254,25 +253,31 @@ namespace BECore::Tests {
         CoreManager::GetUIVars().Set("steadyName"_intern, "A name that is longer than its field is wide");
         ASSERT_NO_FATAL_FAILURE(LoadScene(kTextFieldXml));
         ASSERT_TRUE(_canvas);
+        UITextInput& text = CoreManager::GetUIInput().GetTextInput();
         const auto frame = [&](int) {
             CoreManager::GetTime().Advance(kFrameStep);  // the caret goes on and off within the measured frames
+            text.Update();
             Draw();
             FrameArena::Advance();
         };
 
         const uint64_t resting = CountSteadyFrameAllocations(frame);
         const size_t drawnResting = _renderer->calls.size();
-        UITextFieldComponent& field = ComponentOf<UITextFieldComponent>("Name");
-        field.BeginEdit(El("Name"), El("Name").rect.x);
-        field.HandleKey(SDLK_END, SDL_KMOD_SHIFT);
+        const UIElement& name = El("Name");
+        const float x = name.rect.x + name.rect.w * 0.5f;
+        const float y = name.rect.y + name.rect.h * 0.5f;
+        CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(Button(x, y, false));
+        ASSERT_TRUE(text.DispatchKeyDown(SDLK_END, SDL_KMOD_LSHIFT, false));
         const uint64_t edited = CountSteadyFrameAllocations(frame);
 
+        EXPECT_TRUE(text.HasFocus());
         EXPECT_GT(_renderer->calls.size(), drawnResting) << "the frame and the selection are drawn";
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(resting, 0u);
             EXPECT_EQ(edited, 0u);
         }
-        field.EndEdit();
+        text.Blur();
         CoreManager::GetTime().Reset();
     }
 

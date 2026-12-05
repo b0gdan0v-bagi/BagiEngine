@@ -23,6 +23,7 @@ A single line a person types into: `UITextFieldComponent` on a `UIElement`. The 
 |-------|------|
 | `UITextEdit` | pure: a UTF-8 value with a caret, a selection and the composition of an input method; limit and filter. No engine service |
 | `UITextFieldComponent` | the attributes, the bound variable, the drawing, the hit test of the caret, the editing keys, the fit check |
+| `UICanvasTextFocus` | a member of the canvas and its `IUITextHandler`: which field is typed into, Enter and Escape, when the focus ends |
 
 ## Value
 
@@ -30,6 +31,16 @@ A single line a person types into: `UITextFieldComponent` on a `UIElement`. The 
 - Without `bind` the component keeps the value while it lives. No reflected field holds it: running never changes content.
 - Typed text never becomes a `PoolString` (each prefix would stay in the pool for good), so `action` is emitted with an empty value and the game reads the variable.
 - A value the game sets is taken as it is, also past `maxLength` or against the filter; editing never adds such text. What editing refuses and how the limit counts: `UITextEdit.h`.
+
+## Focus and keys
+
+- A click (press and release on the element) on a usable field focuses it with the caret at the release point. A press alone does not, so a touch held long enough for a tooltip is no focus.
+- A press on the focused field claims the focus and places the caret (Shift selects), and a drag selects. Any other left press, on another field too, takes the focus away (`Input/CLAUDE.md`, "Text focus"); the click that follows on a field focuses that one.
+- While a field is focused every key down is its own, used or not. `UITextFieldComponent::HandleKey` lists the editing keys; copy and cut go to `CoreManager::GetClipboard()`, and a cut the clipboard refused removes nothing. The paste arrives as typed text.
+- Enter gives the focus up and then emits `ActionEvent(action)`, last and from a copy: the handler may switch the scene. Escape and a click outside give it up, keep the text and emit nothing. While an input method composes, Enter, Escape and the editing keys are its own.
+- **Usable** is one rule for taking and keeping the focus: the canvas takes input (shown, enabled, input on, scene active) and the element is in its tree, has a rect, is not locked by a transition and neither it nor an ancestor is disabled. It is asked by `UITextInput::Update`, by the canvas after its layout and before text or a key is applied, so nothing reaches a field that was hidden a moment ago. An edit of the tree is seen as for the draw: after `Invalidate()`.
+- A modal canvas that appears over a focused field does not take the focus by itself: the next press does.
+- A destroyed canvas releases the focus with no callback. A canvas reports its field with `GetTextFocus()`.
 
 ## Drawing
 

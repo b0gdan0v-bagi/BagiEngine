@@ -171,6 +171,7 @@ namespace BECore {
         _input.ForgetButtons();
         CloseAllPopups();  // also a popup that code opened since the last draw
         ClearPointerState();
+        _textFocus.Check();
     }
 
     void UICanvasComponent::SyncParams() {
@@ -373,6 +374,7 @@ namespace BECore {
             ClearPointerState();  // a hidden screen keeps no hover and no press
         }
         if (!renderer || (!_visible && !leaving)) {
+            _textFocus.Check();
             return;
         }
         if (!TakesInput() || _transition.IsTransitioning(now)) {
@@ -384,6 +386,7 @@ namespace BECore {
         if (!_layout.HasLayout()) {
             return;
         }
+        _textFocus.Check();  // the layout may have hidden the field or taken it out of the tree
         if (_transition.IsTransitioning(now) || _layout.IsTransitioning(now)) {
             // The next frame in which game time moves, until the runs are seen to their end: the frame after one lays a leaving element or screen out of the picture
             CoreManager::GetFrameDemand().WakeAtGameTime(now);
@@ -497,6 +500,7 @@ namespace BECore {
         if (toPress) {
             // Last, like OnClick: the handler may do anything, and this canvas is done with the event by then. The copy keeps the element alive through it
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
+            _textFocus.OnPress(*toPress, x);
             toPress->OnPress(x, y);
         }
         return consumed;
@@ -523,6 +527,7 @@ namespace BECore {
             clicked.Reset();  // a finger held long enough showed the tooltip: the release is no click
         }
         if (clicked) {
+            _textFocus.OnClick(*clicked, _layout.OutputToCanvas(event.x, event.y).first);
             UIElement* choice = nullptr;
             if (UIElement* popup = FindPopupOf(*clicked, choice)) {
                 const IntrusivePtr<UIElement> keep(popup);
@@ -551,6 +556,7 @@ namespace BECore {
             // The press that began on this element is held: the element follows the pointer wherever it goes. The copy keeps it alive through the handler
             const IntrusivePtr<UIElement> pressed = _pressed;
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
+            _textFocus.OnDrag(*pressed, x);
             pressed->OnDrag(x, y);
         }
         if (_modal || _input.HoldsAnyButton()) {
