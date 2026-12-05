@@ -19,7 +19,7 @@ A single line a person types into: `UITextFieldComponent` on a `UIElement`. The 
 </element>
 ```
 
-In HTML it is an `<input>` (`ui-web.md`, "Elements").
+In HTML it is an `<input>` (`ui-web.md`, "Elements"). A client reads and types it with `ui_tree` and `ui_type` (`ui-control-api.md`).
 
 | Class | Role |
 |-------|------|

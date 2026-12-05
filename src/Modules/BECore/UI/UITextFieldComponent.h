@@ -56,6 +56,9 @@ namespace BECore {
         /// The caret, the selection and the composition, over the value as it is now
         [[nodiscard]] const UITextEdit& GetEdit() const;
 
+        /// `placeholder` as it is shown, its `{#key}` and `{var}` replaced. Valid until the next call or draw
+        [[nodiscard]] StringView GetShownPlaceholder() const;
+
         [[nodiscard]] bool IsEdited() const {
             return _edited;
         }

@@ -23,7 +23,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 |------|------|
 | Layout rules, variants, the validator, the size matrix, a screen test | `.claude/rules/ui-layout.md` |
 | A screen in XML, the controls and their fields, a new control, `UIVars` and `UIStrings` | `.claude/rules/ui-controls.md` |
-| `ui_tree` / `ui_click` of the control API | `.claude/rules/ui-control-api.md` |
+| `ui_tree` / `ui_click` / `ui_type` of the control API | `.claude/rules/ui-control-api.md` |
 | A screen in HTML + CSS | `.claude/rules/ui-web.md` |
 | Opacity, show / hide transitions, the smooth hover and press | `.claude/rules/ui-transitions.md` |
 | Rounded boxes, borders, gradients, shadows | `.claude/rules/ui-shapes.md` |

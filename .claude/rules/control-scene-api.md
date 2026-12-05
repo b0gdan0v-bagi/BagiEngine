@@ -159,7 +159,7 @@ Makes a node and what is below it match an entry of the snapshot shape: read, ed
 
 | Method | Node | Component, field |
 |--------|------|------------------|
-| `ui_click` that found its element | the canvas's | the canvas component, no field; also when something above took the press |
+| `ui_click` that found its element, `ui_type` its field | the canvas's | the canvas component, no field; also when something above took the press |
 | `artgen_accept` with `useOnSelected` that succeeded | the selected one | the sprite renderer's `spriteId`, or the audio source's `clip` |
 
 The Generate panel's own buttons record nothing, `artgen_accept_set` touches no node, and `click_at`, `wheel_at`, `imgui_input` and a game's `set_property` / `call_method` report none.

@@ -60,6 +60,10 @@ namespace BECore {
         return _edit;
     }
 
+    StringView UITextFieldComponent::GetShownPlaceholder() const {
+        return _painter.GetDisplayText(StringView(placeholder));
+    }
+
     void UITextFieldComponent::Sync() const {
         if (bind.Empty()) {
             return;
