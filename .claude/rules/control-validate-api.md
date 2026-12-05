@@ -26,13 +26,13 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 | `kind` | What | `severity` |
 |--------|------|------------|
 | `Reference` | A sprite name, a file or a node file that a field names and that is not there | `Error` |
-| `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know | `Error`, an unknown key `Warning` |
-| `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line | `Error` |
+| `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know; a patch of a `<node ref>` that is skipped or placed elsewhere (`Scene/Overrides/CLAUDE.md`) | `Error`, an unknown key and a patch `Warning` |
+| `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line. A nested one, below a node of the element or in a node file: what loads lacks that nested node | `Error` |
 | `SaveNote` | A note a save would write now. An authored node of a scene under a generated one, which is not saved, is `Error`; an instance written inline, the lost link of a nested one and an element rewritten whole (of a scene or a node file) are `Warning` | both |
 | `Layout` | A finding of `UILayoutValidator` for an authored canvas, its kind and rect in the message, with the options of `ui_tree`. `MissingRegion` is `Warning` (a game publishes regions while it runs) | `Error`, `MissingRegion` `Warning` |
 | `RoundTrip` | What a load of the form a save writes would not give back ("The round trip"); a save of a node file or a screen that would fail | `Error` |
 | `Cook` | With `cook`: what the cook finds in that form ("The cook") | `Error` |
-| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library | `Warning` |
+| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library, what a node file nests when there is no file system | `Warning` |
 
 | Code | When |
 |------|------|
@@ -47,14 +47,14 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 
 - **`scene`:** the check below, the one of the call without `document`.
 - **`nodeFile` and `uiDocument`:** what is read is the text a save would leave in the file (the normal form a document keeps holds nothing a load drops or does not know). A save that would fail is a `RoundTrip` error, and the current form is read instead; an element a save would rewrite is a `SaveNote` warning.
-- **A node file:** read detached: what the reader refuses or does not know (`node` empty, the place in the message); references, instances and canvas screens of its nodes, `node` the path below the file's node (empty for that node) and `id` 0; with `cook` the cook of the file (`CookNodeDocument`). It is in no scene, so no canvas is laid out: one `Unchecked` warning when there is one. No round trip.
+- **A node file:** read detached, the node files it nests expanded: a nested reference that cannot be used is `Dropped` and a patch of one that is skipped a `Read` warning (`node` empty; without a file system one `Unchecked` warning, and no cook); what the reader refuses or does not know (`node` empty, the place in the message); references, instances and canvas screens of its nodes, `node` the path below the file's node (empty for that node) and `id` 0; with `cook` the cook of the file (`CookNodeDocument`). It is in no scene, so no canvas is laid out: one `Unchecked` warning when there is one. No round trip.
 - **A screen:** what does not load and the broken references, `field` the property path in the screen; one `Unchecked` warning, since a layout is that of a canvas: validate a scene that holds one. A screen is not cooked, so `cook` adds nothing.
 - **A config** (`ValidateConfigSession`): the references of the objects the Config Editor's session holds, the root's and those of every list element, disabled ones too; `field` is the path `doc_get` takes (`sinks[0].minLevel`). One `Unchecked` warning for the rest: a round trip or a cook would read new objects of a config of the running program, whose elements run `Initialize`; `<exe> --cook` cooks it in a process of its own. A config edited as text is `not_editable`.
 - **`library:sprites`:** every sprite of the `TextureLibrary` the program holds, which is what the panel edits, whose texture file, or the file a packed sprite came from (`sprites[i].atlas.source.texturePath`), is not there. With `cook`, one `Unchecked` warning.
 
 ## What is checked in a scene
 
-- **The file** (the scene's `<scene>` in the cached SceneConfig, after its content version; none of that name: nothing): its fields and every element of `<nodes>` (a load makes a node of any of them) are read into detached objects (`SceneDetachedRead.h`). A finding of it has `id` 0 and in `node` the name of the file's node, `[n]` for the n-th namesake, empty for the scene's own fields and for a `Dropped` one; the place below the node is in the message. An unknown component or child type is looked for in the XML, because the reader says nothing about it: a load makes a plain component or node in its place, which a save writes.
+- **The file** (the scene's `<scene>` in the cached SceneConfig, after its content version; none of that name: nothing): its fields and every element of `<nodes>` (a load makes a node of any of them) are read into detached objects (`SceneDetachedRead.h`). A finding of it has `id` 0 and in `node` the name of the file's node, `[n]` for the n-th namesake, empty for the scene's own fields and for a dropped reference of `<nodes>` (a dropped nested one has the node that holds it); the place below the node is in the message. An unknown component or child type is looked for in the XML, because the reader says nothing about it: a load makes a plain component or node in its place, which a save writes.
 - **The save:** `WriteSceneToConfig` runs on a copy of the cached document; its notes are the findings, at the live node. What it wrote is then checked as "The round trip" and "The cook" say.
 - **Layout:** each authored canvas is laid out first, for the size of its last layout, else of the scene's last draw, else the renderer's output.
 - **Nodes** of the live scene, for what follows: the authored ones; a generated node and everything below it is left out.
@@ -78,7 +78,7 @@ The copy a save wrote is turned into the text of a file, parsed again and read i
 
 ## The cook (`Cook/DocumentCook.h`)
 
-With `cook: true` the `<scene>` of the saved form is cooked in memory (`CookSceneElement`): the content version, the references, the fields of the scene and each node, read as errors whatever `--strict-config` says. An unknown key, which is a warning of a load, therefore fails here as it fails `<exe> --cook`. The other scenes of the file and the root of the document are not cooked.
+With `cook: true` the `<scene>` of the saved form is cooked in memory (`CookSceneElement`): the content version, the references, the fields of the scene and each node, read as errors whatever `--strict-config` says. An unknown key or a patch without a target, warnings of a load, therefore fail here as they fail `<exe> --cook`. The other scenes of the file and the root of the document are not cooked.
 
 ## Not checked
 

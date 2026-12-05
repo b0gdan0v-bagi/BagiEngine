@@ -1,6 +1,7 @@
 #include "SceneEditorWidget.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
@@ -11,6 +12,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
@@ -32,6 +34,7 @@
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/FieldHelpEvents.h>
 #include <Widgets/SceneEditor/HierarchyPanel.h>
+#include <Widgets/SceneEditor/PrefabOverridesInspector.h>
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
@@ -102,6 +105,8 @@ namespace BECore {
         }
     }  // namespace
 
+    SceneEditorWidget::SceneEditorWidget() = default;
+
     SceneEditorWidget::~SceneEditorWidget() {
         if (SceneManager* const sceneManager = CoreManager::FindSceneManager()) {
             sceneManager->ClearEditorFlags();
@@ -129,6 +134,7 @@ namespace BECore {
         Subscribe<ConfigEvents::ConfigChangedEvent, &SceneEditorWidget::OnConfigChanged>(this);
         Subscribe<FieldHelpSavedEvent, &SceneEditorWidget::OnFieldHelpSaved>(this);
         _fieldHelp.Reload();
+        _prefabOverrides = MakeUnique<PrefabOverridesInspector>(_nodeFileImages != nullptr ? *_nodeFileImages : CoreManager::GetNodeFileImages());
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
         _hostHandle = SceneEditorHostRegistry::GetInstance().Register(*this);
         _componentsSlot = PanelSlots::GetInstance().Register(kComponentsSlot, [this] { DrawComponents(); });
@@ -349,7 +355,13 @@ namespace BECore {
         ForgetTreePointers();
         _gizmoCapture.Release();
         _rectCapture.Release();
-        _uiFileSession.Clear();
+        // A Stop throws away what was edited during the Play. Objects made anew while the scenes are edited keep the rects that wait for their file
+        Scene* const scene = FindActiveScene();
+        if (CoreManager::GetPlaySession().IsEditing() && scene != nullptr && scene == _lastScene) {
+            _uiFileSession.Detach(*scene);
+        } else {
+            _uiFileSession.Clear();
+        }
         _announcedNodes.clear();
         _boxHits.clear();
         _pathAncestors.clear();
@@ -361,6 +373,7 @@ namespace BECore {
             return;
         }
         AdoptScene(scene);
+        _uiFileSession.Reattach(*scene);
         NoteUnsavedRects(*scene);
         if (FindRemote() != nullptr) {
             return;
@@ -505,7 +518,7 @@ namespace BECore {
                 drop.textureSize = Vec2{static_cast<float>(texture->GetWidth()), static_cast<float>(texture->GetHeight())};
             }
         }
-        const NodeFileLoader loader = MakeFileSystemNodeLoader(CoreManager::GetFileSystem());
+        const NodeFileLoader loader = CoreManager::GetNodeFileImages().MakeLoader();
         const std::expected<SceneNode*, String> added = AddSceneNodeOfAsset(*scene, drop, loader);
         if (!added) {
             LOG_ERROR("SceneEditor: nothing dropped into scene '{}': {}", scene->GetName().CStr(), added.error());
@@ -820,6 +833,9 @@ namespace BECore {
             case UINodeFileTarget::Shared:
                 ImGui::TextDisabled("%s has %zu instances in the scene: edits are saved as an override in the scene file", status.ref.CStr(), status.instances);
                 break;
+            case UINodeFileTarget::Nested:
+                ImGui::TextDisabled("%s is nested inside another instance: edits are saved as an override in the scene file", status.ref.CStr());
+                break;
             case UINodeFileTarget::File:
                 if (status.elements > 0) {
                     ImGui::TextDisabled("%zu element(s) will be written into %s on Save", status.elements, status.ref.CStr());
@@ -880,6 +896,12 @@ namespace BECore {
         TouchHighlights& highlights = TouchHighlights::GetInstance();
         const uint64_t nodeId = selected->GetRuntimeId();
         const ComponentCardContext card{_componentDefaults, highlights, nodeId};
+        // The overrides are of authored data: during a Play the objects hold what the game does with them
+        PrefabOverridesInspector* const prefab = CoreManager::GetPlaySession().IsEditing() ? _prefabOverrides.get() : nullptr;
+        if (prefab != nullptr) {
+            prefab->Inspect(*selected);
+            prefab->DrawSection();
+        }
         const auto& components = selected->GetComponents();
         _edits.InspectCards(*selected, components.size());
         PoolString componentToRemove;
@@ -895,7 +917,11 @@ namespace BECore {
                     highlights.Dismiss(nodeId, typeMeta.typeName, kCanvasElementsField);
                 }
                 const ComponentTouches touches{highlights, nodeId, typeMeta.typeName};
-                changed |= RenderComponentInspector(component.Get(), &touches, &_componentDefaults, &_fieldTooltips);
+                ComponentBaseline* baseline = &_componentDefaults;
+                if (prefab != nullptr && prefab->IsOfPrefab(*component)) {
+                    baseline = prefab;
+                }
+                changed |= RenderComponentInspector(component.Get(), &touches, baseline, &_fieldTooltips);
                 return changed;
             });
             if (answer.changed) {
@@ -911,9 +937,34 @@ namespace BECore {
         if (!componentToRemove.Empty()) {
             History().RemoveComponent(*_lastScene, *selected, componentToRemove.ToStringView());
             _edits.Release();
+        } else if (prefab != nullptr && prefab->HasRequest()) {
+            // After the cards, which read the fields and hold what a revert may remove
+            ApplyPrefabRevert(*selected);
         }
 
         ImGui::EndDisabled();
+    }
+
+    void SceneEditorWidget::ApplyPrefabRevert(SceneNode& node) {
+        if (!_prefabOverrides->RequestChangesTree()) {
+            _prefabOverrides->Apply(*_lastScene, node);
+            _inexactUIElement = nullptr;
+            return;
+        }
+        Vector<uint64_t> selected;
+        CollectSelectedIds(selected);
+        _prefabOverrides->Apply(*_lastScene, node);
+        // What the revert removed is gone, and a node it made may have the address of such a one: nothing kept of the tree is used again
+        _selection.Clear();
+        ForgetTreePointers();
+        for (const uint64_t id : selected) {
+            if (SceneNode* const left = FindNodeByRuntimeId(_lastScene->GetRootNode(), id)) {
+                _selection.Add(left);
+            }
+        }
+        _hierarchy.selected = _selection.Primary();
+        AnnounceSelection(_lastScene);
+        AnnounceUIElement(_lastScene);
     }
 
     void SceneEditorWidget::SaveScene() {
@@ -923,7 +974,10 @@ namespace BECore {
         }
 
         // The node files first: an instance whose rects are in its file then has nothing to override in the scene file. A failure here is logged and never stops the scene
-        _uiFileSession.Save(*scene);
+        if (_uiFileSession.Save(*scene).filesWritten > 0) {
+            // The instances take what was written, so the scene save below writes no override for it
+            CoreManager::GetNodeFileSync().Apply();
+        }
 
         if (SaveSceneToConfig(Configs(), *scene)) {
             History().Bind(*scene);

@@ -3,9 +3,11 @@
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/GamePause.h>
 #include <BECore/Time/Time.h>
@@ -23,6 +25,14 @@ namespace BECore {
             return;
         }
         const SceneManager* const scenes = CoreManager::FindSceneManager();
+        if (scenes != nullptr) {
+            // The last look while the scenes are edited: the records then name the elements as the snapshot holds them
+            for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                if (scene) {
+                    CoreManager::GetDrawWriteLedger().Observe(*scene);
+                }
+            }
+        }
         _snapshot = scenes != nullptr ? SceneStateSnapshot::Capture(*scenes) : SceneStateSnapshot{};
         CoreManager::GetSceneEditHistory().OpenTrial();
         _shownByEditor = fromEditor;
@@ -39,6 +49,7 @@ namespace BECore {
         }
         _stopping = true;
         ScenesWillRestoreEvent::Emit();
+        CoreManager::GetDrawWriteLedger().ReleaseObjects();
         _state = PlayState::Edit;
         if (_host != nullptr) {
             _host->StopPlay();
@@ -85,6 +96,7 @@ namespace BECore {
 
     void PlaySession::Reset() {
         CoreManager::GetSceneEditHistory().DropTrial();
+        CoreManager::GetDrawWriteLedger().Clear();
         _host = nullptr;
         _snapshot.reset();
         _requested.reset();

@@ -11,8 +11,8 @@ Service locator (`GameManager/CoreManager.h`): a static getter per subsystem (`G
 | `OnApplicationPreInit` | `InitializeCoreServices()`, then runs the enabled runtime `ITest`s through `TestManager` |
 | `StartFileWatching` | between the two: starts the platform backend of `GetFileWatcher()` when `Application` says so (the `fileWatch` attribute, see Run mode); `OnApplicationDeinit` and the test deinit `Stop()` it |
 | `OnApplicationInit` | creates the widgets of the run mode (see below), builds `SceneManager` from `SceneConfig` |
-| `OnGameCycle` | events → `Clipboard::Update` → `UITextInput::Update` → `FileWatcher::Update` → control commands (`ControlService::Drain`) → `PlaySession::ApplyRequests` → `TaskManager::Update` → `TweenManager::Advance` → scene update → `AudioManager::Update` → widgets update → queued events → `DrawScreenAll` → `DrawAll` |
-| `OnIdleCycle` | the manual clock between steps instead of `OnGameCycle`: events → `FileWatcher::Update` → `Drain` → `AudioManager::Update(0)` → wait for a request (up to 8 ms; not on the web). No frame runs |
+| `OnGameCycle` | events → `Clipboard::Update` → `UITextInput::Update` → `FileWatcher::Update` → control commands (`ControlService::Drain`) → `PlaySession::ApplyRequests` → `NodeFileSync::Update` → `TaskManager::Update` → `TweenManager::Advance` → scene update → `AudioManager::Update` → widgets update → queued events → `DrawScreenAll` → `DrawAll` |
+| `OnIdleCycle` | the manual clock between steps instead of `OnGameCycle`: events → `FileWatcher::Update` → `Drain` → `NodeFileSync::Update` → `AudioManager::Update(0)` → wait for a request (up to 8 ms; not on the web). No frame runs |
 | `PlanFrame`, `RunSleepCycle` | only with frames on demand: an iteration that nothing asked a frame of (`Time/CLAUDE.md`, "The loop") |
 | `OnApplicationDeinit` | `TweenManager::Clear` (no callbacks), `ControlService::Shutdown`, `FileWatcher::Stop`, `TaskManager::Shutdown` |
 

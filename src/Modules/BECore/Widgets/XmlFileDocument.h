@@ -17,9 +17,9 @@ namespace BECore {
      * @brief A document of the `doc_*` methods over one XML file, edited as data: what every such format shares
      *
      * The state is two **normal forms**, each the compact text of one element that the format writes for what an element loads as: that of the file and
-     * the current one, which holds the unsaved edits. Every operation reads the file again when its bytes changed. A write is one step of the document's
-     * own history. A save patches the file by what differs between the forms, loads the result to see that it gives the current form, and replaces the
-     * file atomically, in the content overlay if one is set. Main thread only.
+     * the current one, which holds the unsaved edits. Every operation reads the file again when its bytes, or what else its forms are made from
+     * (ReadDependencies), changed. A write is one step of the document's own history. A save patches the file by what differs between the forms, loads
+     * the result to see that it gives the current form, and replaces the file atomically, in the content overlay if one is set. Main thread only.
      */
     class XmlFileDocument : public ContentDocument {
     public:
@@ -92,6 +92,16 @@ namespace BECore {
         /// The normal form of what @p root, the document element of a file with the bytes @p text, loads as; the reason when it is not to be edited
         [[nodiscard]] virtual std::expected<String, String> LoadForm(pugi::xml_node root, StringView text) const = 0;
 
+        /**
+         * @brief What the forms of a file with the bytes @p text are made from besides those bytes, as text: when it moves, the file is taken in again as
+         * a changed one. Asked by every operation
+         *
+         * The reason when the unsaved edits cannot be taken onto it as it is now: they wait. Empty for a format that reads its file alone.
+         */
+        [[nodiscard]] virtual std::expected<String, String> ReadDependencies(StringView /*text*/) {
+            return String();
+        }
+
         /// Edits @p root, the document element of a file, by what differs between the two forms
         virtual void PatchRoot(pugi::xml_node root, StringView current, StringView base) = 0;
 
@@ -121,9 +131,10 @@ namespace BECore {
 
         const FileSystem& _fileSystem;
         // The state is data: two normal forms
-        String _base;      ///< What the file loads as
-        String _current;   ///< The base with the unsaved edits
-        String _fileText;  ///< The bytes _base was read from; empty before the first read
+        String _base;          ///< What the file loads as
+        String _current;       ///< The base with the unsaved edits
+        String _fileText;      ///< The bytes _base was read from; empty before the first read
+        String _dependencies;  ///< What ReadDependencies() answered for _fileText when _base was read
         Vector<String> _pendingNotes;
         CommandHistory _history;
     };

@@ -1,4 +1,5 @@
 #include <BECore/Input/UIInput.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNode.h>
@@ -510,9 +511,57 @@ namespace BECore::Tests {
         EXPECT_EQ(CountAwakeComponents(scene->GetRootNode()), 12u);
     }
 
+    class ContentMigrationOverridesTest : public Fixture {};
+
+    /// Step 7 (`node_override_patches/`): it leaves the overrides alone, so the override forms from before the patch elements load with nothing to report and mean what they did: a field
+    /// an override gives replaces the file's field whole, a list too
+    TEST_F(ContentMigrationOverridesTest, AnOverrideFromBeforeThePatchElementsStillReplacesItsFieldWhole) {
+        const Path folder = FixtureFolder("node_override_patches");
+        const XmlConfig config = XmlConfig::Create();
+        ASSERT_TRUE(config.LoadFromString(ReadFile(folder / "scene_config.after.xml")));
+        const NodeFileLoader loader = [&folder](StringView, pugi::xml_document& out, String&) { return static_cast<bool>(out.load_string(ReadFile(folder / "node_file.after.xml").c_str())); };
+        SceneLoadFindings findings;
+        _manager = LoadSceneManager(config.GetRoot(), loader, "node_override_patches", &findings);
+        EXPECT_TRUE(findings.expansionErrors.empty());
+        EXPECT_TRUE(findings.expansionWarnings.empty());
+        EXPECT_TRUE(findings.errors.empty());
+        EXPECT_TRUE(findings.warnings.empty());
+        _manager->Initialize();
+        Scene* scene = _manager->GetSceneByName("Main"_intern);
+        ASSERT_NE(scene, nullptr);
+
+        const auto canvasOf = [scene](StringView name) -> const UICanvasComponent& {
+            const SceneNode* node = FindNodeBelow<const SceneNode>(scene->GetRootNode(), name);
+            return Require(Require(node).GetComponent<UICanvasComponent>());
+        };
+        const auto namesOf = [](const Vector<IntrusivePtr<UIElement>>& elements) {
+            Vector<String> names;
+            for (const auto& element : elements) {
+                names.push_back(element->name.CStr());
+            }
+            return names;
+        };
+
+        EXPECT_EQ(namesOf(canvasOf("Plain")._elements), (Vector<String>{"Plate", "Title"}));
+        EXPECT_EQ(namesOf(Require(At(canvasOf("Plain")._elements, 0)).children), (Vector<String>{"Seat"}));
+        EXPECT_FALSE(canvasOf("Plain")._visible);
+        EXPECT_EQ(namesOf(canvasOf("Retitled")._elements), (Vector<String>{"Heading"}));
+        EXPECT_TRUE(canvasOf("Retitled")._visible);
+        EXPECT_TRUE(canvasOf("Emptied")._elements.empty());
+
+        const SceneNode& moved = Require(FindNodeBelow<const SceneNode>(scene->GetRootNode(), "Moved"));
+        const NodeBoxValues box = ReadNodeBox(Require(moved.FindTransform()), moved.FindRect());
+        EXPECT_EQ(box.rect.x, 100.0f);
+        EXPECT_EQ(box.rect.y, 20.0f);
+        const Color color = Require(moved.GetComponent<QuadRendererComponent>())._color;
+        EXPECT_EQ((Vector<int>{color.r, color.g, color.b, color.a}), (Vector<int>{200, 110, 40, 255}));
+        EXPECT_EQ(moved.GetChildren().size(), 1u);
+    }
+
     class ContentMigrationBoxTest : public Fixture {
     protected:
-        /// "path: x y width height, rotation, pivot" of every node of the scene of the migrated fixture @p name, in tree order; a reference reads the `after` file it names
+        /// "path: x y width height, rotation, pivot" of every node of the scene of the migrated fixture @p name, in tree order; a reference reads the `after` file of the same
+        /// folder that it names
         Vector<String> MigratedBoxes(const char* name) {
             Vector<String> lines;
             if (Scene* scene = LoadMigratedScene(name)) {
@@ -521,8 +570,8 @@ namespace BECore::Tests {
             return lines;
         }
 
-        Scene* LoadMigratedScene(const char* name) {
-            const Path folder = FixtureFolder("transform_3d");
+        Scene* LoadMigratedScene(const char* name, const char* fixtures = "transform_3d") {
+            const Path folder = FixtureFolder(fixtures);
             const XmlConfig config = XmlConfig::Create();
             EXPECT_TRUE(config.LoadFromString(SceneManagerXml(ReadFile(folder / Format("{}.after.xml", name)))));
             const NodeFileLoader loader = [&folder](StringView ref, pugi::xml_document& out, String&) {
@@ -544,9 +593,9 @@ namespace BECore::Tests {
         };
 
         /// The boxes of the migrated fixture @p name stand where @p written has them, up to what composing them from relative numbers costs
-        void ExpectBoxes(const char* name, const Vector<WrittenBox>& written) {
+        void ExpectBoxes(const char* name, const Vector<WrittenBox>& written, const char* fixtures = "transform_3d") {
             constexpr float kComposed = 1e-3f;
-            Scene* const scene = LoadMigratedScene(name);
+            Scene* const scene = LoadMigratedScene(name, fixtures);
             ASSERT_NE(scene, nullptr);
             for (const WrittenBox& expected : written) {
                 const SceneNode* node = &scene->GetRootNode();
@@ -615,17 +664,22 @@ namespace BECore::Tests {
                                         {"Tilted/Chip", {420.0f, 340.0f, 8.0f, 8.0f}, -15.5f}});
     }
 
-    TEST_F(ContentMigrationBoxTest, AReferenceInsideChildrenIsTheInlineNodeItLoadsAsAndStandsWhereTheSceneHadIt) {
-        ExpectBoxes("nested_ref", {{"Parent", {100.0f, 50.0f, 1.0f, 1.0f}},
-                                   {"Parent/Placed", {120.0f, 60.0f, 1.0f, 1.0f}},
-                                   {"Parent/Sized", {30.0f, 0.0f, 48.0f, 1.0f}},
-                                   {"Parent/Sized/Leaf", {130.0f, 70.0f, 1.0f, 1.0f}},
-                                   {"Wheel/Level", {100.0f, 100.0f, 80.0f, 40.0f}}});
+    /// Step 7 (`node_override_patches/`): a node of `<children>` that had a `ref` up to version 7 is still the inline node written, while one of `<nodes>` is still an instance
+    TEST_F(ContentMigrationBoxTest, ANodeInsideChildrenThatHadARefIsStillTheInlineNodeWritten) {
+        ExpectBoxes("nested_ref",
+                    {{"Parent", {100.0f, 50.0f, 1.0f, 1.0f}},
+                     {"Parent/Placed", {120.0f, 60.0f, 1.0f, 1.0f}},
+                     {"Parent/Sized", {30.0f, 0.0f, 48.0f, 1.0f}},
+                     {"Parent/Sized/Leaf", {130.0f, 70.0f, 1.0f, 1.0f}},
+                     {"Parent/Sized/Leaf/Deep", {131.0f, 72.0f, 1.0f, 1.0f}},
+                     {"Wheel/Level", {100.0f, 100.0f, 80.0f, 40.0f}},
+                     {"Instance", {10.0f, 20.0f, 12.0f, 32.0f}}},
+                    "node_override_patches");
 
         ASSERT_NE(_manager, nullptr);
         Scene* const scene = _manager->GetSceneByName("Main"_intern);
         ASSERT_NE(scene, nullptr);
-        // The node file the references name has a child and components of its own: none of it is read
+        // The node file the node named has a child and components of its own: none of it is read
         const SceneNode* const bare = FindNodeBelow(scene->GetRootNode(), "Bare");
         ASSERT_NE(bare, nullptr);
         EXPECT_TRUE(bare->GetComponents().empty());

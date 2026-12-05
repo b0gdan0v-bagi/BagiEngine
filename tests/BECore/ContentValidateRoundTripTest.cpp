@@ -78,14 +78,14 @@ namespace BECore::Tests {
     TEST_F(ContentValidateRoundTripTest, ASceneThatASaveKeepsHasNoFindingOfTheRoundTripOrTheCookAndNoFileChanges) {
         WriteNodeFile("Box", R"(<component type="TransformComponent"/><component type="QuadRendererComponent"/>)");
         ASSERT_NO_FATAL_FAILURE(Start(kMixedNodes, R"(viewWidth="640" viewHeight="360")"));
-        // An authored child makes the save write the instance inline
+        // An authored child, which the save writes as a patch of the reference
         Require(FindNodeBelow(_active->GetRootNode(), "Grown")).AddChild("Added"_intern)->SetGenerated(false);
         _active->CreateNode("Spawned"_intern);
         const auto before = ContentFilesNow();
 
         const ContentValidateAnswer answer = Validate(R"({"cook":true})");
 
-        EXPECT_EQ(BriefsOf(answer), Vector<String>{"Warning SaveNote Grown||"});
+        EXPECT_EQ(BriefsOf(answer), Vector<String>{});
         EXPECT_EQ(ContentFilesNow(), before);
     }
 

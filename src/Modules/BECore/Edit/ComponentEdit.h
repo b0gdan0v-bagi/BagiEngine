@@ -52,4 +52,7 @@ namespace BECore {
     /// The element at @p path below @p root; null when there is none
     [[nodiscard]] UIElement* FindElementAt(UIElement& root, const UIElementPath& path);
 
+    /// The way from @p root down to @p searched, appended to @p path; false, with @p path as it was, when it is not below
+    [[nodiscard]] bool FindPathOfElement(const UIElement& root, const UIElement& searched, UIElementPath& path);
+
 }  // namespace BECore

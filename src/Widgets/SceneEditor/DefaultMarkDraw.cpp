@@ -2,7 +2,7 @@
 
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/SceneEditor/ComponentDefaults.h>
+#include <Widgets/SceneEditor/ComponentBaseline.h>
 #include <Widgets/SceneEditor/ScopedFloatingWidget.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -19,7 +19,9 @@ namespace BECore {
     }  // namespace
 
     bool DrawDefaultMark(const ComponentFieldDifference& difference, float left, float top, float bottom) {
-        ImGui::GetWindowDrawList()->AddRectFilled({left - kBarOffset, top}, {left - kBarOffset + kBarWidth, bottom}, ImGui::GetColorU32(GetImGuiPalette().accent));
+        const bool ofPrefab = difference.baseline == ComponentBaselineKind::Prefab;
+        const ImVec4& colour = ofPrefab ? GetImGuiPalette().success : GetImGuiPalette().accent;
+        ImGui::GetWindowDrawList()->AddRectFilled({left - kBarOffset, top}, {left - kBarOffset + kBarWidth, bottom}, ImGui::GetColorU32(colour));
         if (!difference.resettable || (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0) {
             return false;
         }
@@ -34,7 +36,7 @@ namespace BECore {
         const bool clicked = ImGui::Button(label, {width, ImGui::GetFrameHeight()});
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
-        ImGui::SetItemTooltip("Reset to %.*s", static_cast<int>(difference.defaultText.size()), difference.defaultText.data());
+        ImGui::SetItemTooltip(ofPrefab ? "Revert to the prefab: %.*s" : "Reset to %.*s", static_cast<int>(difference.baselineText.size()), difference.baselineText.data());
         return clicked;
     }
 

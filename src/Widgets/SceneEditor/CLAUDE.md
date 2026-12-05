@@ -39,11 +39,21 @@ A Stop of the play session makes every node of the loaded scenes anew (`src/Modu
 
 ## Marks and reset arrows
 
-`RenderComponentInspector` with a `ComponentDefaults` marks each differing top-level field (`DrawDefaultMark`): the accent bar and the reset arrow stand in the indent left of the field and take no room, so a field at its default draws exactly as without defaults and no field id moves.
+`RenderComponentInspector` with a `ComponentBaseline` (`ComponentBaseline.h`: `ComponentDefaults`, or the node file as `PrefabOverridesInspector`) marks each differing top-level field (`DrawDefaultMark`): a bar and the reset arrow stand in the indent left of the field and take no room, so a field that does not differ draws exactly as without a baseline and no field id moves. The colour of the bar and the arrow's tooltip say which baseline it is.
 
 - A `readonly` field and a disabled scope (a locked node) have the bar and no arrow. A field whose visitor draws nothing has neither; the card's "Reset" still covers it.
 - A custom inspector cannot mark its own controls, so the card lists one line per differing field above it; its signature does not change, so a game's inspector gets the arrows too.
 - A click is applied after the inspector has run and removes that field's touch mark only.
+
+## Prefab overrides
+
+For a node at or below an instance of a node file the component list starts with the section "Prefab overrides" (`PrefabOverridesInspector` over `InstanceOverrides`, `src/Modules/BECore/Edit/CLAUDE.md`, "What an instance overrides"): the node file, a row with a Revert button per item of the node and below, and "Revert all". A node under no instance and a generated one have none.
+
+- **Marks.** A component the node file has is compared with the prefab in place of its defaults, on a paired node only: the mark then means "differs from the node file", whatever the default is. An added component keeps the default marks; the card's "Reset" menu item means the defaults everywhere. A component listed as a whole, a canvas's `elements` and hidden fields have no field mark; their way back is the section.
+- **A reset arrow of a prefab field reverts its item** as the row would, not through the card's capture: a draw may show the prefab's value over another authored one, which only the revert takes back.
+- **Applied after the cards.** A click is noted while the frame draws and applied after the last card, since a revert may remove what is being drawn. After one that changes the tree the widget lets go of what it keeps of it, selects again by runtime id what is left and announces the selection.
+- **Only while the scenes are edited:** during a Play the objects hold what the game does with them, so there is no section and the marks are the defaults'. A locked node's section is disabled; the remote inspector has none.
+- A settled frame allocates nothing: the texts of the rows are made when the list is.
 
 ## Field tooltips
 

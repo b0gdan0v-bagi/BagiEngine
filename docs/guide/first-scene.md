@@ -33,7 +33,7 @@ Make `$HOME/bagi-first-scene/config/SceneConfig.xml`. Write the skeleton; where 
 <!-- source: docs/guide/examples/first-scene/config/SceneConfig.xml -->
 ```xml
 <?xml version="1.0"?>
-<SceneManager contentVersion="7">
+<SceneManager contentVersion="8">
   <scenes>
 ...
     <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">

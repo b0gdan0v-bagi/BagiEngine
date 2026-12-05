@@ -11,8 +11,8 @@ namespace BECore {
     class Scene;
     class SceneNode;
 
-    /// What a note of WriteSceneToConfig says: an instance written inline, the lost link of a nested one, an authored node that is not saved, the
-    /// element of the scene replaced whole
+    /// What a note of WriteSceneToConfig says: a top-level instance written inline, an instance below a node whose link is lost, an authored node that
+    /// is not saved, the element of the scene replaced whole
     CORE_ENUM(SceneWriteNoteKind, uint8_t, WrittenInline, NestedLink, NotSaved, RewrittenWhole)
 
     /// A note of WriteSceneToConfig with what it is about
@@ -44,13 +44,17 @@ namespace BECore {
      * hierarchy as Scene::PrepareForSave() (called here) leaves it.
      *
      * A top-level node that came from a node file (SceneNode::GetSourceRef()) is written as its `<node ref>` with only the
-     * overrides that differ from the file (BuildNodeReference, Scene/SceneNodeInstance.h). When that is not possible (no
-     * @p loader, the file is gone or changed, the instance gained, lost or reordered a component, its type or a node field a
-     * reference cannot override differs, the reference would not load back as the live node) the node is written inline: its data is kept, its link to the file is not, and one line
-     * goes to @p notes. The node file itself is never edited.
+     * overrides that differ from the file, components and child nodes it gained or lost among them (BuildNodeReference,
+     * Scene/SceneNodeInstance.h). When that is not possible (no @p loader, the file cannot be used, its type or a node field a
+     * reference cannot override differs, components or children changed their order or cannot be told apart, the reference would
+     * not load back as the live node) the node is written inline: its data is kept, its link to the file is not, and one line
+     * goes to @p notes. The node files themselves are never edited. An instance below a node, at any depth, is written by the
+     * same rule (AppendChildNodeElement): as a reference of its own below an inline node and among the children a reference
+     * adds, as patches of the reference around it where that one's node file nests it; one whose link is lost gets a line of
+     * its own, and what is around it stays as it would be.
      *
      * **Generated nodes** (SceneNode::IsGenerated(): made at run time by a component or by code) are left out with their subtrees, because
-     * what made them makes them again at the next load; an instance whose only children are generated is still a `<node ref>`. An authored
+     * what made them makes them again at the next load, and an instance is not different from its file for having them. An authored
      * node below a generated one cannot be written: one line goes to @p notes. **Defaults** are left out of the normal form: a node or component field
      * equal to that of a freshly created object of the type, a scene attribute equal to that of a default Scene (`viewWidth="0"`). The patch writes no
      * default either: a field that goes back to its default leaves the element. The spacing of the file is XmlDocument::SaveToFile's business.
@@ -61,22 +65,26 @@ namespace BECore {
      * @param configRoot Document element of SceneConfig (`<SceneManager>`, XmlNode::GetPugiNode() of the config)
      * @param scene Scene to write
      * @param loader Reads the node files of the instances; null writes every instance inline
-     * @param notes Receives a line `node 'X': written inline, <reason>` for every instance written inline and `node 'X': not saved, its parent was made at run time` for every authored node under a
-     * generated one, and the line of a whole rewrite; may be null
+     * @param notes Receives a line `node 'X': written inline, <reason>` for every instance whose link is lost and `node 'X': not saved, its parent was made at run time` for every authored node under
+     * a generated one, and the line of a whole rewrite; may be null
      * @param details Receives the same notes with their kind and node; may be null
      * @return false when @p configRoot is not a valid node (nothing is written); true when the element was written
      */
     bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader = nullptr, Vector<String>* notes = nullptr, Vector<SceneWriteNote>* details = nullptr);
 
     /**
-     * @brief The save of a scene that the editor's Save and `scene_save` share: WriteSceneToConfig into the `SceneConfig` document of @p configs, with the node files read through its file system,
-     * then ConfigManager::SaveConfig, so a content overlay is honoured.
+     * @brief The save of a scene that the editor's Save and `scene_save` share: WriteSceneToConfig into the `SceneConfig` document of @p configs, then ConfigManager::SaveConfig, so a content
+     * overlay is honoured. The node files are read through the file system of @p configs; when that is the one of CoreManager's NodeFileImages, through those, which the loaded scenes were made from.
      *
      * Every note of the writer is logged as a warning. No node file and no `.ui.xml` is written. After a failed write the cached document holds the scene and the file does not.
+     * While the scenes are edited it writes what was authored (AuthoredView, `Edit/DrawWriteLedger.h`): what only a draw wrote stays in the live scene and out of the file.
      * Refused while PlaySession::IsSaveBlocked(), before anything is touched.
      *
      * @return The notes of the writer; or why nothing was saved: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, or the write failed
      */
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene);
+
+    /// The same with the node files of the instances read through @p nodeFiles, such as images of the caller's
+    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles);
 
 }  // namespace BECore

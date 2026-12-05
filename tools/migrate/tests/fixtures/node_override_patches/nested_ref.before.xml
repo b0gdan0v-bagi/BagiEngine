@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="7">
+  <scenes>
+    <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Parent">
+          <components>
+            <component type="TransformComponent" x="100" y="50"/>
+            <component type="RectComponent"/>
+          </components>
+          <children>
+            <node ref="nodes/node_file" name="Placed">
+              <components>
+                <component type="TransformComponent" x="20" y="10"/>
+                <component type="RectComponent"/>
+              </components>
+            </node>
+            <node ref="nodes/node_file" name="Sized">
+              <components>
+                <component type="TransformComponent" x="-70" y="-50"/>
+                <component type="RectComponent" width="48"/>
+              </components>
+              <children>
+                <node name="Leaf">
+                  <components>
+                    <component type="TransformComponent" x="100" y="70"/>
+                    <component type="RectComponent"/>
+                  </components>
+                  <children>
+                    <node ref="nodes/node_file" name="Deep">
+                      <components>
+                        <component type="TransformComponent" x="1" y="2"/>
+                        <component type="RectComponent"/>
+                      </components>
+                    </node>
+                  </children>
+                </node>
+              </children>
+            </node>
+            <node ref="nodes/node_file" name="Bare"/>
+          </children>
+        </node>
+        <node name="Wheel">
+          <components>
+            <component type="TransformComponent" x="100" y="100">
+              <rotation x="0" y="0" z="0.70710678" w="0.70710678"/>
+            </component>
+            <component type="RectComponent" width="80" height="40"/>
+          </components>
+          <children>
+            <node ref="nodes/node_file" name="Level">
+              <components>
+                <component type="TransformComponent" x="0" y="0">
+                  <rotation x="0" y="0" z="-0.70710678" w="0.70710678"/>
+                </component>
+                <component type="RectComponent" width="80" height="40"/>
+              </components>
+            </node>
+          </children>
+        </node>
+        <node ref="nodes/node_file" name="Instance">
+          <components>
+            <component type="RectComponent" width="12"/>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

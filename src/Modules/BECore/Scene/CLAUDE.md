@@ -6,7 +6,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 | Class | Role |
 |-------|------|
-| `SceneManager` | Built by `LoadSceneManagerFromConfig()` (`SceneLoader.h`: `SceneConfig` with its node references expanded, see "Node files") in `CoreManager::OnApplicationInit`. Holds `_scenes`; the first one is active after `Initialize()`; `UpdateAll()` / `DrawAll()` drive the active scene. It is the only writer of `Scene::IsActive()` |
+| `SceneManager` | Built by `LoadSceneManagerFromConfig()` (`SceneLoader.h`, "Node files") in `CoreManager::OnApplicationInit`. Holds `_scenes`; the first one is active after `Initialize()`; `UpdateAll()` / `DrawAll()` drive the active scene. It is the only writer of `Scene::IsActive()` |
 | `Scene` | `FACTORY_BASE`. Owns a runtime root node (`"Root"`) and the serialized `_nodes`; optional view size `viewWidth` / `viewHeight` and `viewVariants` (see "View size"). `Update()`: "Gotchas"; `Draw()` runs `SceneDrawSystem` ("Draw order"). `PrepareForSave()` copies the live hierarchy back into `_nodes` without generated top-level nodes |
 | `SceneConfigWriter` | A live scene into its `SceneConfig` file (`SaveSceneToConfig`): the editor's Save and `scene_save` ("Saving") |
 | `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. `FindTransform()` / `FindRect()` answer with no lookup while the node has a scene, so nothing deserializes into such a node. **`IsGenerated()`** (a plain member, never in a file): true for a node made at run time (`AddChild`, `CreateNode`, `InstantiateNode`), false for one read from a file or made by `DuplicateNode`; the code that made it makes it again at the next load, so Save and `DuplicateNode` skip it with its subtree and the editor's "Add node" clears it (`SetGenerated(false)`) |
@@ -31,34 +31,30 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 `type` is the component class name; fields lose the underscore. A `<node type>` makes a `SceneNode` subclass through its factory (unknown: an error and a plain node). A sleeping component has `enabled="false"` ("Component lifecycle"). A game's `SceneConfig.xml` wins.
 
-**Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order, wired like a top-level node (`OnAttached` once). `<node ref>` is a top-level element only: not inside `<children>`.
+**Nested nodes:** a node can hold `<children><node name layer>..</node></children>` after its `<components>`, to any depth, in file order, wired like a top-level node (`OnAttached` once). A child may be a `<node ref>` ("Node files").
 
 ## Node files
 
-- **Reference:** `<node ref="nodes/MahjongHud"/>` in `<nodes>`: a path relative to the `config` mount point, without `config/` and `.xml`: segments of `[A-Za-z0-9_-]` separated by `/` (`IsValidNodeRef`).
-- **Node file:** its document element is one `<node>` like an inline one; it is no reference, so no nesting and no cycle. The reference is replaced by a copy of it in place: the order of the references is the scene, draw and input order.
-- **Overrides of an instance** ride on the reference and are merged into the file's node before the copy (`ApplyNodeOverrides`):
-  ```xml
-  <node ref="nodes/MahjongSeatPlate" name="SeatEast" layer="3"><components>
-    <component type="TransformComponent" x="40"/></components></node>
-  ```
-  `name` and `layer` (`kNodeOverrideAttributes`) replace the node's; any other attribute but `ref` is an error. The one child is `<components>` of `<component type>`, each merged into the file's component of that type: an attribute replaces or adds, child elements replace the file's of that name whole. **A field is overridden whole in either spelling** (`color="1,2,3,4"` or `<color .../>`); both in one override, or a `type` the file lacks or a repeated one, is an error. A migration that rewrites components must treat a reference's `<component>` elements too.
+- **Reference:** `<node ref="nodes/MahjongHud"/>` where a node stands: a path relative to the `config` mount point, without `config/` and `.xml`: segments of `[A-Za-z0-9_-]` separated by `/` (`IsValidNodeRef`).
+- **Node file:** its document element is one `<node>` like an inline one and no reference; its `<children>` may hold references (nesting, cycles and limits: `Overrides/CLAUDE.md`, "Nesting"). A reference is replaced by a copy of it in place: the order of the references is the scene, draw and input order.
+- **Overrides of an instance** ride on the reference and are merged into the file's node before the copy (`ApplyNodeOverrides`): `name`, `layer`, whole fields of a component by `type`, and patch elements for single fields, list items, components and child nodes (format, errors and warnings: `Overrides/CLAUDE.md`). A migration that rewrites components must treat a reference's `<component>` and patch elements too.
 - **Where the file is found:** `MakeFileSystemNodeLoader` walks the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error. A `.bin` is a stamped `SceneNode` (`Config/CLAUDE.md`, "Binary configs").
-- **Errors never stop a game:** a bad reference, override or node file is one `LOG_ERROR`; the element is dropped, the rest loads.
+- **Errors never stop a game:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
 - **The expansion is done on a copy:** the cached document of `ConfigManager` keeps its references. To read the **file**: `LoadSceneDocument`.
 - **A cooked `SceneConfig.bin`** is read as it is (`LoadSceneManagerFromBinary`; `Config/CLAUDE.md`, "Binary configs").
-- **`sourceRef`:** `SceneNode::GetSourceRef()` names the node file of an instance (empty for an inline node); only the loader and `InstantiateNode` set it.
+- **`sourceRef`:** `SceneNode::GetSourceRef()` names the node file of an instance (empty for an inline node); the loader and `InstantiateNode` set it, a copy keeps it.
 - **Runtime instantiation:** `Scene::InstantiateNode(reference, loader, parent, index)` (`Scene.h`) expands as the load does and wires the node as `Initialize` does.
 
 ## Saving
 
 - **A save edits the file's `<scene>`** (`PatchSceneElement`) only where it differs from the live scene: order, spelling, explicit defaults and comments stay (one directly above a node goes with the node). New elements take the normal form, and so does the whole element, with a warning, when the edited one would not load as the live scene.
-- **An instance is saved as `<node ref>`** with the overrides that differ (`BuildNodeReference`: the file without overrides is the baseline, both compared field by field, the result loaded back and refused unless it equals the live node). A node that gained, lost or reordered a component, differs in its type or in a field the overrides lack, **has authored children** (generated ones do not count), whose file is gone or changed, or saved without a loader, is written inline with one warning: its data is kept, the link is not. A nested node is always written inline, `<children>` recursively. An authored node under a generated parent is not written and is noted.
-- **The normal form** of a node (`AppendNodeElement`: Save, `DuplicateNode`) takes its own fields from the virtual `SceneNode::Serialize`, so a new reflected field needs nothing in the writer. **Only what differs from the defaults is written** (a node or component field equal to a fresh object's, `name` excepted; a scene attribute equal to a default `Scene`'s). Nor a field the component does not save (`IComponent::IsFieldSaved`): `texturePath` / `srcRect` of a sprite with a `spriteId`, which the library gives at each attach.
+- **An instance is saved as `<node ref>`** wherever it stands, with the overrides that differ (`BuildNodeReference`: against the file expanded without overrides, as patches of fields, list items, components and authored child nodes where they can say it (`Overrides/CLAUDE.md`), else whole fields; refused unless it loads as the live node with no warning of its own). Below another node: `AppendChildNodeElement`; one that a node file nests is patches of the reference around it. It is written inline with one warning (data kept, link not) when its type or an own field no override states differs, its components or children changed their order or cannot be told apart, its file cannot be used, or there is no loader. An authored node under a generated parent is not written and is noted.
+- **While the scenes are edited** a save leaves out what only a draw wrote (`Edit/CLAUDE.md`, "What a draw writes"); a changed node file counts once its instances took it in ("A changed node file" there).
+- **The normal form** of a node (`AppendNodeElement`: Save, `DuplicateNode`) takes its own fields from the virtual `SceneNode::Serialize`, so a new reflected field needs nothing in the writer. **Only what differs from the defaults is written** (a node or component field equal to a fresh object's, `name` excepted; a scene attribute equal to a default `Scene`'s). Nor a field the component does not save (`IComponent::IsFieldSaved`).
 
 ## Node file documents
 
-`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument` (`BECore/Widgets/`). A save patches the file as "Saving" does, and a file changed on disk is read again with the unsaved fields moved onto it (`PatchNodeElement`).
+`NodeFileDocument`: a node file edited as data, for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument` (`BECore/Widgets/`). Nested instances are expanded for a request and kept as `<node ref>` in what it saves (the chain is the file). A save patches the file as "Saving" does, and a change on disk of it or of a file it nests is read with the unsaved fields moved onto it (`PatchNodeElement`). A save reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
 ## Editing the tree
 

@@ -7,6 +7,7 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/NodeFileImages.h>
 
 namespace BECore {
 
@@ -42,8 +43,12 @@ namespace BECore {
         for (const String& error : expansion.errors) {
             LOG_ERROR("Config '{}': {}", configName, error);
         }
+        for (const String& warning : expansion.warnings) {
+            LOG_WARNING("Config '{}': {}", configName, warning);
+        }
         if (findings != nullptr) {
             findings->expansionErrors = expansion.errors;
+            findings->expansionWarnings = expansion.warnings;
         }
 
         XmlDeserializer deserializer;
@@ -98,16 +103,28 @@ namespace BECore {
         return LoadSceneManagerFromConfig(CoreManager::GetConfigManager(), CoreManager::GetFileSystem());
     }
 
-    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, const FileSystem& fs) {
-        if (configs.IsBinaryConfig(kSceneConfigName)) {
-            const UniquePtr<IDeserializer> reader = configs.CreateDeserializer(kSceneConfigName);
-            if (!reader) {
-                LOG_ERROR("Config '{}' cannot be read", kSceneConfigName);
-                return New<SceneManager>();
+    namespace {
+
+        IntrusivePtr<SceneManager> LoadFromConfig(const ConfigManager& configs, const NodeFileLoader& nodeFiles) {
+            if (configs.IsBinaryConfig(kSceneConfigName)) {
+                const UniquePtr<IDeserializer> reader = configs.CreateDeserializer(kSceneConfigName);
+                if (!reader) {
+                    LOG_ERROR("Config '{}' cannot be read", kSceneConfigName);
+                    return New<SceneManager>();
+                }
+                return LoadSceneManagerFromBinary(*reader, kSceneConfigName);
             }
-            return LoadSceneManagerFromBinary(*reader, kSceneConfigName);
+            return LoadCheckedSceneManager(configs.GetConfig(kSceneConfigName), nodeFiles, kSceneConfigName);
         }
-        return LoadCheckedSceneManager(configs.GetConfig(kSceneConfigName), MakeFileSystemNodeLoader(fs), kSceneConfigName);
+
+    }  // namespace
+
+    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, const FileSystem& fs) {
+        return LoadFromConfig(configs, MakeFileSystemNodeLoader(fs));
+    }
+
+    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, NodeFileImages& images) {
+        return LoadFromConfig(configs, images.MakeLoader());
     }
 
 }  // namespace BECore

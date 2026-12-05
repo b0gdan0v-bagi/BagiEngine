@@ -35,6 +35,12 @@ namespace BECore::Tests {
   <component type="SpriteRendererComponent" spriteId="SpriteSaveProbe" texturePath="assets/old.png"><srcRect x="1" y="2" w="3" h="4"/></component>
 </components></node>)";
 
+        // A child that holds an id and one that holds a path of its own
+        constexpr const char* kHolderNode = R"(<node name="Holder"><children>
+  <node name="Icon"><components><component type="SpriteRendererComponent" spriteId="SpriteSaveProbe"/></components></node>
+  <node name="Own"><components><component type="SpriteRendererComponent" texturePath="assets/own.png"><srcRect x="1" y="2" w="3" h="4"/></component></components></node>
+</children></node>)";
+
         PoolString ProbeSprite() {
             return "SpriteSaveProbe"_intern;
         }
@@ -74,6 +80,7 @@ namespace BECore::Tests {
             RemoveDirectory(_dir);
             WriteFile(_dir / "nodes" / "Icon.xml", kIdNode);
             WriteFile(_dir / "nodes" / "Own.xml", kPathNode);
+            WriteFile(_dir / "nodes" / "Holder.xml", kHolderNode);
             _loader = MakeDirectoryNodeLoader(_dir);
         }
 
@@ -165,6 +172,17 @@ namespace BECore::Tests {
         sprite.ReloadTexture();
 
         EXPECT_EQ(Reference(node), R"(<node ref="nodes/Own"><components><component type="SpriteRendererComponent" spriteId="SpriteSaveProbe"/></components></node>)");
+    }
+
+    TEST_F(SceneSpriteSaveTest, TheSpriteOfAChildIsComparedByTheFieldsTheLiveOneSaves) {
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Holder"/>)");
+        EXPECT_EQ(Reference(node), R"(<node ref="nodes/Holder"/>)");
+
+        SpriteRendererComponent& sprite = SpriteOf(Require(FindNodeBelow(node, "Own")));
+        sprite._spriteId = ProbeSprite();
+        sprite.ReloadTexture();
+
+        EXPECT_EQ(Reference(node), R"(<node ref="nodes/Holder"><patch-set at-path="children[Own].components[type=SpriteRendererComponent]" spriteId="SpriteSaveProbe"/></node>)");
     }
 
     TEST_F(SceneSpriteSaveTest, ADuplicateTakesWhatTheLibraryGivesForTheId) {

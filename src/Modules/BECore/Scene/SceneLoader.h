@@ -9,13 +9,15 @@
 namespace BECore {
 
     class ConfigManager;
+    class NodeFileImages;
 
     /// The name of the config that holds the scenes of a game (`config/SceneConfig.xml`)
     inline constexpr StringView kSceneConfigName = "SceneConfig";
 
-    /// The errors and the warnings (findings) the deserializer of a scene collected, and the node references that could not be expanded; the log has them too
+    /// The errors and the warnings (findings) the deserializer of a scene collected, and what the expansion of its node references said; the log has them too
     struct SceneLoadFindings {
-        Vector<String> expansionErrors;  ///< One per node reference that was dropped (NodeExpansion::errors); the cook of a scene fails on any
+        Vector<String> expansionErrors;    ///< One per node reference that was dropped, nested ones included (NodeExpansion::errors); the cook of a scene fails on any
+        Vector<String> expansionWarnings;  ///< NodeExpansion::warnings; the cook fails on any
         Vector<DeserializeError> errors;
         Vector<DeserializeError> warnings;
     };
@@ -26,7 +28,7 @@ namespace BECore {
      * The document of @p configRoot is copied, the references are expanded in the copy (ExpandNodeReferences) and the copy
      * is deserialized, so the cached config of ConfigManager is never changed and what reads the scene afterwards sees the
      * same tree as for a scene written inline. Every expanded node remembers its file (`SceneNode::GetSourceRef`). Every expansion error and
-     * every deserializer error is one LOG_ERROR and every finding of ConfigManager::GetDiagnostics() (an unknown key) one LOG_WARNING
+     * every deserializer error is one LOG_ERROR, every expansion warning and every finding of ConfigManager::GetDiagnostics() (an unknown key) one LOG_WARNING
      * (a LOG_ERROR with `--strict-config`, which also reads with ConfigManager::IsStrictLayout(): the copy has no lines, so those errors
      * carry the path alone); what could be read is kept. An invalid @p configRoot gives a manager with
      * default values, as MakeFromConfig does for a missing config.
@@ -37,7 +39,7 @@ namespace BECore {
      * @param configRoot Document element of SceneConfig (`<SceneManager>`)
      * @param loader Reads the node file of a reference
      * @param configName Name used in the log messages
-     * @param findings When not null, receives the expansion errors and the errors and warnings of the deserializer (a test, or a check of the files)
+     * @param findings When not null, receives the errors and warnings of the expansion and of the deserializer (a test, or a check of the files)
      */
     IntrusivePtr<SceneManager> LoadSceneManager(const XmlNode& configRoot, NodeFileLoaderRef loader, StringView configName = kSceneConfigName, SceneLoadFindings* findings = nullptr);
 
@@ -72,5 +74,8 @@ namespace BECore {
 
     /// The same over a ConfigManager and a FileSystem of the caller's (a test or a tool with content folders of its own); both must outlive the call
     IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, const FileSystem& fs);
+
+    /// The same with the node files read through @p images, which then hold every node file the scenes are made from
+    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, NodeFileImages& images);
 
 }  // namespace BECore

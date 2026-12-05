@@ -31,6 +31,10 @@ namespace BECore {
         String ref;
         /// Why the reference cannot be used
         String expansionError;
+        /// The patches that were skipped or placed elsewhere, those of a usable reference and of what is nested in the node
+        Vector<String> expansionWarnings;
+        /// One per reference nested in the node that was dropped, which the node is read without; each names it
+        Vector<String> nestedErrors;
         Vector<DeserializeError> errors;
         Vector<DeserializeError> warnings;
     };
@@ -39,16 +43,21 @@ namespace BECore {
     [[nodiscard]] DetachedSceneFields ReadSceneFieldsDetached(pugi::xml_node sceneEl, DiagnosticsMode diagnostics);
 
     /**
-     * @brief The `<node>` @p root, the document element of a node file, with no path and no reference; its `contentVersion` is the file's and not a key of
-     * the node
+     * @brief The `<node>` @p root, the document element of the node file of @p ref, with no path and no reference of its own; the references below it are
+     * expanded with the source marked, and its `contentVersion` is the file's and not a key of the node
      *
+     * @param loader Reads the node files of those references
      * @param what Names the node in the log messages
      */
-    [[nodiscard]] DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what);
+    [[nodiscard]] DetachedNode ReadNodeFileDetached(pugi::xml_node root, StringView ref, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what);
+
+    /// The same with no node files to read: a reference below the node is one of DetachedNode::nestedErrors
+    [[deprecated("use the overload that takes the reference of the file and a node loader")]] [[nodiscard]] DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics,
+                                                                                                                                              StringView what);
 
     /**
-     * @brief The nodes of @p sceneEl, one entry per element of its `<nodes>` in their order (a load makes a node of any of them), references expanded with
-     * the source marked
+     * @brief The nodes of @p sceneEl, one entry per element of its `<nodes>` in their order (a load makes a node of any of them), references expanded at
+     * every depth, below inline nodes too, with the source marked
      *
      * @param what Names the scene in the log messages
      */

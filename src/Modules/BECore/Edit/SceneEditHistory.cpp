@@ -1,7 +1,9 @@
 #include "SceneEditHistory.h"
 
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditEvents.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Scene/IComponent.h>
@@ -176,7 +178,11 @@ namespace BECore {
 
     IntrusivePtr<SceneNode> SceneEditHistory::DuplicateNode(Scene& scene, SceneNode& node) {
         Bind(scene);
-        IntrusivePtr<SceneNode> copy = scene.DuplicateNode(node);
+        IntrusivePtr<SceneNode> copy;
+        {
+            const AuthoredView authored(scene);  // what a draw wrote into the node is no data of it to copy
+            copy = scene.DuplicateNode(node);
+        }
         if (copy) {
             Record("Duplicate {}"_format(node.GetName().CStr()), MakeUnique<SceneNodePresenceCommand>(*copy, true));
         }
@@ -386,8 +392,11 @@ namespace BECore {
             return EditResult::NothingToDo;
         }
         SceneEditEffect effect;
+        DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
+        drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
         const EditResult result = _steps.JumpTo(position, [&](IEditCommand& command, EditSide side) { return ApplySceneEditCommand(scene, command, side, effect); });
         if (result != EditResult::NothingToDo) {
+            drawn.StepsApplied(scene);
             SceneEditAppliedEvent::Emit(&scene, effect.node, effect.treeChanged);
         }
         return result;
@@ -409,6 +418,15 @@ namespace BECore {
         if (_setAside) {
             _setAside->savedInTrial = true;
         }
+    }
+
+    void SceneEditHistory::DropSteps() {
+        ASSERT(!_group, "steps are not dropped inside a group of edits");
+        const uint64_t version = Version();
+        const bool dirty = IsDirty();
+        _steps.Clear();
+        _changedOutside = dirty;
+        ContinueVersion(version);
     }
 
     void SceneEditHistory::Clear() {
