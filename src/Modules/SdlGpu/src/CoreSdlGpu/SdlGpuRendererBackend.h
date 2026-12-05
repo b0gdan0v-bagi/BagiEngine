@@ -1,0 +1,116 @@
+#pragma once
+
+#include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/ITexture.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <cstdint>
+#include <expected>
+
+struct SDL_GPUCommandBuffer;
+struct SDL_GPUDevice;
+struct SDL_GPUFence;
+struct SDL_GPUTexture;
+struct SDL_GPUTransferBuffer;
+
+namespace BECore {
+
+    /// The SDL GPU driver a backend runs on
+    CORE_ENUM(SdlGpuDriver, uint8_t, Metal, Vulkan)
+
+    /// Why a backend did not start. NoDriver (the video system cannot start, or SDL offers no device of the driver asked for) is a fact about the
+    /// machine and the only answer a GPU test may skip itself on
+    CORE_ENUM(SdlGpuError, uint8_t, NoDriver, Failed)
+
+    /**
+     * IRenderer on the SDL3 GPU API, without a window: the back buffer is a texture of its own that RequestCapture() reads back. It is not
+     * registered with the factory, and the 2D draws are dropped.
+     *
+     * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. Main thread only.
+     */
+    class SdlGpuRendererBackend : public IRenderer {
+    public:
+        static constexpr uint32_t kMaxFramesInFlight = 2;
+
+        SdlGpuRendererBackend() = default;
+        ~SdlGpuRendererBackend() override = default;
+
+        /// Logs why and returns false: this backend draws into no window
+        bool Initialize(IMainWindow& window) override;
+        /// Starts the backend with a back buffer of @p width x @p height pixels on @p driver, and the SDL video system when nothing has. A
+        /// failed start leaves nothing behind; after Destroy() the backend can start again.
+        [[nodiscard]] std::expected<void, SdlGpuError> InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver);
+        /// Releases every SDL object the backend made. A frame still open is dropped
+        void Destroy() override;
+        void WaitIdle() override;
+
+        void BeginFrame(const Color& clearColor) override;
+        void EndFrame() override;
+        void Clear(const Color& color) override;
+        /// Submits the frame; with a capture pending it waits for the GPU and calls back
+        void Present() override;
+        void RequestCapture(CaptureCallback callback) override;
+
+        void DrawFilledRect(float x, float y, float w, float h, const Color& color) override;
+        using IRenderer::DrawTexture;
+        void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override;
+        void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override;
+
+        using IRenderer::CreateTexture;
+        /// Empty: the backend makes no textures
+        [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
+        /// Empty: the backend makes no render targets
+        [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
+        void SetRenderTarget(IRenderTarget* target) override;
+        void UnsetRenderTarget() override;
+
+        float GetOutputWidth() const override {
+            return static_cast<float>(_width);
+        }
+        float GetOutputHeight() const override {
+            return static_cast<float>(_height);
+        }
+
+        /// SDL's name of @p driver
+        [[nodiscard]] static const char* DriverName(SdlGpuDriver driver);
+        /// The name of the driver of the started device, as SDL reports it; empty before a start
+        [[nodiscard]] const char* GetDriverName() const;
+
+    private:
+        // Takes a reference on the SDL video system, starting it when nothing has
+        bool StartVideo();
+        bool CreateBackBuffer(uint32_t width, uint32_t height);
+        // Blocks until the GPU is done with the last submit of the frame slot
+        void WaitForSlot(uint32_t slot);
+        // Fills the back buffer with the frame colour in a pass of its own
+        void ClearBackBuffer();
+        // Records the copy of the back buffer into _readback, after its last pass
+        bool RecordCapture();
+        // The picture the submit behind @p fence copied
+        [[nodiscard]] CaptureResult ReadCapture(SDL_GPUFence* fence);
+        void AnswerCapture(CaptureResult result);
+        void DropDraw2D();
+
+        SDL_GPUDevice* _device = nullptr;
+        SDL_GPUTexture* _backBuffer = nullptr;
+        SDL_GPUTransferBuffer* _readback = nullptr;
+        // The command buffer of the open frame, null between frames
+        SDL_GPUCommandBuffer* _commands = nullptr;
+        // The fence of the last submit of each frame slot, null for a slot with nothing to wait for
+        Array<SDL_GPUFence*, kMaxFramesInFlight> _fences{};
+        uint32_t _currentFrame = 0;
+        uint32_t _width = 0;
+        uint32_t _height = 0;
+        // The colour of BeginFrame(), linear: the back buffer encodes on write
+        Vec4 _frameClearColor;
+        // Something of the open frame wrote the back buffer
+        bool _backBufferWritten = false;
+        bool _holdsVideo = false;
+        bool _logged2dDraw = false;
+        // The capture request not yet served
+        CaptureCallback _captureCallback;
+    };
+
+}  // namespace BECore

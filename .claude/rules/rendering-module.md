@@ -5,6 +5,7 @@ paths:
   - "src/Modules/SDL/src/CoreSDL/*Renderer*"
   - "src/Modules/SDL/src/CoreSDL/*Texture*"
   - "src/Modules/Vulkan/**/*"
+  - "src/Modules/SdlGpu/**/*"
 ---
 
 # Rendering Module Guidelines

@@ -4,6 +4,8 @@
 # Included once by cmake/BagiEngine.cmake after the C++ standard block and before the SDL block.
 #
 #   ENGINE_WITH_VULKAN          ON   VulkanModule: the Vulkan renderer backend and its loader library.
+#   ENGINE_WITH_SDL_GPU         =    SdlGpuModule: the SDL3 GPU renderer (it needs slangc). The default is the value of
+#                                    ENGINE_WITH_VULKAN, the builds that need slangc already.
 #   ENGINE_WITH_REMOTE_CONTROL  ON   The sockets of the engine: RemoteControlModule (the WebSocket server of the control API and the WebSocket
 #                                    client) with its start in Application, RoomServer, and the desktop transport of RoomClient. RoomClient
 #                                    itself is built without it (the browser transport is its web half). Forced OFF on the web.
@@ -20,15 +22,15 @@
 #   ENGINE_PROFILER_STATS       OFF  The stats build (BE_PROFILER_STATS=1): ON forces ENGINE_PROFILER ON, also on the web, where this is the one way
 #                                    to switch the profiler on (the frame-ring overlay of a shipped page). The option sets neither of the two above: the desktop stats presets turn ENGINE_PROFILER_ALLOC on.
 #
-# The browser (Emscripten) build has no Vulkan, no sockets server and no shared libraries, so on EMSCRIPTEN those three are forced
-# to the values above; the profiler is for the PC, so ENGINE_PROFILER follows ENGINE_PROFILER_STATS there (off unless the stats build is asked for) and
+# The browser (Emscripten) build has no Vulkan and no SDL GPU, no sockets server and no shared libraries, so on EMSCRIPTEN those are
+# forced to the values above; the profiler is for the PC, so ENGINE_PROFILER follows ENGINE_PROFILER_STATS there (off unless the stats build is asked for) and
 # ENGINE_PROFILER_ALLOC and ENGINE_PROFILER_TRACY are forced off (AllocPlatform is not checked under wasm yet). Threads are not forced: the default there is OFF like everywhere, which is a threaded page (-pthread and a
 # pool of Web Workers, the page then needs cross-origin isolation); ENGINE_SINGLE_THREAD=ON is the single-thread page (the presets
 # web-*-single-thread). ENGINE_TARGET_WEB mirrors EMSCRIPTEN for the other cmake files. A desktop build can switch the options one
 # by one to check the web configuration without an Emscripten SDK (cmake/CLAUDE.md, "Web-like build on the desktop").
 #
 # Android (the NDK toolchain, CMAKE_SYSTEM_NAME Android) sets ENGINE_TARGET_ANDROID and ENGINE_TARGET_MOBILE and the definition PLATFORM_ANDROID.
-# A phone runs the SDL renderer (GLES), so Vulkan is forced off; the control server, the room server and the tests are desktop tools and
+# A phone runs the SDL renderer (GLES), so Vulkan and SDL GPU are forced off; the control server, the room server and the tests are desktop tools and
 # are forced off too (the tests need the host to run them). SDL stays shared: SDL's Java activity loads libSDL3.so by name and its JNI
 # entry points live there. The profiler follows ENGINE_PROFILER_STATS as on the web.
 include_guard(GLOBAL)
@@ -47,6 +49,7 @@ endif()
 set(ENGINE_TARGET_MOBILE ${ENGINE_TARGET_ANDROID})
 
 option(ENGINE_WITH_VULKAN "Build the Vulkan renderer backend (VulkanModule)" ON)
+option(ENGINE_WITH_SDL_GPU "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" ${ENGINE_WITH_VULKAN})
 option(ENGINE_WITH_REMOTE_CONTROL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" ON)
 option(ENGINE_WITH_POSTGRES "Build the Postgres backend of the room server's store (RoomStore; needs libpq)" OFF)
 option(ENGINE_STATIC_SDL "Build SDL3 and SDL3_image as static libraries" OFF)
@@ -64,6 +67,7 @@ endif()
 
 if(ENGINE_TARGET_WEB)
     set(ENGINE_WITH_VULKAN OFF CACHE BOOL "Build the Vulkan renderer backend (VulkanModule)" FORCE)
+    set(ENGINE_WITH_SDL_GPU OFF CACHE BOOL "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" FORCE)
     set(ENGINE_WITH_REMOTE_CONTROL OFF CACHE BOOL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" FORCE)
     set(ENGINE_STATIC_SDL ON CACHE BOOL "Build SDL3 and SDL3_image as static libraries" FORCE)
     set(ENGINE_PROFILER ${ENGINE_PROFILER_STATS} CACHE BOOL "Record the BE_PROFILE_* zones, frames and counters" FORCE)
@@ -82,11 +86,12 @@ if(ENGINE_TARGET_WEB)
     # EASTL's debug break for ARM is inline assembly ("BKPT 10") that wasm cannot assemble (assert.cpp: "invalid instruction"); a trap is
     # what the web has (the same as ENGINE_DEBUG_BREAK in BECore/Assert/PlatformDebug.h)
     add_compile_definitions(EASTL_DEBUG_BREAK_OVERRIDE=__builtin_trap)
-    message(STATUS "Target: web (Emscripten), Vulkan, remote control and shared SDL are forced off, the profiler unless ENGINE_PROFILER_STATS is ON")
+    message(STATUS "Target: web (Emscripten), Vulkan, SDL GPU, remote control and shared SDL are forced off, the profiler unless ENGINE_PROFILER_STATS is ON")
 endif()
 
 if(ENGINE_TARGET_ANDROID)
     set(ENGINE_WITH_VULKAN OFF CACHE BOOL "Build the Vulkan renderer backend (VulkanModule)" FORCE)
+    set(ENGINE_WITH_SDL_GPU OFF CACHE BOOL "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" FORCE)
     set(ENGINE_WITH_REMOTE_CONTROL OFF CACHE BOOL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" FORCE)
     set(ENGINE_STATIC_SDL OFF CACHE BOOL "Build SDL3 and SDL3_image as static libraries" FORCE)
     set(ENGINE_BUILD_TESTS OFF CACHE BOOL "Build the GoogleTest executables" FORCE)
@@ -94,7 +99,7 @@ if(ENGINE_TARGET_ANDROID)
     set(ENGINE_PROFILER_ALLOC OFF CACHE BOOL "Replace the global operator new / delete to count allocations (needs ENGINE_PROFILER)" FORCE)
     set(ENGINE_PROFILER_TRACY OFF CACHE BOOL "Build the vendored Tracy client and its profiler backend (needs ENGINE_PROFILER)" FORCE)
     add_compile_definitions(PLATFORM_ANDROID)
-    message(STATUS "Target: Android (${ANDROID_ABI}, API ${ANDROID_PLATFORM_LEVEL}), Vulkan, remote control and tests are forced off")
+    message(STATUS "Target: Android (${ANDROID_ABI}, API ${ANDROID_PLATFORM_LEVEL}), Vulkan, SDL GPU, remote control and tests are forced off")
 endif()
 
 # BE_CONTROL_LINK: the page may dial the control bridge of this machine (.claude/rules/control-web-link.md). Whoever holds the other end drives the
@@ -110,6 +115,12 @@ if(ENGINE_WITH_VULKAN)
     message(STATUS "Vulkan: ENABLED (ENGINE_WITH_VULKAN)")
 else()
     message(STATUS "Vulkan: DISABLED (ENGINE_WITH_VULKAN)")
+endif()
+
+if(ENGINE_WITH_SDL_GPU)
+    message(STATUS "SDL GPU: ENABLED (ENGINE_WITH_SDL_GPU)")
+else()
+    message(STATUS "SDL GPU: DISABLED (ENGINE_WITH_SDL_GPU)")
 endif()
 
 if(ENGINE_WITH_REMOTE_CONTROL)
