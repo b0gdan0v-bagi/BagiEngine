@@ -1,6 +1,6 @@
 # A prefab and its overrides
 
-You will write a node once, put three copies of it in a scene, change what is different about each, and then change the original and watch all three follow. Then you will give one copy a part of its own and take a part from another. You will save from the editor and see that the file keeps only what differs. Last, you will put a prefab inside a prefab. Every block below is an excerpt of the example folder `docs/guide/examples/prefab/`, so you can open its files next to this page.
+You will write a node once, put three copies of it in a scene, change what is different about each, and then change the original and watch all three follow. Then you will give one copy a part of its own and take a part from another. In the editor you will see what a copy overrides, take that back, and change the original while the editor is open. You will save and see that the file keeps only what differs. Last, you will put a prefab inside a prefab. The files this page starts from are the example folder `docs/guide/examples/prefab/`, so you can open them next to it.
 
 You need the build from [Run the demo](run-the-demo.md) and the habit of the overlay folder from [Your first scene](first-scene.md). No C++ is written here: a prefab is data.
 
@@ -108,7 +108,7 @@ In your copy open `$HOME/bagi-prefab/config/nodes/Badge.xml` and change the quad
 <color r="60" g="160" b="90" a="255" />
 ```
 
-Run the demo again. `BadgeOne` and `BadgeTwo` are green now, with their words and places unchanged, and `BadgeThree` is still orange: it overrides the colour, so the file's colour never reaches it. You edited one file and two bars changed.
+Run the demo again. `BadgeOne` and `BadgeTwo` are green now, with their words and places unchanged, and `BadgeThree` is still orange: it overrides the colour, so the file's colour never reaches it. You edited one file and two bars changed. With the editor open you do not even need the second run ([below](#change-the-node-file-while-the-editor-is-open)).
 
 ## Patches: add a part, take a part away
 
@@ -176,7 +176,7 @@ This is a warning, and the instance stays: only that patch is skipped. A patch t
 [Error] [12:00:00.000] Config 'SceneConfig': scene 'DemoScene': node reference 'nodes/Badge': 'patch-remove' has no 'at-path'
 ```
 
-## Save writes only what differs
+## See what an instance overrides
 
 Take a fresh copy of the example, so that your earlier edits are gone, and start the editor on it:
 
@@ -190,7 +190,82 @@ cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
 build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-prefab
 ```
 
-Open `Root` in the hierarchy of the Scene Editor tab. The three bars are there. Select `BadgeOne`, change `x` of its `TransformComponent` in the inspector, and press `Save`. The editor edits the scene in the copy: an instance stays a `<node ref>`, and its overrides take what now differs from the node file. The file's components are not written into the scene.
+Open `Root` in the hierarchy of the Scene Editor tab and select `BadgeThree`. The inspector stands beside the hierarchy; widen the panel if you do not see it. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
+
+<!-- illustration: the lines of the section for `BadgeThree` of the example, each row after its revert button -->
+```text
+Node file: nodes/Badge
+name
+TransformComponent.x
+TransformComponent.y
+QuadRendererComponent.color
+TextComponent.text
+```
+
+These are the overrides you read in the scene file above, one row per field. A component, a child node or an item of a list that the instance added or removed is a row too. A node that comes from no node file has no section.
+
+The cards mark the same fields. Open the card of `QuadRendererComponent`: a coloured bar and a small arrow stand left of `color`. Rest the pointer on the arrow:
+
+<!-- illustration: the tooltip of the arrow beside `color` of `BadgeThree` -->
+```text
+Revert to the prefab: r=70, g=110, b=190, a=255
+```
+
+On a component the node file has, the bar means "differs from the node file". On a component it does not have, such as one you added to this badge, and on any node that is no instance, the bar means what it means everywhere in the inspector, "differs from the default", and it has another colour.
+
+## Take an override back
+
+Press the arrow. `Three` turns blue, the colour of the file, and the row leaves the list. The button of a row in the section does the same, and it also takes back what has no field to stand beside, such as an added component. This is a change of the scene like any other: undo (`Ctrl+Z`, `Cmd+Z` on a Mac) brings the orange back.
+
+`Revert all`, under the rows, takes back everything the node overrides at once. `Three` jumps to the corner of the scene, turns blue and says `Badge`. Only its name stays, because that is what the scene calls it. One undo brings it all back.
+
+A locked node shows the section greyed out. While the game plays there is no section: what the nodes hold then is the game's, and `Stop` throws it away.
+
+## Change the node file while the editor is open
+
+Leave the editor open. In your copy open `$HOME/bagi-prefab/config/nodes/Badge.xml`, make the quad's colour the green from above, and save the file. In a moment `One` and `Two` turn green. `Three` stays orange. The log says:
+
+<!-- illustration: the line the engine writes when it takes a changed node file into the open scene; the time of day is whenever you do it -->
+```text
+[Info] [12:00:00.000] Node files: 3 instance(s) in the edited scenes made anew from changed files
+```
+
+The editor built the three badges again from the new file and put on each what it overrides. This does not mark the scene unsaved, since your scene file did not change, and what was unsaved before stays unsaved. But the editor forgets the undo steps of the scene: an old step could point at a place in a list that holds something else now.
+
+An instance that cannot take a change keeps all it has. Delete the `<component type="QuadRendererComponent">` element from `Badge.xml`, all three of its lines, and save the file. `One` and `Two` lose their bars. `Three` overrides the colour of a quad that the file no longer has, so it keeps its orange bar, and the log says why:
+
+<!-- illustration: the warning the engine writes for an instance that cannot take the change; the time of day is whenever you do it -->
+```text
+[Warning] [12:00:00.000] Node files: scene 'DemoScene': instance 'BadgeThree' of 'nodes/Badge' keeps its values: what it overrides does not apply to the new node files: node file has no component 'QuadRendererComponent'
+```
+
+The next save of the scene writes what `BadgeThree` has beyond the new file, here a `patch-add` of its quad (patches are above).
+
+A file that does not load, one you saved half written for instance, changes nothing. The instances stay as they are, and the log names the file and what is wrong with it:
+
+<!-- illustration: the two lines the engine writes for a node file cut in half; the folder and the time of day are yours -->
+```text
+[Error] [12:00:00.000] [ConfigManager] ReloadConfig: failed to reload 'Badge' from /home/you/bagi-prefab/config/nodes/Badge.xml
+[Warning] [12:00:00.000] Node file 'nodes/Badge' no longer loads, so the scenes keep what they have of it: the node file does not parse: Start-end tags mismatch
+```
+
+While the game plays, nothing is swapped under it: the instances take the changed file when you press `Stop`. A game started without `--editor` keeps the instances it loaded until you start it again.
+
+## Save writes only what differs
+
+Close the editor, take a fresh copy once more and start it again:
+
+<!-- command -->
+```bash
+cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
+```
+
+<!-- command -->
+```bash
+build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-prefab
+```
+
+Select `BadgeOne`, change `x` of its `TransformComponent` in the inspector, and press `Save`. The editor edits the scene in the copy: an instance stays a `<node ref>`, and its overrides take what now differs from the node file. The file's components are not written into the scene.
 
 The block below was not made in the editor's window. It is from a run that made three changes through the control API: `x` of `BadgeOne` to 300 and the font size of `BadgeTwo` to 40 (`scene_set`), and a new `ClipRectComponent` on `BadgeThree` (`scene_add_component`). Then it saved with `scene_save`. That call runs the same writer as the `Save` button. After it:
 
@@ -222,6 +297,8 @@ Read it from the top:
 - Lines 17 and 24 are the first two changes. `BadgeOne` now overrides `x` with 300; `BadgeTwo` got a `fontSize` override and nothing else.
 - The last three lines are the third. A component the file lacks became a `patch-add`, and `BadgeThree` is still a `<node ref>`.
 - Nothing else is in the output. The sky keeps its `x="0" y="0"`, although both are the default, and the third bar keeps its components in the order you saw above. Save edits what is in the file, as in [Run the demo](run-the-demo.md).
+
+Some components set up what they show while the scene is drawn, such as which element of a UI screen is visible. The editor draws your scene while you edit it, so you see such a value, but nobody typed it: Save leaves it out of the file, and `Prefab overrides` has no row for it. A value that a component sets at any other time is saved like an edit of yours. A game run without `--editor` is different: its `scene_save` writes what the objects hold.
 
 Save writes the smallest override it can say: an attribute, a `patch-set` on one item deep inside, a `patch-add` or a `patch-remove` for a component or a child node. It edits the patches already in a scene file where they stand, so their order and your comments stay.
 
@@ -355,6 +432,6 @@ A release build does not read these XML files at run time. The cook fills every 
 
 ## What you did
 
-You wrote a node once, used it three times, and said only what differs: a place and a word each, and a colour for the third. You changed the file and saw the instances follow. You gave one instance a child node and took a component from another. You broke an override and saw the engine drop that one instance and keep going, and you saw Save write back only the differences. Then you built one node file from another and reached into it from the scene.
+You wrote a node once, used it three times, and said only what differs: a place and a word each, and a colour for the third. You changed the file and saw the instances follow. You gave one instance a child node and took a component from another. You broke an override and saw the engine drop that one instance and keep going. In the editor you saw what an instance overrides, took it back and undid that, and watched the open scene take a changed node file. You saw Save write back only the differences. Then you built one node file from another and reached into it from the scene.
 
 Next: [A tween and a timeline](tween-and-timeline.md), which move and fade a node like these bars.
