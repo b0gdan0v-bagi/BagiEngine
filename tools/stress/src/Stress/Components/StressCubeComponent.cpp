@@ -15,7 +15,17 @@ namespace BECore::Stress {
     namespace {
 
         constexpr float kCubeSide = 1.8f;
-        constexpr float kCameraDistance = 4.0f;
+        constexpr Vec3 kCameraPosition{0.0f, 4.0f, 4.5f};
+        constexpr Vec3 kCameraTarget{0.0f, -1.0f, 0.0f};
+        constexpr float kFloorTop = -1.7f;  // below every corner of the cube, however it is turned
+        constexpr float kFloorSide = 8.0f;
+        constexpr float kFloorThickness = 0.2f;
+        constexpr Color kFloorTint{150, 175, 205, 255};
+        constexpr Vec3 kLightDirection{0.7f, -1.0f, -0.2f};  // the shadow falls to the right of the cube, where the camera sees it
+        constexpr Vec3 kShadowCenter{0.6f, -1.0f, -0.2f};    // between the cube and its shadow
+        constexpr float kShadowRadius = 3.5f;
+        constexpr uint32_t kShadowResolution = 1024;
+        constexpr float kShadowBias = 0.03f;
         constexpr float kTiltRadians = 0.5f;  // towards the camera, so that the top shows too
         constexpr double kTurnRadiansPerSecond = 0.8;
         constexpr double kFullTurnRadians = 2.0 * std::numbers::pi;
@@ -100,8 +110,13 @@ namespace BECore::Stress {
         }
 
         _mesh = std::move(mesh);
-        _scene.camera.position = Vec3{0.0f, 0.0f, kCameraDistance};
-        _scene.instances.push_back(MeshInstance{.mesh = _mesh.Get(), .material = Material{.texture = std::move(texture)}});
+        _scene.camera.position = kCameraPosition;
+        _scene.camera.target = kCameraTarget;
+        _scene.light.direction = kLightDirection;
+        _scene.light.shadow = DirectionalShadow{.center = kShadowCenter, .radius = kShadowRadius, .resolution = kShadowResolution, .bias = kShadowBias};
+        _scene.instances.push_back(MeshInstance{.mesh = _mesh.Get(), .material = Material{.texture = std::move(texture)}});  // the cube: OnDraw() turns the first one
+        const Mat4 floor = Mat4::Translation(Vec3{0.0f, kFloorTop - 0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{kFloorSide, kFloorThickness, kFloorSide});
+        _scene.instances.push_back(MeshInstance{.mesh = _mesh.Get(), .material = Material{.tint = kFloorTint}, .model = floor});
         return true;
     }
 
