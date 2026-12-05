@@ -820,6 +820,9 @@ namespace BECore {
             case UINodeFileTarget::Shared:
                 ImGui::TextDisabled("%s has %zu instances in the scene: edits are saved as an override in the scene file", status.ref.CStr(), status.instances);
                 break;
+            case UINodeFileTarget::Nested:
+                ImGui::TextDisabled("%s is nested inside another instance: edits are saved as an override in the scene file", status.ref.CStr());
+                break;
             case UINodeFileTarget::File:
                 if (status.elements > 0) {
                     ImGui::TextDisabled("%zu element(s) will be written into %s on Save", status.elements, status.ref.CStr());

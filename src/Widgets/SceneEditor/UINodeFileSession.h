@@ -16,7 +16,8 @@ namespace BECore {
     CORE_ENUM(UINodeFileTarget, uint8_t,
               Inline,  ///< the node is written in the scene file: the scene file holds its elements
               File,    ///< an instance of a node file that nothing else in the scene uses: the rect attributes are patched into the file
-              Shared)  ///< a node file with several instances in the scene: the edit stays an override in the scene file
+              Shared,  ///< a node file with several instances in the scene: the edit stays an override in the scene file
+              Nested)  ///< an instance inside another instance (IsInsideNodeInstance): the edit stays an override in the scene file
 
     /**
      * @brief The canvas elements the inspector changed since the last save, and the write of their rects into the node files

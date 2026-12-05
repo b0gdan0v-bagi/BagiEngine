@@ -292,6 +292,21 @@ namespace BECore::Tests {
         EXPECT_EQ(Missing(), (Vector<String>{"config/SceneConfig.xml:5 nodes/Gone", "config/SceneConfig.xml:6 ../Bad", "config/nodes/Broken.xml:2 nodes/Inner"}));
     }
 
+    TEST_F(AssetReferencesTest, ANestedReferenceThatAPatchBringsNeedsItsFile) {
+        Game("config/nodes/Used.xml", "<node/>\n");
+        Game("config/nodes/Outer.xml", "<node>\n"
+                                       "  <children><node name=\"A\" ref=\"nodes/Used\">\n"
+                                       "    <patch-add at-path=\"children\"><node name=\"B\" ref=\"nodes/Gone\"/></patch-add>\n"
+                                       "  </node></children>\n"
+                                       "</node>\n");
+        Game("config/SceneConfig.xml", "<nodes><node ref=\"nodes/Outer\"/></nodes>\n");
+
+        const ContentAssetCheck check = Check();
+        EXPECT_EQ(Missing(), Vector<String>{"config/nodes/Outer.xml:3 nodes/Gone"});
+        // A file that only another node file nests has a user
+        EXPECT_EQ(check.unused, Vector<String>{});
+    }
+
     TEST_F(AssetReferencesTest, AFileOfTheContentRootThatNothingNamesIsUnused) {
         Game("assets/by_xml.png", "");
         Game("assets/ui/by_css.png", "");

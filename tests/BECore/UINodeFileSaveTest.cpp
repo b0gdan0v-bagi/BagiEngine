@@ -18,6 +18,7 @@ namespace BECore::Tests {
 
         constexpr const char* kHudRef = "nodes/Hud";
         constexpr const char* kSeatRef = "nodes/Seat";
+        constexpr const char* kTableRef = "nodes/Table";
 
         // A real-shaped node file: a comment block first, comments between elements, an element with its attributes on several lines, mixed quotes, two canvases
         constexpr const char* kHudNode = R"(<?xml version="1.0" encoding="UTF-8"?>
@@ -69,6 +70,9 @@ namespace BECore::Tests {
     <elements><element type="UIElement" name="Plate" x="1" y="2" width="30" height="40"/></elements>
   </component>
 </components></node>
+)";
+
+        constexpr const char* kTableNode = R"(<node name="Table"><children><node ref="nodes/Seat" name="Seat"/></children></node>
 )";
 
         Vector<String> Lines(const String& text) {
@@ -127,6 +131,7 @@ namespace BECore::Tests {
             RemoveDirectory(_dir);
             WriteFile(_dir / "nodes" / "Hud.xml", kHudNode);
             WriteFile(_dir / "nodes" / "Seat.xml", kSeatNode);
+            WriteFile(_dir / "nodes" / "Table.xml", kTableNode);
             _loader = MakeDirectoryNodeLoader(_dir);
         }
 
@@ -315,6 +320,54 @@ namespace BECore::Tests {
         EXPECT_EQ(_writes, 0);
         ASSERT_EQ(report.notes.size(), 1U);
         EXPECT_TRUE(Mentions(report.notes, kSeatRef));
+        EXPECT_TRUE(Mentions(report.notes, "2 instances"));
+        EXPECT_EQ(FileText(kSeatRef), kSeatNode);
+    }
+
+    TEST_F(UINodeFileSaveTest, ARectOfAnInstanceInsideAnotherStaysAnOverrideOfTheScene) {
+        LoadScene(R"(<node ref="nodes/Table"/>)");
+        UICanvasComponent& canvas = CanvasOf(*NodeAt(0).GetChildren().at(0), 0);
+        canvas._elements[0]->style.rect.x = UILength::Px(50.0f);
+
+        const Vector<IntrusivePtr<UIElement>> edited = {canvas._elements[0]};
+        EXPECT_TRUE(NodeFilesToPatch(*_scene, edited).empty());
+        const UINodeFileReport report = Save(edited);
+
+        EXPECT_EQ(report.filesWritten, 0U);
+        EXPECT_EQ(_writes, 0);
+        ASSERT_EQ(report.notes.size(), 1U);
+        EXPECT_TRUE(Mentions(report.notes, kSeatRef));
+        EXPECT_TRUE(Mentions(report.notes, "nested inside another instance"));
+        const String reference = BuiltReference(NodeAt(0));
+        EXPECT_NE(reference.find(Format("ref=\"{}\"", kTableRef)), String::npos) << reference.c_str();
+        EXPECT_NE(reference.find("x=\"50\""), String::npos) << reference.c_str();
+    }
+
+    TEST_F(UINodeFileSaveTest, AnInstanceBelowInlineNodesOnlyIsWrittenIntoItsFile) {
+        LoadScene(R"(<node name="Box"><children><node name="Shelf"><children><node ref="nodes/Seat"/></children></node></children></node>)");
+        UICanvasComponent& canvas = CanvasOf(*NodeAt(0).GetChildren().at(0)->GetChildren().at(0), 0);
+        canvas._elements[0]->style.rect.x = UILength::Px(50.0f);
+
+        const Vector<IntrusivePtr<UIElement>> edited = {canvas._elements[0]};
+        EXPECT_EQ(NodeFilesToPatch(*_scene, edited), Vector<PoolString>{"nodes/Seat"_intern});
+        const UINodeFileReport report = Save(edited);
+
+        EXPECT_EQ(report.filesWritten, 1U);
+        EXPECT_TRUE(report.notes.empty());
+        EXPECT_NE(FileText(kSeatRef).find("x=\"50\""), String::npos);
+    }
+
+    TEST_F(UINodeFileSaveTest, AnInstanceNestedElsewhereMakesTheFileShared) {
+        LoadScene(R"(<node ref="nodes/Seat" name="Spare"/><node ref="nodes/Table"/>)");
+        UICanvasComponent& canvas = CanvasOf(NodeAt(0), 0);
+        canvas._elements[0]->style.rect.x = UILength::Px(50.0f);
+
+        const Vector<IntrusivePtr<UIElement>> edited = {canvas._elements[0]};
+        EXPECT_TRUE(NodeFilesToPatch(*_scene, edited).empty());
+        const UINodeFileReport report = Save(edited);
+
+        EXPECT_EQ(_writes, 0);
+        ASSERT_EQ(report.notes.size(), 1U);
         EXPECT_TRUE(Mentions(report.notes, "2 instances"));
         EXPECT_EQ(FileText(kSeatRef), kSeatNode);
     }
