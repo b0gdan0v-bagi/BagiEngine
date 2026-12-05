@@ -141,6 +141,7 @@ def test_the_engine_table_builds_and_every_shipped_row_and_excerpt_is_in_it(tmp_
     assert bundle.build(ENGINE_ROOT, out, None, None) == []
     assert bundle.verify(ENGINE_ROOT, out, None, None) == []
     text = out.read_text()
+    assert bundle.NO_LICENCE_FILE not in text
     rows, problems = bundle.read_table((ENGINE_ROOT / checker.NOTICES).read_text(encoding="utf-8"), ENGINE_ROOT, checker.NOTICES)
     assert problems == []
     assert any(row.build_only for row in rows)
