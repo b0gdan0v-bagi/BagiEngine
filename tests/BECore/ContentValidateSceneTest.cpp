@@ -94,6 +94,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Box"/>)"));
         SceneNode& box = Require(FindNodeBelow(_active->GetRootNode(), "Box"));
         const IntrusivePtr<SceneNode> added = box.AddChild("Added"_intern);
+        // Two new children of one name: no reference can say them
+        box.AddChild("Added"_intern)->SetGenerated(false);
         const IntrusivePtr<SceneNode> nested = added->AddChild("Nested"_intern);
         added->SetGenerated(false);
         nested->SetGenerated(false);

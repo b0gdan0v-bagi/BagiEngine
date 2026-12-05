@@ -51,3 +51,12 @@ What a `<node ref>` of a scene file, or of `Scene::InstantiateNode`, changes of 
 - A list with no such key, whose kept items changed their order, or whose new item has a key the file already holds (an item its load drops) is replaced whole. Items of one key and another `type` / `index` are a remove and an add.
 - One list gives its removes, then the changes of kept items, then the adds in live order, each placed `after` the item before it (the first `before` the next kept one) unless it goes to the end.
 - `NodeOverrideDepth::WholeFields` walks nothing: the fallback of a writer whose deep result does not load as the object.
+
+## Components and child nodes
+
+`AppendNodeTreeDiff` compares a node with its file item by item and never replaces a list of either whole; what cannot be said item by item makes the writer keep no reference.
+
+- **Components** pair by type: a `<component>` override of a kept one of the node itself, patches under `children[..]` for one of a child, `patch-remove` and `patch-add` (the new element with its defaults left out) for the others. Refused: kept ones in another order; a type a node holds more than once whose components differ, since a selector reaches only the first.
+- **Child nodes** pair by `name`, to any depth, and what differs below a kept one are patches under `children[Name]`: its own fields (`layer`, those of a subclass), its components, its children. Another `type` under one name, and a rename, are a remove and an add. Refused: lists that differ and whose names do not tell their items apart; kept ones in another order.
+- Generated nodes are on neither side. Which fields a component saves is asked of the live one at the same place on both sides (`IComponent::IsFieldSaved`).
+

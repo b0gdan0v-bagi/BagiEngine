@@ -24,18 +24,8 @@ namespace BECore {
         constexpr const char* kSceneElement = "scene";
         constexpr const char* kRewrittenNote = "the scene was rewritten whole: its element in the file cannot be edited to load as the scene does";
         constexpr const char* kNoLoaderReason = "no node file loader was given";
-        constexpr const char* kHasChildrenReason = "it has child nodes";
 
         constexpr NodeWriteOptions kWriteOptions{.skipGenerated = true, .skipDefaults = true};
-
-        bool HasAuthoredChildren(const SceneNode& node) {
-            for (const auto& child : node.GetChildren()) {
-                if (!child->IsGenerated()) {
-                    return true;
-                }
-            }
-            return false;
-        }
 
         /// A note for every written node below @p node that is an instance of a node file: nested nodes are written inline (a reference has no
         /// place among the children), so their link is lost
@@ -74,24 +64,19 @@ namespace BECore {
         }
 
         /// One top-level node into @p nodesEl: an instance of a node file as its `<node ref>` with the overrides, any other node (and an instance that
-        /// cannot be written that way, with a note) inline. An instance with authored children is inline too: the override language has none
+        /// cannot be written that way, with a note) inline
         void AppendNode(pugi::xml_node nodesEl, const SceneNode& node, const NodeFileLoader* loader, Vector<SceneWriteNote>* notes) {
+            bool asReference = false;
             if (!node.GetSourceRef().Empty()) {
-                String reason;
-                if (HasAuthoredChildren(node)) {
-                    reason = kHasChildrenReason;
-                } else if (loader) {
-                    if (BuildNodeReference(node, *loader, nodesEl, reason)) {
-                        return;
-                    }
-                } else {
-                    reason = kNoLoaderReason;
-                }
-                if (notes) {
+                String reason(kNoLoaderReason);
+                asReference = loader && BuildNodeReference(node, *loader, nodesEl, reason);
+                if (!asReference && notes) {
                     notes->push_back({SceneWriteNoteKind::WrittenInline, &node, Format("node '{}': written inline, {}", node.GetName().CStr(), reason.c_str())});
                 }
             }
-            AppendNodeElement(nodesEl, node, kWriteOptions);
+            if (!asReference) {
+                AppendNodeElement(nodesEl, node, kWriteOptions);
+            }
             if (notes) {
                 NoteNestedLinks(node, *notes);
             }

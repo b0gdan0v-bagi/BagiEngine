@@ -163,6 +163,12 @@ namespace BECore::Tests {
                                                    R"(<element type="UIElement" name="Title" width="50" height="10"><components><component type="UITextComponent" text="Base"/></components></element>)"
                                                    R"(</children></element></elements></component></components></node>)";
 
+        // A node file with child nodes
+        constexpr const char* kTreeFile = R"(<node name="Tree"><children>
+  <node name="Label"><components><component type="TransformComponent" x="2"/></components></node>
+  <node name="Other"><components><component type="TransformComponent" x="3"/></components></node>
+</children></node>)";
+
         // Scene Main: an instance, an inline node, an instance with overrides (written the way BuildNodeReference writes them), an instance of a second file.
         // Scene Other holds one instance, saved by nobody.
         constexpr const char* kBoxOverrideRef = R"(<node ref="nodes/Box" name="BoxB" layer="3"><components><component type="TransformComponent" x="100"/></components></node>)";
@@ -954,27 +960,43 @@ namespace BECore::Tests {
         EXPECT_EQ(Reloaded("Main").GetRootNode().GetChildren()[0]->GetSourceRef(), "nodes/Box"_intern);
     }
 
-    TEST_F(SceneEditorSaveReferencesTest, AnInstanceThatGainedAComponentIsWrittenInlineWithANote) {
+    TEST_F(SceneEditorSaveReferencesTest, AnInstanceThatGainedAndLostAComponentStaysAReference) {
         ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
         SceneNode& box = Child("Main", 0);
         box.AddComponent(New<SpriteRendererComponent>());
+        box.RemoveComponent("QuadRendererComponent"_intern);
+
+        ASSERT_TRUE(Save(GetScene("Main")));
+
+        EXPECT_TRUE(_notes.empty());
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)), "<node ref=\"nodes/Box\"><patch-remove at-path=\"components[type=QuadRendererComponent]\"/>"
+                                                               "<patch-add at-path=\"components[type=SpriteRendererComponent]\"><component type=\"SpriteRendererComponent\"/></patch-add></node>");
+        const String once = XmlTextIndented(ConfigRoot());
+        ASSERT_TRUE(Save(GetScene("Main")));
+        EXPECT_EQ(XmlTextIndented(ConfigRoot()), once);
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        ASSERT_NO_FATAL_FAILURE(ExpectReloadedEqualsLive("Main"));
+    }
+
+    TEST_F(SceneEditorSaveReferencesTest, AChangeNoReferenceCanSayIsWrittenInlineWithANote) {
+        ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
+        SceneNode& box = Child("Main", 0);
+        const IntrusivePtr<IComponent> transform = box.GetComponent("TransformComponent");
+        box.RemoveComponent("TransformComponent"_intern);
+        box.AddComponent(transform);
 
         ASSERT_TRUE(Save(GetScene("Main")));
 
         ASSERT_EQ(_notes.size(), 1u);
-        EXPECT_NE(_notes[0].find("node 'Box'"), String::npos) << _notes[0].c_str();
-        EXPECT_NE(_notes[0].find("written inline"), String::npos) << _notes[0].c_str();
-        const pugi::xml_node saved = SavedNode(ConfigRoot(), "Main", 0);
-        EXPECT_FALSE(saved.attribute("ref"));
-        EXPECT_STREQ(saved.attribute("name").as_string(), "Box");
+        EXPECT_NE(_notes[0].find("node 'Box': written inline"), String::npos) << _notes[0].c_str();
+        EXPECT_NE(_notes[0].find("order"), String::npos) << _notes[0].c_str();
+        EXPECT_FALSE(SavedNode(ConfigRoot(), "Main", 0).attribute("ref"));
 
         // The data is kept, the link to the file is not; the other instances are still references
         ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
         const auto& loaded = Reloaded("Main").GetRootNode().GetChildren();
         EXPECT_TRUE(loaded[0]->GetSourceRef().Empty());
-        EXPECT_TRUE(loaded[0]->GetComponent<SpriteRendererComponent>());
         EXPECT_EQ(ComponentTexts(*loaded[0]), ComponentTexts(box));
-        EXPECT_TRUE(SavedNode(ConfigRoot(), "Main", 2).attribute("ref"));
         EXPECT_EQ(loaded[2]->GetSourceRef(), "nodes/Box"_intern);
     }
 
@@ -1357,27 +1379,52 @@ namespace BECore::Tests {
         EXPECT_EQ(XmlTextIndented(ConfigRoot()), plain);
     }
 
-    TEST_F(SceneEditorSaveReferencesTest, AnInstanceWithChildrenIsWrittenInlineWithANote) {
-        ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
-        SceneNode& box = Child("Main", 0);
-        box.AddChild("Kid"_intern)->SetGenerated(false);
+    TEST_F(SceneEditorSaveReferencesTest, ChildrenOfAnInstanceArePatchesAndTheRestFollowsTheNodeFile) {
+        WriteFile(_dir / "nodes" / "Tree.xml", kTreeFile);
+        ASSERT_TRUE(_document.LoadFromString(SceneConfigText(R"(<node ref="nodes/Tree"/>)")));
+        _manager = LoadSceneManager(_document.GetRoot(), _loader);
+        _manager->Initialize();
+        SceneNode& label = Require(FindNodeBelow(Child("Main", 0), "Label"));
+        MoveToX(Require(label.GetComponent<TransformComponent>()), kEditedX);
+        label.AddChild("Mark"_intern)->SetGenerated(false);
 
         ASSERT_TRUE(Save(GetScene("Main")));
 
-        ASSERT_EQ(_notes.size(), 1u);
-        EXPECT_NE(_notes[0].find("node 'Box'"), String::npos) << _notes[0].c_str();
-        EXPECT_NE(_notes[0].find("it has child nodes"), String::npos) << _notes[0].c_str();
-        const pugi::xml_node saved = SavedNode(ConfigRoot(), "Main", 0);
-        EXPECT_FALSE(saved.attribute("ref"));
-        EXPECT_STREQ(saved.child("children").first_child().attribute("name").as_string(), "Kid");
-        // The other instances stay references
-        EXPECT_TRUE(SavedNode(ConfigRoot(), "Main", 2).attribute("ref"));
-
+        EXPECT_TRUE(_notes.empty());
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)), "<node ref=\"nodes/Tree\"><patch-set at-path=\"children[Label].components[type=TransformComponent]\" x=\"77\"/>"
+                                                               "<patch-add at-path=\"children[Label].children[Mark]\"><node name=\"Mark\"/></patch-add></node>");
+        const String once = XmlTextIndented(ConfigRoot());
+        ASSERT_TRUE(Save(GetScene("Main")));
+        EXPECT_EQ(XmlTextIndented(ConfigRoot()), once);
         ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
-        const auto& loaded = Reloaded("Main").GetRootNode().GetChildren();
-        EXPECT_TRUE(loaded[0]->GetSourceRef().Empty());
-        ASSERT_EQ(loaded[0]->GetChildren().size(), 1u);
-        EXPECT_EQ(ComponentTexts(*loaded[0]), ComponentTexts(box));
+        EXPECT_EQ(AuthoredNodesText(Reloaded("Main").GetRootNode()), AuthoredNodesText(GetScene("Main").GetRootNode()));
+
+        String later(kTreeFile);
+        later.replace(later.find("x=\"3\""), 5, "x=\"9\"");
+        WriteFile(_dir / "nodes" / "Tree.xml", later);
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        const SceneNode& other = Require(FindNodeBelow(Reloaded("Main").GetRootNode(), "Other"));
+        EXPECT_FLOAT_EQ(Require(other.GetComponent<TransformComponent>()).GetPosition2D().x, 9.0f);
+    }
+
+    TEST_F(SceneEditorSaveReferencesTest, ANestedInstanceUnderAnInstanceIsAChildOfTheReferenceAndItsLinkIsNoted) {
+        ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
+        Scene& main = GetScene("Main");
+        pugi::xml_document reference;
+        reference.append_child("node").append_attribute("ref").set_value("nodes/Box");
+        const auto instance = main.InstantiateNode(reference.document_element(), _loader, &Child("Main", 0));
+        ASSERT_TRUE(instance);
+        instance->SetGenerated(false);
+
+        ASSERT_TRUE(Save(main));
+
+        ASSERT_EQ(_notes.size(), 1u);
+        EXPECT_NE(_notes[0].find("nested"), String::npos) << _notes[0].c_str();
+        const pugi::xml_node outer = SavedNode(ConfigRoot(), "Main", 0);
+        EXPECT_STREQ(outer.attribute("ref").value(), "nodes/Box");
+        EXPECT_FALSE(outer.child("patch-add").child("node").attribute("ref"));
+        ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
+        EXPECT_EQ(AuthoredNodesText(Reloaded("Main").GetRootNode()), AuthoredNodesText(main.GetRootNode()));
     }
 
     TEST_F(SceneEditorSaveReferencesTest, ANestedInstanceIsWrittenInlineWithANote) {

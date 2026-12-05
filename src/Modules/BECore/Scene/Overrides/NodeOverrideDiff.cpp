@@ -4,6 +4,7 @@
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Overrides/NodeOverridePatch.h>
 #include <BECore/Scene/Overrides/NodeOverridePath.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 
 namespace BECore {
@@ -14,6 +15,10 @@ namespace BECore {
 
         // The attributes of a list item that say what the rest of it is read into: items that differ in one are not the same item
         constexpr Array<const char*, 2> kItemTypeAttributes{kTypeAttribute, "index"};
+        constexpr Array<const char*, 1> kNodeTypeAttributes{kTypeAttribute};
+
+        // The fields of a node that a diff of node trees changes item by item, never whole
+        constexpr Array<StringView, 2> kNodeListFields{kComponentsElementName, kChildrenElementName};
 
         // The attributes that can tell the items of a list apart, the preferred one first
         constexpr Array<StringView, 1> kComponentKeys{kComponentTypeAttribute};
@@ -51,21 +56,32 @@ namespace BECore {
             HashMap<StringView, size_t> places;
         };
 
+        /// The items of @p list with the value of @p attribute of each, whether or not those tell them apart; `places` is left empty
+        KeyedItems ListItems(pugi::xml_node list, StringView attribute) {
+            KeyedItems listed;
+            for (pugi::xml_node item = list.first_child(); item; item = item.next_sibling()) {
+                if (item.type() == pugi::node_element) {
+                    listed.items.push_back(item);
+                    listed.keys.push_back(item.attribute(attribute.data()).value());
+                }
+            }
+            return listed;
+        }
+
         /// The items of @p list told apart by @p attribute; nullopt when one lacks it, shares it or has a value no selector can hold
         Optional<KeyedItems> KeyItems(pugi::xml_node list, StringView attribute) {
-            KeyedItems keyed;
-            for (pugi::xml_node item = list.first_child(); item; item = item.next_sibling()) {
-                if (item.type() != pugi::node_element) {
-                    continue;
-                }
-                const StringView key = item.attribute(attribute.data()).value();
-                if (key.empty() || key.find_first_of(kNoKeyCharacters) != StringView::npos || !keyed.places.emplace(key, keyed.items.size()).second) {
+            KeyedItems keyed = ListItems(list, attribute);
+            for (size_t i = 0; i < keyed.keys.size(); ++i) {
+                const StringView key = keyed.keys[i];
+                if (key.empty() || key.find_first_of(kNoKeyCharacters) != StringView::npos || !keyed.places.emplace(key, i).second) {
                     return std::nullopt;
                 }
-                keyed.items.push_back(item);
-                keyed.keys.push_back(key);
             }
             return keyed;
+        }
+
+        bool HoldsEveryKey(const KeyedItems& list, const KeyedItems& of) {
+            return eastl::all_of(of.keys.begin(), of.keys.end(), [&](StringView key) { return list.places.find(key) != list.places.end(); });
         }
 
         /// The three lists of one field under the key they all can be told apart by
@@ -102,9 +118,8 @@ namespace BECore {
             return kListKeys;
         }
 
-        bool SameItemType(pugi::xml_node left, pugi::xml_node right) {
-            return eastl::all_of(kItemTypeAttributes.begin(), kItemTypeAttributes.end(),
-                                 [&](const char* attribute) { return StringView{left.attribute(attribute).value()} == right.attribute(attribute).value(); });
+        bool SameItemType(pugi::xml_node left, pugi::xml_node right, Span<const char* const> attributes = kItemTypeAttributes) {
+            return eastl::all_of(attributes.begin(), attributes.end(), [&](const char* attribute) { return StringView{left.attribute(attribute).value()} == right.attribute(attribute).value(); });
         }
 
         /// How the live items of a list stand to those of the base
@@ -114,7 +129,7 @@ namespace BECore {
         };
 
         /// nullopt when no patch can say the change: the kept items changed their order, or the file holds the key of a new item
-        Optional<ItemPairs> PairItems(const KeyedLists& lists) {
+        Optional<ItemPairs> PairItems(const KeyedLists& lists, Span<const char* const> typeAttributes = kItemTypeAttributes) {
             ItemPairs pairs{Vector<Optional<size_t>>(lists.live.items.size()), Vector<bool>(lists.base.items.size(), false)};
             size_t next = 0;
             for (size_t i = 0; i < lists.live.items.size(); ++i) {
@@ -127,7 +142,7 @@ namespace BECore {
                     }
                     continue;
                 }
-                if (!SameItemType(lists.base.items[was->second], lists.live.items[i])) {
+                if (!SameItemType(lists.base.items[was->second], lists.live.items[i], typeAttributes)) {
                     continue;
                 }
                 if (was->second < next) {
@@ -138,6 +153,68 @@ namespace BECore {
                 pairs.baseKept[was->second] = true;
             }
             return pairs;
+        }
+
+        size_t CountKey(const KeyedItems& list, StringView key, size_t end) {
+            return static_cast<size_t>(eastl::count(list.keys.begin(), list.keys.begin() + end, key));
+        }
+
+        /// The text of every item of @p list with the key @p key, in order
+        String TextOfKey(const KeyedItems& list, StringView key) {
+            String text;
+            for (size_t i = 0; i < list.items.size(); ++i) {
+                if (list.keys[i] == key) {
+                    text += XmlFieldDiff::CompactText(list.items[i]);
+                }
+            }
+            return text;
+        }
+
+        /// The index of the item number @p ordinal (from 0) with the key @p key
+        Optional<size_t> NthOfKey(const KeyedItems& list, StringView key, size_t ordinal) {
+            for (size_t i = 0; i < list.keys.size(); ++i) {
+                if (list.keys[i] == key && ordinal-- == 0) {
+                    return i;
+                }
+            }
+            return std::nullopt;
+        }
+
+        /// The components of a node, paired by type. A selector reaches only the first of a type, so those a node holds more than once have to be as they were
+        std::expected<ItemPairs, String> PairComponents(const KeyedItems& base, const KeyedItems& live) {
+            for (const KeyedItems* side : {&base, &live}) {
+                for (const StringView type : side->keys) {
+                    const bool repeated = CountKey(base, type, base.keys.size()) > 1 || CountKey(live, type, live.keys.size()) > 1;
+                    if (repeated && TextOfKey(base, type) != TextOfKey(live, type)) {
+                        return std::unexpected(Format("it holds the component '{}' more than once and they differ from the node file", type));
+                    }
+                }
+            }
+            ItemPairs pairs{Vector<Optional<size_t>>(live.items.size()), Vector<bool>(base.items.size(), false)};
+            size_t next = 0;
+            for (size_t i = 0; i < live.items.size(); ++i) {
+                const Optional<size_t> was = NthOfKey(base, live.keys[i], CountKey(live, live.keys[i], i));
+                if (!was) {
+                    continue;
+                }
+                if (*was < next) {
+                    return std::unexpected(String("its components changed their order"));
+                }
+                next = *was + 1;
+                pairs.keptFrom[i] = was;
+                pairs.baseKept[*was] = true;
+            }
+            return pairs;
+        }
+
+        /// The list @p name of a node in the three documents a diff compares
+        NodeOverrideTrees ListsOf(const NodeOverrideNodes& node, StringView name) {
+            return {node.base.child(name.data()), node.live.child(name.data()), FindOnlyChildElement(node.target, name)};
+        }
+
+        const TypeInfo* NodeType(pugi::xml_node node) {
+            const pugi::xml_attribute type = node.attribute(kNodeTypeAttribute.data());
+            return TypeRegistry::GetInstance().Find(type ? StringView{type.value()} : SceneNode::GetStaticTypeName());
         }
 
         /// The class of the object @p element holds for a pointer of @p access: the one it names, else the declared one
@@ -173,12 +250,12 @@ namespace BECore {
         public:
             Differ(NodeOverrideDepth depth, pugi::xml_node out) : _depth(depth), _out(out) {}
 
-            /// The fields of the object at the current path
-            std::expected<void, String> DiffObject(const NodeOverrideTrees& trees, const TypeInfo* type) {
+            /// The fields of the object at the current path but those of @p skipped
+            std::expected<void, String> DiffObject(const NodeOverrideTrees& trees, const TypeInfo* type, Span<const StringView> skipped = {}) {
                 pugi::xml_node set;  // where the whole fields of this object go, made for the first one
                 for (const String& name : XmlFieldDiff::FieldNames(trees.live, trees.base)) {
                     const XmlFieldDiff::Field live = XmlFieldDiff::ReadField(trees.live, name.c_str());
-                    if (live == XmlFieldDiff::ReadField(trees.base, name.c_str())) {
+                    if (eastl::find(skipped.begin(), skipped.end(), StringView{name.c_str(), name.size()}) != skipped.end() || live == XmlFieldDiff::ReadField(trees.base, name.c_str())) {
                         continue;
                     }
                     if (_depth == NodeOverrideDepth::Deep && type) {
@@ -201,6 +278,86 @@ namespace BECore {
                 return {};
             }
 
+            /**
+             * @brief The components of the node at the current path: patches that remove and add them, and the changes of the ones that stay
+             *
+             * Those of the node of the reference itself are `<component type="..">` overrides, those of a child are patches under its path.
+             */
+            std::expected<void, String> DiffComponents(const NodeOverrideNodes& node) {
+                const NodeOverrideTrees lists = ListsOf(node, kComponentsElementName);
+                if (XmlFieldDiff::CompactText(lists.base) == XmlFieldDiff::CompactText(lists.live)) {
+                    return {};
+                }
+                const KeyedItems base = ListItems(lists.base, kComponentTypeAttribute);
+                const KeyedItems live = ListItems(lists.live, kComponentTypeAttribute);
+                const std::expected<ItemPairs, String> pairs = PairComponents(base, live);
+                if (!pairs) {
+                    return std::unexpected(pairs.error());
+                }
+
+                const char* field = kComponentsElementName.data();
+                AppendRemovedItems(base, kComponentTypeAttribute, *pairs, field);
+                for (size_t i = 0; i < live.items.size(); ++i) {
+                    const Optional<size_t> was = pairs->keptFrom[i];
+                    if (!was || XmlFieldDiff::CompactText(base.items[*was]) == XmlFieldDiff::CompactText(live.items[i])) {
+                        continue;
+                    }
+                    const StringView type = live.keys[i];
+                    const NodeOverrideTrees item{base.items[*was], live.items[i], FindSelectedElement(lists.target, {kComponentTypeAttribute, type})};
+                    const TypeInfo* info = TypeRegistry::GetInstance().Find(type);
+                    std::expected<void, String> diffed;
+                    if (_path.empty()) {
+                        diffed = AppendComponentOverride(item, info, type);
+                    } else {
+                        PushItem(field, kComponentTypeAttribute, type);
+                        diffed = DiffObject(item, info);
+                        _path.pop_back();
+                    }
+                    if (!diffed) {
+                        return std::unexpected(Format("component '{}': {}", type, diffed.error()));
+                    }
+                }
+                AppendAddedItems(live, kComponentTypeAttribute, *pairs, field, ListItems(node.added.child(field), kComponentTypeAttribute).items);
+                return {};
+            }
+
+            /// The child nodes of the node at the current path, told apart by name: removed, changed (to any depth) and added ones
+            std::expected<void, String> DiffChildren(const NodeOverrideNodes& node) {
+                const NodeOverrideTrees lists = ListsOf(node, kChildrenElementName);
+                if (XmlFieldDiff::CompactText(lists.base) == XmlFieldDiff::CompactText(lists.live)) {
+                    return {};
+                }
+                constexpr Array<StringView, 1> kChildKeys{kOverrideKeyAttribute};
+                const Optional<KeyedLists> keyed = KeyLists(lists, kChildKeys);
+                if (!keyed || !HoldsEveryKey(keyed->target, keyed->base)) {
+                    return std::unexpected(String("its child nodes differ from the node file and their names do not tell them apart"));
+                }
+                const Optional<ItemPairs> pairs = PairItems(*keyed, kNodeTypeAttributes);
+                if (!pairs) {
+                    return std::unexpected(String("its child nodes changed their order"));
+                }
+
+                const char* field = kChildrenElementName.data();
+                const Vector<pugi::xml_node> added = ListItems(node.added.child(field), kOverrideKeyAttribute).items;
+                AppendRemovedItems(keyed->base, kOverrideKeyAttribute, *pairs, field);
+                for (size_t i = 0; i < keyed->live.items.size(); ++i) {
+                    const Optional<size_t> was = pairs->keptFrom[i];
+                    if (!was || XmlFieldDiff::CompactText(keyed->base.items[*was]) == XmlFieldDiff::CompactText(keyed->live.items[i])) {
+                        continue;
+                    }
+                    const StringView key = keyed->live.keys[i];
+                    const NodeOverrideNodes child{keyed->base.items[*was], keyed->live.items[i], added[i], keyed->target.items[keyed->target.places.find(key)->second]};
+                    PushItem(field, kOverrideKeyAttribute, key);
+                    const std::expected<void, String> diffed = DiffNode(child);
+                    _path.pop_back();
+                    if (!diffed) {
+                        return std::unexpected(Format("child node '{}': {}", key, diffed.error()));
+                    }
+                }
+                AppendAddedItems(keyed->live, kOverrideKeyAttribute, *pairs, field, added);
+                return {};
+            }
+
             void AppendPatches() {
                 for (pugi::xml_node patch = _patches.first_child(); patch; patch = patch.next_sibling()) {
                     _out.append_copy(patch);
@@ -208,6 +365,47 @@ namespace BECore {
             }
 
         private:
+            /// Everything of a child node at the current path
+            std::expected<void, String> DiffNode(const NodeOverrideNodes& node) {
+                if (const auto own = DiffObject({node.base, node.live, node.target}, NodeType(node.live), kNodeListFields); !own) {
+                    return std::unexpected(own.error());
+                }
+                if (const auto components = DiffComponents(node); !components) {
+                    return std::unexpected(components.error());
+                }
+                return DiffChildren(node);
+            }
+
+            /// Appends the `<component type="..">` override of a component of the node of the reference, whose paths start at the component
+            std::expected<void, String> AppendComponentOverride(const NodeOverrideTrees& component, const TypeInfo* info, StringView type) {
+                pugi::xml_document holder;
+                pugi::xml_node overrideEl = holder.append_child(kComponentElementName.data());
+                if (const auto diffed = AppendNodeOverrideDiff(component, info, _depth, overrideEl); !diffed) {
+                    return std::unexpected(diffed.error());
+                }
+                if (!overrideEl.first_attribute() && !overrideEl.first_child()) {
+                    return {};
+                }
+                overrideEl.prepend_attribute(kComponentTypeAttribute.data()).set_value(type.data(), type.size());
+                pugi::xml_node list = _out.child(kComponentsElementName.data());
+                if (!list) {
+                    list = _out.append_child(kComponentsElementName.data());
+                }
+                list.append_copy(overrideEl);
+                return {};
+            }
+
+            /// A `patch-remove` per item of the file that the live list does not keep
+            void AppendRemovedItems(const KeyedItems& base, StringView attribute, const ItemPairs& pairs, const char* name) {
+                for (size_t i = 0; i < base.items.size(); ++i) {
+                    if (!pairs.baseKept[i]) {
+                        PushItem(name, attribute, base.keys[i]);
+                        AppendPatch(kPatchRemoveElementName);
+                        _path.pop_back();
+                    }
+                }
+            }
+
             /// The element that takes the fields written whole at the current path
             pugi::xml_node FieldDestination() {
                 return _path.empty() ? _out : AppendPatch(kPatchSetElementName);
@@ -274,24 +472,15 @@ namespace BECore {
                 if (!keyed) {
                     return false;
                 }
-                // A patch needs its target in the file, which has to hold every item that its load gives
-                for (const StringView key : keyed->base.keys) {
-                    if (keyed->target.places.find(key) == keyed->target.places.end()) {
-                        return false;
-                    }
+                if (!HoldsEveryKey(keyed->target, keyed->base)) {
+                    return false;
                 }
                 const Optional<ItemPairs> pairs = PairItems(*keyed);
                 if (!pairs) {
                     return false;
                 }
 
-                for (size_t i = 0; i < keyed->base.items.size(); ++i) {
-                    if (!pairs->baseKept[i]) {
-                        PushItem(name, keyed->attribute, keyed->base.keys[i]);
-                        AppendPatch(kPatchRemoveElementName);
-                        _path.pop_back();
-                    }
-                }
+                AppendRemovedItems(keyed->base, keyed->attribute, *pairs, name);
                 for (size_t i = 0; i < keyed->live.items.size(); ++i) {
                     const Optional<size_t> was = pairs->keptFrom[i];
                     if (!was || XmlFieldDiff::CompactText(keyed->base.items[*was]) == XmlFieldDiff::CompactText(keyed->live.items[i])) {
@@ -306,13 +495,14 @@ namespace BECore {
                         return std::unexpected(diffed.error());
                     }
                 }
-                AppendAddedItems(*keyed, *pairs, name);
+                AppendAddedItems(keyed->live, keyed->attribute, *pairs, name, keyed->live.items);
                 return true;
             }
 
-            /// A `patch-add` per new item, in the order of the live list: one that a kept item follows is placed, the others go to the end
-            void AppendAddedItems(const KeyedLists& lists, const ItemPairs& pairs, const char* name) {
-                const size_t count = lists.live.items.size();
+            /// A `patch-add` per new item, in the order of the live list: one that a kept item follows is placed, the others go to the end.
+            /// @p written holds, at the place of each live item, the element a new one is written as
+            void AppendAddedItems(const KeyedItems& live, StringView attribute, const ItemPairs& pairs, const char* name, Span<const pugi::xml_node> written) {
+                const size_t count = live.items.size();
                 for (size_t i = 0; i < count; ++i) {
                     if (pairs.keptFrom[i]) {
                         continue;
@@ -321,17 +511,17 @@ namespace BECore {
                     while (kept < count && !pairs.keptFrom[kept]) {
                         ++kept;
                     }
-                    PushItem(name, lists.attribute, lists.live.keys[i]);
+                    PushItem(name, attribute, live.keys[i]);
                     pugi::xml_node patch = AppendPatch(kPatchAddElementName);
                     _path.pop_back();
                     if (kept < count) {
                         // The item before it is there when this patch applies; the first one has none, and only a kept one follows it for sure
-                        const StringView anchorKey = lists.live.keys[i > 0 ? i - 1 : kept];
+                        const StringView anchorKey = live.keys[i > 0 ? i - 1 : kept];
                         String anchor;
-                        AppendNodeOverrideSelector(anchor, {lists.attribute, anchorKey});
+                        AppendNodeOverrideSelector(anchor, {attribute, anchorKey});
                         patch.append_attribute((i > 0 ? kPatchAfterAttribute : kPatchBeforeAttribute).data()).set_value(anchor.c_str());
                     }
-                    patch.append_copy(lists.live.items[i]);
+                    patch.append_copy(written[i]);
                 }
             }
 
@@ -350,6 +540,18 @@ namespace BECore {
     std::expected<void, String> AppendNodeOverrideDiff(const NodeOverrideTrees& trees, const TypeInfo* type, NodeOverrideDepth depth, pugi::xml_node out) {
         Differ differ(depth, out);
         const std::expected<void, String> diffed = differ.DiffObject(trees, type);
+        if (diffed) {
+            differ.AppendPatches();
+        }
+        return diffed;
+    }
+
+    std::expected<void, String> AppendNodeTreeDiff(const NodeOverrideNodes& node, NodeOverrideDepth depth, pugi::xml_node reference) {
+        Differ differ(depth, reference);
+        std::expected<void, String> diffed = differ.DiffComponents(node);
+        if (diffed) {
+            diffed = differ.DiffChildren(node);
+        }
         if (diffed) {
             differ.AppendPatches();
         }

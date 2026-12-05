@@ -72,24 +72,23 @@ namespace BECore {
      * left out, so an untouched instance is a bare `<node ref="..."/>`.
      *
      * - **Baseline:** the node file expanded without overrides and read with DeserializeNode, so both sides go through the same
-     *   serializer and compare whatever spelling the file uses (`color=".."` or `<color>`).
-     * - **Node level:** `name` and `layer` are written only when they differ. A reference can override nothing else of the node, so it refuses
-     *   when the type or another own field differs from the baseline's.
-     * - **Component level:** the live node and the baseline must hold the same component types in the same order (this writer
-     *   adds, removes and reorders none), otherwise it refuses. Both sides are serialized, without the fields the live
-     *   component does not save, and diffed against the file's own element (AppendNodeOverrideDiff, `Overrides/CLAUDE.md`,
-     *   "The diff"): single fields and list items as patch elements where they can be said so. A component that does not
-     *   differ writes no `<component>`.
-     * - **Round trip:** the reference just built is expanded again and read; it must expand with no warning and its type, own
-     *   fields and components must serialize equal to the live node's. Failing that, each differing field is written whole
-     *   (NodeOverrideDepth::WholeFields) and checked the same way; failing that too, it refuses. So whatever is written loads
-     *   back as the live node.
+     *   serializer and compare whatever spelling the file uses (`color=".."` or `<color>`). Both are serialized without the
+     *   fields the live component at the same place does not save, generated nodes left out.
+     * - **Node level:** `name` and `layer` are written only when they differ. A reference can override nothing else of the node itself,
+     *   so it refuses when the type or another own field differs from the baseline's.
+     * - **Components and child nodes:** diffed against the file's own element (AppendNodeTreeDiff, `Overrides/CLAUDE.md`):
+     *   single fields and list items as patch elements where they can be said so, components and children removed and
+     *   added. What did not change is not named. It refuses where no reference can say the change.
+     * - **Round trip:** the reference just built is expanded again and read; it must expand with no warning and its node, with
+     *   its components and authored children, must serialize equal to the live one. Failing that, each differing field is
+     *   written whole (NodeOverrideDepth::WholeFields) and checked the same way; failing that too, it refuses. So whatever is
+     *   written loads back as the live node.
      *
      * @param live The node; it needs a non-empty source reference
      * @param loader Reads the node file
      * @param nodesEl The `<nodes>` element that receives the reference; untouched on false
      * @param reason Receives why the node cannot be written as a reference
-     * @return false when it cannot (no source reference, the file cannot be used, the components or the node's own fields do not allow it, the round trip fails)
+     * @return false when it cannot (no source reference, the file cannot be used, the difference cannot be said with a reference, the round trip fails)
      */
     bool BuildNodeReference(const SceneNode& live, NodeFileLoaderRef loader, pugi::xml_node nodesEl, String& reason);
 

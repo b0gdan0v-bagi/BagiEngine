@@ -181,6 +181,28 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(Require(reloadedPanel.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Title"_intern)).style.rect.x, UILength::Px(kEditedTitleX));
     }
 
+    TEST_F(SceneSaveControlTest, WhatAnInstanceGainedIsInItsReferenceAndLoadsBack) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        SceneNode& panel = Require(FindNodeBelow(_active->GetRootNode(), "Panel"));
+        panel.AddComponent(New<TransformComponent>());
+        const IntrusivePtr<SceneNode> badge = panel.AddChild("Badge"_intern);
+        badge->SetGenerated(false);
+        badge->AddComponent(New<TransformComponent>());
+
+        const ControlReply reply = Call("scene_save");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "notes"), "[]");
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromFile(ConfigFile()));
+        const NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
+        const IntrusivePtr<SceneManager> reloaded = LoadSceneManager(document.GetRoot(), loader);
+        reloaded->Initialize();
+        Scene& main = Require(reloaded->GetSceneByName("Main"_intern));
+        EXPECT_EQ(Require(FindNodeBelow(main.GetRootNode(), "Panel")).GetSourceRef(), "nodes/Panel"_intern);
+        EXPECT_EQ(AuthoredNodesText(main.GetRootNode()), AuthoredNodesText(_active->GetRootNode()));
+    }
+
     TEST_F(SceneSaveControlTest, WithAContentOverlayTheOriginalStaysAndTheAnswerNamesTheCopy) {
         ASSERT_NO_FATAL_FAILURE(Start(true));
         ASSERT_TRUE(Call("scene_set_node", R"({"node":"Box","layer":3})").IsOk());

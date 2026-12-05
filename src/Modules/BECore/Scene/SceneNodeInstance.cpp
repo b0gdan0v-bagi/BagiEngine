@@ -3,7 +3,6 @@
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/OpenDeserializer.h>
-#include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -23,10 +22,6 @@ namespace BECore {
             /// The element that holds the attributes and child elements of the fields
             pugi::xml_node Root() const {
                 return document.document_element();
-            }
-
-            bool operator==(const SerializedFields& other) const {
-                return type == other.type && XmlFieldDiff::CompactText(Root()) == XmlFieldDiff::CompactText(other.Root());
             }
         };
 
@@ -74,14 +69,91 @@ namespace BECore {
             }
         }
 
-        /// The saved fields of the components of @p node. @p asked says which are saved, by its component at the same index, so it has at least as many
-        Vector<SerializedFields> SerializeSavedComponents(const SceneNode& node, const SceneNode& asked) {
-            Vector<SerializedFields> result(node.GetComponents().size());
-            for (size_t i = 0; i < result.size(); ++i) {
-                SerializeFields(*node.GetComponents()[i], result[i]);
-                RemoveUnsavedFields(*asked.GetComponents()[i], result[i].Root());
+        /// The authored child number @p ordinal (from 0) called @p name of @p node, or null
+        const SceneNode* FindAuthoredChild(const SceneNode& node, PoolString name, size_t ordinal) {
+            for (const auto& child : node.GetChildren()) {
+                if (!child->IsGenerated() && child->GetName() == name && ordinal-- == 0) {
+                    return child.Get();
+                }
             }
-            return result;
+            return nullptr;
+        }
+
+        /// How many authored children of @p node that stand before @p child have its name
+        size_t OrdinalOfName(const SceneNode& node, const SceneNode& child) {
+            size_t ordinal = 0;
+            for (const auto& earlier : node.GetChildren()) {
+                if (earlier.Get() == &child) {
+                    break;
+                }
+                ordinal += !earlier->IsGenerated() && earlier->GetName() == child.GetName() ? 1u : 0u;
+            }
+            return ordinal;
+        }
+
+        /// The component of @p asked that stands where components[@p index] of @p node does (its type, in order among namesakes), else that one
+        const IComponent& CounterpartOf(const SceneNode& node, size_t index, const SceneNode& asked) {
+            const IComponent& component = *node.GetComponents()[index];
+            size_t ordinal = 0;
+            for (size_t i = 0; i < index; ++i) {
+                ordinal += node.GetComponents()[i]->GetTypeMeta() == component.GetTypeMeta() ? 1u : 0u;
+            }
+            for (const auto& other : asked.GetComponents()) {
+                if (other->GetTypeMeta() == component.GetTypeMeta() && ordinal-- == 0) {
+                    return *other;
+                }
+            }
+            return component;
+        }
+
+        void CopyFields(pugi::xml_node fields, pugi::xml_node target) {
+            for (pugi::xml_attribute attr = fields.first_attribute(); attr; attr = attr.next_attribute()) {
+                target.append_copy(attr);
+            }
+            for (pugi::xml_node child = fields.first_child(); child; child = child.next_sibling()) {
+                target.append_copy(child);
+            }
+        }
+
+        /**
+         * @brief Appends to @p parent the `<node>` of @p node as a reference is diffed and checked: every own field, every component with each field
+         * it saves, and the authored children, the same way
+         *
+         * Which fields of a component are saved is asked of the component at the same place below @p asked (@p node itself where it has none), so
+         * that two forms compared leave out the same ones.
+         */
+        void AppendComparedNode(pugi::xml_node parent, const SceneNode& node, const SceneNode& asked) {
+            pugi::xml_node nodeEl = parent.append_child(kNodeElementName.data());
+            if (node.GetTypeMeta() != SceneNode::GetStaticTypeMeta()) {
+                nodeEl.append_attribute(kNodeTypeAttribute.data()).set_value(node.GetTypeMeta().typeName.data());
+            }
+            SerializedFields own;
+            SerializeFields(node, own);
+            CopyFields(own.Root(), nodeEl);
+
+            if (!node.GetComponents().empty()) {
+                pugi::xml_node componentsEl = nodeEl.append_child(kComponentsElementName.data());
+                for (size_t i = 0; i < node.GetComponents().size(); ++i) {
+                    SerializedFields fields;
+                    SerializeFields(*node.GetComponents()[i], fields);
+                    RemoveUnsavedFields(CounterpartOf(node, i, asked), fields.Root());
+                    pugi::xml_node componentEl = componentsEl.append_child(kComponentElementName.data());
+                    componentEl.append_attribute(kComponentTypeAttribute.data()).set_value(fields.type.c_str());
+                    CopyFields(fields.Root(), componentEl);
+                }
+            }
+
+            pugi::xml_node childrenEl;
+            for (const auto& child : node.GetChildren()) {
+                if (child->IsGenerated()) {
+                    continue;
+                }
+                if (!childrenEl) {
+                    childrenEl = nodeEl.append_child(kChildrenElementName.data());
+                }
+                const SceneNode* counterpart = FindAuthoredChild(asked, child->GetName(), OrdinalOfName(node, *child));
+                AppendComparedNode(childrenEl, *child, counterpart != nullptr ? *counterpart : *child);
+            }
         }
 
         /// False when @p live differs from the node file in what a reference cannot override: the type, or an own field outside kNodeOverrideAttributes
@@ -100,49 +172,13 @@ namespace BECore {
             return true;
         }
 
-        /// True when @p other has the type, the own fields and the components of the live node (the round trip check)
-        bool SameAsLive(const SerializedFields& liveNode, const Vector<SerializedFields>& liveComponents, const SceneNode& other) {
-            SerializedFields otherNode;
-            SerializeFields(other, otherNode);
-            return liveNode == otherNode && liveComponents == SerializeSavedComponents(other, other);
-        }
-
         /// What a reference of a node file is built from and checked against
         struct ReferenceSource {
             const SceneNode& live;
             const SceneNode& baseline;  // what the node file loads as without overrides
-            pugi::xml_node fileNode;    // the `<node>` of the file, as written
             StringView ref;
-            SerializedFields liveNode;
-            Vector<SerializedFields> liveComponents;
-            Vector<SerializedFields> baseComponents;  // of the types of liveComponents, in the same order
+            NodeOverrideNodes forms;
         };
-
-        /// Appends to @p refEl the `<components>` that overrides, to @p depth, what differs from the node file; none when nothing does
-        bool AppendComponentOverrides(pugi::xml_node refEl, const ReferenceSource& source, NodeOverrideDepth depth, String& reason) {
-            pugi::xml_node componentsEl;
-            for (size_t i = 0; i < source.liveComponents.size(); ++i) {
-                const SerializedFields& live = source.liveComponents[i];
-                const pugi::xml_node fileEl =
-                    source.fileNode.child(kComponentsElementName.data()).find_child_by_attribute(kComponentElementName.data(), kComponentTypeAttribute.data(), live.type.c_str());
-                pugi::xml_document overrides;
-                pugi::xml_node componentEl = overrides.append_child(kComponentElementName.data());
-                const TypeInfo* type = TypeRegistry::GetInstance().Find(StringView{live.type.c_str(), live.type.size()});
-                if (const auto diffed = AppendNodeOverrideDiff({source.baseComponents[i].Root(), live.Root(), fileEl}, type, depth, componentEl); !diffed) {
-                    reason = Format("component '{}': {}", live.type, diffed.error());
-                    return false;
-                }
-                if (!componentEl.first_attribute() && !componentEl.first_child()) {
-                    continue;
-                }
-                componentEl.prepend_attribute(kComponentTypeAttribute.data()).set_value(live.type.c_str());
-                if (!componentsEl) {
-                    componentsEl = refEl.append_child(kComponentsElementName.data());
-                }
-                componentsEl.append_copy(componentEl);
-            }
-            return true;
-        }
 
         /// Makes in @p out the `<node ref>` with overrides of @p depth; false when it cannot be written or does not load as the live node
         bool BuildCheckedReference(pugi::xml_document& out, const ReferenceSource& source, NodeFileLoaderRef loader, NodeOverrideDepth depth, String& reason) {
@@ -155,7 +191,8 @@ namespace BECore {
             if (source.live.GetLayer() != source.baseline.GetLayer()) {
                 refEl.append_attribute("layer").set_value(source.live.GetLayer());
             }
-            if (!AppendComponentOverrides(refEl, source, depth, reason)) {
+            if (const auto diffed = AppendNodeTreeDiff(source.forms, depth, refEl); !diffed) {
+                reason = diffed.error();
                 return false;
             }
 
@@ -171,7 +208,10 @@ namespace BECore {
                 reason = Format("the reference does not apply to its node file: {}", warnings.front());
                 return false;
             }
-            if (!SameAsLive(source.liveNode, source.liveComponents, *DeserializeNode(reloaded.document_element(), source.ref))) {
+            const IntrusivePtr<SceneNode> loaded = DeserializeNode(reloaded.document_element(), source.ref);
+            pugi::xml_document loadedForm;
+            AppendComparedNode(loadedForm, *loaded, *loaded);
+            if (XmlFieldDiff::CompactText(loadedForm.document_element()) != XmlFieldDiff::CompactText(source.forms.live)) {
                 reason = "the instance cannot be written as a reference (it loads differently)";
                 return false;
             }
@@ -326,27 +366,23 @@ namespace BECore {
         }
         const IntrusivePtr<SceneNode> baseline = DeserializeNode(expanded.document_element(), ref);
 
-        const auto& liveList = live.GetComponents();
-        const auto& baseList = baseline->GetComponents();
-        bool sameTypes = liveList.size() == baseList.size();
-        for (size_t i = 0; sameTypes && i < liveList.size(); ++i) {
-            sameTypes = liveList[i]->GetTypeMeta() == baseList[i]->GetTypeMeta();
-        }
-        if (!sameTypes) {
-            reason = "its components are not those of the node file (one was added, removed or moved)";
+        SerializedFields liveNode;
+        SerializeFields(live, liveNode);
+        SerializedFields baseNode;
+        SerializeFields(*baseline, baseNode);
+        if (!CanOverrideOwnFields(liveNode, baseNode, reason)) {
             return false;
         }
 
-        ReferenceSource source{.live = live, .baseline = *baseline, .fileNode = expanded.document_element(), .ref = ref};
-        SerializeFields(live, source.liveNode);
-        SerializedFields baseNode;
-        SerializeFields(*baseline, baseNode);
-        if (!CanOverrideOwnFields(source.liveNode, baseNode, reason)) {
-            return false;
-        }
-        source.liveComponents = SerializeSavedComponents(live, live);
+        pugi::xml_document liveForm;
+        AppendComparedNode(liveForm, live, live);
         // The live node answers for the baseline too, which was never attached and may be in another state
-        source.baseComponents = SerializeSavedComponents(*baseline, live);
+        pugi::xml_document baseForm;
+        AppendComparedNode(baseForm, *baseline, live);
+        pugi::xml_document addedForm;
+        AppendNodeElement(addedForm, live, NodeWriteOptions{.skipGenerated = true, .skipDefaults = true});
+        const ReferenceSource source{
+            .live = live, .baseline = *baseline, .ref = ref, .forms = {baseForm.document_element(), liveForm.document_element(), addedForm.document_element(), expanded.document_element()}};
 
         // Field by field first; a patch that does not give the live node back leaves whole fields. Built apart, so a refusal appends nothing
         for (const NodeOverrideDepth depth : {NodeOverrideDepth::Deep, NodeOverrideDepth::WholeFields}) {
