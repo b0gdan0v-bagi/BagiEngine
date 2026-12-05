@@ -25,8 +25,8 @@ namespace BECore {
         /// How many instances of a node file the active scene holds
         using CountInstances = MoveOnlyFunction<size_t(PoolString ref)>;
 
-        /// The document of the node file @p ref in @p fileSystem, which outlives it. Nothing is read before the first Refresh() or operation. With
-        /// instances that @p countInstances finds, a save that writes the file notes that they keep the old values
+        /// The document of the node file @p ref in @p fileSystem, which outlives it. Nothing is read before the first Refresh() or operation. A save that
+        /// writes the file asks CoreManager's NodeFileSync to take it in; while the scenes are not edited it notes, for instances that @p countInstances finds, when they get it
         NodeFileDocument(const FileSystem& fileSystem, PoolString ref, CountInstances countInstances = {})
             : XmlFileDocument(fileSystem), _ref(ref), _chain{ref.ToStringView()}, _countInstances(std::move(countInstances)) {}
 

@@ -1,13 +1,17 @@
 // A node file that changed on disk reaches the instances of the edited scenes, each of which keeps its own difference to the file.
 
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/ClipRectComponent.h>
@@ -26,6 +30,8 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/ConfigEvents.h>
+#include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -45,6 +51,7 @@ namespace BECore::Tests {
 </nodes></scene></scenes></SceneManager>)";
 
         constexpr const char* kQuad = R"(<component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>)";
+        constexpr const char* kRedQuad = R"(<component type="QuadRendererComponent"><color r="9" g="2" b="3" a="255"/></component>)";
         constexpr const char* kClip = R"(<component type="ClipRectComponent"/>)";
         constexpr const char* kRect = R"(<component type="RectComponent" width="30" height="40"/>)";
         constexpr const char* kClickable = R"(<component type="ClickableComponent" actionName="badge"/>)";
@@ -61,6 +68,7 @@ namespace BECore::Tests {
         constexpr float kInnerY = 2.0f;
         constexpr uint8_t kBadgeRed = 1;
         constexpr uint8_t kTwoRed = 200;
+        constexpr uint8_t kNewRed = 9;
         constexpr size_t kBadgeInstances = 4;
 
         /// What a Badge file holds; the default is what the scene is loaded from
@@ -354,6 +362,48 @@ namespace BECore::Tests {
             session.Stop();
             _sync.Update();
             EXPECT_EQ(XOf(Node("One")), kNewX);
+        }
+
+        TEST_F(NodeFileSyncTest, ARestoreOfTheScenesAChangedConfigAndAWatchedFileAreTakenInByTheNextUpdate) {
+            // Nothing asked for a look
+            WriteBadge({.x = kNewX});
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+
+            ConfigEvents::ConfigChangedEvent::Emit(ConfigNames::scene);
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+
+            CoreManager::GetPlaySession().Play(true);
+            WriteBadge({});
+            CoreManager::GetPlaySession().Stop();
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+
+            FileWatcher watcher(_fileSystem);
+            const auto backend = New<FakeFileWatchBackend>();
+            watcher.Start(IntrusivePtr<IFileWatchBackend>(backend));
+            _sync.StartWatching(watcher);
+            WriteBadge({.x = kNewX});
+            backend->Emit(NodeFile("Badge"));
+            watcher.Update(0.0);
+            watcher.Update(kFileWatchSettleSeconds * 2.0);
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+            _sync.StopWatching();
+            watcher.Stop();
+        }
+
+        TEST_F(NodeFileSyncTest, AnInstanceDroppedAheadOfTheApplyIsMadeFromTheImageAndTakesTheChangeWithTheOthers) {
+            WriteBadge({.components = Format("{}{}{}", kRect, kRedQuad, kClip)});
+
+            const NodeFileLoader loader = _images.MakeLoader();
+            const auto added = AddSceneNodeOfAsset(*_scene, {AssetKind::Node, "config/nodes/Badge.xml"_intern, Vec2{}, Vec2{}}, loader);
+            ASSERT_TRUE(added.has_value()) << added.error().c_str();
+            EXPECT_EQ(RedOf(**added), kBadgeRed);
+
+            EXPECT_GT(_sync.Apply(), 0u);
+            EXPECT_EQ(RedOf(Node("Badge")), kNewRed);
         }
 
         TEST_F(NodeFileSyncTest, WhatADrawWroteIsNotCarriedIntoTheNewInstance) {

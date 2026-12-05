@@ -5,12 +5,14 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneSnapshot.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Time/FrameDemand.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -204,6 +206,28 @@ namespace BECore {
 
     }  // namespace
 
+    NodeFileSync::NodeFileSync(NodeFileImages& images) : _images(images) {
+        Subscribe<ConfigEvents::ConfigChangedEvent, &NodeFileSync::OnConfigChanged>(this);
+        Subscribe<ScenesRestoredEvent, &NodeFileSync::OnScenesRestored>(this);
+    }
+
+    void NodeFileSync::StartWatching(FileWatcher& watcher) {
+        _watch = watcher.WatchFolder(PoolString(MountPoints::config).ToStringView(), [this](FileChange&) { Request(); }, "NodeFileSync");
+    }
+
+    void NodeFileSync::Request() {
+        _requested = true;
+        CoreManager::GetFrameDemand().Request();
+    }
+
+    void NodeFileSync::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& /*event*/) {
+        Request();
+    }
+
+    void NodeFileSync::OnScenesRestored() {
+        Request();
+    }
+
     void NodeFileSync::Update() {
         if (_requested && CoreManager::GetPlaySession().IsEditing()) {
             _requested = false;
@@ -250,6 +274,7 @@ namespace BECore {
         // The steps of a list address by index, which may name another element now
         CoreManager::GetSceneEditHistory().DropSteps();
         ScenesRestoredEvent::Emit();
+        _requested = false;  // by the event above: what changed is taken in
         LOG_INFO("Node files: {} instance(s) in the edited scenes made anew from changed files", replacements.size());
         return replacements.size();
     }

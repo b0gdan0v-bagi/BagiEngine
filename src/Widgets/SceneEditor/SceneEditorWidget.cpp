@@ -1,6 +1,7 @@
 #include "SceneEditorWidget.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
@@ -11,6 +12,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
@@ -349,7 +351,13 @@ namespace BECore {
         ForgetTreePointers();
         _gizmoCapture.Release();
         _rectCapture.Release();
-        _uiFileSession.Clear();
+        // A Stop throws away what was edited during the Play. Objects made anew while the scenes are edited keep the rects that wait for their file
+        Scene* const scene = FindActiveScene();
+        if (CoreManager::GetPlaySession().IsEditing() && scene != nullptr && scene == _lastScene) {
+            _uiFileSession.Detach(*scene);
+        } else {
+            _uiFileSession.Clear();
+        }
         _announcedNodes.clear();
         _boxHits.clear();
         _pathAncestors.clear();
@@ -361,6 +369,7 @@ namespace BECore {
             return;
         }
         AdoptScene(scene);
+        _uiFileSession.Reattach(*scene);
         NoteUnsavedRects(*scene);
         if (FindRemote() != nullptr) {
             return;
@@ -505,7 +514,7 @@ namespace BECore {
                 drop.textureSize = Vec2{static_cast<float>(texture->GetWidth()), static_cast<float>(texture->GetHeight())};
             }
         }
-        const NodeFileLoader loader = MakeFileSystemNodeLoader(CoreManager::GetFileSystem());
+        const NodeFileLoader loader = CoreManager::GetNodeFileImages().MakeLoader();
         const std::expected<SceneNode*, String> added = AddSceneNodeOfAsset(*scene, drop, loader);
         if (!added) {
             LOG_ERROR("SceneEditor: nothing dropped into scene '{}': {}", scene->GetName().CStr(), added.error());
@@ -926,7 +935,10 @@ namespace BECore {
         }
 
         // The node files first: an instance whose rects are in its file then has nothing to override in the scene file. A failure here is logged and never stops the scene
-        _uiFileSession.Save(*scene);
+        if (_uiFileSession.Save(*scene).filesWritten > 0) {
+            // The instances take what was written, so the scene save below writes no override for it
+            CoreManager::GetNodeFileSync().Apply();
+        }
 
         if (SaveSceneToConfig(Configs(), *scene)) {
             History().Bind(*scene);

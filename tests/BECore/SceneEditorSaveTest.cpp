@@ -1,6 +1,10 @@
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -11,6 +15,7 @@
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -1495,6 +1500,66 @@ namespace BECore::Tests {
         EXPECT_EQ(session.Save(GetScene("Main"), fileSystem).filesWritten, 1u);
         EXPECT_EQ(ReadFile(source), String(kPanelFile));
         EXPECT_NE(ReadFile(overlayCopy).find("x=\"44\""), String::npos);
+    }
+
+    /// The split scenes loaded as the editor loads them: through the images of a file system over the temporary folder, which a NodeFileSync applies changes to
+    class SceneEditorNodeFileSaveTest : public SceneEditorSaveReferencesTest {
+    protected:
+        void SetUp() override {
+            SceneEditorSaveReferencesTest::SetUp();
+            // A file that is read through a file system says its content version
+            WriteNodeFile("Box", kBoxFile);
+            WriteNodeFile("Panel", kPanelFile);
+            ASSERT_TRUE(_files.Mount(MountPoints::config, _dir));
+            _loader = _images.MakeLoader();
+            ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
+            EngineEnvironment::UseSceneManager(_manager);
+            CoreManager::GetSceneEditHistory().Clear();
+            CoreManager::GetPlaySession().BeginEditing();
+        }
+
+        void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
+            CoreManager::GetSceneEditHistory().Clear();
+            EngineEnvironment::UseSceneManager({});
+            SceneEditorSaveReferencesTest::TearDown();
+        }
+
+        void WriteNodeFile(StringView name, const char* text) const {
+            String versioned = text;
+            versioned.insert(versioned.find('>'), Format(R"( contentVersion="{}")", kContentVersion));
+            WriteFile(_dir / "nodes" / Format("{}.xml", name), versioned);
+        }
+
+        FileSystem _files;
+        NodeFileImages _images{_files};
+        NodeFileSync _sync{_images};
+    };
+
+    TEST_F(SceneEditorNodeFileSaveTest, ARectSavedIntoItsNodeFileIsNoOverrideOfTheSceneAndStaysUndoable) {
+        constexpr float kEditedTitleX = 33.0f;
+        Scene& scene = GetScene("Main");
+        const IntrusivePtr<UICanvasComponent> canvas = Child("Main", 3).GetComponent<UICanvasComponent>();
+        ASSERT_TRUE(canvas);
+        const IntrusivePtr<UIElement> title = canvas->_elements[0];
+        const UILength authored = title->style.rect.x;
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        SceneEditCapture capture;
+        IComponent* const edited[] = {canvas.Get()};
+        history.BeginEdit(scene, capture, edited);
+        title->style.rect.x = UILength::Px(kEditedTitleX);
+        ASSERT_TRUE(history.CommitEdit(scene, capture, "Move the title"));
+        UINodeFileSession session;
+        session.Note(title);
+
+        // As the editor's Save does it
+        ASSERT_EQ(session.Save(scene, _files).filesWritten, 1u);
+        EXPECT_EQ(_sync.Apply(), 0u) << "the file holds what the instance holds";
+        ASSERT_TRUE(Save(scene));
+
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 3)), "<node ref=\"nodes/Panel\"/>");
+        history.Undo(scene);
+        EXPECT_EQ(title->style.rect.x, authored);
     }
 
     namespace {

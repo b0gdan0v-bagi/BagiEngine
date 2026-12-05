@@ -9,6 +9,7 @@
 namespace BECore {
 
     class ConfigManager;
+    class NodeFileImages;
 
     /// The name of the config that holds the scenes of a game (`config/SceneConfig.xml`)
     inline constexpr StringView kSceneConfigName = "SceneConfig";
@@ -73,5 +74,8 @@ namespace BECore {
 
     /// The same over a ConfigManager and a FileSystem of the caller's (a test or a tool with content folders of its own); both must outlive the call
     IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, const FileSystem& fs);
+
+    /// The same with the node files read through @p images, which then hold every node file the scenes are made from
+    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, NodeFileImages& images);
 
 }  // namespace BECore

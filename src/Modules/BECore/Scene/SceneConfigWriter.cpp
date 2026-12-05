@@ -10,6 +10,7 @@
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneDetachedRead.h>
 #include <BECore/Scene/SceneElementPatch.h>
@@ -217,6 +218,12 @@ namespace BECore {
     }
 
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene) {
+        NodeFileImages& images = CoreManager::GetNodeFileImages();
+        const NodeFileLoader nodeFiles = &configs.GetFileSystem() == &images.GetFileSystem() ? images.MakeLoader() : MakeFileSystemNodeLoader(configs.GetFileSystem());
+        return SaveSceneToConfig(configs, scene, nodeFiles);
+    }
+
+    std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles) {
         if (CoreManager::GetPlaySession().IsSaveBlocked()) {
             return std::unexpected(StringView("the game is playing and the scene holds what it did to it: Stop first"));
         }
@@ -224,12 +231,11 @@ namespace BECore {
             return std::unexpected(StringView("SceneConfig is a cooked file, which is read only"));
         }
         XmlNode root = configs.GetConfig(ConfigNames::scene);
-        const NodeFileLoader loader = MakeFileSystemNodeLoader(configs.GetFileSystem());
         Vector<String> notes;
         bool written = false;
         if (root) {
             const AuthoredView authored(scene);
-            written = WriteSceneToConfig(root.GetPugiNode(), scene, &loader, &notes);
+            written = WriteSceneToConfig(root.GetPugiNode(), scene, &nodeFiles, &notes);
         }
         if (!written) {
             return std::unexpected(StringView("there is no SceneConfig"));

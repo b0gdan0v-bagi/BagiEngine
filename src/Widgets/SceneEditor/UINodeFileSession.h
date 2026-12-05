@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Edit/ComponentEdit.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UINodeFileSave.h>
@@ -50,6 +51,7 @@ namespace BECore {
          * @brief Writes the pending rects into the node files (resolved through the FileSystem like the Config editor does, written atomically), logs one warning per note and one line for the count,
          * forgets the elements
          *
+         * While the scenes are edited it writes what was authored (AuthoredView, `Edit/DrawWriteLedger.h`), so a rect a draw wrote reaches no file.
          * Never stops the caller: a file that fails is a warning, and the scene is still saved by the caller.
          */
         UINodeFileReport Save(Scene& scene);
@@ -57,10 +59,28 @@ namespace BECore {
         /// Save() over @p fileSystem: reads the file where it resolves, writes it to `FileSystem::WriteTarget` (the content overlay, when one is set)
         UINodeFileReport Save(Scene& scene, const FileSystem& fileSystem);
 
+        /// Gives up the pending elements ahead of objects of @p scene being made anew, and remembers where each of them stands in it
+        void Detach(Scene& scene);
+
+        /// Notes again what Detach() remembered: the element that stands at the same place under the same name; what has none is forgotten
+        void Reattach(Scene& scene);
+
+        /// Forgets the pending elements and what Detach() remembered
         void Clear();
 
     private:
+        /// Where a canvas element stands, for objects of a scene that are made anew
+        struct Place {
+            uint64_t node = 0;  ///< runtime id
+            size_t canvas = 0;  ///< among the canvases of the node
+            UIElementPath path;
+            PoolString name;
+        };
+
+        void CollectPlaces(SceneNode& node);
+
         Vector<IntrusivePtr<UIElement>> _elements;
+        Vector<Place> _detached;
     };
 
 }  // namespace BECore

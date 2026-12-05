@@ -3,6 +3,9 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/SceneElementPatch.h>
 #include <BECore/Scene/SceneNode.h>
@@ -118,10 +121,14 @@ namespace BECore {
     }
 
     void NodeFileDocument::AppendSaveNotes(Vector<String>& notes) {
+        CoreManager::GetNodeFileSync().Request();
+        const PlaySession& play = CoreManager::GetPlaySession();
+        if (play.IsEditing()) {
+            return;  // the instances take the change in the next frame
+        }
         if (const size_t instances = _countInstances ? _countInstances(_ref) : 0; instances > 0) {
-            notes.push_back(Format("the active scene holds {} instance(s) of the node file: they keep the old values until the scene is loaded again, and a scene save before that "
-                                   "writes those values as their overrides",
-                                   instances));
+            const StringView until = play.IsSaveBlocked() ? StringView("they take the change at the Stop") : StringView("they keep the old values until the scene is loaded again");
+            notes.push_back(Format("the active scene holds {} instance(s) of the node file: {}", instances, until));
         }
     }
 
