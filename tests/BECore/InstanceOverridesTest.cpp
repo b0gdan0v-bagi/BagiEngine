@@ -10,6 +10,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/ClipRectComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
@@ -134,6 +135,12 @@ namespace BECore::Tests {
                 return Require(node.GetComponent<TransformComponent>());
             }
 
+            /// Writes the x of the transform and leaves the rest as it is
+            static void MoveToX(const SceneNode& node, float x) {
+                TransformComponent& transform = TransformOf(node);
+                transform.SetPosition2D({x, transform.GetPosition2D().y});
+            }
+
             static QuadRendererComponent& QuadOf(const SceneNode& node) {
                 return Require(node.GetComponent<QuadRendererComponent>());
             }
@@ -203,6 +210,55 @@ namespace BECore::Tests {
             static Labels Sorted(Labels labels) {
                 eastl::sort(labels.begin(), labels.end());
                 return labels;
+            }
+
+            /// The item of @p node with the label @p label; a test that fails without it gets an empty one, which nothing reverts
+            InstanceOverride ItemOf(SceneNode& node, StringView label) {
+                for (const InstanceOverride& item : _overrides.Of(node)) {
+                    if (StringView(item.label.data(), item.label.size()) == label) {
+                        return item;
+                    }
+                }
+                ADD_FAILURE() << "no item " << label.data();
+                return {};
+            }
+
+            /// The scene document as a save writes it now
+            String Written() {
+                XmlDocument document;
+                EXPECT_TRUE(document.LoadFromString(kSceneConfig));
+                const NodeFileLoader loader = _images.MakeLoader();
+                const AuthoredView authored(*_scene);
+                EXPECT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), *_scene, &loader));
+                return XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode());
+            }
+
+            void Step(bool undo) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                ASSERT_EQ(undo ? history.Undo(*_scene) : history.Redo(*_scene), EditResult::Applied);
+            }
+
+            static size_t StepCount() {
+                return CoreManager::GetSceneEditHistory().GetSteps().GetStepCount();
+            }
+
+            /// Reverts the item @p label that @p change gives the instance @p name, and expects the scene back as it saved before, undone and redone too
+            template <typename TChange>
+            void ExpectReverted(StringView name, StringView label, const TChange& change) {
+                SCOPED_TRACE(label.data());
+                const String pristine = Written();
+                change(Node(name));
+                const String overridden = Written();
+                ASSERT_NE(overridden, pristine);
+                CoreManager::GetSceneEditHistory().Clear();
+
+                ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(Node(name), label)));
+                EXPECT_EQ(Written(), pristine);
+                EXPECT_EQ(StepCount(), 1u);
+                Step(true);
+                EXPECT_EQ(Written(), overridden);
+                Step(false);
+                EXPECT_EQ(Written(), pristine);
             }
 
             /// Whether a save writes the node at @p place of the scene as a reference with nothing but its node file
@@ -371,6 +427,152 @@ namespace BECore::Tests {
             ASSERT_EQ(_overrides.Of(screen).size(), 1u);
 
             ExpectNoAllocations([&] { EXPECT_EQ(_overrides.Of(screen).size(), 1u); });
+        }
+
+        TEST_F(InstanceOverridesTest, ARevertOfTheNameGivesThatOfTheNodeFile) {
+            SceneNode& badge = Node("Badge");
+            const String pristine = Written();
+            badge.SetName("Renamed"_intern);
+            const String renamed = Written();
+
+            ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(badge, "name")));
+
+            EXPECT_EQ(Written(), pristine);
+            Step(true);
+            EXPECT_EQ(Written(), renamed);
+        }
+
+        TEST_F(InstanceOverridesTest, ARevertOfAValueGivesThePrefabsValue) {
+            ExpectReverted("Badge", "layer", [](SceneNode& badge) { badge.SetLayer(kPersonLayer); });
+            ExpectReverted("Badge", "QuadRendererComponent.color", [](SceneNode& badge) { QuadOf(badge)._color = kPersonColor; });
+            ExpectReverted("Badge", "QuadRendererComponent.enabled", [](SceneNode& badge) { QuadOf(badge).SetEnabled(false); });
+            ExpectReverted("Badge", "Pin: TransformComponent.x", [](SceneNode& badge) { MoveToX(Below(badge, "Pin"), kPersonX); });
+            ExpectReverted("Screen", "UICanvasComponent Plate/Seat.blocksInput", [](SceneNode& screen) { ElementOf(screen, 0, 0).blocksInput = true; });
+            ExpectReverted("Screen", "UICanvasComponent Plate/Picture UIImageComponent.sprite", [](SceneNode& screen) { PictureOf(screen).sprite = "OverrideProbeOther"_intern; });
+        }
+
+        TEST_F(InstanceOverridesTest, ARevertOfWhatCameOrWentTakesItAwayOrBringsItBack) {
+            ExpectReverted("Badge", "ClickableComponent added", [](SceneNode& badge) { badge.AddComponent(New<ClickableComponent>()); });
+            ExpectReverted("Badge", "ClipRectComponent removed", [](SceneNode& badge) { badge.RemoveComponent("ClipRectComponent"_intern); });
+            ExpectReverted("Badge", "QuadRendererComponent removed", [](SceneNode& badge) { badge.RemoveComponent("QuadRendererComponent"_intern); });
+            ExpectReverted("Badge", "child Star added", [](SceneNode& badge) { AddPlain(badge, "Star"); });
+            ExpectReverted("Badge", "child Dot removed", [](SceneNode& badge) { badge.RemoveChild(&Below(badge, "Dot")); });
+            ExpectReverted("Badge", "child Pin removed", [](SceneNode& badge) { badge.RemoveChild(&Below(badge, "Pin")); });
+            // The child that came back is the instance the file nests
+            EXPECT_EQ(Below(Node("Badge"), "Pin").GetSourceRef(), "nodes/Leaf"_intern);
+        }
+
+        TEST_F(InstanceOverridesTest, ARevertOfAListOfACanvasTakesItsItemAwayOrBringsItBack) {
+            ExpectReverted("Screen", "UICanvasComponent Plate/Extra element added", [this](SceneNode& screen) { AddElement(screen, "elements[0].children", {}, "Extra"); });
+            ExpectReverted("Screen", "UICanvasComponent Plate/Seat element removed", [this](SceneNode& screen) { RemoveElement(screen, "elements[0].children", 0); });
+            ExpectReverted("Screen", "UICanvasComponent Plate element removed", [this](SceneNode& screen) { RemoveElement(screen, "elements", 0); });
+            ExpectReverted("Screen", "UICanvasComponent Plate/Picture UIImageComponent removed", [this](SceneNode& screen) { RemoveElement(screen, "elements[0].children[1].components", 0); });
+            ExpectReverted("Screen", "UICanvasComponent Plate/Seat UIImageComponent added", [this](SceneNode& screen) {
+                ASSERT_TRUE(CoreManager::GetSceneEditHistory().InsertListElement(*_scene, CanvasOf(screen), "elements[0].children[0].components", {}, "UIImageComponent").has_value());
+            });
+            ExpectReverted("Twins", "UICanvasComponent as a whole", [](SceneNode& twins) { ElementOf(twins, 1).blocksInput = true; });
+        }
+
+        TEST_F(InstanceOverridesTest, ARevertOfAFieldADrawCoversKeepsTheDrawOutOfTheSaveAndItsUndoBringsTheOverrideBack) {
+            SceneNode& changed = Node("Changed");
+            const String overridden = Written();
+            // Another value than the prefab's, and the prefab's own: then the revert writes what the object holds already
+            for (const Color drawn : {kPersonColor, kPrefabColor}) {
+                const auto draw = [&] { Drawn([&] { QuadOf(changed)._color = drawn; }); };
+                draw();
+                CoreManager::GetSceneEditHistory().Clear();
+
+                ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(changed, "QuadRendererComponent.color")));
+                draw();
+                EXPECT_EQ(LabelsOf(changed), Sorted({"name", "Pin: TransformComponent.x"}));
+                EXPECT_EQ(Written().find("QuadRendererComponent"), Written().rfind("QuadRendererComponent"));
+                EXPECT_EQ(StepCount(), 1u);
+                Step(true);
+                EXPECT_EQ(Written(), overridden);
+                draw();
+                EXPECT_EQ(Written(), overridden);
+            }
+        }
+
+        TEST_F(InstanceOverridesTest, RevertAllLeavesABareReferenceButForTheNameInOneStep) {
+            SceneNode& badge = Node("Badge");
+            badge.SetName("Renamed"_intern);
+            const String renamed = Written();
+            badge.SetLayer(kPersonLayer);
+            QuadOf(badge)._color = kPersonColor;
+            QuadOf(badge).SetEnabled(false);
+            badge.AddComponent(New<ClickableComponent>());
+            badge.RemoveComponent("ClipRectComponent"_intern);
+            // The nested instance moved ahead of its sibling: removed and added until both are reverted
+            ASSERT_TRUE(_scene->MoveNode(Below(badge, "Pin"), &badge, 0));
+            TransformOf(Below(badge, "Dot")).SetPosition2D({kPersonX, 0.0f});
+            AddPlain(badge, "Star");
+            TransformOf(AddInstance(badge, R"(<node ref="nodes/Leaf" name="Extra"/>)")).SetPosition2D({kPersonX, 0.0f});
+            const String overridden = Written();
+            CoreManager::GetSceneEditHistory().Clear();
+
+            ASSERT_TRUE(_overrides.RevertAll(*_scene, badge));
+
+            EXPECT_EQ(LabelsOf(badge), Labels{"name"});
+            EXPECT_EQ(Written(), renamed);
+            EXPECT_EQ(StepCount(), 1u);
+            Step(true);
+            EXPECT_EQ(Written(), overridden);
+            Step(false);
+            EXPECT_EQ(Written(), renamed);
+            EXPECT_FALSE(_overrides.RevertAll(*_scene, Node("Renamed")));
+            EXPECT_EQ(StepCount(), 1u);
+        }
+
+        TEST_F(InstanceOverridesTest, RevertAllOfACanvasPutsSeveralRemovedElementsBackInTheirOrder) {
+            SceneNode& screen = Node("Screen");
+            const String pristine = Written();
+            AddElement(screen, "elements[0].children", 0, "Extra");
+            RemoveElement(screen, "elements[0].children", 2);
+            RemoveElement(screen, "elements[0].children", 1);
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().InsertListElement(*_scene, CanvasOf(screen), "elements[0].components", {}, "UIImageComponent").has_value());
+            ElementOf(screen, 0).blocksInput = true;
+            const String overridden = Written();
+            CoreManager::GetSceneEditHistory().Clear();
+
+            ASSERT_TRUE(_overrides.RevertAll(*_scene, screen));
+
+            EXPECT_EQ(Written(), pristine);
+            Step(true);
+            EXPECT_EQ(Written(), overridden);
+            Step(false);
+            EXPECT_EQ(Written(), pristine);
+        }
+
+        TEST_F(InstanceOverridesTest, WhatWasReplacedComesBackOnlyOnceTheReplacementIsReverted) {
+            SceneNode& badge = Node("Badge");
+            const String pristine = Written();
+            badge.RemoveChild(&Below(badge, "Dot"));
+            AddInstance(badge, R"(<node ref="nodes/Leaf" name="Dot"/>)");
+            CoreManager::GetSceneEditHistory().Clear();
+
+            const InstanceOverride removed = ItemOf(badge, "child Dot removed");
+            EXPECT_FALSE(removed.IsRevertible());
+            EXPECT_FALSE(_overrides.Revert(*_scene, removed));
+            EXPECT_EQ(StepCount(), 0u);
+
+            ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(badge, "child Dot added")));
+            ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf(badge, "child Dot removed")));
+            EXPECT_EQ(Written(), pristine);
+        }
+
+        TEST_F(InstanceOverridesTest, AnItemThatIsNoLongerThereRecordsNothing) {
+            SceneNode& changed = Node("Changed");
+            const InstanceOverride color = ItemOf(changed, "QuadRendererComponent.color");
+            ASSERT_TRUE(_overrides.Revert(*_scene, color));
+            CoreManager::GetSceneEditHistory().Clear();
+
+            EXPECT_FALSE(_overrides.Revert(*_scene, color));
+
+            const InstanceOverride pin = ItemOf(Below(changed, "Pin"), "TransformComponent.x");
+            changed.RemoveChild(&Below(changed, "Pin"));
+            EXPECT_FALSE(_overrides.Revert(*_scene, pin));
+            EXPECT_EQ(StepCount(), 0u);
         }
 
     }  // namespace

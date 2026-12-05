@@ -76,6 +76,8 @@ Tests: `tests/BECore/NodeFileSyncTest.cpp`.
 - **Items** (`InstanceOverrideKind`): an own field of a node; a saved field of a paired component, of a canvas element or of a UI component of one; a UI component, element, component or child node added or removed. A component or child that moved ahead of a kept one is a removal and an addition.
 - **The whole component** is one item where the element lists of a canvas cannot be read item by item: kept ones changed their order, or something differs in a list whose names do not tell its items apart.
 - **Cost:** the prefabs are kept until an image changes, and asking again about an unchanged node allocates nothing. They are objects of the game's types, so the list is a member of whoever shows it.
+- **Revert** (`Revert`, `RevertAll`) is one step of the scene edit history, of an item the node still has. A field takes the prefab's value; what was removed is made again from the prefab, a nested instance as an instance. What draws wrote into the component gives way to the authored values first (`DrawWriteLedger::Release`), so an undo brings back the override and no drawn value.
+- **Refused** (`InstanceOverride::refusal`): a second component of one type, which the history cannot address; an own field of a node but name and layer; what was removed while something added holds its type or name, until that is reverted. `RevertAll` takes the items in an order that gets there and leaves the name of the node it is asked about.
 
 Tests: `tests/BECore/InstanceOverridesTest.cpp`.
 

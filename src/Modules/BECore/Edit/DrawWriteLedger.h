@@ -55,6 +55,10 @@ namespace BECore {
         /// Moves with the records that apply to the components of @p node and with their authored values; 0 when none applies. For a reader that keeps what it made of them
         [[nodiscard]] uint64_t HashApplying(SceneNode& node);
 
+        /// Writes the authored values of the applying records of @p component back into it, through its hooks, and drops those records, ahead of an edit that
+        /// makes its authored data another one
+        void Release(IComponent& component);
+
         /// Drops the records of these nodes (SceneNode::GetRuntimeId()), whose objects were made anew from authored data
         void Forget(Span<const uint64_t> nodes);
 

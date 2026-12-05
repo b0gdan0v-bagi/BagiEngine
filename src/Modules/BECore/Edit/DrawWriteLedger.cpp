@@ -1,6 +1,7 @@
 #include "DrawWriteLedger.h"
 
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/HashSerializer.h>
 #include <BECore/Scene/IComponent.h>
@@ -297,6 +298,39 @@ namespace BECore {
             hash.WriteAttribute("authored", StringView(record.authored.data(), record.authored.size()));
         }
         return hash.Hash();
+    }
+
+    void DrawWriteLedger::Release(IComponent& component) {
+        SceneNode* const node = component.TryGetNode();
+        if (node == nullptr || _openViews != 0 || !IsEditing()) {
+            return;
+        }
+        LookAtNode(*node, false);
+        const auto found = _records.find(node->GetRuntimeId());
+        if (found == _records.end()) {
+            return;
+        }
+        const size_t index = ComponentIndexOf(*node, component);
+        const StringView type = component.GetTypeMeta().typeName;
+        const uint32_t ordinal = OrdinalOf(node->GetComponents(), index);
+        ComponentEdit edit;
+        Vector<Record>& records = found->second;
+        for (auto record = records.begin(); record != records.end();) {
+            if (!record->Applies() || record->componentOrdinal != ordinal || record->componentType != type) {
+                ++record;
+                continue;
+            }
+            AddToEdit(*record, edit);
+            record = records.erase(record);
+        }
+        if (records.empty()) {
+            _records.erase(found);
+        }
+        // After the records are gone: a hook of the component may look into the ledger
+        if (!edit.fields.empty()) {
+            // A refused text is logged by Apply, and the field keeps the drawn value
+            static_cast<void>(ComponentEditCommand(ComponentAddress{node->GetRuntimeId(), index, type}, eastl::move(edit)).Apply(component, EditSide::Before));
+        }
     }
 
     void DrawWriteLedger::Forget(Span<const uint64_t> nodes) {

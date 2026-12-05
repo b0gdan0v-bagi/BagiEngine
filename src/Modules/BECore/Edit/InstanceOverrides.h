@@ -16,6 +16,7 @@ namespace BECore {
     class HashSerializer;
     class IComponent;
     class NodeFileImages;
+    class Scene;
 
     /// What kind of difference to its node file an InstanceOverride is. `Part` is a UI component of a canvas element
     CORE_ENUM(InstanceOverrideKind, uint8_t, NodeField, ComponentField, ElementField, ElementAdded, ElementRemoved, PartAdded, PartRemoved, ComponentAdded, ComponentRemoved, WholeComponent,
@@ -96,6 +97,17 @@ namespace BECore {
          */
         [[nodiscard]] Span<const InstanceOverride> Of(SceneNode& node);
 
+        /**
+         * @brief Takes @p item, of a node of @p scene, back to what the node file has, as one step of the scene edit history
+         *
+         * False, with nothing recorded, for an item that is not revertible or that the node no longer has. @p item may be one of the span of Of(),
+         * which is over afterwards.
+         */
+        bool Revert(Scene& scene, const InstanceOverride& item);
+
+        /// Reverts, as one step, every revertible item of @p node and below; the name of @p node itself stays. False when nothing was recorded
+        bool RevertAll(Scene& scene, SceneNode& node);
+
     private:
         class Comparison;
 
@@ -105,6 +117,8 @@ namespace BECore {
             const SceneNode* prefab = nullptr;  // Paired: the node of the prefab of `base` that stands for the node
         };
 
+        /// Makes the change that reverts @p item, one of the list as it is now, through the scene edit history; false when it did not happen
+        [[nodiscard]] bool Apply(Scene& scene, const InstanceOverride& item);
         /// Lets go of the prefabs when an image changed
         void FollowImages();
         [[nodiscard]] Place Locate(SceneNode& node);
