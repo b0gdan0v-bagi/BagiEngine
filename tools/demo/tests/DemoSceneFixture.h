@@ -3,6 +3,7 @@
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Bindings/BindingsComponent.h>
 #include <BECore/Bindings/BindingsLibrary.h>
+#include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -25,9 +26,9 @@
 namespace BECore::Demo::Tests {
 
     /**
-     * The shipped scene file of BagiDemo, with its sprite library, in a scene manager on a RecordingRenderer, the DemoGame active. The demo's
-     * assets are not mounted in the test environment and the renderer loads no texture from a path: a sprite draws only with a texture a case
-     * gives it.
+     * The shipped scene file of BagiDemo, with its sprite library, in a scene manager on a RecordingRenderer, the DemoGame active and showing the
+     * scene the command line asks for. The demo's assets are not mounted in the test environment and the renderer loads no texture from a path:
+     * a sprite draws only with a texture a case gives it.
      */
     class DemoSceneFixture : public ::testing::Test {
     protected:
@@ -39,6 +40,7 @@ namespace BECore::Demo::Tests {
         static constexpr float kOutputWidth = 1280.0f;
         static constexpr float kOutputHeight = 720.0f;
         static constexpr const char* kBindingsNode = "Bindings";
+        static constexpr const char* kBoardBindingsNode = "BoardBindings";
 
         static void SetUpTestSuite() {
             BECore::Tests::EngineEnvironment::EnsureCoreServices();
@@ -73,16 +75,23 @@ namespace BECore::Demo::Tests {
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
         }
 
-        /// The bindings of the scene's node, when it has one, from the source folder: the test environment mounts no config of the demo
+        /// The bindings of the scene's nodes that have some, from the source folder: the test environment mounts no config of the demo
         void UseBindings() {
-            SceneNode* node = BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kBindingsNode);
+            UseBindingsOf(DemoNames::scene, kBindingsNode, DemoNames::bindingsConfig);
+            UseBindingsOf(DemoBoardNames::scene, kBoardBindingsNode, DemoBoardNames::bindingsConfig);
+        }
+
+        /// Gives the BindingsComponent of the node @p nodeName, when the file has it in the scene @p sceneName, the document @p config
+        void UseBindingsOf(PoolString sceneName, const char* nodeName, StringView config) {
+            Scene* const scene = _manager->GetSceneByName(sceneName);
+            SceneNode* node = scene ? BECore::Tests::FindNodeBelow(scene->GetRootNode(), nodeName) : nullptr;
             if (node == nullptr) {
                 return;
             }
             XmlDeserializer deserializer;
-            const Path file = DemoRoot() / "config" / "DemoBindings.xml";
+            const Path file = DemoRoot() / "config" / Format("{}.xml", config);
             ASSERT_TRUE(deserializer.LoadFromFile(file)) << file.CStr();
-            const auto linked = ReadBindings(deserializer, DemoNames::bindingsConfig);
+            const auto linked = ReadBindings(deserializer, config);
             ASSERT_TRUE(linked.has_value()) << linked.error().front().c_str();
             BECore::Tests::Require(node->GetComponent<BindingsComponent>()).Use(*linked);
         }
@@ -152,8 +161,9 @@ namespace BECore::Demo::Tests {
             CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false));
         }
 
+        /// The scene the game shows
         Scene& GetScene() const {
-            return *_manager->GetSceneByName(DemoNames::scene);
+            return BECore::Tests::Require(_manager->GetActiveScene());
         }
 
         SceneNode& Node(StringView name) const {

@@ -17,7 +17,8 @@ namespace BECore::ScenePick {
      * @brief The topmost thing under a point of the render output, canvas elements and scene nodes alike.
      *
      * Topmost is the highest Scene::GetDrawRank() among the candidates; on one node a canvas element wins over the node's own rect (the canvas draws after the
-     * quad or sprite of its node). A node is skipped with its subtree when it has EditorFlags::Hidden (the draw system skips it too); a locked node can be picked.
+     * quad or sprite of its node). A node is skipped with its subtree when it is invisible (SceneNode::IsVisible()) or has EditorFlags::Hidden (the draw system skips it too);
+     * a locked node can be picked.
      *
      * A scene node is a candidate when it has a box (NodeBox) with a positive width and height and a component besides its TransformComponent and RectComponent;
      * the box is in scene units and is tested with its turn. A canvas node is a candidate when its canvas is visible and has a layout, and UICanvasLayout::PickElement finds an element at the point.
@@ -29,7 +30,7 @@ namespace BECore::ScenePick {
     /**
      * @brief Every node that the box from (@p x0, @p y0) to (@p x1, @p y1) touches, for a rubber-band selection; @p out is cleared first and keeps its capacity.
      *
-     * The same candidates as PickAt (hidden subtrees skipped, locked nodes included, a node rect with its rotation), but a candidate is in when the box touches its outline
+     * The same candidates as PickAt (invisible and hidden subtrees skipped, locked nodes included, a node rect with its rotation), but a candidate is in when the box touches its outline
      * at all, not when it covers a point: a scene node when the box meets its turned rect, a canvas node when it meets the bounds of its canvas (UIPreviewOverlay::CanvasBounds).
      * Nodes come in tree order; a node is listed once. The corners of the box may come in any order.
      *

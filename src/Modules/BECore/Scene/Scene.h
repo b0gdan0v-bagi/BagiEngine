@@ -50,11 +50,17 @@ namespace BECore {
         /**
          * @brief Draw every component in draw order: by SceneNode::GetLayer(), then scene order (depth-first, a parent before its children).
          *
+         * A draw group (SceneNode::IsDrawGroup()) draws its subtree as one block at its own place in that order, so nothing from outside comes
+         * between. In the block the group node comes first, then the nodes below by their layer (counted within the block: a negative one is a
+         * pass under all of its layer 0), then SceneNode::GetDrawKey() of the group's child that is or holds the node, then scene order. A group
+         * in a group is a block in the block.
+         *
          * SceneDrawSystem walks the draw list (SceneDrawList): it draws QuadRendererComponent and SpriteRendererComponent itself (the first of
          * each per node) and calls IComponent::OnDraw() of every other component that has one, leaving the disabled ones out; no event handler order is involved. The list is
-         * rebuilt only when a node, a component, a layer or the editor flags changed since the last build; a field of a component is read at draw
-         * time, so a change of it shows in the next draw.
-         * Nothing may add or remove nodes or components, or change a layer or the editor flags, while this runs (checked in Debug).
+         * rebuilt only when a node, a component, a layer, a draw key, a visibility or the editor flags changed since the last build; a field of a
+         * component is read at draw time, so a change of it shows in the next draw.
+         * Nothing may add or remove nodes or components, or change a layer, a draw key, a visibility or the editor flags, while this runs
+         * (checked in Debug).
          */
         void Draw();
 
@@ -66,8 +72,9 @@ namespace BECore {
         /**
          * @brief The place of @p node in the draw order: how many nodes Draw() draws before it. A higher rank is drawn later, so on top.
          *
-         * No draw needed. After a Draw() it is read from the pass (O(1)) until the tree changes (a node added, removed or moved, a layer set
-         * with SceneNode::SetLayer()); then, and before the first draw, it is a walk of the tree. A layer field written without SetLayer()
+         * No draw needed. After a Draw() it is read from the pass (O(1)) until the order changes (a node added, removed or moved, a layer set
+         * with SceneNode::SetLayer(), a draw key, a draw group component added or removed); then, and before the first draw, it is a walk of
+         * the tree, which in a scene with a draw group orders every node anew (in a list the scene keeps). A layer field written without SetLayer()
          * is seen for the asked node at once, for the ranks of the others only after the next rebuild of the draw list (the draw order itself
          * follows SetLayer()). 0 for a node that is not in this scene.
          */
@@ -245,19 +252,19 @@ namespace BECore {
         /// How many registrations the list of @p kind holds: its next run calls those whose component is enabled
         size_t GetUpdaterCount(SceneUpdateKind kind) const;
 
-        /// Called by SceneNode::SetLayer() only: the ranks of the last pass no longer hold
-        void NodeLayerChanged(PassKey<SceneNode>);
+        /// Called by SceneNode::SetLayer() and SetDrawKey() only: the ranks of the last pass no longer hold
+        void NodeOrderChanged(PassKey<SceneNode>);
 
-        /// Called by SceneNode::AddComponent() and RemoveComponent() only: the draw list no longer holds, the ranks do
-        void ComponentsChanged(PassKey<SceneNode>);
+        /// Called by SceneNode only, when @p component joins or leaves a node: the draw list no longer holds, and with a draw group the ranks do not either
+        void ComponentsChanged(const IComponent& component, PassKey<SceneNode>);
 
-        /// Called by SceneNode::SetEditorFlags() only, when the flags changed (Hidden hides a subtree from the draw list): the draw list no longer holds, the ranks do
-        void EditorFlagsChanged(PassKey<SceneNode>);
+        /// Called by SceneNode::SetVisible() and SetEditorFlags() only, on a change: the draw list no longer holds, the ranks do
+        void NodeVisibilityChanged(PassKey<SceneNode>);
 
-        /// False when the next draw pass has to rebuild the draw list: a node, a component, a layer or the editor flags changed since the last build
+        /// False when the next draw pass has to rebuild the draw list: one of the changes that Draw() names was made since the last build
         bool IsDrawListValid() const;
 
-        /// Called by SceneDrawSystem::Run() only, once the draw items are sorted: writes the rank of every node (its index in SceneDrawList::items)
+        /// Called by SceneDrawSystem::Run() only, once the draw items are in order: writes the rank of every node (its index in SceneDrawList::items)
         void DrawRanksWritten(PassKey<SceneDrawSystem>);
 
         /// Called by TransformComponent only, as it composes the place of a node of this scene from its parents
@@ -291,7 +298,7 @@ namespace BECore {
         void DropUpdaters(IComponent& component);
         void PickView(float outputWidth, float outputHeight);
 
-        /// A node was added, removed, moved or changed its layer: both the ranks and the draw list are stale
+        /// The order of the nodes changed: both the ranks and the draw list are stale
         void InvalidateDrawOrder();
 
         BE_REFLECT_FIELD PoolString _name;
@@ -313,9 +320,10 @@ namespace BECore {
         uint32_t _drawListBuilds = 0;
         uint64_t _worldResolves = 0;
         SceneDrawList _drawList;
+        mutable SceneDrawList _rankList;  // where GetDrawRank() orders a scene with a draw group while the ranks are stale
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;
-        bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of the editor flags
+        bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };
 
 }  // namespace BECore

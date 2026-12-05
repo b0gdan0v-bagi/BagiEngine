@@ -1,5 +1,6 @@
 #include "ViewportWidget.h"
 
+#include <BECore/Board/BoardPreview.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -125,6 +126,10 @@ namespace BECore {
         CoreManager::GetUIEnvironment().SetPixelDensityOverride(std::nullopt);
         // A drag in progress gives the nodes their start values back, so the scene is not left half moved
         DropLocalInput();
+        SceneManager* const sceneManager = CoreManager::FindSceneManager();
+        if (Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr; scene != nullptr && _boardPreviews) {
+            SyncBoardPreviews(*scene, false);
+        }
         // The target's destructor waits for the GPU and gives back its ImGui texture. It needs the device and the ImGui context
         // alive: the widgets die last-first (the viewport before ImGuiWidget) and before the renderer's cleanup
         _renderTarget = {};
@@ -280,6 +285,11 @@ namespace BECore {
             uiEnvironment.SetPixelDensityOverride(1.0f);
             // The forced view lives for this pass only: Update(), Game mode and the other scenes pick by their own output
             Scene* activeScene = CoreManager::GetSceneManager().GetActiveScene();
+            // Once more when the editing ended, which takes the previews away
+            if (activeScene && (editingScenes || _boardPreviews)) {
+                SyncBoardPreviews(*activeScene, editingScenes);
+            }
+            _boardPreviews = editingScenes;
             if (activeScene) {
                 activeScene->SetViewOverride(toolbar.GetForcedView(activeScene));
             }
@@ -339,6 +349,9 @@ namespace BECore {
                 DrawSafeAreaOutline(frame, safeArea);
             }
             DrawSelectionOutlines(activeScene, frame);
+            if (activeScene) {
+                _zoneGizmos.Draw(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
+            }
             DrawTouchOutlines(activeScene, frame);
 
             if (droppedAsset) {

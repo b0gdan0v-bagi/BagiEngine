@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<!-- A tile of the board scene: the root and `Back` are what a tile with no face shows, and the shadow lies on a layer under every tile -->
+<node contentVersion="7" name="DemoTile">
+  <components>
+    <component type="TransformComponent" x="0" y="0" />
+    <component type="RectComponent" width="44" height="60" />
+    <component type="QuadRendererComponent">
+      <color r="34" g="82" b="66" a="255" />
+    </component>
+    <component type="ItemStatesComponent">
+      <states>
+        <state name="hovered" duration="0.1" offsetY="-6" />
+        <state name="selected" duration="0.15" offsetY="-14">
+          <set>
+            <override node="Mark" value="true" />
+          </set>
+        </state>
+        <state name="danger" duration="0.3" offsetY="-4">
+          <set>
+            <override node="Mark" value="true" />
+            <override node="Mark" component="QuadRendererComponent" property="color" value="230,80,60,255" />
+            <override node="Face" component="QuadRendererComponent" property="color" value="244,170,150,255" />
+          </set>
+        </state>
+      </states>
+      <hidden>
+        <node value="Mark" />
+      </hidden>
+    </component>
+  </components>
+  <children>
+    <node name="Shadow" layer="-1">
+      <components>
+        <component type="TransformComponent" x="4" y="5" />
+        <component type="RectComponent" width="44" height="60" />
+        <component type="QuadRendererComponent">
+          <color r="0" g="0" b="0" a="110" />
+        </component>
+      </components>
+    </node>
+    <node name="Back">
+      <components>
+        <component type="TransformComponent" x="2" y="2" />
+        <component type="RectComponent" width="40" height="56" />
+        <component type="QuadRendererComponent">
+          <color r="70" g="150" b="118" a="255" />
+        </component>
+      </components>
+    </node>
+    <node name="Mark">
+      <components>
+        <component type="TransformComponent" x="0" y="63" />
+        <component type="RectComponent" width="44" height="4" />
+        <component type="QuadRendererComponent">
+          <color r="255" g="214" b="90" a="255" />
+        </component>
+      </components>
+    </node>
+    <node name="Face">
+      <components>
+        <component type="TransformComponent" x="3" y="3" />
+        <component type="RectComponent" width="38" height="54" />
+        <component type="QuadRendererComponent">
+          <color r="240" g="234" b="214" a="255" />
+        </component>
+        <component type="ItemFaceComponent" spritePrefix="Demo" />
+        <component type="SpriteRendererComponent" fit="Contain" />
+      </components>
+    </node>
+  </children>
+</node>

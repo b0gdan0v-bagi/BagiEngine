@@ -28,10 +28,10 @@ namespace BECore::ScenePick {
             }
         }
 
-        /// The node and its subtree in tree order, skipping a hidden node with everything below it (the draw system does the same)
+        /// The node and its subtree in tree order, skipping an invisible or hidden node with everything below it (the draw system does the same)
         template <typename Visitor>
         void VisitVisible(SceneNode& node, Visitor& visit) {
-            if (node.HasEditorFlag(EditorFlags::Hidden)) {
+            if (!node.IsVisible() || node.HasEditorFlag(EditorFlags::Hidden)) {
                 return;
             }
             visit(node);
