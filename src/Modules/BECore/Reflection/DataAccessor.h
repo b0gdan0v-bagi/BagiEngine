@@ -889,33 +889,33 @@ namespace BECore {
                 }
             };
 
+            /// The order a hash map's keys are saved in, a matter of their values alone: the order of the buckets differs between two equal maps
+            template <typename K>
+            bool IsKeyBefore(const K& a, const K& b) {
+                if constexpr (std::is_same_v<K, PoolString>) {
+                    return a.ToStringView() < b.ToStringView();
+                } else {
+                    return a < b;
+                }
+            }
+
             template <typename HashMapType>
             void SaveHashMapLike(ISerializer& s, const HashMapType& map, StringView key) {
                 using K = typename HashMapType::key_type;
                 using V = typename HashMapType::mapped_type;
                 size_t count = map.size();
                 if (s.BeginArray(key, "entry", count)) {
-                    if constexpr (requires(const K& a, const K& b) { {a < b}->std::convertible_to<bool>; }) {
-                        Vector<SortedEntry<K, V>> sorted;
-                        sorted.reserve(map.size());
-                        for (const auto& [k, v] : map) {
-                            sorted.push_back({&k, &v});
-                        }
-                        eastl::sort(sorted.begin(), sorted.end(), [](const SortedEntry<K, V>& a, const SortedEntry<K, V>& b) { return *a.key < *b.key; });
-                        for (const SortedEntry<K, V>& entry : sorted) {
-                            if (s.BeginArrayElement()) {
-                                s.WriteAttribute("key", *entry.key);
-                                Detail::SaveElement(s, *entry.value);
-                                s.EndArrayElement();
-                            }
-                        }
-                    } else {
-                        for (const auto& [k, v] : map) {
-                            if (s.BeginArrayElement()) {
-                                s.WriteAttribute("key", k);
-                                Detail::SaveElement(s, v);
-                                s.EndArrayElement();
-                            }
+                    Vector<SortedEntry<K, V>> sorted;
+                    sorted.reserve(map.size());
+                    for (const auto& [k, v] : map) {
+                        sorted.push_back({&k, &v});
+                    }
+                    eastl::sort(sorted.begin(), sorted.end(), [](const SortedEntry<K, V>& a, const SortedEntry<K, V>& b) { return IsKeyBefore(*a.key, *b.key); });
+                    for (const SortedEntry<K, V>& entry : sorted) {
+                        if (s.BeginArrayElement()) {
+                            s.WriteAttribute("key", *entry.key);
+                            Detail::SaveElement(s, *entry.value);
+                            s.EndArrayElement();
                         }
                     }
                     s.EndArray();
