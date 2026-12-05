@@ -34,6 +34,15 @@ A move is data: the board's `moves` are rules (`ItemMoves.h`) of two zones, and 
 - **Another slot means another zone or index**, not another place: a row that shifts as items come and go does not tear an item out of the hand.
 - A grab is run-time state of the board like a move: not reflected, and never stepped, so a pause or `FinishMoves()` has nothing to do with it.
 
+### Gestures
+
+`ItemGesturesComponent`, on the board node, turns the pointer into what a game reacts to. Its `rules` (`ItemGestureRule`, `ItemGesture.h`) say where a tap, a drag and a hover are taken; the class comment holds the contract of each.
+
+- **The whole board is one pointer target**, with one place in the draw order and one place for the capture, shaped by the hit test and the rules: a point no rule covers goes through. A pointer target authored below the board node is therefore asked before the board.
+- **Out go member events** (`tapped`, `lifted`, `dropped`, `cancelled`, each with an `ItemGesture`) for bindings, which filter by `event.action`; a tap and a drop also emit the action of the rule, so that sounds and tutorials hear it. Keys travel as numbers: a text made of a key would grow the string pool without end.
+- **The game answers a drop by publishing** the view ("Grab"); the component moves no item itself beyond carrying it.
+- **A press can be lost without a release** (`UIInput` forgets it when a target re-registers because the draw order moved), so every update asks whether it is still held.
+
 ### View states
 
 A state is a name the view gives an item (`BoardViewItem::states`) or code marks it with (`SetItemState()`, for what the view does not know, such as the pointer); what it looks like is data on the item prefab (`ItemStatesComponent`, whose class comment holds the rules of blending and order).
