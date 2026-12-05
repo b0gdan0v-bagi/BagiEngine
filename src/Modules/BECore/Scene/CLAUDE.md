@@ -65,7 +65,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 ## Component lifecycle
 
 1. Deserialization creates the component through `AbstractFactory<IComponent>` and calls `Initialize()` (the reflection hook: runs even when there is no node yet).
-2. `Scene::Initialize()` → `SceneNode::WireToScene()` sets the node and calls `OnAttached()`. `AddComponent` does the same at runtime.
+2. `Scene::Initialize()` → `SceneNode::WireToScene()` sets the node and calls `OnAttached()`, as `AddComponent` does at runtime. A child made there is wired once.
 3. Do node-dependent setup in `OnAttached()`: event subscriptions, resource lookups, sibling components via `GetNode().GetComponent<T>()`. This runs for the components of **every** scene, so subscribe with `SubscribeInScene` (Gotchas).
 
 **Detached** (before step 2, after `RemoveComponent` or a replacement by `AddComponent`, once the node died): `TryGetNode()` / `TryGetScene()` are null, `GetNode()` / `GetScene()` assert and `SubscribeInScene` joins no update list. What can run then (a destructor, a held component's public method or `UIInput` handler, a handler after it removed itself) asks the `Try` pair. A dying scene leaves the nodes of its tree, but a node `RemoveChild()` took out still names it: do not hold one longer than the scene.
@@ -77,7 +77,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 ## Draw order
 
-Drawing is not an event. `Scene::Draw()` hands the pass to `SceneDrawSystem`, a loop over the scene's `SceneDrawList` (`SceneDrawList.h`): one entry per drawing component of a visible node, in draw order. It is rebuilt only when `IsDrawListValid()` is false; a steady frame only loops. The system draws the quad and the sprite from their fields, every other component through `IComponent::OnDraw()`. `HasOnDraw()` is asked once per rebuild: false leaves a component out (default true). A custom `OnDraw()` needs no flush.
+`Scene::Draw()` hands the pass to `SceneDrawSystem`, a loop over the scene's `SceneDrawList` (`SceneDrawList.h`): one entry per drawing component of a visible node, in draw order. Rebuilt only when `IsDrawListValid()` is false; a steady frame only loops. The system draws the quad and the sprite from their fields, every other component through `IComponent::OnDraw()`. `HasOnDraw()` is asked once per rebuild: false leaves a component out (default true). A custom `OnDraw()` needs no flush.
 
 - **Culling:** a quad or sprite whose box cannot reach the render output is skipped, its clip push too; `OnDraw()` is never culled (`.claude/rules/rendering-module.md`, "Texture Pipeline").
 - A lower layer is drawn first (default 0, negative = background). On one layer: scene order, parent before children, later siblings on top. A child does not inherit its parent's layer.

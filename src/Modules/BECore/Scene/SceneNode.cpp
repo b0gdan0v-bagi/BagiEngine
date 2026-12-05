@@ -220,14 +220,17 @@ namespace BECore {
     void SceneNode::AttachSubtree(Scene* scene, SceneNode* parent) {
         _scene = scene;
         _parent = parent;
+        // A child that a component makes here meanwhile is wired by whoever makes it: the walk below ends at the children there are now
+        const size_t childCount = _children.size();
 
         for (auto& comp : _components) {
             comp->_node = this;
             comp->OnAttached();
         }
 
-        for (auto& child : _children) {
-            child->AttachSubtree(scene, this);
+        // By position: an addition may move the list
+        for (size_t i = 0; i < childCount && i < _children.size(); ++i) {
+            _children[i]->AttachSubtree(scene, this);
         }
     }
 

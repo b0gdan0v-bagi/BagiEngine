@@ -2,6 +2,19 @@
 
 Items on a board, assembled from data. Namespace `BECore`.
 
+## The board and its view
+
+A game keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardComponent` makes the scene look like it. The class comments hold the contracts.
+
+- **The view is the whole picture**, applied at once by `Show()`: no add or remove call, nothing remembered by the game about the nodes. What a player must not see is not in the view: the engine hides nothing.
+- **A key names an item** from view to view and keeps its instance; a handle, a node or a placement is read by the key.
+- **Zones are authored, items generated.** A zone is a node anywhere below the board node, named by the view; an item is a direct child of the board node and never moves in the tree, so a change of zone is a change of its transform only.
+- **The zones are found by a walk** of the nodes below the board (`BoardZones.h`), never registered: a board added above zones, a zone moved in or taken out and a board between them need no notice, and the board holds no node. The walk passes over the instances and over a nested board.
+- **The place** is composed from the local transforms between the board node and the zone, so the board's own transform rewrites no item. 2D composition: the types are 3D, a turn off the Z axis of those nodes counts by its heading and a shear is dropped.
+- **The board owns an item's root transform and draw key** (and its visibility, `SceneNode::SetVisible`): what the file says there is overwritten. It is a draw group, so a negative layer in a prefab is a pass under every item (shadows), and what is authored below the board is under the items of its layer.
+- A problem of a view (key zero or twice, unknown zone, unusable prefab) is one `LOG_ERROR` per distinct problem and board; the rest is shown.
+- A `Show()` that changes nothing writes nothing; with a warm pool it allocates nothing.
+
 ## Zones
 
 A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base; each layout's contract is on its class.

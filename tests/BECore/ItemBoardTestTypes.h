@@ -1,7 +1,9 @@
 #pragma once
 
+#include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Board/ItemZoneComponent.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <Events/SceneEvents.h>
 
 namespace BECore::Tests {
 
@@ -31,6 +33,42 @@ namespace BECore::Tests {
     private:
         BE_REFLECT_FIELD float _rise = 1.0f;
         float _spread = 0.0f;
+    };
+
+    /// Counts how often it was attached
+    class AttachCountTestComponent : public IComponent {
+        BE_CLASS(AttachCountTestComponent)
+    public:
+        void OnAttached() override {
+            ++attaches;
+        }
+
+        int attaches = 0;
+    };
+
+    /// Publishes a view from a handler of the scene update, once, as the component of a game does
+    class ShowOnUpdateTestComponent : public IComponent {
+        BE_CLASS(ShowOnUpdateTestComponent)
+    public:
+        void OnAttached() override {
+            SubscribeInScene<SceneEvents::SceneUpdateEvent, &ShowOnUpdateTestComponent::OnUpdate>(this);
+        }
+
+        void ShowAtTheNextUpdate(ItemBoardComponent& board, const BoardView& view) {
+            _board = &board;
+            _view = view;
+        }
+
+    private:
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
+            if (_board) {
+                _board->Show(_view);
+                _board.Reset();
+            }
+        }
+
+        IntrusivePtr<ItemBoardComponent> _board;
+        BoardView _view;
     };
 
 }  // namespace BECore::Tests
