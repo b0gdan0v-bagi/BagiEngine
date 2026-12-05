@@ -8,7 +8,7 @@ namespace BECore {
     /**
      * @brief Appends to @p out the `<node>` that @p fileNode, a `<node>` element of a scene file, loads as, in the normal form a save writes
      *
-     * Asked for the elements of `<nodes>` and of every `<children>` that the patch has to look into; a `<node ref>` is a reference only in `<nodes>`.
+     * Asked for the elements of `<nodes>` and of every `<children>` that the patch has to look into.
      *
      * @return false when the element loads as nothing
      */

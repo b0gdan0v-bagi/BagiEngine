@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <expected>
 #include <pugixml.hpp>
 
@@ -20,13 +21,17 @@ namespace BECore {
     };
 
     /// One node in the documents of a diff of node trees. Each member is a `<node>` element: its own fields, `<components>` of `<component type="..">`
-    /// and `<children>` of `<node name="..">`, a list absent or empty when the node has none
+    /// and `<children>` of `<node name="..">`, a list absent or empty when the node has none. A child of `base` or `live` that is an instance of a node
+    /// file names it in `sourceRef`
     struct NodeOverrideNodes {
         pugi::xml_node base;    // the normal form of what the file loads as
         pugi::xml_node live;    // the normal form of the node the reference has to give
-        pugi::xml_node added;   // `live` as a file keeps it (defaults left out), with its components and children in the same order: what a new one is written as
+        pugi::xml_node added;   // `live` inline with defaults left out, its components and children in the same order: what a new component is written as
         pugi::xml_node target;  // the `<node>` of the file, as written there
     };
+
+    /// Appends to @p patch, a `patch-add`, the element a new child node is written as; @p added is that node in NodeOverrideNodes::added
+    using NewNodeWriterRef = FunctionRef<void(pugi::xml_node added, pugi::xml_node patch)>;
 
     /**
      * @brief Writes into @p out the override that turns what @p trees.target loads as into @p trees.live: attributes, whole
@@ -53,9 +58,10 @@ namespace BECore {
      * The own fields of the node itself are not looked at: a reference states those as attributes. The rules: `CLAUDE.md` of this folder,
      * "Components and child nodes".
      *
+     * @param writeNew Writes the child nodes that are new
      * @return why the difference cannot be said with a reference (components or children in another order, items nothing tells apart);
      *         @p reference is then of no use
      */
-    std::expected<void, String> AppendNodeTreeDiff(const NodeOverrideNodes& node, NodeOverrideDepth depth, pugi::xml_node reference);
+    std::expected<void, String> AppendNodeTreeDiff(const NodeOverrideNodes& node, NodeOverrideDepth depth, NewNodeWriterRef writeNew, pugi::xml_node reference);
 
 }  // namespace BECore

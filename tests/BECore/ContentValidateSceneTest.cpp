@@ -2,6 +2,8 @@
 
 #include <BECore/ContentValidateFixture.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -118,7 +120,11 @@ namespace BECore::Tests {
         const IntrusivePtr<SceneNode> nested = added->AddChild("Nested"_intern);
         added->SetGenerated(false);
         nested->SetGenerated(false);
-        nested->SetSourceRef("nodes/Box"_intern);
+        // Nor this instance, whose components are not in the order of its file
+        WriteNodeFile("Pair", R"(<component type="TransformComponent"/><component type="RectComponent"/>)");
+        nested->AddComponent(New<RectComponent>());
+        nested->AddComponent(New<TransformComponent>());
+        nested->SetSourceRef("nodes/Pair"_intern);
 
         const ContentValidateAnswer answer = Validate();
 

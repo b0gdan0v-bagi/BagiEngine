@@ -65,31 +65,56 @@ namespace BECore {
      */
     void AppendNodeElement(pugi::xml_node parent, const SceneNode& node, const NodeWriteOptions& options = {});
 
+    /// An instance at or below a written node whose link to its node file the written text does not keep: its data is kept
+    struct LostNodeLink {
+        const SceneNode* node = nullptr;
+        String reason;
+    };
+
+    /**
+     * @brief Appends to @p parent the `<node>` of @p node as a file keeps it below another node: an instance (SceneNode::GetSourceRef()) as its
+     * `<node ref name="..">` with the overrides (BuildNodeReference), any other node inline with its children by the same rule
+     *
+     * Inline is the form of AppendNodeElement without defaults and generated descendants. An instance that no reference can say is written so too
+     * and added to @p lost, as are the instances whose link is lost further below. A reference always carries `name`: the selectors of patches and
+     * the pairing of a save read it from the text.
+     *
+     * @param chain The node files whose content the written text is (NodeFileChain)
+     */
+    void AppendChildNodeElement(pugi::xml_node parent, const SceneNode& node, NodeFileLoaderRef loader, NodeFileChain chain, Vector<LostNodeLink>& lost);
+
+    /// As AppendChildNodeElement for a node that is written inline whether or not it is an instance, such as the node of a node file: only what is below it may be a reference
+    void AppendInlineNodeElement(pugi::xml_node parent, const SceneNode& node, NodeFileLoaderRef loader, NodeFileChain chain, Vector<LostNodeLink>& lost);
+
     /**
      * @brief Appends to @p nodesEl the `<node ref="..">` that stands for @p live: its node file and the smallest overrides
      *
      * The reference is the node's SceneNode::GetSourceRef(). What differs from the node file is the override; what equals it is
      * left out, so an untouched instance is a bare `<node ref="..."/>`.
      *
-     * - **Baseline:** the node file expanded without overrides and read with DeserializeNode, so both sides go through the same
-     *   serializer and compare whatever spelling the file uses (`color=".."` or `<color>`). Both are serialized without the
-     *   fields the live component at the same place does not save, generated nodes left out.
+     * - **Baseline:** the node file expanded without overrides, the instances it nests included, and read with DeserializeNode, so both
+     *   sides go through the same serializer and compare whatever spelling the file uses (`color=".."` or `<color>`). Both are serialized
+     *   without the fields the live component at the same place does not save, generated nodes left out.
      * - **Node level:** `name` and `layer` are written only when they differ. A reference can override nothing else of the node itself,
      *   so it refuses when the type or another own field differs from the baseline's.
      * - **Components and child nodes:** diffed against the file's own element (AppendNodeTreeDiff, `Overrides/CLAUDE.md`):
      *   single fields and list items as patch elements where they can be said so, components and children removed and
-     *   added. What did not change is not named. It refuses where no reference can say the change.
-     * - **Round trip:** the reference just built is expanded again and read; it must expand with no warning and its node, with
-     *   its components and authored children, must serialize equal to the live one. Failing that, each differing field is
-     *   written whole (NodeOverrideDepth::WholeFields) and checked the same way; failing that too, it refuses. So whatever is
-     *   written loads back as the live node.
+     *   added, a new child as AppendChildNodeElement writes it. What did not change is not named. It refuses where no
+     *   reference can say the change.
+     * - **Round trip:** the reference just built is expanded again and read; its own text must expand with no warning (what
+     *   the node files bring with them does not count) and its node, with its components and authored children, must
+     *   serialize equal to the live one. Failing that, each differing field is written whole (NodeOverrideDepth::WholeFields)
+     *   and checked the same way; failing that too, it refuses. So whatever is written loads back with the data of the live
+     *   node; the instances below it that do not load as instances of their files are reported in @p lost.
      *
      * @param live The node; it needs a non-empty source reference
-     * @param loader Reads the node file
-     * @param nodesEl The `<nodes>` element that receives the reference; untouched on false
+     * @param loader Reads the node files
+     * @param nodesEl The element that receives the reference; untouched on false
      * @param reason Receives why the node cannot be written as a reference
+     * @param chain The node files whose content the written text is: none for a scene
+     * @param lost On true, receives the instances below @p live whose link the reference does not keep; appended to
      * @return false when it cannot (no source reference, the file cannot be used, the difference cannot be said with a reference, the round trip fails)
      */
-    bool BuildNodeReference(const SceneNode& live, NodeFileLoaderRef loader, pugi::xml_node nodesEl, String& reason);
+    bool BuildNodeReference(const SceneNode& live, NodeFileLoaderRef loader, pugi::xml_node nodesEl, String& reason, NodeFileChain chain = {}, Vector<LostNodeLink>* lost = nullptr);
 
 }  // namespace BECore

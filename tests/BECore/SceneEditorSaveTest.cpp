@@ -1429,7 +1429,7 @@ namespace BECore::Tests {
         EXPECT_EQ(AuthoredNodesText(Reloaded("Main").GetRootNode()), AuthoredNodesText(GetScene("Main").GetRootNode()));
     }
 
-    TEST_F(SceneEditorSaveReferencesTest, ANestedInstanceUnderAnInstanceIsAChildOfTheReferenceAndItsLinkIsNoted) {
+    TEST_F(SceneEditorSaveReferencesTest, AnInstanceAddedUnderAnInstanceIsAReferenceInItsPatch) {
         ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
         Scene& main = GetScene("Main");
         pugi::xml_document reference;
@@ -1440,16 +1440,14 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Save(main));
 
-        ASSERT_EQ(_notes.size(), 1u);
-        EXPECT_NE(_notes[0].find("nested"), String::npos) << _notes[0].c_str();
-        const pugi::xml_node outer = SavedNode(ConfigRoot(), "Main", 0);
-        EXPECT_STREQ(outer.attribute("ref").value(), "nodes/Box");
-        EXPECT_FALSE(outer.child("patch-add").child("node").attribute("ref"));
+        EXPECT_TRUE(_notes.empty());
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 0)), R"(<node ref="nodes/Box"><patch-add at-path="children[Box]"><node ref="nodes/Box" name="Box"/></patch-add></node>)");
         ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
         EXPECT_EQ(AuthoredNodesText(Reloaded("Main").GetRootNode()), AuthoredNodesText(main.GetRootNode()));
+        EXPECT_EQ(Require(At(Reloaded("Main").GetRootNode().GetChildren()[0]->GetChildren(), 0)).GetSourceRef(), "nodes/Box"_intern);
     }
 
-    TEST_F(SceneEditorSaveReferencesTest, ANestedInstanceIsWrittenInlineWithANote) {
+    TEST_F(SceneEditorSaveReferencesTest, AnInstanceUnderAnInlineNodeIsAReference) {
         ASSERT_NO_FATAL_FAILURE(LoadSplitScenes());
         Scene& main = GetScene("Main");
         pugi::xml_document reference;
@@ -1460,19 +1458,14 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Save(main));
 
-        ASSERT_EQ(_notes.size(), 1u);
-        EXPECT_NE(_notes[0].find("node 'Box'"), String::npos) << _notes[0].c_str();
-        EXPECT_NE(_notes[0].find("nested"), String::npos) << _notes[0].c_str();
-        const pugi::xml_node nested = SavedNode(ConfigRoot(), "Main", 1).child("children").first_child();
-        EXPECT_FALSE(nested.attribute("ref"));
-        EXPECT_STREQ(nested.attribute("name").as_string(), "Box");
+        EXPECT_TRUE(_notes.empty());
+        EXPECT_EQ(XmlText(SavedNode(ConfigRoot(), "Main", 1).child("children")), R"(<children><node ref="nodes/Box" name="Box"/></children>)");
         EXPECT_FALSE(HasAttributeBelow(ConfigRoot(), "sourceRef"));
 
         ASSERT_NO_FATAL_FAILURE(SaveAndReloadSplit());
-        const auto& loadedNested = Reloaded("Main").GetRootNode().GetChildren()[1]->GetChildren();
-        ASSERT_EQ(loadedNested.size(), 1u);
-        EXPECT_TRUE(loadedNested[0]->GetSourceRef().Empty());
-        EXPECT_EQ(ComponentTexts(*loadedNested[0]), ComponentTexts(*Child("Main", 1).GetChildren()[0]));
+        const SceneNode& loaded = Require(At(Reloaded("Main").GetRootNode().GetChildren()[1]->GetChildren(), 0));
+        EXPECT_EQ(loaded.GetSourceRef(), "nodes/Box"_intern);
+        EXPECT_EQ(ComponentTexts(loaded), ComponentTexts(*Child("Main", 1).GetChildren()[0]));
     }
 
     TEST_F(SceneEditorSaveReferencesTest, TheNodeFilePatchGoesToTheContentOverlayAndTheSourceStaysAsItWas) {

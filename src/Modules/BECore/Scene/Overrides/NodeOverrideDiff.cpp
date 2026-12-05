@@ -15,7 +15,7 @@ namespace BECore {
 
         // The attributes of a list item that say what the rest of it is read into: items that differ in one are not the same item
         constexpr Array<const char*, 2> kItemTypeAttributes{kTypeAttribute, "index"};
-        constexpr Array<const char*, 1> kNodeTypeAttributes{kTypeAttribute};
+        constexpr Array<const char*, 2> kNodeTypeAttributes{kTypeAttribute, kNodeSourceAttribute.data()};
 
         // The fields of a node that a diff of node trees changes item by item, never whole
         constexpr Array<StringView, 2> kNodeListFields{kComponentsElementName, kChildrenElementName};
@@ -317,12 +317,13 @@ namespace BECore {
                         return std::unexpected(Format("component '{}': {}", type, diffed.error()));
                     }
                 }
-                AppendAddedItems(live, kComponentTypeAttribute, *pairs, field, ListItems(node.added.child(field), kComponentTypeAttribute).items);
+                const Vector<pugi::xml_node> added = ListItems(node.added.child(field), kComponentTypeAttribute).items;
+                AppendAddedItems(live, kComponentTypeAttribute, *pairs, field, [&added](size_t item, pugi::xml_node patch) { patch.append_copy(added[item]); });
                 return {};
             }
 
             /// The child nodes of the node at the current path, told apart by name: removed, changed (to any depth) and added ones
-            std::expected<void, String> DiffChildren(const NodeOverrideNodes& node) {
+            std::expected<void, String> DiffChildren(const NodeOverrideNodes& node, NewNodeWriterRef writeNew) {
                 const NodeOverrideTrees lists = ListsOf(node, kChildrenElementName);
                 if (XmlFieldDiff::CompactText(lists.base) == XmlFieldDiff::CompactText(lists.live)) {
                     return {};
@@ -332,7 +333,7 @@ namespace BECore {
                 if (!keyed || !HoldsEveryKey(keyed->target, keyed->base)) {
                     return std::unexpected(String("its child nodes differ from the node file and their names do not tell them apart"));
                 }
-                const Optional<ItemPairs> pairs = PairItems(*keyed, kNodeTypeAttributes);
+                Optional<ItemPairs> pairs = PairItems(*keyed, kNodeTypeAttributes);
                 if (!pairs) {
                     return std::unexpected(String("its child nodes changed their order"));
                 }
@@ -347,14 +348,24 @@ namespace BECore {
                     }
                     const StringView key = keyed->live.keys[i];
                     const NodeOverrideNodes child{keyed->base.items[*was], keyed->live.items[i], added[i], keyed->target.items[keyed->target.places.find(key)->second]};
+                    const pugi::xml_node last = _patches.last_child();
                     PushItem(field, kOverrideKeyAttribute, key);
-                    const std::expected<void, String> diffed = DiffNode(child);
-                    _path.pop_back();
+                    const std::expected<void, String> diffed = DiffNode(child, writeNew);
                     if (!diffed) {
-                        return std::unexpected(Format("child node '{}': {}", key, diffed.error()));
+                        if (!keyed->live.items[i].attribute(kNodeSourceAttribute.data())) {
+                            _path.pop_back();
+                            return std::unexpected(Format("child node '{}': {}", key, diffed.error()));
+                        }
+                        // No patch says what became of this instance, and the one around it need not be given up: it is removed and added as it lives
+                        while (_patches.last_child() != last) {
+                            _patches.remove_child(_patches.last_child());
+                        }
+                        AppendPatch(kPatchRemoveElementName);
+                        pairs->keptFrom[i] = std::nullopt;
                     }
+                    _path.pop_back();
                 }
-                AppendAddedItems(keyed->live, kOverrideKeyAttribute, *pairs, field, added);
+                AppendAddedItems(keyed->live, kOverrideKeyAttribute, *pairs, field, [&added, writeNew](size_t item, pugi::xml_node patch) { writeNew(added[item], patch); });
                 return {};
             }
 
@@ -366,14 +377,14 @@ namespace BECore {
 
         private:
             /// Everything of a child node at the current path
-            std::expected<void, String> DiffNode(const NodeOverrideNodes& node) {
+            std::expected<void, String> DiffNode(const NodeOverrideNodes& node, NewNodeWriterRef writeNew) {
                 if (const auto own = DiffObject({node.base, node.live, node.target}, NodeType(node.live), kNodeListFields); !own) {
                     return std::unexpected(own.error());
                 }
                 if (const auto components = DiffComponents(node); !components) {
                     return std::unexpected(components.error());
                 }
-                return DiffChildren(node);
+                return DiffChildren(node, writeNew);
             }
 
             /// Appends the `<component type="..">` override of a component of the node of the reference, whose paths start at the component
@@ -495,13 +506,13 @@ namespace BECore {
                         return std::unexpected(diffed.error());
                     }
                 }
-                AppendAddedItems(keyed->live, keyed->attribute, *pairs, name, keyed->live.items);
+                AppendAddedItems(keyed->live, keyed->attribute, *pairs, name, [&keyed](size_t item, pugi::xml_node patch) { patch.append_copy(keyed->live.items[item]); });
                 return true;
             }
 
             /// A `patch-add` per new item, in the order of the live list: one that a kept item follows is placed, the others go to the end.
-            /// @p written holds, at the place of each live item, the element a new one is written as
-            void AppendAddedItems(const KeyedItems& live, StringView attribute, const ItemPairs& pairs, const char* name, Span<const pugi::xml_node> written) {
+            /// @p writeItem puts into the patch the element the live item of the given place is written as
+            void AppendAddedItems(const KeyedItems& live, StringView attribute, const ItemPairs& pairs, const char* name, FunctionRef<void(size_t, pugi::xml_node)> writeItem) {
                 const size_t count = live.items.size();
                 for (size_t i = 0; i < count; ++i) {
                     if (pairs.keptFrom[i]) {
@@ -521,7 +532,7 @@ namespace BECore {
                         AppendNodeOverrideSelector(anchor, {attribute, anchorKey});
                         patch.append_attribute((i > 0 ? kPatchAfterAttribute : kPatchBeforeAttribute).data()).set_value(anchor.c_str());
                     }
-                    patch.append_copy(written[i]);
+                    writeItem(i, patch);
                 }
             }
 
@@ -546,11 +557,11 @@ namespace BECore {
         return diffed;
     }
 
-    std::expected<void, String> AppendNodeTreeDiff(const NodeOverrideNodes& node, NodeOverrideDepth depth, pugi::xml_node reference) {
+    std::expected<void, String> AppendNodeTreeDiff(const NodeOverrideNodes& node, NodeOverrideDepth depth, NewNodeWriterRef writeNew, pugi::xml_node reference) {
         Differ differ(depth, reference);
         std::expected<void, String> diffed = differ.DiffComponents(node);
         if (diffed) {
-            diffed = differ.DiffChildren(node);
+            diffed = differ.DiffChildren(node, writeNew);
         }
         if (diffed) {
             differ.AppendPatches();

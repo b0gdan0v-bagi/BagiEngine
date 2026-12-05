@@ -25,23 +25,6 @@ namespace BECore {
         constexpr const char* kRewrittenNote = "the scene was rewritten whole: its element in the file cannot be edited to load as the scene does";
         constexpr const char* kNoLoaderReason = "no node file loader was given";
 
-        constexpr NodeWriteOptions kWriteOptions{.skipGenerated = true, .skipDefaults = true};
-
-        /// A note for every written node below @p node that is an instance of a node file: nested nodes are written inline (a reference has no
-        /// place among the children), so their link is lost
-        void NoteNestedLinks(const SceneNode& node, Vector<SceneWriteNote>& notes) {
-            for (const auto& child : node.GetChildren()) {
-                if (child->IsGenerated()) {
-                    continue;
-                }
-                if (!child->GetSourceRef().Empty()) {
-                    notes.push_back({SceneWriteNoteKind::NestedLink, child.Get(),
-                                     Format("node '{}': written inline, it is nested and its link to the node file '{}' is not kept", child->GetName().CStr(), child->GetSourceRef().CStr())});
-                }
-                NoteNestedLinks(*child, notes);
-            }
-        }
-
         /// A note for the topmost authored node of every subtree whose parent was made at run time: the parent is not written, so neither is the node
         void NoteOrphans(const SceneNode& node, bool underGenerated, Vector<SceneWriteNote>& notes) {
             for (const auto& child : node.GetChildren()) {
@@ -64,21 +47,23 @@ namespace BECore {
         }
 
         /// One top-level node into @p nodesEl: an instance of a node file as its `<node ref>` with the overrides, any other node (and an instance that
-        /// cannot be written that way, with a note) inline
-        void AppendNode(pugi::xml_node nodesEl, const SceneNode& node, const NodeFileLoader* loader, Vector<SceneWriteNote>* notes) {
-            bool asReference = false;
-            if (!node.GetSourceRef().Empty()) {
-                String reason(kNoLoaderReason);
-                asReference = loader && BuildNodeReference(node, *loader, nodesEl, reason);
-                if (!asReference && notes) {
-                    notes->push_back({SceneWriteNoteKind::WrittenInline, &node, Format("node '{}': written inline, {}", node.GetName().CStr(), reason.c_str())});
+        /// cannot be written that way, with a note) inline. The instances below it get a note where their link is not kept
+        void AppendNode(pugi::xml_node nodesEl, const SceneNode& node, NodeFileLoaderRef loader, Vector<SceneWriteNote>* notes) {
+            const auto note = [notes](SceneWriteNoteKind kind, const SceneNode& about, StringView reason) {
+                if (notes) {
+                    notes->push_back({kind, &about, Format("node '{}': written inline, {}", about.GetName().CStr(), reason)});
                 }
+            };
+            Vector<LostNodeLink> lost;
+            String reason;
+            if (node.GetSourceRef().Empty() || !BuildNodeReference(node, loader, nodesEl, reason, {}, &lost)) {
+                if (!node.GetSourceRef().Empty()) {
+                    note(SceneWriteNoteKind::WrittenInline, node, reason);
+                }
+                AppendInlineNodeElement(nodesEl, node, loader, {}, lost);
             }
-            if (!asReference) {
-                AppendNodeElement(nodesEl, node, kWriteOptions);
-            }
-            if (notes) {
-                NoteNestedLinks(node, *notes);
+            for (const LostNodeLink& link : lost) {
+                note(SceneWriteNoteKind::NestedLink, *link.node, link.reason);
             }
         }
 
@@ -116,21 +101,29 @@ namespace BECore {
         /**
          * @brief Appends to @p parent the normal form of what @p fileNode, a node element of a scene file, loads as: the node it makes, written as a live one
          *
-         * A reference is expanded only in `<nodes>`, as the loader does. Nothing is attached, so no scene changes.
+         * The node of `<nodes>` is written as a top-level one, any other as a child. References are expanded wherever they stand, as the loader
+         * does. Nothing is attached, so no scene changes.
          *
-         * @return false when it loads as nothing: a reference that cannot be used, or any reference without @p loader
+         * @return false when it loads as nothing: a reference that cannot be used
          */
-        bool AppendFileNode(pugi::xml_node parent, pugi::xml_node fileNode, const NodeFileLoader* loader, StringView what) {
+        bool AppendFileNode(pugi::xml_node parent, pugi::xml_node fileNode, NodeFileLoaderRef loader, StringView what) {
             pugi::xml_document expanded;
-            pugi::xml_node element = fileNode;
-            if (fileNode.attribute(kNodeRefAttribute.data()) && StringView{fileNode.parent().name()} == kNodesElementName) {
+            if (fileNode.attribute(kNodeRefAttribute.data())) {
                 String error;
-                if (!loader || !ExpandNodeReference(fileNode, *loader, true, expanded, error)) {
+                if (!ExpandNodeReference(fileNode, loader, true, expanded, error)) {
                     return false;
                 }
-                element = expanded.document_element();
+            } else {
+                // One below that cannot be used is gone from the copy, as from what the loader makes
+                ExpandChildReferences(expanded.append_copy(fileNode), loader, {}, true);
             }
-            AppendNode(parent, *DeserializeNode(element, what), loader, nullptr);
+            const IntrusivePtr<SceneNode> node = DeserializeNode(expanded.document_element(), what);
+            if (StringView{fileNode.parent().name()} == kNodesElementName) {
+                AppendNode(parent, *node, loader, nullptr);
+            } else {
+                Vector<LostNodeLink> unheard;
+                AppendChildNodeElement(parent, *node, loader, {}, unheard);
+            }
             return true;
         }
 
@@ -140,7 +133,7 @@ namespace BECore {
         }
 
         /// Appends to @p parent the normal form of what the `<scene>` @p sceneEl of a file loads as
-        pugi::xml_node AppendLoadedScene(pugi::xml_node parent, pugi::xml_node sceneEl, const NodeFileLoader* loader, StringView what) {
+        pugi::xml_node AppendLoadedScene(pugi::xml_node parent, pugi::xml_node sceneEl, NodeFileLoaderRef loader, StringView what) {
             pugi::xml_node out = AppendSceneFields(parent, *ReadSceneFields(sceneEl));
             pugi::xml_node nodesEl = out.append_child(kNodesElementName.data());
             const pugi::xml_node fileNodes = sceneEl.child(kNodesElementName.data());
@@ -151,7 +144,7 @@ namespace BECore {
         }
 
         /// Edits @p sceneEl, a `<scene>` of a file, so that it loads as the normal form @p current; false when the result does not, and @p sceneEl is then of no use
-        bool PatchToLoadAs(pugi::xml_node sceneEl, pugi::xml_node current, const NodeFileLoader* loader, StringView what) {
+        bool PatchToLoadAs(pugi::xml_node sceneEl, pugi::xml_node current, NodeFileLoaderRef loader, StringView what) {
             pugi::xml_document loaded;
             const pugi::xml_node base = AppendSceneFields(loaded, *ReadSceneFields(sceneEl));
             if (StringView{base.attribute(kTypeAttribute).value()} != current.attribute(kTypeAttribute).value()) {
@@ -186,6 +179,11 @@ namespace BECore {
         if (!configRoot) {
             return false;
         }
+        const auto noLoader = [](StringView, pugi::xml_document&, String& error) {
+            error = kNoLoaderReason;
+            return false;
+        };
+        const NodeFileLoaderRef files = loader ? NodeFileLoaderRef(*loader) : NodeFileLoaderRef(noLoader);
 
         scene.PrepareForSave();
 
@@ -202,7 +200,7 @@ namespace BECore {
         pugi::xml_node nodesEl = current.append_child(kNodesElementName.data());
         for (const auto& nodePtr : scene.GetRootNode().GetChildren()) {
             if (!nodePtr->IsGenerated()) {
-                AppendNode(nodesEl, *nodePtr.Get(), loader, wanted);
+                AppendNode(nodesEl, *nodePtr.Get(), files, wanted);
             }
         }
         if (wanted) {
@@ -216,7 +214,7 @@ namespace BECore {
             // A copy is edited and takes the place of the element only when it holds, so the document is never left half patched
             pugi::xml_document edited;
             const pugi::xml_node patched = edited.append_copy(oldEl);
-            const bool holds = PatchToLoadAs(patched, current, loader, Format("Scene save: scene '{}'", scene.GetName().CStr()));
+            const bool holds = PatchToLoadAs(patched, current, files, Format("Scene save: scene '{}'", scene.GetName().CStr()));
             if (!holds && wanted) {
                 wanted->push_back({SceneWriteNoteKind::RewrittenWhole, nullptr, String(kRewrittenNote)});
             }
