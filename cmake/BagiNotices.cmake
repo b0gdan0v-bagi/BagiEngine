@@ -10,15 +10,23 @@
 #         desktop           <the folder of the executable>/THIRD_PARTY_NOTICES.txt
 #         macOS app bundle  <X.app>/Contents/Resources/THIRD_PARTY_NOTICES.txt (a target with MACOSX_BUNDLE)
 #         web               <the folder of the page>/<target>.notices.txt (tools/web/package.py publishes it)
+#       A web build (ENGINE_TARGET_WEB) passes `--platform web`: the rows only a page carries are in its file and in no other.
 #       The tables and the script are link dependencies of <target>, so an edit of a table writes the file again; the script writes
 #       only when the text changed. Without Python the build gets one warning and no file.
 #
 #   be_third_party_notices_file(<var> <target>)
 #       Sets <var> to the generator expression of the file be_add_third_party_notices writes for <target> (the ctest entry reads it).
+#
+#   BE_NOTICES_PLATFORM_ARGS
+#       The platform arguments of the script for this build: whoever verifies a file passes the ones it was built with.
 
 get_filename_component(BE_NOTICES_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(BE_NOTICES_SCRIPT "${BE_NOTICES_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py")
 set(BE_NOTICES_FILE_NAME "THIRD_PARTY_NOTICES.txt")
+set(BE_NOTICES_PLATFORM_ARGS "")
+if(ENGINE_TARGET_WEB)
+    set(BE_NOTICES_PLATFORM_ARGS --platform web)
+endif()
 
 function(be_third_party_notices_file OUT_VAR TARGET_NAME)
     if(ENGINE_TARGET_WEB)
@@ -49,7 +57,7 @@ function(be_add_third_party_notices TARGET_NAME)
     endif()
 
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
-        COMMAND ${Python3_EXECUTABLE} "${BE_NOTICES_SCRIPT}" build --root "${BE_NOTICES_ENGINE_DIR}" --out "${_OUT}" ${_GAME_ARGS}
+        COMMAND ${Python3_EXECUTABLE} "${BE_NOTICES_SCRIPT}" build --root "${BE_NOTICES_ENGINE_DIR}" --out "${_OUT}" ${BE_NOTICES_PLATFORM_ARGS} ${_GAME_ARGS}
         COMMENT "Writing the third-party notices of ${TARGET_NAME}"
         VERBATIM)
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${_DEPENDS})

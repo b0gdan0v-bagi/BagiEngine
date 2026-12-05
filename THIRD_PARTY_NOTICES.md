@@ -3,6 +3,7 @@
 BagiEngine itself is under the Beerware licence (`LICENSE`). Everything below was written by others and keeps its own licence. A game
 built on the engine contains the rows marked **ships** (always) or **ships if** (under the condition named); MIT, BSD, zlib, Apache 2.0
 and OFL ask that their notice goes with the binary, so a released game carries the licence files named in the column `Licence file`.
+A row marked **ships on the web** is part of a web page only ("Web builds"): no desktop or Android build contains it.
 The rows marked **build only** are tools or test code that never reach a player.
 
 `CI/scripts/check_third_party_notices.py` (ctest `BagiThirdPartyNotices`) holds this file to the tree: every folder of `external/`,
@@ -11,7 +12,8 @@ every source file that calls itself vendored in its first lines must have a row,
 file. A new library adds its row here in the same commit.
 
 `CI/scripts/third_party_notices_bundle.py` writes the file a release build carries (`THIRD_PARTY_NOTICES.txt`) from these tables: every
-row except `build only` goes in with its condition, each licence text once; a licence kept in a source file goes in as an excerpt. A
+row except `build only` goes in with its condition, a row marked `ships on the web` only into a web build's file (`--platform web`),
+each licence text once; a licence kept in a source file goes in as an excerpt. A
 game's own `THIRD_PARTY_NOTICES.md` uses the same tables (paths relative to the game root, `In a game` read the same way) and adds its
 rows to the file. A row that ships without a licence file is a to-do for "Open points": the bundle only says that no file is included.
 
@@ -40,7 +42,19 @@ rows to the file. A row that ships without a licence file is a to-do for "Open p
 | `external/Vulkan-Loader` | Vulkan loader binaries (Khronos / LunarG SDK) | macOS `libvulkan.1.dylib`: 1.4.363 (LunarG Vulkan SDK 1.4.363.0); Windows `vulkan-1.dll`: from the Vulkan SDK of the build machine | Apache 2.0 | `external/Vulkan-Loader/LICENSE.txt` | ships next to the executable with the Vulkan renderer |
 | `external/Vulkan-Loader` | Parts of the Vulkan loader: cJSON 1.7.18 (Dave Gamble and cJSON contributors), the loader's JSON reader (Khronos, Valve, LunarG), dirent for Windows (Kevlin Henney) | those of the loader 1.4.363 | MIT; HPND (Kevlin Henney) for the Windows directory reader | `external/Vulkan-Loader/LICENSE-parts.txt` | ships inside the loader |
 | `external/googletest` | GoogleTest | 1.17.0 | BSD 3-Clause | `external/googletest/LICENSE` | build only (tests) |
-| `external/emsdk` | Emscripten SDK | 4.0.23 | MIT (Emscripten itself: MIT or University of Illinois NCSA) | `external/emsdk/LICENSE` | build only (the toolchain; its runtime in a web build is under the same licence) |
+| `external/emsdk` | Emscripten SDK | 4.0.23 | MIT (Emscripten itself: MIT or University of Illinois NCSA) | `external/emsdk/LICENSE` | build only (the toolchain; what it links into a web page is in "Web builds") |
+
+## Web builds
+
+What the Emscripten SDK puts into a page besides the code built from this tree. The path is the folder the SDK is installed into; the
+licence files are committed copies of the SDK's own texts (`web/licenses/README.md`).
+
+| Path | Component | Version | Licence | Licence file | In a game |
+|------|-----------|---------|---------|--------------|-----------|
+| `external/emsdk` | Emscripten runtime (Emscripten authors): the JavaScript runtime of the page and Emscripten's own system libraries (OpenGL ES over WebGL, HTML5, sockets, threads, WebSocket, IDBFS, stubs) | emsdk 4.0.23 | MIT or University of Illinois NCSA | `web/licenses/Emscripten-LICENSE.txt` | ships on the web |
+| `external/emsdk` | musl libc (Rich Felker and contributors), the C library as Emscripten builds it | 1.2.5 (emsdk 4.0.23) | MIT, with parts under other permissive terms | `web/licenses/musl-COPYRIGHT.txt` | ships on the web |
+| `external/emsdk` | LLVM runtime libraries: libc++, libc++abi and compiler-rt (the LLVM Project), with the llvm-libc headers libc++ uses | emsdk 4.0.23 | Apache 2.0 with LLVM Exceptions | `web/licenses/LLVM-LICENSE.txt` | ships on the web |
+| `external/emsdk` | dlmalloc (Doug Lea), the memory allocator | 2.8.6 (emsdk 4.0.23) | public domain (CC0) | `web/licenses/dlmalloc-LICENSE.txt` | ships on the web |
 
 ## System libraries of the room server
 

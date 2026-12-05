@@ -913,7 +913,7 @@ function(be_add_game_executable NAME)
         # Skips (77) while the executable has not been built, like the control smoke test
         be_third_party_notices_file(_NOTICES_FILE ${NAME})
         set(_NOTICES_VERIFY ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py verify
-            --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing)
+            --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing ${BE_NOTICES_PLATFORM_ARGS})
         if(_NOTICES_ARGS)
             list(APPEND _NOTICES_VERIFY --game-notices "${ARG_NOTICES}")
         endif()

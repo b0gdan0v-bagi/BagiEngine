@@ -13,6 +13,8 @@ NOTICES_CMAKE = ENGINE_ROOT / "cmake" / "BagiNotices.cmake"
 FILE_NAME = "THIRD_PARTY_NOTICES.txt"
 # A component of the engine's table that needs no submodule
 COMPONENT = "* EABase (Electronic Arts)"
+# One that only a page carries; its licence text is in the tree itself
+WEB_COMPONENT = "* Emscripten runtime"
 # Left to itself cmake takes Visual Studio on Windows, which puts the program into a folder per configuration: configure as the presets do
 GENERATOR = ["-G", "Ninja", f"-DCMAKE_TOOLCHAIN_FILE={(ENGINE_ROOT / 'cmake' / 'toolchains' / 'windows.cmake').as_posix()}"] if sys.platform == "win32" else []
 
@@ -43,7 +45,8 @@ def make_project(tmp_path: Path, body: str, definitions: list[str]) -> Path:
 
 def test_a_plain_executable_gets_the_file_next_to_it(tmp_path):
     bin_dir = make_project(tmp_path, "add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n", [])
-    assert COMPONENT in (bin_dir / FILE_NAME).read_text()
+    text = (bin_dir / FILE_NAME).read_text()
+    assert COMPONENT in text and WEB_COMPONENT not in text
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="an app bundle is a macOS target")
@@ -58,7 +61,8 @@ def test_an_app_bundle_gets_the_file_in_its_resources(tmp_path):
 
 def test_the_web_gets_the_file_named_after_the_page(tmp_path):
     bin_dir = make_project(tmp_path, "add_executable(Page main.c)\nbe_add_third_party_notices(Page)\n", ["-DENGINE_TARGET_WEB=TRUE"])
-    assert COMPONENT in (bin_dir / "Page.notices.txt").read_text()
+    text = (bin_dir / "Page.notices.txt").read_text()
+    assert COMPONENT in text and WEB_COMPONENT in text
     assert not (bin_dir / FILE_NAME).exists()
 
 
