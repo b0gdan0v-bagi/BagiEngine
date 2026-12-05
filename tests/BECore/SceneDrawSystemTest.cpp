@@ -19,12 +19,16 @@
 
 namespace BECore::Tests {
 
+    namespace {
+        const Color kMarkerColor{1, 2, 3, 4};  // no sprite or quad of these scenes draws with it
+    }
+
     void DrawMarkerComponent::OnDraw() {
-        CoreManager::GetRenderer()->DrawFilledRect(marker, 0.0f, 1.0f, 1.0f, Color{1, 2, 3, 4});
+        CoreManager::GetRenderer()->DrawFilledRect(marker, 0.0f, 1.0f, 1.0f, kMarkerColor);
     }
 
     void DrawGeometryMarkerComponent::OnDraw() {
-        const GeometryVertex triangle[3] = {{marker, 0.0f, Color{1, 2, 3, 4}, 0.0f, 0.0f}, {marker + 1.0f, 0.0f, Color{1, 2, 3, 4}, 1.0f, 0.0f}, {marker, 1.0f, Color{1, 2, 3, 4}, 0.0f, 1.0f}};
+        const GeometryVertex triangle[3] = {{marker, 0.0f, kMarkerColor, 0.0f, 0.0f}, {marker + 1.0f, 0.0f, kMarkerColor, 1.0f, 0.0f}, {marker, 1.0f, kMarkerColor, 0.0f, 1.0f}};
         const int indices[3] = {0, 1, 2};
         CoreManager::GetRenderer()->DrawGeometry(nullptr, triangle, indices, 0.0f, 0.0f);
     }
@@ -96,7 +100,8 @@ namespace BECore::Tests {
             }
         }
 
-        constexpr float kQuadCorners = 4;
+        constexpr size_t kQuadCorners = 4;
+        constexpr size_t kMarkerCorners = 3;
         constexpr float kFloatTolerance = 1e-4f;
         constexpr int kWarmFrames = 3;
 
@@ -116,12 +121,14 @@ namespace BECore::Tests {
                     primitives.push_back({call.texture, call.blend, call.clip, call.rect, call.color});
                     continue;
                 }
-                for (size_t first = 0; first + kQuadCorners <= call.vertices.size(); first += kQuadCorners) {
+                size_t corners = 0;
+                for (size_t first = 0; first < call.vertices.size(); first += corners) {
+                    corners = call.vertices[first].color.r == kMarkerColor.r ? kMarkerCorners : kQuadCorners;
                     float left = call.vertices[first].x;
                     float top = call.vertices[first].y;
                     float right = left;
                     float bottom = top;
-                    for (size_t i = first; i < first + kQuadCorners; ++i) {
+                    for (size_t i = first; i < first + corners; ++i) {
                         left = std::min(left, call.vertices[i].x);
                         top = std::min(top, call.vertices[i].y);
                         right = std::max(right, call.vertices[i].x);
@@ -746,10 +753,9 @@ namespace BECore::Tests {
         Draw();
 
         ASSERT_EQ(_renderer->calls.size(), 3u);
-        EXPECT_EQ(At(_renderer->calls, 0).kind, DrawKind::Batch);
         EXPECT_EQ(At(_renderer->calls, 0).quads, 2u);
-        EXPECT_EQ(At(_renderer->calls, 1).kind, DrawKind::Geometry);
-        EXPECT_EQ(At(_renderer->calls, 2).kind, DrawKind::Batch);
+        EXPECT_EQ(At(_renderer->calls, 1).texture, nullptr);
+        EXPECT_EQ(At(_renderer->calls, 1).vertices.size(), kMarkerCorners);
         EXPECT_EQ(At(_renderer->calls, 2).quads, 1u);
     }
 
@@ -776,7 +782,7 @@ namespace BECore::Tests {
         EXPECT_EQ(batchedCounters.primitives, plainCounters.primitives);
         EXPECT_EQ(plainCounters.drawCalls, plainCounters.primitives);
         EXPECT_LT(batchedCounters.drawCalls, plainCounters.drawCalls);
-        EXPECT_EQ(batchedCounters.drawCalls, _renderer->calls.size()) << "drawCalls is the number of batches and geometry draws";
+        EXPECT_EQ(batchedCounters.drawCalls, _renderer->calls.size()) << "drawCalls is the number of batches";
     }
 
     TEST_F(SceneDrawSystemTest, ASteadyBatchedFrameAllocatesNothing) {

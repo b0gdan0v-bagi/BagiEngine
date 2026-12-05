@@ -7,8 +7,8 @@
 
 namespace BECore {
 
-    /// Why a batch was submitted (IRenderer::Flush()). `Texture`: the next quad has another texture, or none against one. `Blend`: the same
-    /// texture under another blend mode. `Full`: kMaxBatchQuads. `Clip`: the clip changes. `Unbatched`: a draw made at once follows.
+    /// Why a batch was submitted (IRenderer::Flush()). `Texture`: the next draw has another texture, or none against one. `Blend`: the same
+    /// texture under another blend mode. `Full`: kMaxBatchQuads or kMaxBatchVertices. `Clip`: the clip changes. `Unbatched`: a draw made at once follows.
     /// `Boundary`: everything else (the end of a pass, frame or target, a clear, a present, a capture, ImGui, a counters pause, batching off).
     CORE_ENUM(BatchBreak, uint8_t, Texture, Blend, Full, Clip, Unbatched, Boundary)
 

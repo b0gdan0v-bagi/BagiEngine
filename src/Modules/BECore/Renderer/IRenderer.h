@@ -206,9 +206,8 @@ namespace BECore {
             }
         }
 
-        /// Whether the quads of DrawFilledRect(), DrawTexture() and the transformed draws are gathered into batches (off by default, a backend
-        /// turns it on where its result is exact). Turning it off submits the open batch. The look of the
-        /// output does not change, only the number of submissions (RenderCounters::drawCalls against primitives).
+        /// Whether draws are gathered into batches (off by default, a backend turns it on where its result is exact). Turning it off submits the
+        /// open batch. The look of the output does not change, only the number of submissions (RenderCounters::drawCalls against primitives).
         void SetBatchingEnabled(bool enabled);
         [[nodiscard]] bool IsBatchingEnabled() const {
             return _batchingEnabled;
@@ -237,7 +236,7 @@ namespace BECore {
             return true;
         }
 
-        /// Whether @p texture is one this backend can draw (made by it). Asked when a quad opens a batch for a texture, and by the default
+        /// Whether @p texture is one this backend can draw (made by it). Asked when a draw opens a batch for a texture, and by the default
         /// immediate forms; a draw of a texture that is refused is dropped, neither appended nor counted
         [[nodiscard]] virtual bool CanDrawTexture(const ITexture& /*texture*/) const {
             return true;
@@ -245,6 +244,11 @@ namespace BECore {
 
         /// Whether @p quad may wait in a batch while batching is on. A refused one is drawn at once by DrawQuadNow(), after the open batch
         [[nodiscard]] virtual bool MayGather(const RenderQuad& /*quad*/) const {
+            return true;
+        }
+
+        /// Whether a DrawGeometry() call may wait in a batch while batching is on; refused as by MayGather(), drawn by DrawGeometryNow()
+        [[nodiscard]] virtual bool MayGatherGeometry() const {
             return true;
         }
 
@@ -307,6 +311,11 @@ namespace BECore {
         // Gathers @p quad or draws it at once
         void DrawQuad(const RenderQuad& quad);
         void AppendQuad(const RenderQuad& quad);
+        // Makes the open batch one that takes @p vertexCount more vertices, @p quads quads of them, of @p texture under the blend mode in effect,
+        // submitting it first when it is not. False, with the batch as it was, for a texture the backend cannot draw
+        [[nodiscard]] bool OpenBatch(ITexture* texture, size_t vertexCount, uint32_t quads);
+        // Appends a DrawGeometry() call to @p batch: moved, mapped by the view transform and faded, the indices counted from its first vertex
+        void AppendTriangles(RenderBatch& batch, Span<const GeometryVertex> vertices, Span<const int> triangles, float translateX, float translateY) const;
 
         /// The one place the opacity rule is written: @p color with its alpha times GetOpacity(), rounded; at opacity 1 the color comes back untouched
         [[nodiscard]] Color ApplyOpacity(const Color& color) const {

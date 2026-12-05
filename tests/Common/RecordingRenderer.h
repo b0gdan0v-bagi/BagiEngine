@@ -75,7 +75,7 @@ namespace BECore::Tests {
         Optional<Rect> clip;                 ///< the clip in effect for this call
         BlendMode blend = BlendMode::Alpha;  ///< the blend mode in effect for this call
         Vector<GeometryVertex> vertices;     ///< geometry and batch: the vertices with their positions in output pixels (translation and view transform applied)
-        Vector<int> indices;                 ///< geometry: the indices of its whole triangles; batch: four vertices and six indices per quad
+        Vector<int> indices;                 ///< the indices of the whole triangles; in a batch counted from its first vertex
         uint32_t quads = 0;                  ///< batch: how many quads it holds
     };
 

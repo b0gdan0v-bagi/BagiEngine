@@ -59,9 +59,9 @@ namespace BECore {
         void DrawImGui(ImDrawData& data);
 
         /// On SDL's software renderer only the draws that a capture test proved byte-equal to their immediate form are batched (true, the default):
-        /// a rect on whole output pixels that is opaque or additive or multiplied, and a transformed rect, which is geometry either way; textured quads
-        /// are not (the triangle path shifts their texels, `.claude/rules/rendering-module.md`, "Software rasterizer"). False batches every draw, so a
-        /// test can compare the two images. A GPU driver batches everything whatever this says.
+        /// a rect on whole output pixels that is opaque or additive or multiplied, and a transformed rect, which is geometry either way. Textured quads
+        /// are not (the triangle path shifts their texels, `.claude/rules/rendering-module.md`, "Software rasterizer"), nor is DrawGeometry(), of
+        /// which no class is proved. False batches every draw, so a test can compare the two images. A GPU driver batches everything whatever this says.
         void SetBatchOnlyExactDraws(bool exactOnly) {
             _batchOnlyExact = exactOnly;
         }
@@ -86,6 +86,11 @@ namespace BECore {
 
         /// The gate of SetBatchOnlyExactDraws()
         [[nodiscard]] bool MayGather(const RenderQuad& quad) const override;
+
+        /// Geometry is gathered only where everything is: no class of it was proved exact on the software renderer
+        [[nodiscard]] bool MayGatherGeometry() const override {
+            return BatchesEverything();
+        }
 
         /// SDL's own calls (SDL_RenderFillRect, SDL_RenderTexture, SDL_RenderTextureRotated), which are exact where the triangle path of the
         /// software renderer is not; SDL has no turned fill, so that one is geometry

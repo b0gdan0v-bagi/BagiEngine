@@ -105,7 +105,6 @@ namespace BECore {
     }
 
     void IRenderer::DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) {
-        Flush(BatchBreak::Unbatched);  // not batched, so the quads before it are drawn first
         if (!AcceptsDraws() || vertices.empty() || indices.size() < kIndicesPerTriangle) {
             return;
         }
@@ -116,18 +115,34 @@ namespace BECore {
                 return;
             }
         }
+        const Span<const int> triangles = indices.first(indices.size() - indices.size() % kIndicesPerTriangle);
 
+        if (_batchingEnabled) {
+            if (MayGatherGeometry()) {
+                if (OpenBatch(texture, vertices.size(), 0)) {
+                    AppendTriangles(_batch, vertices, triangles, translateX, translateY);
+                    CountPrimitive(triangles.size() / kIndicesPerTriangle);
+                }
+                return;
+            }
+            Flush(BatchBreak::Unbatched);
+        }
         _immediate.texture = IntrusivePtr<ITexture>(texture);
         _immediate.blend = _blendMode;
-        _immediate.vertices.reserve(vertices.size());
-        for (const GeometryVertex& vertex : vertices) {
-            _immediate.vertices.push_back(GeometryVertex{(vertex.x + translateX) * _viewTransform.scale + _viewTransform.offsetX,
-                                                         (vertex.y + translateY) * _viewTransform.scale + _viewTransform.offsetY, ApplyOpacity(vertex.color), vertex.u, vertex.v});
-        }
-        const Span<const int> triangles = indices.first(indices.size() - indices.size() % kIndicesPerTriangle);
-        _immediate.indices.assign(triangles.begin(), triangles.end());
+        AppendTriangles(_immediate, vertices, triangles, translateX, translateY);
         DrawGeometryNow(_immediate);
         _immediate.Reset();
+    }
+
+    void IRenderer::AppendTriangles(RenderBatch& batch, Span<const GeometryVertex> vertices, Span<const int> triangles, float translateX, float translateY) const {
+        const int first = static_cast<int>(batch.vertices.size());
+        for (const GeometryVertex& vertex : vertices) {
+            batch.vertices.push_back(GeometryVertex{(vertex.x + translateX) * _viewTransform.scale + _viewTransform.offsetX, (vertex.y + translateY) * _viewTransform.scale + _viewTransform.offsetY,
+                                                    ApplyOpacity(vertex.color), vertex.u, vertex.v});
+        }
+        for (const int index : triangles) {
+            batch.indices.push_back(first + index);
+        }
     }
 
     void IRenderer::DrawGeometryNow(const RenderBatch& draw) {
@@ -140,33 +155,35 @@ namespace BECore {
 
     void IRenderer::AppendQuad(const RenderQuad& quad) {
         const Optional<Array<Vec2, 4>> uvs = quad.MakeUvs();
-        if (!uvs) {
-            return;
+        if (uvs && OpenBatch(quad.texture, uvs->size(), 1)) {
+            _batch.AddQuad(quad.MakeCorners(), *uvs, quad.color);
+            CountPrimitive(kQuadTriangles);
         }
-        ITexture* texture = quad.texture;
+    }
+
+    bool IRenderer::OpenBatch(ITexture* texture, size_t vertexCount, uint32_t quads) {
         const BlendMode blend = _blendMode;
-        const bool open = _batch.quads > 0;
+        const bool open = !_batch.IsEmpty();
         const bool sameTexture = open && _batch.texture.Get() == texture;
         const bool sameKey = sameTexture && _batch.blend == blend;
-        // Asked when a quad opens a batch for a texture; a refused quad is dropped without disturbing the batch that is open
+        // Asked when a draw opens a batch for a texture; a refused one is dropped without disturbing the batch that is open
         if (!sameKey && texture != nullptr && !CanDrawTexture(*texture)) {
-            return;
+            return false;
         }
         if (open && !sameKey) {
             Flush(sameTexture ? BatchBreak::Blend : BatchBreak::Texture);
-        } else if (open && _batch.quads >= kMaxBatchQuads) {
+        } else if (open && (_batch.quads + quads > kMaxBatchQuads || _batch.vertices.size() + vertexCount > kMaxBatchVertices)) {
             Flush(BatchBreak::Full);
         }
-        if (_batch.quads == 0) {
+        if (_batch.IsEmpty()) {
             _batch.texture = IntrusivePtr<ITexture>(texture);
             _batch.blend = blend;
         }
-        _batch.AddQuad(quad.MakeCorners(), *uvs, quad.color);
-        CountPrimitive(kQuadTriangles);
+        return true;
     }
 
     void IRenderer::Flush(BatchBreak reason) {
-        if (_batch.quads == 0) {
+        if (_batch.IsEmpty()) {
             return;
         }
         CountSubmission(_batch.texture.Get());

@@ -9,12 +9,15 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Containers.h>
 #include <BECore/Types/Types.h>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
 
-    /// The most quads one batch holds before the renderer submits it: its vertex count stays inside a 16-bit index
+    /// The most quads one batch holds before the renderer submits it
     inline constexpr uint32_t kMaxBatchQuads = 8192;
+    /// The most vertices of a batch, those of that many quads, so they stay inside a 16-bit index. Only a single draw with more goes past it, alone
+    inline constexpr size_t kMaxBatchVertices = size_t{kMaxBatchQuads} * 4;
 
     /**
      * @brief Triangles of one texture and one blend mode that a backend submits as a single draw (IRenderer::SubmitBatch()).
@@ -30,7 +33,11 @@ namespace BECore {
         BlendMode blend = BlendMode::Alpha;
         Vector<GeometryVertex> vertices;
         Vector<int> indices;
-        uint32_t quads = 0;  ///< how many quads were appended
+        uint32_t quads = 0;  ///< how many quads were appended; a geometry draw adds none
+
+        [[nodiscard]] bool IsEmpty() const {
+            return indices.empty();
+        }
 
         /// @p corners are in output pixels, @p uvs per corner, both in the order of MakeTransformedQuad()
         void AddQuad(const Array<Vec2, 4>& corners, const Array<Vec2, 4>& uvs, const Color& color) {

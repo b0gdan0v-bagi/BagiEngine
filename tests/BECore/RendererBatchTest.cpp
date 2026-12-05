@@ -63,6 +63,14 @@ namespace BECore::Tests {
             }
         };
 
+        /// A batching backend that gathers quads only, so a geometry draw is the one made at once
+        class QuadGatheringRenderer : public RecordingRenderer {
+        protected:
+            [[nodiscard]] bool MayGatherGeometry() const override {
+                return false;
+            }
+        };
+
         IntrusivePtr<RecordingRenderer> MakeBatching() {
             auto renderer = New<RecordingRenderer>();
             renderer->SetBatchingEnabled(true);
@@ -145,26 +153,108 @@ namespace BECore::Tests {
         EXPECT_EQ(counters.drawCalls, 6u);
     }
 
-    TEST(RendererBatchTest, AGeometryDrawBetweenQuadsKeepsTheOrder) {
+    TEST(RendererBatchTest, GeometryAndQuadsOfOneKeyAreOneBatchInOrderWithTheIndicesRebased) {
         auto renderer = MakeBatching();
-        const GeometryVertex triangle[3] = {};
-        const int indices[3] = {0, 1, 2};
+        renderer->SetViewTransform(ViewTransform{2.0f, 5.0f, 7.0f});
+        renderer->SetOpacity(0.5f);
+        const GeometryVertex triangle[3] = {{0.0f, 0.0f, kTint, 0.0f, 0.0f}, {4.0f, 0.0f, kTint, 1.0f, 0.0f}, {0.0f, 2.0f, kTint, 0.0f, 1.0f}};
+        const int indices[4] = {2, 0, 1, 0};  // the last one makes no triangle
+
         renderer->DrawFilledRect(0, 0, 1, 1, kRed);
-        renderer->DrawFilledRect(2, 0, 1, 1, kRed);
-        renderer->DrawGeometry(nullptr, triangle, indices, 0.0f, 0.0f);
+        renderer->DrawGeometry(nullptr, triangle, indices, 10.0f, 20.0f);
         renderer->DrawFilledRect(4, 0, 1, 1, kRed);
         renderer->Flush();
 
-        ASSERT_EQ(renderer->calls.size(), 3u);
-        EXPECT_EQ(renderer->calls[0].kind, DrawKind::Batch);
-        EXPECT_EQ(renderer->calls[0].quads, 2u);
-        EXPECT_EQ(renderer->calls[1].kind, DrawKind::Geometry);
-        EXPECT_EQ(renderer->calls[2].kind, DrawKind::Batch);
-        EXPECT_EQ(renderer->calls[2].quads, 1u);
+        ASSERT_EQ(renderer->calls.size(), 1u);
+        const DrawCall& batch = renderer->calls[0];
+        EXPECT_EQ(batch.quads, 2u);
+        ASSERT_EQ(batch.vertices.size(), 2 * kQuadVertices + 3);
+        EXPECT_EQ(batch.indices, (Vector<int>{0, 1, 2, 2, 1, 3, 6, 4, 5, 7, 8, 9, 9, 8, 10}));
+        const GeometryVertex& moved = At(batch.vertices, kQuadVertices);
+        EXPECT_FLOAT_EQ(moved.x, 25.0f);
+        EXPECT_FLOAT_EQ(moved.y, 47.0f);
+        EXPECT_EQ(moved.color.a, 90) << "180 at half opacity, once";
+        EXPECT_FLOAT_EQ(At(batch.vertices, kQuadVertices + 3).x, 13.0f) << "the quad after it, which the translation of the geometry does not move";
 
         const RenderCounters counters = renderer->TakeRenderCounters();
-        EXPECT_EQ(counters.primitives, 4u);
-        EXPECT_EQ(counters.drawCalls, 3u);
+        EXPECT_EQ(counters.primitives, 3u);
+        EXPECT_EQ(counters.triangles, 5u);
+        EXPECT_EQ(counters.drawCalls, 1u);
+        EXPECT_EQ(counters.GetBatchBreaks(BatchBreak::Unbatched), 0u);
+    }
+
+    TEST(RendererBatchTest, GeometryOfAnotherTextureOrBlendModeEndsTheBatch) {
+        auto renderer = MakeBatching();
+        const IntrusivePtr<ITexture> texture = MakeTexture(*renderer, 4, 4);
+        const GeometryVertex triangle[3] = {};
+        const int indices[3] = {0, 1, 2};
+
+        renderer->DrawFilledRect(0, 0, 1, 1, kRed);
+        renderer->DrawGeometry(texture.Get(), triangle, indices, 0.0f, 0.0f);
+        {
+            const ScopedBlendMode add(*renderer, BlendMode::Add);
+            renderer->DrawGeometry(texture.Get(), triangle, indices, 0.0f, 0.0f);
+        }
+        renderer->DrawGeometry(nullptr, triangle, indices, 0.0f, 0.0f);
+        renderer->Flush();
+
+        ASSERT_EQ(renderer->calls.size(), 4u);
+        const ITexture* textures[] = {nullptr, texture.Get(), texture.Get(), nullptr};
+        const BlendMode blends[] = {BlendMode::Alpha, BlendMode::Alpha, BlendMode::Add, BlendMode::Alpha};
+        for (size_t i = 0; i < 4; ++i) {
+            EXPECT_EQ(At(renderer->calls, i).texture, textures[i]) << i;
+            EXPECT_EQ(At(renderer->calls, i).blend, blends[i]) << i;
+        }
+        const RenderCounters counters = renderer->TakeRenderCounters();
+        EXPECT_EQ(counters.GetBatchBreaks(BatchBreak::Texture), 2u);
+        EXPECT_EQ(counters.GetBatchBreaks(BatchBreak::Blend), 1u);
+    }
+
+    TEST(RendererBatchTest, TheVertexBoundSplitsABatchAndADrawAboveItGoesAloneAndWhole) {
+        auto renderer = MakeBatching();
+        const Vector<GeometryVertex> underTheBound(kMaxBatchVertices - kQuadVertices);
+        const Vector<GeometryVertex> overTheBound(kMaxBatchVertices + 3);
+        const int indices[3] = {0, 1, 2};
+        const int farIndices[3] = {0, 1, static_cast<int>(kMaxBatchVertices) + 2};
+
+        renderer->DrawGeometry(nullptr, underTheBound, indices, 0.0f, 0.0f);
+        renderer->DrawFilledRect(0, 0, 1, 1, kRed);  // reaches the bound exactly
+        renderer->DrawFilledRect(0, 0, 1, 1, kRed);
+        renderer->DrawGeometry(nullptr, overTheBound, farIndices, 0.0f, 0.0f);
+        renderer->DrawFilledRect(0, 0, 1, 1, kRed);
+        renderer->Flush();
+
+        ASSERT_EQ(renderer->calls.size(), 4u);
+        const size_t vertices[] = {kMaxBatchVertices, kQuadVertices, kMaxBatchVertices + 3, kQuadVertices};
+        for (size_t i = 0; i < 4; ++i) {
+            EXPECT_EQ(At(renderer->calls, i).vertices.size(), vertices[i]) << i;
+        }
+        EXPECT_EQ(At(renderer->calls, 2).indices, (Vector<int>{farIndices[0], farIndices[1], farIndices[2]}));
+        const RenderCounters counters = renderer->TakeRenderCounters();
+        EXPECT_EQ(counters.GetBatchBreaks(BatchBreak::Full), 3u);
+        EXPECT_EQ(counters.primitives, 5u);
+    }
+
+    TEST(RendererBatchTest, ARefusedOrBadGeometryDrawLeavesTheOpenBatchAsItIs) {
+        auto renderer = MakeBatching();
+        const auto foreign = New<ForeignTexture>();
+        const GeometryVertex triangle[3] = {};
+        const int indices[3] = {0, 1, 2};
+        const int past[3] = {0, 1, 3};
+
+        renderer->DrawFilledRect(0, 0, 1, 1, kRed);
+        renderer->DrawGeometry(foreign.Get(), triangle, indices, 0.0f, 0.0f);
+        renderer->DrawGeometry(nullptr, triangle, past, 0.0f, 0.0f);
+        renderer->DrawGeometry(nullptr, triangle, Span<const int>(indices, 2), 0.0f, 0.0f);
+        renderer->DrawFilledRect(0, 0, 1, 1, kRed);
+        renderer->Flush();
+
+        ASSERT_EQ(renderer->calls.size(), 1u);
+        EXPECT_EQ(renderer->calls[0].vertices.size(), 2 * kQuadVertices);
+        EXPECT_EQ(renderer->calls[0].indices.size(), 2 * kQuadIndices);
+        const RenderCounters counters = renderer->TakeRenderCounters();
+        EXPECT_EQ(counters.primitives, 2u);
+        EXPECT_EQ(counters.drawCalls, 1u);
     }
 
     TEST(RendererBatchTest, AClipChangeSplitsAndEachBatchKeepsTheClipItWasDrawnUnder) {
@@ -234,7 +324,8 @@ namespace BECore::Tests {
     }
 
     TEST(RendererBatchTest, EachBatchIsCountedUnderTheOneReasonThatEndedIt) {
-        auto renderer = MakeBatching();
+        auto renderer = New<QuadGatheringRenderer>();
+        renderer->SetBatchingEnabled(true);
         const IntrusivePtr<ITexture> a = MakeTexture(*renderer, 4, 4);
         const IntrusivePtr<ITexture> b = MakeTexture(*renderer, 4, 4);
         const GeometryVertex triangle[3] = {};
@@ -278,6 +369,7 @@ namespace BECore::Tests {
         renderer->DrawTexture(*texture, nullptr, 0, 0, 1, 1);
         renderer->DrawTexture(*texture, nullptr, 0, 0, 1, 1);
         renderer->DrawGeometry(nullptr, triangle, indices, 0.0f, 0.0f);
+        renderer->Flush();
 
         const RenderCounters counters = renderer->TakeRenderCounters();
         EXPECT_EQ(counters.textureUploadBytes, kWidth * kHeight * 4u);
@@ -447,12 +539,15 @@ namespace BECore::Tests {
         const IntrusivePtr<ITexture> a = MakeTexture(*renderer, 4, 4);
         const IntrusivePtr<ITexture> b = MakeTexture(*renderer, 4, 4);
         const DrawTransform transform{30.0f, 5.0f, 5.0f, true, false};
+        const GeometryVertex triangle[3] = {};
+        const int indices[3] = {0, 1, 2};
         auto frame = [&] {
             renderer->ClearCalls();
             for (int i = 0; i < kQuadsPerFrame; ++i) {
                 renderer->DrawTexture(i < kQuadsPerFrame / 2 ? *a : *b, nullptr, static_cast<float>(i), 0, 8, 8, kTint);
                 renderer->DrawTransformedTexture(*b, nullptr, 0, 0, 8, 8, kTint, transform);
                 renderer->DrawFilledRect(0, 0, 4, 4, kRed);
+                renderer->DrawGeometry(nullptr, triangle, indices, 0.0f, 0.0f);
             }
             renderer->Flush();
             renderer->TakeRenderCounters();
