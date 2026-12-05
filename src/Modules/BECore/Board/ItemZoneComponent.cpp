@@ -26,6 +26,10 @@ namespace BECore {
         return {SideOf(_slotWidth), SideOf(_slotHeight)};
     }
 
+    int32_t ItemZoneComponent::GetPreviewCount() const {
+        return eastl::clamp(_previewCount, 0, kMaxPreviewCount);
+    }
+
     void ItemZoneComponent::SetSlotSize(Vec2 size) {
         if (size != Vec2{_slotWidth, _slotHeight}) {
             _slotWidth = size.x;

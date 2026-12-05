@@ -3,6 +3,7 @@
 #include <BECore/Board/ItemPlacement.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <cstdint>
@@ -26,6 +27,9 @@ namespace BECore {
     class ItemZoneComponent : public IComponent {
         BE_CLASS(ItemZoneComponent, ICON = frame, CATEGORY = logic)
     public:
+        /// The most items a preview shows in one zone: the count is a file's to write
+        static constexpr int32_t kMaxPreviewCount = 512;
+
         ItemZoneComponent() = default;
         ~ItemZoneComponent() override = default;
 
@@ -52,6 +56,19 @@ namespace BECore {
         /// For a layout whose answers follow its own run-time state: call it when that state changed. The setters and a write of a field from outside call it
         void Invalidate() {
             ++_layoutVersion;
+        }
+
+        /// How many items the editor shows in the zone while scenes are edited (SyncBoardPreviews()), from 0 to kMaxPreviewCount; a game sees none of them
+        [[nodiscard]] int32_t GetPreviewCount() const;
+
+        /// The face of the items of the preview (BoardViewItem::face)
+        [[nodiscard]] PoolString GetPreviewFace() const {
+            return _previewFace;
+        }
+
+        /// The node file of the items of the preview; empty: the board's
+        [[nodiscard]] PoolString GetPreviewPrefab() const {
+            return _previewPrefab;
         }
 
         /// The size of a slot, which the item is scaled to; a side that is zero leaves the item its own
@@ -90,6 +107,9 @@ namespace BECore {
         BE_REFLECT_FIELD float _slotHeight = 0.0f;
         BE_REFLECT_FIELD float _gapX = 0.0f;
         BE_REFLECT_FIELD float _gapY = 0.0f;
+        BE_REFLECT_FIELD int32_t _previewCount = 0;
+        BE_REFLECT_FIELD PoolString _previewFace;
+        BE_REFLECT_FIELD PoolString _previewPrefab;
         uint32_t _layoutVersion = 0;
     };
 

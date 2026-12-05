@@ -541,7 +541,7 @@
             </node>
           </children>
         </node>
-        <!-- The zones are authored nodes below the board; its items are made while it runs -->
+        <!-- The zones are authored nodes below the board; its items are made while it runs. The preview fields of the zones are what the editor shows instead -->
         <node name="Board">
           <components>
             <component type="ItemBoardComponent" prefab="nodes/DemoTile" flightLayer="2">
@@ -579,14 +579,14 @@
               <components>
                 <component type="TransformComponent" x="80" y="330" />
                 <component type="RectComponent" width="60" height="80" />
-                <component type="StackZoneComponent" stepY="-4" stepZ="1" />
+                <component type="StackZoneComponent" stepY="-4" stepZ="1" previewCount="12" />
               </components>
             </node>
             <node name="Hand">
               <components>
                 <component type="TransformComponent" x="130" y="595" />
                 <component type="RectComponent" width="560" height="70" />
-                <component type="RowZoneComponent" align="Center" gapX="8" />
+                <component type="RowZoneComponent" align="Center" gapX="8" previewCount="5" previewFace="Gem" />
               </components>
             </node>
             <node name="FarSeat">
@@ -602,28 +602,28 @@
                   <rotation x="0" y="0" z="1" w="0" />
                 </component>
                 <component type="RectComponent" width="218" height="94" />
-                <component type="GridZoneComponent" columns="6" rows="2" slotWidth="33" slotHeight="45" gapX="4" gapY="4" />
+                <component type="GridZoneComponent" columns="6" rows="2" slotWidth="33" slotHeight="45" gapX="4" gapY="4" previewCount="4" previewFace="Arrow" />
               </components>
             </node>
             <node name="DiscardNear">
               <components>
                 <component type="TransformComponent" x="300" y="330" />
                 <component type="RectComponent" width="218" height="94" />
-                <component type="GridZoneComponent" columns="6" rows="2" slotWidth="33" slotHeight="45" gapX="4" gapY="4" />
+                <component type="GridZoneComponent" columns="6" rows="2" slotWidth="33" slotHeight="45" gapX="4" gapY="4" previewCount="7" previewFace="Crate" />
               </components>
             </node>
             <node name="Squares">
               <components>
                 <component type="TransformComponent" x="700" y="130" />
                 <component type="RectComponent" width="256" height="256" />
-                <component type="GridZoneComponent" columns="4" rows="4" />
+                <component type="GridZoneComponent" columns="4" rows="4" previewCount="16" previewFace="Star" previewPrefab="nodes/DemoPiece" />
               </components>
             </node>
             <node name="Ring">
               <components>
                 <component type="TransformComponent" x="760" y="450" />
                 <component type="RectComponent" width="220" height="220" />
-                <component type="RingZoneComponent" startDegrees="-90" />
+                <component type="RingZoneComponent" startDegrees="-90" previewCount="8" previewFace="Orb" previewPrefab="nodes/DemoChip" />
               </components>
             </node>
           </children>

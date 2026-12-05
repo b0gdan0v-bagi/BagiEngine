@@ -1,5 +1,6 @@
 #include "ItemBoardComponent.h"
 
+#include <BECore/Board/BoardPreview.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/RectComponent.h>
@@ -56,6 +57,8 @@ namespace BECore {
     }  // namespace
 
     void ItemBoardComponent::Show(const BoardView& view) {
+        EndPreview();
+        _published = true;
         // What the scene changed since the board last looked is no move of this view
         CatchUp();
         _view = view;
@@ -218,7 +221,7 @@ namespace BECore {
 
     Optional<BoardHit> ItemBoardComponent::HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) {
         const SceneNode* const boardNode = TryGetBoardNode();
-        if (boardNode == nullptr || !IsEnabled()) {
+        if (boardNode == nullptr || !IsEnabled() || IsPreviewing()) {
             return std::nullopt;
         }
         const Optional<BoardSpace> space = FindBoardSpace(*boardNode);
@@ -315,7 +318,57 @@ namespace BECore {
         }
     }
 
+    void ItemBoardComponent::SyncPreview(bool editing) {
+        if (_published) {
+            return;
+        }
+        if (!editing) {
+            EndPreview();
+            return;
+        }
+        const SceneNode* const boardNode = TryGetBoardNode();
+        if (boardNode == nullptr) {
+            return;
+        }
+        _scanned.clear();
+        if (IsEnabled()) {
+            CollectBoardZones(*boardNode, _itemNodes, _scanned);
+        }
+        const bool changed = WriteBoardPreview({_scanned.data(), _scanned.size()}, _view);
+        _scanned.clear();
+        if (changed || IsOutdated()) {
+            Apply(false);
+        }
+    }
+
+    void ItemBoardComponent::EndPreview() {
+        if (IsPreviewing()) {
+            _view.items.clear();
+            Apply(false);
+        }
+    }
+
+    SceneNode* ItemBoardComponent::FindPreviewZone(const SceneNode& itemRoot) const {
+        if (!IsPreviewing()) {
+            return nullptr;
+        }
+        const Span<const Item> items = _items.GetRecords();
+        const auto item = eastl::find_if(items.begin(), items.end(), [&itemRoot](const Item& candidate) { return candidate.node.Get() == &itemRoot; });
+        if (item == items.end()) {
+            return nullptr;
+        }
+        SceneNode* const zone = _zones[item->zoneAt].layout->TryGetNode();
+        return zone != nullptr && zone->TryGetScene() != nullptr ? zone : nullptr;
+    }
+
+    bool ItemBoardComponent::IsItemNode(const SceneNode& node) const {
+        return _itemNodes.find(node.GetRuntimeId()) != _itemNodes.end();
+    }
+
     const ItemBoardComponent::Item* ItemBoardComponent::FindShown(uint32_t key) const {
+        if (IsPreviewing()) {
+            return nullptr;
+        }
         const Item* const item = _items.Find(FindItem(key));
         // An instance somebody took from under the board is no item any more, though the next update is the first to make another
         return item != nullptr && item->node && TryGetNode() != nullptr && item->node->GetParent() == TryGetNode() ? item : nullptr;
@@ -348,6 +401,8 @@ namespace BECore {
     }
 
     void ItemBoardComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& event) {
+        // A scene that updates is not being edited
+        EndPreview();
         CatchUp();
         if (!_moving.empty()) {
             StepMoves(event.deltaTime);

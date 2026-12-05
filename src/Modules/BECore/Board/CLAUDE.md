@@ -87,6 +87,16 @@ A bindings document (`Bindings/CLAUDE.md`) is all that stands between a model an
 
 The control method `board_state` (`BoardControl.h`; the shape is in `BoardControlAnswers.h`) tells for every board of the active scene its zones and the items it shows, placed in scene units, so a client taps one with `click_at` in `space: scene`. It reads what the board was shown, so what a game keeps out of its view is nowhere in it. There is no method that drags: the control API has no pointer drag, so drags are tried in gtest.
 
+## Edit-mode preview
+
+While scenes are edited a board can show fake items where its zones ask for them (`BoardPreview.h`; the class comment of the board says what a preview is to code).
+
+- **Driven from outside:** no scene updates run while scenes are edited, and a draw must not change the tree, so whoever shows edited scenes calls `SyncBoardPreviews()` outside both, and once more with `editing` false when editing ends.
+- **Made as a view is** (the same `Apply`), so places, faces and the draw order are what a game would get; the items are generated nodes, so no file, copy or undo holds one.
+- **It is not a view of the game.** A Play runs the very board that stands in a preview, so a model must find nothing there: the reads answer nothing, and the first `Show()` or scene update takes the items away at once.
+- **The data is the zone's** (`previewCount`, `previewFace`, `previewPrefab`): authored for the editor and ignored by a game.
+- **A pick of a preview item means its zone** (`FindPreviewZoneNode()`): an edit of the item itself, a generated node, would be lost.
+
 ## Zones
 
 A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base; each layout's contract is on its class.

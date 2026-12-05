@@ -64,6 +64,10 @@ namespace BECore {
      * slot. A slot has the box its zone gives an item there, and a zone whose node is not visible in the tree has no slot and no area. A board that
      * sleeps or is in no scene has nothing under any ray.
      *
+     * Until the first Show() a board may stand in a preview of the editor (SyncBoardPreviews()): items placed as those of a view, which no read of
+     * the board answers for, no ray hits and no mark reaches. A preview ends at once, with no move and no report, at a Show() and at the first update
+     * of the scene.
+     *
      * **A limit:** a board component removed from a node that stays leaves its items there as they were; remove the node.
      *
      * Not to be called while the scene draws.
@@ -151,7 +155,7 @@ namespace BECore {
 
         /// The items of the keys that are shown; an instance that waits for a move to land is none
         [[nodiscard]] size_t GetItemCount() const {
-            return _byKey.size();
+            return IsPreviewing() ? 0 : _byKey.size();
         }
 
         /// Calls @p visit for the item of every key that is shown, by ascending key; @p visit changes neither the board nor its tree
@@ -161,6 +165,15 @@ namespace BECore {
         void CollectZones(Vector<BoardZone>& zones) const;
 
         [[nodiscard]] Optional<BoardHit> HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) override;
+
+        /// What SyncBoardPreviews() does for one board: while @p editing, a board that was never shown a view stands in the preview its zones ask for; otherwise a preview ends
+        void SyncPreview(bool editing);
+
+        /// The node of the zone in which the item of a preview with the root @p itemRoot stands; null for every other node
+        [[nodiscard]] SceneNode* FindPreviewZone(const SceneNode& itemRoot) const;
+
+        /// True for the root of an instance the board made, one that waits in the pool included
+        [[nodiscard]] bool IsItemNode(const SceneNode& node) const;
 
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;
@@ -229,6 +242,14 @@ namespace BECore {
         /// Adds to _hits the slots and the area under @p ray of the zone at @p zoneAt of _hitZones, whose items are @p items
         void CollectZoneHits(const BoardRay& ray, const BoardSpace& space, uint32_t zoneAt, Span<const Standing> items, Vec2 namedSize);
 
+        /// True while the items are those of a preview: nobody showed the board a view, so a view it holds is made up
+        [[nodiscard]] bool IsPreviewing() const {
+            return !_published && !_view.items.empty();
+        }
+
+        /// Takes every item of a preview away at once; nothing without one
+        void EndPreview();
+
         /// The node of the board while it is in the tree of a scene
         [[nodiscard]] SceneNode* TryGetBoardNode() const;
 
@@ -294,7 +315,8 @@ namespace BECore {
         BE_REFLECT_FIELD int32_t _flightLayer = 1;     // added to the layers of an item in the air
         BE_EVENT_FIELD ObjectEvent<ItemArrival> _itemArrived;
 
-        BoardView _view;  // the last one published
+        BoardView _view;          // the last one published, or that of a preview
+        bool _published = false;  // Show() was called
         ItemPrefabPool _pool;
         ItemStore<Item> _items;
         FlatMap<uint32_t, ItemHandle> _byKey;
