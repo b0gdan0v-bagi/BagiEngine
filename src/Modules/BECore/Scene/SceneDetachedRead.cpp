@@ -115,13 +115,25 @@ namespace BECore {
         return read;
     }
 
-    DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what) {
+    DetachedNode ReadNodeFileDetached(pugi::xml_node root, StringView ref, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what) {
         pugi::xml_document copy;
         pugi::xml_node element = copy.append_copy(root);
         element.remove_attribute(kContentVersionAttribute.data());
         DetachedNode read;
+        const Array<StringView, 1> chain{ref};
+        NodeExpansion below = ExpandChildReferences(element, loader, ref.empty() ? NodeFileChain{} : NodeFileChain{chain.data(), chain.size()}, true);
+        read.nestedErrors = eastl::move(below.errors);
+        read.expansionWarnings = eastl::move(below.warnings);
         ReadElementDetached(element, diagnostics, what, read);
         return read;
+    }
+
+    DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what) {
+        const auto noFiles = [](StringView, pugi::xml_document&, String& error) {
+            error = "this read was given no node files";
+            return false;
+        };
+        return ReadNodeFileDetached(root, {}, noFiles, diagnostics, what);
     }
 
     Vector<DetachedNode> ReadSceneNodesDetached(pugi::xml_node sceneEl, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what) {

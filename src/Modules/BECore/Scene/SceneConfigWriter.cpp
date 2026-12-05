@@ -107,17 +107,10 @@ namespace BECore {
          * @return false when it loads as nothing: a reference that cannot be used
          */
         bool AppendFileNode(pugi::xml_node parent, pugi::xml_node fileNode, NodeFileLoaderRef loader, StringView what) {
-            pugi::xml_document expanded;
-            if (fileNode.attribute(kNodeRefAttribute.data())) {
-                String error;
-                if (!ExpandNodeReference(fileNode, loader, true, expanded, error)) {
-                    return false;
-                }
-            } else {
-                // One below that cannot be used is gone from the copy, as from what the loader makes
-                ExpandChildReferences(expanded.append_copy(fileNode), loader, {}, true);
+            const IntrusivePtr<SceneNode> node = LoadFileNode(fileNode, loader, {}, what);
+            if (!node) {
+                return false;
             }
-            const IntrusivePtr<SceneNode> node = DeserializeNode(expanded.document_element(), what);
             if (StringView{fileNode.parent().name()} == kNodesElementName) {
                 AppendNode(parent, *node, loader, nullptr);
             } else {

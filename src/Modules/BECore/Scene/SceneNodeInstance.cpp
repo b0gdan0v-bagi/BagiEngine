@@ -327,6 +327,24 @@ namespace BECore {
         return DeserializeNode(deserializer, what);
     }
 
+    IntrusivePtr<SceneNode> LoadFileNode(pugi::xml_node fileNode, NodeFileLoaderRef loader, NodeFileChain chain, StringView what, Vector<String>* dropped) {
+        pugi::xml_document expanded;
+        NestedNodeFindings below;
+        if (fileNode.attribute(kNodeRefAttribute.data())) {
+            String error;
+            if (!ExpandNodeReference(fileNode, loader, true, expanded, error, nullptr, &below, chain)) {
+                return {};
+            }
+        } else {
+            // One below that cannot be used is gone from the copy, as from what the loader makes
+            below.errors = ExpandChildReferences(expanded.append_copy(fileNode), loader, chain, true).errors;
+        }
+        if (dropped != nullptr) {
+            dropped->insert(dropped->end(), below.errors.begin(), below.errors.end());
+        }
+        return DeserializeNode(expanded.document_element(), what);
+    }
+
     IntrusivePtr<IComponent> DeserializeComponent(pugi::xml_node componentEl, StringView what) {
         XmlDeserializer deserializer;
         StringView type;

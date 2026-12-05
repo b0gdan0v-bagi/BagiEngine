@@ -8,6 +8,7 @@
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/SceneDocumentSource.h>
+#include <BECore/Scene/SceneValidate.h>
 #include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/ContentDocuments.h>
@@ -111,6 +112,34 @@ namespace BECore::Tests {
         EXPECT_EQ(cooked.back(), "Error Cook ||") << "the key the load only warns of fails the cook";
         EXPECT_EQ(ReadFile(Root() / "config/nodes/Box.xml"), file);
         EXPECT_TRUE(IsUnsaved("nodeFile:nodes/Box"));
+    }
+
+    TEST_F(ContentValidateDocumentsTest, WhatANodeFileNestsIsCheckedAndWhatALoadDropsOfItIsNamed) {
+        WriteNodeFile("Part", R"(<component type="SpriteRendererComponent" spriteId="gone"/>)");
+        const String text = Format(R"(<node name="Box" contentVersion="{}"><children>
+  <node ref="nodes/Part"><patch-remove at-path="children[Nothing]"/></node>
+  <node ref="nodes/Box"/>
+</children></node>)",
+                                   kContentVersion);
+        Write("config/nodes/Box.xml", text);
+        ASSERT_NO_FATAL_FAILURE(StartDocuments(""));
+        Done("doc_open", kOpenBox);
+
+        const ContentValidateAnswer answer = Validate(kCookBox);
+
+        const String dropped = MessageOf(answer, "Error Dropped ||");
+        EXPECT_NE(dropped.find("cycle: nodes/Box -> nodes/Box"), String::npos) << dropped.c_str();
+        const String stale = MessageOf(answer, "Warning Read ||");
+        EXPECT_NE(stale.find("children[Nothing]"), String::npos) << stale.c_str();
+        const Vector<String> briefs = BriefsOf(answer);
+        EXPECT_NE(eastl::find(briefs.begin(), briefs.end(), "Error Reference Part|SpriteRendererComponent|spriteId"), briefs.end()) << "the nested instance is checked as it loads";
+        EXPECT_EQ(eastl::count(briefs.begin(), briefs.end(), "Error Cook ||"), 2) << "the cycle and the patch fail the cook";
+
+        // With no file system the nested files cannot be read, which is no fault of theirs
+        ContentFindings unread;
+        ValidateNodeFileContent("nodes/Box"_intern, StringView(text), {.cook = true}, unread);
+        ASSERT_EQ(unread.GetKept().size(), 1u);
+        EXPECT_EQ(Brief(unread.GetKept().front()), "Warning Unchecked ||");
     }
 
     TEST_F(ContentValidateDocumentsTest, ACanvasOfANodeFileHasItsScreenCheckedAndNoLayout) {

@@ -16,7 +16,8 @@ namespace BECore {
     /**
      * @brief A node file edited as data, as a document of the `doc_*` methods: no scene and no live node holds it
      *
-     * An address names a node by its path below the file's node (without `node`, that node itself); an id is `invalid_params`. A write takes a new
+     * An address names a node by its path below the file's node (without `node`, that node itself); an id is `invalid_params`. The instances the file nests
+     * are read expanded and kept as `<node ref>`: a write below one is an override of it, and one that no override can say is refused. A write takes a new
      * name too. What the document keeps, writes and does when the file changes: `CLAUDE.md` of this folder, "Node file documents". Main thread only.
      */
     class NodeFileDocument : public XmlFileDocument {
@@ -26,7 +27,8 @@ namespace BECore {
 
         /// The document of the node file @p ref in @p fileSystem, which outlives it. Nothing is read before the first Refresh() or operation. With
         /// instances that @p countInstances finds, a save that writes the file notes that they keep the old values
-        NodeFileDocument(const FileSystem& fileSystem, PoolString ref, CountInstances countInstances = {}) : XmlFileDocument(fileSystem), _ref(ref), _countInstances(std::move(countInstances)) {}
+        NodeFileDocument(const FileSystem& fileSystem, PoolString ref, CountInstances countInstances = {})
+            : XmlFileDocument(fileSystem), _ref(ref), _chain{ref.ToStringView()}, _countInstances(std::move(countInstances)) {}
 
         [[nodiscard]] PoolString GetRef() const {
             return _ref;
@@ -53,13 +55,19 @@ namespace BECore {
         [[nodiscard]] String ClientName() const override;
         [[nodiscard]] std::expected<Path, String> FindFile() const override;
         [[nodiscard]] std::expected<String, String> LoadForm(pugi::xml_node root, StringView text) const override;
+        /// The node files the file nests. Refused while edits wait and a reference below it is dropped that the last read did not drop
+        [[nodiscard]] std::expected<String, String> ReadDependencies(StringView text) override;
         [[nodiscard]] Optional<String> RewriteRoot(pugi::xml_node root, StringView form) override;
         [[nodiscard]] String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) override;
         void AppendSaveNotes(Vector<String>& notes) override;
 
         [[nodiscard]] std::expected<Loaded, ControlError> Load(const ContentAddress& address);
+        /// The normal form of what @p element, the `<node>` of the file or of a form, loads as
+        [[nodiscard]] String FormOfElement(pugi::xml_node element) const;
 
         PoolString _ref;
+        Array<StringView, 1> _chain;  // the file itself, which no reference written in it may name
+        Vector<String> _dropped;      // the messages of the nested references that did not load at the last read
         CountInstances _countInstances;
     };
 

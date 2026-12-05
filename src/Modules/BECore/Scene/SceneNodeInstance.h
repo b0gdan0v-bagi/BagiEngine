@@ -24,6 +24,15 @@ namespace BECore {
     IntrusivePtr<SceneNode> DeserializeNode(IDeserializer& deserializer, StringView what);
 
     /**
+     * @brief Reads @p fileNode, a `<node>` element of a text whose chain is @p chain (NodeFileChain), as a load of that text does: the references at and
+     * below it expanded and marked with their source. @p fileNode is not changed
+     *
+     * @param dropped Receives a message per reference below it that was dropped; appended to
+     * @return Null when it loads as nothing: it is a reference that cannot be used
+     */
+    IntrusivePtr<SceneNode> LoadFileNode(pugi::xml_node fileNode, NodeFileLoaderRef loader, NodeFileChain chain, StringView what, Vector<String>* dropped = nullptr);
+
+    /**
      * @brief Reads one `<component type="..">` element into a new component, as the loader reads one of a node: Deserialize, then Initialize
      *
      * Nothing attaches it (SceneNode::InsertComponent). Empty, with one LOG_ERROR that names @p what, for an element without a type the factory can

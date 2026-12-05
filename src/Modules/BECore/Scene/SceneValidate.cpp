@@ -71,6 +71,25 @@ namespace BECore {
             }
         }
 
+        /// A finding per reference nested in @p read that a load drops and per patch it skips or places elsewhere. @p subject stands before each message
+        void AddNestedFindings(ContentFindings& findings, const DetachedNode& read, StringView subject, StringView lacking) {
+            for (const String& error : read.nestedErrors) {
+                ContentFinding finding;
+                finding.node = read.path;
+                finding.kind = ContentFindingKind::Dropped;
+                finding.message = Format("{}{}, so the {} lacks that nested node", subject, error, lacking);
+                findings.Add(eastl::move(finding));
+            }
+            for (const String& warning : read.expansionWarnings) {
+                ContentFinding finding;
+                finding.node = read.path;
+                finding.kind = ContentFindingKind::Read;
+                finding.severity = ContentSeverity::Warning;
+                finding.message = Format("{}{}", subject, warning);
+                findings.Add(eastl::move(finding));
+            }
+        }
+
         /// What the `<scene>` @p sceneEl of the file holds that a load of it refuses, does not know or drops. Returns the errors among the findings of the reads
         Vector<SceneReadError> CheckSceneElement(pugi::xml_node sceneEl, const Scene& scene, const FileSystem& files, ContentFindings& findings) {
             const DiagnosticsMode diagnostics = ConfigManager::GetDiagnostics();
@@ -97,21 +116,7 @@ namespace BECore {
                 }
                 // Of a node written inline, the messages below name the nested reference alone
                 const String subject = read.ref.empty() ? String() : Format("the node reference '{}': ", ShownClientText(read.ref));
-                for (const String& error : read.nestedErrors) {
-                    ContentFinding finding;
-                    finding.node = read.path;
-                    finding.kind = ContentFindingKind::Dropped;
-                    finding.message = Format("{}{}, so the scene lacks that nested node", subject, error);
-                    findings.Add(eastl::move(finding));
-                }
-                for (const String& warning : read.expansionWarnings) {
-                    ContentFinding finding;
-                    finding.node = read.path;
-                    finding.kind = ContentFindingKind::Read;
-                    finding.severity = ContentSeverity::Warning;
-                    finding.message = Format("{}{}", subject, warning);
-                    findings.Add(eastl::move(finding));
-                }
+                AddNestedFindings(findings, read, StringView(subject), "scene");
                 add(StringView(read.path), read.errors, read.warnings);
             }
             return errors;
@@ -320,12 +325,12 @@ namespace BECore {
         };
 
         /// What the cook finds in @p text, the text of the node file of @p ref
-        void CookNodeFileText(PoolString ref, StringView text, ContentFindings& findings) {
+        void CookNodeFileText(PoolString ref, StringView text, NodeFileLoaderRef loader, ContentFindings& findings) {
             XmlDocument document;
             Vector<String> messages;
             if (document.LoadFromString(text)) {
                 BinarySerializer dropped;
-                CookNodeDocument(ref.ToStringView(), document.GetRoot(), dropped, messages);
+                CookNodeDocument(ref.ToStringView(), document.GetRoot(), ref.ToStringView(), loader, dropped, messages);
             } else {
                 messages.push_back("the text does not parse");
             }
@@ -360,7 +365,19 @@ namespace BECore {
             return;
         }
         const String what = Format("Content check: node file '{}'", ref.ToStringView());
-        const DetachedNode read = ReadNodeFileDetached(document.GetRoot().GetPugiNode(), ConfigManager::GetDiagnostics(), StringView(what));
+        const FileSystem* const files = sources.references.files;
+        const NodeFileLoader loader = files != nullptr ? MakeFileSystemNodeLoader(*files) : NodeFileLoader([](StringView, pugi::xml_document&, String& error) {
+            error = "there is no file system";
+            return false;
+        });
+        const DetachedNode read = ReadNodeFileDetached(document.GetRoot().GetPugiNode(), ref.ToStringView(), loader, ConfigManager::GetDiagnostics(), StringView(what));
+        // Without a file system a reference cannot be told from a broken one, so neither the nested nodes nor a cook of them say anything
+        const bool unread = files == nullptr && !read.nestedErrors.empty();
+        if (unread) {
+            findings.AddUnchecked("there is no file system: the node files that this one nests were not read, and it was not cooked");
+        } else {
+            AddNestedFindings(findings, read, {}, "node file");
+        }
         AddReadFindings(findings, {}, read.errors, ContentSeverity::Error);
         AddReadFindings(findings, {}, read.warnings, ContentSeverity::Warning);
         if (read.node) {
@@ -371,8 +388,8 @@ namespace BECore {
                 findings.AddUnchecked("a node file is in no scene, so its canvases were not laid out: validate a scene that holds an instance");
             }
         }
-        if (sources.cook) {
-            CookNodeFileText(ref, text, findings);
+        if (sources.cook && !unread) {
+            CookNodeFileText(ref, text, loader, findings);
         }
     }
 
