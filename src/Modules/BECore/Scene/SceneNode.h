@@ -67,6 +67,9 @@ namespace BECore {
 
         SceneNode* GetParent() const;
 
+        /// The scene whose tree holds this node: null for a node of no scene, once the scene died, and in a subtree RemoveChild() took out, whose scene may be gone
+        [[nodiscard]] Scene* TryGetScene() const;
+
         /// True when @p ancestor is above this node (its parent, the parent's parent, ...); a node is not its own ancestor
         bool IsDescendantOf(const SceneNode& ancestor) const;
         const ChildList& GetChildren() const;

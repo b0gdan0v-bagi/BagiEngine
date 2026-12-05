@@ -47,6 +47,10 @@ namespace BECore {
         return _parent;
     }
 
+    Scene* SceneNode::TryGetScene() const {
+        return IsTakenOut() ? nullptr : _scene;
+    }
+
     bool SceneNode::IsDescendantOf(const SceneNode& ancestor) const {
         for (const SceneNode* node = _parent; node != nullptr; node = node->_parent) {
             if (node == &ancestor) {
