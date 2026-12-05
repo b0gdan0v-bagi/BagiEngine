@@ -230,6 +230,12 @@ def publish_url(target: deploy_targets.Target) -> str:
     return f"https://{target.site}/{target.page}/" if target.kind == deploy_targets.KIND_SITE else f"https://{target.address}/"
 
 
+def is_preview(target: deploy_targets.Target) -> bool:
+    """A page of a site that only the owner can open: the CI's gate sends a build there to be tried while the tests run, so its
+    publish skips the test gate and keeps every other refusal. The site holds the rule, and the upload names it (a 422 otherwise)."""
+    return target.kind == deploy_targets.KIND_SITE and target.access == deploy_targets.ACCESS_OWNER
+
+
 def check_request(target: deploy_targets.Target, root: Path, tar: Path | None, environ: Mapping[str, str]) -> None:
     """The refusals of a publish that need no more than the arguments, the environment and the branch."""
     if tar is None:
@@ -358,7 +364,7 @@ def publish(root: Path, engine: Path, target: deploy_targets.Target, tar: Path |
             runner: Callable[..., subprocess.CompletedProcess], which: Callable[[str], str | None], upload: Callable[..., dict],
             gate, tests: Callable[[Path, str, str], str], recorded: Callable[[Path, str], dict | None]) -> None:
     """Sends exactly `tar` to the destination of `target`. Every refusal that can be known comes before the gate, which may run the
-    full test run, and nothing leaves the machine before the gate has passed."""
+    full test run, and nothing leaves the machine before the gate has passed. An owner's preview page has no test gate."""
     check_request(target, root, tar, environ)
     sha256 = site_upload.file_sha256(tar)
     manifest = check_package(root, target, tar)
@@ -368,7 +374,11 @@ def publish(root: Path, engine: Path, target: deploy_targets.Target, tar: Path |
         token = site_upload.read_token(env_dir, environ)
     else:
         railway = railway_access(root, target, env_dir, environ, which, runner)
-    publish_gate.require_publishable(root, target.area, environ, gate, tests, recorded)
+    if is_preview(target):
+        publish_gate.require_build_commit(root, environ)
+        print(f"test gate: not asked, page {target.page} is the owner's preview, tried before the tests end", flush=True)
+    else:
+        publish_gate.require_publishable(root, target.area, environ, gate, tests, recorded)
     if site_upload.file_sha256(tar) != sha256:
         raise WebTargetError(f"not published: {tar} changed while it was checked")
     if railway:
@@ -384,9 +394,15 @@ def publish_dry_run(root: Path, target: deploy_targets.Target, tar: Path | None,
         print(f"dry run: no tar: {publish_gate.PUBLISH_FILE_VARIABLE} is unset and --publish-file names none", flush=True)
     else:
         print(f"dry run: the tar {tar}{'' if tar.is_file() else ' (there is no such file)'}", flush=True)
-    refused = publish_gate.check_publish(root, environ, gate)
-    said = f"refuses: {refused}" if refused else "passes"
-    print(f"dry run: as things stand the gate {said} (a publish first runs the tests of a commit that has no result)", flush=True)
+    if is_preview(target):
+        refused = publish_gate.branch_refusal(publish_gate.current_branch(root, environ))
+        said = f"refuses: {refused}" if refused else "passes"
+        print(f"dry run: the test gate is not asked, page {target.page} is the owner's preview; as things stand the branch {said}",
+              flush=True)
+    else:
+        refused = publish_gate.check_publish(root, environ, gate)
+        said = f"refuses: {refused}" if refused else "passes"
+        print(f"dry run: as things stand the gate {said} (a publish first runs the tests of a commit that has no result)", flush=True)
     env_file = site_upload.main_checkout(root) / site_upload.ENV_FILE
     if target.kind == deploy_targets.KIND_SITE:
         print(f"dry run: PUT https://{target.site}{site_upload.BUILDS_PATH}{target.page}, access {target.access}", flush=True)

@@ -1,6 +1,7 @@
 """What the command of a build target of BagiTodo's page Builds asks of the test run before and after a build: publishing only a
 commit that is green and no branch under review, and the run of a built commit started ahead of its Publish. The APK
-(`tools/mobile/apk_target.py`) and the web targets share it, so what may be published is one rule. That run is the full one, or
+(`tools/mobile/apk_target.py`) and the web targets share it, so what may be published is one rule; `require_build_commit` alone
+serves only a page the owner alone opens (`web_target.is_preview`). That run is the full one, or
 for a caller that names a `suite` the one of that suite, which a green full run satisfies too. Standard library only.
 """
 
@@ -176,16 +177,22 @@ def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=allt
     return "" if verdict.green else verdict.message
 
 
+def require_build_commit(root: Path, environ: Mapping[str, str] = os.environ) -> str:
+    """HEAD of `root`, which has to be the commit the file was built at (`TODO_BUILD_SHA`, when set); a PublishError otherwise."""
+    head = alltests_results.git(root, "rev-parse", "HEAD")
+    expected = environ.get(BUILD_SHA_VARIABLE)
+    if expected and expected != head:
+        raise PublishError(f"not published: {root} is at {head[:12]}, the build was made at {expected[:12]}")
+    return head
+
+
 def require_publishable(root: Path, area: str, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
                         tests: Callable[[Path, str, str], str] = start_alltests,
                         recorded: Callable[[Path, str], dict | None] = recorded_result, suite: str = "") -> None:
     """The gate of a publish of a ready file: `root` is at the commit the file was built at (`TODO_BUILD_SHA`, when set) and that
     commit may be published, after the test run (the full one, or of `suite`) of a commit that has no result. A refusal is a
     PublishError `not published: ...`."""
-    head = alltests_results.git(root, "rev-parse", "HEAD")
-    expected = environ.get(BUILD_SHA_VARIABLE)
-    if expected and expected != head:
-        raise PublishError(f"not published: {root} is at {head[:12]}, the build was made at {expected[:12]}")
+    head = require_build_commit(root, environ)
     record = with_suite(recorded, suite)(root, head)
     if record is not None:
         # A missing result is reported by the run the gate starts or waits for

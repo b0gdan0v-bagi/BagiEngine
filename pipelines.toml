@@ -31,12 +31,21 @@ timeout-minutes = 180
 # --wait takes the result of a commit that was tested before
 steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} --wait --show-output"]
 
+# The same tar on the owner-only page demo-preview, which the gate opens; it does not wait for the tests (web_target.py)
+[pipelines.demo.jobs.preview]
+title = "To the page demo-preview"
+needs = ["web"]
+runs-on = ["macos"]
+branches = ["main"]
+env = { TODO_PUBLISH_FILE = "${artifacts.web.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
+steps = ["${python} tools/web/web_target.py --target engine-demo-preview --publish-file"]
+
 # Needs only what is tried: the owner does not wait for the tests, the publish jobs do
 [pipelines.demo.jobs.try]
-title = "Check the APK on the phone"
-needs = ["web", "apk"]
+title = "Check the demo and the APK"
+needs = ["preview", "apk"]
 branches = ["main"]
-gate = "Download the APK, install it and check it. Approve: it and the web demo go to the site as soon as the tests are green."
+gate = { ask = "Open the web demo, install the APK and check both. Approve: they go to the site as soon as the tests are green.", files = ["apk.apk"] }
 
 # The variables have the names BagiTodo's page Builds gives to the same scripts
 [pipelines.demo.jobs.publish-web]

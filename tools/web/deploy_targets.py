@@ -8,8 +8,8 @@ Two kinds. A Railway service: `service` (the Railway service) and `address` (the
 host name of the site that takes the build) and `page` (the name of the page it switches). A target has the pair of one kind and no key of
 the other. A Railway service may also name where it lives: `project` (the Railway project id) and `environment` (a name), both or neither.
 Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
-default main), `area` (the todo area `alltests.py --area` gets, default engine), and for a page of a site `access` (`open`, the default, or
-`approved`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`). Unknown keys are refused so that a typo cannot pass. Every
+default main), `area` (the todo area `alltests.py --area` gets, default engine), and for a page of a site `access` (`open`, the default,
+`approved` or `owner`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`). Unknown keys are refused so that a typo cannot pass. Every
 value ends up as one argument of a command or a part of a URL, never in a shell, and none can start with `-`, so the patterns below are
 strict on purpose. Standard library only.
 """
@@ -47,10 +47,12 @@ PLACE_KEYS = ("project", "environment")
 OPTIONAL_KEYS = ("base", "area", "access")
 ACCESS_OPEN = "open"
 ACCESS_APPROVED = "approved"
+# A preview page that only the owner can open: a publish to it skips the test gate (web_target.py)
+ACCESS_OWNER = "owner"
 PATTERNS = {
     "game": GAME_PATTERN, "preset": PRESET_PATTERN, "service": SERVICE_PATTERN, "address": ADDRESS_PATTERN,
     "site": SITE_PATTERN, "page": PAGE_PATTERN, "base": BASE_PATTERN, "area": AREA_PATTERN,
-    "access": re.compile(f"{ACCESS_OPEN}|{ACCESS_APPROVED}"),
+    "access": re.compile(f"{ACCESS_OPEN}|{ACCESS_APPROVED}|{ACCESS_OWNER}"),
     "project": PROJECT_PATTERN, "environment": ENVIRONMENT_PATTERN,
 }
 KIND_SERVICE = "service"
