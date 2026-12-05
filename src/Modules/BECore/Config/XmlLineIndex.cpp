@@ -58,8 +58,8 @@ namespace BECore {
         return StringView(node.value()).find_first_not_of(kXmlBlanks) != StringView::npos;
     }
 
-    pugi::xml_parse_result LoadXmlKeepingOuterText(pugi::xml_document& document, const void* data, size_t size, pugi::xml_encoding encoding) {
-        pugi::xml_parse_result result = document.load_buffer(data, size, pugi::parse_default | pugi::parse_fragment, encoding);
+    pugi::xml_parse_result LoadXmlKeepingOuterText(pugi::xml_document& document, const void* data, size_t size, pugi::xml_encoding encoding, unsigned flags) {
+        pugi::xml_parse_result result = document.load_buffer(data, size, flags | pugi::parse_fragment, encoding);
         if (result && result.encoding == pugi::encoding_utf8) {
             // In a fragment pugixml takes a '<' that ends a text outside the root, which a plain load refuses. It reads up to the first NUL
             const StringView text(static_cast<const char*>(data), size);

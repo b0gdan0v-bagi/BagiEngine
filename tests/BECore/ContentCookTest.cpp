@@ -1,8 +1,11 @@
 #include "ContentCookTest.h"
 
+#include <BECore/Application/CommandLine.h>
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Cook/ContentCook.h>
 #include <BECore/Cook/CookCommand.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -207,6 +210,23 @@ namespace BECore::Tests {
         EXPECT_EQ(FindRow(report, 0, "StrictProbe.xml")->outcome, CookOutcome::Failed);
         ASSERT_NE(FindRow(report, 0, "Probe.xml"), nullptr);
         EXPECT_EQ(FindRow(report, 0, "Probe.xml")->outcome, CookOutcome::Cooked) << "the lenient read of a cooker that did not ask for strict values stays lenient";
+    }
+
+    TEST_F(ContentCookTest, ARepeatedElementFailsOnlyUnderTheStrictConfigFlag) {
+        _tree.Write(0, "Probe.xml", "<CookProbe id=\"1\">\n  <items/>\n  <items/>\n</CookProbe>");
+        const CookReport lenient = Cook();
+        EXPECT_TRUE(lenient.Ok()) << lenient.ToText().c_str();
+
+        const auto before = CoreManager::GetCommandLine().GetArguments();
+        const Vector<String> arguments(before.begin(), before.end());
+        const Vector<String> strictArguments{String(kStrictConfigFlag)};
+        CoreManager::GetCommandLine().Set(strictArguments);
+        const CookReport strict = Cook();
+        CoreManager::GetCommandLine().Set(arguments);
+
+        EXPECT_FALSE(strict.Ok());
+        const String text = strict.ToText();
+        EXPECT_TRUE(Contains(text, "Repeated element 'items' (line 3)")) << text.c_str();
     }
 
     TEST_F(ContentCookTest, AFileThatDoesNotParseFailsTheCook) {

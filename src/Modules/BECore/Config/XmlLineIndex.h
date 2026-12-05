@@ -43,11 +43,11 @@ namespace BECore {
     [[nodiscard]] bool IsXmlText(pugi::xml_node node);
 
     /**
-     * @brief pugi's load_buffer with the default flags that also keeps the text outside the root element in the document
+     * @brief pugi's load_buffer with @p flags that also keeps the text outside the root element in the document
      *
      * What a plain load refuses in UTF-8 stays refused, and a text with no element is status_no_document_element; the document may then hold
      * nodes. The offsets of the nodes are those of @p data.
      */
-    [[nodiscard]] pugi::xml_parse_result LoadXmlKeepingOuterText(pugi::xml_document& document, const void* data, size_t size, pugi::xml_encoding encoding);
+    [[nodiscard]] pugi::xml_parse_result LoadXmlKeepingOuterText(pugi::xml_document& document, const void* data, size_t size, pugi::xml_encoding encoding, unsigned flags = pugi::parse_default);
 
 }  // namespace BECore

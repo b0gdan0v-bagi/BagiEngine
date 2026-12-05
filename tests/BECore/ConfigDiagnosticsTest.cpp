@@ -2,6 +2,9 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Config/ConfigFactory.h>
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Tests/TestList.h>
@@ -24,6 +27,27 @@ namespace BECore::Tests {
         constexpr const char* kTypoAttribute = "rendrer";
 
         constexpr StringView kSceneWithTypo = "<SceneManager><scenes><scene type=\"Scene\" name=\"Main\" nmae=\"x\"><nodes/></scene></scenes></SceneManager>";
+
+        // One layout fault each: a repeated attribute, a repeated element, a second root. All of them load without strict layout
+        constexpr StringView kRepeatedAttribute = "<root>\n  <tests>\n    <test type=\"EngineSmokeTest\" type=\"EngineSmokeTest\"/>\n  </tests>\n</root>\n";
+        constexpr StringView kRepeatedElement = "<root>\n  <tests/>\n  <tests/>\n</root>\n";
+        constexpr StringView kSecondRoot = "<root>\n  <tests/>\n</root>\n<extra/>\n";
+
+        constexpr StringView kSceneWithLayoutFaults = "<SceneManager><scenes><scene type=\"Scene\" name=\"Main\" name=\"Main\"><nodes/></scene></scenes></SceneManager><extra/>tail";
+
+        /// The errors of a TestList read through CreateDeserializer of @p configs
+        Vector<DeserializeError> ErrorsOfTestList(const ConfigManager& configs, const char* stem) {
+            const auto deserializer = configs.CreateDeserializer(StringView(stem));
+            if (!deserializer) {
+                ADD_FAILURE() << "no config " << stem;
+                return {};
+            }
+            const auto list = New<Tests::TestList>();
+            list->Deserialize(*deserializer);
+            deserializer->FinishLoad();
+            const auto& errors = deserializer->GetErrors();
+            return Vector<DeserializeError>(errors.begin(), errors.end());
+        }
 
         Vector<String> CopyOf(Span<const String> arguments) {
             return Vector<String>(arguments.begin(), arguments.end());
@@ -231,6 +255,57 @@ namespace BECore::Tests {
 
         CoreManager::GetFileSystem().Unmount(mount);
         RemoveDirectory(dir);
+    }
+
+    TEST_F(ConfigDiagnosticsTest, TheStrictFlagMakesTheLayoutOfAConfigStrict) {
+        const TestTempFolder folder{"ConfigDiagnosticsLayout"};
+        const Path dir(folder.PathOf("config"));
+        WriteFile(dir / "Attribute.xml", kRepeatedAttribute);
+        WriteFile(dir / "Element.xml", kRepeatedElement);
+        WriteFile(dir / "Root.xml", kSecondRoot);
+        FileSystem files;
+        ASSERT_TRUE(files.Mount(MountPoints::config, dir));
+        ConfigManager configs{files};
+        configs.Initialize();
+
+        for (const char* stem : {"Attribute", "Element", "Root"}) {
+            EXPECT_TRUE(ErrorsOfTestList(configs, stem).empty()) << stem;
+        }
+
+        SetStrictConfig();
+        const auto expectOne = [&](const char* stem, StringView message, int32_t line) {
+            const Vector<DeserializeError> errors = ErrorsOfTestList(configs, stem);
+            ASSERT_EQ(errors.size(), 1u) << stem;
+            EXPECT_EQ(errors[0].errorMessage, message) << stem;
+            EXPECT_EQ(errors[0].line, line) << stem;
+        };
+        expectOne("Attribute", "Repeated attribute 'type'", 3);
+        expectOne("Element", "Repeated element 'tests'", 3);
+        expectOne("Root", "More than one root element: 'extra'", 4);
+    }
+
+    TEST_F(ConfigDiagnosticsTest, TheSceneLoaderReadsOfStrictLayoutUnderTheStrictFlag) {
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromString(kSceneWithLayoutFaults));
+        const NodeFileLoader noNodeFiles = [](StringView, pugi::xml_document&, String& error) {
+            error = "no node files in this test";
+            return false;
+        };
+
+        SceneLoadFindings lenient;
+        LoadSceneManager(document.GetRoot(), noNodeFiles, "ProbeScene", &lenient);
+        EXPECT_TRUE(lenient.errors.empty());
+
+        SetStrictConfig();
+        SceneLoadFindings strict;
+        LogRecorder recorder;
+        LoadSceneManager(document.GetRoot(), noNodeFiles, "ProbeScene", &strict);
+        LogEvent::Flush();
+
+        EXPECT_EQ(strict.errors.size(), 3u);
+        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'ProbeScene'", "Repeated attribute 'name'"}), 1u);
+        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'ProbeScene'", "More than one root element: 'extra'"}), 1u);
+        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'ProbeScene'", "Text outside the root element"}), 1u);
     }
 
 }  // namespace BECore::Tests

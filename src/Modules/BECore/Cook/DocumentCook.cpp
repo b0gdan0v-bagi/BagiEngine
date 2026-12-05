@@ -1,5 +1,6 @@
 #include "DocumentCook.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/Reflection/BinarySerializer.h>
@@ -39,6 +40,7 @@ namespace BECore {
             return;
         }
         XmlDeserializer reader;
+        reader.SetStrictLayout(ConfigManager::IsStrictLayout());
         if (!reader.LoadFromXmlNode(root)) {
             findings.push_back("the document cannot be read");
             return;

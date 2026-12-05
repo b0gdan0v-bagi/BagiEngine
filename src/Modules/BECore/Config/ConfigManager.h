@@ -17,7 +17,7 @@
 
 namespace BECore {
 
-    /// The bare command-line flag that makes the findings of a config load errors (ConfigManager::GetDiagnostics)
+    /// The bare command-line flag that makes the findings of a config load errors (ConfigManager::GetDiagnostics) and its layout strict (IsStrictLayout)
     inline constexpr StringView kStrictConfigFlag = "--strict-config";
 
     /**
@@ -73,11 +73,14 @@ namespace BECore {
          */
         static DiagnosticsMode GetDiagnostics();
 
+        /// Whether a read of a config is of strict layout (IDeserializer::SetStrictLayout): with `--strict-config` only. Read and set like GetDiagnostics
+        static bool IsStrictLayout();
+
         /**
          * @brief Get an IDeserializer positioned at the root of a loaded config
          *
          * The one way to read a named config through the reflection: the caller does not pick XmlDeserializer itself.
-         * The deserializer has the diagnostics mode of GetDiagnostics(); the caller ends the read with FinishLoad().
+         * The deserializer has the diagnostics mode of GetDiagnostics() and the layout of IsStrictLayout(); the caller ends the read with FinishLoad().
          * The deserializer reads the cached document, so it must not outlive a ReloadConfig of that config.
          *
          * For a `.bin` it is a `BinaryDeserializer` over the content the entry owns (`LoadFromContent`): the file is read once and

@@ -99,7 +99,7 @@ A file that is slightly wrong does not stop the game. It is read, and what is wr
 [Warning] [12:00:00.000] Config 'SceneConfig': scenes[0].nodes[1].children[0].components[2].fontsize: Unknown attribute 'fontsize', did you mean 'fontSize'?
 ```
 
-The wording is the engine's. The title is drawn as before, because the key it did not know was skipped. An unknown key, a missing required field and a value outside its range are warnings, never silence (`src/Modules/BECore/Config/CLAUDE.md`, "Reading values"). Run with `--strict-config` and the same line is an `[Error]`; the demo still starts, and the title is drawn the same.
+The wording is the engine's. The title is drawn as before, because the key it did not know was skipped. An unknown key, a missing required field and a value outside its range are warnings, never silence (`src/Modules/BECore/Config/CLAUDE.md`, "Reading values"). Run with `--strict-config` and the same line is an `[Error]`; the demo still starts, and the title is drawn the same. The flag also makes errors of what a read would pass over in silence, such as an element written twice.
 
 <!-- command -->
 ```bash
