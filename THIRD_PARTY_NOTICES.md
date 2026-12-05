@@ -13,7 +13,7 @@ file. A new library adds its row here in the same commit.
 `CI/scripts/third_party_notices_bundle.py` writes the file a release build carries (`THIRD_PARTY_NOTICES.txt`) from these tables: every
 row except `build only` goes in with its condition, each licence text once; a licence kept in a source file goes in as an excerpt. A
 game's own `THIRD_PARTY_NOTICES.md` uses the same tables (paths relative to the game root, `In a game` read the same way) and adds its
-rows to the file.
+rows to the file. A row that ships without a licence file is a to-do for "Open points": the bundle only says that no file is included.
 
 ## Libraries
 
@@ -37,7 +37,8 @@ rows to the file.
 | `external/SDL_image/external/libwebp` | libwebp (Google), vendored by SDL_image | 1.3.2 | BSD 3-Clause | `external/SDL_image/external/libwebp/COPYING` | ships on desktop (`SDLIMAGE_WEBP`, off on the web) |
 | `external/SDL_image/external/libtiff` | libtiff, vendored by SDL_image | 4.6.0 | libtiff licence (BSD-like) | `external/SDL_image/external/libtiff/LICENSE.md` | ships on desktop where no system backend reads TIFF (Windows, Linux) |
 | `external/Vulkan-Headers` | Vulkan headers (Khronos) | 1.4.344 | Apache 2.0 or MIT | `external/Vulkan-Headers/LICENSE.md` | compiled in (headers only) |
-| `external/Vulkan-Loader` | Vulkan loader binaries (Khronos / LunarG SDK) | 1.4 (macOS `libvulkan.1.dylib`) | Apache 2.0 | none in the folder: see "Open points" | ships next to the executable with the Vulkan renderer |
+| `external/Vulkan-Loader` | Vulkan loader binaries (Khronos / LunarG SDK) | macOS `libvulkan.1.dylib`: 1.4.363 (LunarG Vulkan SDK 1.4.363.0); Windows `vulkan-1.dll`: from the Vulkan SDK of the build machine | Apache 2.0 | `external/Vulkan-Loader/LICENSE.txt` | ships next to the executable with the Vulkan renderer |
+| `external/Vulkan-Loader` | Parts of the Vulkan loader: cJSON 1.7.18 (Dave Gamble and cJSON contributors), the loader's JSON reader (Khronos, Valve, LunarG), dirent for Windows (Kevlin Henney) | those of the loader 1.4.363 | MIT; HPND (Kevlin Henney) for the Windows directory reader | `external/Vulkan-Loader/LICENSE-parts.txt` | ships inside the loader |
 | `external/googletest` | GoogleTest | 1.17.0 | BSD 3-Clause | `external/googletest/LICENSE` | build only (tests) |
 | `external/emsdk` | Emscripten SDK | 4.0.23 | MIT (Emscripten itself: MIT or University of Illinois NCSA) | `external/emsdk/LICENSE` | build only (the toolchain; its runtime in a web build is under the same licence) |
 
@@ -71,9 +72,9 @@ commit; it is never linked, copied into this repository or shipped. The structur
 
 ## Open points for the owner
 
-- **The Vulkan loader binaries** carry no licence file in `external/Vulkan-Loader` and no exact version (the macOS dylib says 1.4.0; the
-  Windows `vulkan-1.lib` none). The loader is Apache 2.0 (KhronosGroup/Vulkan-Loader): its `LICENSE.txt` should be added next to the
-  binaries, with the SDK version they came from.
+- **The Windows Vulkan loader**: the SDK version of the vendored `vulkan-1.lib` is unknown (`external/Vulkan-Loader/README.md`,
+  "Versions and licence"), and a Windows release should check that the loader of its `vulkan-1.dll` matches the parts listed in
+  `external/Vulkan-Loader/LICENSE-parts.txt`.
 - **SDL's `src/hidapi`** has three licence files (`LICENSE-bsd.txt`, `LICENSE-gpl3.txt`, `LICENSE-orig.txt`): it is used under BSD,
   as SDL does; nothing of the GPL option applies.
 - **{fmt}'s exception** lets a binary go without its notice; it is carried anyway with the others.

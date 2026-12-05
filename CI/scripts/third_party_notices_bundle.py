@@ -42,7 +42,7 @@ LINE_COMMENT = "//"
 SKIPPED = 77
 RULE = "=" * 78
 SUB_RULE = "-" * 78
-NO_LICENCE_FILE = "no licence file in the folder (the owner has to add one)"
+NO_LICENCE_FILE = "no licence file is included for this component"
 NOT_CHECKED_OUT = "licence file not available: the submodule is not checked out in this build"
 
 
