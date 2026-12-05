@@ -10,6 +10,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLEvents.h>
+#include <CoreSDL/SDLWebTextInput.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <chrono>
@@ -215,6 +216,13 @@ namespace BECore {
         if (!_isInitialized) {
             return;
         }
+
+#ifdef __EMSCRIPTEN__
+        // Before SDL's events: what was typed before a click of this frame belongs to the field the click may leave
+        if (PollWebTextInput(TextInput(), KeyboardReachesGame())) {
+            NoteKeyInput();
+        }
+#endif
 
         SDL_Event event;
         while (SDL_PollEvent(&event)) {

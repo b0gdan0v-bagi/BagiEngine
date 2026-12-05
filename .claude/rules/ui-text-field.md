@@ -53,6 +53,16 @@ In HTML it is an `<input>` (`ui-web.md`, "Elements"). A client reads and types i
 - Caret places are the pen positions `TextLayout` gives the glyphs (advances and kerning at the whole pixel size). A change in how a line is placed there must reach the field.
 - A click maps through the scale and the scroll of the last draw: what the person sees.
 
+## Platforms
+
+The field knows no platform: `UITextInput` asks the main window for text input and the platform layer gives it text, a composition and keys.
+
+- **Desktop** (SDL): text input of the window, with an input method; its candidate window is placed by the field's rect, in the editor's viewport too (`TextOutputPlacement`). A Viewport panel dragged into an OS window of its own gets no text: text input is started on the main window.
+- **Browser, mouse** (a fine pointer): SDL's own key events type. SDL has no composition there, so a language that needs an input method cannot be typed.
+- **Browser, touch** (a coarse pointer): `SDLWebTextInput` focuses a hidden `<input>` over the field, which opens the keyboard; autocorrect and capitals off, a numeric keyboard for the digits filter. Text, composition, Backspace and Enter come from the input; the other keys and chords of a hardware keyboard come through SDL. The field loses the focus when the input loses the browser's. The input takes no touch, so there is no paste menu.
+- **Seen** in headless Chromium only, with an emulated touch screen: typing, Backspace, a composition, Enter, a blur of the input and one paste. **Not checked on a device.** iOS Safari opens a keyboard only for a focus made inside the touch gesture, and ours comes a frame after the tap: it may open none. A keyboard hidden while the input keeps the focus (the hide button of some Android keyboards) is not seen: the field stays focused until a press elsewhere.
+- **Paste** in a browser is one per press (`Clipboard/CLAUDE.md`, "Browser").
+
 ## Validator
 
 A line higher than the rect is `TextDoesNotFit`. A value never is (it scrolls). A placeholder wider than the text area is content that can shrink.

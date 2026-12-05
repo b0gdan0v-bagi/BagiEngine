@@ -7,6 +7,7 @@
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLUtils.h>
 #include <CoreSDL/SDLWebCanvas.h>
+#include <CoreSDL/SDLWebTextInput.h>
 #include <CoreSDL/SDLWindowConfig.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/SDLWindowConfig.gen.hpp>
@@ -230,6 +231,9 @@ namespace BECore {
         // Before the start: Android places its keyboard by the area it finds then
         const SDL_Rect area = CoveringRect(request.area);
         SDL_SetTextInputArea(_window, &area, 0);
+#ifdef __EMSCRIPTEN__
+        StartWebTextInput(request);
+#endif
         if (SDL_TextInputActive(_window)) {
             return;
         }
@@ -243,6 +247,9 @@ namespace BECore {
         if (_window != nullptr) {
             SDL_StopTextInput(_window);
         }
+#ifdef __EMSCRIPTEN__
+        StopWebTextInput();
+#endif
     }
 
     bool SDLMainWindow::IsTextInputActive() const {
