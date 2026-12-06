@@ -175,7 +175,11 @@ namespace BECore {
 
     void LogPhysicsProblems(const IComponent& component, const ComponentProblems& problems) {
         for (const ComponentProblem& problem : problems.GetAll()) {
-            LOG_ERROR("Physics: {} of the node '{}': {}", component.GetTypeMeta().typeName, PhysicsNodePath(component.GetNode()), problem.message);
+            if (problem.severity == ContentSeverity::Error) {
+                LOG_ERROR("Physics: {} of the node '{}': {}", component.GetTypeMeta().typeName, PhysicsNodePath(component.GetNode()), problem.message);
+            } else {
+                LOG_WARNING("Physics: {} of the node '{}': {}", component.GetTypeMeta().typeName, PhysicsNodePath(component.GetNode()), problem.message);
+            }
         }
     }
 

@@ -24,6 +24,13 @@ namespace BECore {
             return Format("'{}' gives a {} of {} m, and the least Box2D holds is {} m: no shape is made", field, shape, metres, B2_LINEAR_SLOP);
         }
 
+        /// What every problem of a chain says
+        constexpr StringView kChainIs2D = "(a chain is a 2D shape, which a 3D world cannot take)";
+
+        constexpr int32_t kMinPolygonPoints = 3;
+        constexpr size_t kMinOpenChainPoints = 2;
+        constexpr size_t kMinLoopChainPoints = 3;
+
         String OutOfReach(StringView field) {
             return Format("with this '{}', the offset and the scales the shape reaches farther than {} m from its body, or is not a number: no shape is made", field, PhysicsLimits::kMaxMetres);
         }
@@ -32,8 +39,8 @@ namespace BECore {
 
     bool ColliderPlacement::operator==(const ColliderPlacement& other) const {
         const auto same = [](b2Vec2 left, b2Vec2 right) { return left.x == right.x && left.y == right.y; };
-        return hasBox == other.hasBox && unitsPerMeter == other.unitsPerMeter && turn.c == other.turn.c && turn.s == other.turn.s && same(boxSize, other.boxSize) && same(center, other.center) &&
-               same(scale, other.scale) && same(origin, other.origin) && same(bodyScale, other.bodyScale);
+        return hasBox == other.hasBox && onDynamicBody == other.onDynamicBody && unitsPerMeter == other.unitsPerMeter && turn.c == other.turn.c && turn.s == other.turn.s &&
+               same(boxSize, other.boxSize) && same(center, other.center) && same(scale, other.scale) && same(origin, other.origin) && same(bodyScale, other.bodyScale);
     }
 
     Optional<ColliderPlacement> PlaceCollider(const SceneNode& bodyNode, const PhysicsFrame& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter) {
@@ -131,21 +138,125 @@ namespace BECore {
         }
     }
 
-    void ColliderShapeBuilder::AddHull(Span<const b2Vec2> points, StringView field) {
+    bool ColliderShapeBuilder::IsMirrored() const {
+        return (_placement.scale.x < 0.0f) != (_placement.scale.y < 0.0f) != ((_placement.bodyScale.x < 0.0f) != (_placement.bodyScale.y < 0.0f));
+    }
+
+    void ColliderShapeBuilder::AddCapsule(float radius, float height, CapsuleAxis axis) {
+        if (IsFlat()) {
+            return;
+        }
+        if (height < 0.0f) {
+            Refuse("height", Format("'height' is {}, below 0: no shape is made", height));
+            return;
+        }
+        if (axis == CapsuleAxis::Z || height <= 2.0f * radius) {
+            AddCircle(radius);
+            return;
+        }
+        const b2Vec2 along = axis == CapsuleAxis::X ? MapAxisX() : MapAxisY();
+        const float acrossStretch = b2Length(axis == CapsuleAxis::X ? MapAxisY() : MapAxisX());
+        const float round = radius * acrossStretch / _placement.unitsPerMeter;
+        const float half = 0.5f * height * b2Length(along) / _placement.unitsPerMeter - round;
+        const b2Vec2 center = Map({0.0f, 0.0f});
+        if (round < B2_LINEAR_SLOP) {
+            Refuse("radius", TooSmall("radius", "capsule radius", round));
+        } else if (!std::isfinite(round) || !std::isfinite(half) || !IsWithinReach(center, eastl::max(half, 0.0f) + round)) {
+            Refuse("height", OutOfReach("height"));
+        } else if (2.0f * half <= B2_LINEAR_SLOP) {
+            // The scales left no segment between the round ends
+            _geometry.kind = ColliderShapeKind::Circle;
+            _geometry.circle = {center, round};
+        } else {
+            const b2Vec2 reach = b2MulSV(half, b2Normalize(along));
+            _geometry.kind = ColliderShapeKind::Capsule;
+            _geometry.capsule = {b2Sub(center, reach), b2Add(center, reach), round};
+        }
+    }
+
+    void ColliderShapeBuilder::AddPolygon(Span<const Vec2> points) {
+        if (IsFlat()) {
+            return;
+        }
+        const auto count = static_cast<int32_t>(points.size());
+        if (count < kMinPolygonPoints || count > B2_MAX_POLYGON_VERTICES) {
+            Refuse("points", Format("'points' holds {}, and a polygon takes {} to {}: no shape is made", count, kMinPolygonPoints, B2_MAX_POLYGON_VERTICES));
+            return;
+        }
+        b2Vec2 mapped[B2_MAX_POLYGON_VERTICES];
+        for (int32_t i = 0; i < count; ++i) {
+            mapped[i] = Map({points[i].x, points[i].y});
+        }
+        const int32_t corners = AddHull({mapped, static_cast<size_t>(count)}, "points");
+        if (corners != 0 && corners < count) {
+            _problems.Add(ContentSeverity::Warning, "points",
+                          Format("the shape is the convex hull of 'points', which leaves out {} of {} (inside it, on an edge or on another)", count - corners, count));
+        }
+    }
+
+    void ColliderShapeBuilder::RefuseChain(StringView field, StringView message) {
+        Refuse(field, Format("{}: no shape is made {}", message, kChainIs2D));
+    }
+
+    void ColliderShapeBuilder::AddChain(Span<const Vec2> points, bool loop) {
+        if (IsFlat()) {
+            return;
+        }
+        if (_placement.onDynamicBody) {
+            RefuseChain({}, "a chain has no mass, so a dynamic body cannot take it");
+            return;
+        }
+        const size_t least = loop ? kMinLoopChainPoints : kMinOpenChainPoints;
+        if (points.size() < least) {
+            RefuseChain("points", Format("'points' holds {}, and {} takes at least {}", points.size(), loop ? "a loop" : "an open chain", least));
+            return;
+        }
+        Vector<b2Vec2>& chain = _geometry.chain;
+        chain.reserve(points.size());
+        for (const Vec2 point : points) {
+            chain.push_back(Map({point.x, point.y}));
+        }
+        // The solid side goes with the order of the points, which a mirror turns round
+        if (IsMirrored()) {
+            eastl::reverse(chain.begin(), chain.end());
+        }
+        const size_t count = chain.size();
+        // The ghost points of an open chain continue its end segments
+        _geometry.ghost1 = loop ? chain.back() : b2Sub(b2MulSV(2.0f, chain[0]), chain[1]);
+        _geometry.ghost2 = loop ? chain.front() : b2Sub(b2MulSV(2.0f, chain[count - 1]), chain[count - 2]);
+        if (!IsWithinReach(_geometry.ghost1, 0.0f) || !IsWithinReach(_geometry.ghost2, 0.0f) || !eastl::all_of(chain.begin(), chain.end(), [](b2Vec2 point) { return IsWithinReach(point, 0.0f); })) {
+            RefuseChain("points", OutOfReach("points"));
+            return;
+        }
+        const auto apart = [](b2Vec2 left, b2Vec2 right) { return b2DistanceSquared(left, right) > B2_LINEAR_SLOP * B2_LINEAR_SLOP; };
+        bool distinct = apart(_geometry.ghost1, chain.front()) && apart(chain.back(), _geometry.ghost2);
+        for (size_t i = 1; i < count; ++i) {
+            distinct = distinct && apart(chain[i - 1], chain[i]);
+        }
+        if (!distinct) {
+            RefuseChain("points", Format("two neighbours of 'points' are closer than {} m", B2_LINEAR_SLOP));
+            return;
+        }
+        _geometry.kind = ColliderShapeKind::Chain;
+        _geometry.loop = loop;
+    }
+
+    int32_t ColliderShapeBuilder::AddHull(Span<const b2Vec2> points, StringView field) {
         for (const b2Vec2 point : points) {
             if (!IsWithinReach(point, 0.0f)) {
                 Refuse(field, OutOfReach(field));
-                return;
+                return 0;
             }
         }
         const b2Hull hull = b2ComputeHull(points.data(), static_cast<int32_t>(points.size()));
         // Far from the origin of a body the rounding can leave a hull that Box2D would assert on
         if (hull.count < 3 || !b2ValidateHull(&hull)) {
             Refuse(field, Format("'{}' gives no convex area that Box2D holds (points closer than {} m, or all on a line): no shape is made", field, B2_LINEAR_SLOP));
-            return;
+            return 0;
         }
         _geometry.kind = ColliderShapeKind::Polygon;
         _geometry.polygon = b2MakePolygon(&hull, 0.0f);
+        return hull.count;
     }
 
 }  // namespace BECore

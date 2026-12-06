@@ -110,7 +110,7 @@ namespace BECore {
     /// The path of @p node, for a message
     [[nodiscard]] String PhysicsNodePath(const SceneNode& node);
 
-    /// One error in the log for each of @p problems, naming @p component and its node
+    /// One line in the log for each of @p problems, of its severity, naming @p component and its node
     void LogPhysicsProblems(const IComponent& component, const ComponentProblems& problems);
 
 }  // namespace BECore

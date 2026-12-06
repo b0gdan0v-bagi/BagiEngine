@@ -37,6 +37,7 @@ namespace BECore {
         ColliderComponent* component = nullptr;
         RigidBodyComponent* owner = nullptr;  // as the tree was when its structure was last read
         b2ShapeId shape = b2_nullShapeId;     // stays behind, invalid, when Box2D destroys it with its body
+        b2ChainId chain = b2_nullChainId;     // of a chain collider, which has no shape of its own
         b2BodyId builtOn = b2_nullBodyId;     // with built: what the last try to make the shape was for
         ColliderPlacement built;
         bool stale = true;      // to be made again whatever the placement says

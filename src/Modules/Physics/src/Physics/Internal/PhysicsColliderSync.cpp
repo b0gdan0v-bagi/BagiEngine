@@ -18,6 +18,23 @@ namespace BECore {
             record.reported = found;
         }
 
+        /// A chain takes the surface, the filter and the owner of @p shape; it has no density and is no sensor
+        b2ChainId MakeChain(b2BodyId body, const b2ShapeDef& shape, const ColliderGeometry& geometry) {
+            b2ChainDef definition = b2DefaultChainDef();
+            definition.points = geometry.chain.data();
+            definition.pointCount = static_cast<int32_t>(geometry.chain.size());
+            definition.isLoop = geometry.loop;
+            if (!geometry.loop) {
+                definition.ghost1 = geometry.ghost1;
+                definition.ghost2 = geometry.ghost2;
+            }
+            definition.materials = &shape.material;
+            definition.materialCount = 1;
+            definition.filter = shape.filter;
+            definition.userData = shape.userData;
+            return b2CreateChain(body, &definition);
+        }
+
         void MakeShape(PhysicsWorld2DState& state, PhysicsColliderRecord& record, b2BodyId body) {
             const ColliderComponent& component = *record.component;
             ComponentProblems problems;
@@ -47,6 +64,12 @@ namespace BECore {
                 case ColliderShapeKind::Polygon:
                     record.shape = b2CreatePolygonShape(body, &definition, &geometry.polygon);
                     break;
+                case ColliderShapeKind::Capsule:
+                    record.shape = b2CreateCapsuleShape(body, &definition, &geometry.capsule);
+                    break;
+                case ColliderShapeKind::Chain:
+                    record.chain = MakeChain(body, definition, geometry);
+                    break;
             }
         }
 
@@ -60,7 +83,7 @@ namespace BECore {
                 record.stale = true;
                 return;
             }
-            const Optional<ColliderPlacement> placement = PlaceCollider(record.owner->GetNode(), owner->seen.above, component.GetNode(), component.GetOffset(), state.unitsPerMeter);
+            Optional<ColliderPlacement> placement = PlaceCollider(record.owner->GetNode(), owner->seen.above, component.GetNode(), component.GetOffset(), state.unitsPerMeter);
             if (!placement) {
                 owner->wake |= DestroyPhysicsShape(record);
                 record.stale = true;
@@ -72,6 +95,7 @@ namespace BECore {
                 }
                 return;
             }
+            placement->onDynamicBody = b2Body_GetType(owner->body) == b2_dynamicBody;
             if (!record.stale && B2_ID_EQUALS(record.builtOn, owner->body) && *placement == record.built) {
                 return;
             }
@@ -86,12 +110,17 @@ namespace BECore {
     }  // namespace
 
     bool DestroyPhysicsShape(PhysicsColliderRecord& record) {
-        const bool made = b2Shape_IsValid(record.shape);
-        if (made) {
+        const bool shape = b2Shape_IsValid(record.shape);
+        if (shape) {
             b2DestroyShape(record.shape, true);
         }
+        const bool chain = b2Chain_IsValid(record.chain);
+        if (chain) {
+            b2DestroyChain(record.chain);
+        }
         record.shape = b2_nullShapeId;
-        return made;
+        record.chain = b2_nullChainId;
+        return shape || chain;
     }
 
     void SyncPhysicsColliders(PhysicsWorld2DState& state) {

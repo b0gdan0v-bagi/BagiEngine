@@ -19,12 +19,13 @@ Positions, sizes, offsets and linear velocities are in scene units (+Y down, as 
 
 - A body needs a `RigidBodyComponent` and a `TransformComponent`. Its origin is the pivot of the node's box in the world.
 - A collider belongs to the body of its node, else of the nearest ancestor with a `RigidBodyComponent`, disabled or refused ones included; with none it takes no part. Its offset is from the centre of its node's box; geometry and offset are scaled by the scales from its node up. A box turned under a body whose scale is uneven becomes a parallelogram; a circle stays round, as large as the larger stretch.
+- Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), made with `b2CreateChain` so a record holds a shape or a chain, and has no mass, so a dynamic body refuses it. A mirroring scale reverses the order of a chain's points to keep the solid side.
 - A disabled body stays in the world, switched off, and starts with the velocities of its fields when switched on; a disabled collider has no shape. **A dynamic body without mass (no enabled shape with a density) is not pulled by gravity.**
 - Layers are names; a world gives each a bit as a shape first asks for it, and a mask is the layers a shape meets.
 
 ## What is refused
 
-No number of a file or a client reaches Box2D unchecked (`Internal/PhysicsRules`, which holds the ranges), since a refused input there is an assertion. A value out of range is clamped; a shape or a body that cannot be made is left out. Either is one `LOG_ERROR` naming the node, repeated only after a write of the component or after the cause went and came back, and the same finding of `content_validate`.
+No number of a file or a client reaches Box2D unchecked (`Internal/PhysicsRules`, which holds the ranges), since a refused input there is an assertion. A value out of range is clamped; a shape or a body that cannot be made is left out. Either is one `LOG_ERROR` naming the node, repeated only after a write of the component or after the cause went and came back, and the same finding of `content_validate`; a warning (a point a polygon's hull drops) is a `LOG_WARNING` the same way.
 
 - **No body:** no transform; a scale above it that is not even and positive; a dynamic body below one that is not static (the two would fight over the pose); a place too far or not a number. The body comes back at the first step after the cause went.
 - **No shape:** an uneven scale between its node and the body's; a size Box2D cannot hold; a size of 0 that should fit a box the node has not. The body node's own scale and the collider node's may be uneven or negative; a scale of 0 gives no shape and no error.

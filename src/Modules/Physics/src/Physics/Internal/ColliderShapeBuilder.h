@@ -5,6 +5,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Internal/PhysicsPose.h>
 #include <box2d/collision.h>
 #include <box2d/math_functions.h>
@@ -29,6 +30,7 @@ namespace BECore {
         b2Vec2 origin{0.0f, 0.0f};     // the pivot of that node from the pivot of the body's node, in the box space of the latter
         b2Vec2 bodyScale{1.0f, 1.0f};  // of the body's node times those above it
         float unitsPerMeter = 1.0f;
+        bool onDynamicBody = false;
 
         [[nodiscard]] bool operator==(const ColliderPlacement& other) const;
     };
@@ -36,17 +38,23 @@ namespace BECore {
     /**
      * @brief The placement of a collider with the offset @p offset on @p node, in the body of @p bodyNode, which is that node or one above it
      *
+     * `onDynamicBody` is left false: the caller knows the body.
      * @p aboveBody is ComposeAbove(bodyNode). Empty when a scale of a node between the two is not even and positive.
      */
     [[nodiscard]] Optional<ColliderPlacement> PlaceCollider(const SceneNode& bodyNode, const PhysicsFrame& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter);
 
-    CORE_ENUM(ColliderShapeKind, uint8_t, None, Circle, Polygon)
+    CORE_ENUM(ColliderShapeKind, uint8_t, None, Circle, Polygon, Capsule, Chain)
 
     /// What Box2D is to make of one collider, in metres from the origin of its body
     struct ColliderGeometry {
         ColliderShapeKind kind = ColliderShapeKind::None;
         b2Circle circle{};
         b2Polygon polygon{};
+        b2Capsule capsule{};
+        Vector<b2Vec2> chain;       // the points, in the order that leaves the solid side where the component has it
+        b2Vec2 ghost1{0.0f, 0.0f};  // with ghost2: of an open chain
+        b2Vec2 ghost2{0.0f, 0.0f};
+        bool loop = false;
     };
 
     /**
@@ -76,6 +84,16 @@ namespace BECore {
         void AddCircle(float radius);
         /// A box about the centre with its sides along the axes of the node
         void AddBox(Vec2 size);
+        /**
+         * @brief A segment through the centre along @p axis of the node, rounded by @p radius, @p height long from end to end
+         *
+         * Along Z, and where the height leaves no segment, it is a circle. The radius is scaled across the axis and the height along it.
+         */
+        void AddCapsule(float radius, float height, CapsuleAxis axis);
+        /// The convex hull of @p points, which are measured from the centre
+        void AddPolygon(Span<const Vec2> points);
+        /// The line through @p points, measured from the centre; Chain2DColliderComponent says which side of it is solid
+        void AddChain(Span<const Vec2> points, bool loop);
 
         [[nodiscard]] const ColliderGeometry& GetGeometry() const {
             return _geometry;
@@ -89,8 +107,11 @@ namespace BECore {
         [[nodiscard]] b2Vec2 MapAxisY() const;
         /// True where a scale of zero leaves nothing to make
         [[nodiscard]] bool IsFlat() const;
-        /// The convex hull of @p points, in the body in metres, as the polygon of the shape
-        void AddHull(Span<const b2Vec2> points, StringView field);
+        /// True where the scales show the geometry as in a mirror
+        [[nodiscard]] bool IsMirrored() const;
+        /// The convex hull of @p points, in the body in metres, as the polygon of the shape; the number of its corners, 0 when there is none
+        int32_t AddHull(Span<const b2Vec2> points, StringView field);
+        void RefuseChain(StringView field, StringView message);
 
         const ColliderPlacement& _placement;
         ComponentProblems& _problems;

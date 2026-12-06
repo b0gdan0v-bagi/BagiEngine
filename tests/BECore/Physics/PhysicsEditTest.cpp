@@ -6,8 +6,6 @@
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Components/RectComponent.h>
-#include <BECore/Scene/SceneValidate.h>
-#include <BECore/Widgets/ContentFindings.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Physics/Components/BoxColliderComponent.h>
@@ -62,21 +60,6 @@ namespace BECore::Tests {
                     most = eastl::max(most, polygon.vertices[i].x);
                 }
                 return (most - least) * Physics().GetState().unitsPerMeter;
-            }
-
-            ContentFindings Validate() const {
-                ContentFindings findings;
-                ValidateSceneContent(Main(), {}, findings);
-                return findings;
-            }
-
-            static size_t CountFindings(const ContentFindings& findings, ContentSeverity severity, StringView node, StringView field, StringView part) {
-                size_t count = 0;
-                for (const ContentFinding& finding : findings.GetKept()) {
-                    const bool matches = finding.kind == ContentFindingKind::Component && finding.severity == severity && finding.node == node && finding.field == field;
-                    count += matches && StringView(finding.message).find(part) != StringView::npos ? 1 : 0;
-                }
-                return count;
             }
 
             static size_t Errors(const LogRecorder& log, std::initializer_list<StringView> parts) {

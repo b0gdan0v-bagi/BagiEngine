@@ -6,7 +6,9 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneValidate.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Widgets/ContentFindings.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -118,6 +120,21 @@ namespace BECore::Tests {
             SceneNode& inserted = Require(node);
             EXPECT_TRUE(Main().InsertNode(eastl::move(node)));
             return inserted;
+        }
+
+        ContentFindings Validate() const {
+            ContentFindings findings;
+            ValidateSceneContent(Main(), {}, findings);
+            return findings;
+        }
+
+        static size_t CountFindings(const ContentFindings& findings, ContentSeverity severity, StringView node, StringView field, StringView part) {
+            size_t count = 0;
+            for (const ContentFinding& finding : findings.GetKept()) {
+                const bool matches = finding.kind == ContentFindingKind::Component && finding.severity == severity && finding.node == node && finding.field == field;
+                count += matches && StringView(finding.message).find(part) != StringView::npos ? 1 : 0;
+            }
+            return count;
         }
 
         IntrusivePtr<SceneManager> _manager;

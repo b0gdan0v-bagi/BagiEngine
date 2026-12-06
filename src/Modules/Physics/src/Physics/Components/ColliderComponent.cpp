@@ -3,6 +3,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <Generated/ColliderComponent.gen.hpp>
+#include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/ColliderShapeBuilder.h>
 #include <Physics/Internal/PhysicsLayers.h>
 #include <Physics/Internal/PhysicsPose.h>
@@ -45,10 +46,12 @@ namespace BECore {
         // Without a body the geometry is checked as if the node had one of its own; a scale refused above the body is the body's finding
         const SceneNode& origin = bodyNode != nullptr ? *bodyNode : node;
         const PhysicsFrame above = ComposeAbove(origin).value_or(PhysicsFrame{});
-        const Optional<ColliderPlacement> placement = PlaceCollider(origin, above, node, _offset, FindUnitsPerMeter(node));
+        Optional<ColliderPlacement> placement = PlaceCollider(origin, above, node, _offset, FindUnitsPerMeter(node));
         if (!placement) {
             problems.Add(ContentSeverity::Error, {}, "a scale between the body and the collider is not even and positive: no shape is made");
         } else if (CheckOffset(_offset, problems)) {
+            const RigidBodyComponent* const body = FindBodyComponent(origin);
+            placement->onDynamicBody = body != nullptr && body->GetBodyType() == RigidBodyType::Dynamic;
             ColliderShapeBuilder builder(*placement, problems);
             BuildShape(builder);
         }
