@@ -18,6 +18,7 @@ namespace BECore {
             {"check", ICON_LC_CHECK},
             {"check-check", ICON_LC_CHECK_CHECK},
             {"chevron-down", ICON_LC_CHEVRON_DOWN},
+            {"circle", ICON_LC_CIRCLE},
             {"circle-alert", ICON_LC_CIRCLE_ALERT},
             {"circle-plus", ICON_LC_CIRCLE_PLUS},
             {"circle-x", ICON_LC_CIRCLE_X},
@@ -89,6 +90,7 @@ namespace BECore {
             {"smartphone", ICON_LC_SMARTPHONE},
             {"sparkles", ICON_LC_SPARKLES},
             {"square", ICON_LC_SQUARE},
+            {"square-dashed", ICON_LC_SQUARE_DASHED},
             {"step-forward", ICON_LC_STEP_FORWARD},
             {"tablet", ICON_LC_TABLET},
             {"trash-2", ICON_LC_TRASH_2},
@@ -97,6 +99,7 @@ namespace BECore {
             {"undo-2", ICON_LC_UNDO_2},
             {"unplug", ICON_LC_UNPLUG},
             {"volume-2", ICON_LC_VOLUME_2},
+            {"weight", ICON_LC_WEIGHT},
             {"x", ICON_LC_X},
         };
 

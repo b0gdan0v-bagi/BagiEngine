@@ -26,7 +26,7 @@ namespace BECore::Tests {
     namespace {
 
         /// The engine folders that declare components; the registry also holds the components of the tests, which need no category
-        constexpr StringView kEngineSourceFolders[] = {"src/Modules/BECore", "src/Modules/RmlUiHost"};
+        constexpr StringView kEngineSourceFolders[] = {"src/Modules/BECore", "src/Modules/Physics", "src/Modules/RmlUiHost"};
         constexpr StringView kClassMarker = "BE_CLASS(";
         constexpr size_t kMinEngineComponents = 10;
 

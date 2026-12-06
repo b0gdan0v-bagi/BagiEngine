@@ -51,7 +51,7 @@ namespace BECore {
     };
 
     /// The component categories the editor has colours of its own for (`ComponentCategories`); a game's category takes none of these names
-    inline constexpr StringView kBuiltInComponentCategories[] = {"ui", "render", "animation", "audio", "logic"};
+    inline constexpr StringView kBuiltInComponentCategories[] = {"ui", "render", "animation", "audio", "logic", "physics"};
 
     /// A component category as a game declares it (GameEditorTools::AddCategory)
     struct GameToolCategory {

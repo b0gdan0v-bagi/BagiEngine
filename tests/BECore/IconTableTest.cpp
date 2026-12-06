@@ -18,6 +18,10 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Physics/Components/BoxColliderComponent.h>
+#include <Physics/Components/PhysicsWorld2DComponent.h>
+#include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/SphereColliderComponent.h>
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
@@ -228,11 +232,13 @@ namespace BECore::Tests {
 
     TEST(IconTableTest, EveryIconOfTheEnginesComponentsResolves) {
         const ClassMeta metas[] = {
-            TransformComponent::GetStaticTypeMeta(),     SpriteRendererComponent::GetStaticTypeMeta(),
-            QuadRendererComponent::GetStaticTypeMeta(),  TextComponent::GetStaticTypeMeta(),
-            UICanvasComponent::GetStaticTypeMeta(),      ClickableComponent::GetStaticTypeMeta(),
-            RenderProbeComponent::GetStaticTypeMeta(),   ChangeToRandomColorDebugComponent::GetStaticTypeMeta(),
-            PointerTargetComponent::GetStaticTypeMeta(), RectComponent::GetStaticTypeMeta(),
+            TransformComponent::GetStaticTypeMeta(),      SpriteRendererComponent::GetStaticTypeMeta(),
+            QuadRendererComponent::GetStaticTypeMeta(),   TextComponent::GetStaticTypeMeta(),
+            UICanvasComponent::GetStaticTypeMeta(),       ClickableComponent::GetStaticTypeMeta(),
+            RenderProbeComponent::GetStaticTypeMeta(),    ChangeToRandomColorDebugComponent::GetStaticTypeMeta(),
+            PointerTargetComponent::GetStaticTypeMeta(),  RectComponent::GetStaticTypeMeta(),
+            PhysicsWorld2DComponent::GetStaticTypeMeta(), RigidBodyComponent::GetStaticTypeMeta(),
+            SphereColliderComponent::GetStaticTypeMeta(), BoxColliderComponent::GetStaticTypeMeta(),
         };
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();
