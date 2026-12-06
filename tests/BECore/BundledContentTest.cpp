@@ -89,6 +89,84 @@ namespace BECore::Tests {
         EXPECT_FALSE(GetFileInfo((destination / "bagi-files.txt").View()).has_value());
     }
 
+    TEST(BundledContentTest, UnpackFolderIsNeverTheAssetFolder) {
+        const Path storage("/storage");
+
+        EXPECT_NE(BundleUnpackFolder(storage), storage / BundleLayout::kFolder);
+        EXPECT_NE(BundleUnpackFolder(storage).Filename().View(), BundleLayout::kFolder);
+        EXPECT_EQ(BundleUnpackFolder(storage).Parent(), storage);
+    }
+
+    TEST(BundledContentTest, StaleLegacyCopyIsRemovedBeforeTheUnpack) {
+        const TestTempFolder folder("BundledContentLegacy");
+        const Path source(folder.PathOf("apk"));
+        const Path storage(folder.PathOf("storage"));
+        WriteBundle(storage / BundleLayout::kFolder, "old");
+        WriteFile(storage / BundleLayout::kFolder / "content/game/config/Old.xml", "<old/>");
+        WriteBundle(source, "new");
+
+        const auto unpacked = UnpackBundleIntoStorage(source, storage);
+
+        ASSERT_TRUE(unpacked.has_value());
+        EXPECT_EQ(*unpacked, storage / BundleLayout::kUnpackedFolder);
+        EXPECT_FALSE(GetFileInfo((storage / BundleLayout::kFolder).View()).has_value());
+        EXPECT_EQ(ReadFile(*unpacked / "bagi-files.txt"), ReadFile(source / "bagi-files.txt"));
+        EXPECT_EQ(ReadFile(*unpacked / "content/engine/config/A.xml"), "<engine/>");
+    }
+
+    TEST(BundledContentTest, LegacyCopyThatIsAPlainFileIsRemovedToo) {
+        const TestTempFolder folder("BundledContentLegacyFile");
+        const Path source(folder.PathOf("apk"));
+        const Path storage(folder.PathOf("storage"));
+        WriteFile(storage / BundleLayout::kFolder, "not a folder");
+        WriteBundle(source, "one");
+
+        ASSERT_TRUE(UnpackBundleIntoStorage(source, storage).has_value());
+
+        EXPECT_FALSE(GetFileInfo((storage / BundleLayout::kFolder).View()).has_value());
+        EXPECT_TRUE(GetFileInfo((storage / BundleLayout::kUnpackedFolder / "bagi-files.txt").View()).has_value());
+    }
+
+    TEST(BundledContentTest, UpdateOverAnInstalledCopyUnpacksTheNewContent) {
+        const TestTempFolder folder("BundledContentUpdate");
+        const Path source(folder.PathOf("apk"));
+        const Path storage(folder.PathOf("storage"));
+        WriteBundle(source, "one");
+        ASSERT_TRUE(UnpackBundleIntoStorage(source, storage).has_value());
+        WriteBundle(source, "two");
+        WriteFile(source / "content/engine/config/A.xml", "<changed/>");
+
+        const auto unpacked = UnpackBundleIntoStorage(source, storage);
+
+        ASSERT_TRUE(unpacked.has_value());
+        EXPECT_EQ(ReadFile(*unpacked / "content/engine/config/A.xml"), "<changed/>");
+    }
+
+    TEST(BundledContentTest, SameBuildKeepsTheCopyAtTheNextStart) {
+        const TestTempFolder folder("BundledContentRestart");
+        const Path source(folder.PathOf("apk"));
+        const Path storage(folder.PathOf("storage"));
+        WriteBundle(source, "one");
+        const auto first = UnpackBundleIntoStorage(source, storage);
+        ASSERT_TRUE(first.has_value());
+        WriteFile(*first / "content/engine/config/A.xml", "<edited/>");
+
+        ASSERT_TRUE(UnpackBundleIntoStorage(source, storage).has_value());
+
+        EXPECT_EQ(ReadFile(*first / "content/engine/config/A.xml"), "<edited/>");
+    }
+
+    TEST(BundledContentTest, UnpackRefusesToRemoveItsOwnSource) {
+        const TestTempFolder folder("BundledContentOwnSource");
+        const Path bundle(folder.PathOf("bundle"));
+        WriteBundle(bundle, "one");
+
+        EXPECT_FALSE(UnpackBundle(bundle, bundle).has_value());
+
+        EXPECT_EQ(ReadFile(bundle / "content/engine/config/A.xml"), "<engine/>");
+        EXPECT_EQ(ReadFile(bundle / "bagi-files.txt"), "one\nbagi-package.txt\ncontent/engine/config/A.xml\ncontent/game/assets/b.png\n");
+    }
+
     TEST(BundledContentTest, DesktopHasNoMobileStorage) {
         EXPECT_TRUE(MobileAppStorage().Empty());
     }

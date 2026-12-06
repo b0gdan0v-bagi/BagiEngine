@@ -43,7 +43,8 @@ int RunApplication(int argc, const char* const* argv) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_GAME_WEB_ROOT);
     }
 #elif defined(PLATFORM_ANDROID)
-    // The APK's content can be opened but not listed, so it is unpacked into the app's storage (once per build) and read from there.
+    // The APK's content can be opened but not listed, so it is unpacked into the app's storage (once per build) and read from there:
+    // from a folder of its own, since a relative read of the APK's folder would find a copy of that name first (BundleLayout).
     // The storage is also the working directory: what the engine writes by a relative name (the log, imgui.ini) lands in the app's
     // own folder, the only one it may write to. The loggers are not up yet, so a failure goes to logcat through SDL
     const BECore::Path storage = BECore::MobileAppStorage();
@@ -51,14 +52,14 @@ int RunApplication(int argc, const char* const* argv) {
         SDL_Log("The app's storage folder is not available: '%s'", storage.CStr());
         return -1;
     }
-    const BECore::Path unpacked = storage / BECore::BundleLayout::kFolder;
-    if (auto result = BECore::UnpackBundle(BECore::Path(BECore::BundleLayout::kFolder), unpacked); !result) {
-        SDL_Log("The app's content cannot be unpacked: %s", result.error().c_str());
+    const auto unpacked = BECore::UnpackBundleIntoStorage(BECore::Path(BECore::BundleLayout::kFolder), storage);
+    if (!unpacked) {
+        SDL_Log("The app's content cannot be unpacked: %s", unpacked.error().c_str());
         return -1;
     }
-    const auto packaged = BECore::FindPackagedContentRoots(unpacked);
+    const auto packaged = BECore::FindPackagedContentRoots(*unpacked);
     if (!packaged) {
-        SDL_Log("The app's content has no package marker: '%s'", unpacked.CStr());
+        SDL_Log("The app's content has no package marker: '%s'", unpacked->CStr());
         return -1;
     }
     BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);

@@ -56,6 +56,19 @@ Entry: `engine-third-party-notices`. Bump: patch.
 - A row without a licence file reads "no licence file is included for this component" in the notices file players get, instead of a note addressed to the owner. Adapt: nothing.
 - `check_third_party_notices.py` checks a row's licence file even when the row's path is a submodule that is not checked out. Adapt: a game's notices row must name a licence file that exists in its checkout.
 
+## 0.37.2 - 2026-12-05 - An updated APK reads its own content on Android, not the copy of its first install
+
+Entry: `engine-android-bundle-stale-update`. Bump: patch.
+
+### Added
+
+- `BundleLayout::kUnpackedFolder`, `BundleUnpackFolder(storage)` and `UnpackBundleIntoStorage(source, storage)` (`BECore/FileSystem/BundledContent.h`): the start of a mobile app removes the bundle copy of an older engine from the storage and unpacks into a folder of its own.
+
+### Changed
+
+- On Android the APK's bundle is unpacked into `<internal storage>/bagi-unpacked`, and the old `<internal storage>/bagi` is removed at the first start. SDL3 opens a relative path in the internal storage before the assets, so the old copy was read as the source: an APK installed over an older one kept the content of the first install (a grey screen after a content version bump). Adapt: nothing; an installed game gets the new content at its next start.
+- `UnpackBundle` refuses a destination equal to its source. Adapt: nothing.
+
 ## 0.37.1 - 2026-12-04 - A moving sprite costs less on the CPU again after transform-3d, though not quite what it did before
 
 Entry: `perf-transform-3d`. Bump: patch.
