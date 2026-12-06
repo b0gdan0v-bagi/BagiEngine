@@ -13,8 +13,6 @@ namespace BECore {
     class RigidBodyComponent;
     class Scene;
     class SceneNode;
-    struct PhysicsBodyRecord;
-    struct PhysicsColliderRecord;
     struct PhysicsWorld2DState;
 
     /**
@@ -45,8 +43,10 @@ namespace BECore {
         void AddBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         void RemoveBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         void ApplyEnabled(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
-        void ApplyLinearVelocity(const RigidBodyComponent& component, const Vec3& velocity, PassKey<RigidBodyComponent>);
-        void ApplyAngularVelocity(const RigidBodyComponent& component, const Vec3& velocity, PassKey<RigidBodyComponent>);
+        void ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>);
+        /// After the velocity field was set by code: into the body, when there is one
+        void ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        void ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         /// Empty while the component has no Box2D body that is switched on
         [[nodiscard]] Optional<Vec3> FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
         [[nodiscard]] Optional<Vec3> FindAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
@@ -54,6 +54,8 @@ namespace BECore {
 
         void AddCollider(ColliderComponent& component, PassKey<ColliderComponent>);
         void RemoveCollider(ColliderComponent& component, PassKey<ColliderComponent>);
+        /// After a field of the collider was written from outside: its shape is made anew at the next step
+        void ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>);
 
     private:
         /// Makes the Box2D world with the settings of @p settings; false when Box2D has no place for one more
@@ -61,11 +63,8 @@ namespace BECore {
         /// Destroys the Box2D world; the components stay registered
         void Drop();
         void SortRecordsByTree();
-        /// Brings the Box2D bodies and shapes up to what the registered components are now
-        void ApplyChanges();
-        void CreateBody(PhysicsBodyRecord& record);
-        void CreateShape(PhysicsColliderRecord& record);
-        void WriteBack();
+        /// Reads again who owns each collider and what stands above each body, after a change of the components or a move of a node
+        void ReadStructure();
 
         Scene& _scene;
         UniquePtr<PhysicsWorld2DState> _state;

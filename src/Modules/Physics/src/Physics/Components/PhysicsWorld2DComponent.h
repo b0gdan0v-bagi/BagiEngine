@@ -32,6 +32,7 @@ namespace BECore {
         void OnPropertyWritten(StringView /*field*/) override {
             Apply();
         }
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
         bool WantsInspectorWrites() const override {
             return true;
         }

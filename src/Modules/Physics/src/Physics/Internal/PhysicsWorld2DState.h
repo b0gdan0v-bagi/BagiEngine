@@ -3,8 +3,12 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <Physics/Box2dTaskBridge.h>
+#include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/ColliderShapeBuilder.h>
 #include <Physics/Internal/PhysicsLayers.h>
+#include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRecords.h>
+#include <Physics/Internal/PhysicsRules.h>
 #include <box2d/id.h>
 #include <box2d/math_functions.h>
 #include <cstdint>
@@ -13,17 +17,30 @@ namespace BECore {
 
     class ColliderComponent;
     class PhysicsWorld2DComponent;
-    class RigidBodyComponent;
 
     struct PhysicsBodyRecord {
         RigidBodyComponent* component = nullptr;
         b2BodyId body = b2_nullBodyId;
-        b2Rot rotation = b2Rot_identity;  // of the body, as last taken from the transform or given to it
+        PhysicsBodyInputs seen;                   // of the node, as last taken from it or written into it
+        b2Transform pose = b2Transform_identity;  // of the body in metres, as last given to it or read from it
+        RigidBodySettings applied;                // the fields as the body last took them
+        b2Vec2 ownVelocity{0.0f, 0.0f};           // with ownSpin: of a driven kinematic body, given back after the step
+        float ownSpin = 0.0f;
+        PhysicsBodyRefusal refused = PhysicsBodyRefusal::None;  // why there is no body, and that was logged
+        bool underMovingBody = false;                           // as the tree was when its structure was last read
+        bool driven = false;                                    // carried to a target in this step
+        bool wake = false;                                      // moved or reshaped from outside: what touches it wakes after the step
+        bool reported = false;                                  // a value out of range was logged
     };
 
     struct PhysicsColliderRecord {
         ColliderComponent* component = nullptr;
-        b2ShapeId shape = b2_nullShapeId;  // stays behind, invalid, when Box2D destroys it with its body
+        RigidBodyComponent* owner = nullptr;  // as the tree was when its structure was last read
+        b2ShapeId shape = b2_nullShapeId;     // stays behind, invalid, when Box2D destroys it with its body
+        b2BodyId builtOn = b2_nullBodyId;     // with built: what the last try to make the shape was for
+        ColliderPlacement built;
+        bool stale = true;      // to be made again whatever the placement says
+        bool reported = false;  // what keeps it from being what was written was logged
     };
 
     /// What a PhysicsWorld2D holds
@@ -36,7 +53,9 @@ namespace BECore {
         b2WorldId world = b2_nullWorldId;
         float unitsPerMeter = 0.0f;  // of the built world, as subSteps
         int32_t subSteps = 0;
-        uint32_t threads = 0;  // PhysicsWorld2D::SetThreadCount()
+        uint32_t threads = 0;        // PhysicsWorld2D::SetThreadCount()
+        uint64_t seenMoveCount = 0;  // Scene::GetMoveCount() when the structure was last read
+        bool structureStale = true;  // bodies or colliders came, left or changed their type: who owns what is read again
         bool buildFailureReported = false;
     };
 

@@ -1,10 +1,62 @@
 #include "ColliderComponent.h"
 
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <Generated/ColliderComponent.gen.hpp>
+#include <Physics/Internal/ColliderShapeBuilder.h>
+#include <Physics/Internal/PhysicsLayers.h>
+#include <Physics/Internal/PhysicsPose.h>
+#include <Physics/Internal/PhysicsRules.h>
+#include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsWorld2D.h>
 
 namespace BECore {
+
+    namespace {
+
+        /// A warning for each name of the mask of @p collider that is the layer of no collider of @p world
+        void ReportUnknownLayers(const ColliderComponent& collider, const PhysicsWorld2D& world, ComponentProblems& problems) {
+            const auto& records = world.GetState().colliders.GetAll();
+            for (const PoolString name : collider.GetCollisionMask()) {
+                const PoolString layer = PhysicsLayers::Resolve(name);
+                const bool known = eastl::any_of(records.begin(), records.end(), [layer](const PhysicsColliderRecord& record) {
+                    return record.component != nullptr && PhysicsLayers::Resolve(record.component->GetCollisionLayer()) == layer;
+                });
+                if (!known) {
+                    problems.Add(ContentSeverity::Warning, "collisionMask", Format("'{}' of the mask is the layer of no collider of the scene", layer.CStr()));
+                }
+            }
+        }
+
+    }  // namespace
+
+    void ColliderComponent::OnPropertyWritten(StringView /*field*/) {
+        if (_world != nullptr) {
+            _world->ApplyChange(*this, {});
+        }
+    }
+
+    void ColliderComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
+        static_cast<void>(CheckMaterial(*this, problems));
+        const SceneNode* const bodyNode = FindBodyNode(node);
+        if (bodyNode == nullptr) {
+            problems.Add(ContentSeverity::Warning, {}, "neither this node nor one above holds a RigidBodyComponent, so the collider takes no part");
+        }
+        // Without a body the geometry is checked as if the node had one of its own; a scale refused above the body is the body's finding
+        const SceneNode& origin = bodyNode != nullptr ? *bodyNode : node;
+        const PhysicsFrame above = ComposeAbove(origin).value_or(PhysicsFrame{});
+        const Optional<ColliderPlacement> placement = PlaceCollider(origin, above, node, _offset, FindUnitsPerMeter(node));
+        if (!placement) {
+            problems.Add(ContentSeverity::Error, {}, "a scale between the body and the collider is not even and positive: no shape is made");
+        } else if (CheckOffset(_offset, problems)) {
+            ColliderShapeBuilder builder(*placement, problems);
+            BuildShape(builder);
+        }
+        const Scene* const scene = node.TryGetScene();
+        if (const PhysicsWorld2D* const world = scene != nullptr ? scene->FindSystem<PhysicsWorld2D>() : nullptr) {
+            ReportUnknownLayers(*this, *world, problems);
+        }
+    }
 
     void ColliderComponent::OnAttached() {
         if (Scene* const scene = GetNode().TryGetScene()) {

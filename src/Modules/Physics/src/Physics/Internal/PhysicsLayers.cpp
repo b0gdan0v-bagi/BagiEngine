@@ -3,9 +3,7 @@
 namespace BECore {
 
     uint64_t PhysicsLayers::GetBit(PoolString name) {
-        if (name.Empty()) {
-            name = "Default"_intern;
-        }
+        name = Resolve(name);
         auto found = eastl::find(_names.begin(), _names.end(), name);
         if (found == _names.end()) {
             if (_names.size() == kMaxLayers) {

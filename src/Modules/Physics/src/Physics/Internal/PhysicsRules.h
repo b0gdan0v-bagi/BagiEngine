@@ -1,0 +1,116 @@
+#pragma once
+
+#include <BECore/Math/Vec3.h>
+#include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <box2d/math_functions.h>
+#include <cstdint>
+
+/**
+ * @file PhysicsRules.h
+ * @brief What of the content a physics world takes: the ranges of the fields and which body owns which node
+ *
+ * No number from a file or a client reaches Box2D unchecked, since a refused input there is an assertion. A run logs what is found here and
+ * `content_validate` lists it.
+ */
+
+namespace BECore {
+
+    class ColliderComponent;
+    class IComponent;
+    class PhysicsWorld2DComponent;
+    class RigidBodyComponent;
+    class SceneNode;
+    struct PhysicsBodyInputs;
+    struct RigidBodySettings;
+
+    namespace PhysicsLimits {
+        /// How far from the origin a body may stand and a shape may reach from its body, in metres: Box2D's own bound of a sane position
+        inline constexpr float kMaxMetres = 1.0e5f;
+        /// Of the product of the scales above a body
+        inline constexpr float kMinScale = 1.0e-6f;
+        inline constexpr float kMaxScale = 1.0e6f;
+        inline constexpr float kDefaultUnitsPerMeter = 100.0f;
+        inline constexpr float kMinUnitsPerMeter = 1.0e-3f;
+        inline constexpr float kMaxUnitsPerMeter = 1.0e6f;
+        inline constexpr int32_t kMinSubSteps = 1;
+        inline constexpr int32_t kMaxSubSteps = 64;
+        inline constexpr float kDefaultGravity = 9.81f;
+        inline constexpr float kMaxGravity = 1.0e5f;  // of each axis, in m/s^2
+        inline constexpr float kMaxGravityScale = 1.0e4f;
+        inline constexpr float kMaxSpeed = 1.0e5f;         // of each axis, in m/s
+        inline constexpr float kMaxAngularSpeed = 1.0e5f;  // in rad/s
+        inline constexpr float kMaxDamping = 1.0e5f;
+        /// A density is 0 or at least this: the inverse of a mass near nothing is not a number
+        inline constexpr float kMinDensity = 1.0e-6f;
+        inline constexpr float kMaxDensity = 1.0e6f;
+        inline constexpr float kMaxFriction = 1.0e4f;
+        inline constexpr float kMaxRestitution = 1.0e2f;
+    }  // namespace PhysicsLimits
+
+    /// The settings of a world as Box2D takes them
+    struct PhysicsWorldValues {
+        b2Vec2 gravity{0.0f, 0.0f};
+        float unitsPerMeter = PhysicsLimits::kDefaultUnitsPerMeter;
+        int32_t subSteps = PhysicsLimits::kMinSubSteps;
+    };
+
+    /// The numbers of a body as Box2D takes them, lengths in metres
+    struct PhysicsBodyValues {
+        b2Vec2 linearVelocity{0.0f, 0.0f};
+        float angularVelocity = 0.0f;
+        float linearDamping = 0.0f;
+        float angularDamping = 0.0f;
+        float gravityScale = 1.0f;
+    };
+
+    /// The numbers of the surface and the matter of a shape as Box2D takes them
+    struct PhysicsMaterial {
+        float density = 0.0f;
+        float friction = 0.0f;
+        float restitution = 0.0f;
+    };
+
+    /// Why a RigidBodyComponent has no body in the world
+    CORE_ENUM(PhysicsBodyRefusal, uint8_t, None, NoTransform, UnevenScaleAbove, MovingBodyAbove, OutOfReach)
+
+    // Each check gives the value the world takes and adds to @p problems an error of the field where that is not the value that was written
+
+    [[nodiscard]] PhysicsWorldValues CheckWorldValues(const PhysicsWorld2DComponent& component, ComponentProblems& problems);
+    [[nodiscard]] PhysicsBodyValues CheckBodyValues(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);
+    /// @p velocity in scene units per second, the answer in metres per second
+    [[nodiscard]] b2Vec2 CheckLinearVelocity(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems);
+    [[nodiscard]] float CheckAngularVelocity(const Vec3& velocity, ComponentProblems& problems);
+    [[nodiscard]] float CheckLinearDamping(float damping, ComponentProblems& problems);
+    [[nodiscard]] float CheckAngularDamping(float damping, ComponentProblems& problems);
+    [[nodiscard]] float CheckGravityScale(float scale, ComponentProblems& problems);
+    [[nodiscard]] PhysicsMaterial CheckMaterial(const ColliderComponent& component, ComponentProblems& problems);
+    /// False, with the error, for an offset that is not a place
+    [[nodiscard]] bool CheckOffset(const Vec3& offset, ComponentProblems& problems);
+
+    /// The first RigidBodyComponent of @p node, null without one
+    [[nodiscard]] RigidBodyComponent* FindBodyComponent(const SceneNode& node);
+
+    /// The nearest of @p node and the nodes above it that holds a RigidBodyComponent, whose body the colliders of @p node belong to; null without one
+    [[nodiscard]] const SceneNode* FindBodyNode(const SceneNode& node);
+
+    /// The nearest node above @p node with a body that is not static; null without one
+    [[nodiscard]] const SceneNode* FindMovingBodyNodeAbove(const SceneNode& node);
+
+    /// The units per metre of the world of the scene of @p node, the default one for a node of a scene without a world and of no scene
+    [[nodiscard]] float FindUnitsPerMeter(const SceneNode& node);
+
+    /// Where a body of @p inputs stands, in metres; empty when that is farther than Box2D takes, or is not a number
+    [[nodiscard]] Optional<b2Transform> ToBodyPose(const PhysicsBodyInputs& inputs, float unitsPerMeter);
+
+    /// For a person, why @p node has no body; @p refusal is not None
+    [[nodiscard]] String DescribeBodyRefusal(PhysicsBodyRefusal refusal, const SceneNode& node);
+
+    /// The path of @p node, for a message
+    [[nodiscard]] String PhysicsNodePath(const SceneNode& node);
+
+    /// One error in the log for each of @p problems, naming @p component and its node
+    void LogPhysicsProblems(const IComponent& component, const ComponentProblems& problems);
+
+}  // namespace BECore

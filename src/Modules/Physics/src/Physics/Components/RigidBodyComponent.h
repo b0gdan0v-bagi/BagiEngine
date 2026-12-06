@@ -14,13 +14,28 @@ namespace BECore {
     /// Static stays where it is put, Kinematic moves by its velocity and nothing pushes it, Dynamic is moved by forces and contacts
     CORE_ENUM(RigidBodyType, uint8_t, Static, Kinematic, Dynamic)
 
+    /// The fields of a RigidBodyComponent as they are written, which for the velocities is not what a body of a live world has reached
+    struct RigidBodySettings {
+        RigidBodyType bodyType = RigidBodyType::Dynamic;
+        Vec3 linearVelocity;
+        Vec3 angularVelocity;
+        float linearDamping = 0.0f;
+        float angularDamping = 0.0f;
+        float gravityScale = 1.0f;
+        bool fixedRotation = false;
+        bool bullet = false;
+        bool sleepAllowed = true;
+    };
+
     /**
-     * @brief Makes its node a body of the physics world of the scene (PhysicsWorld2DComponent); the colliders of the node are its shapes
+     * @brief Makes its node a body of the physics world of the scene (PhysicsWorld2DComponent); the colliders of the node, and of those below it
+     * down to the next body, are its shapes
      *
      * The origin of the body is the pivot of the node's box (the position without a RectComponent). The step of the world writes where a dynamic
      * or kinematic body went into the TransformComponent, without which no body is made; nor is one made below a scale that is not even and
-     * positive. The flag of IComponent::IsEnabled() takes the body out of the simulation. Velocities are in scene units per second, the angular
-     * one in radians per second, of which 2D reads z.
+     * positive, nor a dynamic one below a body that is not static. A write of the transform or of the box from outside teleports the body; a
+     * kinematic body whose parents alone moved is driven after them. The flag of IComponent::IsEnabled() takes the body out of the simulation.
+     * Velocities are in scene units per second, the angular one in radians per second, of which 2D reads z.
      */
     class RigidBodyComponent : public IComponent {
         BE_CLASS(RigidBodyComponent, ICON = weight, CATEGORY = physics)
@@ -30,6 +45,8 @@ namespace BECore {
 
         void OnAttached() override;
         void OnDetached() override;
+        void OnPropertyWritten(StringView field) override;
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
         bool WantsInspectorWrites() const override {
             return true;
         }
@@ -69,6 +86,10 @@ namespace BECore {
 
         /// False without a body, and for one that sleeps
         [[nodiscard]] bool IsAwake() const;
+
+        [[nodiscard]] RigidBodySettings GetSettings() const {
+            return {_bodyType, _linearVelocity, _angularVelocity, _linearDamping, _angularDamping, _gravityScale, _fixedRotation, _bullet, _sleepAllowed};
+        }
 
     protected:
         void OnEnabledChanged() override;

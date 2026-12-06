@@ -14,10 +14,12 @@ namespace BECore {
     class PhysicsWorld2D;
 
     /**
-     * @brief The base of a shape of a RigidBodyComponent of the same node; without one, and while it is disabled, it takes no part in the physics world
+     * @brief The base of a shape of a body: that of the RigidBodyComponent of its node, else of the nearest node above with one; without one, and
+     * while it is disabled, it takes no part in the physics world
      *
-     * The geometry is measured from the centre of the node's box moved by `offset`, in the space of the node, and is scaled by its scale. Two shapes
-     * meet when the layer of each is in the mask of the other.
+     * The geometry is measured from the centre of the node's box moved by `offset`, in the space of the node, and is scaled by its scale and by
+     * those of the nodes up to the body and above it; the scales between its node and the node of the body are even and positive, else no shape
+     * is made. Two shapes meet when the layer of each is in the mask of the other.
      */
     class ColliderComponent : public IComponent {
         BE_CLASS(ColliderComponent, ICON = shapes, CATEGORY = physics)
@@ -27,6 +29,8 @@ namespace BECore {
 
         void OnAttached() override;
         void OnDetached() override;
+        void OnPropertyWritten(StringView field) override;
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
         bool WantsInspectorWrites() const override {
             return true;
         }

@@ -1,51 +1,100 @@
 #pragma once
 
 #include <BECore/Math/Vec2.h>
-#include <box2d/id.h>
-#include <box2d/types.h>
+#include <BECore/Math/Vec3.h>
+#include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <Physics/Internal/PhysicsPose.h>
+#include <box2d/collision.h>
+#include <box2d/math_functions.h>
+#include <cstdint>
 
 namespace BECore {
 
-    /// Where the geometry of one collider goes in its body
+    class SceneNode;
+
+    /**
+     * @brief Where the geometry of one collider goes in its body. Compared from step to step, so a write that moves or reshapes it shows
+     *
+     * A point `p` of the geometry, from the centre of the box of the collider's node moved by its offset, in the space of that node, is at
+     * `bodyScale * (origin + turn (scale * (center + p)))` from the origin of the body.
+     */
     struct ColliderPlacement {
         b2Vec2 boxSize{0.0f, 0.0f};  // of the node of the collider
-        b2Vec2 center{0.0f, 0.0f};   // the centre of that box moved by the offset of the collider, from the origin of the body, before the scale
-        b2Vec2 scale{1.0f, 1.0f};    // of the node times those above it
+        bool hasBox = false;
+        b2Vec2 center{0.0f, 0.0f};     // the centre of that box moved by the offset, from the pivot of that node
+        b2Vec2 scale{1.0f, 1.0f};      // of that node times those between it and the node of the body
+        b2Rot turn = b2Rot_identity;   // of that node against the body
+        b2Vec2 origin{0.0f, 0.0f};     // the pivot of that node from the pivot of the body's node, in the box space of the latter
+        b2Vec2 bodyScale{1.0f, 1.0f};  // of the body's node times those above it
         float unitsPerMeter = 1.0f;
+
+        [[nodiscard]] bool operator==(const ColliderPlacement& other) const;
     };
 
     /**
-     * @brief Makes the Box2D shape of a collider: ColliderComponent::BuildShape() gives the geometry in the scene units of its node, before any scale
+     * @brief The placement of a collider with the offset @p offset on @p node, in the body of @p bodyNode, which is that node or one above it
      *
-     * A shape with no area Box2D can hold (a side or a radius under its slop, a number that is not finite) is not made.
+     * @p aboveBody is ComposeAbove(bodyNode). Empty when a scale of a node between the two is not even and positive.
+     */
+    [[nodiscard]] Optional<ColliderPlacement> PlaceCollider(const SceneNode& bodyNode, const PhysicsFrame& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter);
+
+    CORE_ENUM(ColliderShapeKind, uint8_t, None, Circle, Polygon)
+
+    /// What Box2D is to make of one collider, in metres from the origin of its body
+    struct ColliderGeometry {
+        ColliderShapeKind kind = ColliderShapeKind::None;
+        b2Circle circle{};
+        b2Polygon polygon{};
+    };
+
+    /**
+     * @brief Makes the geometry of a collider: ColliderComponent::BuildShape() gives it in the scene units of its node, before any scale
+     *
+     * What Box2D cannot hold (too small, too far, not a number) gives no shape and an error in the problems. A scale of zero gives no shape and
+     * no error.
      */
     class ColliderShapeBuilder {
     public:
-        ColliderShapeBuilder(b2BodyId body, const b2ShapeDef& definition, const ColliderPlacement& placement) : _body(body), _definition(definition), _placement(placement) {}
+        ColliderShapeBuilder(const ColliderPlacement& placement, ComponentProblems& problems) : _placement(placement), _problems(problems) {}
 
         /// The size of the box of the collider's node, zero without a RectComponent
         [[nodiscard]] Vec2 GetBoxSize() const {
             return {_placement.boxSize.x, _placement.boxSize.y};
         }
+        [[nodiscard]] bool HasBox() const {
+            return _placement.hasBox;
+        }
+
+        /// No shape, because of @p field
+        void Refuse(StringView field, StringView message);
+        /// No shape: @p field asks for a size of the box of the node, which has none
+        void RefuseUnfitted(StringView field);
 
         /// A circle about the centre; it stays round under an uneven scale, as large as the larger side
         void AddCircle(float radius);
         /// A box about the centre with its sides along the axes of the node
         void AddBox(Vec2 size);
 
-        /// The shape made, null when there is none
-        [[nodiscard]] b2ShapeId GetShape() const {
-            return _shape;
+        [[nodiscard]] const ColliderGeometry& GetGeometry() const {
+            return _geometry;
         }
 
     private:
-        /// The centre in the body, in metres
-        [[nodiscard]] b2Vec2 GetCenter() const;
+        /// The point @p fromCentre of the geometry, in the body, in metres
+        [[nodiscard]] b2Vec2 Map(b2Vec2 fromCentre) const;
+        /// The x and the y axis of the collider's node as the body sees them, scale included, in scene units
+        [[nodiscard]] b2Vec2 MapAxisX() const;
+        [[nodiscard]] b2Vec2 MapAxisY() const;
+        /// True where a scale of zero leaves nothing to make
+        [[nodiscard]] bool IsFlat() const;
+        /// The convex hull of @p points, in the body in metres, as the polygon of the shape
+        void AddHull(Span<const b2Vec2> points, StringView field);
 
-        b2BodyId _body;
-        const b2ShapeDef& _definition;
-        ColliderPlacement _placement;
-        b2ShapeId _shape = b2_nullShapeId;
+        const ColliderPlacement& _placement;
+        ComponentProblems& _problems;
+        ColliderGeometry _geometry;
     };
 
 }  // namespace BECore

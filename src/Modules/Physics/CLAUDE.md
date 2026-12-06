@@ -18,14 +18,28 @@ Positions, sizes, offsets and linear velocities are in scene units (+Y down, as 
 ## Bodies and shapes
 
 - A body needs a `RigidBodyComponent` and a `TransformComponent`. Its origin is the pivot of the node's box in the world.
-- A shape belongs to the body of its own node. Its offset is from the centre of the node's box, and geometry and offset are scaled by the node's scale. A shape with no usable size is not made.
+- A collider belongs to the body of its node, else of the nearest ancestor with a `RigidBodyComponent`, disabled or refused ones included; with none it takes no part. Its offset is from the centre of its node's box; geometry and offset are scaled by the scales from its node up. A box turned under a body whose scale is uneven becomes a parallelogram; a circle stays round, as large as the larger stretch.
 - A disabled body stays in the world, switched off, and starts with the velocities of its fields when switched on; a disabled collider has no shape. **A dynamic body without mass (no enabled shape with a density) is not pulled by gravity.**
 - Layers are names; a world gives each a bit as a shape first asks for it, and a mask is the layers a shape meets.
-- **Above a body every scale is uniform and positive**, else no body is made. The node's own scale may be anything.
+
+## What is refused
+
+No number of a file or a client reaches Box2D unchecked (`Internal/PhysicsRules`, which holds the ranges), since a refused input there is an assertion. A value out of range is clamped; a shape or a body that cannot be made is left out. Either is one `LOG_ERROR` naming the node, repeated only after a write of the component or after the cause went and came back, and the same finding of `content_validate`.
+
+- **No body:** no transform; a scale above it that is not even and positive; a dynamic body below one that is not static (the two would fight over the pose); a place too far or not a number. The body comes back at the first step after the cause went.
+- **No shape:** an uneven scale between its node and the body's; a size Box2D cannot hold; a size of 0 that should fit a box the node has not. The body node's own scale and the collider node's may be uneven or negative; a scale of 0 gives no shape and no error.
 
 ## A step
 
-In the simulation pass (after the fixed one): changes since the last step (bodies, then shapes; a world just built takes them in **tree order**, later ones in the order they registered), `b2World_Step`, then the move events write the transforms of the bodies that moved. A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A component that leaves takes its body or shape at once; what is added waits for the step.
+In the simulation pass (after the fixed one): what came and went (a world just built takes bodies, then shapes, in **tree order**, later ones in the order they registered), then **writes from outside**, `b2World_Step`, and the move events write the transforms of the bodies that moved.
+
+- Writes from outside are found by comparing: a body keeps what it last took from its node or wrote into it (local pose, pivot, the composed pose above), a shape where it was last put (`ColliderPlacement`). So a setter, a tween, a drag or an undo needs no hook, and what nobody touched is neither remade nor rewritten.
+- The body's own transform or box changed: a **teleport**, velocity kept. Only a parent moved: a static or dynamic body teleports, a kinematic one is **driven** there (`b2Body_SetTargetTransform`) on top of its own velocity, which it gets back after the step; a way too long for Box2D's speed cap is a teleport. What touched a teleported or reshaped body wakes, before and after the step.
+- Parents are read ahead of the step, so a **static or kinematic child of a body that moves in the step follows one step later**.
+- Ownership is read again when a body or a collider comes or leaves, a body type is written, or `Scene::GetMoveCount()` moved.
+- Fields are not compared: a write reaches the live world through a setter or `OnPropertyWritten(field)`; with no field named, a body applies only the fields that differ from what it last took, so an inspector edit of the damping keeps the velocity reached.
+- A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A kinematic body writes nothing it has no velocity for: its node is the exact statement of where it was carried.
+- A component that leaves takes its body or shape at once; what is added waits for the step.
 
 ## 3D-ready data
 

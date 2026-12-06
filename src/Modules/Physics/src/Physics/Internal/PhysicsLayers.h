@@ -15,6 +15,11 @@ namespace BECore {
     public:
         static constexpr size_t kMaxLayers = 64;
 
+        /// The layer a name stands for
+        [[nodiscard]] static PoolString Resolve(PoolString name) {
+            return name.Empty() ? "Default"_intern : name;
+        }
+
         /// The category of a shape in the layer @p name
         [[nodiscard]] uint64_t GetBit(PoolString name);
         /// The mask of a shape that meets the layers of @p names, every layer when there is none

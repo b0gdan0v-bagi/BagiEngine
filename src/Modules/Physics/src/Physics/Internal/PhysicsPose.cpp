@@ -3,6 +3,7 @@
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Physics/Internal/PhysicsRules.h>
 #include <cmath>
 #include <numbers>
 
@@ -33,8 +34,17 @@ namespace BECore {
             return true;
         }
 
-        bool ComposeChain(const SceneNode* node, PhysicsFrame& frame) {
-            return node == nullptr || (ComposeChain(node->GetParent(), frame) && AppendNode(*node, frame));
+        /// The nodes from below @p top, which is null for all of them, down to @p node
+        bool ComposeChain(const SceneNode* node, const SceneNode* top, PhysicsFrame& frame) {
+            return node == nullptr || node == top || (ComposeChain(node->GetParent(), top, frame) && AppendNode(*node, frame));
+        }
+
+        Optional<PhysicsFrame> Compose(const SceneNode* node, const SceneNode* top) {
+            PhysicsFrame frame;
+            if (!ComposeChain(node, top, frame) || !(frame.scale >= PhysicsLimits::kMinScale && frame.scale <= PhysicsLimits::kMaxScale)) {
+                return {};
+            }
+            return frame;
         }
 
     }  // namespace
@@ -70,21 +80,25 @@ namespace BECore {
     }
 
     Optional<PhysicsFrame> ComposeAbove(const SceneNode& node) {
-        PhysicsFrame frame;
-        if (!ComposeChain(node.GetParent(), frame)) {
-            return {};
-        }
-        return frame;
+        return Compose(node.GetParent(), nullptr);
     }
 
-    b2Transform ComposePose(const PhysicsFrame& above, const SceneNode& node, const TransformComponent& transform) {
+    Optional<PhysicsFrame> ComposeBetween(const SceneNode& top, const SceneNode& node) {
+        return Compose(node.GetParent(), &top);
+    }
+
+    PhysicsBodyInputs ReadBodyInputs(const SceneNode& node, const TransformComponent& transform, const PhysicsFrame& above) {
         const Vec2 position = transform.GetPosition2D();
-        const b2Vec2 pivot = above.Apply(b2Add({position.x, position.y}, PhysicsBoxPivot(node)));
-        return {pivot, b2NormalizeRot(b2MulRot(above.rotation, PhysicsHeading(transform.GetRotation())))};
+        return {{position.x, position.y}, transform.GetRotation(), PhysicsBoxPivot(node), above};
     }
 
-    void WritePivot(const PhysicsFrame& above, b2Vec2 pivot, const SceneNode& node, TransformComponent& transform) {
-        const b2Vec2 position = b2Sub(above.Invert(pivot), PhysicsBoxPivot(node));
+    b2Transform ComposePose(const PhysicsBodyInputs& inputs) {
+        const b2Vec2 pivot = inputs.above.Apply(b2Add(inputs.position, inputs.pivot));
+        return {pivot, b2NormalizeRot(b2MulRot(inputs.above.rotation, PhysicsHeading(inputs.rotation)))};
+    }
+
+    void WritePivot(const PhysicsBodyInputs& inputs, b2Vec2 pivot, TransformComponent& transform) {
+        const b2Vec2 position = b2Sub(inputs.above.Invert(pivot), inputs.pivot);
         transform.SetPosition2D({position.x, position.y});
     }
 
