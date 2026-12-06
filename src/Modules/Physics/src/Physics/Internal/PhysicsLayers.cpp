@@ -2,6 +2,10 @@
 
 namespace BECore {
 
+    PoolString PhysicsLayers::Resolve(PoolString name) {
+        return name.Empty() ? "Default"_intern : name;
+    }
+
     uint64_t PhysicsLayers::GetBit(PoolString name) {
         name = Resolve(name);
         auto found = eastl::find(_names.begin(), _names.end(), name);

@@ -66,9 +66,9 @@ Contract in `Box2dTaskBridge.h`; what the code does not say:
 The same steps give the same bits on every platform and with any number of workers, as long as:
 
 - every source that includes a Box2D header compiles with `BE_DETERMINISTIC_FLOAT_OPTION` (`cmake/BagiEngine.cmake`; Box2D's inline math compiles in the includer), and never with fast math;
-- Box2D keeps upstream's SIMD choice and single precision (`src/Modules/box2d/CMakeLists.txt`).
+- Box2D keeps upstream's SIMD choice and single precision (`src/Modules/box2d/CMakeLists.txt`); on the web that is WebAssembly SIMD, so every page needs a browser that has it (`tools/web/CLAUDE.md`).
 
-The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. The reference is upstream's: the determinism tests step the scene of `box2d/shared/determinism.c` and expect the numbers of its header, so a miss means the build or the bridge changed the math, not that a number needs updating.
+The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` steps the scene of `box2d/shared/determinism.c` and expects the numbers of its header (Box2D and the bridge). `PhysicsDeterminismTest` steps `tests/BECore/Physics/data/DeterminismScene.xml` (every shape, a pile, a kinematic turner, a compound body, a chain ground, bodies under a turned and scaled parent), and `DeterminismReference.txt` holds, per body, the bits of the position and the turn it wrote: the same at 1 and 8 threads, after a snapshot restore and from the binary form of the scene. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof (the engine tests do not run on the web or Android).
 
 ## A new Box2D tag
 
@@ -76,4 +76,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`).
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.
