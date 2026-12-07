@@ -39,7 +39,7 @@ namespace BECore {
         bool replayExit = false;                                  // --replay-exit: the application quits when the replay is over
         Optional<WindowSize> windowSize;                          // --window=WxH: the start size of a headless window, in window units; inside WindowLimits
         Optional<float> density;                                  // --density=D: its output pixels per window unit; inside WindowLimits. Both flags need headless
-        RenderBackendChoice backend = RenderBackendChoice::Auto;  // --backend=software|sdl-gpu|vulkan; Auto is not given. Software needs headless, the others a window
+        RenderBackendChoice backend = RenderBackendChoice::Auto;  // --backend=software|sdl-gpu|vulkan|sdl-gpu-api; Auto is not given. Software needs headless, the others a window
         bool hiddenWindow = false;                                // --hidden-window: the real window is created hidden; needs the API and a window
         /// Findings of the command line that are no error: an argument that looks like a mistyped flag of these settings
         /// (`--contol-port`). The caller logs them; they never stop a start-up

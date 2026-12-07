@@ -27,6 +27,7 @@ namespace BECore {
         constexpr StringView kSdlRendererName = "SDLRendererBackend";
         constexpr StringView kSdlAudioName = "SDLAudioBackend";
         constexpr StringView kVulkanRendererName = "VulkanRendererBackend";
+        constexpr StringView kSdlGpuApiRendererName = "SdlGpuRendererBackend";
 
         /// The one line a runner greps (`tools/control/game_process.py`, BACKEND_UNAVAILABLE_MARKER) to tell "this machine lacks the backend" from a crash
         void LogBackendUnavailable(RenderBackendChoice backend, StringView reason) {
@@ -76,6 +77,8 @@ namespace BECore {
         StringView rendererTypeName = options.headless || config._renderer.empty() ? kSdlRendererName : StringView(config._renderer);
         if (options.backend == RenderBackendChoice::Vulkan) {
             rendererTypeName = kVulkanRendererName;
+        } else if (options.backend == RenderBackendChoice::SdlGpuApi) {
+            rendererTypeName = kSdlGpuApiRendererName;
         } else if (explicitBackend) {
             rendererTypeName = kSdlRendererName;
         }

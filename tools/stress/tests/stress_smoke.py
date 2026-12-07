@@ -705,6 +705,7 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
     ("vulkan batched", "vulkan", GPU_SPRITES_FLAGS, GPU_BATCHED),
     ("vulkan unbatched", "vulkan", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
     ("vulkan cube", "vulkan", CUBE_FLAGS, scenario_gpu_cube),
+    ("sdl-gpu-api cube", "sdl-gpu-api", CUBE_FLAGS, scenario_gpu_cube),
 ]
 
 

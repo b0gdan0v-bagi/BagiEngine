@@ -514,6 +514,9 @@ namespace BECore::Tests {
         const auto vulkan = Resolve({"--backend=vulkan"});
         ASSERT_TRUE(vulkan.has_value());
         EXPECT_EQ(vulkan->backend, RenderBackendChoice::Vulkan);
+        const auto sdlGpuApi = Resolve({"--backend=sdl-gpu-api"});
+        ASSERT_TRUE(sdlGpuApi.has_value());
+        EXPECT_EQ(sdlGpuApi->backend, RenderBackendChoice::SdlGpuApi);
     }
 
     TEST(ControlSettingsTest, ABackendThatIsNotSpelledIsAnErrorNamingTheFlag) {
@@ -541,6 +544,7 @@ namespace BECore::Tests {
         ExpectInvalid(sdlGpu);
         EXPECT_NE(sdlGpu.error().message.find("--backend=sdl-gpu"), String::npos) << sdlGpu.error().message.c_str();
         ExpectInvalid(Resolve({"--control", "--headless", "--backend=vulkan"}));
+        ExpectInvalid(Resolve({"--control", "--headless", "--backend=sdl-gpu-api"}));
         ExpectInvalid(Resolve({"--backend=vulkan"}, R"(<root control="true" headless="true"/>)"));
     }
 

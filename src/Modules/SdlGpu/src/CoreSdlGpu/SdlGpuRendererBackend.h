@@ -21,6 +21,7 @@ struct SDL_GPUFence;
 struct SDL_GPURenderPass;
 struct SDL_GPUTexture;
 struct SDL_GPUTransferBuffer;
+struct SDL_Window;
 
 namespace BECore {
 
@@ -29,22 +30,28 @@ namespace BECore {
     CORE_ENUM(SdlGpuError, uint8_t, NoDriver, Failed)
 
     /**
-     * IRenderer on the SDL3 GPU API, without a window: the back buffer is a texture of its own that RequestCapture() reads back. It is not
-     * registered with the factory.
+     * IRenderer on the SDL3 GPU API. In a window or without one it draws into a back buffer of its own, which RequestCapture() reads back;
+     * with a window Present() copies it into the swapchain.
      *
      * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. The passes of GetGpuDevice() and the 2D
      * draws are recorded into it, the latter by GpuPainter2D over that device into a render pass the backend keeps open between batches. Main
      * thread only.
      */
     class SdlGpuRendererBackend : public IRenderer {
+        BE_CLASS(SdlGpuRendererBackend)
+
     public:
         static constexpr uint32_t kMaxFramesInFlight = 2;
 
         SdlGpuRendererBackend() = default;
         ~SdlGpuRendererBackend() override = default;
 
-        /// Logs why and returns false: this backend draws into no window
+        /// Starts in @p window, an SDLMainWindow that is not headless, on Metal (Apple) or SDL's Vulkan driver; the back buffer follows the
+        /// window's size in pixels. The frames are presented and the backend is destroyed by the application's events
         bool Initialize(IMainWindow& window) override;
+        void SetUncapped(bool uncapped) override {
+            _uncapped = uncapped;
+        }
         /// Starts the backend with a back buffer of @p width x @p height pixels on @p driver, and the SDL video system when nothing has. A
         /// failed start leaves nothing behind; after Destroy() the backend can start again.
         [[nodiscard]] std::expected<void, SdlGpuError> InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver);
@@ -56,7 +63,7 @@ namespace BECore {
         void EndFrame() override;
         /// The colour the next SetRenderTarget() clears its target with, then opaque black again. It never fills the back buffer
         void Clear(const Color& color) override;
-        /// Submits the frame; with a capture pending it waits for the GPU and calls back
+        /// Submits the frame, with a window also shown in it; with a capture pending it waits for the GPU and calls back
         void Present() override;
         void RequestCapture(CaptureCallback callback) override;
 
@@ -121,7 +128,20 @@ namespace BECore {
     private:
         // Takes a reference on the SDL video system, starting it when nothing has
         bool StartVideo();
+        // NoDriver is not logged: how much of a failure it is depends on who starts
+        [[nodiscard]] std::expected<void, SdlGpuError> CreateDevice(SdlGpuDriver driver, bool debugMode);
+        // What every start makes after its device
+        bool CreateFrameResources(uint32_t width, uint32_t height);
+        // Takes the swapchain of @p window and sets its colour space and present mode
+        bool ClaimWindow(SDL_Window& window);
+        // Replaces the back buffer and its read-back buffer; a failure keeps the old ones
         bool CreateBackBuffer(uint32_t width, uint32_t height);
+        void ReleaseBackBuffer();
+        // Gives the back buffer the window's size. False, after a sleep so that the loop does not spin, for a frame that records nothing
+        [[nodiscard]] bool FollowWindow();
+        // Records the copy of the back buffer into the window's swapchain image, if there is one. The frame's command buffer must be
+        // submitted afterwards: SDL cancels none that holds a swapchain image
+        void BlitToSwapchain();
         bool CreateGpuDevice();
         // Blocks until the GPU is done with the last submit of the frame slot
         void WaitForSlot(uint32_t slot);
@@ -148,6 +168,8 @@ namespace BECore {
         void AnswerCapture(CaptureResult result);
 
         SDL_GPUDevice* _device = nullptr;
+        // The claimed window, null without one
+        SDL_Window* _window = nullptr;
         SDL_GPUTexture* _backBuffer = nullptr;
         SDL_GPUTransferBuffer* _readback = nullptr;
         // The command buffer of the open frame, null between frames
@@ -178,6 +200,8 @@ namespace BECore {
         bool _loggedBoundAtPresent = false;
         bool _holdsVideo = false;
         bool _loggedDrawInGpuPass = false;
+        bool _loggedAcquireFailure = false;
+        bool _uncapped = false;
         // The capture request not yet served
         CaptureCallback _captureCallback;
     };

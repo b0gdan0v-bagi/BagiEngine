@@ -4,7 +4,7 @@
 
 ## `SdlGpuRendererBackend`
 
-An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain and no ImGui. It draws 2D and makes textures, render targets and an `IGpuDevice`.
+An `IRenderer` chosen by `renderer="SdlGpuRendererBackend"` or `--backend=sdl-gpu-api`; every game executable links the module whole. It draws 2D and makes textures, render targets and an `IGpuDevice`, in a window ("Window") or without one (`BagiSdlGpuTests`). It has no ImGui.
 
 ## 2D draws
 
@@ -53,11 +53,24 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 ## Life
 
 - `InitializeOffscreen(width, height, driver)` (`SdlGpuDriver`: `Metal`, `Vulkan`) tells `SdlGpuError::NoDriver`, a fact about the machine (the video system cannot start, or SDL offers no device of that driver), from `Failed`. A failed start leaves nothing behind.
-- The device is made in SDL's **debug mode**.
+- The offscreen device is always in SDL's **debug mode**, a window's only without `NDEBUG`.
 - `Destroy()` releases every SDL object the backend made, cancels an open frame, answers a pending capture with an error and gives back its reference on the video subsystem; the backend can start again.
 - **Frames:** `BeginFrame()` waits for the fence of the frame slot (`kMaxFramesInFlight`) and takes a command buffer; `Present()` submits it with a fence. `EndFrame()` submits nothing. A frame that nothing wrote into the back buffer is cleared at `Present()`.
 - **Capture:** the copy of the back buffer goes into the same command buffer; `Present()` waits for its fence and calls back (a stall).
 - **Colour:** the back buffer is `R8G8B8A8_UNORM_SRGB` (red first, so the read-back needs no swizzle), and the clear colour is handed to SDL linear.
+
+## Window
+
+`Initialize(window)` takes an `SDLMainWindow` that is not headless. It drives its frames as the offscreen backend does, except that the application's events call `Present()` and `Destroy()`; `Destroy()` gives the window back, which must still live.
+
+- **Driver:** Metal on Apple, SDL's Vulkan elsewhere (the build has no DXIL, so no D3D12). The window flags follow it (`SDLUtils::ApplyStartOptions`); a Vulkan window of a config that names the renderer is turned into a Metal one by SDL itself.
+- **One back buffer:** the frame is never drawn into the swapchain image; `Present()` copies the back buffer into it. So pipelines have one colour format, and capture and the pixel tests are the same with and without a window. The swapchain is `SDR_LINEAR` (sRGB, the copy changes no value); a window without it fails the start.
+- **Present mode** (`SdlGpuSwapchainPolicy.h`) is chosen as Vulkan's.
+- **Resize:** `BeginFrame()` gives the back buffer the window's pixel size. A minimized or zero-sized window records nothing, keeps a pending capture and sleeps.
+- **The swapchain image** is acquired in `Present()`, last: SDL cancels no command buffer that holds one. The wait for it and for the slot's fence is `FrameStage::Wait`. No image (a window that shows nothing) just submits.
+- A window's capture is opaque.
+- The SDL GPU API has no timestamp queries, so `FrameStats::gpuMs` has no value.
+- No gtest drives a window: `BagiStressControlSmoke` draws in a hidden one.
 
 ## Video and drivers
 

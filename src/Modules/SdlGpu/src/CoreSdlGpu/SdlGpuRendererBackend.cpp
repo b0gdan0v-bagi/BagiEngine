@@ -1,12 +1,19 @@
 #include "SdlGpuRendererBackend.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <CoreSDL/SDLMainWindow.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
+#include <CoreSdlGpu/SdlGpuSwapchainPolicy.h>
 #include <CoreSdlGpu/SdlGpuTexture.h>
+#include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
+#include <Generated/SdlGpuRendererBackend.gen.hpp>
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -17,8 +24,26 @@ namespace BECore {
     namespace {
 
         constexpr size_t kBytesPerPixel = 4;
-        // SDL checks the calls of the device (and Metal's own layer is on): a broken one stops the process instead of drawing something else
-        constexpr bool kDebugMode = true;
+        constexpr uint8_t kOpaqueAlpha = 255;
+        // SDL checks the calls of the device (and Metal's own layer is on): a broken one stops the process instead of drawing something else.
+        // A game in a window pays for that only in a build with asserts
+        constexpr bool kOffscreenDebugMode = true;
+#if defined(NDEBUG)
+        constexpr bool kWindowDebugMode = false;
+#else
+        constexpr bool kWindowDebugMode = true;
+#endif
+#if defined(SDL_PLATFORM_APPLE)
+        constexpr SdlGpuDriver kWindowDriver = SdlGpuDriver::Metal;
+#else
+        constexpr SdlGpuDriver kWindowDriver = SdlGpuDriver::Vulkan;
+#endif
+        // An sRGB swapchain: the copy of the back buffer encodes into it what the back buffer holds
+        constexpr SDL_GPUSwapchainComposition kSwapchainComposition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR_LINEAR;
+        // A minimized window skips its frames; this sleep keeps the loop from spinning at full speed meanwhile
+        constexpr uint32_t kMinimizedSleepMs = 16;
+        // The same after a back buffer that could not be made, so that a lasting failure does not log at every frame
+        constexpr uint32_t kResizeFailedSleepMs = 100;
         constexpr const char* kHintEnabled = "1";
         // What a target is cleared with when no Clear() named a colour
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
@@ -61,9 +86,49 @@ namespace BECore {
         return _device ? SDL_GetGPUDeviceDriver(_device) : "";
     }
 
-    bool SdlGpuRendererBackend::Initialize(IMainWindow& /*window*/) {
-        LOG_ERROR("SdlGpuRendererBackend: it draws into no window, only InitializeOffscreen() starts it");
-        return false;
+    bool SdlGpuRendererBackend::Initialize(IMainWindow& window) {
+        BE_PROFILE_SCOPE("SdlGpu::Initialize");
+        if (_device) {
+            LOG_ERROR("SdlGpuRendererBackend: already started");
+            return false;
+        }
+        auto* sdlWindow = dynamic_cast<SDLMainWindow*>(&window);
+        if (!sdlWindow || sdlWindow->IsHeadless() || !sdlWindow->GetSDLWindow()) {
+            LOG_ERROR("SdlGpuRendererBackend: it needs an SDL window that is not headless");
+            return false;
+        }
+        SDL_Window* nativeWindow = sdlWindow->GetSDLWindow();
+        if (!StartVideo()) {
+            LOG_ERROR("SdlGpuRendererBackend: no video system for the window: {}", SDL_GetError());
+            return false;
+        }
+        if (const std::expected<void, SdlGpuError> device = CreateDevice(kWindowDriver, kWindowDebugMode); !device) {
+            if (device.error() == SdlGpuError::NoDriver) {
+                LOG_ERROR("SdlGpuRendererBackend: SDL offers no {} device: {}", DriverName(kWindowDriver), SDL_GetError());
+            }
+            Destroy();
+            return false;
+        }
+
+        // A window that starts minimized may have no pixels yet, so the configured size stands in until its first frame
+        int width = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(nativeWindow, &width, &height);
+        if (width <= 0 || height <= 0) {
+            const float density = window.GetPixelDensity();
+            width = std::max(static_cast<int>(std::lround(static_cast<float>(window.GetWidth()) * density)), 1);
+            height = std::max(static_cast<int>(std::lround(static_cast<float>(window.GetHeight()) * density)), 1);
+        }
+        if (!ClaimWindow(*nativeWindow) || !CreateFrameResources(static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
+            Destroy();
+            return false;
+        }
+
+        Subscribe<RenderEvents::RenderPresentEvent, &SdlGpuRendererBackend::Present>(this);
+        Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SdlGpuRendererBackend::Destroy>(this);
+
+        LOG_INFO("SdlGpuRendererBackend: Initialized on {}, {} x {}", GetDriverName(), width, height);
+        return true;
     }
 
     std::expected<void, SdlGpuError> SdlGpuRendererBackend::InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver) {
@@ -79,27 +144,61 @@ namespace BECore {
         if (!StartVideo()) {
             return std::unexpected(SdlGpuError::NoDriver);
         }
+        if (const std::expected<void, SdlGpuError> device = CreateDevice(driver, kOffscreenDebugMode); !device) {
+            if (device.error() == SdlGpuError::NoDriver) {
+                LOG_INFO("SdlGpuRendererBackend: SDL offers no {} device: {}", DriverName(driver), SDL_GetError());
+            }
+            Destroy();
+            return device;
+        }
+        if (!CreateFrameResources(width, height)) {
+            Destroy();
+            return std::unexpected(SdlGpuError::Failed);
+        }
+        LOG_INFO("SdlGpuRendererBackend: Initialized offscreen on {}, {} x {}", GetDriverName(), width, height);
+        return {};
+    }
+
+    std::expected<void, SdlGpuError> SdlGpuRendererBackend::CreateDevice(SdlGpuDriver driver, bool debugMode) {
         const SDL_GPUShaderFormat format = SdlGpuShaderFormatOf(driver);
         if (!SDL_GPUSupportsShaderFormats(format, DriverName(driver))) {
-            LOG_INFO("SdlGpuRendererBackend: SDL offers no {} device: {}", DriverName(driver), SDL_GetError());
-            Destroy();
             return std::unexpected(SdlGpuError::NoDriver);
         }
-        _device = SDL_CreateGPUDevice(format, kDebugMode, DriverName(driver));
+        _device = SDL_CreateGPUDevice(format, debugMode, DriverName(driver));
         if (!_device) {
             LOG_ERROR("SdlGpuRendererBackend: cannot make a {} device: {}", DriverName(driver), SDL_GetError());
-            Destroy();
             return std::unexpected(SdlGpuError::Failed);
         }
         _objects.Initialize(*_device);
         _driver = driver;
+        return {};
+    }
+
+    bool SdlGpuRendererBackend::CreateFrameResources(uint32_t width, uint32_t height) {
         if (!CreateBackBuffer(width, height) || !CreateGpuDevice()) {
-            Destroy();
-            return std::unexpected(SdlGpuError::Failed);
+            return false;
         }
         SetBatchingEnabled(true);
-        LOG_INFO("SdlGpuRendererBackend: Initialized offscreen on {}, {} x {}", GetDriverName(), width, height);
-        return {};
+        return true;
+    }
+
+    bool SdlGpuRendererBackend::ClaimWindow(SDL_Window& window) {
+        if (!SDL_ClaimWindowForGPUDevice(_device, &window)) {
+            LOG_ERROR("SdlGpuRendererBackend: cannot claim the window: {}", SDL_GetError());
+            return false;
+        }
+        _window = &window;
+        if (!SDL_WindowSupportsGPUSwapchainComposition(_device, _window, kSwapchainComposition)) {
+            LOG_ERROR("SdlGpuRendererBackend: the window has no linear sRGB swapchain");
+            return false;
+        }
+        const SDL_GPUPresentMode presentMode = SdlGpuSwapchainPolicy::ChoosePresentMode(SDL_WindowSupportsGPUPresentMode(_device, _window, SDL_GPU_PRESENTMODE_IMMEDIATE),
+                                                                                        SDL_WindowSupportsGPUPresentMode(_device, _window, SDL_GPU_PRESENTMODE_MAILBOX), _uncapped);
+        if (!SDL_SetGPUSwapchainParameters(_device, _window, kSwapchainComposition, presentMode)) {
+            LOG_ERROR("SdlGpuRendererBackend: cannot set up the swapchain: {}", SDL_GetError());
+            return false;
+        }
+        return true;
     }
 
     bool SdlGpuRendererBackend::StartVideo() {
@@ -126,28 +225,65 @@ namespace BECore {
         SDL_GPUTextureCreateInfo texture{};
         texture.type = SDL_GPU_TEXTURETYPE_2D;
         texture.format = kSdlGpuColorFormat;
-        texture.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        // Sampled by the copy into the swapchain
+        texture.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         texture.width = width;
         texture.height = height;
         texture.layer_count_or_depth = 1;
         texture.num_levels = 1;
         texture.sample_count = SDL_GPU_SAMPLECOUNT_1;
-        _backBuffer = SDL_CreateGPUTexture(_device, &texture);
-        if (!_backBuffer) {
+        SDL_GPUTexture* backBuffer = SDL_CreateGPUTexture(_device, &texture);
+        if (!backBuffer) {
             LOG_ERROR("SdlGpuRendererBackend: cannot make the back buffer: {}", SDL_GetError());
             return false;
         }
 
-        SDL_GPUTransferBufferCreateInfo readback{};
-        readback.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-        readback.size = static_cast<Uint32>(static_cast<size_t>(width) * height * kBytesPerPixel);
-        _readback = SDL_CreateGPUTransferBuffer(_device, &readback);
-        if (!_readback) {
+        SDL_GPUTransferBufferCreateInfo download{};
+        download.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        download.size = static_cast<Uint32>(static_cast<size_t>(width) * height * kBytesPerPixel);
+        SDL_GPUTransferBuffer* readback = SDL_CreateGPUTransferBuffer(_device, &download);
+        if (!readback) {
             LOG_ERROR("SdlGpuRendererBackend: cannot make the read-back buffer: {}", SDL_GetError());
+            SDL_ReleaseGPUTexture(_device, backBuffer);
             return false;
         }
+        ReleaseBackBuffer();
+        _backBuffer = backBuffer;
+        _readback = readback;
         _width = width;
         _height = height;
+        return true;
+    }
+
+    void SdlGpuRendererBackend::ReleaseBackBuffer() {
+        if (_readback) {
+            SDL_ReleaseGPUTransferBuffer(_device, _readback);
+            _readback = nullptr;
+        }
+        if (_backBuffer) {
+            SDL_ReleaseGPUTexture(_device, _backBuffer);
+            _backBuffer = nullptr;
+        }
+    }
+
+    bool SdlGpuRendererBackend::FollowWindow() {
+        int width = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(_window, &width, &height);
+        // A minimized window may keep its size (macOS), so the flag is asked too
+        if ((SDL_GetWindowFlags(_window) & SDL_WINDOW_MINIMIZED) != 0 || width <= 0 || height <= 0) {
+            SDL_Delay(kMinimizedSleepMs);
+            return false;
+        }
+        const auto pixelWidth = static_cast<uint32_t>(width);
+        const auto pixelHeight = static_cast<uint32_t>(height);
+        if (pixelWidth == _width && pixelHeight == _height) {
+            return true;
+        }
+        if (!CreateBackBuffer(pixelWidth, pixelHeight)) {
+            SDL_Delay(kResizeFailedSleepMs);
+            return false;
+        }
         return true;
     }
 
@@ -183,15 +319,12 @@ namespace BECore {
                     fence = nullptr;
                 }
             }
-            if (_readback) {
-                SDL_ReleaseGPUTransferBuffer(_device, _readback);
-                _readback = nullptr;
-            }
-            if (_backBuffer) {
-                SDL_ReleaseGPUTexture(_device, _backBuffer);
-                _backBuffer = nullptr;
-            }
+            ReleaseBackBuffer();
             _objects.Destroy();
+            if (_window) {
+                SDL_ReleaseWindowFromGPUDevice(_device, _window);
+                _window = nullptr;
+            }
             SDL_DestroyGPUDevice(_device);
             _device = nullptr;
         }
@@ -205,6 +338,7 @@ namespace BECore {
         _currentFrame = 0;
         _backBufferWritten = false;
         _loggedDrawInGpuPass = false;
+        _loggedAcquireFailure = false;
         _targetClearColor.reset();
         _loggedBoundAtPresent = false;
 
@@ -226,6 +360,7 @@ namespace BECore {
             return;
         }
         BE_PROFILE_SCOPE("SdlGpu::WaitFence");
+        const FrameStatsCollector::StageScope waitStage(CoreManager::GetFrameStats(), FrameStage::Wait);
         if (!SDL_WaitForGPUFences(_device, true, &fence, 1)) {
             LOG_ERROR("SdlGpuRendererBackend: waiting for the GPU failed: {}", SDL_GetError());
         }
@@ -239,6 +374,9 @@ namespace BECore {
             return;
         }
         if (!_commands) {
+            if (_window && !FollowWindow()) {
+                return;
+            }
             WaitForSlot(_currentFrame);
             _commands = SDL_AcquireGPUCommandBuffer(_device);
             if (!_commands) {
@@ -338,6 +476,9 @@ namespace BECore {
         }
         const bool wantsCapture = static_cast<bool>(_captureCallback);
         const bool copied = wantsCapture && RecordCapture();
+        if (_window) {
+            BlitToSwapchain();
+        }
 
         _gpuDevice->SubmitFrameGeometry();
         SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(_commands);
@@ -354,6 +495,41 @@ namespace BECore {
         if (wantsCapture) {
             AnswerCapture(copied ? ReadCapture(fence) : CaptureResult(std::unexpected(String("the back buffer could not be copied"))));
         }
+    }
+
+    void SdlGpuRendererBackend::BlitToSwapchain() {
+        SDL_GPUTexture* swapchain = nullptr;
+        Uint32 width = 0;
+        Uint32 height = 0;
+        bool acquired = false;
+        {
+            BE_PROFILE_SCOPE("SdlGpu::AcquireSwapchain");
+            // Where vsync and a busy GPU block the thread
+            const FrameStatsCollector::StageScope waitStage(CoreManager::GetFrameStats(), FrameStage::Wait);
+            acquired = SDL_WaitAndAcquireGPUSwapchainTexture(_commands, _window, &swapchain, &width, &height);
+        }
+        if (!acquired) {
+            if (!_loggedAcquireFailure) {
+                _loggedAcquireFailure = true;
+                LOG_ERROR("SdlGpuRendererBackend: no image of the swapchain, the window keeps its picture: {}", SDL_GetError());
+            }
+            return;
+        }
+        _loggedAcquireFailure = false;
+        if (!swapchain) {
+            return;  // not an error: the window shows nothing just now
+        }
+        SDL_GPUBlitInfo blit{};
+        blit.source.texture = _backBuffer;
+        blit.source.w = _width;
+        blit.source.h = _height;
+        blit.destination.texture = swapchain;
+        blit.destination.w = width;
+        blit.destination.h = height;
+        blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        // The sizes differ only while a resize is on its way to the back buffer
+        blit.filter = width == _width && height == _height ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
+        SDL_BlitGPUTexture(_commands, &blit);
     }
 
     void SdlGpuRendererBackend::RequestCapture(CaptureCallback callback) {
@@ -404,6 +580,12 @@ namespace BECore {
         image.rgba.resize(static_cast<size_t>(_width) * _height * kBytesPerPixel);
         std::memcpy(image.rgba.data(), mapped, image.rgba.size());
         SDL_UnmapGPUTransferBuffer(_device, _readback);
+        // What the alpha of a window's picture holds is not on the screen: the window is opaque
+        if (_window) {
+            for (size_t alpha = kBytesPerPixel - 1; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
+                image.rgba[alpha] = kOpaqueAlpha;
+            }
+        }
         return image;
     }
 
