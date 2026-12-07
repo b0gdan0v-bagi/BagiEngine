@@ -10,7 +10,9 @@
 #include <Physics/Internal/PhysicsBodySync.h>
 #include <Physics/Internal/PhysicsColliderSync.h>
 #include <Physics/Internal/PhysicsContactSync.h>
+#include <Physics/Internal/PhysicsDebugRender.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/PhysicsDebugDraw.h>
 #include <TaskSystem/TaskManager.h>
 #include <box2d/box2d.h>
 
@@ -45,6 +47,13 @@ namespace BECore {
 
     PhysicsWorld2D::~PhysicsWorld2D() {
         Drop();
+    }
+
+    void PhysicsWorld2D::DrawOverlay(IRenderer& renderer) {
+        const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
+        if (options.enabled) {
+            DrawPhysicsDebug(*_state, options, renderer);
+        }
     }
 
     bool PhysicsWorld2D::IsBuilt() const {

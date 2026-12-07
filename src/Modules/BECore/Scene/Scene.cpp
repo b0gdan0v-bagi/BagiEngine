@@ -105,8 +105,11 @@ namespace BECore {
 
         SceneDrawSystem::Run(*this);
 
-        // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
         if (renderer) {
+            for (const SystemEntry& entry : _systems) {
+                entry.system->DrawOverlay(*renderer);
+            }
+            // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
             renderer->SetViewTransform({});
         }
     }

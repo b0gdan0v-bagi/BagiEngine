@@ -95,6 +95,12 @@ namespace BECore {
         /// The line through @p points, measured from the centre; Chain2DColliderComponent says which side of it is solid
         void AddChain(Span<const Vec2> points, bool loop);
 
+        /// For a caller that builds every frame: lends the chain of the geometry the storage of @p storage, and a second call takes it back
+        void SwapChainStorage(Vector<b2Vec2>& storage) {
+            _geometry.chain.swap(storage);
+            _geometry.chain.clear();
+        }
+
         [[nodiscard]] const ColliderGeometry& GetGeometry() const {
             return _geometry;
         }

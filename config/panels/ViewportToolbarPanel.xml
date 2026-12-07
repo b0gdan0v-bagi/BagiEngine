@@ -11,7 +11,7 @@
         <element type="PanelNumber" id="customHeight" bind="tb.customHeight" text="H" min="64" max="4096" input="true" width="4.3" visible="tb.isCustom" tooltip="The height of the image in pixels"/>
         <element type="PanelCheckbox" id="rotate" bind="tb.rotated" text="Rotate" icon="rotate-cw" enableWhen="!tb.sizeFree" tooltip="Swap the width and the height of a device or custom size, turn the ratio of an aspect (not for Free)"/>
         <element type="PanelCombo" id="safeArea" bind="tb.safeAreaRow" items="tb.safeAreaItems" width="9.3" tooltip="Simulate a safe area for the canvases: a notch, side insets or the cut-out of the chosen device"/>
-        <element type="PanelDropdown" id="overlays" text="Overlays" icon="layers" tooltip="What is drawn over the image: the safe area, the bounds of the view and the canvases, the touch targets, the regions, the rects, anchors and findings of the UI elements">
+        <element type="PanelDropdown" id="overlays" text="Overlays" icon="layers" tooltip="What is drawn over the image: the safe area, the bounds of the view and the canvases, the touch targets, the regions, the rects, anchors and findings of the UI elements, the physics of the scene">
           <elements>
             <element type="PanelCheckbox" id="safeAreaOutline" bind="tb.overlaySafeArea" text="Safe area"/>
             <element type="PanelCheckbox" id="viewBounds" bind="tb.overlayViewBounds" text="View bounds"/>
@@ -23,6 +23,12 @@
             <element type="PanelCheckbox" id="anchors" bind="tb.overlayAnchors" text="Anchors and pivots"/>
             <element type="PanelCheckbox" id="designRect" bind="tb.overlayDesignRect" text="Design rectangle"/>
             <element type="PanelCheckbox" id="findings" bind="tb.overlayFindings" text="Findings"/>
+            <element type="PanelSeparator" id="physicsLine"/>
+            <element type="PanelCheckbox" id="physics" bind="tb.physics" text="Physics" tooltip="Draw the colliders and, once the scene is played, the bodies, contacts and joints of the physics world (not stored)"/>
+            <element type="PanelCheckbox" id="physicsShapes" bind="tb.physicsShapes" text="Shapes" visible="tb.physics"/>
+            <element type="PanelCheckbox" id="physicsBounds" bind="tb.physicsBounds" text="Bounding boxes" visible="tb.physics"/>
+            <element type="PanelCheckbox" id="physicsContacts" bind="tb.physicsContacts" text="Contacts" visible="tb.physics"/>
+            <element type="PanelCheckbox" id="physicsJoints" bind="tb.physicsJoints" text="Joints" visible="tb.physics"/>
             <element type="PanelSeparator" id="canvasesLine" visible="tb.hasCanvases"/>
             <element type="PanelText" id="canvasesTitle" text="Canvases" style="Disabled" visible="tb.hasCanvases"/>
             <element type="PanelTable" id="canvases" source="tb.canvases" header="false" visible="tb.hasCanvases">
