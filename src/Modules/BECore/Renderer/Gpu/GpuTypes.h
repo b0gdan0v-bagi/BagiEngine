@@ -24,6 +24,10 @@ namespace BECore {
         static constexpr auto shadowDepth3D = "ShadowDepth3D"_intern;  ///< Render3D/Shaders/ShadowDepth3D.slang: the vertex stage alone, for a pass without colour
         static constexpr auto lit3DShadowed = "Lit3DShadowed"_intern;  ///< Lit3D.slang compiled with SHADOWED: the shadow map is texture slot 1
         static constexpr auto draw2D = "Draw2D"_intern;                ///< Render3D/Shaders/Draw2D.slang: the 2D path (GpuPainter2D)
+        // The sources above compiled with INSTANCED: InstanceData per instance instead of a Draw block
+        static constexpr auto lit3DInstanced = "Lit3DInstanced"_intern;
+        static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;
+        static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;
     };
 
     /// The type of one vertex attribute

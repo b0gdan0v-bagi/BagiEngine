@@ -11,4 +11,16 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(SdlGpuInstancingTest, InstancesHaveTheirOwnPlaceTintAndPartOfTheAtlas) {
+        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            GpuPass::ExpectInstancesToHaveTheirOwnPlaceTintAndPartOfTheAtlas(backend, SdlGpuRendererBackend::kMaxFramesInFlight);
+        });
+    }
+
+    TEST(SdlGpuInstancingTest, AnInstancedDepthPassShadowsWhatTheSameBlockDraws) {
+        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            GpuPass::ExpectAnInstancedDepthPassToShadowWhatTheSameBlockDraws(backend, SdlGpuRendererBackend::kMaxFramesInFlight);
+        });
+    }
+
 }  // namespace BECore::Tests

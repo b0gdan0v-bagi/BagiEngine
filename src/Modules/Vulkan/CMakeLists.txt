@@ -146,6 +146,11 @@ compile_slang_shader(frag Lit3D fsMain lit3d kLit3DFragSpv)
 compile_slang_shader(vert Lit3D vsMain lit3d_shadowed kLit3DShadowedVertSpv SHADOWED)
 compile_slang_shader(frag Lit3D fsMain lit3d_shadowed kLit3DShadowedFragSpv SHADOWED)
 compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d kShadowDepth3DVertSpv)
+compile_slang_shader(vert Lit3D vsMain lit3d_instanced kLit3DInstancedVertSpv INSTANCED)
+compile_slang_shader(frag Lit3D fsMain lit3d_instanced kLit3DInstancedFragSpv INSTANCED)
+compile_slang_shader(vert Lit3D vsMain lit3d_shadowed_instanced kLit3DShadowedInstancedVertSpv SHADOWED INSTANCED)
+compile_slang_shader(frag Lit3D fsMain lit3d_shadowed_instanced kLit3DShadowedInstancedFragSpv SHADOWED INSTANCED)
+compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d_instanced kShadowDepth3DInstancedVertSpv INSTANCED)
 compile_slang_shader(vert Draw2D vsMain draw2d kDraw2DVertSpv)
 compile_slang_shader(frag Draw2D fsMain draw2d kDraw2DFragSpv)
 
@@ -157,6 +162,11 @@ add_custom_target(VulkanShaders
         "${_SHADER_BIN_DIR}/lit3d_shadowed_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_shadowed_frag_spv.h"
         "${_SHADER_BIN_DIR}/shadow_depth3d_vert_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_instanced_vert_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_instanced_frag_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_shadowed_instanced_vert_spv.h"
+        "${_SHADER_BIN_DIR}/lit3d_shadowed_instanced_frag_spv.h"
+        "${_SHADER_BIN_DIR}/shadow_depth3d_instanced_vert_spv.h"
         "${_SHADER_BIN_DIR}/draw2d_vert_spv.h"
         "${_SHADER_BIN_DIR}/draw2d_frag_spv.h"
 )

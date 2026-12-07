@@ -32,6 +32,14 @@ namespace BECore {
             return {};
         }
 
+        PipelineDesc MakeInstanced(PipelineDesc desc, ShaderId shader) {
+            desc.shader = shader;
+            desc.instanceLayout = MakeInstanceDataLayout();
+            desc.drawConstantsSize = 0;
+            desc.debugName = shader;
+            return desc;
+        }
+
         std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
             if (!(shadow.radius > 0.0f)) {
                 return std::unexpected(Format("Renderer3D: a shadow needs a radius above 0, not {}", shadow.radius));
@@ -101,6 +109,18 @@ namespace BECore {
         desc.drawConstantsSize = sizeof(DrawConstants);
         desc.debugName = ShaderIds::shadowDepth3D;
         return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedLitPipelineDesc() {
+        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedShadowedLitPipelineDesc() {
+        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DShadowedInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedShadowDepthPipelineDesc() {
+        return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DInstanced);
     }
 
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {

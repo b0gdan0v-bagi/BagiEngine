@@ -1,5 +1,6 @@
 // The lit pipeline of Renderer3D (the ShaderId "Lit3D"), and with SHADOWED defined the one that reads a shadow map ("Lit3DShadowed"): one
-// source for every GPU backend.
+// source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
+// as InstanceData, and there is no Draw block.
 
 #include "ShaderBindings.slangh"
 
@@ -11,10 +12,12 @@ struct FrameConstants {
     float4 ambientColor;    // linear
 };
 
+#ifndef INSTANCED
 struct DrawConstants {
     float4x4 model;
     float4 tint;  // linear rgb and alpha
 };
+#endif
 
 // The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it
 struct FrameBlock {
@@ -26,17 +29,28 @@ struct FrameBlock {
 };
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
+#ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+#endif
 BAGI_TEXTURE(0) Sampler2D baseColor;
 #ifdef SHADOWED
 BAGI_TEXTURE(1) Sampler2D shadowMap;  // the stored depth in r, unfiltered
 #endif
 
-// The locations of Vertex3D (Vertex3D.h)
+// The locations of Vertex3D (Vertex3D.h), with INSTANCED those of InstanceData (Renderer3DConstants.h) behind them
 struct VertexInput {
     [[vk::location(0)]] float3 position : POSITION;
     [[vk::location(1)]] float3 normal : NORMAL;
     [[vk::location(2)]] float2 uv : TEXCOORD0;
+#ifdef INSTANCED
+    // The columns of the model matrix: a matrix constructor would take them for rows
+    [[vk::location(3)]] float4 model0 : TEXCOORD1;
+    [[vk::location(4)]] float4 model1 : TEXCOORD2;
+    [[vk::location(5)]] float4 model2 : TEXCOORD3;
+    [[vk::location(6)]] float4 model3 : TEXCOORD4;
+    [[vk::location(7)]] float4 tint : TEXCOORD5;    // linear rgb and alpha
+    [[vk::location(8)]] float4 uvRect : TEXCOORD6;  // xy: where the part of the texture starts, zw: its size
+#endif
 };
 
 struct VertexOutput {
@@ -46,19 +60,32 @@ struct VertexOutput {
 #ifdef SHADOWED
     [[vk::location(2)]] float4 lightPosition : TEXCOORD1;  // in the clip space of the light
 #endif
+#ifdef INSTANCED
+    [[vk::location(3)]] nointerpolation float4 tint : TEXCOORD2;
+#endif
 };
 
 [shader("vertex")]
 VertexOutput vsMain(VertexInput input) {
     VertexOutput output;
+#ifdef INSTANCED
+    const float4 world = input.model0 * input.position.x + input.model1 * input.position.y + input.model2 * input.position.z + input.model3;
+#else
     const float4 world = mul(draw.model, float4(input.position, 1.0));
+#endif
     output.position = mul(frame.lit.viewProjection, world);
 #ifdef SHADOWED
     output.lightPosition = mul(frame.lightViewProjection, world);
 #endif
     // The model matrix, not its inverse transpose: a non-uniform scale tilts the normal
+#ifdef INSTANCED
+    output.normal = (input.model0 * input.normal.x + input.model1 * input.normal.y + input.model2 * input.normal.z).xyz;
+    output.uv = input.uvRect.xy + input.uv * input.uvRect.zw;
+    output.tint = input.tint;
+#else
     output.normal = mul(draw.model, float4(input.normal, 0.0)).xyz;
     output.uv = input.uv;
+#endif
     return output;
 }
 
@@ -103,5 +130,10 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #endif
     const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
     const float4 texel = baseColor.Sample(input.uv);
-    return float4(texel.rgb * draw.tint.rgb * light, texel.a * draw.tint.a);
+#ifdef INSTANCED
+    const float4 tint = input.tint;
+#else
+    const float4 tint = draw.tint;
+#endif
+    return float4(texel.rgb * tint.rgb * light, texel.a * tint.a);
 }

@@ -12,4 +12,14 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(VulkanGpuInstancingTest, InstancesHaveTheirOwnPlaceTintAndPartOfTheAtlas) {
+        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight,
+                                [](VulkanRendererBackend& backend) { GpuPass::ExpectInstancesToHaveTheirOwnPlaceTintAndPartOfTheAtlas(backend, VulkanRendererBackend::kMaxFramesInFlight); });
+    }
+
+    TEST(VulkanGpuInstancingTest, AnInstancedDepthPassShadowsWhatTheSameBlockDraws) {
+        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight,
+                                [](VulkanRendererBackend& backend) { GpuPass::ExpectAnInstancedDepthPassToShadowWhatTheSameBlockDraws(backend, VulkanRendererBackend::kMaxFramesInFlight); });
+    }
+
 }  // namespace BECore::Tests

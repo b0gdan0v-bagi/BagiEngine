@@ -68,6 +68,12 @@ namespace BECore {
         /// The description of the depth-only pipeline of a shadow map (the shader `ShadowDepth3D`, the Vertex3D layout)
         [[nodiscard]] static PipelineDesc MakeShadowDepthPipelineDesc();
 
+        /// The instanced forms of the three above (the shaders `Lit3DInstanced`, `Lit3DShadowedInstanced`, `ShadowDepth3DInstanced`): InstanceData
+        /// per instance in place of the Draw block
+        [[nodiscard]] static PipelineDesc MakeInstancedLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();
+
     private:
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
         std::expected<void, String> PrepareShadow(IGpuDevice& device, uint32_t resolution);

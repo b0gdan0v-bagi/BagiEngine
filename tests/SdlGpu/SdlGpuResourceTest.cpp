@@ -146,6 +146,10 @@ namespace BECore::Tests {
             read.instanceLayout.stride = VertexFormatSize(VertexFormat::Float2);
             read.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
             ExpectPipeline(device, read);
+
+            ExpectPipeline(device, Renderer3D::MakeInstancedLitPipelineDesc());
+            ExpectPipeline(device, Renderer3D::MakeInstancedShadowedLitPipelineDesc());
+            ExpectPipeline(device, Renderer3D::MakeInstancedShadowDepthPipelineDesc());
         });
     }
 

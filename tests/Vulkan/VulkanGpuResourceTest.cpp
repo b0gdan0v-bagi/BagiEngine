@@ -202,6 +202,11 @@ namespace BECore::Tests {
             read.instanceLayout.stride = VertexFormatSize(VertexFormat::Float2);
             read.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
             ExpectPipeline(resources, read);
+
+            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc());
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> shadowed = resources.CreatePipeline(Renderer3D::MakeInstancedShadowedLitPipelineDesc());
+            EXPECT_TRUE(shadowed.has_value()) << shadowed.error().c_str();
+            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedShadowDepthPipelineDesc());
         });
     }
 
