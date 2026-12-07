@@ -24,7 +24,7 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 | **Config Editor** | bottom left | any config the engine has loaded, as typed fields, or as its XML tree when the engine has no type for it | that config's own file, on Save |
 | **Sprite Library** | right | the sprites of the game: name, texture, the rectangle of the texture each one uses | the game's sprite library, on Save |
 | **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; it can also rename and delete a file |
-| **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen | nothing; a config's window writes that config's file, on Save |
+| **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen, a 3D model | nothing; a config's window writes that config's file, on Save |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **Game** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running game offers | nothing |
 
@@ -37,6 +37,7 @@ The other windows only show their file, and show it again when it changes on dis
 - **A texture:** the picture, its size, and the sprites of the Sprite Library that use it.
 - **A sound:** its length, rate and channels, with Play and Stop. A line says so when the bus it plays on is muted.
 - **A font:** the family and a sample text, which you can change, at a few sizes, drawn as the game draws text.
+- **A 3D model** (`.glb`): what the file holds, the warnings of its import, its clips to play and scrub, and the model itself, which a drag turns ([An animated 3D model](animated-model.md)).
 - **A UI screen** (`.ui.xml` or `.ui.html`): the screen as a canvas with the default settings draws it, with the variables, the strings and the theme the editor has now. **Portrait** turns it from 1280 x 720 to 720 x 1280. It is never shown larger than that, and nothing on it can be clicked. A region that only a running game publishes is not there, so an element placed in one lies in its parent.
 
 Any other file, a node file too, has a window with no more than the common part.
@@ -49,10 +50,10 @@ There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shif
 
 Most rows of the inspector are a number, a checkbox, a line of text or a list. Some fields get an editor that knows what they mean:
 
-- **A transform** of a flat scene shows `x`, `y`, `rotation` in degrees, `scaleX` and `scaleY`. A node with a 3D component (a mesh, a camera, a light), and one with a depth (`z`), a depth scale or a turn out of the screen's plane, shows `x`, `y`, `z`, three angles in degrees (`rotationX`, `rotationY`, `rotationZ`) and three scales. The viewport has no gizmo for a 3D node without a `RectComponent`: move it with these numbers.
+- **A transform** of a flat scene shows `x`, `y`, `rotation` in degrees, `scaleX` and `scaleY`. A node with a 3D component (a mesh, a model, a camera, a light), and one with a depth (`z`), a depth scale or a turn out of the screen's plane, shows `x`, `y`, `z`, three angles in degrees (`rotationX`, `rotationY`, `rotationZ`) and three scales. The viewport has no gizmo for a 3D node without a `RectComponent`: move it with these numbers.
 - **A colour** is a swatch that opens a picker, with the four channels beside it. An edit of a colour that takes its value from the UI theme makes it a plain colour.
 - **A point, a size or a rectangle** is one row of numbers that you drag. The **anchor** of a UI element is a list that opens as a grid of the nine points and Stretch.
-- **A file** (a texture, a sound, a font) has a button before its text that opens a searchable list of the files of that kind. A texture shows its picture in the list and when you hover the button. You can also drag a file from the Asset Browser onto the field, or type a path (the sprite renderer's inspector only picks and takes a drop).
+- **A file** (a texture, a sound, a font, a 3D model) has a button before its text that opens a searchable list of the files of that kind. A texture shows its picture in the list and when you hover the button. You can also drag a file from the Asset Browser onto the field, or type a path (the sprite renderer's inspector only picks and takes a drop).
 - **A sprite** has the same kind of button over the sprite library, with a picture of each sprite.
 - **A node** has a button that opens the tree of the scene. The demo has one: `emitterNode` of the `DemoControlsComponent` on the node `Panel`. The field holds the node's name only, so the list and the button's tooltip warn you when no node, or more than one, has that name.
 
