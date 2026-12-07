@@ -17,10 +17,11 @@ namespace BECore {
      * blocks of instances of a frame are appended to.
      *
      * SDL records no copy inside a render pass, so the copies of a frame go into a command buffer of their own, which Submit() hands to the GPU
-     * before the frame's one. The first set of a frame cycles the buffers, away from what earlier frames still read; the sets after it go beside
-     * it, never over it. A buffer that is full is followed by a bigger one that holds the whole frame, so a steady frame makes none. A set is bound
-     * as soon as it is copied, a block of instances at any later time of its frame, so an outgrown instance buffer is released only by the next
-     * BeginFrame().
+     * before the frame's one. They share one copy pass, open until then: a pass per set is an encoder of the driver per 2D batch.
+     *
+     * The first set of a frame cycles the buffers, away from what earlier frames still read; the sets after it go beside it, never over it. A
+     * buffer that is full is followed by a bigger one that holds the whole frame, so a steady frame makes none. A set is bound as soon as it is
+     * copied, a block of instances at any later time of its frame, so an outgrown instance buffer is released only by the next BeginFrame().
      */
     class SdlGpuFrameGeometry {
     public:
@@ -72,8 +73,9 @@ namespace BECore {
             uint32_t used = 0;  ///< bytes this frame has taken
         };
 
-        /// A copy pass of the command buffer of the copies, null (logged) when SDL fails
-        [[nodiscard]] SDL_GPUCopyPass* BeginCopyPass();
+        /// The open copy pass of the command buffer of the copies, begun when there is none; null (logged) when SDL fails
+        [[nodiscard]] SDL_GPUCopyPass* EnsureCopyPass();
+        void EndCopyPass();
         /// The offset @p bytes were put at; @p usage is the SDL usage of the buffer
         [[nodiscard]] Optional<uint32_t> Append(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, Span<const std::byte> bytes);
         [[nodiscard]] bool Grow(Stream& stream, uint32_t usage, uint64_t needed);
@@ -83,6 +85,8 @@ namespace BECore {
         SDL_GPUDevice* _device = nullptr;
         // The command buffer of the copies, null while the frame has none to submit
         SDL_GPUCommandBuffer* _copies = nullptr;
+        // Open in _copies from the first copy until Submit() or Destroy()
+        SDL_GPUCopyPass* _pass = nullptr;
         Stream _vertices;
         Stream _indices;
         Stream _instances;

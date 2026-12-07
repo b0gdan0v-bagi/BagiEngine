@@ -4,6 +4,8 @@
 
 `VulkanModule` is a renderer backend: `VulkanRendererBackend` implements `IRenderer` (see `.claude/rules/rendering-module.md` for the rules shared with the others; `SdlGpuModule` is the other backend with an `IGpuDevice`). It is selected by `renderer="VulkanRendererBackend"` in `config/ApplicationConfig.xml`; the window itself still comes from `SDLMainWindow` (`SDL_WINDOW_VULKAN` in `config/SDLWindowConfig.xml`). Links `BECoreModule`, `EventsModule`, `SDLModule` and `Vulkan::Headers`; every game executable links it with `WHOLE_ARCHIVE` (`be_add_game_executable`).
 
+Against SDL GPU on macOS it is ahead on many small batches and behind on overdraw, otherwise equal; it alone times the GPU. Whether it stays beside SDL GPU is the owner's open decision (`.claude/rules/rendering-module.md`, "The window backends").
+
 ## Components (`src/CoreVulkan/`)
 
 | Class | Role |
