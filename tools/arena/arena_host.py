@@ -17,7 +17,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import BinaryIO, Callable, Iterator
 
 WINDOWS = "Windows"
 MACOS = "Darwin"
@@ -398,16 +398,24 @@ def read_tail(path: Path, size: int) -> tuple[bytes, bool]:
     return _while_busy(read)
 
 
-def write_atomic(path: Path, text: str) -> None:
-    """Replaces `path` by `text` in UTF-8 with the line ends as given: a reader sees the old file or the new one, whole."""
+@contextlib.contextmanager
+def open_atomic(path: Path) -> Iterator[BinaryIO]:
+    """A new file to write, which replaces `path` when the block ends without an error: a reader sees the old file or the new
+    one, whole."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as file:
-            file.write(text.encode("utf-8"))
+            yield file
             file.flush()
             os.fsync(file.fileno())
         _while_busy(lambda: os.replace(temporary, path))
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Replaces `path` by `text` in UTF-8 with the line ends as given, as `open_atomic` does."""
+    with open_atomic(path) as file:
+        file.write(text.encode("utf-8"))

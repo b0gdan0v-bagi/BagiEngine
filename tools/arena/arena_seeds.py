@@ -47,6 +47,13 @@ def conflict(one, other) -> bool:
     return (one.judged or other.judged) and overlap(one, other)
 
 
+def judged_portion(ranges: list[Range], first: int, seeds: int) -> bool | None:
+    """Whether the seeds `first .. first + seeds - 1` of a task are judged: they are when any of the `ranges` that holds them
+    all is. None when none of them does."""
+    holders = [held.judged for held in ranges if held.first <= first and first + seeds <= held.first + held.seeds]
+    return any(holders) if holders else None
+
+
 def _read_list(path: Path, schema: dict) -> list[dict]:
     try:
         document = arena_schema.parse(arena_host.read_text(path))
@@ -98,10 +105,10 @@ class Register:
     def claim(self, task: str, fingerprint: str, ranges: list[Range], first: int, seeds: int) -> None:
         """Records that the task is about to play the seeds `first .. first + seeds - 1`, which must lie in one of its
         `ranges`; refused with nothing written when the lists hold them against it."""
-        holders = [held for held in ranges if held.first <= first and first + seeds <= held.first + held.seeds]
-        wanted = Played(first, seeds, any(held.judged for held in holders), task, fingerprint)
+        judged = judged_portion(ranges, first, seeds)
+        wanted = Played(first, seeds, bool(judged), task, fingerprint)
         label = f"the portion {span(wanted)} of the task '{task}'"
-        if not holders:
+        if judged is None:
             raise ArenaError(f"{label} lies in none of its ranges: a bug of its kind")
         here = self.played_here()
         found = self._played_conflicts(wanted, label, fingerprint, self.played_by_game(), here)
