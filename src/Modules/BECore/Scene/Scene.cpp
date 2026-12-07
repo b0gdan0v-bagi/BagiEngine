@@ -8,6 +8,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneDrawSystem.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Time/Time.h>
 #include <Events/SceneEvents.h>
 #include <Generated/Scene.gen.hpp>
@@ -103,6 +104,10 @@ namespace BECore {
             renderer->SetViewTransform(_viewTransform);
         }
 
+        // The 3D pass comes first: every 2D draw of the scene, whatever its layer, is over it
+        if (SceneSpatialSystem* const spatial = FindSystem<SceneSpatialSystem>()) {
+            spatial->Draw();
+        }
         SceneDrawSystem::Run(*this);
 
         // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
