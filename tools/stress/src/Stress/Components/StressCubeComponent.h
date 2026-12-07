@@ -1,15 +1,8 @@
 #pragma once
 
-#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
-#include <BECore/Renderer/Render3D/Renderer3D.h>
-#include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Scene/IComponent.h>
-#include <cstdint>
-
-namespace BECore {
-    class IRenderer;
-}
+#include <Stress/StressStage3D.h>
 
 namespace BECore::Stress {
 
@@ -18,32 +11,23 @@ namespace BECore::Stress {
      * the whole output.
      *
      * The 3D passes are recorded in OnDraw() and the lit one loads the colour, so the node stands before the 2D nodes that are to cover the
-     * picture. The texture (a checker made in code) and the mesh, which the cube and the floor share, are made at the first draw, for the renderer
-     * that draws: another renderer gets its own. A renderer that cannot draw 3D is named in one error and draws neither. The object count does
+     * picture. The cube and the floor share the mesh of the StressStage3D. A renderer that cannot draw 3D draws neither. The object count does
      * not change the scene. Does nothing while the game is not the active `StressGame`.
      */
     class StressCubeComponent : public IComponent {
         BE_CLASS(StressCubeComponent, CATEGORY = render)
     public:
         StressCubeComponent() = default;
-        ~StressCubeComponent() override;
+        ~StressCubeComponent() override = default;
 
         void OnAttached() override;
         void OnDraw() override;
 
     private:
-        void OnApplicationCleanUp();
+        /// Puts the camera, the light, the cube and the floor into the empty scene
+        void Build();
 
-        /// Makes the cube on @p renderer; false (logged) when it cannot draw it
-        bool Prepare(IRenderer& renderer);
-        /// Waits for the GPU and lets go of everything made on a renderer
-        void Release();
-
-        Renderer3D _renderer3D;
-        Scene3D _scene;  // no instance while there is no cube to draw
-        IntrusivePtr<Mesh> _mesh;
-        uint64_t _rendererId = 0;  // the renderer Prepare() was last tried on; 0 is never an id
-        bool _cleanedUp = false;
+        StressStage3D _stage{"StressCubeComponent"};
     };
 
 }  // namespace BECore::Stress
