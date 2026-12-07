@@ -91,6 +91,12 @@ namespace BECore {
         /// "the release of my press" from a release that is the game's. A dispatch nested inside the up answers for itself
         [[nodiscard]] bool IsDeliveringCapture(const IUIInputHandler& handler) const;
 
+        /// A number of the dispatch in progress, empty outside one. Every dispatch has a new one, and so has the outer one once a nested
+        /// dispatch returns, so what handlers work out for an event can be kept under it
+        [[nodiscard]] Optional<uint64_t> GetDispatchSerial() const {
+            return _dispatchDepth > 0 ? Optional<uint64_t>(_dispatchSerial) : Optional<uint64_t>();
+        }
+
         /// The handler that answered the last dispatched press with true, null when nobody did. An identity to compare, not
         /// to call: the handler may have unregistered itself while it answered (a click that switches the scene)
         [[nodiscard]] const IUIInputHandler* LastPressTaker() const {
@@ -133,6 +139,7 @@ namespace BECore {
         Vector<Entry> _registeredDuringDispatch;
         PointerTracker _tracker;
         int _dispatchDepth = 0;
+        uint64_t _dispatchSerial = 0;
         const IUIInputHandler* _lastPressTaker = nullptr;
         const IUIInputHandler* _deliveringHolder = nullptr;  // the holder DispatchMouseButtonUp is calling now; compared only, never called
     };

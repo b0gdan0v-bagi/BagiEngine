@@ -18,6 +18,11 @@ namespace BECore {
         uint32_t segments = 0;
 
         [[nodiscard]] bool operator==(const SpatialMeshKey&) const = default;
+
+        /// Whether a mesh of this key has any geometry: every side of its size is above 0, x and z alone for a plane
+        [[nodiscard]] bool HasGeometry() const {
+            return size.x > 0.0f && size.z > 0.0f && (shape == MeshShape::Plane || size.y > 0.0f);
+        }
     };
 
 }  // namespace BECore

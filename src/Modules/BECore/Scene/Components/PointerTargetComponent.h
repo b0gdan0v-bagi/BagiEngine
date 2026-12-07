@@ -22,6 +22,7 @@ namespace BECore {
      *
      * Shape in scene units (SetShape): the box of the node by default, an explicit rect, a circle or an ellipse, or ContainsScenePoint
      * overridden for a shape of the game's own. What is taken from the node's box turns and scales with the node; an explicit rect does not.
+     * A target of a 3D node derives from PointerTarget3DComponent (`Scene/Spatial/`).
      *
      * OnAttached(), OnDraw() and OnEnabledChanged() are final so a derived class cannot forget the base's work and lose its input
      * silently; it overrides OnTargetAttached(), OnTargetDraw() and OnTargetEnabledChanged(). A callback may destroy the component (a scene switch): the base touches no member after a
@@ -60,6 +61,10 @@ namespace BECore {
         void OnPointerLeave(uint32_t which) final;
 
     protected:
+        /// For a base of targets that keeps a registry of its own and seals this: called at the attach, between the registration with
+        /// UIInput and OnTargetAttached()
+        virtual void OnTargetRegistered() {}
+
         /// Node-dependent setup of the derived class; the base has registered the target before it
         virtual void OnTargetAttached() {}
 
@@ -68,6 +73,14 @@ namespace BECore {
 
         /// What the derived class does when the target is disabled or enabled again; the base has forgotten the pointers over it
         virtual void OnTargetEnabledChanged() {}
+
+        /// The key the target has in UIInput, read at the attach and at every draw. The default is its place in the draw order
+        /// (Scene::GetInputOrder())
+        [[nodiscard]] virtual int32_t GetTargetInputOrder() const;
+
+        /// Whether a point in output pixels is on the target, once it is enabled, its scene is active and it drew in the current pass.
+        /// The default is the renderer's clip at its place, then ContainsScenePoint()
+        [[nodiscard]] virtual bool ContainsOutputPoint(float outputX, float outputY) const;
 
         /// Whether a point in scene units is on the target, after the scene, the draw pass and the clip said yes. The default is the
         /// shape (ShapeContains)

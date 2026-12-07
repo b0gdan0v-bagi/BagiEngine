@@ -65,7 +65,7 @@ namespace BECore {
     void MeshRendererComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {
         const SpatialMeshKey key = GetMeshKey();
         const bool isPlane = key.shape == MeshShape::Plane;
-        if (!(key.size.x > 0.0f && key.size.z > 0.0f && (isPlane || key.size.y > 0.0f))) {
+        if (!key.HasGeometry()) {
             problems.Add(ContentSeverity::Error, "size", isPlane ? "x and z of the size must be above 0: nothing is drawn" : "every side of the size must be above 0: nothing is drawn");
         }
     }

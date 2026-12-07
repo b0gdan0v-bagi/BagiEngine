@@ -1,6 +1,7 @@
 #include "SceneSpatialSystem.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Scene/Scene.h>
@@ -8,6 +9,7 @@
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Events/ApplicationEvents.h>
 
@@ -20,28 +22,38 @@ namespace BECore {
             static constexpr auto mesh = "SpatialMesh"_intern;
         };
 
-        /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
-        bool IsShown(const IComponent& component) {
-            if (!component.IsEnabled()) {
-                return false;
-            }
-            for (const SceneNode* node = component.TryGetNode(); node != nullptr; node = node->GetParent()) {
-                if (!node->IsVisible() || node->HasEditorFlag(EditorFlags::Hidden)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         template <typename T>
         const T* FindShown(const Vector<const T*>& components) {
-            const auto found = std::find_if(components.begin(), components.end(), [](const T* component) { return IsShown(*component); });
+            const auto found = std::find_if(components.begin(), components.end(), [](const T* component) { return SceneSpatialSystem::IsShown(*component); });
             return found != components.end() ? *found : nullptr;
         }
 
         template <typename T>
         void RemoveFrom(Vector<const T*>& components, const T& component) {
             components.erase(std::remove(components.begin(), components.end(), &component), components.end());
+        }
+
+        /// The view depth at which @p ray, one of Camera3D::MakeRay(), enters the drawn side of the mesh of @p component; empty when it does not
+        Optional<float> EnterMesh(const MeshRendererComponent& component, const Ray3& ray) {
+            const SpatialMeshKey key = component.GetMeshKey();
+            if (!key.HasGeometry()) {
+                return std::nullopt;
+            }
+            const Mat4 world = GetSpatialWorld(component.GetNode());
+            const Optional<Mat4> toMesh = world.Inverse();
+            if (!toMesh) {
+                return std::nullopt;
+            }
+            const Ray3 local{toMesh->TransformPoint(ray.origin), toMesh->TransformDirection(ray.direction)};
+            if (key.shape == MeshShape::Plane) {
+                // A mirroring matrix turns the winding over, so the renderer then draws the -Y side instead
+                const bool isMirrored = Dot(Cross(world.Column(0).XYZ(), world.Column(1).XYZ()), world.Column(2).XYZ()) < 0.0f;
+                const float towardFront = isMirrored ? local.direction.y : -local.direction.y;
+                if (!(towardFront > 0.0f)) {
+                    return std::nullopt;
+                }
+            }
+            return local.EnterBox(key.size * 0.5f);
         }
 
         BoxMeshData BuildMeshData(const SpatialMeshKey& key) {
@@ -82,6 +94,23 @@ namespace BECore {
         if (const std::expected<void, String> drawn = _renderer3D.Render(*renderer, _scene3D, pass); !drawn) {
             Report(drawn.error());
         }
+    }
+
+    bool SceneSpatialSystem::IsShown(const IComponent& component) {
+        if (!component.IsEnabled()) {
+            return false;
+        }
+        for (const SceneNode* node = component.TryGetNode(); node != nullptr; node = node->GetParent()) {
+            if (!node->IsVisible() || node->HasEditorFlag(EditorFlags::Hidden)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    Optional<Camera3D> SceneSpatialSystem::FindViewCamera() const {
+        const Camera3DComponent* const camera = FindShown(_cameras);
+        return camera != nullptr ? Optional<Camera3D>(camera->MakeCamera()) : Optional<Camera3D>();
     }
 
     bool SceneSpatialSystem::Fill(IRenderer& renderer) {
@@ -145,6 +174,55 @@ namespace BECore {
         _scene3D.light = light != nullptr ? light->MakeLight() : DirectionalLight{};
         _scene3D.ambient = light != nullptr ? light->MakeAmbient() : Ambient{};
         return true;
+    }
+
+    Optional<SpatialHit> SceneSpatialSystem::PickAt(const Vec2& outputPoint) const {
+        const Vec2 output = _scene.GetDrawOutputSize();
+        const Optional<Camera3D> eye = FindViewCamera();
+        if (!eye || !(output.x > 0.0f && output.y > 0.0f)) {
+            return std::nullopt;
+        }
+        if (!(outputPoint.x >= 0.0f && outputPoint.y >= 0.0f && outputPoint.x <= output.x && outputPoint.y <= output.y)) {
+            return std::nullopt;
+        }
+        const Vec2 ndc{2.0f * outputPoint.x / output.x - 1.0f, 1.0f - 2.0f * outputPoint.y / output.y};
+        const Ray3 ray = eye->MakeRay(ndc, output.x / output.y);
+
+        Optional<SpatialHit> nearest;
+        for (const MeshRendererComponent* component : _renderers) {
+            if (!IsShown(*component)) {
+                continue;
+            }
+            const Optional<float> depth = EnterMesh(*component, ray);
+            // Only what lies between the planes is drawn; of two at one depth the first stays, as it does in the depth test
+            if (depth && *depth >= eye->nearPlane && *depth <= eye->farPlane && (!nearest || *depth < nearest->depth)) {
+                nearest = SpatialHit{component, *depth};
+            }
+        }
+        return nearest;
+    }
+
+    const PointerTarget3DComponent* SceneSpatialSystem::FindTargetAt(const Vec2& outputPoint) {
+        const Optional<uint64_t> dispatch = CoreManager::GetUIInput().GetDispatchSerial();
+        if (dispatch && _targetPick && _targetPick->dispatch == *dispatch && _targetPick->point == outputPoint) {
+            return _targetPick->target;
+        }
+        const Optional<SpatialHit> hit = PickAt(outputPoint);
+        const PointerTarget3DComponent* const target = hit ? FindTargetOf(*hit->mesh) : nullptr;
+        if (dispatch) {
+            _targetPick = TargetPick{*dispatch, outputPoint, target};
+        }
+        return target;
+    }
+
+    const PointerTarget3DComponent* SceneSpatialSystem::FindTargetOf(const MeshRendererComponent& mesh) const {
+        for (const SceneNode* node = &mesh.GetNode(); node != nullptr; node = node->GetParent()) {
+            const auto found = std::find_if(_targets.begin(), _targets.end(), [node](const PointerTarget3DComponent* target) { return target->IsEnabled() && target->TryGetNode() == node; });
+            if (found != _targets.end()) {
+                return *found;
+            }
+        }
+        return nullptr;
     }
 
     SceneSpatialSystem::SharedMesh* SceneSpatialSystem::FindMesh(const SpatialMeshKey& key) {
@@ -214,18 +292,22 @@ namespace BECore {
 
     void SceneSpatialSystem::AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         _renderers.push_back(&component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         RemoveFrom(_renderers, component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         _cameras.push_back(&component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         RemoveFrom(_cameras, component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
@@ -234,6 +316,16 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
         RemoveFrom(_lights, component);
+    }
+
+    void SceneSpatialSystem::AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {
+        _targets.push_back(&component);
+        _targetPick.reset();
+    }
+
+    void SceneSpatialSystem::RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {
+        RemoveFrom(_targets, component);
+        _targetPick.reset();
     }
 
 }  // namespace BECore

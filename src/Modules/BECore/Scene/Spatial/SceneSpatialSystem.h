@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -15,12 +16,21 @@ namespace BECore {
 
     class Camera3DComponent;
     class DirectionalLightComponent;
+    class IComponent;
     class IRenderer;
     class MeshRendererComponent;
+    class PointerTarget3DComponent;
     class Scene;
 
+    /// What SceneSpatialSystem::PickAt() found
+    struct SpatialHit {
+        const MeshRendererComponent* mesh = nullptr;
+        float depth = 0.0f;  ///< the view depth of the point where the ray enters the mesh
+    };
+
     /**
-     * @brief The 3D of one scene: its mesh renderers, cameras and lights, and what they hold on the renderer (`Scene/Spatial/CLAUDE.md`)
+     * @brief The 3D of one scene: its mesh renderers, cameras, lights and pointer targets, and what they hold on the renderer
+     * (`Scene/Spatial/CLAUDE.md`)
      *
      * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
      * WaitIdle(), for another renderer, with the scene and on the application's clean-up, after which it draws nothing.
@@ -45,12 +55,45 @@ namespace BECore {
             return _scene3D;
         }
 
+        /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
+        [[nodiscard]] static bool IsShown(const IComponent& component);
+
+        /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
+        [[nodiscard]] Optional<Camera3D> FindViewCamera() const;
+
+        /// The mesh renderers of the scene, shown or not, in the order they registered
+        [[nodiscard]] const Vector<const MeshRendererComponent*>& GetRenderers() const {
+            return _renderers;
+        }
+
+        /// The target that takes the pointer on @p mesh: the first enabled one on its node, else on the nearest node above that has one
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const MeshRendererComponent& mesh) const;
+
+        /**
+         * @brief The shown mesh nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into
+         * (`Scene/Spatial/CLAUDE.md`, "Picking").
+         *
+         * Reads the components as they are now and needs no GPU device. Empty without a camera, before the first draw and off the output.
+         * Allocates nothing but what a transform makes at its first read.
+         */
+        [[nodiscard]] Optional<SpatialHit> PickAt(const Vec2& outputPoint) const;
+
+        /**
+         * @brief The 3D pointer target under @p outputPoint: that of the mesh PickAt() finds there, null without a mesh or a target of it
+         *
+         * Inside a dispatch of UIInput the pick is made once and kept for every target that asks about the same point, until a mesh
+         * renderer, a camera or a target joins or leaves. Outside one it is made at every call.
+         */
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetAt(const Vec2& outputPoint);
+
         void AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
         void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
         void AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
         void RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
+        void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
+        void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
 
     private:
         struct SharedMesh {
@@ -58,6 +101,13 @@ namespace BECore {
             IntrusivePtr<Mesh> body;  // both empty for a shape with no geometry, or one the renderer refused
             IntrusivePtr<Mesh> face;
             uint64_t lastFill = 0;  // the last Fill() that found a renderer component of this key
+        };
+
+        /// The last FindTargetAt() of a dispatch
+        struct TargetPick {
+            uint64_t dispatch = 0;
+            Vec2 point;
+            const PointerTarget3DComponent* target = nullptr;  // compared only
         };
 
         [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
@@ -74,6 +124,8 @@ namespace BECore {
         Vector<const MeshRendererComponent*> _renderers;
         Vector<const Camera3DComponent*> _cameras;
         Vector<const DirectionalLightComponent*> _lights;
+        Vector<const PointerTarget3DComponent*> _targets;
+        Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Renderer3D _renderer3D;
         Scene3D _scene3D;

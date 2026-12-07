@@ -463,6 +463,25 @@ def click_at(
 
 @server.tool()
 @reports_errors
+def scene_click(node: str | int, button: str = "left", which: int | None = None) -> dict[str, Any]:
+    """Clicks a 3D node of the active scene by name, like a user, at a point of the screen where it shows. Answers {consumed, id, node, outputX, outputY, takenBy}.
+    A 2D object or a point of the screen is `click_at`; a canvas element is `ui_click`.
+
+    node: a node path or id as in scene_get. The click may land on a mesh of the node or below it, not on one of a node below with a 3D target of its own.
+    button and which as in click_at. takenBy: "node" (the 3D pointer target of the mesh there took the press), "other" (a canvas, a 2D target or another
+    handler above it) or "none" (nobody: the game got the raw mouse events). Errors: invalid_params, no_scene, node_not_found, not_clickable (the message says
+    why: no mesh, hidden, no camera, never drawn so `step` first, off screen, covered by which node); nothing is pressed then.
+    """
+    params: dict[str, Any] = {"node": node}
+    if button != "left":
+        params["button"] = button
+    if which is not None:
+        params["which"] = which
+    return session.call("scene_click", params)
+
+
+@server.tool()
+@reports_errors
 def imgui_find(
     label: str | None = None,
     label_contains: str | None = None,

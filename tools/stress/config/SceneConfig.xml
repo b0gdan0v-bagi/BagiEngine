@@ -96,6 +96,7 @@
               </faceMaterial>
             </component>
             <component type="StressCubeComponent" />
+            <component type="Clickable3DComponent" actionName="StressCubeClick" />
           </components>
         </node>
         <!-- Below every corner of the cube, however it is turned -->

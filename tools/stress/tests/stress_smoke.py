@@ -189,6 +189,9 @@ def scenario_cube(client: BagiControlClient) -> None:
     check_not_flat(client, "cube without 3D")
     errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
     check(len(errors) == 1 and CUBE_NO_3D in errors[0], f"expected the one error '{CUBE_NO_3D}', the log has {errors}")
+    # Picking needs no 3D renderer: the cube is clicked where a GPU backend would show it
+    answer = client.call("scene_click", {"node": "Field"})
+    check(answer["consumed"] and answer["takenBy"] == "node", f"scene_click of the cube answered {answer}")
 
 
 def scenario_gpu_cube(client: BagiControlClient) -> None:

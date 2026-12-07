@@ -1,0 +1,25 @@
+#include "Clickable3DComponent.h"
+
+#include <BECore/Input/ActionsLibrary.h>
+#include <Events/InputEvents.h>
+#include <Generated/Clickable3DComponent.gen.hpp>
+
+namespace BECore {
+
+    void Clickable3DComponent::OnTargetAttached() {
+        if (!_actionName.Empty()) {
+            ActionsLibrary::GetInstance().Add(_actionName);
+        }
+    }
+
+    bool Clickable3DComponent::ContainsOutputPoint(float outputX, float outputY) const {
+        return !_actionName.Empty() && PointerTarget3DComponent::ContainsOutputPoint(outputX, outputY);
+    }
+
+    bool Clickable3DComponent::OnPointerPress(const PointerEvent& /*event*/) {
+        const PoolString action = _actionName;  // a copy: a handler of the event may switch the scene and destroy this component
+        InputEvents::ActionEvent::Emit(action);
+        return true;
+    }
+
+}  // namespace BECore
