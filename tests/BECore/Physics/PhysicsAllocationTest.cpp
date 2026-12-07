@@ -9,6 +9,7 @@
 #include <Physics/Components/DistanceJointComponent.h>
 #include <Physics/Components/PrismaticJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/SphereColliderComponent.h>
 #include <Physics/PhysicsDebugDraw.h>
 
 namespace BECore::Tests {
@@ -62,6 +63,54 @@ namespace BECore::Tests {
             }
         };
 
+        constexpr size_t kChurnColumns = 24;
+        constexpr size_t kChurnBalls = 2 * kChurnColumns;
+        constexpr float kChurnRadius = 10.0f;
+
+        /// Balls made from code in stacks of two on the floor of kFloor, replaced in the order they were made
+        class BallRing {
+        public:
+            explicit BallRing(SceneNode& parent) : _parent(parent) {
+                _balls.resize(kChurnBalls);
+                for (size_t slot = 0; slot < kChurnBalls; ++slot) {
+                    Make(slot);
+                }
+            }
+
+            /// Removes the @p count oldest and makes as many anew, each where the one it replaces was laid
+            void Churn(size_t count) {
+                for (size_t i = 0; i < count; ++i) {
+                    IntrusivePtr<SceneNode>& ball = _balls[(_oldest + i) % kChurnBalls];
+                    _parent.RemoveChild(ball.Get());
+                    ball = nullptr;
+                }
+                for (size_t i = 0; i < count; ++i) {
+                    Make((_oldest + i) % kChurnBalls);
+                }
+                _oldest = (_oldest + count) % kChurnBalls;
+            }
+
+        private:
+            void Make(size_t slot) {
+                IntrusivePtr<SceneNode> node = _parent.AddChild("Ball"_intern);
+                IntrusivePtr<TransformComponent> transform = BECore::New<TransformComponent>();
+                // Slots next to each other are one stack, so a stack is replaced whole
+                const float x = 20.0f + static_cast<float>(slot / 2) * 3.0f * kChurnRadius;
+                const float y = 400.0f - static_cast<float>(1 + 2 * (slot % 2)) * kChurnRadius;
+                transform->SetPosition2D({x, y});
+                node->AddComponent(transform);
+                node->AddComponent(BECore::New<RigidBodyComponent>());
+                IntrusivePtr<SphereColliderComponent> sphere = BECore::New<SphereColliderComponent>();
+                sphere->SetRadius(kChurnRadius);
+                node->AddComponent(sphere);
+                _balls[slot] = eastl::move(node);
+            }
+
+            SceneNode& _parent;
+            Vector<IntrusivePtr<SceneNode>> _balls;
+            size_t _oldest = 0;
+        };
+
         class PhysicsAllocationTest : public PhysicsSceneTest {
         protected:
             /// A scene whose steady step holds every kind of work: bodies awake and asleep, a kinematic body, a body under a parent, a teleport,
@@ -81,6 +130,41 @@ namespace BECore::Tests {
                                              JointedPair("DistanceJointComponent", "Rod", 1600.0f), JointedPair("WeldJointComponent", "Weld", 1800.0f));
                 ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}{}{}", kWorld, kFloor, BallNode("Awake", 200.0f, 360.0f, R"(sleepAllowed="false")"), BallNode("Asleep", 380.0f, 360.0f), kTurner,
                                                     group, BallNode("Dragged", 500.0f, 100.0f, R"(gravityScale="0" sleepAllowed="false")"), kZone, bouncer, joints)));
+            }
+
+            /// Replaces @p perStep balls ahead of every step. Box2D takes a block for the island of a new body and for what falls asleep, so what a warmed-up
+            /// churn may allocate is those blocks and nothing else, which a world of one thread lets the calling thread count in full
+            void CheckSteadyChurn(size_t perStep, bool fallsAsleep) {
+                ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, kFloor)));
+                Physics().SetThreadCount(1);
+                BallRing balls(Main().GetRootNode());
+                size_t ended = 0;
+                const auto frame = [&] {
+                    balls.Churn(perStep);
+                    Step();
+                    ended += Physics().GetContacts(PhysicsContactKind::EndTouch).size();
+                };
+                for (int step = 0; step < kSettleSteps; ++step) {
+                    frame();
+                }
+                const Box2dMemoryStats before = Box2dRuntime::GetMemoryStats();
+                ended = 0;
+
+                const AllocCount allocated = CountAllocations([&] {
+                    for (int step = 0; step < kSteadySteps; ++step) {
+                        frame();
+                    }
+                });
+
+                const uint64_t box2dBlocks = Box2dRuntime::GetMemoryStats().allocatedBlocks - before.allocatedBlocks;
+                EXPECT_EQ(Counters().bodyCount, static_cast<int>(kChurnBalls) + 1);
+                EXPECT_GT(Counters().contactCount, 0);
+                EXPECT_GT(ended, 0u);
+                EXPECT_EQ(b2World_GetAwakeBodyCount(World()) < static_cast<int>(kChurnBalls), fallsAsleep);
+                if constexpr (!AllocTracker::kEnabled) {
+                    GTEST_SKIP() << kNoAllocTracker;
+                }
+                EXPECT_EQ(allocated.count, box2dBlocks);
             }
 
             /// What the outside does in one step: nodes of bodies are put elsewhere, one that of a joint, and joints are written
@@ -124,6 +208,16 @@ namespace BECore::Tests {
         EXPECT_GT(actions.entered, 0);
         EXPECT_GT(actions.left, 0);
         EXPECT_GT(actions.hit, 0);
+    }
+
+    TEST_F(PhysicsAllocationTest, AChurnOfAwakeBodiesAllocatesNothingBesideBox2d) {
+        // So many a step that no ball grows old enough to sleep
+        CheckSteadyChurn(4, false);
+    }
+
+    TEST_F(PhysicsAllocationTest, AChurnAmongSleepingBodiesAllocatesNothingBesideBox2d) {
+        // So few that a stack falls asleep before it is replaced
+        CheckSteadyChurn(1, true);
     }
 
     TEST_F(PhysicsAllocationTest, ASteadyFrameWithTheDebugDrawAllocatesNothing) {

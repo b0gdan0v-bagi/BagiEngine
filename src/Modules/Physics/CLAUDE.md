@@ -9,7 +9,7 @@
 - A scene system that every physics component makes and registers with, **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
 - `PhysicsWorld2DComponent` enables it. The first one registered runs; the others wait. The Box2D world is built at its first step and dropped when the running component leaves, so a scene that is not stepped has none. A disabled one gets no step, which pauses the world.
 - A write of `gravity` or `hitSpeedThreshold` applies at once; one of `unitsPerMeter` or `subSteps` drops the world, and the next step builds it **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached.
-- Threads (`physicsThreads` of the application config, or `SetThreadCount()`) are read at a build.
+- Threads (`physicsThreads` of the application config, or `SetThreadCount()`) are read at a build; `GetThreadCount()` says what the built world got.
 
 ## Units
 
@@ -22,6 +22,7 @@ Positions, sizes, offsets and linear velocities are in scene units (+Y down, as 
 - Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), and has no mass, so a dynamic body refuses it.
 - A disabled body stays in the world, switched off, and starts with the velocities of its fields when switched on; a disabled collider has no shape. **A dynamic body without mass (no enabled shape with a density) is not pulled by gravity.**
 - Layers are names; a world gives each a bit as a shape first asks for it, and a mask is the layers a shape meets.
+- `RigidBodyComponent` and `SphereColliderComponent` are pooled (made and freed on one thread), so a warmed-up churn of balls costs the module no heap block. **Box2D still takes blocks under a churn** (the island of a new body and its contacts, an island that falls asleep): the profiler counts them under `box2d`.
 
 ## What is refused
 
@@ -134,7 +135,7 @@ The same steps give the same bits on every platform and with any number of worke
 - every source that includes a Box2D header compiles with `BE_DETERMINISTIC_FLOAT_OPTION` (`cmake/BagiEngine.cmake`; Box2D's inline math compiles in the includer), and never with fast math;
 - Box2D keeps upstream's SIMD choice and single precision (`src/Modules/box2d/CMakeLists.txt`); on the web that is WebAssembly SIMD, so every page needs a browser that has it (`tools/web/CLAUDE.md`).
 
-The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` steps the scene of `box2d/shared/determinism.c` and expects the numbers of its header (Box2D and the bridge). `PhysicsDeterminismTest` steps `tests/BECore/Physics/data/DeterminismScene.xml` (every shape, a pile, a kinematic turner, a compound body, a chain ground, bodies under a turned and scaled parent, a group per kind of joint), and `DeterminismReference.txt` holds, per body, the bits of the position and the turn it wrote: the same at 1 and 8 threads, after a snapshot restore and from the binary form of the scene. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof (the engine tests do not run on the web or Android).
+The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` steps the scene of `box2d/shared/determinism.c` and expects the numbers of its header (Box2D and the bridge). `PhysicsDeterminismTest` steps `tests/BECore/Physics/data/DeterminismScene.xml`, and `DeterminismReference.txt` holds, per body, the bits of the position and the turn it wrote: the same at 1 and 8 threads, after a snapshot restore and from the binary form of the scene. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof (the engine tests do not run on the web or Android).
 
 ## A new Box2D tag
 
@@ -142,4 +143,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step, contacts and their actions sent to subscribers, joints of every kind, one dragged and two written each step) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step allocates nothing and makes no Box2D block, and that a warmed-up churn of bodies allocates nothing beside Box2D's blocks; the engine's allocations are counted only in `macos-profile`, the blocks in every build.

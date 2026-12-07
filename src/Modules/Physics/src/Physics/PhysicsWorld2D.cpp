@@ -66,6 +66,10 @@ namespace BECore {
         _state->threads = threads;
     }
 
+    uint32_t PhysicsWorld2D::GetThreadCount() const {
+        return IsBuilt() ? static_cast<uint32_t>(b2World_GetWorkerCount(_state->world)) : 0;
+    }
+
     const PhysicsWorld2DState& PhysicsWorld2D::GetState() const {
         return *_state;
     }

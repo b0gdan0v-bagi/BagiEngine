@@ -43,6 +43,8 @@ namespace BECore {
 
         /// The threads each world built from now on asks for in place of the setting `physicsThreads`; 0 gives the setting back
         void SetThreadCount(uint32_t threads);
+        /// The threads the built world steps with, which may be fewer than were asked for; 0 while there is no world
+        [[nodiscard]] uint32_t GetThreadCount() const;
 
         /// For the module and its tests: the type is in Physics/Internal/
         [[nodiscard]] const PhysicsWorld2DState& GetState() const;

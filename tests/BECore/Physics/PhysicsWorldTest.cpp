@@ -307,6 +307,31 @@ namespace BECore::Tests {
         EXPECT_EQ(b2World_GetWorkerCount(World()), poolThreads > 0 ? 2 : 1);
     }
 
+    TEST_F(PhysicsWorld2DTest, TheThreadCountReadBackIsThatOfTheBuiltWorld) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, kBall)));
+        Physics().SetThreadCount(1);
+        EXPECT_EQ(Physics().GetThreadCount(), 0u);
+
+        Step();
+
+        EXPECT_EQ(Physics().GetThreadCount(), 1u);
+    }
+
+    TEST_F(PhysicsWorld2DTest, ABodyWithSleepingSwitchedOffStaysAwake) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}", kWorld, kFloor, BallNode("BeforeItsBody", 100.0f, 360.0f), BallNode("Live", 200.0f, 360.0f), BallNode("Sleeper", 300.0f, 360.0f))));
+        Component<RigidBodyComponent>("BeforeItsBody").SetSleepAllowed(false);
+        Step(kSettleSteps);
+        RigidBodyComponent& live = Component<RigidBodyComponent>("Live");
+        EXPECT_TRUE(Component<RigidBodyComponent>("BeforeItsBody").IsAwake());
+        ASSERT_FALSE(live.IsAwake());
+
+        live.SetSleepAllowed(false);
+        Step(kSettleSteps);
+
+        EXPECT_TRUE(live.IsAwake());
+        EXPECT_FALSE(Component<RigidBodyComponent>("Sleeper").IsAwake());
+    }
+
     TEST_F(PhysicsWorld2DTest, AClientReadsAndWritesAFlatVectorOfALiveWorld) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, BallNode("Free", 0.0f, 0.0f))));
         ControlService service;
