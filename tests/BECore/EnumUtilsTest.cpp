@@ -18,7 +18,7 @@ namespace BECore::Tests {
 
     static_assert(HasFormatter<TestColor>);
     static_assert(!HasFormatter<PlainState>);
-    static_assert(!HasFormatter<std::byte>);  //-NoStd: a standard enum that fmt formats itself
+    static_assert(!HasFormatter<std::byte>);  //-NoStd: a standard enum is what the check is about
 
     static_assert(ColorUtils::ToString(TestColor::Red) == "Red");
     static_assert(ColorUtils::ToString(TestColor::Green) == "Green");
@@ -167,7 +167,7 @@ namespace BECore::Tests {
 
     TEST(EnumUtilsTest, AnEnumWithoutCoreEnumIsLeftToFmt) {
         EXPECT_EQ(Format("{}", PlainStateIdle), "30");
-        EXPECT_EQ(Format("{}", std::byte{7}), "7");  //-NoStd: a standard enum that fmt formats itself
+        EXPECT_EQ(Format("{}", std::byte{7}), "7");  //-NoStd: a standard enum is what the check is about
     }
 
 }  // namespace BECore::Tests
