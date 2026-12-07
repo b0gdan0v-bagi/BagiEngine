@@ -1,0 +1,379 @@
+// The model of the String Table panel over a content root and a running table of its own: what reaches the table and when,
+// what Save writes and refuses, and what a change from elsewhere does.
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/UI/UIStrings.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/StringTable/StringTablePanelModel.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kFile = R"(<UIStrings default="en">
+  <!-- the menu -->
+  <language id="en">
+    <string key="menu.start" text="Start" />
+    <string key="menu.quit" text="Quit" />
+  </language>
+  <language id="ru">
+    <string key="menu.start" text="Начать" />
+  </language>
+</UIStrings>
+)";
+        constexpr StringView kScreen = "<ui><text text=\"{#menu.start}\"/></ui>\n";
+        constexpr size_t kEn = 0;
+        constexpr size_t kRu = 1;
+        constexpr int kSteadyFrames = 10;
+
+        struct Toasts : SubscriptionHolder {
+            Toasts() {
+                Subscribe<EditorToastEvent, &Toasts::OnToast>(this);
+            }
+
+            void OnToast(const EditorToastEvent& event) {
+                texts.push_back(event.text);
+            }
+
+            Vector<String> texts;
+        };
+
+        class StringTablePanelModelTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                MakeEmptyDirectory(_root);
+                MakeDirectory(_root / "config");
+                MakeDirectory(_root / "assets");
+            }
+
+            void TearDown() override {
+                _model = {};
+                RemoveDirectory(_root);
+            }
+
+            [[nodiscard]] Path TableFile() const {
+                return _root / "config" / "UIStrings.xml";
+            }
+
+            /// Mounts the root as it is now, loads the running table as a game does and makes the model
+            void Start() {
+                _files.AddContentRoot(_root);
+                _files.Initialize();
+                _configs.Initialize();
+                if (_configs.HasConfig("UIStrings"_intern)) {
+                    _table.LoadFromXml(_configs.GetConfig("UIStrings"_intern));
+                }
+                _model = New<StringTablePanelModel>();
+                _model->SetServices(_configs, _files, _table);
+                _model->Initialize();
+                _model->Update();
+            }
+
+            void StartWithFile(StringView text = kFile) {
+                WriteFile(TableFile(), text);
+                Start();
+            }
+
+            StringTablePanelView& View() {
+                return _model->GetView();
+            }
+
+            size_t Row(StringView key) {
+                return Require(_model->GetDocument().FindRow(key));
+            }
+
+            void Type(StringView key, size_t language, StringView text) {
+                _model->SetText(Row(key), language, text);
+                _model->Update();
+            }
+
+            void Run(PoolString command, StringView argument = {}) {
+                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), argument));
+            }
+
+            void RunWithName(PoolString command, StringView name) {
+                View().keyInput = String{name};
+                Run(command);
+            }
+
+            /// The string the running table has for @p key in @p language, "<none>" when it has none
+            String Running(StringView language, StringView key) {
+                const PoolString before = _table.GetLanguage();
+                const PoolString defaulted = _table.GetDefaultLanguage();
+                const PoolString id = PoolString::Intern(language);
+                // Find() falls back to the default language, which would hide a missing string
+                _table.SetDefaultLanguage(id);
+                _table.SetLanguage(id);
+                const Optional<StringView> found = _table.Find(key);
+                const String text = found ? String{*found} : String{"<none>"};
+                _table.SetDefaultLanguage(defaulted);
+                _table.SetLanguage(before);
+                return text;
+            }
+
+            Vector<String> ShownKeys() {
+                _model->Update();
+                Vector<String> keys;
+                for (const StringTableShownRow& shown : _model->GetShownRows()) {
+                    keys.emplace_back(_model->GetDocument().GetKey(shown.row));
+                }
+                return keys;
+            }
+
+            static const EditorDocumentState* FindDocument(const Vector<EditorDocumentState>& documents, StringView id) {
+                for (const EditorDocumentState& document : documents) {
+                    if (StringView{document.id} == id) {
+                        return &document;
+                    }
+                }
+                return nullptr;
+            }
+
+            Path _root = TestTempDirectory("string_table_panel");
+            FileSystem _files;
+            ConfigManager _configs{_files};
+            UIStrings _table;
+            IntrusivePtr<StringTablePanelModel> _model;
+        };
+
+        TEST_F(StringTablePanelModelTest, AGameWithoutAStringTableGivesAnEmptyViewAndNoError) {
+            const LogRecorder log;
+
+            Start();
+            _model->OnOpenChanged(true);
+            RunWithName(EditorCommandIds::kStringTableAddKey, "menu.new");
+            LogEvent::Flush();
+
+            EXPECT_FALSE(View().loaded);
+            EXPECT_FALSE(View().message.empty());
+            EXPECT_TRUE(ShownKeys().empty());
+            EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        }
+
+        TEST_F(StringTablePanelModelTest, AFileThatDoesNotParseGivesItsError) {
+            StartWithFile("<UIStrings><language id=\"en\">");
+
+            EXPECT_FALSE(View().loaded);
+            EXPECT_NE(View().message.find("config/UIStrings.xml:"), String::npos) << View().message.c_str();
+        }
+
+        TEST_F(StringTablePanelModelTest, AnEditIsInTheRunningTableBeforeSaveAndNotInTheFile) {
+            StartWithFile();
+
+            Type("menu.start", kEn, "Play");
+            Type("menu.quit", kRu, "Выход");
+            RunWithName(EditorCommandIds::kStringTableAddKey, "menu.help");
+            Type("menu.help", kEn, "Help");
+
+            EXPECT_EQ(Running("en", "menu.start"), "Play");
+            EXPECT_EQ(Running("ru", "menu.quit"), "Выход");
+            EXPECT_EQ(Running("en", "menu.help"), "Help");
+            EXPECT_TRUE(View().dirty);
+            EXPECT_EQ(ReadFile(TableFile()), kFile);
+            const Vector<EditorDocumentState> documents = CoreManager::GetEditorDocuments().Collect();
+            const EditorDocumentState* document = FindDocument(documents, "config:UIStrings");
+            ASSERT_NE(document, nullptr);
+            EXPECT_EQ(document->path, "config/UIStrings.xml");
+        }
+
+        TEST_F(StringTablePanelModelTest, ARenameOrADeletionOfAKeyReachesTheTableAtSave) {
+            WriteFile(_root / "assets" / "menu.ui.xml", kScreen);
+            StartWithFile();
+
+            Run(EditorCommandIds::kStringTableSelect, "menu.start");
+            ASSERT_EQ(View().references.size(), 1u);
+            EXPECT_EQ(View().references[0].path, "assets/menu.ui.xml");
+            RunWithName(EditorCommandIds::kStringTableRenameKey, "menu.play");
+            Run(EditorCommandIds::kStringTableSelect, "menu.quit");
+            Run(EditorCommandIds::kStringTableDeleteKey);
+
+            EXPECT_EQ(Running("en", "menu.start"), "Start");
+            EXPECT_EQ(Running("en", "menu.play"), "<none>");
+            EXPECT_EQ(Running("en", "menu.quit"), "Quit");
+
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_EQ(Running("en", "menu.start"), "<none>");
+            EXPECT_EQ(Running("en", "menu.play"), "Start");
+            EXPECT_EQ(Running("ru", "menu.play"), "Начать");
+            EXPECT_EQ(Running("en", "menu.quit"), "<none>");
+            EXPECT_EQ(ReadFile(_root / "assets" / "menu.ui.xml"), "<ui><text text=\"{#menu.play}\"/></ui>\n");
+            EXPECT_NE(ReadFile(TableFile()).find("key=\"menu.play\" text=\"Start\""), String::npos);
+            EXPECT_EQ(ReadFile(TableFile()).find("menu.quit"), String::npos);
+            EXPECT_FALSE(View().dirty);
+            EXPECT_FALSE(View().changedOnDisk);
+            EXPECT_FALSE(View().hasLeftPlaces);
+            EXPECT_EQ(FindDocument(CoreManager::GetEditorDocuments().Collect(), "config:UIStrings"), nullptr);
+        }
+
+        TEST_F(StringTablePanelModelTest, SaveLeavesAFileWithUnsavedEditsAndListsIt) {
+            WriteFile(_root / "assets" / "menu.ui.xml", kScreen);
+            StartWithFile();
+            const EditorDocumentsHandle open = CoreManager::GetEditorDocuments().Add([](Vector<EditorDocumentState>& out) {
+                EditorDocumentState screen;
+                screen.id = "uiDocument:assets/menu.ui.xml";
+                screen.dirty = true;
+                screen.path = "assets/menu.ui.xml";
+                out.push_back(eastl::move(screen));
+            });
+
+            Run(EditorCommandIds::kStringTableSelect, "menu.start");
+            RunWithName(EditorCommandIds::kStringTableRenameKey, "menu.play");
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_EQ(ReadFile(_root / "assets" / "menu.ui.xml"), kScreen);
+            ASSERT_EQ(View().leftPlaces.size(), 1u);
+            EXPECT_EQ(View().leftPlaces[0].path, "assets/menu.ui.xml");
+            EXPECT_EQ(View().leftPlaces[0].key, "menu.start");
+        }
+
+        TEST_F(StringTablePanelModelTest, RevertGivesTheTableTheFileAgain) {
+            StartWithFile();
+            Type("menu.start", kEn, "Play");
+            Type("menu.quit", kRu, "Выход");
+            RunWithName(EditorCommandIds::kStringTableAddKey, "menu.help");
+            Run(EditorCommandIds::kStringTableSelect, "menu.start");
+            RunWithName(EditorCommandIds::kStringTableRenameKey, "menu.play");
+
+            Run(EditorCommandIds::kStringTableRevert);
+
+            EXPECT_EQ(Running("en", "menu.start"), "Start");
+            EXPECT_EQ(Running("ru", "menu.quit"), "<none>");
+            EXPECT_EQ(Running("en", "menu.help"), "<none>");
+            EXPECT_FALSE(View().dirty);
+            EXPECT_EQ(View().selectedKey, "menu.start");
+            EXPECT_EQ(ReadFile(TableFile()), kFile);
+        }
+
+        TEST_F(StringTablePanelModelTest, AnAddedKeyThatIsRenamedOrDeletedLeavesNothingInTheTable) {
+            StartWithFile();
+
+            RunWithName(EditorCommandIds::kStringTableAddKey, "menu.help");
+            Type("menu.help", kEn, "Help");
+            RunWithName(EditorCommandIds::kStringTableRenameKey, "menu.about");
+            EXPECT_EQ(Running("en", "menu.help"), "<none>");
+            EXPECT_EQ(Running("en", "menu.about"), "Help");
+
+            Run(EditorCommandIds::kStringTableDeleteKey);
+            EXPECT_EQ(Running("en", "menu.about"), "<none>");
+            EXPECT_FALSE(View().dirty);
+        }
+
+        TEST_F(StringTablePanelModelTest, AFileChangedElsewhereDropsTheEditsWithANotice) {
+            StartWithFile();
+            Type("menu.start", kEn, "Play");
+            RunWithName(EditorCommandIds::kStringTableAddKey, "menu.help");
+
+            String other{kFile};
+            other.replace(other.find("\"Quit\""), 6, "\"Exit\"");
+            WriteFile(TableFile(), other);
+            ASSERT_TRUE(_configs.ReloadConfig("UIStrings"_intern));
+            _model->Update();
+
+            EXPECT_TRUE(View().changedOnDisk);
+            EXPECT_FALSE(View().dirty);
+            EXPECT_EQ(Running("en", "menu.start"), "Start");
+            EXPECT_EQ(Running("en", "menu.quit"), "Exit");
+            EXPECT_EQ(Running("en", "menu.help"), "<none>");
+        }
+
+        TEST_F(StringTablePanelModelTest, SaveRefusesToWriteOverAChangeItHasNotRead) {
+            StartWithFile();
+            Type("menu.start", kEn, "Play");
+            String other{kFile};
+            other.replace(other.find("the menu"), 8, "THE MENU");
+            WriteFile(TableFile(), other);
+            const Toasts toasts;
+
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_EQ(ReadFile(TableFile()), other);
+            EXPECT_TRUE(View().dirty);
+            EXPECT_EQ(toasts.texts.size(), 1u);
+        }
+
+        TEST_F(StringTablePanelModelTest, AChosenLanguageIsTheTablesUntilThePanelIsGone) {
+            StartWithFile();
+            ASSERT_EQ(View().languages, (Vector<String>{"en", "ru"}));
+            ASSERT_EQ(View().languageIndex, 0);
+
+            View().languageIndex = 1;
+            _model->Update();
+            EXPECT_EQ(_table.GetLanguage(), "ru"_intern);
+
+            _table.SetLanguage("en"_intern);
+            _model->Update();
+            EXPECT_EQ(View().languageIndex, 0);
+
+            View().languageIndex = 1;
+            _model->Update();
+            _model = {};
+            EXPECT_EQ(_table.GetLanguage(), "en"_intern);
+        }
+
+        TEST_F(StringTablePanelModelTest, ADyingPanelLeavesTheGamesLanguageAndTakesItsUnsavedStringsBack) {
+            StartWithFile();
+            View().languageIndex = 1;
+            _model->Update();
+            Type("menu.start", kEn, "Play");
+            _table.Set("de"_intern, "menu.start", "Los");
+            _table.SetLanguage("de"_intern);
+
+            _model = {};
+
+            EXPECT_EQ(_table.GetLanguage(), "de"_intern);
+            EXPECT_EQ(Running("en", "menu.start"), "Start");
+        }
+
+        TEST_F(StringTablePanelModelTest, TheSearchAndTheFiltersChooseTheRows) {
+            StartWithFile();
+            EXPECT_EQ(ShownKeys(), (Vector<String>{"menu.start", "menu.quit"}));
+
+            View().onlyMissing = true;
+            EXPECT_EQ(ShownKeys(), (Vector<String>{"menu.quit"}));
+            Type("menu.quit", kRu, "{n}");
+            EXPECT_TRUE(ShownKeys().empty());
+
+            View().onlyMissing = false;
+            View().onlyDiffering = true;
+            EXPECT_EQ(ShownKeys(), (Vector<String>{"menu.quit"}));
+
+            View().onlyDiffering = false;
+            View().search = "начать";
+            EXPECT_TRUE(ShownKeys().empty()) << "only ASCII letters ignore their case";
+            View().search = "START";
+            EXPECT_EQ(ShownKeys(), (Vector<String>{"menu.start"}));
+        }
+
+        TEST_F(StringTablePanelModelTest, ASettledFrameAllocatesNothing) {
+            StartWithFile();
+            View().search = "menu";
+            Run(EditorCommandIds::kStringTableSelect, "menu.start");
+            _model->Update();
+
+            ExpectNoAllocations([&] {
+                for (int i = 0; i < kSteadyFrames; ++i) {
+                    _model->Update();
+                }
+            });
+        }
+
+    }  // namespace
+
+}  // namespace BECore::Tests

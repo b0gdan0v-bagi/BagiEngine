@@ -20,3 +20,12 @@ The editor's view of `config/UIStrings.xml` (the format and what the game makes 
 - Rewritten: `{#key}` (the grammar is `UIStrings::FindReference`) in a node file or a screen (`.ui.xml`, `.ui.html`) of the top content root or the content overlay.
 - Listed only: a scene file (the Scene Editor's next Save writes the live scene, with the old text, back over it), a file of a lower root (a game does not edit the engine's), any other file, and an attribute whose whole value is the key (a tutorial's `text="key"`: nothing says that attribute is a key).
 - A rewrite changes the references and no other byte. A loaded config is written with `ConfigManager::SaveConfigText`, so `NodeFileSync` takes a node file into its instances.
+
+## The panel
+
+`StringTablePanelModel` (no ImGui) reads the file of the loaded config `UIStrings` itself; with no such config, a cooked one or a text that does not parse the view has a line instead of a table.
+
+- **The running table follows the edits** (`CoreManager::GetUIStrings()`), because a text that does not fit has to show before Save. Texts and added keys go there at once; renames and deletions only at Save, since until then every `{#key}` names the old key. Revert, a reload and the end of the model put the file's strings back and remove what only the edits had; nothing else of the table is touched, and nothing at all when the model is made (the game may have set strings of its own).
+- **Save** is refused when the bytes on disk are no longer those read (the patch is of those bytes). It writes through `ConfigManager::SaveConfigText`, shows the new file in the table, then rewrites the references of the renames ("References"); a file `editor_state` lists as dirty is left alone, and what was not rewritten stays listed.
+- **Someone else changes the file** (a `ConfigChangedEvent` with other bytes on disk): the edits are dropped, the file is read again and the view says so. With no file watch the change is found by Save, Revert or the next opening.
+- **Language:** the view lists the running table's languages and follows its current one, also when the game switches it. The end of the model puts back the language found before the first choice, unless the game chose another since.
