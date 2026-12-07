@@ -112,6 +112,13 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 
 All three serve ImGui, and a config names any of them in `renderer`; Vulkan is the default of the engine's configs. The two GPU backends give the same picture up to the rounding of their drivers (a level or two of a channel, a few pixels on the edges of triangles), so a comparison of them (`tools/control/bagi_backends.py`) allows a small share of changed pixels; a picture of `SDL_Renderer`, which blends in other values, is not one to expect of either.
 
+**Compared** on macOS only (Apple Silicon, the `stress-sprites*` and `stress-cubes*` loads), where Vulkan runs over a translation driver to Metal. Windows and Linux are unmeasured: none of this speaks for them.
+
+- `SDL_Renderer` cannot be replaced: headless QA draws with its software renderer ("Headless runs"), and the web and Android builds have neither GPU backend. On a GPU driver it does much of its work in the present and is the slowest of the three on large counts and many batches.
+- The two GPU backends make the same submissions. Their CPU frames are equal on most sprite loads; on many small batches (`--mix`) SDL GPU is slower in `submit`, since it copies every batch's geometry with two copy commands where Vulkan writes mapped memory. On overdraw SDL GPU's frame is shorter (the GPU side), and on cubes it is no slower.
+- Beyond the table: Vulkan's GPU tests run under the Khronos validation layer; SDL GPU needs no loader of ours and no translation driver on macOS.
+- Which of the two desktop GPU backends stays is **not decided**: it is the owner's choice.
+
 ## Generic GPU interface and 3D
 
 Status: the interface, the 3D renderer (with a shadow of the directional light) and two backends of it exist: Vulkan (`src/Modules/Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`) and SDL3 GPU (`src/Modules/SdlGpu/CLAUDE.md`); both backends draw their 2D through their device too. Conventions of the math: `src/Modules/BECore/Math/CLAUDE.md`.
