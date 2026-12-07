@@ -13,7 +13,7 @@ paths:
 ## Layer Responsibilities
 
 - `BECore/Renderer` owns the engine-level abstractions: `IRenderer`, `ITexture`, `IRenderTarget`, `RendererManager`, and for 3D the generic GPU interface `Gpu/` and the renderer above it `Render3D/` (see "Generic GPU interface and 3D").
-- Backend modules provide the implementations: `SDL` (`SDLRendererBackend`, `SDLTexture`), `Vulkan` (`VulkanRendererBackend`, `VulkanTexture`, `VulkanRenderTarget`, the swapchain and its `IGpuDevice`) and `SdlGpu` (`SdlGpuRendererBackend`, the same on the SDL GPU API).
+- Backend modules provide the implementations: `SDL` (`SDLRendererBackend`, `SDLTexture`), `Vulkan` (`VulkanRendererBackend`, `VulkanTexture`, `VulkanRenderTarget`, the swapchain and its `IGpuDevice`) and `SdlGpu` (`SdlGpuRendererBackend`, `SdlGpuTexture`, the same on the SDL GPU API).
 - Scene components (`QuadRendererComponent`, `SpriteRendererComponent`) consume the abstractions, not backend types.
 - The backend is chosen at startup by the `renderer` attribute of `config/ApplicationConfig.xml` (`SDLRendererBackend`, `VulkanRendererBackend` or `SdlGpuRendererBackend`); `IRenderer` is a `FACTORY_BASE`, so a new backend is just another registered `IRenderer`.
 - `IRenderTarget` is an offscreen target shown as an ImGui image (the viewport). Obtain it from `IRenderer::CreateRenderTarget()`; do not assume a backend behind `GetImGuiTextureId()`.
@@ -68,7 +68,7 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 
 ## Texture Pipeline
 
-- Texture loading goes through dedicated `IResourceLoader` classes (`SDLTextureLoader`, `VulkanTextureLoader`), so it follows `src/Modules/BECore/Resource/CLAUDE.md`. Textures from pixels in memory come from `IRenderer::CreateTexture()` instead and are not cached by path.
+- Texture loading goes through dedicated `IResourceLoader` classes (`SDLTextureLoader`, `VulkanTextureLoader`, `SdlGpuTextureLoader`), so it follows `src/Modules/BECore/Resource/CLAUDE.md`. Textures from pixels in memory come from `IRenderer::CreateTexture()` instead and are not cached by path.
 - Keep texture lifetime and ownership behind `ITexture`. Do not expose backend handles in scene/component public APIs (`GetNativeHandle()` is for backend code).
 - Named sprites come from `TextureLibrary` (`config/TextureLibrary.xml`): name → texture path + source rect.
 - The aspect of a sprite is the scene's business, not the backends': `SceneDrawSystem` fits the sprite into the unscaled box with `FitSpriteRect()` (`fit="Contain"`, in scene units, before the view transform) and passes the result, scaled, to `DrawTexture()` (or `DrawTransformedTexture()` for a turned or mirrored node, about the node's pivot; a sheared box goes to `DrawGeometry()`). `SpriteRendererComponent::SetTexture()` gives a sprite a texture from pixels (`CreateTexture()`), which is how a test makes one draw.

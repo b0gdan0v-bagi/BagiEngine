@@ -1,0 +1,123 @@
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/MipChain.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/TempPath.h>
+#include <CoreSDL/SDLScreenshot.h>
+#include <SdlGpu/SdlGpuTestSupport.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr uint32_t kSide = 32;
+        constexpr uint32_t kTextureWidth = 8;
+        constexpr uint32_t kTextureHeight = 4;
+        constexpr uint32_t kLevels = 4;
+        const Color kBackground{10, 20, 30, 255};
+        const Color kRed{255, 0, 0, 255};
+
+        class SdlGpuTextureFileTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+        };
+
+        // The backend as the active renderer, which is what picks its loader
+        class ActiveRenderer {
+        public:
+            explicit ActiveRenderer(SdlGpuRendererBackend& backend) {
+                CoreManager::GetRendererManager().SetRenderer(IntrusivePtr<IRenderer>(&backend));
+            }
+            ~ActiveRenderer() {
+                CoreManager::GetRendererManager().SetRenderer({});
+            }
+            ActiveRenderer(const ActiveRenderer&) = delete;
+            ActiveRenderer& operator=(const ActiveRenderer&) = delete;
+        };
+
+        String WritePng(const TestTempFolder& folder, const char* name) {
+            PixelBuffer image;
+            image.width = kTextureWidth;
+            image.height = kTextureHeight;
+            for (uint32_t pixel = 0; pixel < kTextureWidth * kTextureHeight; ++pixel) {
+                image.rgba.insert(image.rgba.end(), {kRed.r, kRed.g, kRed.b, kRed.a});
+            }
+            const std::expected<PngImage, String> png = EncodePng(image, 0);
+            if (!png) {
+                ADD_FAILURE() << png.error().c_str();
+                return {};
+            }
+            return folder.Write(name, String(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
+        }
+
+        PixelBuffer DrawAndRead(SdlGpuRendererBackend& backend, ITexture& texture) {
+            Optional<CaptureResult> answer;
+            backend.BeginFrame(kBackground);
+            backend.DrawTexture(texture, nullptr, 0.0f, 0.0f, static_cast<float>(kSide), static_cast<float>(kSide));
+            backend.RequestCapture([&answer](CaptureResult result) { answer = std::move(result); });
+            backend.Present();
+            if (!answer || !*answer) {
+                ADD_FAILURE() << "no capture of the frame";
+                return {};
+            }
+            return std::move(**answer);
+        }
+
+    }  // namespace
+
+    TEST_F(SdlGpuTextureFileTest, AFileLoadedThroughTheResourceManagerIsDrawnAndHasTheMipsItsFileAsksFor) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            const ActiveRenderer active(backend);
+            const TestTempFolder folder("sdl_gpu_texture");
+            const String whole = WritePng(folder, "whole.png");
+            const String flat = WritePng(folder, "flat.png");
+            SpriteEntry optOut;
+            optOut.name = "SdlGpuTextureOptOut"_intern;
+            optOut.texturePath = PoolString::Intern(flat);
+            optOut.mipmaps = false;
+            CoreManager::GetTextureLibrary().AddOrUpdate(optOut);
+            ResourceManager& resources = CoreManager::GetResourceManager();
+            {
+                const ResourceHandle<ITexture> texture = resources.Load<ITexture>(whole.c_str());
+                const ResourceHandle<ITexture> single = resources.Load<ITexture>(flat.c_str());
+                ASSERT_TRUE(texture);
+                ASSERT_TRUE(single);
+                EXPECT_EQ(texture->GetState(), ResourceState::Loaded);
+                EXPECT_EQ(texture->GetPath(), PoolString::Intern(whole));
+                EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kTextureWidth));
+                EXPECT_FLOAT_EQ(texture->GetHeight(), static_cast<float>(kTextureHeight));
+                EXPECT_EQ(texture->GetMipLevelCount(), kLevels);
+                EXPECT_EQ(single->GetMipLevelCount(), 1u);
+                ExpectPixel(DrawAndRead(backend, *texture), kSide / 2, kSide / 2, kRed);
+            }
+            CoreManager::GetTextureLibrary().Remove(optOut.name);
+            resources.Evict(whole.c_str());
+            resources.Evict(flat.c_str());
+        });
+    }
+
+    TEST_F(SdlGpuTextureFileTest, AMissingFileIsAFailedTextureThatDrawsNothing) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            const ActiveRenderer active(backend);
+            const TestTempFolder folder("sdl_gpu_missing_texture");
+            const String missing = folder.PathOf("missing.png");
+            ResourceManager& resources = CoreManager::GetResourceManager();
+            {
+                const ResourceHandle<ITexture> texture = resources.Load<ITexture>(missing.c_str());
+                ASSERT_TRUE(texture);
+                EXPECT_EQ(texture->GetState(), ResourceState::Failed);
+                EXPECT_EQ(texture->GetNativeHandle(), nullptr);
+                EXPECT_EQ(texture->GetMemoryUsage(), 0u);
+                backend.TakeRenderCounters();
+                ExpectPixel(DrawAndRead(backend, *texture), kSide / 2, kSide / 2, kBackground);
+                EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 0u);
+            }
+            resources.Evict(missing.c_str());
+        });
+    }
+
+}  // namespace BECore::Tests

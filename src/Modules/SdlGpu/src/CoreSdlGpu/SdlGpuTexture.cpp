@@ -48,7 +48,8 @@ namespace BECore {
 
     }  // namespace
 
-    IntrusivePtr<SdlGpuTexture> SdlGpuTexture::Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+    IntrusivePtr<SdlGpuTexture> SdlGpuTexture::Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height,
+                                                      TextureMips mips) {
         BE_PROFILE_SCOPE("SdlGpuTexture::Create");
         if (!rgba || width == 0 || height == 0 || width > kSdlGpuMaxTextureSide || height > kSdlGpuMaxTextureSide) {
             LOG_ERROR("SDL GPU: no texture of {} x {} can be made from these pixels", width, height);
@@ -75,11 +76,11 @@ namespace BECore {
         for (uint32_t level = 0; level < chain.GetLevelCount(); ++level) {
             renderer.CountTextureUpload(chain.GetWidth(level), chain.GetHeight(level));
         }
-        return New<SdlGpuTexture>(width, height, chain.GetLevelCount(), objects, handles);
+        return New<SdlGpuTexture>(path, width, height, chain.GetLevelCount(), objects, handles);
     }
 
     uint64_t SdlGpuTexture::GetMemoryUsage() const {
-        return MipChain::ChainBytes(_width, _height, _mipLevels);
+        return _handles ? MipChain::ChainBytes(_width, _height, _mipLevels) : 0;
     }
 
     PoolString SdlGpuTexture::GetTypeName() const {
