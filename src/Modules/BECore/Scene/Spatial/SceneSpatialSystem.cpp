@@ -44,6 +44,29 @@ namespace BECore {
             components.erase(std::remove(components.begin(), components.end(), &component), components.end());
         }
 
+        /// The view depth at which @p ray, one of Camera3D::MakeRay(), enters the drawn side of the mesh of @p component; empty when it does not
+        Optional<float> EnterMesh(const MeshRendererComponent& component, const Ray3& ray) {
+            const SpatialMeshKey key = component.GetMeshKey();
+            if (!key.HasGeometry()) {
+                return std::nullopt;
+            }
+            const Mat4 world = GetSpatialWorld(component.GetNode());
+            const Optional<Mat4> toMesh = world.Inverse();
+            if (!toMesh) {
+                return std::nullopt;
+            }
+            const Ray3 local{toMesh->TransformPoint(ray.origin), toMesh->TransformDirection(ray.direction)};
+            if (key.shape == MeshShape::Plane) {
+                // A mirroring matrix turns the winding over, so the renderer then draws the -Y side instead
+                const bool isMirrored = Dot(Cross(world.Column(0).XYZ(), world.Column(1).XYZ()), world.Column(2).XYZ()) < 0.0f;
+                const float towardFront = isMirrored ? local.direction.y : -local.direction.y;
+                if (!(towardFront > 0.0f)) {
+                    return std::nullopt;
+                }
+            }
+            return local.EnterBox(key.size * 0.5f);
+        }
+
         BoxMeshData BuildMeshData(const SpatialMeshKey& key) {
             switch (key.shape) {
                 case MeshShape::Plane:
@@ -145,6 +168,33 @@ namespace BECore {
         _scene3D.light = light != nullptr ? light->MakeLight() : DirectionalLight{};
         _scene3D.ambient = light != nullptr ? light->MakeAmbient() : Ambient{};
         return true;
+    }
+
+    Optional<SpatialHit> SceneSpatialSystem::PickAt(const Vec2& outputPoint) const {
+        const Vec2 output = _scene.GetDrawOutputSize();
+        const Camera3DComponent* const camera = FindShown(_cameras);
+        if (camera == nullptr || !(output.x > 0.0f && output.y > 0.0f)) {
+            return std::nullopt;
+        }
+        if (!(outputPoint.x >= 0.0f && outputPoint.y >= 0.0f && outputPoint.x <= output.x && outputPoint.y <= output.y)) {
+            return std::nullopt;
+        }
+        const Camera3D eye = camera->MakeCamera();
+        const Vec2 ndc{2.0f * outputPoint.x / output.x - 1.0f, 1.0f - 2.0f * outputPoint.y / output.y};
+        const Ray3 ray = eye.MakeRay(ndc, output.x / output.y);
+
+        Optional<SpatialHit> nearest;
+        for (const MeshRendererComponent* component : _renderers) {
+            if (!IsShown(*component)) {
+                continue;
+            }
+            const Optional<float> depth = EnterMesh(*component, ray);
+            // Only what lies between the planes is drawn; of two at one depth the first stays, as it does in the depth test
+            if (depth && *depth >= eye.nearPlane && *depth <= eye.farPlane && (!nearest || *depth < nearest->depth)) {
+                nearest = SpatialHit{component, *depth};
+            }
+        }
+        return nearest;
     }
 
     SceneSpatialSystem::SharedMesh* SceneSpatialSystem::FindMesh(const SpatialMeshKey& key) {

@@ -19,6 +19,17 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
 - Meshes are drawn in registration order as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
 
+## Picking
+
+`SceneSpatialSystem::PickAt()` answers which shown mesh renderer is nearest to the camera under a point of the output, from the components as they are at the call: it needs no GPU device, so it works where nothing 3D is drawn (headless, the browser). It takes the camera and the output of "The pass", the output being that of the last `Draw()`, so a scene that never drew hits nothing.
+
+What is hit is what the picture shows, to the precision of a box:
+
+- The oriented box of the mesh. A rounded box is its whole box (the corners the rounding takes off are hit); a plane is a rectangle hit from the side that is drawn (+Y, the other one under a mirroring scale).
+- Only a point between the near and the far plane: a box the near plane cuts is not hit where its front is cut away.
+- Not a size that draws nothing, nor a matrix with no inverse (a scale of 0). Textures and tint alpha are not read.
+- Of two at one depth, the first registered.
+
 ## Materials
 
 `material` and `faceMaterial` are a tint over a texture, named as a sprite renderer names one: a `spriteId` of the `TextureLibrary` (its source rect is what the part shows, so the sprites of an atlas stay one draw) or else a `texturePath`. They are loaded at the attach and on `OnPropertyWritten()`; code that writes a sprite id or a path calls `ReloadTextures()`. A tint is read at every draw.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -18,6 +19,12 @@ namespace BECore {
     class IRenderer;
     class MeshRendererComponent;
     class Scene;
+
+    /// What SceneSpatialSystem::PickAt() found
+    struct SpatialHit {
+        const MeshRendererComponent* mesh = nullptr;
+        float depth = 0.0f;  ///< the view depth of the point where the ray enters the mesh
+    };
 
     /**
      * @brief The 3D of one scene: its mesh renderers, cameras and lights, and what they hold on the renderer (`Scene/Spatial/CLAUDE.md`)
@@ -44,6 +51,15 @@ namespace BECore {
         [[nodiscard]] const Scene3D& GetFilledScene() const {
             return _scene3D;
         }
+
+        /**
+         * @brief The shown mesh nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into
+         * (`Scene/Spatial/CLAUDE.md`, "Picking").
+         *
+         * Reads the components as they are now and needs no GPU device. Empty without a camera, before the first draw and off the output.
+         * Allocates nothing.
+         */
+        [[nodiscard]] Optional<SpatialHit> PickAt(const Vec2& outputPoint) const;
 
         void AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
         void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
