@@ -11,16 +11,42 @@ namespace BECore::Tests {
 
         constexpr int kSteadySteps = kStepsPerSecond;
 
+        class ContactCounter : public SubscriptionHolder {
+        public:
+            ContactCounter() {
+                Subscribe<PhysicsContactEvent, &ContactCounter::OnContact>(this);
+            }
+
+            int Count(PhysicsContactKind kind) const {
+                return _counts[static_cast<size_t>(kind)];
+            }
+            void Reset() {
+                _counts = {};
+            }
+
+        private:
+            void OnContact(const PhysicsContactEvent& event) {
+                ++_counts[static_cast<size_t>(event.kind)];
+            }
+
+            Array<int, EnumUtils<PhysicsContactKind>::Count()> _counts{};
+        };
+
         class PhysicsAllocationTest : public PhysicsSceneTest {
         protected:
-            /// A scene whose steady step holds every kind of work: bodies awake and asleep, a kinematic body, a body under a parent, a teleport
+            /// A scene whose steady step holds every kind of work: bodies awake and asleep, a kinematic body, a body under a parent, a teleport,
+            /// a sensor entered and left, a ball that hits as it bounces, both reporting
             void LoadSteadyScene() {
                 constexpr StringView kTurner = R"(<node name="Turner"><components><component type="TransformComponent" x="560" y="300"/><component type="RectComponent" width="120" height="16"/>
                     <component type="RigidBodyComponent" bodyType="Kinematic"><angularVelocity x="0" y="0" z="1"/></component><component type="BoxColliderComponent"/></components></node>)";
                 const String group =
                     Format(R"(<node name="Group"><components><component type="TransformComponent" x="100" y="0"/></components><children>{}</children></node>)", BallNode("Child", 40.0f, 340.0f));
-                ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}", kWorld, kFloor, BallNode("Awake", 200.0f, 360.0f, R"(sleepAllowed="false")"), BallNode("Asleep", 380.0f, 360.0f), kTurner, group,
-                                                    BallNode("Dragged", 500.0f, 100.0f))));
+                // Its left side is where the dragged ball reaches only at the farther of its two places
+                constexpr StringView kZone = R"(<node name="Zone"><components><component type="TransformComponent" x="545" y="100"/><component type="RectComponent" width="40" height="40"/>
+                    <component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent" sensor="true" reportContacts="true"/></components></node>)";
+                const String bouncer = BallNode("Bouncer", 720.0f, 320.0f, R"(sleepAllowed="false")", R"(<component type="SphereColliderComponent" restitution="1" reportContacts="true"/>)");
+                ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}{}", kWorld, kFloor, BallNode("Awake", 200.0f, 360.0f, R"(sleepAllowed="false")"), BallNode("Asleep", 380.0f, 360.0f), kTurner,
+                                                    group, BallNode("Dragged", 500.0f, 100.0f, R"(gravityScale="0" sleepAllowed="false")"), kZone, bouncer)));
             }
 
             /// What a drag from outside does in one step: the node of a body is put elsewhere
@@ -33,6 +59,7 @@ namespace BECore::Tests {
 
     TEST_F(PhysicsAllocationTest, ASteadyFrameAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(LoadSteadyScene());
+        ContactCounter contacts;
         for (int step = 0; step < kSettleSteps; ++step) {
             Drag(step);
             Step();
@@ -40,6 +67,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(Component<RigidBodyComponent>("Asleep").IsAwake());
         ASSERT_TRUE(Component<RigidBodyComponent>("Awake").IsAwake());
         const Box2dMemoryStats before = Box2dRuntime::GetMemoryStats();
+        contacts.Reset();
 
         ExpectNoAllocations([&] {
             for (int step = 0; step < kSteadySteps; ++step) {
@@ -49,6 +77,9 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(Box2dRuntime::GetMemoryStats().allocatedBlocks, before.allocatedBlocks);
+        for (const PhysicsContactKind kind : {PhysicsContactKind::SensorBegin, PhysicsContactKind::SensorEnd, PhysicsContactKind::BeginTouch, PhysicsContactKind::EndTouch, PhysicsContactKind::Hit}) {
+            EXPECT_GT(contacts.Count(kind), 0) << EnumUtils<PhysicsContactKind>::ToString(kind).data();
+        }
     }
 
 }  // namespace BECore::Tests

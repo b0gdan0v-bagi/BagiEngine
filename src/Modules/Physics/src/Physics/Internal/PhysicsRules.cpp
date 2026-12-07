@@ -50,6 +50,9 @@ namespace BECore {
             problems.Add(ContentSeverity::Error, "subSteps",
                          Format("'subSteps' is {}, outside {} to {}: it is taken as {}", subSteps, PhysicsLimits::kMinSubSteps, PhysicsLimits::kMaxSubSteps, values.subSteps));
         }
+        const float mostSpeed = PhysicsLimits::kMaxSpeed * values.unitsPerMeter;
+        const float hitSpeed = CheckValue(component.GetHitSpeedThreshold(), 0.0f, mostSpeed, PhysicsLimits::kDefaultHitSpeed, "hitSpeedThreshold", problems);
+        values.hitSpeedThreshold = hitSpeed / values.unitsPerMeter;
         return values;
     }
 

@@ -2,13 +2,13 @@
 
 ## Overview
 
-2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## World (`PhysicsWorld2D`)
 
 - A scene system that every physics component makes and registers with, **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
 - `PhysicsWorld2DComponent` enables it. The first one registered runs; the others wait. The Box2D world is built at the first simulation step and dropped when the running component leaves, so a scene that is not stepped has none. A disabled one gets no step, which pauses the world.
-- A write of `gravity` applies at once; one of `unitsPerMeter` or `subSteps` drops the world, and the next step builds it **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached.
+- A write of `gravity` or `hitSpeedThreshold` applies at once; one of `unitsPerMeter` or `subSteps` drops the world, and the next step builds it **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached.
 - Threads (`physicsThreads` of the application config, or `SetThreadCount()`) are read at a build.
 
 ## Units
@@ -32,7 +32,7 @@ No number of a file or a client reaches Box2D unchecked (`Internal/PhysicsRules`
 
 ## A step
 
-In the simulation pass (after the fixed one): what came and went (a world just built takes bodies, then shapes, in **tree order**, later ones in the order they registered), then **writes from outside**, `b2World_Step`, and the move events write the transforms of the bodies that moved.
+In the simulation pass (after the fixed one): what came and went (a world just built takes bodies, then shapes, in **tree order**, later ones in the order they registered), then **writes from outside**, `b2World_Step`, the move events write the transforms of the bodies that moved, and the contacts of the step are copied out ("Contacts").
 
 - Writes from outside are found by comparing: a body keeps what it last took from its node or wrote into it (local pose, pivot, the composed pose above), a shape where it was last put (`ColliderPlacement`). So a setter, a tween, a drag or an undo needs no hook, and what nobody touched is neither remade nor rewritten.
 - The body's own transform or box changed: a **teleport**, velocity kept. Only a parent moved: a static or dynamic body teleports, a kinematic one is **driven** there (`b2Body_SetTargetTransform`) on top of its own velocity, which it gets back after the step; a way too long for Box2D's speed cap is a teleport. What touched a teleported or reshaped body wakes, before and after the step.
@@ -41,6 +41,23 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - Fields are not compared: a write reaches the live world through a setter or `OnPropertyWritten(field)`; with no field named, a body applies only the fields that differ from what it last took, so an inspector edit of the damping keeps the velocity reached.
 - A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A kinematic body writes nothing it has no velocity for: its node is the exact statement of where it was carried.
 - A component that leaves takes its body or shape at once; what is added waits for the step.
+
+## Contacts
+
+`PhysicsWorld2D::GetContacts(kind)` is the dense array of what the last step saw (`PhysicsContacts.h`), complete for every shape of the world; nothing is called from inside the solver.
+
+- The arrays live until the next step. While the world steps, a handler of `SceneFixedUpdateEvent` reads each step once (the fixed pass is ahead of the simulation pass); any other reader compares `GetStepCount()`, since a paused world keeps its last arrays. Dropping the world empties them and reports no ends.
+- A touch needs a dynamic body on one side; a sensor sees every kind of body, shapes of its own body excepted.
+- **Ends of what was removed, disabled or remade come with the next step**, naming the nodes as they were: the sides hold their objects, so a removed node is still readable (ask `TryGetScene()`). A shape that is made anew (a write of a collider, a changed placement) ends and begins its touches in one step. Box2D forgets who a destroyed shape was, so the module keeps that until the events are read (`Internal/PhysicsContactSync`): **every destruction of a shape or a body goes through it**.
+- A chain reports per segment, so one body walking along it begins and ends touches with the same collider.
+
+**`PhysicsContactEvent`** tells a collider with `reportContacts` of its own contacts; code that reads many reads the arrays instead and pays no dispatch.
+
+- Sent as the last act of a step, one per contact and reporting side: ends, then begins, then hits, so what counts touches stays right when a shape is made anew. For a sensor both it and what entered it are told; two sensors that see each other are two entries of the arrays and still told once each.
+- A side is told only if its collider is attached, enabled and in the live tree **at that moment**, so a removed or disabled one hears no end of its own: its partner does.
+- A handler may remove either body or the world node, spawn bodies and write settings. Dropping the world or stepping it from a handler ends the delivery.
+- One channel for all scenes (`Events/CLAUDE.md`): a subscriber filters on `self.node` or `self.collider`.
+- It comes after the solver, which has already pushed the two shapes apart: a one-sided platform cannot be made with it.
 
 ## 3D-ready data
 
@@ -76,4 +93,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step, contacts sent to a subscriber) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.

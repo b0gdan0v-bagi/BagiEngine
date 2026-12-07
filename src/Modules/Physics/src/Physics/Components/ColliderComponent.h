@@ -20,6 +20,8 @@ namespace BECore {
      * The geometry is measured from the centre of the node's box moved by `offset`, in the space of the node, and is scaled by its scale and by
      * those of the nodes up to the body and above it; the scales between its node and the node of the body are even and positive, else no shape
      * is made. Two shapes meet when the layer of each is in the mask of the other.
+     *
+     * With `reportContacts` the collider is told of its contacts by a PhysicsContactEvent (`Physics/PhysicsContacts.h`).
      */
     class ColliderComponent : public IComponent {
         BE_CLASS(ColliderComponent, ICON = shapes, CATEGORY = physics)
@@ -55,6 +57,10 @@ namespace BECore {
         [[nodiscard]] bool IsSensor() const {
             return _sensor;
         }
+        /// True for a collider whose contacts are sent as events; the arrays of the world hold them either way
+        [[nodiscard]] bool ReportsContacts() const {
+            return _reportContacts;
+        }
         /// Empty is the layer "Default"
         [[nodiscard]] PoolString GetCollisionLayer() const {
             return _collisionLayer;
@@ -76,6 +82,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _friction = 0.6f;
         BE_REFLECT_FIELD float _restitution = 0.0f;
         BE_REFLECT_FIELD bool _sensor = false;
+        BE_REFLECT_FIELD bool _reportContacts = false;
         BE_REFLECT_FIELD PoolString _collisionLayer;
         BE_REFLECT_FIELD Vector<PoolString> _collisionMask;
         PhysicsWorld2D* _world = nullptr;  // where this component is registered

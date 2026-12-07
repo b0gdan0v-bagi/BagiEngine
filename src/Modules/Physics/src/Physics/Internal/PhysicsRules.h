@@ -40,6 +40,7 @@ namespace BECore {
         inline constexpr float kMaxGravity = 1.0e5f;  // of each axis, in m/s^2
         inline constexpr float kMaxGravityScale = 1.0e4f;
         inline constexpr float kMaxSpeed = 1.0e5f;         // of each axis, in m/s
+        inline constexpr float kDefaultHitSpeed = 100.0f;  // in scene units per second
         inline constexpr float kMaxAngularSpeed = 1.0e5f;  // in rad/s
         inline constexpr float kMaxDamping = 1.0e5f;
         /// A density is 0 or at least this: the inverse of a mass near nothing is not a number
@@ -54,6 +55,7 @@ namespace BECore {
         b2Vec2 gravity{0.0f, 0.0f};
         float unitsPerMeter = PhysicsLimits::kDefaultUnitsPerMeter;
         int32_t subSteps = PhysicsLimits::kMinSubSteps;
+        float hitSpeedThreshold = 0.0f;  // in metres per second
     };
 
     /// The numbers of a body as Box2D takes them, lengths in metres

@@ -9,6 +9,7 @@
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsRecords.h>
 #include <Physics/Internal/PhysicsRules.h>
+#include <Physics/PhysicsContacts.h>
 #include <box2d/id.h>
 #include <box2d/math_functions.h>
 #include <cstdint>
@@ -44,12 +45,22 @@ namespace BECore {
         bool reported = false;  // what keeps it from being what was written was logged
     };
 
+    /// Who a destroyed shape was, until the events of the next step that name it are read
+    struct PhysicsLostShape {
+        uint64_t id = 0;  // b2StoreShapeId()
+        PhysicsContactSide side;
+    };
+
     /// What a PhysicsWorld2D holds
     struct PhysicsWorld2DState {
         Vector<PhysicsWorld2DComponent*> worlds;  // in the order they registered; the first one runs the world
         PhysicsRecords<PhysicsBodyRecord> bodies;
         PhysicsRecords<PhysicsColliderRecord> colliders;
         PhysicsLayers layers;
+        Array<Vector<PhysicsContact>, EnumUtils<PhysicsContactKind>::Count()> contacts;  // of the last step, by kind
+        Vector<PhysicsLostShape> lostShapes;                                             // of the shapes destroyed since
+        Vector<b2ShapeId> shapeScratch;
+        uint64_t stepCount = 0;
         UniquePtr<Box2dTaskBridge> bridge;  // of the world, which it outlives
         b2WorldId world = b2_nullWorldId;
         float unitsPerMeter = 0.0f;  // of the built world, as subSteps
