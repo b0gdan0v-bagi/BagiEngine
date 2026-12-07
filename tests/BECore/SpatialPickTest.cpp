@@ -241,13 +241,15 @@ namespace BECore::Tests {
         EXPECT_EQ(PickedAt({kMiddle.x, kOutput.y + 1.0f}), "");
     }
 
-    TEST_F(SpatialPickTest, APickAllocatesNothing) {
+    TEST_F(SpatialPickTest, ASteadyPickAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", MeshNode("Tile", {}, {2.0f, 2.0f, 2.0f}), MeshNode("Floor", {0.0f, -2.0f, 0.0f}, {9.0f, 0.0f, 9.0f}, "Plane"))));
-
-        ExpectNoAllocations([this] {
+        const auto round = [this] {
             EXPECT_TRUE(PickAt(kMiddle).has_value());
             EXPECT_TRUE(PickAt(PixelOf({3.0f, -2.0f, 0.0f})).has_value());
-        });
+        };
+        round();  // a transform makes what it keeps at its first read
+
+        ExpectNoAllocations(round);
     }
 
     TEST_F(SpatialPickTest, APointOfTheCameraRayProjectsBackAndItsParameterIsTheViewDepth) {
