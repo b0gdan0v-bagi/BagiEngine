@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlIdleExit.h>
 #include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
@@ -69,8 +70,9 @@ namespace BECore {
         /// Sets the window title when the selected game or the run mode differs from the ones of the last call (a compare per frame)
         void UpdateWindowTitle();
 
-        /// Copies the state of the control server into ControlService (every frame, a few words), so that the editor can show it
-        void PublishControlStatus() const;
+        /// Copies the state of the control server into ControlService (every pass of the loop, a few words), so that the editor can show it,
+        /// and asks to quit when the idle limit of the run has passed
+        void PublishControlStatus();
 
 #if BE_WITH_REMOTE_CONTROL
         /// Starts the WebSocket server of the control API on @p port. False, with the reason in the log, when it cannot listen
@@ -83,6 +85,7 @@ namespace BECore {
         bool _finished = false;  // Finish() has run: it must run once
         int _exitCode = 0;
         bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
+        ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run
         Color _clearColor{20, 20, 100, 255};  // ApplicationConfig::_clearColor: what IRenderer::BeginFrame() opens each frame with
         // The key of the title last applied: the selected game's name and the editor mode
         PoolString _titleGame;

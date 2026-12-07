@@ -50,6 +50,15 @@ if(ENGINE_BUILD_TESTS)
             RESOURCE_LOCK bagi_control_smoke
             LABELS smoke
         )
+        # an unused headless program quits by itself (--idle-exit, .claude/rules/control-startup.md); the same lock for the port
+        add_test(NAME BagiStressIdleExitSmoke
+            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/idle_exit_smoke.py --exe $<TARGET_FILE:BagiStress>)
+        set_tests_properties(BagiStressIdleExitSmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 120
+            RESOURCE_LOCK bagi_control_smoke
+            LABELS smoke
+        )
     endif()
     # the cook of the app's content, read back against the XML: every config of the engine, including the widgets
     # that only this executable can make
