@@ -51,6 +51,7 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - It is refused as `NotPlaying` while the scenes are edited (it would move the authored scene outside the undo history), `NotPaused`, or `NoWorld` (no active scene or world component, the running one disabled, or Box2D has no place for a world). `CheckStep()` asks the same without building anything, so it cannot foresee the last.
 - `MakeReport()` reads the world of the active scene; without a built one every number is 0. `contacts` counts the pairs Box2D tracks, touching or only close, not the entries of `GetContacts()`.
 - The control methods `physics_pause {paused?}` and `physics_step {}` (`PhysicsSimulationControl`, registered by `Application`) answer the report. A `paused` that is no boolean is `invalid_params`; a refused step is `not_playing`, `not_paused` or `no_world`. The step runs inside the call, a safe point of the frame, so under `--manual-clock` it needs no `step` of the game.
+- The editor's Physics panel (`src/Widgets/PhysicsPanel/`) shows the report and drives both; its Step waits for the next `NewFrameEvent`, outside the widgets' update, and its model resumes the physics when it dies, so the Game mode is never left frozen.
 
 ## Contacts
 
