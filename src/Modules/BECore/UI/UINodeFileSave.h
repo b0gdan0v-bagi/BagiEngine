@@ -41,11 +41,15 @@ namespace BECore {
     /// How many elements of @p edited lie in a canvas of @p node (the inspector's "will be written" count)
     size_t CountEditedElements(const SceneNode& node, Span<const IntrusivePtr<UIElement>> edited);
 
-    /// How many nodes of @p scene are instances of the node file @p ref: a file with more than one is never written by SaveUIRectsToNodeFiles
+    /// How many nodes of @p scene, at any depth, are instances of the node file @p ref: a file with more than one is never written by SaveUIRectsToNodeFiles
     size_t CountNodeInstances(Scene& scene, PoolString ref);
 
-    /// The references of the node files SaveUIRectsToNodeFiles would try to write for @p edited, each once: the node holds an edited element, the file has one instance
-    /// in @p scene and the reference is valid. A reference that only an override in the scene file takes the edit is not listed
+    /// True when a node above @p node is an instance of a node file. The rects of @p node then never go into a node file: the file around it or the scene may
+    /// override the same rect, and a nested file is shared with that outer one
+    bool IsInsideNodeInstance(const SceneNode& node);
+
+    /// The references of the node files SaveUIRectsToNodeFiles would try to write for @p edited, each once: the node holds an edited element and stands inside no
+    /// instance, the file has one instance in @p scene and the reference is valid. A reference whose edit only an override in the scene file takes is not listed
     Vector<PoolString> NodeFilesToPatch(Scene& scene, Span<const IntrusivePtr<UIElement>> edited);
 
     /**
@@ -53,7 +57,8 @@ namespace BECore {
      *
      * For every node of @p scene with a source reference and a canvas that holds an edited element: the file is read with `io.read`, patched (PatchNodeFileText) and written with
      * `io.write` only when its text changed. A reference that more than one node of the scene uses is skipped with a note that names it and the count (the other instances would
-     * change on the next load); so is a file that cannot be read or written, with the reason. Nodes written inline in the scene file are not in the report: the scene file holds them.
+     * change on the next load); so are an instance inside another (IsInsideNodeInstance) and a file that cannot be read or written, with the reason. Nodes written inline in the
+     * scene file are not in the report: the scene file holds them.
      * Never throws and never stops at the first failure.
      */
     UINodeFileReport SaveUIRectsToNodeFiles(Scene& scene, Span<const IntrusivePtr<UIElement>> edited, const UINodeFileIo& io);

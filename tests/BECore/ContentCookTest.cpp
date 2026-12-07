@@ -1,8 +1,12 @@
 #include "ContentCookTest.h"
 
+#include <BECore/Application/CommandLine.h>
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Cook/ContentCook.h>
+#include <BECore/Cook/ContentVerify.h>
 #include <BECore/Cook/CookCommand.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -65,7 +69,7 @@ namespace BECore::Tests {
                 return error;
             }
             pugi::xml_document out;
-            AppendNodeElement(out, *DeserializeNode(document.document_element(), "test"));
+            AppendNodeElement(out, *DeserializeNode(document.document_element(), "test"), {.keepSourceRefs = true});
             return XmlTextIndented(out);
         }
 
@@ -81,11 +85,34 @@ namespace BECore::Tests {
             String text;
             if (node) {
                 pugi::xml_document out;
-                AppendNodeElement(out, *node);
+                AppendNodeElement(out, *node, {.keepSourceRefs = true});
                 text = Format("{}ref={}\n{}", XmlTextIndented(out), node->GetSourceRef().CStr(), TreeOf(scene.GetRootNode()));
             }
             manager.Reset();
             return text;
+        }
+
+        /// The scenes of @p config, an XML scene config, with the node files of @p fs, as text
+        String ScenesOver(const FileSystem& fs, StringView config) {
+            pugi::xml_document document;
+            EXPECT_TRUE(document.load_buffer(config.data(), config.size()));
+            const IntrusivePtr<SceneManager> manager = LoadSceneManager(XmlNode{document.document_element()}, MakeFileSystemNodeLoader(fs));
+            XmlSerializer text;
+            manager->Serialize(text);
+            return text.SaveToString();
+        }
+
+        /// A node file named @p name whose node has the children @p children
+        String NodeWithChildren(StringView name, StringView children) {
+            return Format(R"(<node contentVersion="{}" name="{}"><children>{}</children></node>)", kContentVersion, name, children);
+        }
+
+        /// Writes `nodes/Screen`, which nests `nodes/Panel` under an inline node, which nests `nodes/Hud`, with an override at each level
+        void WriteNestedNodeFiles(const CookTestTree& tree) {
+            tree.Write(0, "nodes/Hud.xml", HudNodeText("Hud"));
+            tree.Write(0, "nodes/Panel.xml", NodeWithChildren("Panel", R"(<node ref="nodes/Hud" name="Inner"><components><component type="TransformComponent" x="7"/></components></node>)"));
+            tree.Write(0, "nodes/Screen.xml", NodeWithChildren("Screen", R"(<node name="Frame"><children><node ref="nodes/Panel" name="Mid">
+<patch-set at-path="children[Inner].components[type=TransformComponent]" y="9"/></node></children></node>)"));
         }
 
     }  // namespace
@@ -207,6 +234,23 @@ namespace BECore::Tests {
         EXPECT_EQ(FindRow(report, 0, "StrictProbe.xml")->outcome, CookOutcome::Failed);
         ASSERT_NE(FindRow(report, 0, "Probe.xml"), nullptr);
         EXPECT_EQ(FindRow(report, 0, "Probe.xml")->outcome, CookOutcome::Cooked) << "the lenient read of a cooker that did not ask for strict values stays lenient";
+    }
+
+    TEST_F(ContentCookTest, ARepeatedElementFailsOnlyUnderTheStrictConfigFlag) {
+        _tree.Write(0, "Probe.xml", "<CookProbe id=\"1\">\n  <items/>\n  <items/>\n</CookProbe>");
+        const CookReport lenient = Cook();
+        EXPECT_TRUE(lenient.Ok()) << lenient.ToText().c_str();
+
+        const auto before = CoreManager::GetCommandLine().GetArguments();
+        const Vector<String> arguments(before.begin(), before.end());
+        const Vector<String> strictArguments{String(kStrictConfigFlag)};
+        CoreManager::GetCommandLine().Set(strictArguments);
+        const CookReport strict = Cook();
+        CoreManager::GetCommandLine().Set(arguments);
+
+        EXPECT_FALSE(strict.Ok());
+        const String text = strict.ToText();
+        EXPECT_TRUE(Contains(text, "Repeated element 'items' (line 3)")) << text.c_str();
     }
 
     TEST_F(ContentCookTest, AFileThatDoesNotParseFailsTheCook) {
@@ -401,7 +445,7 @@ namespace BECore::Tests {
 <node ref="nodes/Hud" name="Crate" layer="5"><components>
   <component type="TransformComponent" x="100"/>
   <component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>
-</components></node>)"));
+</components><patch-add at-path="children[Badge]"><node name="Badge"/></patch-add></node>)"));
 
         const CookReport report = Cook();
         ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
@@ -415,8 +459,39 @@ namespace BECore::Tests {
         ASSERT_TRUE(cooked.Configs().IsBinaryConfig(kSceneConfigName));
         const String fromXml = SceneManagerText(source.Configs(), _tree.Sources());
         EXPECT_TRUE(Contains(fromXml, "Crate"));
+        EXPECT_TRUE(Contains(fromXml, "Badge"));
         EXPECT_TRUE(Contains(fromXml, "sourceRef=\"nodes/Hud\"")) << "the expansion marks the node with its file, as the loader does";
         EXPECT_EQ(SceneManagerText(cooked.Configs(), cooked.Files()), fromXml);
+    }
+
+    TEST_F(ContentCookTest, ASceneWithReferencesBelowItsNodesCooksAndLoadsLikeItsXml) {
+        _tree.Write(0, "nodes/Hud.xml", HudNodeText("Hud"));
+        _tree.Write(1, "SceneConfig.xml", SceneText(R"(<node name="A"><children><node ref="nodes/Hud" name="Below"/></children></node>
+<node ref="nodes/Hud" name="Crate"><patch-add at-path="children[Twin]"><node ref="nodes/Hud" name="Twin"/></patch-add></node>)"));
+
+        const CookReport report = Cook();
+        ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
+
+        SourceContent source(_tree);
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        const String fromXml = SceneManagerText(source.Configs(), _tree.Sources());
+        EXPECT_TRUE(Contains(fromXml, "Below"));
+        EXPECT_TRUE(Contains(fromXml, "Twin"));
+        EXPECT_EQ(SceneManagerText(cooked.Configs(), cooked.Files()), fromXml);
+    }
+
+    TEST_F(ContentCookTest, ASceneOverANodeFileThatRefersToItselfFailsTheCook) {
+        _tree.Write(0, "nodes/Loop.xml", Format(R"(<node name="Loop" contentVersion="{}"><children><node ref="nodes/Loop"/></children></node>)", kContentVersion));
+        _tree.Write(1, "SceneConfig.xml", SceneText(R"(<node ref="nodes/Loop"/>)"));
+
+        const CookReport report = Cook();
+
+        const CookRow* row = FindRow(report, 1, "SceneConfig.xml");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->outcome, CookOutcome::Failed);
+        ASSERT_EQ(row->messages.size(), 1u) << report.ToText().c_str();
+        EXPECT_TRUE(Contains(row->messages.front(), "cycle: nodes/Loop -> nodes/Loop")) << row->messages.front().c_str();
+        EXPECT_FALSE(PathExists(_tree.OutConfig(1) / "SceneConfig.bin"));
     }
 
     TEST_F(ContentCookTest, ASceneWithADanglingReferenceFailsTheCookWithTheExpansionMessage) {
@@ -428,6 +503,20 @@ namespace BECore::Tests {
         ASSERT_NE(row, nullptr);
         EXPECT_EQ(row->outcome, CookOutcome::Failed);
         EXPECT_TRUE(Contains(report.ToText(), "nodes/Missing")) << report.ToText().c_str();
+        EXPECT_FALSE(PathExists(_tree.OutConfig(1) / "SceneConfig.bin"));
+    }
+
+    TEST_F(ContentCookTest, ASceneWithAPatchThatFindsNoTargetFailsTheCook) {
+        _tree.Write(0, "nodes/Hud.xml", HudNodeText("Hud"));
+        _tree.Write(1, "SceneConfig.xml", SceneText(R"(<node ref="nodes/Hud"><patch-remove at-path="children[Gone]"/></node>)"));
+
+        const CookReport report = Cook();
+        EXPECT_FALSE(report.Ok());
+        const CookRow* row = FindRow(report, 1, "SceneConfig.xml");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->outcome, CookOutcome::Failed);
+        EXPECT_TRUE(Contains(report.ToText(), "nodes/Hud")) << report.ToText().c_str();
+        EXPECT_TRUE(Contains(report.ToText(), "children[Gone]")) << report.ToText().c_str();
         EXPECT_FALSE(PathExists(_tree.OutConfig(1) / "SceneConfig.bin"));
     }
 
@@ -534,6 +623,66 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(NodeFileText(both.Files(), kHudRef), "Up"));
         CookedContent lowerOnly(_tree.Out(), 1);
         EXPECT_TRUE(Contains(NodeFileText(lowerOnly.Files(), kHudRef), "Low"));
+    }
+
+    TEST_F(ContentCookTest, ANodeFileWithNestedReferencesIsCookedExpandedAndLoadsAsItsXmlWithTheLinks) {
+        WriteNestedNodeFiles(_tree);
+
+        const CookReport report = Cook();
+        ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
+        const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), _registry);
+        EXPECT_TRUE(verified.Ok()) << verified.ToText().c_str();
+
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(R"(<node ref="nodes/Screen"/>)"));
+        const String instance = InstanceText(_tree.Sources(), reference.document_element());
+        EXPECT_TRUE(Contains(instance, "sourceRef=\"nodes/Panel\"")) << instance.c_str();
+        EXPECT_TRUE(Contains(instance, "sourceRef=\"nodes/Hud\"")) << instance.c_str();
+        EXPECT_TRUE(Contains(instance, "x=\"7\" y=\"9\"")) << instance.c_str();
+        EXPECT_EQ(InstanceText(cooked.Files(), reference.document_element()), instance);
+
+        const String scene = SceneText(R"(<node ref="nodes/Screen"><patch-set at-path="children[Frame].children[Mid].children[Inner].components[type=TransformComponent]" x="40"/></node>)");
+        const String fromXml = ScenesOver(_tree.Sources(), scene);
+        EXPECT_TRUE(Contains(fromXml, "x=\"40\"")) << fromXml.c_str();
+        EXPECT_EQ(ScenesOver(cooked.Files(), scene), fromXml);
+    }
+
+    TEST_F(ContentCookTest, ANestedNodeFileThatOnlyAnUpperLayerHasIsBakedIntoTheLowerFile) {
+        _tree.Write(0, "nodes/Panel.xml", NodeWithChildren("Panel", R"(<node ref="nodes/Hud" name="Inner"/>)"));
+        _tree.Write(1, "nodes/Hud.xml", HudNodeText("Upper"));
+
+        const CookReport report = Cook();
+        ASSERT_TRUE(report.Ok()) << report.ToText().c_str();
+        const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), _registry);
+        EXPECT_TRUE(verified.Ok()) << verified.ToText().c_str();
+
+        CookedContent lowerOnly(_tree.Out(), 1);
+        const String panel = NodeFileText(lowerOnly.Files(), "nodes/Panel");
+        EXPECT_TRUE(Contains(panel, "QuadRendererComponent")) << panel.c_str();
+
+        // What was baked in is what the verify holds the cooked file against
+        _tree.Write(1, "nodes/Hud.xml", NodeWithChildren("Upper", R"(<node name="New"/>)"));
+        const CookReport stale = VerifyCooked(_tree.Sources(), _tree.Out(), _registry);
+        const CookRow* row = FindRow(stale, 0, "nodes/Panel.xml");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->outcome, CookOutcome::Failed) << stale.ToText().c_str();
+    }
+
+    TEST_F(ContentCookTest, ANodeFileWithANestedCycleOrAStaleNestedPatchFailsTheCook) {
+        _tree.Write(0, "nodes/Hud.xml", HudNodeText("Hud"));
+        _tree.Write(0, "nodes/There.xml", NodeWithChildren("There", R"(<node ref="nodes/Back"/>)"));
+        _tree.Write(0, "nodes/Back.xml", NodeWithChildren("Back", R"(<node ref="nodes/There"/>)"));
+        _tree.Write(0, "nodes/Stale.xml", NodeWithChildren("Stale", R"(<node ref="nodes/Hud"><patch-remove at-path="children[Gone]"/></node>)"));
+
+        const CookReport report = Cook();
+
+        EXPECT_EQ(report.Count(CookOutcome::Failed), 3u) << report.ToText().c_str();
+        EXPECT_TRUE(Contains(report.ToText(), "cycle: nodes/There -> nodes/Back -> nodes/There")) << report.ToText().c_str();
+        EXPECT_TRUE(Contains(report.ToText(), "children[Gone]")) << report.ToText().c_str();
+        EXPECT_FALSE(PathExists(_tree.OutConfig(0) / "nodes" / "There.bin"));
+        EXPECT_FALSE(PathExists(_tree.OutConfig(0) / "nodes" / "Stale.bin"));
+        EXPECT_TRUE(IsFile(_tree.OutConfig(0) / "nodes" / "Hud.bin"));
     }
 
     namespace {

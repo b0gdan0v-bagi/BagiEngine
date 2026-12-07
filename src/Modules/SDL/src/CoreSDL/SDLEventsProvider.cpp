@@ -10,6 +10,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLEvents.h>
+#include <CoreSDL/SDLWebTextInput.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <chrono>
@@ -118,6 +119,14 @@ namespace BECore {
             return key.key == SDLK_AC_BACK;
         }
 
+        UITextInput& TextInput() {
+            return CoreManager::GetUIInput().GetTextInput();
+        }
+
+        StringView TextOf(const char* text) {
+            return StringView(text != nullptr ? text : "");
+        }
+
         bool IsDuplicateOfFinger(SDL_MouseID which) {
             return which == SDL_TOUCH_MOUSEID && FingerEventsAreSent();
         }
@@ -208,6 +217,13 @@ namespace BECore {
             return;
         }
 
+#ifdef __EMSCRIPTEN__
+        // Before SDL's events: what was typed before a click of this frame belongs to the field the click may leave
+        if (PollWebTextInput(TextInput(), KeyboardReachesGame())) {
+            NoteKeyInput();
+        }
+#endif
+
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             ConvertSDLEvent(event);
@@ -258,17 +274,26 @@ namespace BECore {
                 ConvertFingerEvent(sdlEvent.tfinger, static_cast<SDL_EventType>(sdlEvent.type));
                 break;
 
-            // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out
+            // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out.
+            // A focused text field takes it first, as the keyboard of a phone is closed before the screen is left
             case SDL_EVENT_KEY_DOWN:
                 NoteKeyInput();
                 if (IsBackKey(sdlEvent.key)) {
-                    if (!sdlEvent.key.repeat) {
+                    if (sdlEvent.key.repeat) {
+                        break;
+                    }
+                    if (TextInput().HasFocus()) {
+                        TextInput().Blur();
+                    } else {
                         CoreManager::GetLifecycle().HandleBack();
                     }
                     break;
                 }
                 if (KeyboardReachesGame()) {
-                    SDLEvents::KeyDownEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
+                    if (!TextInput().DispatchKeyDown(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
+                        SDLEvents::KeyDownEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
+                    }
+                    // A focused field takes the text of the paste too (it listens for the PasteEvent)
                     if (IsPasteShortcut(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
                         CoreManager::GetClipboard().RequestPaste();  // answered by Clipboard::Update() after this frame's input
                     }
@@ -282,9 +307,19 @@ namespace BECore {
                 }
                 break;
 
+            // A phone's keyboard may send text and no key at all
             case SDL_EVENT_TEXT_INPUT:
+                NoteKeyInput();
+                if (KeyboardReachesGame() && !TextInput().DispatchText(TextOf(sdlEvent.text.text))) {
+                    SDLEvents::TextInputEvent::Emit(TextOf(sdlEvent.text.text));
+                }
+                break;
+
+            // Only a text field shows a composition: game code has no event for it
+            case SDL_EVENT_TEXT_EDITING:
+                NoteKeyInput();
                 if (KeyboardReachesGame()) {
-                    SDLEvents::TextInputEvent::Emit(StringView(sdlEvent.text.text != nullptr ? sdlEvent.text.text : ""));
+                    TextInput().DispatchTextEditing(TextOf(sdlEvent.edit.text));
                 }
                 break;
 

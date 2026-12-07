@@ -15,8 +15,17 @@ namespace BECore {
     /**
      * @brief Reads @p root, the document element of the node file of the stem @p stem, as the cook does and writes it into @p writer as a cooked node file
      *
-     * Appends what is wrong to @p findings, a line each; with any, nothing is written.
+     * The references the node file nests are expanded and written as the instances they load as, each with its `sourceRef`.
+     * Appends what is wrong to @p findings, a line each, what their expansion met included (a cycle, a patch without a target); with any, nothing is
+     * written.
+     *
+     * @param ref The reference of the file itself, which none below it may name
+     * @param loader Reads the node files of the references
      */
+    void CookNodeDocument(StringView stem, const XmlNode& root, StringView ref, NodeFileLoaderRef loader, BinarySerializer& writer, Vector<String>& findings);
+
+    /// The same with no node files to read: a reference in the document is a finding
+    [[deprecated("use the overload that takes the reference of the file and a node loader")]]
     void CookNodeDocument(StringView stem, const XmlNode& root, BinarySerializer& writer, Vector<String>& findings);
 
     /// A finding of the cook of a scene

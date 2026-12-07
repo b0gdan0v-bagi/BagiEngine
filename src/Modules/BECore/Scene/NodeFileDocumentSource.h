@@ -15,7 +15,7 @@ namespace BECore {
      *
      * Lists the loaded XML configs whose root is a `<node>` and the open documents. `Open` takes the virtual path of a node file as the disk spells it
      * and keeps the document, with its edits, as long as the source; a node file that does not load is `not_editable` and is not kept. A save notes the
-     * instances of the file in the active scene, which keep the old values.
+     * instances of the file in the active scene that do not take it at once (NodeFileDocument).
      */
     class NodeFileDocumentSource final : public ContentDocumentSource {
     public:

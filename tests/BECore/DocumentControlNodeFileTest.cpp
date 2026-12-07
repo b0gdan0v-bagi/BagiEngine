@@ -4,10 +4,15 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -76,6 +81,8 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
+            EngineEnvironment::UseSceneManager({});
             _rowsHandle.Reset();
             _nodesHandle.Reset();
             _scenes.Reset();
@@ -214,6 +221,48 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(instance.GetComponent<TransformComponent>()).GetPosition2D().x, 10.0f);
         // With nothing to write there is nothing to say
         EXPECT_EQ(MemberOf(Call("doc_save", kDocument).Result(), "notes").Size(), 0u);
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ASceneSaveRightAfterADocumentSaveWritesNoOverrideAndTheInstanceTakesTheValue) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        NodeFileImages images(_fileSystem);
+        NodeFileSync sync(images);
+        _scenes = LoadSceneManager(_manager.GetConfig(ConfigNames::scene), images.MakeLoader());
+        _scenes->Initialize();
+        _active = _scenes->GetSceneByName("Main"_intern);
+        ASSERT_NE(_active, nullptr);
+        EngineEnvironment::UseSceneManager(_scenes);
+        CoreManager::GetPlaySession().BeginEditing();
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
+        const ControlReply saved = Call("doc_save", kDocument);
+        // The instances take it at once: there is nothing to warn about
+        EXPECT_EQ(MemberOf(saved.Result(), "notes").Size(), 0u) << saved.Text().data();
+
+        ASSERT_TRUE(SaveSceneToConfig(_manager, *_active, images.MakeLoader()).has_value());
+
+        EXPECT_NE(ReadFile(_base / "root" / "config" / "SceneConfig.xml").find(R"(<node ref="nodes/Box" />)"), String::npos);
+        EXPECT_EQ(sync.Apply(), 1u);
+        SceneNode& instance = Require(FindNodeBelow(_active->GetRootNode(), "Box"));
+        EXPECT_EQ(Require(instance.GetComponent<TransformComponent>()).GetPosition2D().x, 77.0f);
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ASaveDuringAPlaySaysThatTheInstancesTakeTheChangeAtTheStop) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _scenes = LoadSceneManager(_manager.GetConfig(ConfigNames::scene), MakeFileSystemNodeLoader(_fileSystem));
+        _scenes->Initialize();
+        _active = _scenes->GetSceneByName("Main"_intern);
+        ASSERT_NE(_active, nullptr);
+        EngineEnvironment::UseSceneManager(_scenes);
+        CoreManager::GetPlaySession().BeginEditing();
+        CoreManager::GetPlaySession().Play(true);
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
+
+        const ControlReply saved = Call("doc_save", kDocument);
+
+        ASSERT_EQ(MemberOf(saved.Result(), "notes").Size(), 1u) << saved.Text().data();
+        EXPECT_NE(RawOf(saved.Result(), "notes").find("at the Stop"), String::npos) << saved.Text().data();
     }
 
     TEST_F(DocumentControlNodeFileTest, WhatDoesNotOpenOrIsNotThereSaysWhy) {

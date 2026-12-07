@@ -19,6 +19,7 @@ namespace BECore {
         inline constexpr auto kGamePanel = "GamePanel"_intern;
         inline constexpr auto kFileChanges = "FileChanges"_intern;
         inline constexpr auto kFieldHelp = "FieldHelp"_intern;
+        inline constexpr auto kStringTable = "StringTable"_intern;
         inline constexpr auto kActivity = "Activity"_intern;
     }  // namespace EditorPanelIds
 

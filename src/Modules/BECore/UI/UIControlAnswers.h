@@ -13,7 +13,7 @@
 
 namespace BECore {
 
-    // The answers of `ui_tree` and `ui_click` (`UIControl.cpp`). A float of the engine is a double here, so the text of the widened float stays (`0.1f` is `0.10000000149011612`).
+    // The answers of `ui_tree`, `ui_click` and `ui_type` (`UIControl.cpp`). A float of the engine is a double here, so the text of the widened float stays (`0.1f` is `0.10000000149011612`).
     // Text the handler formats or an element may rebuild is an `ArenaString`; a `TextView` looks at text the element, the variable table or the handler holds until the answer is written
 
     /// A region the game published for a canvas, in canvas units
@@ -78,24 +78,29 @@ namespace BECore {
     /**
      * @brief An element of `ui_tree` with its children.
      *
-     * The first six members are always written. An `Optional` is set exactly where the facts exist: `visible`, `rect` and `outputRect` once the canvas is laid out, the rest by the
-     * components and the control class of the element. A slider's number is `sliderValue`, not `value`: `value` is the string of a clicker.
+     * An `Optional` is set exactly where the facts exist: `visible`, `rect` and `outputRect` once the canvas is laid out, the rest by the components and the control class of the
+     * element. A slider's number is `sliderValue`, not `value`: `value` is the string of a clicker. `caret` and `anchor` count code points of a text field's `text`.
      */
     struct UITreeElement {
         BE_CLASS(UITreeElement)
 
         BE_REFLECT_FIELD Optional<PoolString> action;
+        BE_REFLECT_FIELD Optional<uint32_t> anchor;
         BE_REFLECT_FIELD Optional<PoolString> bind;
         BE_REFLECT_FIELD bool blocksInput = false;
         BE_REFLECT_FIELD Optional<UIBoxAnswer> box;
+        BE_REFLECT_FIELD Optional<uint32_t> caret;
         BE_REFLECT_FIELD Optional<bool> checked;
         BE_REFLECT_FIELD ArenaVector<UITreeElement> children;
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> components;
+        BE_REFLECT_FIELD Optional<ArenaString> composition;
         BE_REFLECT_FIELD Optional<bool> disabled;
+        BE_REFLECT_FIELD Optional<bool> focused;
         BE_REFLECT_FIELD Optional<double> fraction;
         BE_REFLECT_FIELD bool hovered = false;
         BE_REFLECT_FIELD Optional<PoolString> icon;
         BE_REFLECT_FIELD bool interactive = false;
+        BE_REFLECT_FIELD Optional<uint32_t> maxLength;
         BE_REFLECT_FIELD Optional<double> maxValue;
         BE_REFLECT_FIELD Optional<double> minValue;
         BE_REFLECT_FIELD PoolString name;
@@ -103,6 +108,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<PoolString> onValue;
         BE_REFLECT_FIELD Optional<bool> open;
         BE_REFLECT_FIELD Optional<Rect> outputRect;
+        BE_REFLECT_FIELD Optional<ArenaString> placeholder;
         BE_REFLECT_FIELD bool pressed = false;
         BE_REFLECT_FIELD Optional<Rect> rect;
         BE_REFLECT_FIELD Optional<PoolString> region;
@@ -162,6 +168,16 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<PoolString> value;
         BE_REFLECT_FIELD double x = 0.0;
         BE_REFLECT_FIELD double y = 0.0;
+    };
+
+    /// `ui_type`: the field typed into, as it is after the last key
+    struct UITypeAnswer {
+        BE_CLASS(UITypeAnswer)
+
+        BE_REFLECT_FIELD PoolString canvas;
+        BE_REFLECT_FIELD PoolString element;
+        BE_REFLECT_FIELD bool focused = false;
+        BE_REFLECT_FIELD ArenaString text;
     };
 
 }  // namespace BECore

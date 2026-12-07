@@ -167,6 +167,18 @@ namespace BECore {
         inline constexpr auto kFieldHelpSelect = "fieldHelp.select"_intern;
         inline constexpr auto kFieldHelpSave = "fieldHelp.save"_intern;
         inline constexpr auto kFieldHelpRevert = "fieldHelp.revert"_intern;
+        /// Show and hide the String Table panel (the `command` of its asset); hidden at start, no default chord
+        inline constexpr auto kViewStringTable = "view.stringTable"_intern;
+        /// The String Table panel's buttons. StringTablePanelModel owns them and runs them only while its panel is open; select takes a key as the
+        /// argument, addKey and renameKey take the name from the panel's field
+        inline constexpr auto kStringTableSelect = "stringTable.select"_intern;
+        inline constexpr auto kStringTableSave = "stringTable.save"_intern;
+        inline constexpr auto kStringTableRevert = "stringTable.revert"_intern;
+        inline constexpr auto kStringTableAddKey = "stringTable.addKey"_intern;
+        inline constexpr auto kStringTableRenameKey = "stringTable.renameKey"_intern;
+        inline constexpr auto kStringTableDeleteKey = "stringTable.deleteKey"_intern;
+        inline constexpr auto kStringTableDeleteConfirm = "stringTable.deleteConfirm"_intern;
+        inline constexpr auto kStringTableDeleteCancel = "stringTable.deleteCancel"_intern;
         /// The Game panel's buttons (config/panels/GamePanel.xml names them). GamePanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
         inline constexpr auto kGamePanelReset = "gamePanel.reset"_intern;

@@ -1,3 +1,4 @@
+#include <BECore/Format/Format.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/SceneElementPatch.h>
 #include <BECore/Types/Types.h>
@@ -97,6 +98,20 @@ namespace BECore::Tests {
 </nodes></scene>)";
 
         constexpr const char* kThreeLoaded = R"(<scene name="Main"><nodes><node name="A"/><node name="B"/><node name="C"/></nodes></scene>)";
+
+        /// A scene whose one node is a reference with @p body
+        String Reference(const char* body) {
+            return "<scene name=\"Main\"><nodes><node ref=\"nodes/Box\">{}</node></nodes></scene>"_format(body);
+        }
+
+        /// Patched for a scene of one reference, each side given by the body of the reference
+        String PatchedReference(const char* file, const char* loaded, const char* current) {
+            return Patched(Reference(file).c_str(), Reference(loaded).c_str(), Reference(current).c_str());
+        }
+
+        String ReferenceText(const char* body) {
+            return Text(Reference(body).c_str());
+        }
 
     }  // namespace
 
@@ -367,6 +382,118 @@ namespace BECore::Tests {
 </nodes></scene>)"));
     }
 
+    TEST(SceneElementPatchTest, PatchElementsAreEditedAddedAndRemovedOneByOne) {
+        const char* file = R"(
+<components><component type="Canvas">
+  <!-- title -->
+  <patch-set visible="false" at-path="elements[name=Title]"/>
+  <!-- dim -->
+  <patch-remove at-path="elements[Dim]"/>
+  <!-- plate -->
+  <patch-set at-path="elements[Plate]" visible="false"/>
+</component></components>
+<!-- label -->
+<patch-set at-path="children[Label]" layer="2"/>
+<!-- old -->
+<patch-remove at-path="children[Old]"/>)";
+        const char* loaded = R"(<components><component type="Canvas">
+<patch-remove at-path="elements[Dim]"/><patch-set at-path="elements[Title]" visible="false"/><patch-set at-path="elements[Plate]" visible="false"/>
+</component></components><patch-remove at-path="children[Old]"/><patch-set at-path="children[Label]" layer="2"/>)";
+        const char* current = R"(<components><component type="Canvas">
+<patch-set at-path="elements[Title]" visible="false" x="3"/><patch-set at-path="elements[Plate]" visible="false"/><patch-set at-path="elements[Extra]" x="1"/>
+</component></components><patch-remove at-path="children[Old]"/><patch-set at-path="children[Label]" layer="5"/><patch-add at-path="children[Mark]"><node name="Mark"/></patch-add>)";
+
+        EXPECT_EQ(PatchedReference(file, loaded, current), ReferenceText(R"(
+<components><component type="Canvas">
+  <!-- title -->
+  <patch-set visible="false" at-path="elements[name=Title]" x="3"/>
+  <!-- plate -->
+  <patch-set at-path="elements[Plate]" visible="false"/>
+  <patch-set at-path="elements[Extra]" x="1"/>
+</component></components>
+<!-- label -->
+<patch-set at-path="children[Label]" layer="5"/>
+<!-- old -->
+<patch-remove at-path="children[Old]"/>
+<patch-add at-path="children[Mark]"><node name="Mark"/></patch-add>)"));
+    }
+
+    TEST(SceneElementPatchTest, AStalePatchStaysAndAFieldThatNoLongerDiffersLeavesItsPatchSet) {
+        // Nothing is at Ghost, so the file loads without it; the two sets of Title are one in the normal form
+        const char* file = R"(<components><component type="Canvas">
+<patch-set at-path="elements[Ghost]" x="1"/><patch-set at-path="elements[Title]" x="1"/><patch-set at-path="elements[Title]" x="2" y="3"/>
+</component></components><patch-set at-path="children[Ghost]" layer="1"/><patch-set at-path="children[Label]" layer="2"/>)";
+        const char* loaded = R"(<components><component type="Canvas"><patch-set at-path="elements[Title]" x="2" y="3"/></component></components>
+<patch-set at-path="children[Label]" layer="2"/>)";
+        const char* current = R"(<components><component type="Canvas"><patch-set at-path="elements[Title]" y="3"/></component></components>)";
+
+        EXPECT_EQ(PatchedReference(file, loaded, current), ReferenceText(R"(<components><component type="Canvas">
+<patch-set at-path="elements[Ghost]" x="1"/><patch-set at-path="elements[Title]" y="3"/>
+</component></components><patch-set at-path="children[Ghost]" layer="1"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, AChangeTheFileSpellsAnotherWayReplacesWhatItSpellsItWith) {
+        // A list written whole and a child's components set whole, both of which a normal form says with patches
+        const char* file = R"(<components><component type="Canvas" visible="false"><elements><element name="A" x="1"/></elements></component></components>
+<patch-set at-path="children[Label]"><components><component type="Text" text="a"/></components></patch-set><patch-set at-path="children[Other]" layer="1"/>)";
+        const char* loaded = R"(<components><component type="Canvas" visible="false"><patch-set at-path="elements[A]" x="1"/></component></components>
+<patch-set at-path="children[Label].components[type=Text]" text="a"/><patch-set at-path="children[Other]" layer="1"/>)";
+
+        const char* untouched = R"(<components><component type="Canvas" visible="true"><patch-set at-path="elements[A]" x="1"/></component></components>
+<patch-set at-path="children[Label].components[type=Text]" text="a"/><patch-set at-path="children[Other]" layer="1"/>)";
+        EXPECT_EQ(PatchedReference(file, loaded, untouched),
+                  ReferenceText(R"(<components><component type="Canvas" visible="true"><elements><element name="A" x="1"/></elements></component></components>
+<patch-set at-path="children[Label]"><components><component type="Text" text="a"/></components></patch-set><patch-set at-path="children[Other]" layer="1"/>)"));
+
+        const char* edited = R"(<components><component type="Canvas" visible="false"><patch-set at-path="elements[A]" x="2"/></component></components>
+<patch-set at-path="children[Label].components[type=Text]" text="b"/><patch-set at-path="children[Other]" layer="1"/>)";
+        EXPECT_EQ(PatchedReference(file, loaded, edited), ReferenceText(R"(<components><component type="Canvas" visible="false"><patch-set at-path="elements[A]" x="2"/></component></components>
+<patch-set at-path="children[Other]" layer="1"/><patch-set at-path="children[Label].components[type=Text]" text="b"/>)"));
+    }
+
+    TEST(SceneElementPatchTest, ANewPatchAddStandsWhereTheCurrentFormAppliesIt) {
+        const char* file = R"(
+<!-- a -->
+<patch-add at-path="children[A]" after="name=Kept"><node name="A"/></patch-add>
+<!-- b -->
+<patch-add at-path="children[B]" after="name=A"><node name="B"/></patch-add>)";
+        const char* loaded = R"(<patch-add at-path="children[A]" after="name=Kept"><node name="A"/></patch-add><patch-add at-path="children[B]" after="name=A"><node name="B"/></patch-add>)";
+        const char* current = R"(<patch-add at-path="children[N]" after="name=Kept"><node name="N"/></patch-add>
+<patch-add at-path="children[A]" after="name=N"><node name="A"/></patch-add><patch-add at-path="children[B]" after="name=A"><node name="B"/></patch-add>)";
+
+        EXPECT_EQ(PatchedReference(file, loaded, current), ReferenceText(R"(
+<patch-add at-path="children[N]" after="name=Kept"><node name="N"/></patch-add>
+<!-- a -->
+<patch-add at-path="children[A]" after="name=N"><node name="A"/></patch-add>
+<!-- b -->
+<patch-add at-path="children[B]" after="name=A"><node name="B"/></patch-add>)"));
+
+        // Without anchors the order of the elements is all there is
+        const char* ends = R"(<patch-add at-path="children[A]"><node name="A"/></patch-add><patch-add at-path="children[B]"><node name="B"/></patch-add>)";
+        const char* swapped = R"(<patch-add at-path="children[B]"><node name="B"/></patch-add><patch-add at-path="children[A]"><node name="A"/></patch-add>)";
+        EXPECT_EQ(PatchedReference(ends, ends, swapped), ReferenceText(swapped));
+    }
+
+    TEST(SceneElementPatchTest, AnAddedItemIsEditedInsideItsPatchAndRemovedBeforeItComesBackAsAnotherType) {
+        const char* file = R"(<patch-add at-path="children[X]"><node layer="1" name="X"><!-- kept --></node></patch-add>)";
+        const char* loaded = R"(<patch-add at-path="children[X]"><node name="X" layer="1"/></patch-add>)";
+
+        EXPECT_EQ(PatchedReference(file, loaded, R"(<patch-add at-path="children[X]"><node name="X" layer="2"/></patch-add>)"),
+                  ReferenceText(R"(<patch-add at-path="children[X]"><node layer="2" name="X"><!-- kept --></node></patch-add>)"));
+
+        const char* retyped = R"(<patch-remove at-path="children[X]"/><patch-add at-path="children[X]"><node type="Other" name="X"/></patch-add>)";
+        EXPECT_EQ(PatchedReference(file, loaded, retyped), ReferenceText(retyped));
+    }
+
+    TEST(SceneElementPatchTest, AWriteIntoAnAddedItemGoesWithTheItemOrIsFoldedIntoIt) {
+        const char* file = R"(<patch-add at-path="children[X]"><node name="X"/></patch-add><patch-set at-path="children[X]" layer="2"/>)";
+        const char* loaded = R"(<patch-add at-path="children[X]"><node name="X" layer="2"/></patch-add>)";
+        const char* edited = R"(<patch-add at-path="children[X]"><node name="X" layer="3"/></patch-add>)";
+
+        EXPECT_EQ(PatchedReference(file, loaded, edited), ReferenceText(edited));
+        EXPECT_EQ(PatchedReference(file, loaded, ""), ReferenceText(""));
+    }
+
     TEST(SceneElementPatchTest, AnInlineNodeNeverTakesTheElementOfAReference) {
         const char* file = R"(<scene name="Main"><nodes>
   <!-- the instance -->
@@ -376,6 +503,45 @@ namespace BECore::Tests {
         const char* current = R"(<scene name="Main"><nodes><node name="Box"><components><component type="Quad"/></components></node></nodes></scene>)";
 
         EXPECT_EQ(Patched(file, loaded, current), Text(current));
+    }
+
+    namespace {
+
+        /// The text of the node @p file after the three-way patch from @p loaded to @p current; every reference of the file has the normal form @p reference
+        String MergedNode(const char* file, const char* loaded, const char* current, const char* reference) {
+            pugi::xml_document target;
+            pugi::xml_document base;
+            pugi::xml_document wanted;
+            pugi::xml_document normal;
+            Parse(target, file);
+            Parse(base, loaded);
+            Parse(wanted, current);
+            Parse(normal, reference);
+            PatchNodeElement(target.document_element(), wanted.document_element(), base.document_element(), [&normal](pugi::xml_node /*fileNode*/, pugi::xml_node out) {
+                out.append_copy(normal.document_element());
+                return true;
+            });
+            return XmlFieldDiff::CompactText(target.document_element());
+        }
+
+    }  // namespace
+
+    TEST(SceneElementPatchTest, AThreeWayPatchEditsTheOverridesOfANestedReference) {
+        // Another writer gave the reference a `y` and a comment since it was read
+        const char* file = R"(<node name="F"><children><!-- kept --><node ref="nodes/Box"><components><component type="Transform" x="1" y="9"/></components></node></children></node>)";
+        const char* reference = R"(<node ref="nodes/Box" name="Box"><components><component type="Transform" x="1"/></components></node>)";
+        const char* loaded = R"(<node name="F"><children><node ref="nodes/Box" name="Box"><components><component type="Transform" x="1"/></components></node></children></node>)";
+        const char* current =
+            R"(<node name="F"><children><node ref="nodes/Box" name="Box"><components><component type="Transform" x="2"/></components><patch-set at-path="children[A]" layer="3"/></node></children></node>)";
+
+        EXPECT_EQ(
+            MergedNode(file, loaded, current, reference),
+            Text(
+                R"(<node name="F"><children><!-- kept --><node ref="nodes/Box"><components><component type="Transform" x="2" y="9"/></components><patch-set at-path="children[A]" layer="3"/></node></children></node>)"));
+
+        // Written as another node, it takes the place of the reference
+        const char* inlined = R"(<node name="F"><children><node name="Box"/></children></node>)";
+        EXPECT_EQ(MergedNode(file, loaded, inlined, reference), Text(R"(<node name="F"><children><!-- kept --><node name="Box"/></children></node>)"));
     }
 
 }  // namespace BECore::Tests

@@ -6,11 +6,20 @@ namespace BECore::Fuzz {
 
     namespace {
 
-        /// The reference every node file of the target is found under
+        /// The references the node files of the input are found under
         constexpr StringView kNodeRef = "nodes/Fuzz";
+        constexpr StringView kInnerRef = "nodes/Inner";
 
         /// The scene an input without a NUL byte is a node file for: one reference, no override
         constexpr const char* kReferenceScene = R"(<SceneManager><scenes><scene type="Scene" name="Fuzz"><nodes><node ref="nodes/Fuzz"/></nodes></scene></scenes></SceneManager>)";
+
+        /// What stands in @p text before its first NUL byte; @p text is left with what follows it, empty when there is none
+        StringView TakePart(StringView& text) {
+            const size_t separator = text.find('\0');
+            const StringView part = text.substr(0, separator);
+            text = separator == StringView::npos ? StringView{} : text.substr(separator + 1);
+            return part;
+        }
 
         /// Whether @p document is a node file the loader accepts: parses, and its document element is a `node` that is no reference
         bool IsNodeFile(const pugi::xml_document& document) {
@@ -18,69 +27,129 @@ namespace BECore::Fuzz {
             return root && StringView(root.name()) == kNodeElementName && !root.attribute(kNodeRefAttribute.data());
         }
 
-        /// A loader that serves the node file of the input under kNodeRef and nothing else
-        NodeFileLoader MakeInputLoader(StringView nodeText) {
-            return [nodeText](StringView ref, pugi::xml_document& out, String& error) {
-                if (ref != kNodeRef) {
+        /// Takes the marks of the sources out of @p element and what is below, so that those left after an expansion are its own
+        void RemoveSourceMarks(pugi::xml_node element) {
+            element.remove_attribute(kNodeSourceAttribute.data());
+            for (const pugi::xml_node child : element.children()) {
+                RemoveSourceMarks(child);
+            }
+        }
+
+        /// A loader that serves the node files of the input and nothing else, and counts what it is asked for them
+        struct InputFiles {
+            String node;
+            String inner;
+            size_t nodeReads = 0;
+            size_t innerReads = 0;
+
+            bool operator()(StringView ref, pugi::xml_document& out, String& error) {
+                if (ref != kNodeRef && ref != kInnerRef) {
                     error = "no such node file";
                     return false;
                 }
-                if (!out.load_buffer(nodeText.data(), nodeText.size()) || !IsNodeFile(out)) {
+                const String& text = ref == kNodeRef ? node : inner;
+                ++(ref == kNodeRef ? nodeReads : innerReads);
+                if (!out.load_buffer(text.data(), text.size()) || !IsNodeFile(out)) {
                     error = "not a node file";
                     return false;
                 }
+                RemoveSourceMarks(out.document_element());
                 return true;
-            };
-        }
+            }
+        };
 
-        /// The `<node ref>` elements the expansion looks at: those of every `nodes` of every `scene` of every `scenes` of the root
-        size_t CountReferences(pugi::xml_node root) {
-            size_t count = 0;
+        /// The places of nodes the expansion looks at: how many hold a reference, how many an instance with its mark
+        struct NodeCounts {
+            size_t references = 0;
+            size_t instances = 0;
+
+            /// @p node stands where a node does; what is below a reference is its overrides
+            void Add(pugi::xml_node node) {
+                instances += node.attribute(kNodeSourceAttribute.data()) ? 1 : 0;
+                if (node.attribute(kNodeRefAttribute.data())) {
+                    ++references;
+                    return;
+                }
+                AddBelow(node);
+            }
+
+            void AddBelow(pugi::xml_node node) {
+                for (const pugi::xml_node list : node.children(kChildrenElementName.data())) {
+                    for (const pugi::xml_node child : list.children(kNodeElementName.data())) {
+                        Add(child);
+                    }
+                }
+            }
+        };
+
+        /// The counts over every `nodes` of every `scene` of every `scenes` of the root
+        NodeCounts CountNodes(pugi::xml_node root) {
+            NodeCounts counts;
             for (const pugi::xml_node scenes : root.children("scenes")) {
                 for (const pugi::xml_node scene : scenes.children("scene")) {
-                    for (const pugi::xml_node nodes : scene.children("nodes")) {
-                        for (const pugi::xml_node node : nodes.children("node")) {
-                            if (node.attribute(kNodeRefAttribute.data())) {
-                                ++count;
-                            }
+                    for (const pugi::xml_node nodes : scene.children(kNodesElementName.data())) {
+                        for (const pugi::xml_node node : nodes.children(kNodeElementName.data())) {
+                            counts.Add(node);
                         }
                     }
                 }
             }
-            return count;
+            return counts;
+        }
+
+        /// The content of the node file of the input expanded as its document and the cook do, the file itself in the chain
+        void CheckNodeFileContent(InputFiles& files) {
+            pugi::xml_document file;
+            if (!file.load_buffer(files.node.data(), files.node.size()) || !IsNodeFile(file)) {
+                return;
+            }
+            const StringView chain[] = {kNodeRef};
+            ExpandChildReferences(file.document_element(), files, chain);
+            NodeCounts counts;
+            counts.AddBelow(file.document_element());
+            FUZZ_CHECK(counts.references == 0);
+            const NodeExpansion again = ExpandChildReferences(file.document_element(), files, chain);
+            FUZZ_CHECK(again.expanded == 0 && again.errors.empty());
         }
 
     }  // namespace
 
     void FuzzSceneNode(const uint8_t* data, size_t size) {
-        const auto* begin = reinterpret_cast<const char*>(data);
-        const char* separator = size == 0 ? nullptr : static_cast<const char*>(std::memchr(begin, '\0', size));
+        StringView rest(reinterpret_cast<const char*>(data), size);
         // Each text in a buffer of its own, as the loaders have it (a file is read into one): pugixml reads a text that looks like UTF-16 or UTF-32 as words
         String sceneText(kReferenceScene);
-        String nodeText(begin, size);
-        if (separator != nullptr) {
-            const auto sceneSize = static_cast<size_t>(separator - begin);
-            sceneText.assign(begin, sceneSize);
-            nodeText.assign(separator + 1, size - sceneSize - 1);
+        InputFiles files;
+        if (rest.find('\0') == StringView::npos) {
+            files.node = String(rest);
+        } else {
+            sceneText = String(TakePart(rest));
+            files.node = String(TakePart(rest));
+            files.inner = String(rest);
         }
 
         pugi::xml_document sceneDocument;
         if (!sceneDocument.load_buffer(sceneText.data(), sceneText.size()) || !sceneDocument.document_element()) {
             return;
         }
-        const NodeFileLoader loader = MakeInputLoader(StringView(nodeText));
 
-        // The expansion alone is pure pugixml: every reference is replaced or reported, and what is left has none
+        // The expansion alone is pure pugixml: every reference is replaced or reported, what is left has none where a node stands, each file was read once
+        // and the instances are those the text can write and the limit lets the files add
         pugi::xml_document expanded;
-        expanded.append_copy(sceneDocument.document_element());
-        const size_t references = CountReferences(expanded.document_element());
-        const NodeExpansion expansion = ExpandNodeReferences(expanded.document_element(), loader, true);
-        FUZZ_CHECK(expansion.expanded + expansion.errors.size() == references);
-        FUZZ_CHECK(CountReferences(expanded.document_element()) == 0);
-        FUZZ_CHECK(ExpandNodeReferences(expanded.document_element(), loader, true).expanded == 0);
+        RemoveSourceMarks(expanded.append_copy(sceneDocument.document_element()));
+        const size_t references = CountNodes(expanded.document_element()).references;
+        const NodeExpansion expansion = ExpandNodeReferences(expanded.document_element(), files, true);
+        const NodeCounts counts = CountNodes(expanded.document_element());
+        FUZZ_CHECK(expansion.expanded + expansion.errors.size() >= references);
+        FUZZ_CHECK(counts.references == 0);
+        FUZZ_CHECK(counts.instances <= sceneText.size() + kMaxNestedNodeReferences);
+        FUZZ_CHECK(files.nodeReads <= 1 && files.innerReads <= 1);
+        const NodeExpansion again = ExpandNodeReferences(expanded.document_element(), files, true);
+        FUZZ_CHECK(again.expanded == 0 && again.errors.empty());
+
+        CheckNodeFileContent(files);
 
         // The components of the expanded scene deserialized, as the loader does
-        const IntrusivePtr<SceneManager> manager = LoadSceneManager(XmlNode{sceneDocument.document_element()}, loader);
+        const IntrusivePtr<SceneManager> manager = LoadSceneManager(XmlNode{sceneDocument.document_element()}, files);
         FUZZ_CHECK(manager);
     }
 

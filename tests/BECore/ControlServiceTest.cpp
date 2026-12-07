@@ -1439,6 +1439,7 @@ namespace BECore::Tests {
         const Vector<ControlMethodListing> methods = service.GetMethods();
 
         EXPECT_NE(FindListing(methods, "ui_click"), nullptr);
+        EXPECT_NE(FindListing(methods, "ui_type"), nullptr);
         EXPECT_NE(FindListing(methods, "perform_action"), nullptr);
         EXPECT_NE(FindListing(methods, "screenshot"), nullptr);
         for (const ControlMethodListing& listing : methods) {
@@ -1489,14 +1490,18 @@ namespace BECore::Tests {
         EXPECT_EQ(typeOf("step", "dt"), "number");
         EXPECT_EQ(typeOf("ui_click", "canvas"), "string");
         EXPECT_EQ(typeOf("ui_click", "at"), "number");
+        EXPECT_EQ(typeOf("ui_type", "clear"), "boolean");
+        EXPECT_EQ(typeOf("ui_type", "keys"), "array");
 
         Post(MakeRequestText(1, "step", R"({"frames":"three"})"));
         Post(MakeRequestText(2, "step", R"({"dt":"slow"})"));
         Post(MakeRequestText(3, "ui_click", R"({"canvas":7,"name":"Ok"})"));
         Post(MakeRequestText(4, "ui_click", R"({"at":"left","name":"Ok"})"));
+        Post(MakeRequestText(5, "ui_type", R"({"clear":"all"})"));
+        Post(MakeRequestText(6, "ui_type", R"({"keys":"Enter"})"));
         service.Drain();
 
-        ASSERT_EQ(responses.size(), 4u);
+        ASSERT_EQ(responses.size(), 6u);
         for (const ControlReply& response : responses) {
             EXPECT_EQ(response.ErrorCode(), "invalid_params");
         }

@@ -66,6 +66,25 @@ namespace BECore::Tests {
   </component>
 </components></node>)";
 
+        constexpr const char* kTreeNode = R"(<node name="Tree"><components>
+  <component type="TransformComponent" x="1"/>
+</components><children>
+  <node name="Label"><components>
+    <component type="TransformComponent" x="2"/>
+    <component type="RectComponent" width="3" height="4"/>
+  </components><children>
+    <node name="Leaf"><components><component type="TransformComponent" x="5"/></components></node>
+  </children></node>
+  <node type="TaggedTestNode" name="Tagged" tag="3"/>
+</children></node>)";
+
+        /// @p node and its authored subtree as a save writes them, every field
+        String NodeText(const SceneNode& node) {
+            pugi::xml_document document;
+            AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepUnsavedFields = true});
+            return XmlText(document);
+        }
+
     }  // namespace
 
     /// BuildNodeReference on instances of node files in a temp folder, with the engine services
@@ -80,6 +99,7 @@ namespace BECore::Tests {
             RemoveDirectory(_dir);
             WriteFile(_dir / "nodes" / "Box.xml", kBoxNode);
             WriteFile(_dir / "nodes" / "Panel.xml", kPanelNode);
+            WriteFile(_dir / "nodes" / "Tree.xml", kTreeNode);
             _loader = MakeDirectoryNodeLoader(_dir);
         }
 
@@ -114,7 +134,11 @@ namespace BECore::Tests {
             return built;
         }
 
-        /// The round trip property: the reference that was built expands and loads to components that serialize as the live node's
+        static SceneNode& Below(SceneNode& node, const char* name) {
+            return Require(FindNodeBelow(node, name));
+        }
+
+        /// The round trip property: the reference that was built expands and loads to a node that serializes as the live one
         void ExpectRoundTrip(const SceneNode& live) {
             const pugi::xml_node refEl = _out.child("nodes").first_child();
             ASSERT_TRUE(refEl);
@@ -122,9 +146,7 @@ namespace BECore::Tests {
             String error;
             ASSERT_TRUE(ExpandNodeReference(refEl, _loader, false, expanded, error)) << error.c_str();
             const IntrusivePtr<SceneNode> loaded = DeserializeNode(expanded.document_element(), "round trip");
-            EXPECT_EQ(ComponentTexts(*loaded), ComponentTexts(live));
-            EXPECT_EQ(loaded->GetName(), live.GetName());
-            EXPECT_EQ(loaded->GetLayer(), live.GetLayer());
+            EXPECT_EQ(NodeText(*loaded), NodeText(live));
         }
 
         /// Build must succeed and give exactly @p expected; the round trip holds
@@ -134,6 +156,15 @@ namespace BECore::Tests {
             ASSERT_TRUE(Build(node, result, reason)) << reason.c_str();
             EXPECT_EQ(result, Format("<nodes>{}</nodes>", expected));
             ExpectRoundTrip(node);
+        }
+
+        /// Build must refuse for a reason that holds @p reason, appending nothing
+        void ExpectRefused(const SceneNode& node, StringView reason) {
+            String result;
+            String refusal;
+            EXPECT_FALSE(Build(node, result, refusal)) << result.c_str();
+            EXPECT_NE(refusal.find(reason.data(), 0, reason.size()), String::npos) << refusal.c_str();
+            EXPECT_EQ(result, "<nodes/>");
         }
 
         Path _dir;
@@ -245,66 +276,140 @@ namespace BECore::Tests {
         ExpectBuilt(node, R"(<node ref="nodes/Box"><components><component type="QuadRendererComponent"><color r="200" g="100" b="50" a="255"/></component></components></node>)");
     }
 
-    TEST_F(SceneNodeInstanceTest, ACanvasWhoseElementsChangedGivesTheWholeList) {
+    TEST_F(SceneNodeInstanceTest, ACanvasThatLostAnElementIsOnePatchRemove) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Panel"/>)");
         auto canvas = node.GetComponent<UICanvasComponent>();
         ASSERT_TRUE(canvas);
         ASSERT_EQ(canvas->_elements.size(), 2u);
         canvas->_elements.pop_back();
 
-        String result;
-        String reason;
-        ASSERT_TRUE(Build(node, result, reason)) << reason.c_str();
-        ExpectRoundTrip(node);
-        const pugi::xml_node component = _out.child("nodes").child("node").child("components").child("component");
-        EXPECT_STREQ(component.attribute("type").value(), "UICanvasComponent");
-        const pugi::xml_node elements = component.child("elements");
-        ASSERT_TRUE(elements) << result;
-        EXPECT_EQ(std::distance(elements.children("element").begin(), elements.children("element").end()), 1);
-        EXPECT_FALSE(component.attribute("space")) << "an unchanged field is not written: " << result;
+        ExpectBuilt(node, R"(<node ref="nodes/Panel"><components><component type="UICanvasComponent"><patch-remove at-path="elements[Note]"/></component></components></node>)");
     }
 
-    TEST_F(SceneNodeInstanceTest, AnEmptiedListIsAnEmptyElementOrARefusal) {
+    TEST_F(SceneNodeInstanceTest, AnEmptiedListRemovesEveryItemOfTheFile) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Panel"/>)");
         Require(node.GetComponent<UICanvasComponent>())._elements.clear();
 
+        ExpectBuilt(node, R"(<node ref="nodes/Panel"><components><component type="UICanvasComponent">)"
+                          R"(<patch-remove at-path="elements[Title]"/><patch-remove at-path="elements[Note]"/></component></components></node>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, AFileThatNoPatchCanTurnIntoTheLiveNodeIsOverriddenFieldByWholeField) {
+        // A load reads the first of two attributes of one name; a patch that takes one away leaves the other to be read
+        WriteFile(_dir / "nodes" / "Twice.xml", R"(<node name="Twice"><components><component type="UICanvasComponent"><elements>
+            <element type="UIElement" name="Title" visible="false" visible="false"/>
+        </elements></component></components></node>)");
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Twice"/>)");
+        UICanvasComponent& canvas = Require(node.GetComponent<UICanvasComponent>());
+        ASSERT_TRUE(canvas.SetElementVisible("Title"_intern, true));
+
         String result;
         String reason;
         ASSERT_TRUE(Build(node, result, reason)) << reason.c_str();
 
-        // The serializer leaves an empty list out; the baseline has it, so the override is an empty element that replaces the file's list
-        const pugi::xml_node component = _out.child("nodes").child("node").child("components").child("component");
-        ASSERT_TRUE(component) << result;
-        const pugi::xml_node elements = component.child("elements");
-        ASSERT_TRUE(elements) << result;
-        EXPECT_FALSE(elements.first_child()) << result;
         ExpectRoundTrip(node);
-        pugi::xml_document expanded;
-        String error;
-        ASSERT_TRUE(ExpandNodeReference(_out.child("nodes").first_child(), _loader, false, expanded, error)) << error.c_str();
-        EXPECT_TRUE(Require(DeserializeNode(expanded.document_element(), "check")->GetComponent<UICanvasComponent>())._elements.empty());
+        EXPECT_TRUE(_out.child("nodes").child("node").child("components").child("component").child("elements")) << result.c_str();
+        EXPECT_EQ(result.find("patch-"), String::npos) << result.c_str();
     }
 
-    TEST_F(SceneNodeInstanceTest, AnAddedComponentIsRefused) {
+    TEST_F(SceneNodeInstanceTest, AnAddedComponentIsAPatchAddPlacedByItsNeighbours) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box"/>)");
         node.AddComponent(BECore::New<ClickableComponent>());
+        ExpectBuilt(node, R"(<node ref="nodes/Box"><patch-add at-path="components[type=ClickableComponent]"><component type="ClickableComponent"/></patch-add></node>)");
 
-        String result;
-        String reason;
-        EXPECT_FALSE(Build(node, result, reason));
-        EXPECT_FALSE(reason.empty());
-        EXPECT_EQ(result, "<nodes/>");
+        node.RemoveComponent("ClickableComponent"_intern);
+        ASSERT_TRUE(node.InsertComponent(BECore::New<ClickableComponent>(), 1));
+        ExpectBuilt(node,
+                    R"(<node ref="nodes/Box"><patch-add at-path="components[type=ClickableComponent]" after="type=TransformComponent"><component type="ClickableComponent"/></patch-add></node>)");
+
+        node.RemoveComponent("ClickableComponent"_intern);
+        ASSERT_TRUE(node.InsertComponent(BECore::New<ClickableComponent>(), 0));
+        ExpectBuilt(node,
+                    R"(<node ref="nodes/Box"><patch-add at-path="components[type=ClickableComponent]" before="type=TransformComponent"><component type="ClickableComponent"/></patch-add></node>)");
     }
 
-    TEST_F(SceneNodeInstanceTest, ARemovedComponentIsRefused) {
+    TEST_F(SceneNodeInstanceTest, ARemovedComponentIsAPatchRemoveNextToTheOverrideOfAnother) {
         SceneNode& node = LoadNode(R"(<node ref="nodes/Box"/>)");
         node.RemoveComponent("QuadRendererComponent"_intern);
+        MoveToX(Require(node.GetComponent<TransformComponent>()), 7.0f);
 
-        String result;
-        String reason;
-        EXPECT_FALSE(Build(node, result, reason));
-        EXPECT_FALSE(reason.empty());
-        EXPECT_EQ(result, "<nodes/>");
+        ExpectBuilt(node, R"(<node ref="nodes/Box"><components><component type="TransformComponent" x="7"/></components><patch-remove at-path="components[type=QuadRendererComponent]"/></node>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, AComponentTypeANodeHoldsTwiceHasToStayAsItWas) {
+        WriteFile(_dir / "nodes" / "Double.xml", R"(<node name="Double"><components><component type="TransformComponent" x="1"/><component type="TransformComponent" x="2"/></components></node>)");
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Double"/>)");
+        node.AddComponent(BECore::New<ClickableComponent>());
+        ExpectBuilt(node, R"(<node ref="nodes/Double"><patch-add at-path="components[type=ClickableComponent]"><component type="ClickableComponent"/></patch-add></node>)");
+
+        ASSERT_EQ(node.GetComponents().size(), 3u);
+        MoveToX(Require(node.GetComponents()[1]->Cast<TransformComponent>()), 7.0f);
+
+        ExpectRefused(node, "more than once");
+    }
+
+    TEST_F(SceneNodeInstanceTest, AnUntouchedInstanceOfAFileWithChildrenIsABareReference) {
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Tree"/>)");
+
+        ExpectBuilt(node, R"(<node ref="nodes/Tree"/>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, EditsOfChildrenAreSetsUnderTheirNames) {
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Tree"/>)");
+        SceneNode& label = Below(node, "Label");
+        label.SetLayer(3);
+        MoveToX(Require(Below(node, "Leaf").GetComponent<TransformComponent>()), 7.0f);
+        Require(Below(node, "Tagged").Cast<TaggedTestNode>()).tag = 4;
+
+        ExpectBuilt(node, R"(<node ref="nodes/Tree"><patch-set at-path="children[Label]" layer="3"/>)"
+                          R"(<patch-set at-path="children[Label].children[Leaf].components[type=TransformComponent]" x="7"/><patch-set at-path="children[Tagged]" tag="4"/></node>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, ComponentsAndChildrenAreAddedAndRemovedAtAnyDepth) {
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Tree"/>)");
+        SceneNode& label = Below(node, "Label");
+        node.AddComponent(BECore::New<ClickableComponent>());
+        label.RemoveComponent("RectComponent"_intern);
+        label.AddChild("New"_intern)->SetGenerated(false);
+        node.RemoveChild(&Below(node, "Tagged"));
+        node.AddChild("Extra"_intern)->SetGenerated(false);
+
+        ExpectBuilt(node, R"(<node ref="nodes/Tree"><patch-add at-path="components[type=ClickableComponent]"><component type="ClickableComponent"/></patch-add>)"
+                          R"(<patch-remove at-path="children[Tagged]"/><patch-remove at-path="children[Label].components[type=RectComponent]"/>)"
+                          R"(<patch-add at-path="children[Label].children[New]"><node name="New"/></patch-add><patch-add at-path="children[Extra]"><node name="Extra"/></patch-add></node>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, ARenamedChildIsRemovedAndAdded) {
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Tree"/>)");
+        Below(node, "Leaf").SetName("Twig"_intern);
+
+        ExpectBuilt(node, R"(<node ref="nodes/Tree"><patch-remove at-path="children[Label].children[Leaf]"/>)"
+                          R"(<patch-add at-path="children[Label].children[Twig]"><node name="Twig"><components><component type="TransformComponent" x="5"/></components></node></patch-add></node>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, GeneratedChildrenAreNoDifference) {
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Tree"/>)");
+        ASSERT_TRUE(node.AddChild("Made"_intern));
+        ASSERT_TRUE(Below(node, "Label").AddChild("Made"_intern));
+
+        ExpectBuilt(node, R"(<node ref="nodes/Tree"/>)");
+    }
+
+    TEST_F(SceneNodeInstanceTest, ChildrenInAnotherOrderAreRefused) {
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Tree"/>)");
+        ASSERT_TRUE(Require(_manager->GetSceneByName("Main"_intern)).MoveNode(Below(node, "Tagged"), &node, 0));
+
+        ExpectRefused(node, "order");
+    }
+
+    TEST_F(SceneNodeInstanceTest, ChildrenThatNoNameTellsApartAreLeftAloneOrRefused) {
+        WriteFile(_dir / "nodes" / "Twins.xml", R"(<node name="Twins"><children><node name="Twin"/><node name="Twin" layer="1"/></children></node>)");
+        SceneNode& node = LoadNode(R"(<node ref="nodes/Twins" layer="2"/>)");
+        ExpectBuilt(node, R"(<node ref="nodes/Twins" layer="2"/>)");
+
+        node.GetChildren()[1]->SetLayer(4);
+
+        ExpectRefused(node, "names");
     }
 
     TEST_F(SceneNodeInstanceTest, AReorderedComponentIsRefused) {

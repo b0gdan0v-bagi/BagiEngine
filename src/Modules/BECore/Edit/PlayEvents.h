@@ -8,13 +8,17 @@ namespace BECore {
     struct ScenesCapturedEvent : public EventBase<ScenesCapturedEvent> {};
 
     /**
-     * @brief PlaySession::Stop() is going to restore the scenes: whoever keeps a pointer to a node, a component or an element of a scene drops it now
+     * @brief Objects of the loaded scenes are going to be made anew: whoever keeps a pointer to a node, a component or an element of a scene drops it now
      *
-     * Sent before anything of the Play is undone: the session still says Play and every object is alive.
+     * Sent while every object is alive, by PlaySession::Stop() before anything of the Play is undone (the session still says Play) and by NodeFileSync before
+     * it replaces instances of a changed node file.
      */
     struct ScenesWillRestoreEvent : public EventBase<ScenesWillRestoreEvent> {};
 
-    /// The Stop is done: the scenes and the history of their edits are back as they were at Play, and the session says Edit
+    /**
+     * @brief The new objects are in place and the session says Edit. After a Stop the scenes and the history of their edits are back as they were at Play;
+     * after a changed node file the replaced nodes have their runtime ids and the history holds no step
+     */
     struct ScenesRestoredEvent : public EventBase<ScenesRestoredEvent> {};
 
 }  // namespace BECore

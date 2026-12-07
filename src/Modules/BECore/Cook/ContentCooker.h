@@ -15,7 +15,7 @@ namespace BECore {
 
     /**
      * @brief Reads one config document from @p reader (positioned at its root, configured by the cook: diagnostics Error, strict values as
-     *        the cooker asks) and writes it to @p writer as a cooked content file
+     *        the cooker asks, ConfigManager::IsStrictLayout) and writes it to @p writer as a cooked content file
      *
      * Every error and every warning of the read is appended to @p findings (`<path>: <message>`, AppendFindings). **When there is
      * any finding nothing may be written**: the cook then reports the file as failed and no `.bin` exists for it. A cooked file starts
@@ -76,7 +76,7 @@ namespace BECore {
         Vector<ContentCooker> _cookers;
     };
 
-    /// Appends @p messages to @p findings as `<path>: <message>` (the message alone when the path is empty)
+    /// Appends @p messages to @p findings as `<path>: <message>` (the message alone when the path is empty), with ` (line N)` when it has a line
     void AppendFindings(const Vector<DeserializeError>& messages, Vector<String>& findings);
 
     /// Appends the errors, then the warnings, of @p reader to @p findings

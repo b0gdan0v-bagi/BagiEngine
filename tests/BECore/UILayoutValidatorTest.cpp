@@ -477,6 +477,13 @@ namespace BECore::Tests {
         ASSERT_EQ(issues.size(), 1u);
         EXPECT_EQ(issues[0].kind, UILayoutIssueKind::TextDoesNotFit);
         EXPECT_EQ(issues[0].element, "Stuck"_intern);
+
+        UILayoutValidatorOptions withCut;
+        withCut.reportCutText = true;
+        const auto cut = canvas.Validate(withCut);
+
+        ASSERT_EQ(cut.size(), 2u);
+        EXPECT_EQ(cut[1].element, "Shrinks"_intern);
     }
 
     TEST(UILayoutValidatorTest, HiddenElementsAreSkippedWithTheirSubtree) {

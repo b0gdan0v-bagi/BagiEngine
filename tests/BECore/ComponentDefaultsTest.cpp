@@ -85,7 +85,7 @@ namespace BECore::Tests {
         Vector<String> texts;
 
         for (const ComponentFieldDifference& difference : _defaults.Compare(*_probe)) {
-            texts.push_back("{}={}{}"_format(difference.field, difference.defaultText, difference.resettable ? "" : " (fixed)"));
+            texts.push_back("{}={}{}"_format(difference.field, difference.baselineText, difference.resettable ? "" : " (fixed)"));
         }
 
         const Vector<String> expected{"speed=1.5", "title=probe", "tag=empty", "mode=Slow", "active=true", "inner=count=2, note=", "values=1 items", "limit=none", "serial=1 (fixed)"};

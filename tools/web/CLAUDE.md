@@ -21,7 +21,7 @@ Python tools for the browser build (entry `web-build` of the todo store; the CMa
 - **The four files are the same for both configurations:** emcc 4.0.23 writes no `<game>.worker.js`; a Worker starts from `<game>.js`.
 - **The `.data` package** holds the `config/` and `assets/` of the engine, the game and the web overlay, and the game's `web/config/` (`be_web_preload_args`); nothing unneeded is packed. SDL_image is built without TIFF and WebP on the web (`cmake/BagiEngine.cmake`).
 - **`-O2` stays the default** (`BE_WEB_OPTIMIZATION`): `-Oz` saves a fraction of the download and costs run time. `-Wno-pthreads-mem-growth` is a link option on purpose (`cmake/BagiWeb.cmake`).
-- **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4), threaded or not: Box2D is in every page and its solver is SIMD (`Physics/CLAUDE.md`, "Determinism"); an older browser fails to compile the `.wasm`.
+- **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4), threaded or not: Box2D is in every page and its solver is SIMD (`Physics/CLAUDE.md`, "Determinism"); an older one fails to compile the `.wasm`.
 - **Debug** gives a `.wasm` of tens of MB; brotli at quality 11 takes minutes on it, so package it with a Python that has no `brotli`.
 
 ## The headers of `serve.py`, and why

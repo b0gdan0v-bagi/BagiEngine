@@ -40,6 +40,39 @@ namespace BECore::Fuzz {
   <node ref="nodes/Fuzz" name="Renamed" layer="3"><components><component type="TransformComponent" x="40"><rotation x="0" y="0" z="1" w="1"/></component></components></node>
 </nodes></scene></scenes></SceneManager>)";
 
+        /// A scene whose reference patches the canvas node file at both levels, one patch without a target among them
+        constexpr StringView kSceneWithPatches = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node ref="nodes/Fuzz"><components><component type="UICanvasComponent">
+    <patch-set at-path="elements[Title].components[type=UITextComponent]" text="Patched"/>
+    <patch-add at-path="elements[Extra]" before="Title"><element type="UIElement" name="Extra"/></patch-add>
+  </component></components>
+    <patch-add at-path="components[type=TransformComponent]"><component type="TransformComponent" x="3"/></patch-add>
+    <patch-add at-path="children[Mark]"><node name="Mark"/></patch-add>
+    <patch-remove at-path="components[type=ClickableComponent]"/>
+  </node>
+</nodes></scene></scenes></SceneManager>)";
+
+        /// A scene over node files that refer to each other: a reference below an inline node, patches that bring references, an instance of a file added to its own
+        constexpr StringView kSceneWithNesting = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="Holder"><children><node ref="nodes/Inner" name="Below"/></children></node>
+  <node ref="nodes/Fuzz">
+    <patch-set at-path="children[Part].components[type=TransformComponent]" x="7"/>
+    <patch-add at-path="children[Added]"><node ref="nodes/Fuzz" name="Added"/></patch-add>
+    <patch-set at-path="children[Plain]"><children><node ref="nodes/Inner" name="Written"/></children></patch-set>
+  </node>
+</nodes></scene></scenes></SceneManager>)";
+
+        /// The node file of kSceneWithNesting: it refers to the second one, with a patch without a target, and to itself
+        constexpr StringView kNestingNodeFile = R"(<node name="Outer"><children>
+  <node ref="nodes/Inner" name="Part"><patch-remove at-path="children[Gone]"/></node>
+  <node ref="nodes/Fuzz" name="Itself"/>
+  <node name="Plain"/>
+</children></node>)";
+
+        /// Its second node file, which refers back to the first
+        constexpr StringView kInnerNodeFile = R"(<node name="Part"><components><component type="TransformComponent" x="1"/></components>
+  <children><node ref="nodes/Fuzz" name="Back"/></children></node>)";
+
         /// A scene with a reference and no override, and one that the node file cannot satisfy
         constexpr StringView kSceneWithReference =
             R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node ref="nodes/Fuzz"/><node ref="nodes/Missing"/></nodes></scene></scenes></SceneManager>)";
@@ -179,12 +212,16 @@ namespace BECore::Fuzz {
             return ToBytes(writer);
         }
 
-        /// The input of FuzzSceneNode: the scene text, a NUL byte, the node file
-        FuzzBytes SceneAndNode(StringView scene, StringView node) {
+        /// The input of FuzzSceneNode: the scene text, a NUL byte, the node file and, unless empty, another NUL byte and the second node file
+        FuzzBytes SceneAndNode(StringView scene, StringView node, StringView inner = {}) {
             FuzzBytes bytes = TextBytes(scene);
-            bytes.push_back(0);
-            const FuzzBytes nodeBytes = TextBytes(node);
-            bytes.insert(bytes.end(), nodeBytes.begin(), nodeBytes.end());
+            for (const StringView file : {node, inner}) {
+                if (!file.empty()) {
+                    bytes.push_back(0);
+                    const FuzzBytes fileBytes = TextBytes(file);
+                    bytes.insert(bytes.end(), fileBytes.begin(), fileBytes.end());
+                }
+            }
             return bytes;
         }
 
@@ -572,6 +609,8 @@ namespace BECore::Fuzz {
         seeds.push_back({kSaveFolder, "save-other-game.bin", MakeSaveFileBytes("OtherGame", kSaveVersionCurrent)});
 
         seeds.push_back({kSceneFolder, "scene-overrides.bin", SceneAndNode(kSceneWithOverrides, kBoxNodeFile)});
+        seeds.push_back({kSceneFolder, "scene-nesting.bin", SceneAndNode(kSceneWithNesting, kNestingNodeFile, kInnerNodeFile)});
+        seeds.push_back({kSceneFolder, "scene-patches.bin", SceneAndNode(kSceneWithPatches, kCanvasNodeFile)});
         seeds.push_back({kSceneFolder, "scene-reference.bin", SceneAndNode(kSceneWithReference, kCanvasNodeFile)});
         seeds.push_back({kSceneFolder, "node-file-only.xml", TextBytes(kBoxNodeFile)});
         seeds.push_back({kSceneFolder, "node-file-canvas.xml", TextBytes(kCanvasNodeFile)});

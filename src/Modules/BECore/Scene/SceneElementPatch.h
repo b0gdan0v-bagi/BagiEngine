@@ -8,7 +8,7 @@ namespace BECore {
     /**
      * @brief Appends to @p out the `<node>` that @p fileNode, a `<node>` element of a scene file, loads as, in the normal form a save writes
      *
-     * Asked for the elements of `<nodes>` and of every `<children>` that the patch has to look into; a `<node ref>` is a reference only in `<nodes>`.
+     * Asked for the elements of `<nodes>` and of every `<children>` that the patch has to look into; a `<node ref>` among them is a reference.
      *
      * @return false when the element loads as nothing
      */
@@ -31,6 +31,15 @@ namespace BECore {
      *   removed, a new `<components>` stands before `<children>`.
      * - **Reference:** `name`, `layer` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
      *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays.
+     * - **Patch elements** (Overrides/NodeOverridePatch.h), of a `<component>` and of the reference, are told apart by their name and path. One that
+     *   is the same in both normal forms is not touched, nor is one of the file that neither has (a stale one). The others are edited where they
+     *   stand (a `patch-set` field by field; the item of a `patch-add` field by field too, one that is a node of the tree as the node of a list, a
+     *   reference as a reference; an item of another class or node file takes the place of the old one), added at the end, or removed with the
+     *   comments directly above; a `patch-set` left with nothing to set goes. A `patch-add` moves only where the order the current form applies in
+     *   needs it, and a `patch-remove` stands before the `patch-add` of its path.
+     * - **What the file spells another way** is replaced by the patches of the current form: in a `<component>`, everything of a field that
+     *   changes and is both patched and written whole (by the file or a normal form); in a `<component>` all patches into a field, and on a
+     *   reference all patches under one first step (`children[Name]`), when the file holds no patch for one that changed.
      *
      * Pure pugixml: no scene, no file. The result is not checked here: the caller that must not lose data compares its normal form with @p current.
      *
@@ -44,10 +53,12 @@ namespace BECore {
     /**
      * @brief Applies to @p target, a `<node>` element of a file, what differs between @p base and @p current, to any depth
      *
-     * The three-way patch of an inline node whose tree did not change shape: the two normal forms hold the same nodes and component types in the same
+     * The three-way patch of a node whose tree did not change shape: the two normal forms hold the same nodes and component types in the same
      * order. @p base need not be what @p target loads as, so what another writer changed in @p target since stays unless @p current changes the same
-     * field: nothing of @p target is removed or moved. Fields are patched as PatchSceneElement patches them. A component of @p current that @p target
-     * lacks is added, as is a child node that none of the children of @p target pairs with (by the pairing of PatchSceneElement, against @p base).
+     * field: no node or component of @p target is removed or moved. Fields are patched as PatchSceneElement patches them. A component of @p current
+     * that @p target lacks is added, as is a child node that none of the children of @p target pairs with (by the pairing of PatchSceneElement,
+     * against @p base). A reference, @p target itself or a child, is patched in its overrides as PatchSceneElement patches one; a child that
+     * @p current writes as a node of another class or node file than @p base takes the place of the element it pairs with.
      *
      * @param target The `<node>` element of the file
      * @param normalFormOf The normal form of a node element of @p target

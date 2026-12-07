@@ -26,14 +26,15 @@ namespace BECore {
      *        the image from the marks of UIPreviewOverlay (output pixels), and the tooltips that go with them.
      *
      * Needs an ImGui frame in progress. Each canvas has a runtime switch (not stored, kept by the caller) for all four overlays. The marks of a canvas are made again only when its layout ran again
-     * (and the findings when the minimum touch size moved), so a steady frame validates, collects and allocates nothing. The canvases are held by pointer between calls; Release() lets them go.
+     * (and the findings when their `UIFindingsQuery` moved), so a steady frame validates, collects and allocates nothing. The canvases are held by pointer between calls; Release() lets them go.
+     * The text-fit highlight is not one of the four: it draws the TextDoesNotFit findings alone, cut texts among them, and with the findings overlay on it adds those to that one.
      */
     class ViewportUIDebug {
     public:
         /// The canvases of the subtree of @p node in the order of the scene, without the subtree of a node hidden in the editor (it draws nothing, so it gets no overlay)
         static void CollectCanvases(const SceneNode& node, Vector<IntrusivePtr<UICanvasComponent>>& out);
 
-        /// True when one of the four overlays is on; with none, nothing is collected or validated
+        /// True when one of the four overlays is on; with none and no text-fit highlight, nothing is collected or validated
         [[nodiscard]] static bool AnyOn(const PreviewOverlays& overlays);
 
         /// Finds the canvases of @p scene (visible or not: a hidden canvas is listed for its switch and draws nothing). The switches are the caller's: @p isEnabled
@@ -52,8 +53,9 @@ namespace BECore {
          * @brief Draws the overlays that are on over the image, inside the clip rect the caller pushed. Finds what is under the pointer for the tooltips (only when @p hovered).
          *
          * @p mouse is the screen position of the pointer. The findings validate with UISettings::minTouchSize at density 1.
+         * @p textFit is the text-fit highlight.
          */
-        void Draw(ImDrawList& drawList, const ViewportFrame& frame, const PreviewOverlays& overlays, bool hovered, const ImVec2& mouse);
+        void Draw(ImDrawList& drawList, const ViewportFrame& frame, const PreviewOverlays& overlays, bool textFit, bool hovered, const ImVec2& mouse);
 
         /**
          * @brief The "UI Findings" window: per enabled canvas of the last Collect() a header with the count and one row per finding, from the findings of the last Draw() (no second validation).
@@ -101,7 +103,9 @@ namespace BECore {
         };
 
         void RefreshElements(CanvasState& state) const;
-        void RefreshFindings(CanvasState& state, float minTouchSize) const;
+        void RefreshFindings(CanvasState& state) const;
+        /// Whether the last Draw() showed @p mark: every finding with the findings overlay, else those of the text-fit highlight
+        [[nodiscard]] bool IsDrawn(const FindingMark& mark) const;
         void FindHoverElement(const ViewportFrame& frame, const ImVec2& mouse);
         void DrawElements(ImDrawList& drawList, const ViewportFrame& frame, const CanvasState& state, bool rects, bool anchors) const;
         void DrawHoveredElement(ImDrawList& drawList, const ViewportFrame& frame, bool anchors) const;
@@ -112,7 +116,8 @@ namespace BECore {
         Vector<CanvasState> _states;                         // in the order of the scene; the last is drawn on top
         Vector<CanvasSwitchRow> _canvasRows;                 // the canvases of the last Collect(), kept for its capacity
         const Scene* _scene = nullptr;                       // of the last Collect(), for the request a click in the findings window sends
-        float _minTouchSize = 0.0f;                          // of the last Draw(), the key of the findings the tooltip asks for
+        UIFindingsQuery _query;                              // of the last Draw(), the key of the findings the tooltips and the window ask for
+        bool _allFindings = false;                           // the findings overlay was on at the last Draw()
         Optional<HoverElement> _hoverElement;
         Optional<HoverFinding> _hoverFinding;
         Optional<HoverFinding> _listHover;  // the row of the findings window under the pointer, outlined by the next Draw()

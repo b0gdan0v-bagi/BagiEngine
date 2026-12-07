@@ -1,5 +1,6 @@
 #include "ContentCook.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Cook/DocumentCook.h>
@@ -102,10 +103,11 @@ namespace BECore {
             }
         }
 
-        /// Reads @p root as the reflected type of @p cooker
-        void CookWith(const ContentCooker& cooker, const XmlNode& root, BinarySerializer& writer, Vector<String>& findings) {
+        /// Reads the root of @p document as the reflected type of @p cooker
+        void CookWith(const ContentCooker& cooker, const XmlDocument& document, BinarySerializer& writer, Vector<String>& findings) {
             XmlDeserializer reader;
-            if (!reader.LoadFromXmlNode(root)) {
+            reader.SetStrictLayout(ConfigManager::IsStrictLayout());
+            if (!reader.LoadFromXmlNode(document.GetRoot(), &document.GetLines())) {
                 findings.push_back("the document cannot be read");
                 return;
             }
@@ -126,6 +128,9 @@ namespace BECore {
             for (const String& error : loaded.expansionErrors) {
                 findings.push_back(error);
             }
+            for (const String& warning : loaded.expansionWarnings) {
+                findings.push_back(warning);
+            }
             AppendFindings(loaded.errors, findings);
             AppendFindings(loaded.warnings, findings);
             if (!findings.empty()) {
@@ -138,8 +143,9 @@ namespace BECore {
             manager->Serialize(writer);
         }
 
-        /// Cooks the XML file @p source into @p target when its root element or its stem says how; false (nothing written, @p findings empty) when it is to be copied
-        bool CookXml(const FileSystem& fs, const ContentCookRegistry& registry, const Path& source, const Path& target, Vector<String>& findings) {
+        /// Cooks the XML file @p source into @p target when its root element or its stem says how; false (nothing written, @p findings empty) when it is to be
+        /// copied. @p ref is the reference that finds the file when it is a node file
+        bool CookXml(const FileSystem& fs, const ContentCookRegistry& registry, const Path& source, StringView ref, const Path& target, Vector<String>& findings) {
             const String stem(PathStem(source.View()));
             const ContentCooker* cooker = registry.Find(stem);
             XmlDocument document;
@@ -156,10 +162,11 @@ namespace BECore {
             if (rootName == kSceneConfigRootName) {
                 CookScene(fs, stem, root, writer, findings);
             } else if (rootName == kNodeFileRootName) {
-                // A node file as `Scene::InstantiateNode` reads it: the node of the file, its children inline (it has no references of its own)
-                CookNodeDocument(stem, root, writer, findings);
+                // What it nests is baked in, from whatever layer has it, as in a cooked scene
+                const NodeFileLoader loader = MakeFileSystemNodeLoader(fs);
+                CookNodeDocument(stem, root, ref, loader, writer, findings);
             } else if (cooker != nullptr) {
-                CookWith(*cooker, root, writer, findings);
+                CookWith(*cooker, document, writer, findings);
             } else {
                 return false;
             }
@@ -216,7 +223,8 @@ namespace BECore {
                 bool cooked = false;
                 if (PathExtension(relative.View()) == kXmlExtension) {
                     const Path target = (outLayer / relative).ReplaceExtension(kBinaryExtension);
-                    cooked = CookXml(fs, registry, source, target, row.messages);
+                    const Path ref = relative.ReplaceExtension("");
+                    cooked = CookXml(fs, registry, source, ref.View(), target, row.messages);
                 }
                 if (!cooked) {
                     CopyOne(source, outLayer / relative, row.messages);

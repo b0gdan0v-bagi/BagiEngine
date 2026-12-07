@@ -7,9 +7,11 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Input/UITextInput.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIControlAnswers.h>
@@ -20,9 +22,11 @@
 #include <BECore/UI/UISegmented.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
 #include <BECore/UI/UIValueText.h>
+#include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 
 namespace BECore {
@@ -158,6 +162,36 @@ namespace BECore {
             }
         }
 
+        /// The place of byte @p offset of @p text, counted in code points
+        uint32_t CodePointAt(StringView text, size_t offset) {
+            return static_cast<uint32_t>(Utf8::CountCodePoints(text.substr(0, offset)));
+        }
+
+        /// What a text field says: its value is the element's `text`, and its variable and action stand for those of the clicker beside it. Reads the variable now
+        void FillTextField(const UIElement& element, const UITextFieldComponent& field, const UIElement* focused, UITreeElement& out) {
+            const UITextEdit& edit = field.GetEdit();
+            const StringView value = edit.GetText();
+            out.text = ArenaText(value);
+            out.bind = field.bind;
+            out.action = field.action;
+            out.value.reset();
+            out.disabled = element.IsDisabled();
+            out.focused = &element == focused;
+            out.caret = CodePointAt(value, edit.GetCaret());
+            if (edit.HasSelection()) {
+                out.anchor = CodePointAt(value, edit.GetAnchor());
+            }
+            if (!edit.GetComposition().empty()) {
+                out.composition = ArenaText(edit.GetComposition());
+            }
+            if (!field.placeholder.empty()) {
+                out.placeholder = ArenaText(field.GetShownPlaceholder());
+            }
+            if (field.maxLength > 0) {
+                out.maxLength = field.maxLength;
+            }
+        }
+
         /// A deeper tree is cut at this depth: the generated writer fails the whole answer past `JsonWriter::kMaxDepth`, and a real screen is far from the cap, so it only
         /// protects against a hostile or broken file. An element with children at the cap has none left in the answer and `truncated`
         constexpr size_t kMaxElementDepth = 100;
@@ -165,8 +199,8 @@ namespace BECore {
         constexpr size_t kContainersAboveElements = 8;
         static_assert(2 * kMaxElementDepth + kContainersAboveElements < JsonWriter::kMaxDepth, "the cap must leave the writer's depth to the answer around the tree");
 
-        /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas
-        void BuildElement(UIElement& element, const UICanvasResolved* resolved, size_t depth, UITreeElement& out) {
+        /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into
+        void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, size_t depth, UITreeElement& out) {
             out.type = TextView(element.GetTypeMeta().typeName);
             out.name = element.name;
             out.interactive = element.IsInteractive();
@@ -228,6 +262,9 @@ namespace BECore {
                 out.action = slider->action;
                 out.disabled = element.IsDisabled();
             }
+            if (const auto* field = element.GetComponent<UITextFieldComponent>()) {
+                FillTextField(element, *field, focused, out);
+            }
             if (depth >= kMaxElementDepth) {
                 if (!element.children.empty()) {
                     out.truncated = true;
@@ -237,7 +274,7 @@ namespace BECore {
             out.children.reserve(element.children.size());
             for (const auto& child : element.children) {
                 out.children.emplace_back();
-                BuildElement(*child, resolved, depth + 1, out.children.back());
+                BuildElement(*child, resolved, focused, depth + 1, out.children.back());
             }
         }
 
@@ -295,9 +332,10 @@ namespace BECore {
                 answer.contentBounds = resolved->contentBounds;
             }
             answer.elements.reserve(layout.root->children.size());
+            const UIElement* focused = canvas.GetTextFocus();
             for (const auto& child : layout.root->children) {
                 answer.elements.emplace_back();
-                BuildElement(*child, resolved, 1, answer.elements.back());
+                BuildElement(*child, resolved, focused, 1, answer.elements.back());
             }
 
             const auto issues = canvas.ValidateLayout();
@@ -465,6 +503,59 @@ namespace BECore {
             return Format("'{}' cannot be clicked", text);
         }
 
+        /// The optional `canvas` param; false when the call was failed
+        bool ReadCanvasParam(ControlCall& call, Optional<PoolString>& onlyNode) {
+            const JsonView params = call.Params();
+            if (!FindParam(params, "canvas")) {
+                return true;
+            }
+            const auto nodeText = GetParamString(params, "canvas");
+            if (!nodeText) {
+                call.Fail(ControlErrors::kInvalidParams, "'canvas' has to be the name of a scene node");
+                return false;
+            }
+            // A name that was never interned belongs to no node; client text does not go into the pool
+            onlyNode = PoolString::Find(StringView(nodeText->c_str(), nodeText->size())).value_or(PoolString{});
+            return true;
+        }
+
+        /// The element a method presses: the first of that name that can take a click. False when the call was failed with `not_found` or `not_clickable`
+        bool FindTarget(ControlCall& call, const Scene& scene, const Vector<CanvasEntry>& canvases, const String& nameText, Optional<PoolString> onlyNode, float at, ClickTarget& target) {
+            const auto name = PoolString::Find(StringView(nameText.c_str(), nameText.size()));
+            bool anyNamed = false;
+            if (name && FindClickable(canvases, *name, onlyNode, at, target, anyNamed)) {
+                return true;
+            }
+            if (!anyNamed) {
+                call.Fail(UIControlErrors::kNotFound, Format("no element named '{}' in the canvases of scene '{}'", nameText.c_str(), scene.GetName().ToStringView()));
+            } else {
+                call.Fail(UIControlErrors::kNotClickable, DescribeMiss(target, *name));
+            }
+            return false;
+        }
+
+        struct Press {
+            float x = 0.0f;  ///< output pixels
+            float y = 0.0f;
+            bool consumed = false;
+            /// A handler above the element (a scene target, a modal canvas) took the press and left the element nothing to do
+            bool takenAbove = false;
+        };
+
+        /// A click through UIInput at @p at of the target's element. It may switch the scene and destroy the canvas, so its point is taken before
+        Press PressTarget(const ClickTarget& target, float at) {
+            const auto [pressX, pressY] = PointAt(target.element->rect, at);
+            const UICanvasResolved& resolved = target.canvas->GetLayout().GetResolved();
+            Press press;
+            press.x = pressX * resolved.transform.scale + resolved.transform.offsetX;
+            press.y = pressY * resolved.transform.scale + resolved.transform.offsetY;
+            const IUIInputHandler* const canvasHandler = target.canvas.Get();
+            const PointClick click = ClickOutputPoint(CoreManager::GetUIInput(), press.x, press.y, SDL_BUTTON_LEFT, kControlPointerId);
+            press.consumed = click.consumed;
+            press.takenAbove = click.consumed && click.taker != canvasHandler;
+            return press;
+        }
+
         /// The words of `takenBy`: lower case, so not the names of a reflected enum
         struct TakenBy {
             static constexpr auto none = "none"_intern;
@@ -480,14 +571,8 @@ namespace BECore {
                 return;
             }
             Optional<PoolString> onlyNode;
-            if (FindParam(params, "canvas")) {
-                const auto nodeText = GetParamString(params, "canvas");
-                if (!nodeText) {
-                    call.Fail(ControlErrors::kInvalidParams, "'canvas' has to be the name of a scene node");
-                    return;
-                }
-                // A name that was never interned belongs to no node; client text does not go into the pool
-                onlyNode = PoolString::Find(StringView(nodeText->c_str(), nodeText->size())).value_or(PoolString{});
+            if (!ReadCanvasParam(call, onlyNode)) {
+                return;
             }
             float at = kDefaultAt;
             if (FindParam(params, "at")) {
@@ -503,18 +588,12 @@ namespace BECore {
                 call.Fail(UIControlErrors::kNoScene, "there is no active scene");
                 return;
             }
-            const auto name = PoolString::Find(StringView(nameText->c_str(), nameText->size()));
             Vector<CanvasEntry> canvases;
             CollectCanvases(scene->GetRootNode(), canvases);
 
             ClickTarget target;
-            bool anyNamed = false;
-            if (name && FindClickable(canvases, *name, onlyNode, at, target, anyNamed)) {
+            if (FindTarget(call, *scene, canvases, *nameText, onlyNode, at, target)) {
                 // Copy what the answer needs first: a click may switch the scene and destroy the canvas
-                const auto [pressX, pressY] = PointAt(target.element->rect, at);
-                const UICanvasResolved& resolved = target.canvas->GetLayout().GetResolved();
-                const float outputX = pressX * resolved.transform.scale + resolved.transform.offsetX;
-                const float outputY = pressY * resolved.transform.scale + resolved.transform.offsetY;
                 const PoolString canvasNode = target.canvasNode;
                 const uint64_t canvasNodeId = target.canvas->GetNode().GetRuntimeId();
                 // A composed button answers as a button; a disabled one emits nothing, so the answer carries nothing
@@ -540,20 +619,16 @@ namespace BECore {
                 const PoolString optionValue = optionEmits ? UIChoice::GetValue(*target.element) : PoolString{};
                 const bool onlyClosesList = PressOnlyClosesList(target.canvas->GetLayout(), *target.element);
 
-                const IUIInputHandler* const canvasHandler = target.canvas.Get();
-                const PointClick click = ClickOutputPoint(CoreManager::GetUIInput(), outputX, outputY, SDL_BUTTON_LEFT, kControlPointerId);
-                const bool consumed = click.consumed;
-                // A handler above the element (a scene target, a modal canvas) that took the press left the element nothing to emit
-                const bool takenAbove = consumed && click.taker != canvasHandler;
+                const Press press = PressTarget(target, at);
                 service.ReportTouch(canvasNodeId, target.canvas->GetTypeMeta().typeName);
 
                 UIClickAnswer answer;
                 answer.clicked = TextView(StringView(nameText->c_str(), nameText->size()));
                 answer.canvas = canvasNode;
-                answer.x = outputX;
-                answer.y = outputY;
-                answer.consumed = consumed;
-                answer.takenBy = !consumed ? PoolString(TakenBy::none) : takenAbove ? PoolString(TakenBy::target) : PoolString(TakenBy::element);
+                answer.x = press.x;
+                answer.y = press.y;
+                answer.consumed = press.consumed;
+                answer.takenBy = !press.consumed ? PoolString(TakenBy::none) : press.takenAbove ? PoolString(TakenBy::target) : PoolString(TakenBy::element);
                 if (owner != nullptr) {
                     answer.action = optionAction;
                     answer.value = optionValue;
@@ -569,19 +644,160 @@ namespace BECore {
                     answer.action = clickerAction;
                     answer.value = clickerValue;
                 }
-                if ((onlyClosesList || takenAbove) && answer.action) {
+                if ((onlyClosesList || press.takenAbove) && answer.action) {
                     // The press only closed the open list, or a handler above took it: the element emitted nothing
                     answer.action = PoolString{};
                     answer.value = PoolString{};
                 }
                 call.ReplyObject(answer);
+            }
+        }
+
+        /// A key `ui_type` knows by name, as SDL gives it to UITextInput
+        struct TypedKey {
+            StringView name;
+            SDL_Keycode key;
+            SDL_Keymod mod;
+        };
+        constexpr TypedKey kTypedKeys[] = {
+            {"Backspace", SDLK_BACKSPACE, SDL_KMOD_NONE}, {"Delete", SDLK_DELETE, SDL_KMOD_NONE},     {"Left", SDLK_LEFT, SDL_KMOD_NONE},           {"Right", SDLK_RIGHT, SDL_KMOD_NONE},
+            {"Home", SDLK_HOME, SDL_KMOD_NONE},           {"End", SDLK_END, SDL_KMOD_NONE},           {"Enter", SDLK_RETURN, SDL_KMOD_NONE},        {"Escape", SDLK_ESCAPE, SDL_KMOD_NONE},
+            {"SelectAll", SDLK_A, SDL_KMOD_LCTRL},        {"Shift+Left", SDLK_LEFT, SDL_KMOD_LSHIFT}, {"Shift+Right", SDLK_RIGHT, SDL_KMOD_LSHIFT}, {"Shift+Home", SDLK_HOME, SDL_KMOD_LSHIFT},
+            {"Shift+End", SDLK_END, SDL_KMOD_LSHIFT},
+        };
+
+        struct TypeRequest {
+            Optional<String> name;
+            Optional<PoolString> onlyNode;
+            String text;
+            Vector<const TypedKey*> keys;
+            bool clear = false;
+        };
+
+        /// Reads every param of `ui_type` before anything is done; false when the call was failed
+        bool ReadTypeRequest(ControlCall& call, TypeRequest& request) {
+            const JsonView params = call.Params();
+            if (FindParam(params, "name")) {
+                request.name = GetParamString(params, "name");
+                if (!request.name || request.name->empty()) {
+                    call.Fail(ControlErrors::kInvalidParams, "'name' has to be the name of an element");
+                    return false;
+                }
+            }
+            if (!ReadCanvasParam(call, request.onlyNode)) {
+                return false;
+            }
+            if (FindParam(params, "text")) {
+                auto text = GetParamString(params, "text");
+                if (!text) {
+                    call.Fail(ControlErrors::kInvalidParams, "'text' has to be a string");
+                    return false;
+                }
+                request.text = std::move(*text);
+            }
+            if (FindParam(params, "clear")) {
+                const auto clear = GetParamBool(params, "clear");
+                if (!clear) {
+                    call.Fail(ControlErrors::kInvalidParams, "'clear' has to be a boolean");
+                    return false;
+                }
+                request.clear = *clear;
+            }
+            const auto keys = FindParam(params, "keys");
+            if (!keys) {
+                return true;
+            }
+            if (!keys->IsArray()) {
+                call.Fail(ControlErrors::kInvalidParams, "'keys' has to be an array of key names");
+                return false;
+            }
+            request.keys.reserve(keys->Size());
+            for (const JsonView item : keys->Items()) {
+                const auto* key = eastl::find_if(eastl::begin(kTypedKeys), eastl::end(kTypedKeys), [&item](const TypedKey& entry) { return item.TextEquals(entry.name); });
+                if (key == eastl::end(kTypedKeys)) {
+                    call.Fail(ControlErrors::kInvalidParams, "'keys' takes Backspace, Delete, Left, Right, Home, End, Enter, Escape, SelectAll, Shift+Left, Shift+Right, Shift+Home and Shift+End");
+                    return false;
+                }
+                request.keys.push_back(key);
+            }
+            return true;
+        }
+
+        /// The element that is typed into, in the first canvas that holds the text focus (of the node @p onlyNode, when given)
+        bool FindFocused(const Vector<CanvasEntry>& canvases, Optional<PoolString> onlyNode, ClickTarget& target) {
+            for (const CanvasEntry& entry : canvases) {
+                if (onlyNode && entry.node != *onlyNode) {
+                    continue;
+                }
+                if (UIElement* focused = entry.canvas->GetTextFocus()) {
+                    target = {entry.canvas, IntrusivePtr<UIElement>(focused), entry.node, ClickMiss::None, {}};
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void HandleUIType(ControlCall& call, ControlService& service) {
+            TypeRequest request;
+            if (!ReadTypeRequest(call, request)) {
                 return;
             }
-            if (!anyNamed) {
-                call.Fail(UIControlErrors::kNotFound, Format("no element named '{}' in the canvases of scene '{}'", nameText->c_str(), scene->GetName().ToStringView()));
+            Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
+            if (scene == nullptr) {
+                call.Fail(UIControlErrors::kNoScene, "there is no active scene");
                 return;
             }
-            call.Fail(UIControlErrors::kNotClickable, DescribeMiss(target, *name));
+            Vector<CanvasEntry> canvases;
+            CollectCanvases(scene->GetRootNode(), canvases);
+
+            ClickTarget target;
+            if (request.name) {
+                if (!FindTarget(call, *scene, canvases, *request.name, request.onlyNode, kDefaultAt, target)) {
+                    return;
+                }
+                if (target.element->GetComponent<UITextFieldComponent>() == nullptr) {
+                    call.Fail(UIControlErrors::kNotTextField, Format("'{}' is not a text field", request.name->c_str()));
+                    return;
+                }
+            } else if (!FindFocused(canvases, request.onlyNode, target)) {
+                call.Fail(UIControlErrors::kNoFocus, "no text field holds the focus: give the 'name' of one to click it");
+                return;
+            }
+            // The canvas and the element are held: a click or Enter may switch the scene
+            service.ReportTouch(target.canvas->GetNode().GetRuntimeId(), target.canvas->GetTypeMeta().typeName);
+            UITextInput& input = CoreManager::GetUIInput().GetTextInput();
+            const auto holds = [&target] { return target.canvas->GetTextFocus() == target.element.Get(); };
+            if (request.name) {
+                const Press press = PressTarget(target, kDefaultAt);
+                if (!holds()) {
+                    const char* why = press.takenAbove ? "a handler above it took the press" : target.element->IsDisabled() ? "it is disabled" : "the click gave it no focus";
+                    call.Fail(UIControlErrors::kNotClickable, Format("'{}' did not take the text focus: {}", request.name->c_str(), why));
+                    return;
+                }
+                input.DispatchKeyDown(SDLK_END, SDL_KMOD_NONE, false);
+            }
+            if (request.clear && holds()) {
+                input.DispatchKeyDown(SDLK_A, SDL_KMOD_LCTRL, false);
+                input.DispatchKeyDown(SDLK_BACKSPACE, SDL_KMOD_NONE, false);
+            }
+            if (!request.text.empty() && holds()) {
+                input.DispatchText(StringView(request.text));
+            }
+            for (const TypedKey* key : request.keys) {
+                if (!holds()) {
+                    break;
+                }
+                input.DispatchKeyDown(key->key, key->mod, false);
+            }
+
+            UITypeAnswer answer;
+            answer.canvas = target.canvasNode;
+            answer.element = target.element->name;
+            answer.focused = holds();
+            if (const auto* field = target.element->GetComponent<UITextFieldComponent>()) {
+                answer.text = ArenaText(field->GetValue());
+            }
+            call.ReplyObject(answer);
         }
 
     }  // namespace
@@ -589,12 +805,19 @@ namespace BECore {
     void RegisterUIControl(ControlService& service) {
         service.RegisterHandler("ui_tree", HandleUITree);
         service.RegisterHandler("ui_click", [&service](ControlCall& call) { HandleUIClick(call, service); });
+        service.RegisterHandler("ui_type", [&service](ControlCall& call) { HandleUIType(call, service); });
 
         service.DescribeMethod("ui_tree", {"The canvases and elements of the active scene with their rects and the validator's findings", {}, /*quiet=*/true});
         service.DescribeMethod("ui_click", {"Clicks a visible button, toggle or slider by its name as a person would",
                                             {{"name", "string", true, "The name of the element"},
                                              {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},
                                              {"at", "number", false, "The horizontal position inside the element, 0 to 1; sets a slider"}}});
+        service.DescribeMethod("ui_type", {"Types into a text field as a person would: clicks the named one, else the one that has the focus",
+                                           {{"name", "string", false, "The name of the field to click first"},
+                                            {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},
+                                            {"clear", "boolean", false, "Empties the field before the text"},
+                                            {"text", "string", false, "The text to type at the caret"},
+                                            {"keys", "array", false, "Keys after the text: Enter, Escape, Backspace, Delete, Left, Right, Home, End, SelectAll, Shift+Left..."}}});
     }
 
 }  // namespace BECore

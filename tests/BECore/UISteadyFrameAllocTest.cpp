@@ -1,5 +1,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/Time.h>
@@ -125,6 +126,25 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        // A field with a value of its variable, with a selection when edited, and a field that shows a placeholder with a variable in it
+        constexpr const char* kTextFieldXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Name" x="20" y="20" width="240" height="48" color="30,30,30,255" cornerRadius="8">
+            <components><component type="UITextFieldComponent" bind="steadyName"/></components>
+          </element>
+          <element type="UIElement" name="Hint" x="20" y="100" width="240" height="48" color="30,30,30,255">
+            <components><component type="UITextFieldComponent" placeholder="Room of {steadyName}"/></components>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         constexpr double kFrameStep = 0.125;  // a binary fraction; kHoverDelay passes in a few frames
 
     }  // namespace
@@ -225,6 +245,39 @@ namespace BECore::Tests {
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ATextFieldAllocatesNothingInASteadyFrameRestingOrEdited) {
+        CoreManager::GetTime().Reset();
+        CoreManager::GetUIVars().Set("steadyName"_intern, "A name that is longer than its field is wide");
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kTextFieldXml));
+        ASSERT_TRUE(_canvas);
+        UITextInput& text = CoreManager::GetUIInput().GetTextInput();
+        const auto frame = [&](int) {
+            CoreManager::GetTime().Advance(kFrameStep);  // the caret goes on and off within the measured frames
+            text.Update();
+            Draw();
+            FrameArena::Advance();
+        };
+
+        const uint64_t resting = CountSteadyFrameAllocations(frame);
+        const size_t drawnResting = _renderer->calls.size();
+        const UIElement& name = El("Name");
+        const float x = name.rect.x + name.rect.w * 0.5f;
+        const float y = name.rect.y + name.rect.h * 0.5f;
+        CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(Button(x, y, false));
+        ASSERT_TRUE(text.DispatchKeyDown(SDLK_END, SDL_KMOD_LSHIFT, false));
+        const uint64_t edited = CountSteadyFrameAllocations(frame);
+
+        EXPECT_TRUE(text.HasFocus());
+        EXPECT_GT(_renderer->calls.size(), drawnResting) << "the frame and the selection are drawn";
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(resting, 0u);
+            EXPECT_EQ(edited, 0u);
+        }
+        text.Blur();
         CoreManager::GetTime().Reset();
     }
 

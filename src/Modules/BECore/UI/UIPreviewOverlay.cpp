@@ -176,19 +176,20 @@ namespace BECore {
         return resolved.transform.ToOutput(resolved.contentBounds.x, resolved.contentBounds.y, resolved.contentBounds.w, resolved.contentBounds.h);
     }
 
-    const Vector<UILayoutIssue>& UIFindingsCache::Get(const UICanvasLayout& canvas, float minTouchSize) {
+    const Vector<UILayoutIssue>& UIFindingsCache::Get(const UICanvasLayout& canvas, const UIFindingsQuery& query) {
         if (!canvas.HasLayout()) {
             Reset();
             return _issues;
         }
-        if (!_hasIssues || _canvas != &canvas || _layoutRuns != canvas.GetLayoutRuns() || _minTouchSize != minTouchSize) {
+        if (!_hasIssues || _canvas != &canvas || _layoutRuns != canvas.GetLayoutRuns() || _query != query) {
             UILayoutValidatorOptions options;
-            options.minTouchSize = minTouchSize;
+            options.minTouchSize = query.minTouchSize;
             options.pixelDensity = 1.0f;
+            options.reportCutText = query.reportCutText;
             _issues = canvas.Validate(options);
             _canvas = &canvas;
             _layoutRuns = canvas.GetLayoutRuns();
-            _minTouchSize = minTouchSize;
+            _query = query;
             _hasIssues = true;
             ++_validationRuns;
         }

@@ -254,6 +254,15 @@ namespace BECore {
         DrawBoxIn(renderer, area, round, fill, fill);
     }
 
+    void UIElement::DrawFrame(IRenderer& renderer, const Color& color, float width) {
+        UIBoxStyle frame;
+        frame.cornerRadius = box.cornerRadius;
+        frame.borderWidth = width;
+        frame.borderColor = color;
+        const Color none{0, 0, 0, 0};
+        DrawBoxIn(renderer, rect, frame, none, none);
+    }
+
     void UIElement::DrawSelf(IRenderer& renderer) {
         if (GivesStateLook()) {
             DrawStateBox(renderer);

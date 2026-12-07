@@ -15,4 +15,19 @@ namespace BECore {
         return element;
     }
 
+    bool FindPathOfElement(const UIElement& root, const UIElement& searched, UIElementPath& path) {
+        for (size_t i = 0; i < root.children.size(); ++i) {
+            const UIElement* const child = root.children[i].Get();
+            if (child == nullptr) {
+                continue;
+            }
+            path.push_back(static_cast<uint32_t>(i));
+            if (child == &searched || FindPathOfElement(*child, searched, path)) {
+                return true;
+            }
+            path.pop_back();
+        }
+        return false;
+    }
+
 }  // namespace BECore

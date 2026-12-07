@@ -688,35 +688,42 @@ namespace BECore::Tests {
         EXPECT_EQ(text, "OutsideRegion: Button / table.plate (48 x 24.5)");
     }
 
-    TEST(UIPreviewOverlayTest, TheFindingsCacheValidatesOnceUntilTheLayoutOrTheMinimumChanges) {
+    TEST(UIPreviewOverlayTest, TheFindingsCacheValidatesOnceUntilTheLayoutOrTheQueryChanges) {
         FindingsFixture fixture;
         UIFindingsCache cache;
-        EXPECT_TRUE(cache.Get(fixture.canvas, 32.0f).empty());  // no layout yet
+        EXPECT_TRUE(cache.Get(fixture.canvas, {.minTouchSize = 32.0f}).empty());  // no layout yet
         EXPECT_EQ(cache.GetValidationRuns(), 0u);
         fixture.canvas.Update(fixture.context);
 
-        const size_t count = cache.Get(fixture.canvas, 32.0f).size();
+        const size_t count = cache.Get(fixture.canvas, {.minTouchSize = 32.0f}).size();
         EXPECT_GE(count, 6u);
         EXPECT_EQ(cache.GetValidationRuns(), 1u);
-        EXPECT_EQ(cache.Get(fixture.canvas, 32.0f).size(), count);
+        EXPECT_EQ(cache.Get(fixture.canvas, {.minTouchSize = 32.0f}).size(), count);
         fixture.canvas.Update(fixture.context);  // nothing changed: no layout
-        EXPECT_EQ(cache.Get(fixture.canvas, 32.0f).size(), count);
+        EXPECT_EQ(cache.Get(fixture.canvas, {.minTouchSize = 32.0f}).size(), count);
         EXPECT_EQ(cache.GetValidationRuns(), 1u);
 
         fixture.canvas.Invalidate();
         fixture.canvas.Update(fixture.context);
-        EXPECT_EQ(cache.Get(fixture.canvas, 32.0f).size(), count);
+        EXPECT_EQ(cache.Get(fixture.canvas, {.minTouchSize = 32.0f}).size(), count);
         EXPECT_EQ(cache.GetValidationRuns(), 2u);
 
         UILayoutContext other = fixture.context;
         other.outputHeight = 600.0f;
         fixture.canvas.Update(other);
-        cache.Get(fixture.canvas, 32.0f);
+        cache.Get(fixture.canvas, {.minTouchSize = 32.0f});
         EXPECT_EQ(cache.GetValidationRuns(), 3u);
 
-        cache.Get(fixture.canvas, 1.0f);  // a smaller minimum: the small button is fine now
+        cache.Get(fixture.canvas, {.minTouchSize = 1.0f});  // a smaller minimum: the small button is fine now
         EXPECT_EQ(cache.GetValidationRuns(), 4u);
-        EXPECT_EQ(cache.Get(fixture.canvas, 1.0f).size(), count - 1);
+        EXPECT_EQ(cache.Get(fixture.canvas, {.minTouchSize = 1.0f}).size(), count - 1);
+        EXPECT_EQ(cache.GetValidationRuns(), 4u);
+
+        // A language switch runs no layout
+        cache.Get(fixture.canvas, {.minTouchSize = 1.0f, .stringsVersion = 1});
+        EXPECT_EQ(cache.GetValidationRuns(), 5u);
+        cache.Get(fixture.canvas, {.minTouchSize = 1.0f, .stringsVersion = 1, .reportCutText = true});
+        EXPECT_EQ(cache.GetValidationRuns(), 6u);
     }
 
     TEST(UIPreviewOverlayTest, TheFindingsCacheValidatesAgainForAnotherCanvasAndAfterAReset) {
@@ -726,17 +733,17 @@ namespace BECore::Tests {
         second.canvas.Update(second.context);
         UIFindingsCache cache;
 
-        cache.Get(first.canvas, 32.0f);
-        cache.Get(second.canvas, 32.0f);
+        cache.Get(first.canvas, {.minTouchSize = 32.0f});
+        cache.Get(second.canvas, {.minTouchSize = 32.0f});
         EXPECT_EQ(cache.GetValidationRuns(), 2u);
-        const auto& issues = cache.Get(second.canvas, 32.0f);
+        const auto& issues = cache.Get(second.canvas, {.minTouchSize = 32.0f});
         EXPECT_EQ(cache.GetValidationRuns(), 2u);
         for (const UILayoutIssue& issue : issues) {
             EXPECT_EQ(issue.source, second.canvas.root->FindByName(issue.element));
         }
 
         cache.Reset();
-        cache.Get(second.canvas, 32.0f);
+        cache.Get(second.canvas, {.minTouchSize = 32.0f});
         EXPECT_EQ(cache.GetValidationRuns(), 3u);
     }
 

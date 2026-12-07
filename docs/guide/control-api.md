@@ -270,7 +270,7 @@ and the agent is told where it is, once, with its own tool (the line is written 
 claude mcp add bagi -- .venv/bin/python tools/control/bagi_mcp.py
 ```
 
-The tools mirror the session's calls: `launch_game`, `step`, `screenshot`, `scene_get`, `scene_set`, `ui_click`, `quit` and the rest (36 in all, as the server lists them). `launch_game` starts the game headless on the manual clock, as `launch` does, so an agent calls `step` before a picture that should show an action. The by-name methods (`get_property`, `set_property` and their kin) have no tool of their own: a script calls them with `session.call`. A game in a browser page cannot listen, so it is reached through a small bridge, `tools/control/bagi_bridge.py`, which this page does not cover.
+The tools mirror the session's calls: `launch_game`, `step`, `screenshot`, `scene_get`, `scene_set`, `ui_click`, `quit` and the rest (37 in all, as the server lists them). `launch_game` starts the game headless on the manual clock, as `launch` does, so an agent calls `step` before a picture that should show an action. The by-name methods (`get_property`, `set_property` and their kin) have no tool of their own: a script calls them with `session.call`. A game in a browser page cannot listen, so it is reached through a small bridge, `tools/control/bagi_bridge.py`, which this page does not cover.
 
 ## What you did
 

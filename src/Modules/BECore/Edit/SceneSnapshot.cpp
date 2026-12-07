@@ -84,6 +84,21 @@ namespace BECore {
         return scene.InsertNode(eastl::move(node), parent, _place.index) ? restored : nullptr;
     }
 
+    void NodeSnapshot::HandOver(const SceneNode& old, SceneNode& fresh) {
+        fresh.RestoreRuntimeId(old.GetRuntimeId(), {});
+        fresh.SetEditorFlags(old.GetEditorFlags());
+        const auto& children = fresh.GetChildren();
+        for (size_t i = 0; i < children.size(); ++i) {
+            const PoolString name = children[i]->GetName();
+            auto ordinal = eastl::count_if(children.begin(), children.begin() + static_cast<ptrdiff_t>(i), [name](const IntrusivePtr<SceneNode>& earlier) { return earlier->GetName() == name; });
+            const auto partner = eastl::find_if(old.GetChildren().begin(), old.GetChildren().end(),
+                                                [name, &ordinal](const IntrusivePtr<SceneNode>& child) { return !child->IsGenerated() && child->GetName() == name && ordinal-- == 0; });
+            if (partner != old.GetChildren().end()) {
+                HandOver(**partner, *children[i]);
+            }
+        }
+    }
+
     ComponentSnapshot ComponentSnapshot::Of(const IComponent& component) {
         const SceneNode& node = component.GetNode();
         ComponentSnapshot snapshot;

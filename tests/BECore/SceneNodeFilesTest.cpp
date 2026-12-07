@@ -1,6 +1,16 @@
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Logger/LogEvent.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -97,6 +107,10 @@ namespace BECore::Tests {
             R"(<node ref="nodes/Hud"><components><component type="Nothing" x="1"/></components></node>)",
             R"(<node ref="nodes/Hud" name="N"><components><component type="TransformComponent" x="1"/><component type="Nothing"/></components></node>)",
             R"(<node ref="nodes/Hud"><components><component type="QuadRendererComponent" color="1,2,3,4"><color r="1"/></component></components></node>)",
+            R"(<node ref="nodes/Hud"><patch-move at-path="components"/></node>)",
+            R"(<node ref="nodes/Hud"><components><patch-remove at-path="components"/></components></node>)",
+            R"(<node ref="nodes/Hud" name="N"><components><component type="TransformComponent" x="1"/></components><patch-set at-path="components[type=RectComponent]"/></node>)",
+            R"(<node ref="nodes/Hud"><components><component type="TransformComponent" x="1"><patch-set at-path="rotation[" w="1"/></component></components><patch-remove at-path="components[type=RectComponent]"/></node>)",
         };
 
         bool Mentions(const String& error, const char* part) {
@@ -1009,6 +1023,93 @@ namespace BECore::Tests {
         const pugi::xml_node hud = FirstNode(doc);
         EXPECT_STREQ(hud.attribute("name").as_string(), "Hud");
         EXPECT_STREQ(ComponentOf(hud, "TransformComponent").attribute("x").as_string(), "9");
+    }
+
+    TEST_F(SceneNodeFilesTest, ThePatchesOfTheReferenceApplyAfterTheComponentOverridesWhateverTheDocumentOrder) {
+        pugi::xml_document doc;
+        const auto result = Expand(SceneConfigText(R"(<node ref="nodes/Hud">
+  <patch-set at-path="components[type=QuadRendererComponent].color" b="70"/>
+  <components><component type="QuadRendererComponent"><color r="50" g="50" b="50" a="255"/><patch-set at-path="color" g="60" b="60"/></component></components>
+</node>)"),
+                                   doc);
+
+        ASSERT_TRUE(result.Ok()) << result.errors[0].c_str();
+        EXPECT_TRUE(result.warnings.empty());
+        const pugi::xml_node quad = ComponentOf(FirstNode(doc), "QuadRendererComponent");
+        EXPECT_STREQ(quad.child("color").attribute("r").as_string(), "50");
+        EXPECT_STREQ(quad.child("color").attribute("g").as_string(), "60");
+        EXPECT_STREQ(quad.child("color").attribute("b").as_string(), "70");
+        // What the instance holds is a plain node: no patch element is left in it
+        EXPECT_EQ(XmlTextIndented(FirstNode(doc)).find("patch-"), String::npos);
+    }
+
+    TEST_F(SceneNodeFilesTest, APatchWithoutATargetIsAWarningAndTheInstanceStays) {
+        pugi::xml_document doc;
+        const auto result = Expand(SceneConfigText(R"(<node ref="nodes/Hud"><components>
+  <component type="QuadRendererComponent"><patch-set at-path="gradient" r="1"/></component>
+</components>
+  <patch-remove at-path="components[type=TextComponent]"/>
+  <patch-set at-path="components[type=TransformComponent]" x="40"/>
+</node>)"),
+                                   doc);
+
+        EXPECT_TRUE(result.Ok());
+        EXPECT_EQ(result.expanded, 1u);
+        ASSERT_EQ(result.warnings.size(), 2u);
+        for (const char* part : {"'Main'", "'nodes/Hud'", "component 'QuadRendererComponent'", "'gradient'"}) {
+            EXPECT_TRUE(Mentions(result.warnings[0], part)) << part << ": " << result.warnings[0].c_str();
+        }
+        EXPECT_TRUE(Mentions(result.warnings[1], "'nodes/Hud'")) << result.warnings[1].c_str();
+        EXPECT_TRUE(Mentions(result.warnings[1], "components[type=TextComponent]")) << result.warnings[1].c_str();
+        EXPECT_STREQ(ComponentOf(FirstNode(doc), "TransformComponent").attribute("x").as_string(), "40");
+    }
+
+    /// References with patch elements in a scene that is loaded, with the engine services
+    class SceneNodeFilesLoadTest : public SceneNodeFilesTest {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+    };
+
+    TEST_F(SceneNodeFilesLoadTest, ALoadedInstanceHasTheComponentsAndChildrenItsPatchesAddAndRemove) {
+        WriteFile(_dir / "nodes" / "Box.xml", R"(<node name="Box"><components>
+  <component type="TransformComponent" x="1" y="2"/>
+  <component type="QuadRendererComponent"/>
+</components><children>
+  <node name="Label"><components><component type="TransformComponent" x="3"/></components></node>
+  <node name="Old"/>
+</children></node>)");
+        pugi::xml_document config = Parse(SceneConfigText(R"(<node ref="nodes/Box">
+  <patch-add at-path="components[type=RectComponent]" after="type=TransformComponent"><component type="RectComponent" width="5" height="6"/></patch-add>
+  <patch-remove at-path="components[type=QuadRendererComponent]"/>
+  <patch-add at-path="children[New]" before="Label"><node name="New"/></patch-add>
+  <patch-remove at-path="children[Old]"/>
+  <patch-set at-path="children[Label].components[type=TransformComponent]" x="30"/>
+  <patch-remove at-path="children[Gone]"/>
+</node>)")
+                                              .c_str());
+        const LogRecorder log;
+        SceneLoadFindings findings;
+
+        const IntrusivePtr<SceneManager> manager = LoadSceneManager(XmlNode{config.document_element()}, MakeDirectoryNodeLoader(_dir), kSceneConfigName, &findings);
+        manager->Initialize();
+
+        EXPECT_TRUE(findings.expansionErrors.empty());
+        EXPECT_TRUE(findings.errors.empty());
+        ASSERT_EQ(findings.expansionWarnings.size(), 1u);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"nodes/Box", "children[Gone]"}), 1u);
+
+        Scene& scene = Require(manager->GetSceneByName("Main"_intern));
+        const SceneNode& box = *At(scene.GetRootNode().GetChildren(), 0);
+        ASSERT_EQ(box.GetComponents().size(), 2u);
+        EXPECT_FALSE(box.GetComponent<QuadRendererComponent>());
+        EXPECT_EQ(GetNodeSize(box).value_or(Vec2{}).x, 5.0f);
+        ASSERT_EQ(box.GetChildren().size(), 2u);
+        EXPECT_EQ(box.GetChildren()[0]->GetName(), "New"_intern);
+        EXPECT_EQ(box.GetChildren()[1]->GetName(), "Label"_intern);
+        EXPECT_EQ(Require(box.GetChildren()[1]->GetComponent<TransformComponent>()).GetPosition2D().x, 30.0f);
     }
 
 }  // namespace BECore::Tests

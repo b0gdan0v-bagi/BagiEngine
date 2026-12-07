@@ -15,6 +15,7 @@
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
 #include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
@@ -516,6 +517,11 @@ namespace BECore::Tests {
                  "UISliderComponent",
                  {OfComponent<UISliderComponent>("trackColor", &UISliderComponent::trackColor), OfComponent<UISliderComponent>("fillColor", &UISliderComponent::fillColor),
                   OfComponent<UISliderComponent>("thumbColor", &UISliderComponent::thumbColor)}},
+                {"UIElement",
+                 "UITextFieldComponent",
+                 {OfComponent<UITextFieldComponent>("textColor", &UITextFieldComponent::textColor), OfComponent<UITextFieldComponent>("placeholderColor", &UITextFieldComponent::placeholderColor),
+                  OfComponent<UITextFieldComponent>("selectionColor", &UITextFieldComponent::selectionColor), OfComponent<UITextFieldComponent>("caretColor", &UITextFieldComponent::caretColor),
+                  OfComponent<UITextFieldComponent>("focusColor", &UITextFieldComponent::focusColor)}},
             };
         }
 

@@ -122,6 +122,26 @@ namespace BECore {
         }
 
         // =================================================================
+        // Strict layout
+        // =================================================================
+
+        /**
+         * @brief Opt in to errors for what a read would pass over in silence: a key written twice, a text nothing reads, a second root
+         *
+         * Off by default, and independent of strict values and of the diagnostics mode: a fault of the layout is always an error. Set it
+         * before the load, which parses and keeps lines for it. Only a format that can hold such things implements it: the default does
+         * nothing.
+         */
+        virtual void SetStrictLayout(bool /*strict*/) {}
+
+        /**
+         * @brief Whether strict layout is on (always false when not supported)
+         */
+        virtual bool IsStrictLayout() const {
+            return false;
+        }
+
+        // =================================================================
         // Names of the input
         // =================================================================
 

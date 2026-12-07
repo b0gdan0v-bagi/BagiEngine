@@ -16,7 +16,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 1. [Run the demo](run-the-demo.md): build once, run `BagiDemo`, open the editor, change a field, save, and see what changed on disk.
 2. [Your first scene](first-scene.md): write a scene file by hand, a background, a title and a sprite, and see it in the editor.
 3. [A UI screen](ui-screen.md): a settings screen in HTML and CSS on the engine's own canvas, with strings and themes, checked on a phone-shaped window.
-4. [A prefab and its overrides](prefab.md): write a node once as a node file, use it three times with their own changes, and see Save write back only what differs.
+4. [A prefab and its overrides](prefab.md): write a node once as a node file, use it three times with their own changes, see and take back those changes in the editor, and see Save write back only what differs.
 5. [A tween and a timeline](tween-and-timeline.md): make three nodes move from data, change the curve and the delay, then read the C++ that starts a run and a timeline that fades, moves and calls back.
 6. [Config and reflection](config-and-reflection.md): follow one field from its C++ class to the file, the inspector and the control API, write a config file of your own, and change one while the game runs.
 7. [Input actions](input-actions.md): make a click send a named action and an emitter listen for it with no C++, then read the C++ that listens and press the pad from a Python script.

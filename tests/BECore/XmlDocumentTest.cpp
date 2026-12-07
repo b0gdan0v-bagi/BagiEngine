@@ -1,5 +1,6 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Config/XmlNode.h>
+#include <BECore/Format/Format.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -367,6 +368,49 @@ namespace BECore::Tests {
         EXPECT_EQ(saved.substr(0, kByteOrderMark.size()), String(kByteOrderMark));
         EXPECT_NE(saved.find("\n\n    <sprite name=\"B\""), String::npos);
         EXPECT_NE(saved.find("name=\"Renamed\""), String::npos);
+    }
+
+    TEST_F(XmlDocumentTest, TheTextOutsideTheRootAndASecondRootStayInTheDocument) {
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromString("before<root/><other/>after"));
+        EXPECT_EQ(document.GetRoot().Name(), "root");
+        const String text = document.ToText();
+        EXPECT_NE(text.find("before"), String::npos) << text;
+        EXPECT_NE(text.find("<other"), String::npos) << text;
+        EXPECT_NE(text.find("after"), String::npos) << text;
+
+        ASSERT_TRUE(document.LoadFromString("<a/>x"));
+        EXPECT_NE(document.ToText().find("x"), String::npos) << document.ToText();
+    }
+
+    TEST_F(XmlDocumentTest, ATextWithoutAnElementOrWithALastStrayBracketDoesNotLoad) {
+        for (const char* text : {"just text", "<!-- a comment -->", "   "}) {
+            XmlDocument document;
+            EXPECT_FALSE(document.LoadFromString(text)) << text;
+            EXPECT_EQ(document.ToText(), "") << text;
+        }
+        XmlDocument document;
+        EXPECT_FALSE(document.LoadFromString("<a/>x<"));
+    }
+
+    TEST_F(XmlDocumentTest, TheLinesAreThoseOfTheLoadedTextAndACopiedNodeHasNone) {
+        // The mark is three bytes that the offsets count, and no text outside the root
+        const String marked = Format("{}<root>\n\n  <child/>\n</root>\n", kByteOrderMark);
+        WriteFile(_path, marked);
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromFile(_path));
+        const pugi::xml_node root = document.GetRoot().GetPugiNode();
+        EXPECT_FALSE(root.previous_sibling()) << document.ToText();
+        EXPECT_FALSE(root.next_sibling()) << document.ToText();
+        EXPECT_EQ(document.GetLines().LineOf(root), 1);
+        EXPECT_EQ(document.GetLines().LineOf(root.child("child")), 3);
+
+        XmlDocument copy;
+        copy.LoadFromNode(root);
+        EXPECT_EQ(copy.GetLines().LineOf(copy.GetRoot().GetPugiNode().child("child")), 0);
+
+        document.Clear();
+        EXPECT_EQ(document.GetLines().LineAt(0), 0);
     }
 
 }  // namespace BECore::Tests

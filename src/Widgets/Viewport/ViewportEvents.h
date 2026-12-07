@@ -33,6 +33,16 @@ namespace BECore {
         ViewportEditClickEvent(float clickX, float clickY, uint8_t clickButton, uint32_t clickModifiers = 0) : x(clickX), y(clickY), button(clickButton), modifiers(clickModifiers) {}
     };
 
+    /// Switches the viewport's outlines of the elements of the active scene whose text does not fit, a cut one too, with their tooltips; they show with every overlay of
+    /// the toolbar off. A switch of the running editor and no stored preference: the String Table panel sends it while it is open with its box checked
+    struct ViewportTextFitHighlightEvent : public EventBase<ViewportTextFitHighlightEvent> {
+        BE_EVENT(ViewportTextFitHighlightEvent)
+        BE_REFLECT_FIELD bool enabled = false;
+
+        ViewportTextFitHighlightEvent() = default;
+        explicit ViewportTextFitHighlightEvent(bool on) : enabled(on) {}
+    };
+
     /// A left drag on empty space of the viewport in the Edit input mode ended: the editor selects the nodes the box touches. The corners are in target pixels (as
     /// ViewportEditClickEvent) and come in any order; @p modifiers as for the click (Ctrl or Shift: the nodes are added to the selection, none: they replace it).
     struct ViewportBoxSelectEvent : public EventBase<ViewportBoxSelectEvent> {
