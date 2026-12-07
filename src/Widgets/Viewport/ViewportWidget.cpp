@@ -197,6 +197,7 @@ namespace BECore {
         SceneManager* const sceneManager = CoreManager::FindSceneManager();
         Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
         _gizmos.AbortDrag(scene);
+        _colliderGizmos.AbortDrag(scene);
         _uiGizmos.AbortDrag(scene);
         _boxSelect.Cancel();
         _cameraInput.Cancel();
@@ -327,7 +328,9 @@ namespace BECore {
             bool panTookPress = false;
             if (editing) {
                 panTookPress = _cameraInput.Update(_camera, {imageMin.x, imageMin.y, shown.x, shown.y}, zoom, imageHovered, editorTarget);
-                _gizmos.ReadKeys(toolbar);
+                if (!_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
+                    _gizmos.ReadKeys(toolbar);
+                }
                 if (ViewportKeyPressed(ImGuiKey_F) || _frameRequested) {
                     FrameSelection(activeScene, shown, zoom);
                 }
@@ -359,14 +362,16 @@ namespace BECore {
                 ViewportAssetDropEvent::Emit(droppedAsset->kind, PoolString::Intern(StringView(droppedAsset->path)), at.x, at.y);
             }
 
-            // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node gizmo, which stays out of a drag of
-            // theirs and of a pointer over one of them
+            // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
+            // drag of theirs and of a pointer over one of them
             const bool pointerFree = editing && editorTarget && !_cameraInput.IsPanning();
             const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-            const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging(), imageHovered});
+            const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
             const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-            const bool gizmoTookPress =
-                _gizmos.Update({activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()}) || uiTookPress;
+            const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
+            const bool nodeTookPress = _gizmos.Update(gizmoContext);
+            const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
+            const bool gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
             _boxSelect.Update(frame, activeScene, pointerFree, imageHovered, gizmoTookPress);
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw

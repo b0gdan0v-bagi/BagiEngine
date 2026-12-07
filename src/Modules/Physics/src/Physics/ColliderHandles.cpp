@@ -1,7 +1,6 @@
 #include "ColliderHandles.h"
 
 #include <BECore/Reflection/ClassMeta.h>
-#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
@@ -55,8 +54,7 @@ namespace BECore {
                 return {};
             }
             const Optional<ColliderPlacement> placement = PlaceCollider(origin, placed->above, node, collider.GetOffset(), unitsPerMeter);
-            ComponentProblems ignored;  // content_validate and the step tell of them
-            if (!placement || placement->IsFlat() || !CheckOffset(collider.GetOffset(), ignored)) {
+            if (!placement || placement->IsFlat() || !IsUsableOffset(collider.GetOffset())) {
                 return {};
             }
             return PlacedCollider{*placement, placed->pose};
@@ -241,9 +239,8 @@ namespace BECore {
         if (!placed) {
             return {};
         }
-        // The step's own builder says whether there is a shape and how large a round one is
-        ComponentProblems ignored;
-        ColliderShapeBuilder builder(placed->placement, ignored);
+        // The step's own builder says whether there is a shape and how large a round one is; content_validate and the step tell why not
+        ColliderShapeBuilder builder(placed->placement);
         collider.BuildShape(builder);
         const ColliderGeometry& geometry = builder.GetGeometry();
         if (geometry.kind == ColliderShapeKind::None) {

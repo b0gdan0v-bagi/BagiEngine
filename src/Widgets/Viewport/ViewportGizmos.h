@@ -117,6 +117,18 @@ namespace BECore {
         ViewportGizmoSettings settings;  ///< the tool, the space and the snap the toolbar holds this frame
     };
 
+    /// The scene point under the screen position @p screen
+    [[nodiscard]] Vec2 ScenePointOf(const ViewportGizmoContext& context, const ImVec2& screen);
+
+    /// How many scene units one screen unit is, through the scale of the view and of the frame
+    [[nodiscard]] float UnitsPerScreenPixel(const ViewportGizmoContext& context);
+
+    /// A scene point on the screen: the view of the scene takes it to the render output, the frame to the screen
+    [[nodiscard]] ImVec2 SceneToScreen(const ViewportFrame& frame, const ViewTransform& view, Vec2 point);
+
+    /// The square of a handle that sits at @p screen; @p highlighted: under the pointer or being dragged
+    void DrawGizmoHandle(ImDrawList& drawList, const ImVec2& screen, bool highlighted);
+
     /**
      * @brief One drag of the gizmo over live nodes: the writes into the nodes' geometry and NodeTransformEditEvent. No ImGui.
      *
@@ -189,7 +201,7 @@ namespace BECore {
      */
     class ViewportGizmos {
     public:
-        /// Reads W / E / R / X while the Viewport window has the keys and hands the tool or the space to @p toolbar; nothing while a drag is going
+        /// Reads W / E / R / C / X while the Viewport window has the keys and hands the tool or the space to @p toolbar; nothing while a drag is going
         void ReadKeys(IViewportToolbar& toolbar) const;
 
         /// One frame: continues or ends a drag, otherwise hit-tests, draws, and starts a drag on a press. @return true when the left press of this frame was taken (it is not an edit click)

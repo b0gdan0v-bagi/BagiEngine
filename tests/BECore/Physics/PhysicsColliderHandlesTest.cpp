@@ -2,6 +2,7 @@
 
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Scene/Components/RectComponent.h>
+#include <Common/AllocCheck.h>
 #include <Physics/ColliderHandles.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
@@ -323,6 +324,20 @@ namespace BECore::Tests {
         // A sphere has no corner, and a point that is not one drags nothing
         EXPECT_FALSE(DragColliderHandle(Component<SphereColliderComponent>("Negative"), {}, {1, 1}, {}).has_value());
         EXPECT_FALSE(DragColliderHandle(Component<SphereColliderComponent>("Negative"), {}, {1, 0}, {std::numeric_limits<float>::quiet_NaN(), 0.0f}).has_value());
+    }
+
+    TEST_F(PhysicsColliderHandlesTest, AskingForAnOutlineAllocatesNothingARefusedShapeIncluded) {
+        const String nodes = Format("{}{}{}", ShapeNode("Box", kBox), ShapeNode("Negative", R"(<component type="SphereColliderComponent" radius="-5"/>)"),
+                                    ShapeNode("Thin", R"(<component type="BoxColliderComponent"><size x="0.001" y="10"/></component>)"));
+        ASSERT_NO_FATAL_FAILURE(Load(nodes));
+        const BoxColliderComponent& box = Component<BoxColliderComponent>("Box");
+        const SphereColliderComponent& negative = Component<SphereColliderComponent>("Negative");
+        const BoxColliderComponent& thin = Component<BoxColliderComponent>("Thin");
+        ExpectNoAllocations([&] {
+            EXPECT_TRUE(OutlineCollider(box).has_value());
+            EXPECT_FALSE(OutlineCollider(negative).has_value());
+            EXPECT_FALSE(OutlineCollider(thin).has_value());
+        });
     }
 
     TEST_F(PhysicsColliderHandlesTest, ABuiltWorldTakesTheNewSizeAtTheNextStep) {

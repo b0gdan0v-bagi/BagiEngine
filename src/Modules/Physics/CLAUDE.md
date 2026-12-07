@@ -93,7 +93,7 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 
 `ColliderHandles.h` tells an editor where the grips of a box, sphere or capsule collider are and what sizes a drag of one gives. Polygons, chains and subclasses have none.
 
-- The outline is of the shape a world would make now, read from the components through `ColliderShapeBuilder` and the placement of the step, so it needs no world. Enabled flags are not asked; where no shape would be made there are no handles.
+- The outline is of the shape a world would make now, read from the components through `ColliderShapeBuilder` and the placement of the step, so it needs no world. Enabled flags are not asked; where no shape would be made there are no handles. An editor asks every frame, so a refusal formats no message and allocates nothing.
 - A box stays symmetric about its centre and `offset` is never written. A round shape that a capsule has become keeps the handles of both its sizes.
 - A drag never stores 0, which means "fit the box of the node", and never less than still gives a shape. The sizes it does not drag keep their stored bits, a 0 included, so a cancel is exact.
 

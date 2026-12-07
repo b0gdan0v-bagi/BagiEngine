@@ -185,6 +185,8 @@ namespace BECore {
             _gizmo.tool = Gizmo::Tool::Rotate;
         } else if (id == EditorCommandIds::kViewportToolScale.View()) {
             _gizmo.tool = Gizmo::Tool::Scale;
+        } else if (id == EditorCommandIds::kViewportToolCollider.View()) {
+            _gizmo.tool = Gizmo::Tool::Collider;
         } else if (id == EditorCommandIds::kViewportGizmoSpace.View()) {
             _gizmo.space = _gizmo.space == Gizmo::Space::World ? Gizmo::Space::Local : Gizmo::Space::World;
         } else if (id == EditorCommandIds::kViewportSnap.View()) {

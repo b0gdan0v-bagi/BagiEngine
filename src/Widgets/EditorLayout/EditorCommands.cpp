@@ -50,6 +50,7 @@ namespace BECore {
                 {kViewportToolTranslate, "Viewport Tool: Move", std::nullopt, true},
                 {kViewportToolRotate, "Viewport Tool: Rotate", std::nullopt, true},
                 {kViewportToolScale, "Viewport Tool: Scale", std::nullopt, true},
+                {kViewportToolCollider, "Viewport Tool: Collider", std::nullopt, true},
                 {kViewportGizmoSpace, "Viewport Gizmo: World / Local", std::nullopt, true},
                 {kViewportSnap, "Viewport Snap: On / Off", std::nullopt, true},
                 {kViewportFrameSelected, "Viewport: Frame Selection", std::nullopt, true},

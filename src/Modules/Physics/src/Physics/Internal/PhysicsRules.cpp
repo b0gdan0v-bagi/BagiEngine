@@ -98,8 +98,12 @@ namespace BECore {
         return material;
     }
 
+    bool IsUsableOffset(const Vec3& offset) {
+        return std::isfinite(offset.x) && std::isfinite(offset.y);
+    }
+
     bool CheckOffset(const Vec3& offset, ComponentProblems& problems) {
-        if (std::isfinite(offset.x) && std::isfinite(offset.y)) {
+        if (IsUsableOffset(offset)) {
             return true;
         }
         problems.Add(ContentSeverity::Error, "offset", "'offset' is not a number: no shape is made");

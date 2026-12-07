@@ -5,6 +5,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Internal/PhysicsPose.h>
 #include <box2d/collision.h>
@@ -75,7 +76,9 @@ namespace BECore {
      */
     class ColliderShapeBuilder {
     public:
-        ColliderShapeBuilder(const ColliderPlacement& placement, ComponentProblems& problems) : _placement(placement), _problems(problems) {}
+        ColliderShapeBuilder(const ColliderPlacement& placement, ComponentProblems& problems) : _placement(placement), _problems(&problems) {}
+        /// For a caller that tells nobody of a refusal and may ask every frame: no message is made, so nothing is allocated for one
+        explicit ColliderShapeBuilder(const ColliderPlacement& placement) : _placement(placement) {}
 
         /// The size of the box of the collider's node, zero without a RectComponent
         [[nodiscard]] Vec2 GetBoxSize() const {
@@ -85,8 +88,6 @@ namespace BECore {
             return _placement.hasBox;
         }
 
-        /// No shape, because of @p field
-        void Refuse(StringView field, StringView message);
         /// No shape: @p field asks for a size of the box of the node, which has none
         void RefuseUnfitted(StringView field);
 
@@ -120,10 +121,12 @@ namespace BECore {
         [[nodiscard]] bool IsMirrored() const;
         /// The convex hull of @p points, in the body in metres, as the polygon of the shape; the number of its corners, 0 when there is none
         int32_t AddHull(Span<const b2Vec2> points, StringView field);
-        void RefuseChain(StringView field, StringView message);
+        /// No shape, because of @p field; @p message is asked for only where somebody is told
+        void Refuse(StringView field, FunctionRef<String()> message);
+        void RefuseChain(StringView field, FunctionRef<String()> message);
 
         const ColliderPlacement& _placement;
-        ComponentProblems& _problems;
+        ComponentProblems* _problems = nullptr;  // null where nobody is told
         ColliderGeometry _geometry;
     };
 

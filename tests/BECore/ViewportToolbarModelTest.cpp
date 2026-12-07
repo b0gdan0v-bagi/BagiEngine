@@ -355,6 +355,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportToolScale.View(), {}));
         EXPECT_EQ(_model->GetGizmoSettings().tool, Gizmo::Tool::Scale);
         EXPECT_EQ(Updated().tool, Gizmo::Tool::Scale);
+        EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportToolCollider.View(), {}));
+        EXPECT_EQ(Updated().tool, Gizmo::Tool::Collider);
         EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportToolTranslate.View(), {}));
         EXPECT_EQ(_model->GetGizmoSettings().tool, Gizmo::Tool::Translate);
 
