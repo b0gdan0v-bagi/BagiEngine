@@ -22,6 +22,9 @@ namespace BECore {
      * is made. Two shapes meet when the layer of each is in the mask of the other.
      *
      * With `reportContacts` the collider is told of its contacts by a PhysicsContactEvent (`Physics/PhysicsContacts.h`).
+     *
+     * `enterAction`, `exitAction` and `hitAction` name the `InputEvents::ActionEvent` it sends when it begins to touch a shape (a sensor: to
+     * see one), when that ends, and at a hit no slower than `hitActionMinSpeed`; they need no `reportContacts` (`Physics/CLAUDE.md`, "Contacts").
      */
     class ColliderComponent : public IComponent {
         BE_CLASS(ColliderComponent, ICON = shapes, CATEGORY = physics)
@@ -61,6 +64,20 @@ namespace BECore {
         [[nodiscard]] bool ReportsContacts() const {
             return _reportContacts;
         }
+        /// Empty is no action, here and for the two below
+        [[nodiscard]] PoolString GetEnterAction() const {
+            return _enterAction;
+        }
+        [[nodiscard]] PoolString GetExitAction() const {
+            return _exitAction;
+        }
+        [[nodiscard]] PoolString GetHitAction() const {
+            return _hitAction;
+        }
+        /// In scene units per second
+        [[nodiscard]] float GetHitActionMinSpeed() const {
+            return _hitActionMinSpeed;
+        }
         /// Empty is the layer "Default"
         [[nodiscard]] PoolString GetCollisionLayer() const {
             return _collisionLayer;
@@ -83,6 +100,10 @@ namespace BECore {
         BE_REFLECT_FIELD float _restitution = 0.0f;
         BE_REFLECT_FIELD bool _sensor = false;
         BE_REFLECT_FIELD bool _reportContacts = false;
+        BE_REFLECT_FIELD PoolString _enterAction;
+        BE_REFLECT_FIELD PoolString _exitAction;
+        BE_REFLECT_FIELD PoolString _hitAction;
+        BE_REFLECT_FIELD float _hitActionMinSpeed = 0.0f;
         BE_REFLECT_FIELD PoolString _collisionLayer;
         BE_REFLECT_FIELD Vector<PoolString> _collisionMask;
         PhysicsWorld2D* _world = nullptr;  // where this component is registered

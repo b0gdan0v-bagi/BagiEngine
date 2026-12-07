@@ -10,10 +10,14 @@
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsWorld2D.h>
+#include <cmath>
 
 namespace BECore {
 
     namespace {
+
+        /// The fields no shape depends on: making it anew would end and begin its touches, and send their actions again
+        constexpr Array<StringView, 5> kFieldsOutsideTheShape{"reportContacts", "enterAction", "exitAction", "hitAction", "hitActionMinSpeed"};
 
         /// A warning for each name of the mask of @p collider that is the layer of no collider of @p world
         void ReportUnknownLayers(const ColliderComponent& collider, const PhysicsWorld2D& world, ComponentProblems& problems) {
@@ -32,14 +36,18 @@ namespace BECore {
     }  // namespace
 
     void ColliderComponent::OnPropertyWritten(StringView field) {
-        // The shape does not depend on it, and making it anew would end and begin its touches
-        if (_world != nullptr && field != "reportContacts") {
+        if (_world != nullptr && eastl::find(kFieldsOutsideTheShape.begin(), kFieldsOutsideTheShape.end(), field) == kFieldsOutsideTheShape.end()) {
             _world->ApplyChange(*this, {});
         }
     }
 
     void ColliderComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
         static_cast<void>(CheckMaterial(*this, problems));
+        if (std::isnan(_hitActionMinSpeed)) {
+            problems.Add(ContentSeverity::Warning, "hitActionMinSpeed", "'hitActionMinSpeed' is not a number: no hit sends 'hitAction'");
+        } else if (_hitActionMinSpeed < 0.0f) {
+            problems.Add(ContentSeverity::Warning, "hitActionMinSpeed", Format("'hitActionMinSpeed' is {}, below 0: it counts as 0", _hitActionMinSpeed));
+        }
         const SceneNode* const bodyNode = FindBodyNode(node);
         if (bodyNode == nullptr) {
             problems.Add(ContentSeverity::Warning, {}, "neither this node nor one above holds a RigidBodyComponent, so the collider takes no part");
