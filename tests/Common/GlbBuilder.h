@@ -2,6 +2,7 @@
 
 // A `.glb` file in memory, built from JSON text and appended binary blocks
 
+#include <BECore/Format/Format.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
