@@ -66,7 +66,7 @@ namespace BECore::Stress {
     struct StressLoad {
         uint32_t spriteSize = 0;  // the side of every sprite (1..kMaxSpriteSize); 0: each has its own, from the spread of SpriteField
         uint32_t world = 1;       // the field is this many views wide and tall (1..kMaxWorld); above 1 an emulated camera moves over it
-        uint32_t churn = 0;       // so many of the oldest sprites are replaced by new ones every update (up to kMaxCount; all when it exceeds the count)
+        uint32_t churn = 0;       // so many of the oldest objects are replaced every update, in `physics` every fixed step (up to kMaxCount; all when it exceeds the count)
         bool mix = false;         // the objects of the field are sprites, texts, shapes and particle emitters (SpriteField's MixKindOf) on several layers
         StressPhysicsMode physicsMode = StressPhysicsMode::Shaken;
         uint32_t physicsThreads = 0;  // the threads the physics world asks for (1..kMaxPhysicsThreads); 0: the engine's own setting

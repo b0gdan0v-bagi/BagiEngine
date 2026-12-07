@@ -96,7 +96,7 @@
         </node>
       </nodes>
     </scene>
-    <!-- Balls in a box. Field has the physics world and the component that makes the balls; the walls of Box are one kinematic body, which that component shakes, around the inside that BallField names -->
+    <!-- Balls in a box. Field has the physics world, the component that makes the balls and the static body of the shelves it lays in the settled mode; the walls of Box are one kinematic body, which that component shakes, around the inside that BallField names -->
     <scene type="Scene" name="StressPhysics" viewWidth="1920" viewHeight="1080">
       <nodes>
         <node name="Field">
@@ -104,6 +104,7 @@
             <component type="TransformComponent" x="0" y="0" />
             <component type="RectComponent" width="0" height="0" />
             <component type="PhysicsWorld2DComponent" />
+            <component type="RigidBodyComponent" bodyType="Static" />
             <component type="StressPhysicsComponent" />
           </components>
         </node>

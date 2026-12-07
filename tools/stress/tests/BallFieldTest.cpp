@@ -10,10 +10,13 @@ namespace BECore::Stress::Tests {
         constexpr FieldView kView{1920.0f, 1080.0f};
         constexpr uint32_t kCounts[] = {0, 1, 100, 163, 2000, 20000, kMaxCount};
 
+        constexpr StressPhysicsMode kShaken = StressPhysicsMode::Shaken;
+        constexpr StressPhysicsMode kSettled = StressPhysicsMode::Settled;
+
         /// The whole of ball @p index is inside the box
-        void ExpectInside(const BallField& field, uint32_t index) {
+        void ExpectInside(const BallField& field, uint32_t index, StressPhysicsMode mode) {
             const Rect& box = field.GetBox();
-            const Vec2 place = field.PlaceOf(index);
+            const Vec2 place = field.PlaceOf(index, mode);
             EXPECT_GE(place.x - field.GetRadius(), box.x) << index;
             EXPECT_LE(place.x + field.GetRadius(), box.x + box.w) << index;
             EXPECT_GE(place.y - field.GetRadius(), box.y) << index;
@@ -43,13 +46,49 @@ namespace BECore::Stress::Tests {
             SCOPED_TRACE(count);
             const BallField field(count, kView);
             const uint32_t step = count > 20000 ? 997 : 1;
-            for (uint32_t i = 0; i < count; i += step) {
-                ExpectInside(field, i);
+            for (const StressPhysicsMode mode : {kShaken, kSettled}) {
+                for (uint32_t i = 0; i < count; i += step) {
+                    ExpectInside(field, i, mode);
+                }
+                if (count > 1) {
+                    ExpectInside(field, count - 1, mode);
+                }
             }
-            if (count > 1) {
-                ExpectInside(field, count - 1);
-                const Vec2 beside = field.PlaceOf(1) - field.PlaceOf(0);
+            if (count > kColumnBalls) {
+                const Vec2 beside = field.PlaceOf(1, kShaken) - field.PlaceOf(0, kShaken);
                 EXPECT_GT(std::hypot(beside.x, beside.y), 2.0f * field.GetRadius());
+            }
+        }
+    }
+
+    TEST(BallFieldTest, SettledBallsStandInColumnsOnShelvesClearOfEachOther) {
+        for (const uint32_t count : kCounts) {
+            SCOPED_TRACE(count);
+            const BallField field(count, kView);
+            const float radius = field.GetRadius();
+            const uint32_t shelves = field.GetShelfCount(count);
+            EXPECT_EQ(shelves == 0, count == 0);
+            if (count == 0) {
+                continue;
+            }
+            const float tolerance = 0.01f * radius;
+            // The lowest shelf lies on the floor; the first ball rests on it and the next one on the first
+            const Rect floorShelf = field.GetShelf(0);
+            EXPECT_FLOAT_EQ(floorShelf.y + floorShelf.h, field.GetBox().y + field.GetBox().h);
+            EXPECT_NEAR(field.PlaceOf(0, kSettled).y, floorShelf.y - radius, tolerance);
+            if (count > 1) {
+                EXPECT_EQ(field.PlaceOf(1, kSettled).x, field.PlaceOf(0, kSettled).x);
+                EXPECT_NEAR(field.PlaceOf(1, kSettled).y, field.PlaceOf(0, kSettled).y - 2.0f * radius, tolerance);
+            }
+            if (count > kColumnBalls) {
+                EXPECT_GT(field.PlaceOf(kColumnBalls, kSettled).x - field.PlaceOf(0, kSettled).x, 2.0f * radius);
+            }
+            // Clear of the walls beside, and of the shelf above and the box above the last one
+            EXPECT_GT(field.PlaceOf(0, kSettled).x - radius, field.GetBox().x);
+            EXPECT_GT(field.GetShelf(shelves - 1).y - static_cast<float>(2 * kColumnBalls) * radius, field.GetBox().y);
+            if (shelves > 1) {
+                const Rect second = field.GetShelf(1);
+                EXPECT_LT(second.y + second.h, floorShelf.y - static_cast<float>(2 * kColumnBalls) * radius);
             }
         }
     }

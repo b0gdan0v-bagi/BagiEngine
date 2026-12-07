@@ -2,14 +2,18 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <EASTL/algorithm.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressPhysicsComponent.gen.hpp>
+#include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
+#include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Stress/StressGame.h>
 
@@ -19,11 +23,13 @@ namespace BECore::Stress {
 
         /// Two balls that close faster than this are a hit, in metres per second: the same of the pile at every scale of the world
         constexpr float kHitSpeedMetres = 1.0f;
+        constexpr Color kShelfColor{70, 82, 120, 255};
 
         struct NodeNames {
             static constexpr auto box = "Box"_intern;
             static constexpr auto ball = "Ball"_intern;
             static constexpr auto picture = "Picture"_intern;  // the child of a ball that draws it
+            static constexpr auto shelf = "Shelf"_intern;
         };
 
     }  // namespace
@@ -36,12 +42,18 @@ namespace BECore::Stress {
     }
 
     void StressPhysicsComponent::OnFixedUpdate(const SceneEvents::SceneFixedUpdateEvent& event) {
-        const StressGame* game = StressGame::GetActive();
+        StressGame* game = StressGame::GetActive();
         if (game == nullptr || _cleanedUp) {
             return;
         }
         RebuildIfStale(*game);
-        if (game->GetSettings().load.physicsMode == StressPhysicsMode::Shaken) {
+        MarkWhenReady(*game);
+        const StressSettings& settings = game->GetSettings();
+        // Not before: balls that come and go would keep the pile from settling
+        if (settings.load.churn > 0 && game->IsReadyToMeasure()) {
+            Churn(settings);
+        }
+        if (settings.load.physicsMode == StressPhysicsMode::Shaken) {
             Shake(event.deltaTime);
         }
     }
@@ -70,6 +82,10 @@ namespace BECore::Stress {
             GetNode().RemoveChild(_balls.back().node.Get());
             _balls.pop_back();
         }
+        while (!_shelves.empty()) {
+            GetNode().RemoveChild(_shelves.back().Get());
+            _shelves.pop_back();
+        }
 
         _field = BallField(count, FieldView{GetScene().GetViewWidth(), GetScene().GetViewHeight()});
         if (const auto world = GetNode().GetComponent<PhysicsWorld2DComponent>()) {
@@ -85,10 +101,59 @@ namespace BECore::Stress {
             _boxBody->SetLinearVelocity({});
         }
 
+        if (settings.load.physicsMode == StressPhysicsMode::Settled) {
+            MakeShelves(count);
+        }
         _balls.resize(count);
         for (uint32_t i = 0; i < count; ++i) {
-            MakeBall(_balls[i], _field.PlaceOf(i), settings);
+            MakeBall(_balls[i], _field.PlaceOf(i, settings.load.physicsMode), settings);
         }
+    }
+
+    void StressPhysicsComponent::MakeShelves(uint32_t count) {
+        const uint32_t shelves = _field.GetShelfCount(count);
+        _shelves.reserve(shelves);
+        for (uint32_t level = 0; level < shelves; ++level) {
+            const IntrusivePtr<SceneNode> shelf = GetNode().AddChild(NodeNames::shelf);
+            AddNodeBox(*shelf, _field.GetShelf(level));
+            IntrusivePtr<QuadRendererComponent> quad = New<QuadRendererComponent>();
+            quad->_color = kShelfColor;
+            shelf->AddComponent(std::move(quad));
+            // No body of its own: a shape of the static one of this node, which links no islands
+            shelf->AddComponent(New<BoxColliderComponent>());
+            _shelves.push_back(shelf);
+        }
+    }
+
+    void StressPhysicsComponent::MarkWhenReady(StressGame& game) const {
+        const PhysicsWorld2D* const physics = GetScene().FindSystem<PhysicsWorld2D>();
+        if (game.IsReadyToMeasure() || physics == nullptr) {
+            return;
+        }
+        const uint64_t stepped = physics->GetStepCount() - _builtAtStep;
+        // Without a step since the balls were laid, the world does not hold them yet
+        const bool ready = game.GetSettings().load.physicsMode == StressPhysicsMode::Shaken
+                               ? stepped >= kShakenReadySteps
+                               : stepped >= kSettledReadySteps || (stepped > 0 && PhysicsSimulation::GetInstance().MakeReport().awakeBodies == 0);
+        if (ready) {
+            game.SetReadyToMeasure(_builtVersion);
+        }
+    }
+
+    void StressPhysicsComponent::Churn(const StressSettings& settings) {
+        const size_t replaced = eastl::min<size_t>(settings.load.churn, _balls.size());
+        for (size_t i = 0; i < replaced; ++i) {
+            Ball& ball = _balls[i];
+            ball.respawn = ball.node->FindTransform()->GetPosition2D();
+            GetNode().RemoveChild(ball.node.Get());
+            ball.node.Reset();
+            ball.sprite.Reset();
+        }
+        // After every removal, so that the pools hand the same blocks out again
+        for (size_t i = 0; i < replaced; ++i) {
+            MakeBall(_balls[i], _balls[i].respawn, settings);
+        }
+        eastl::rotate(_balls.begin(), _balls.begin() + static_cast<ptrdiff_t>(replaced), _balls.end());
     }
 
     void StressPhysicsComponent::FindBox() {

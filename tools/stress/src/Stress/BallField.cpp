@@ -21,11 +21,27 @@ namespace BECore::Stress {
         _columns = static_cast<uint32_t>(eastl::max(_box.w / (kBallPitch * _radius) - 1.0f, 1.0f));
     }
 
-    Vec2 BallField::PlaceOf(uint32_t index) const {
-        const uint32_t row = index / _columns;
+    Vec2 BallField::PlaceOf(uint32_t index, StressPhysicsMode mode) const {
         const float pitch = kBallPitch * _radius;
+        if (mode == StressPhysicsMode::Settled) {
+            const uint32_t column = index / kColumnBalls;
+            const float onShelf = static_cast<float>(2 * (index % kColumnBalls) + 1) * _radius;
+            return {_box.x + static_cast<float>(column % _columns + 1) * pitch, GetShelf(column / _columns).y - onShelf};
+        }
+        const uint32_t row = index / _columns;
         const float shift = row % 2 == 0 ? 0.0f : 0.5f * pitch;
         return {_box.x + static_cast<float>(index % _columns + 1) * pitch + shift, _box.y + _box.h - _radius - static_cast<float>(row) * pitch};
+    }
+
+    uint32_t BallField::GetShelfCount(uint32_t balls) const {
+        const uint32_t perShelf = _columns * kColumnBalls;
+        return balls / perShelf + (balls % perShelf != 0 ? 1 : 0);
+    }
+
+    Rect BallField::GetShelf(uint32_t level) const {
+        const float thickness = kShelfRadii * _radius;
+        const float apart = thickness + (static_cast<float>(2 * kColumnBalls) + kShelfGapRadii) * _radius;
+        return {_box.x, _box.y + _box.h - thickness - static_cast<float>(level) * apart, _box.w, thickness};
     }
 
     Vec2 ShakeOffset(uint64_t step, float radius) {
