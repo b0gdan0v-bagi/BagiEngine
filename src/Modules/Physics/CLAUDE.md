@@ -2,7 +2,7 @@
 
 ## Overview
 
-2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## World (`PhysicsWorld2D`)
 
@@ -66,6 +66,15 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - `hitAction` is sent for a hit no slower than `hitActionMinSpeed` (scene units per second), on top of `hitSpeedThreshold` of the world, which stays the floor. A negative minimum counts as 0, one that is not a number sends nothing; both are findings of `content_validate`.
 - Once per pair of shapes: a body of several shapes, or one walking along a chain, sends per shape or segment, and a remade shape sends exit and enter (an inspector edit of a collider too; a write of these four fields by name remakes nothing).
 - A tutorial step can wait for `ActionEvent` but cannot read its name, as for a button's action.
+
+## Debug draw
+
+`PhysicsDebugDraw` is one switch for the process, off by default, not saved and with no config key. While it is on, a world draws itself over its scene (`SceneSystem::DrawOverlay()`), in-game UI included.
+
+- Layers of the options: shape outlines in Box2D's colours, which tell the body type and sleep apart; contact points and normals; the boxes of the broad phase; joints, however they were made.
+- Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
+- Not shown: text (separations, masses, names). Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
+- A scene without a Box2D world shows nothing.
 
 ## 3D-ready data
 

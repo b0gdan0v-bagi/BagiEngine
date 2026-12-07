@@ -1,10 +1,13 @@
 // A steady frame of a physics scene: no allocation of the engine, no new block of Box2D
 
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
+#include <BECore/Renderer/RendererManager.h>
 #include <Common/AllocCheck.h>
+#include <Common/RecordingRenderer.h>
 #include <Events/InputEvents.h>
 #include <Physics/Box2dRuntime.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/PhysicsDebugDraw.h>
 
 namespace BECore::Tests {
 
@@ -105,6 +108,46 @@ namespace BECore::Tests {
         EXPECT_GT(actions.entered, 0);
         EXPECT_GT(actions.left, 0);
         EXPECT_GT(actions.hit, 0);
+    }
+
+    TEST_F(PhysicsAllocationTest, ASteadyFrameWithTheDebugDrawAllocatesNothing) {
+        ASSERT_NO_FATAL_FAILURE(LoadSteadyScene());
+        IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
+        const PhysicsDebugDrawOptions before = options;
+        options = {};
+        options.enabled = true;
+        options.bounds = true;  // the one layer that is off by default
+        Step();
+        b2DistanceJointDef joint = b2DefaultDistanceJointDef();
+        joint.base.bodyIdA = Physics().GetState().bodies.Get(Component<RigidBodyComponent>("Floor")).body;
+        joint.base.bodyIdB = Physics().GetState().bodies.Get(Component<RigidBodyComponent>("Awake")).body;
+        joint.base.collideConnected = true;
+        joint.enableSpring = true;
+        joint.hertz = 0.0f;
+        b2CreateDistanceJoint(World(), &joint);
+        const auto frame = [this, &renderer](int step) {
+            Drag(step);
+            Step();
+            renderer->ClearCalls();
+            Main().Draw();
+        };
+        for (int step = 0; step < kSettleSteps; ++step) {
+            frame(step);
+        }
+        const Box2dMemoryStats blocks = Box2dRuntime::GetMemoryStats();
+
+        ExpectNoAllocations([&] {
+            for (int step = 0; step < kSteadySteps; ++step) {
+                frame(step);
+            }
+        });
+
+        EXPECT_EQ(Box2dRuntime::GetMemoryStats().allocatedBlocks, blocks.allocatedBlocks);
+        EXPECT_EQ(renderer->calls.size(), 1u);
+        options = before;
+        CoreManager::GetRendererManager().SetRenderer({});
     }
 
 }  // namespace BECore::Tests

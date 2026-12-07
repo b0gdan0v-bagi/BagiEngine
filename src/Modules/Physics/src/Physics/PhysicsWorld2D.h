@@ -10,6 +10,7 @@
 namespace BECore {
 
     class ColliderComponent;
+    class IRenderer;
     class PhysicsWorld2DComponent;
     class RigidBodyComponent;
     class Scene;
@@ -26,6 +27,9 @@ namespace BECore {
     public:
         explicit PhysicsWorld2D(Scene& scene);
         ~PhysicsWorld2D() override;
+
+        /// The debug draw (PhysicsDebugDraw), nothing while it is off
+        void DrawOverlay(IRenderer& renderer) override;
 
         /// True while there is a Box2D world
         [[nodiscard]] bool IsBuilt() const;
