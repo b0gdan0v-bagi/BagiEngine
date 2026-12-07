@@ -43,4 +43,7 @@ namespace BECore {
     /// The axis-aligned box around @p bounds moved by the affine @p matrix
     [[nodiscard]] ModelBounds TransformBounds(const Mat4& matrix, const ModelBounds& bounds);
 
+    /// The axis-aligned box around every box VisitPosedBounds() gives, in the space of the model; none when it gives none. Allocates nothing
+    [[nodiscard]] Optional<ModelBounds> ComputePosedBounds(const ModelData& model, const ModelMeshBounds& bounds, Span<const Mat4> world, Span<const Vector<Mat4>> palettes);
+
 }  // namespace BECore

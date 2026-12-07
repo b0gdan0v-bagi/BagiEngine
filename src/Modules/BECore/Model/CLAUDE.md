@@ -47,7 +47,7 @@ A `ModelAnimator` turns calls and time steps into a `ModelPose`. It needs only a
 
 ## Boxes for picking (`ModelPickBounds.h`)
 
-Picking tests boxes, not triangles, so it needs no GPU and costs little: `ComputeMeshBounds()` takes them from the vertices at rest once (a `ModelResource` is made with them) and `VisitPosedBounds()` places them in a pose by the rules of `AppendInstances()` ("On the GPU"). A joint's box holds the vertices the joint moves at all, so the boxes of two neighbours overlap where the skin blends.
+Picking tests boxes, not triangles, so it needs no GPU and costs little: `ComputeMeshBounds()` takes them from the vertices at rest once (a `ModelResource` is made with them) and `VisitPosedBounds()` places them in a pose by the rules of `AppendInstances()` ("On the GPU"; `ComputePosedBounds()` is the one box around them all). A joint's box holds the vertices the joint moves at all, so the boxes of two neighbours overlap where the skin blends.
 
 ## On the GPU (`ModelRenderData.h`)
 

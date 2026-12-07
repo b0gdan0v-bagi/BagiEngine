@@ -79,15 +79,7 @@ namespace BECore {
             _arePoseBoundsStale = false;
             _poseBounds.reset();
             if (_resource) {
-                VisitPosedBounds(_resource->GetData(), _resource->GetMeshBounds(), GetNodeMatrices(), GetSkinPalettes(), [this](const Mat4& matrix, const ModelBounds& bounds) {
-                    const ModelBounds moved = TransformBounds(matrix, bounds);
-                    if (!_poseBounds) {
-                        _poseBounds = moved;
-                        return;
-                    }
-                    _poseBounds->min = {std::min(_poseBounds->min.x, moved.min.x), std::min(_poseBounds->min.y, moved.min.y), std::min(_poseBounds->min.z, moved.min.z)};
-                    _poseBounds->max = {std::max(_poseBounds->max.x, moved.max.x), std::max(_poseBounds->max.y, moved.max.y), std::max(_poseBounds->max.z, moved.max.z)};
-                });
+                _poseBounds = ComputePosedBounds(_resource->GetData(), _resource->GetMeshBounds(), GetNodeMatrices(), GetSkinPalettes());
             }
         }
         return _poseBounds;

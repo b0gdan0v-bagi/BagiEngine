@@ -89,4 +89,18 @@ namespace BECore {
         return {center - around, center + around};
     }
 
+    Optional<ModelBounds> ComputePosedBounds(const ModelData& model, const ModelMeshBounds& bounds, Span<const Mat4> world, Span<const Vector<Mat4>> palettes) {
+        Optional<ModelBounds> result;
+        VisitPosedBounds(model, bounds, world, palettes, [&result](const Mat4& matrix, const ModelBounds& box) {
+            const ModelBounds moved = TransformBounds(matrix, box);
+            if (!result) {
+                result = moved;
+                return;
+            }
+            Extend(*result, moved.min);
+            Extend(*result, moved.max);
+        });
+        return result;
+    }
+
 }  // namespace BECore
