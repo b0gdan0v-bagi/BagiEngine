@@ -122,6 +122,7 @@ namespace BECore {
 
         // The UI element the scene editor selected (UIElementSelectedEvent), for the handles and the anchor widget of ViewportUIGizmos
         void OnUIElementSelected(const UIElementSelectedEvent& event);
+        void OnTextFitHighlight(const ViewportTextFitHighlightEvent& event);
 
         // The outline of every selected node (ScenePick::SelectionOutlines: its rect and, for a canvas, the canvas bounds) over the image, in the colour of the node's category or, without one, the
         // accent colour; the primary (the last) in full, the others muted; clipped to the panel. Nothing for no selection, another scene, or a node that is no longer in the tree of @p scene; a node
@@ -158,6 +159,7 @@ namespace BECore {
         Vector<RegionMark> _canvasRegionMarks;
         Vector<TouchMark> _canvasTouchMarks;
         ViewportUIDebug _uiDebug;  // element rects, anchors, design rectangle and findings (they keep their marks between frames)
+        bool _highlightTextFit = false;
         bool _gridEnabled = false;
         int32_t _gridStep = 0;
         const Scene* _selectedScene = nullptr;  // the selection last told by SceneSelectionChangedEvent: a node is never dereferenced before it is found in the active scene

@@ -43,7 +43,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool dirty = false;
         /// There are edits, one a cell still holds among them: Save and Revert have something to do
         BE_REFLECT_FIELD bool canSave = false;
-        /// The checkbox of the fit highlight
+        /// The checkbox of the viewport's text-fit highlight, which is on while the panel is open with the box checked
         BE_REFLECT_FIELD bool highlightFit = false;
         /// The file was changed by someone else and read again, without the edits there were
         BE_REFLECT_FIELD bool changedOnDisk = false;
@@ -142,6 +142,8 @@ namespace BECore {
         void ShowTextInTable(StringView fileText);
 
         void SyncLanguage();
+        /// Tells the viewport when the highlight is to go on or off
+        void SendHighlight(bool on);
         void RebuildRowsIfStale();
         void AppendDocuments(Vector<EditorDocumentState>& out) const;
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
@@ -173,6 +175,8 @@ namespace BECore {
 
         /// Save is at work: the event of its write is not a change from elsewhere, and `editor_state` is asked about the others
         bool _saving = false;
+        bool _open = false;
+        bool _highlightSent = false;
         StringTableSlot _slot{*this};
         EditorDocumentsHandle _documents;  // the source of `editor_state`, ends with the model
     };

@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/StringTable/StringReferences.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 
 namespace BECore {
 
@@ -48,6 +49,7 @@ namespace BECore {
     }  // namespace
 
     StringTablePanelModel::~StringTablePanelModel() {
+        SendHighlight(false);
         if (_table == nullptr) {
             return;
         }
@@ -85,6 +87,7 @@ namespace BECore {
         SyncLanguage();
         RebuildRowsIfStale();
         _view.canSave = _view.dirty || _slot.HasPendingChange();
+        SendHighlight(_open && _view.highlightFit);
     }
 
     bool StringTablePanelModel::RunCommand(StringView id, StringView argument) {
@@ -119,6 +122,8 @@ namespace BECore {
     }
 
     void StringTablePanelModel::OnOpenChanged(bool open) {
+        _open = open;
+        SendHighlight(open && _view.highlightFit);
         if (!open) {
             _slot.CommitPending();
             _view.confirmDelete = false;
@@ -425,6 +430,13 @@ namespace BECore {
         String error;
         if (file.Load(fileText, error)) {
             ShowInTable(file);
+        }
+    }
+
+    void StringTablePanelModel::SendHighlight(bool on) {
+        if (on != _highlightSent) {
+            _highlightSent = on;
+            ViewportTextFitHighlightEvent::Emit(on);
         }
     }
 

@@ -8,7 +8,7 @@
     <element type="PanelRow" id="view" visible="strings.loaded">
       <elements>
         <element type="PanelCombo" id="language" bind="strings.languageIndex" items="strings.languages" width="7" text="Language" tooltip="The language of the running game; leaving the editor puts back the one it had"/>
-        <element type="PanelCheckbox" id="highlightFit" bind="strings.highlightFit" text="Highlight text that does not fit" tooltip="Outline in the viewport every element whose text does not fit"/>
+        <element type="PanelCheckbox" id="highlightFit" bind="strings.highlightFit" text="Highlight text that does not fit" tooltip="Outline in the viewport every element whose text does not fit, a cut one too"/>
       </elements>
     </element>
     <element type="PanelRow" id="actions" visible="strings.loaded">

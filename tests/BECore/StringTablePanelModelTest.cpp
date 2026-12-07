@@ -16,6 +16,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/StringTable/StringTablePanelModel.h>
+#include <Widgets/Viewport/ViewportEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -48,6 +49,18 @@ namespace BECore::Tests {
             }
 
             Vector<String> texts;
+        };
+
+        struct Highlights : SubscriptionHolder {
+            Highlights() {
+                Subscribe<ViewportTextFitHighlightEvent, &Highlights::OnHighlight>(this);
+            }
+
+            void OnHighlight(const ViewportTextFitHighlightEvent& event) {
+                sent.push_back(event.enabled);
+            }
+
+            Vector<bool> sent;
         };
 
         class StringTablePanelModelTest : public ::testing::Test {
@@ -382,6 +395,24 @@ namespace BECore::Tests {
 
             EXPECT_EQ(_table.GetLanguage(), "de"_intern);
             EXPECT_EQ(Running("en", "menu.start"), "Start");
+        }
+
+        TEST_F(StringTablePanelModelTest, TheHighlightIsOnOnlyWhileThePanelIsOpenWithTheBoxChecked) {
+            StartWithFile();
+            const Highlights highlights;
+            _model->OnOpenChanged(true);
+            View().highlightFit = true;
+            _model->Update();
+            _model->Update();
+            EXPECT_EQ(highlights.sent, (Vector<bool>{true}));
+
+            _model->OnOpenChanged(false);
+            _model->Update();
+            EXPECT_EQ(highlights.sent, (Vector<bool>{true, false}));
+
+            _model->OnOpenChanged(true);
+            _model = {};
+            EXPECT_EQ(highlights.sent, (Vector<bool>{true, false, true, false}));
         }
 
         TEST_F(StringTablePanelModelTest, TheSearchAndTheFiltersChooseTheRows) {

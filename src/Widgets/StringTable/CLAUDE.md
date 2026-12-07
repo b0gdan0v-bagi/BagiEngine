@@ -31,3 +31,7 @@ The editor's view of `config/UIStrings.xml` (the format and what the game makes 
 - **Deleting** a key that content files name asks first (`stringTable.deleteConfirm`).
 - **Cells** (the slot, `StringTableSlot`): a text reaches the document when its field is left or a command comes, not at each key press, and only when it differs, so a visit of a missing cell makes no empty translation. One buffer holds the edited cell, because a click on a cell drawn earlier in the frame takes the keyboard before the old field is drawn again. A text too long for the buffer is read only.
 - **Language:** the view lists the running table's languages and follows its current one, also when the game switches it. The end of the model puts back the language found before the first choice, unless the game chose another since.
+
+## Fit highlight
+
+The box asks the viewport (`ViewportTextFitHighlightEvent`) to outline every element of the active scene's canvases whose text does not fit, with a tooltip each and with every toolbar overlay off; it is on only while the panel is open with the box checked, and no preference stores it. A text cut by an ellipsis counts (`UILayoutValidatorOptions::reportCutText`): `Ellipsis` is the default overflow, so without it most buttons whose translation is too long would pass. The marks follow the running table, so a language switch or a left cell shows in the next frame.
