@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/JsonView.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
@@ -22,6 +23,15 @@ namespace BECore::GltfJson {
     [[nodiscard]] std::expected<float, String> ReadFloat(JsonView object, StringView key, float fallback);
 
     [[nodiscard]] std::expected<bool, String> ReadBool(JsonView object, StringView key, bool fallback);
+
+    /// An array of exactly `out.size()` numbers, each finite as a float; false, with @p out as it was, when the member is absent
+    [[nodiscard]] std::expected<bool, String> FindFloats(JsonView object, StringView key, Span<float> out);
+
+    /// The items of an array of indices into a list of @p count things; none when the member is absent
+    [[nodiscard]] std::expected<Vector<uint32_t>, String> ReadIndexList(JsonView object, StringView key, size_t count);
+
+    /// The `name` of @p object, empty when it has none. Refused over ReaderLimits::kMaxPoolStringBytes: the pool never frees
+    [[nodiscard]] std::expected<PoolString, String> ReadName(JsonView object);
 
     [[nodiscard]] std::expected<Optional<JsonView>, String> FindObject(JsonView object, StringView key);
 

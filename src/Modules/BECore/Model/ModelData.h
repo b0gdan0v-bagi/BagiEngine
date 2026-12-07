@@ -1,16 +1,23 @@
 #pragma once
 
+#include <BECore/Math/Mat4.h>
+#include <BECore/Math/Quat.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Math/Vec4.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <cmath>
 #include <cstdint>
 
 namespace BECore {
 
     /// How many joints move one vertex
     inline constexpr size_t kInfluencesPerVertex = 4;
+
+    /// The most joints of a skin. The matrices of a skin go to the vertex shader in one block, which phones and WebGL2 keep small
+    inline constexpr uint32_t kMaxSkinJoints = 128;
 
     /// What moves one vertex of a skinned primitive. The weights sum to 1; a slot of weight 0 names joint 0, except the first one of a vertex
     /// the file gave no weight at all, which keeps its joint and takes the whole weight.
@@ -57,11 +64,69 @@ namespace BECore {
         Vector<uint8_t> bytes;
     };
 
+    /// The unit quaternion along @p value (x, y, z, w) of any length; the identity when it gives no direction (zero, not finite)
+    [[nodiscard]] inline Quat UnitRotation(const Vec4& value) {
+        // In doubles: the square of a large float is infinite
+        const double x = value.x;
+        const double y = value.y;
+        const double z = value.z;
+        const double w = value.w;
+        const double length = std::sqrt(x * x + y * y + z * z + w * w);
+        if (!(length > 0.0) || !std::isfinite(length)) {
+            return {};
+        }
+        return {static_cast<float>(x / length), static_cast<float>(y / length), static_cast<float>(z / length), static_cast<float>(w / length)};
+    }
+
+    /// The local transform of a node: scale first, then rotation, then translation
+    struct ModelTransform {
+        Vec3 translation;
+        Quat rotation;
+        Vec3 scale{1.0f, 1.0f, 1.0f};
+    };
+
+    struct ModelNode {
+        PoolString name;            ///< empty when the file gives none
+        Optional<uint32_t> parent;  ///< into ModelData::nodes, always before this node
+        ModelTransform rest;        ///< not used when `matrix` is set
+        Optional<Mat4> matrix;      ///< the file gave the local transform as a matrix; no clip animates such a node
+        Optional<uint32_t> mesh;    ///< into ModelData::meshes
+        Optional<uint32_t> skin;    ///< into ModelData::skins; moves the skinned primitives of `mesh`
+    };
+
+    struct ModelSkin {
+        Vector<uint32_t> joints;           ///< into ModelData::nodes, in the file's order: what ModelSkinInfluence::joints index
+        Vector<Mat4> inverseBindMatrices;  ///< one per joint: from the space of the mesh to the space of the joint
+    };
+
+    CORE_ENUM(ModelChannelPath, uint8_t, Translation, Rotation, Scale)
+    CORE_ENUM(ModelInterpolation, uint8_t, Linear, Step, CubicSpline)
+
+    /// The keys of one part of the transform of one node
+    struct ModelChannel {
+        uint32_t node = 0;  ///< into ModelData::nodes
+        ModelChannelPath path = ModelChannelPath::Translation;
+        ModelInterpolation interpolation = ModelInterpolation::Linear;
+        Vector<float> times;  ///< seconds from 0, strictly increasing, at least one
+        /// One per time; of CubicSpline three per time: in-tangent, value, out-tangent. A rotation is a unit quaternion (x, y, z, w), its
+        /// tangents are not; a translation and a scale leave w at 0
+        Vector<Vec4> values;
+    };
+
+    struct ModelClip {
+        PoolString name;        ///< the file's, `clip<n>` of the n-th animation without one; two clips may share a name
+        float duration = 0.0f;  ///< seconds: the last key of any channel
+        Vector<ModelChannel> channels;
+    };
+
     /// The content of a model file on the CPU. Every index in it is in range.
     struct ModelData {
         Vector<ModelMesh> meshes;  ///< the meshes of the file, in its order
         Vector<ModelMaterial> materials;
         Vector<ModelImage> images;  ///< only the images a material uses
+        Vector<ModelNode> nodes;    ///< the whole hierarchy of the file, every parent before its children; not in the file's order
+        Vector<ModelSkin> skins;    ///< the skins of the file, in its order
+        Vector<ModelClip> clips;    ///< the animations of the file, in its order
         Vector<String> warnings;    ///< what the file holds and the engine does not show, each said once
 
         void AddWarning(StringView warning) {

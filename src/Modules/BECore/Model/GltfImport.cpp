@@ -4,9 +4,10 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Model/GlbContainer.h>
 #include <BECore/Model/GltfAccessor.h>
+#include <BECore/Model/GltfAnimations.h>
 #include <BECore/Model/GltfJson.h>
 #include <BECore/Model/GltfMeshes.h>
-#include <cmath>
+#include <BECore/Model/GltfSkeleton.h>
 
 namespace BECore {
 
@@ -114,21 +115,12 @@ namespace BECore {
             }
 
             static std::expected<void, String> ReadBaseColorFactor(JsonView pbr, Vec4& factor) {
-                const Optional<JsonView> member = pbr.Find("baseColorFactor");
-                if (!member) {
-                    return {};
+                Array<float, 4> values{factor.x, factor.y, factor.z, factor.w};
+                if (const auto read = GltfJson::FindFloats(pbr, "baseColorFactor", values); !read) {
+                    return std::unexpected(read.error());
                 }
-                Vector<float> values;
-                if (member->IsArray() && member->Size() == 4) {
-                    for (const JsonView item : member->Items()) {
-                        const Optional<double> value = item.AsDouble();
-                        if (value && std::isfinite(*value)) {
-                            values.push_back(static_cast<float>(std::clamp(*value, 0.0, 1.0)));
-                        }
-                    }
-                }
-                if (values.size() != 4) {
-                    return std::unexpected(String("baseColorFactor is not four numbers"));
+                for (float& value : values) {
+                    value = std::clamp(value, 0.0f, 1.0f);
                 }
                 factor = {values[0], values[1], values[2], values[3]};
                 return {};
@@ -253,6 +245,13 @@ namespace BECore {
             return std::unexpected(imported.error());
         }
         if (const auto imported = ImportGltfMeshes(document, *buffers, model); !imported) {
+            return std::unexpected(imported.error());
+        }
+        const auto nodeOfFile = ImportGltfSkeleton(document, *buffers, model);
+        if (!nodeOfFile) {
+            return std::unexpected(nodeOfFile.error());
+        }
+        if (const auto imported = ImportGltfAnimations(document, *buffers, *nodeOfFile, model); !imported) {
             return std::unexpected(imported.error());
         }
         return model;

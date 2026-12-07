@@ -187,7 +187,7 @@ namespace BECore::Tests {
 
     TEST(GltfImportTest, ARequiredExtensionAndAHalfColourAreRefused) {
         ExpectRefused(Import(GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])")), "KHR_draco_mesh_compression");
-        ExpectRefused(Import(GlbBuilder().Build(R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,1,1]}}])")), "four numbers");
+        ExpectRefused(Import(GlbBuilder().Build(R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,1,1]}}])")), "array of 4");
         EXPECT_TRUE(Import(GlbBuilder().Build(R"("extensionsUsed":["KHR_materials_unlit"])")).has_value());
     }
 
