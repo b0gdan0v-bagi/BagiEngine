@@ -2,6 +2,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <Common/JsonDoc.h>
 #include <Events/ApplicationEvents.h>
+#include <Physics/PhysicsSimulation.h>
 #include <Stress/Components/StressRunComponent.h>
 #include <Stress/RampController.h>
 #include <Stress/StressNames.h>
@@ -47,6 +48,7 @@ namespace BECore::Stress::Tests {
         }
 
         void TearDown() override {
+            PhysicsSimulation::GetInstance().SetPaused(false);
             CoreManager::GetFrameStats().SetClock(nullptr);
             StressSceneFixture::TearDown();
         }
@@ -59,14 +61,32 @@ namespace BECore::Stress::Tests {
             Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
         }
 
+        /// The run component of the scene on show
         StressRunComponent& Run() const {
-            for (const auto& node : GetScene("StressEntities").GetRootNode().GetChildren()) {
+            for (const auto& node : _manager->GetActiveScene()->GetRootNode().GetChildren()) {
                 if (node->GetName() == "Run"_intern) {
                     return *node->GetComponent<StressRunComponent>();
                 }
             }
             ADD_FAILURE() << "no node Run";
             return *Field("StressEntities").GetComponent<StressRunComponent>();
+        }
+
+        /// A measuring run of the physics scene on one thread, @p extra saying which
+        void StartPhysicsRun(const Vector<String>& extra) {
+            Vector<String> arguments = {"--stress-scene=physics", "--stress-physics-threads=1"};
+            arguments.insert(arguments.end(), extra.begin(), extra.end());
+            StartGame(arguments);
+            Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
+        }
+
+        /// Frames until the physics scene is ready, none of them recorded; the last is the one that got ready
+        void FramesUntilReady() {
+            for (uint32_t i = 0; i < 1000 && !StressGame::GetActive()->IsReadyToMeasure(); ++i) {
+                Frame(kSlowMs);
+                ASSERT_EQ(Run().GetRecordedCount(), 0u) << "frame " << i;
+            }
+            ASSERT_TRUE(StressGame::GetActive()->IsReadyToMeasure());
         }
 
         /// One frame as Application::RunFrame makes it: opened, the scene updated inside it, closed with a present of @p presentMs and a total of @p cpuMs
@@ -168,6 +188,9 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(GetParamBool(parsed.Root(), "interleave"), Optional(true));
         EXPECT_EQ(GetParamInt(parsed.Root(), "atlases").value_or(0), 2);
         EXPECT_EQ(GetParamBool(parsed.Root(), "manualClock"), Optional(false));
+        for (const char* key : {"stepMs", "stepMsP50", "contacts", "awakeBodies", "physicsThreads"}) {
+            EXPECT_EQ(GetParamNumber(parsed.Root(), key).value_or(-1.0), 0.0) << key << ": a scene without a physics world";
+        }
     }
 
     TEST_F(StressRunTest, TheLineCarriesTheLoadAndThePrimitivesOfTheFrames) {
@@ -407,6 +430,87 @@ namespace BECore::Stress::Tests {
         ASSERT_EQ(_lines.size(), 1u);
         EXPECT_NE(_lines[0].find("\"mode\":\"ramp\""), String::npos);
         EXPECT_EQ(_quit.count, 1);
+    }
+
+    TEST_F(StressRunTest, TheShakenBoxIsMeasuredOnceReadyAndItsLineCarriesThePhysics) {
+        StartPhysicsRun({"--stress-count=100", Format("--stress-frames={}", kFrames), Format("--stress-warmup={}", kWarmup)});
+
+        ASSERT_NO_FATAL_FAILURE(FramesUntilReady());
+        EXPECT_TRUE(_lines.empty());
+        FramesUntilDone(kFastMs);
+
+        ASSERT_EQ(_lines.size(), 1u);
+        const BECore::Tests::JsonDoc parsed(_lines[0]);
+        ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "workMsP99").value_or(0.0), kFastMs) << "the warm-up runs after the scene got ready";
+        EXPECT_EQ(GetParamString(parsed.Root(), "physicsMode").value_or(""), "shaken");
+        EXPECT_EQ(GetParamInt(parsed.Root(), "physicsThreads").value_or(0), 1);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 101.0) << "the balls and the box";
+        EXPECT_GT(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 0.0);
+        EXPECT_GT(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 0.0);
+        EXPECT_GT(GetParamNumber(parsed.Root(), "stepMsP50").value_or(0.0), 0.0);
+    }
+
+    TEST_F(StressRunTest, TheSettledPileIsMeasuredAsleep) {
+        StartPhysicsRun({"--stress-count=100", "--stress-physics-mode=settled", Format("--stress-frames={}", kFrames), Format("--stress-warmup={}", kWarmup)});
+
+        ASSERT_NO_FATAL_FAILURE(FramesUntilReady());
+        FramesUntilDone(kFastMs);
+
+        ASSERT_EQ(_lines.size(), 1u);
+        const BECore::Tests::JsonDoc parsed(_lines[0]);
+        ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
+        EXPECT_EQ(GetParamString(parsed.Root(), "physicsMode").value_or(""), "settled");
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(-1.0), 0.0);
+        EXPECT_GT(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 0.0);
+    }
+
+    TEST_F(StressRunTest, ASampleCarriesThePhysicsOfItsOwnFrame) {
+        StartPhysicsRun({"--stress-count=20", "--stress-frames=1", "--stress-warmup=0"});
+        ASSERT_NO_FATAL_FAILURE(FramesUntilReady());
+
+        // The frame that got ready stepped; the one that reads its statistics does not
+        PhysicsSimulation::GetInstance().SetPaused(true);
+        Frame(kFastMs);
+
+        ASSERT_EQ(_lines.size(), 1u);
+        const BECore::Tests::JsonDoc parsed(_lines[0]);
+        ASSERT_TRUE(parsed.IsParsed());
+        EXPECT_GT(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 0.0);
+    }
+
+    TEST_F(StressRunTest, AFrameThatSteppedNoWorldHasNoStepTime) {
+        StartPhysicsRun({"--stress-count=20", "--stress-frames=1", "--stress-warmup=1"});
+        ASSERT_NO_FATAL_FAILURE(FramesUntilReady());
+
+        PhysicsSimulation::GetInstance().SetPaused(true);
+        FramesUntilDone(kFastMs);
+
+        ASSERT_EQ(_lines.size(), 1u);
+        const BECore::Tests::JsonDoc parsed(_lines[0]);
+        ASSERT_TRUE(parsed.IsParsed());
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "stepMs").value_or(-1.0), 0.0) << "the time of an older step is not this frame's";
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 21.0);
+    }
+
+    TEST_F(StressRunTest, TheRampOfThePhysicsSceneIsFedOnlyReadyFramesAndPublishesTheStepOfItsCount) {
+        constexpr double kMsPerObject = 0.14;  // 16.6 / 0.14 = 118
+        StartPhysicsRun({"--stress-ramp"});
+
+        const uint32_t frames = RampFramesUntilDone(kMsPerObject);
+
+        ASSERT_EQ(_lines.size(), 1u);
+        const BECore::Tests::JsonDoc parsed(_lines[0]);
+        ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
+        const int64_t found = GetParamInt(parsed.Root(), "objectsAt60fps").value_or(0);
+        ASSERT_GE(found, int64_t{kRampStart});
+        const int64_t fed = GetParamInt(parsed.Root(), "frames").value_or(0);
+        EXPECT_EQ(fed, GetParamInt(parsed.Root(), "steps").value_or(0) * (kSettleFrames + kMeasureFrames));
+        EXPECT_GT(int64_t{frames}, fed) << "the frames the scene took to get ready are not the ramp's";
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), found + 1.0) << "of the frames at the published count only";
+        EXPECT_EQ(GetParamInt(parsed.Root(), "physicsThreads").value_or(0), 1);
+        EXPECT_GT(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 0.0);
+        EXPECT_GT(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 0.0);
     }
 
     TEST_F(StressRunTest, AHeldFrameDoesNotFeedTheRamp) {
