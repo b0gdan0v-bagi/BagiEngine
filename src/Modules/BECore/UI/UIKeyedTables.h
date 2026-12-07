@@ -61,6 +61,20 @@ namespace BECore {
             return pooledKey ? FindIn(FindTable(id), *pooledKey) : nullptr;
         }
 
+        /// Drops the value of @p key from the table @p id; false when there is none. The table stays. Interns nothing
+        bool Remove(PoolString id, StringView key) {
+            const auto pooledKey = PoolString::Find(key);
+            if (!pooledKey) {
+                return false;
+            }
+            for (Table& table : _tables) {
+                if (table.id == id) {
+                    return table.values.erase(*pooledKey) != 0;
+                }
+            }
+            return false;
+        }
+
         /// The value of @p key in the current table, else in the default one; null when neither has it. Interns nothing
         [[nodiscard]] const TValue* Lookup(StringView key) const {
             const auto pooledKey = PoolString::Find(key);
