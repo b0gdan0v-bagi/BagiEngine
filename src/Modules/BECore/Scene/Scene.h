@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneDrawList.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneSystem.h>
 #include <BECore/Scene/SceneUpdateList.h>
 #include <BECore/Scene/SceneView.h>
 #include <BECore/Types/Types.h>
@@ -28,16 +29,17 @@ namespace BECore {
     class Scene : public RefCounted {
         BE_CLASS(Scene, FACTORY_BASE)
     public:
-        /// The nodes of the tree forget the scene: one that somebody still holds outlives it
+        /// Tells every component of the tree OnDetached(), destroys the systems, then the nodes forget the scene: one that somebody still holds outlives it
         ~Scene() override;
 
         void Initialize();
 
         /**
-         * @brief Update the scene: first the fixed update list once per fixed step due this frame, then the frame list.
+         * @brief Update the scene: first every fixed step due this frame (the fixed update list, then the simulation list), then the frame list.
          *
-         * Each pass runs the update list of the scene (components that registered with SubscribeInScene of SceneFixedUpdateEvent or
-         * SceneUpdateEvent; see IComponent::OnAttached()) and then emits the event for the plain subscribers, which are not scene bound. The
+         * Each pass runs an update list of the scene (components that registered with SubscribeInScene of SceneFixedUpdateEvent,
+         * SceneSimulationEvent or SceneUpdateEvent; see IComponent::OnAttached()) and then emits the event for the plain subscribers, which are not
+         * scene bound. The simulation pass of a step starts after the whole fixed pass, so a component a fixed handler adds runs in it. The
          * lists run only while the scene is active, read once at the start: an inactive scene updates no component, and a handler that
          * switches the active scene does not cut the pass. Last registered runs first; a component a handler adds first runs in the next pass,
          * one a handler removes (node or component) or disables and that has not run yet does not run.
@@ -221,6 +223,29 @@ namespace BECore {
          */
         bool MoveNode(SceneNode& node, SceneNode* newParent, size_t index = kAppend);
 
+        /// Goes up at each MoveNode() that succeeds, a reorder under one parent included: who keeps something made from the shape of the tree asks it
+        [[nodiscard]] uint64_t GetMoveCount() const {
+            return _moveCount;
+        }
+
+        /// The system of the type T (SceneSystem) of this scene, null while nothing made one
+        template <typename T>
+        [[nodiscard]] T* FindSystem() const {
+            return static_cast<T*>(SearchSystem(&kSceneSystemKey<T>));
+        }
+
+        /// The system of the type T of this scene, made as `T(*this)` on the first call
+        template <typename T>
+        T& GetOrMakeSystem() {
+            if (T* const found = FindSystem<T>()) {
+                return *found;
+            }
+            UniquePtr<T> made = MakeUnique<T>(*this);
+            T& system = *made;
+            _systems.push_back({&kSceneSystemKey<T>, eastl::move(made)});
+            return system;
+        }
+
         /**
          * @brief Copies @p node and everything below it, placed right after it among the children of its parent
          *
@@ -246,7 +271,7 @@ namespace BECore {
         /// Called by IComponent::SubscribeInScene() only, through RegisterSceneUpdate(): @p component joins the update list of @p kind, unless its node is not in the tree under the root (removed)
         void AddUpdater(SceneUpdateKind kind, IComponent& component, SceneUpdateInvoker invoke, PassKey<IComponent>);
 
-        /// Called by SceneNode::RemoveComponent() only, before the component can die: @p component leaves both update lists
+        /// Called by SceneNode::RemoveComponent() only, before the component can die: @p component leaves the update lists
         void RemoveUpdaters(IComponent& component, PassKey<SceneNode>);
 
         /// How many registrations the list of @p kind holds: its next run calls those whose component is enabled
@@ -289,6 +314,20 @@ namespace BECore {
         void SetDrawing(bool drawing, PassKey<SceneDrawSystem>);
 
     private:
+        struct SystemEntry {
+            const void* key = nullptr;  // &kSceneSystemKey of the type
+            UniquePtr<SceneSystem> system;
+        };
+
+        [[nodiscard]] SceneSystem* SearchSystem(const void* key) const {
+            for (const SystemEntry& entry : _systems) {
+                if (entry.key == key) {
+                    return entry.system.get();
+                }
+            }
+            return nullptr;
+        }
+
         /// @p node belongs to this scene and its parents lead up to the root: false for a node RemoveChild() took out, and for one made under it
         bool IsLiveNode(const SceneNode& node) const;
         /// True when following the parents from @p node ends at the root of this scene
@@ -323,6 +362,9 @@ namespace BECore {
         mutable SceneDrawList _rankList;  // where GetDrawRank() orders a scene with a draw group while the ranks are stale
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;
+        SceneUpdateList _simulationUpdaters;
+        Vector<SystemEntry> _systems;  // in the order they were made
+        uint64_t _moveCount = 0;
         bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };
 

@@ -16,7 +16,7 @@ namespace BECore {
     CORE_ENUM(ContentSeverity, uint8_t, Error, Warning)
 
     /// What a finding is about: `.claude/rules/control-validate-api.md`
-    CORE_ENUM(ContentFindingKind, uint8_t, Reference, Read, Dropped, SaveNote, Layout, RoundTrip, Cook, Unchecked)
+    CORE_ENUM(ContentFindingKind, uint8_t, Reference, Read, Dropped, SaveNote, Layout, RoundTrip, Cook, Unchecked, Component)
 
     /// One thing a check of content found wrong, or could not check. A text is empty, and `id` 0, where nothing applies
     struct ContentFinding {

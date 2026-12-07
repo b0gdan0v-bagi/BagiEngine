@@ -1,0 +1,276 @@
+#include "PhysicsWorld2D.h"
+
+#include <BECore/Application/ApplicationConfig.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Profiler/Profiler.h>
+#include <BECore/Scene/Scene.h>
+#include <Physics/Components/ColliderComponent.h>
+#include <Physics/Components/PhysicsWorld2DComponent.h>
+#include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsBodySync.h>
+#include <Physics/Internal/PhysicsColliderSync.h>
+#include <Physics/Internal/PhysicsWorld2DState.h>
+#include <TaskSystem/TaskManager.h>
+#include <box2d/box2d.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The threads a new world asks for: @p requested, else the setting `physicsThreads`, else those of @p pool and the one that steps
+        int32_t WorldThreads(uint32_t requested, const ThreadPool* pool) {
+            if (requested == 0) {
+                requested = LoadApplicationConfig().config._physicsThreads;
+            }
+            if (requested == 0) {
+                requested = pool != nullptr ? static_cast<uint32_t>(pool->GetThreadCount()) + 1 : 1;
+            }
+            return static_cast<int32_t>(eastl::min(requested, static_cast<uint32_t>(B2_MAX_WORKERS)));
+        }
+
+        /// A number for each component below @p node, in tree order: a node's own, then its children's
+        void NumberComponents(const SceneNode& node, HashMap<const IComponent*, uint32_t>& order) {
+            for (const auto& component : node.GetComponents()) {
+                order.emplace(component.Get(), static_cast<uint32_t>(order.size()));
+            }
+            for (const auto& child : node.GetChildren()) {
+                NumberComponents(*child, order);
+            }
+        }
+
+    }  // namespace
+
+    PhysicsWorld2D::PhysicsWorld2D(Scene& scene) : _scene(scene), _state(MakeUnique<PhysicsWorld2DState>()) {}
+
+    PhysicsWorld2D::~PhysicsWorld2D() {
+        Drop();
+    }
+
+    bool PhysicsWorld2D::IsBuilt() const {
+        return B2_IS_NON_NULL(_state->world);
+    }
+
+    void PhysicsWorld2D::SetThreadCount(uint32_t threads) {
+        _state->threads = threads;
+    }
+
+    const PhysicsWorld2DState& PhysicsWorld2D::GetState() const {
+        return *_state;
+    }
+
+    void PhysicsWorld2D::AddWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
+        if (!_state->worlds.empty()) {
+            LOG_ERROR("Physics: the scene '{}' has a PhysicsWorld2DComponent already ('{}'), so that of the node '{}' does nothing while it is there", _scene.GetName().CStr(),
+                      PhysicsNodePath(_state->worlds.front()->GetNode()), PhysicsNodePath(component.GetNode()));
+        }
+        _state->worlds.push_back(&component);
+    }
+
+    void PhysicsWorld2D::RemoveWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
+        Vector<PhysicsWorld2DComponent*>& worlds = _state->worlds;
+        const auto found = eastl::find(worlds.begin(), worlds.end(), &component);
+        if (found == worlds.end()) {
+            return;
+        }
+        const bool ran = found == worlds.begin();
+        worlds.erase(found);
+        if (ran) {
+            Drop();
+        }
+    }
+
+    void PhysicsWorld2D::ApplySettings(const PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>) {
+        if (!IsBuilt() || _state->worlds.front() != &component) {
+            return;
+        }
+        ComponentProblems problems;
+        const PhysicsWorldValues values = CheckWorldValues(component, problems);
+        if (values.unitsPerMeter != _state->unitsPerMeter || values.subSteps != _state->subSteps) {
+            Drop();  // the build says what it finds
+            return;
+        }
+        LogPhysicsProblems(component, problems);
+        b2World_SetGravity(_state->world, values.gravity);
+    }
+
+    void PhysicsWorld2D::Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>) {
+        if (_state->worlds.front() != &component) {
+            return;
+        }
+        BE_PROFILE_SCOPE("PhysicsWorld2D::Step");
+        _state->bodies.Compact();
+        _state->colliders.Compact();
+        if (!IsBuilt() && !Build(component)) {
+            return;
+        }
+        ReadStructure();
+        SyncPhysicsBodies(*_state, deltaTime);
+        SyncPhysicsColliders(*_state);
+        {
+            BE_PROFILE_SCOPE("b2World_Step");
+            b2World_Step(_state->world, deltaTime, _state->subSteps);
+        }
+        SettlePhysicsBodies(*_state);
+        WritePhysicsBodies(*_state);
+    }
+
+    void PhysicsWorld2D::AddBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        _state->bodies.Add(component);
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld2D::RemoveBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        const b2BodyId body = _state->bodies.Get(component).body;
+        if (b2Body_IsValid(body)) {
+            b2DestroyBody(body);
+        }
+        _state->bodies.Remove(component);
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld2D::ApplyEnabled(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        PhysicsBodyRecord& record = _state->bodies.Get(component);
+        if (!b2Body_IsValid(record.body)) {
+            return;
+        }
+        if (!component.IsEnabled()) {
+            b2Body_Disable(record.body);
+            return;
+        }
+        // Box2D keeps no velocity for a disabled body: it starts with what the fields hold, which is also what was set while it was off
+        b2Body_Enable(record.body);
+        ApplyPhysicsBodyVelocities(*_state, record);
+    }
+
+    void PhysicsWorld2D::ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>) {
+        ApplyPhysicsBodyField(*_state, _state->bodies.Get(component), field);
+    }
+
+    void PhysicsWorld2D::ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        PhysicsBodyRecord& record = _state->bodies.Get(component);
+        if (b2Body_IsValid(record.body)) {
+            record.applied.linearVelocity = component.GetSettings().linearVelocity;
+            ComponentProblems problems;
+            b2Body_SetLinearVelocity(record.body, CheckLinearVelocity(record.applied.linearVelocity, _state->unitsPerMeter, problems));
+            LogPhysicsProblems(component, problems);
+        }
+    }
+
+    void PhysicsWorld2D::ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        PhysicsBodyRecord& record = _state->bodies.Get(component);
+        if (b2Body_IsValid(record.body)) {
+            record.applied.angularVelocity = component.GetSettings().angularVelocity;
+            ComponentProblems problems;
+            b2Body_SetAngularVelocity(record.body, CheckAngularVelocity(record.applied.angularVelocity, problems));
+            LogPhysicsProblems(component, problems);
+        }
+    }
+
+    Optional<Vec3> PhysicsWorld2D::FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const {
+        const b2BodyId body = _state->bodies.Get(component).body;
+        if (!b2Body_IsValid(body) || !b2Body_IsEnabled(body)) {
+            return {};
+        }
+        const b2Vec2 velocity = b2Body_GetLinearVelocity(body);
+        return Vec3{velocity.x * _state->unitsPerMeter, velocity.y * _state->unitsPerMeter, 0.0f};
+    }
+
+    Optional<Vec3> PhysicsWorld2D::FindAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const {
+        const b2BodyId body = _state->bodies.Get(component).body;
+        if (!b2Body_IsValid(body) || !b2Body_IsEnabled(body)) {
+            return {};
+        }
+        return Vec3{0.0f, 0.0f, b2Body_GetAngularVelocity(body)};
+    }
+
+    bool PhysicsWorld2D::IsAwake(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const {
+        const b2BodyId body = _state->bodies.Get(component).body;
+        return b2Body_IsValid(body) && b2Body_IsAwake(body);
+    }
+
+    void PhysicsWorld2D::AddCollider(ColliderComponent& component, PassKey<ColliderComponent>) {
+        _state->colliders.Add(component);
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld2D::RemoveCollider(ColliderComponent& component, PassKey<ColliderComponent>) {
+        DestroyPhysicsShape(_state->colliders.Get(component));
+        _state->colliders.Remove(component);
+    }
+
+    void PhysicsWorld2D::ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>) {
+        PhysicsColliderRecord& record = _state->colliders.Get(component);
+        record.stale = true;
+        record.reported = false;
+    }
+
+    bool PhysicsWorld2D::Build(const PhysicsWorld2DComponent& settings) {
+        PhysicsWorld2DState& state = *_state;
+        ThreadPool* const pool = CoreManager::GetTaskManager().GetThreadPool();
+        ComponentProblems problems;
+        const PhysicsWorldValues values = CheckWorldValues(settings, problems);
+        b2WorldDef definition = b2DefaultWorldDef();
+        definition.gravity = values.gravity;
+        state.bridge = MakeUnique<Box2dTaskBridge>(pool);
+        state.bridge->ApplyTo(definition, WorldThreads(state.threads, pool));
+        state.world = b2CreateWorld(&definition);
+        if (!IsBuilt()) {
+            state.bridge.reset();
+            if (!state.buildFailureReported) {
+                state.buildFailureReported = true;
+                LOG_ERROR("Physics: no world for the scene '{}': Box2D holds as many as it can", _scene.GetName().CStr());
+            }
+            return false;
+        }
+        LogPhysicsProblems(settings, problems);
+        state.unitsPerMeter = values.unitsPerMeter;
+        state.subSteps = values.subSteps;
+        state.buildFailureReported = false;
+        // The order of creation is part of the result: the same content builds the same world, however its components came to register
+        SortRecordsByTree();
+        return true;
+    }
+
+    void PhysicsWorld2D::Drop() {
+        PhysicsWorld2DState& state = *_state;
+        if (!IsBuilt()) {
+            return;
+        }
+        b2DestroyWorld(state.world);
+        state.world = b2_nullWorldId;
+        state.bridge.reset();
+        // A record keeps nothing of a world that is gone
+        for (PhysicsBodyRecord& record : state.bodies.GetAll()) {
+            record = PhysicsBodyRecord{record.component};
+        }
+        for (PhysicsColliderRecord& record : state.colliders.GetAll()) {
+            record = PhysicsColliderRecord{record.component};
+        }
+        state.structureStale = true;
+        state.layers.Clear();
+    }
+
+    void PhysicsWorld2D::SortRecordsByTree() {
+        HashMap<const IComponent*, uint32_t> order;
+        NumberComponents(_scene.GetRootNode(), order);
+        _state->bodies.Sort(order);
+        _state->colliders.Sort(order);
+    }
+
+    void PhysicsWorld2D::ReadStructure() {
+        PhysicsWorld2DState& state = *_state;
+        if (!state.structureStale && state.seenMoveCount == _scene.GetMoveCount()) {
+            return;
+        }
+        state.structureStale = false;
+        state.seenMoveCount = _scene.GetMoveCount();
+        for (PhysicsBodyRecord& record : state.bodies.GetAll()) {
+            record.underMovingBody = FindMovingBodyNodeAbove(record.component->GetNode()) != nullptr;
+        }
+        for (PhysicsColliderRecord& record : state.colliders.GetAll()) {
+            const SceneNode* const node = FindBodyNode(record.component->GetNode());
+            record.owner = node != nullptr ? FindBodyComponent(*node) : nullptr;
+        }
+    }
+
+}  // namespace BECore

@@ -32,6 +32,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 | `Layout` | A finding of `UILayoutValidator` for an authored canvas, its kind and rect in the message, with the options of `ui_tree`. `MissingRegion` is `Warning` (a game publishes regions while it runs) | `Error`, `MissingRegion` `Warning` |
 | `RoundTrip` | What a load of the form a save writes would not give back ("The round trip"); a save of a node file or a screen that would fail | `Error` |
 | `Cook` | With `cook`: what the cook finds in that form ("The cook") | `Error` |
+| `Component` | What a component says is wrong with where it stands (`IComponent::ReportProblems`, `Scene/ComponentProblems.h`) | as the component says |
 | `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library | `Warning` |
 
 | Code | When |
@@ -47,7 +48,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 
 - **`scene`:** the check below, the one of the call without `document`.
 - **`nodeFile` and `uiDocument`:** what is read is the text a save would leave in the file (the normal form a document keeps holds nothing a load drops or does not know). A save that would fail is a `RoundTrip` error, and the current form is read instead; an element a save would rewrite is a `SaveNote` warning.
-- **A node file:** read detached: what the reader refuses or does not know (`node` empty, the place in the message); references, instances and canvas screens of its nodes, `node` the path below the file's node (empty for that node) and `id` 0; with `cook` the cook of the file (`CookNodeDocument`). It is in no scene, so no canvas is laid out: one `Unchecked` warning when there is one. No round trip.
+- **A node file:** read detached: what the reader refuses or does not know (`node` empty, the place in the message); references, instances, canvas screens and component problems of its nodes, `node` the path below the file's node (empty for that node) and `id` 0; with `cook` the cook of the file (`CookNodeDocument`). It is in no scene, so no canvas is laid out: one `Unchecked` warning when there is one. No round trip.
 - **A screen:** what does not load and the broken references, `field` the property path in the screen; one `Unchecked` warning, since a layout is that of a canvas: validate a scene that holds one. A screen is not cooked, so `cook` adds nothing.
 - **A config** (`ValidateConfigSession`): the references of the objects the Config Editor's session holds, the root's and those of every list element, disabled ones too; `field` is the path `doc_get` takes (`sinks[0].minLevel`). One `Unchecked` warning for the rest: a round trip or a cook would read new objects of a config of the running program, whose elements run `Initialize`; `<exe> --cook` cooks it in a process of its own. A config edited as text is `not_editable`.
 - **`library:sprites`:** every sprite of the `TextureLibrary` the program holds, which is what the panel edits, whose texture file, or the file a packed sprite came from (`sprites[i].atlas.source.texturePath`), is not there. With `cook`, one `Unchecked` warning.
@@ -62,7 +63,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
   - A `PoolString` under `drawer(sprite)` (`kSpriteDrawerName`) must be a sprite of the `TextureLibrary`, and the texture file of that sprite must exist.
   - A `PoolString` or `String` under `asset(<Kind>)` must name a file of the config manager's `FileSystem`; `config/X.xml` is there as the cooked `config/X.bin` too, and `asset(Node)` takes a reference as `<node ref>` writes it (the reflection generator takes neither `Node` nor `Config` on a field yet: only a visit written by hand names them).
   - An empty value is no reference.
-- **Components:** a field the component does not save (`IComponent::IsFieldSaved`) is left out.
+- **Components:** a field the component does not save (`IComponent::IsFieldSaved`) is left out of the references. Each, a disabled one too, is asked for its problems; in a node file the nodes have their parents but nothing is attached.
 - **Instances:** the node file of a node with a `sourceRef` must load.
 - **Canvas screens:** a `source` that is a `.ui.xml` is read from the file; its findings stand at the canvas's node, component and `source`, the place inside the file in the message. A `.ui.html` is only checked to exist.
 

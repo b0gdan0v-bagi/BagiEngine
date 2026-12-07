@@ -32,7 +32,8 @@ namespace BECore {
      * `mode` asks for the run mode (RunMode.h); `control`, `controlPort`, `manualClock` and `headless` are the settings of the control
      * API (ControlSettings.h, the command line is applied over them); `taskFrameBudgetMs` is the time per frame, in milliseconds, that a
      * single-thread build gives to the background tasks (TaskManager::SetFrameBudget; a negative or missing value keeps the default of
-     * TaskManager); `fileWatch` is whether the FileWatcher runs (FileWatchSetting.h); `clearColor` (a child element `<clearColor r g b a/>`, not an
+     * TaskManager); `physicsThreads` is how many threads a physics world steps with, 0 for those of the task pool and the stepping one (read as a
+     * world is built); `fileWatch` is whether the FileWatcher runs (FileWatchSetting.h); `clearColor` (a child element `<clearColor r g b a/>`, not an
      * attribute) is the colour the application opens every frame with (IRenderer::BeginFrame); `framePacing` (a child element too,
      * FramePacingSettings.h) says whether frames run on demand. Every field has the default of a missing attribute.
      */
@@ -48,6 +49,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _manualClock = false;
         BE_REFLECT_FIELD bool _headless = false;
         BE_REFLECT_FIELD double _taskFrameBudgetMs = kNoTaskFrameBudget;
+        BE_REFLECT_FIELD uint32_t _physicsThreads = 0;
         BE_REFLECT_FIELD FileWatchSetting _fileWatch = FileWatchSetting::Auto;
         BE_REFLECT_FIELD Color _clearColor{20, 20, 100, 255};
         BE_REFLECT_FIELD FramePacingSettings _framePacing;

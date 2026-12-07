@@ -60,7 +60,7 @@ A game starts in Game mode by shipping its own `config/ApplicationConfig.xml` wi
 | 1b | Commands | `ControlService::Drain` | Requests of the external control API run here, so they see this frame's input (`Control/CLAUDE.md`) |
 | 2 | Tasks | `TaskManager::Update` | Delayed tasks that are due and the tasks queued for the main thread (not in a Held frame, nor the tweens and the logic below) |
 | 2b | Tweens | `TweenManager::Advance(dt)` | Every running tween moves by the frame time and its setters write the values, so the logic below reads them (`Animation/CLAUDE.md`) |
-| 3 | Logic | `SceneManager::UpdateAll` | `SceneFixedUpdateEvent` (zero or more, a constant step), then `SceneUpdateEvent` (once, with the frame time) |
+| 3 | Logic | `SceneManager::UpdateAll` | Fixed steps (zero or more, a constant step), each `SceneFixedUpdateEvent` then `SceneSimulationEvent`; then `SceneUpdateEvent` (once, with the frame time) |
 | 3b | Music | `AudioManager::Update(dt)` | Every kind of frame, a Held one too: the fades move by the frame time, the music is decoded ahead (`Audio/CLAUDE.md`, "Music") |
 | 4 | Render | `WidgetManager::UpdateAll`, `DrawScreenAll`, `DrawAll` | Editor: UI and `Scene::Draw()` through `ViewportWidget`, then ImGui render. Game: `Scene::Draw()` through `SceneRenderWidget::DrawScreen`. `Scene::Draw()` draws in layer order: the system loops over the scene's draw list: the quad and the sprite it draws itself, and it calls `IComponent::OnDraw()` of the other components (`Scene/CLAUDE.md`). Present at the end of the frame |
 

@@ -83,6 +83,9 @@ namespace BECore {
         IntrusivePtr<SceneNode> AddChild(PoolString name);
         void RemoveChild(SceneNode* child);
 
+        /// Makes GetParent() answer below this node in a tree that was read and never wired, attaching nothing; nothing happens to a node of a scene
+        void LinkParents();
+
         /// Gives a node that is in no scene yet the number of the removed node it stands for
         void RestoreRuntimeId(uint64_t id, PassKey<NodeSnapshot>);
 
@@ -200,6 +203,11 @@ namespace BECore {
         /// Tells the transforms and the rects below their nodes, and the children their parents, so that the first OnAttached() finds every box where it is
         void LinkSubtree();
         void AttachSubtree(Scene* scene, SceneNode* parent);
+
+        /// IComponent::OnDetached() of @p component, when it is attached here: one not wired yet, or attached to another node since, is not told
+        void NotifyDetached(IComponent& component) const;
+        /// NotifyDetached() of every component of this node and of those below it, in tree order
+        void NotifyDetachedSubtree();
 
         /// True in a subtree RemoveChild() took out: its nodes still name their scene, which may be gone by now
         [[nodiscard]] bool IsTakenOut() const;

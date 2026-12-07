@@ -15,6 +15,13 @@
 namespace BECore {
 
     Scene::~Scene() {
+        if (_rootNode) {
+            _rootNode->NotifyDetachedSubtree();
+        }
+        // One at a time from the end: a system made later may use an earlier one
+        while (!_systems.empty()) {
+            _systems.pop_back();
+        }
         const auto forget = [](auto&& self, SceneNode& node) -> void {
             // A node without a scene has no cached place
             if (TransformComponent* const transform = node.FindTransform()) {
@@ -53,12 +60,20 @@ namespace BECore {
         // Read once: a handler that switches the active scene does not cut the pass in progress
         const bool active = IsActive();
         const SceneEvents::SceneFixedUpdateEvent fixedEvent(time.GetFixedDeltaTime());
+        const SceneEvents::SceneSimulationEvent simulationEvent(time.GetFixedDeltaTime());
         for (uint32_t step = 0; step < time.GetFixedStepCount(); ++step) {
-            BE_PROFILE_SCOPE("SceneFixedUpdateEvent");
-            if (active) {
-                _fixedUpdaters.Run(&fixedEvent);
+            {
+                BE_PROFILE_SCOPE("SceneFixedUpdateEvent");
+                if (active) {
+                    _fixedUpdaters.Run(&fixedEvent);
+                }
+                SceneEvents::SceneFixedUpdateEvent::Emit(time.GetFixedDeltaTime());
             }
-            SceneEvents::SceneFixedUpdateEvent::Emit(time.GetFixedDeltaTime());
+            BE_PROFILE_SCOPE("SceneSimulationEvent");
+            if (active) {
+                _simulationUpdaters.Run(&simulationEvent);
+            }
+            SceneEvents::SceneSimulationEvent::Emit(time.GetFixedDeltaTime());
         }
         BE_PROFILE_SCOPE("SceneUpdateEvent");
         if (active) {
@@ -411,6 +426,7 @@ namespace BECore {
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), held);
         node._parent = target;
         node.InvalidateWorlds();
+        ++_moveCount;
         return true;
     }
 
@@ -486,19 +502,36 @@ namespace BECore {
 
     void Scene::DropUpdaters(IComponent& component) {
         // The lists scan every entry: a scene with no updating component pays nothing for an edit
-        if (_frameUpdaters.IsEmpty() && _fixedUpdaters.IsEmpty()) {
+        if (_frameUpdaters.IsEmpty() && _fixedUpdaters.IsEmpty() && _simulationUpdaters.IsEmpty()) {
             return;
         }
         _frameUpdaters.Remove(component);
         _fixedUpdaters.Remove(component);
+        _simulationUpdaters.Remove(component);
     }
 
     size_t Scene::GetUpdaterCount(SceneUpdateKind kind) const {
-        return kind == SceneUpdateKind::Frame ? _frameUpdaters.GetCount() : _fixedUpdaters.GetCount();
+        switch (kind) {
+            case SceneUpdateKind::Frame:
+                return _frameUpdaters.GetCount();
+            case SceneUpdateKind::Fixed:
+                return _fixedUpdaters.GetCount();
+            case SceneUpdateKind::Simulation:
+                return _simulationUpdaters.GetCount();
+        }
+        return 0;
     }
 
     SceneUpdateList& Scene::GetUpdateList(SceneUpdateKind kind) {
-        return kind == SceneUpdateKind::Frame ? _frameUpdaters : _fixedUpdaters;
+        switch (kind) {
+            case SceneUpdateKind::Frame:
+                return _frameUpdaters;
+            case SceneUpdateKind::Fixed:
+                return _fixedUpdaters;
+            case SceneUpdateKind::Simulation:
+                break;
+        }
+        return _simulationUpdaters;
     }
 
     void Scene::ReleaseSubtree(SceneNode& node) {
