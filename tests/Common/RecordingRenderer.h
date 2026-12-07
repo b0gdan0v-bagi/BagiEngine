@@ -10,6 +10,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/TexelContent.h>
 #include <BECore/Renderer/TextureMips.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -21,10 +22,11 @@
 
 namespace BECore::Tests {
 
-    /// A texture that holds the pixels it was made from. Made by RecordingRenderer::CreateTexture().
+    /// A texture that holds the pixels it was made from. Made by RecordingRenderer::CreateTexture() and CreateDataTexture().
     class RecordedTexture : public ITexture {
     public:
-        RecordedTexture(Vector<uint8_t> rgba, uint32_t width, uint32_t height, TextureMips mips = TextureMips::Full()) : _rgba(std::move(rgba)), _width(width), _height(height), _requestedMips(mips) {}
+        RecordedTexture(Vector<uint8_t> rgba, uint32_t width, uint32_t height, TextureMips mips = TextureMips::Full(), TexelContent content = TexelContent::Color)
+            : _rgba(std::move(rgba)), _width(width), _height(height), _requestedMips(mips), _content(content) {}
 
         ResourceState GetState() const override {
             return ResourceState::Loaded;
@@ -57,11 +59,17 @@ namespace BECore::Tests {
             return _requestedMips;
         }
 
+        /// Data for a texture of CreateDataTexture()
+        [[nodiscard]] TexelContent GetContent() const {
+            return _content;
+        }
+
     private:
         Vector<uint8_t> _rgba;
         uint32_t _width = 0;
         uint32_t _height = 0;
         TextureMips _requestedMips;
+        TexelContent _content = TexelContent::Color;
     };
 
     CORE_ENUM(DrawKind, uint8_t, Rect, Texture, Geometry, Batch)
@@ -121,12 +129,10 @@ namespace BECore::Tests {
 
         using IRenderer::CreateTexture;
         IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override {
-            if (!rgba || width == 0 || height == 0) {
-                return {};
-            }
-            ++texturesCreated;
-            CountTextureUpload(width, height);
-            return New<RecordedTexture>(Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, mips);
+            return RecordTexture(rgba, width, height, mips, TexelContent::Color);
+        }
+        IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override {
+            return RecordTexture(rgba, width, height, TextureMips::Full(), TexelContent::Data);
         }
 
         using ImageDecoder = MoveOnlyFunction<std::expected<PixelBuffer, String>(Span<const uint8_t>, uint32_t)>;
@@ -273,6 +279,15 @@ namespace BECore::Tests {
             Vector<GeometryVertex> vertices;
             Vector<int> indices;
         };
+
+        IntrusivePtr<ITexture> RecordTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) {
+            if (!rgba || width == 0 || height == 0) {
+                return {};
+            }
+            ++texturesCreated;
+            CountTextureUpload(width, height);
+            return New<RecordedTexture>(Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, mips, content);
+        }
 
         IntrusivePtr<IGpuDevice> _gpuDevice;
         ImageDecoder _imageDecoder;

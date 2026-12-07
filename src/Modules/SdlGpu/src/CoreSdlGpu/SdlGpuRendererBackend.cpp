@@ -676,7 +676,14 @@ namespace BECore {
         if (!_device) {
             return {};
         }
-        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, width, height, mips);
+        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, width, height, mips, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuTexture::Create(*this, *_device, _objects, TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
     }
 
     IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {

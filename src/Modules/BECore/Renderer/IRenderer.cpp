@@ -25,6 +25,10 @@ namespace BECore {
         return std::unexpected(Format("{} decodes no images", GetTypeMeta().typeName));
     }
 
+    IntrusivePtr<ITexture> IRenderer::CreateDataTexture(const uint8_t* /*rgba*/, uint32_t /*width*/, uint32_t /*height*/) {
+        return {};
+    }
+
     std::expected<IGpuDevice*, String> RequireGpuDevice(IRenderer& renderer) {
         if (IGpuDevice* device = renderer.GetGpuDevice()) {
             return device;

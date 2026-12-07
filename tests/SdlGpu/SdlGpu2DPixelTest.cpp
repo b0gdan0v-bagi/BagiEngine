@@ -35,6 +35,10 @@ namespace BECore::Tests {
         ForEach2DBackend([](SdlGpuRendererBackend& backend) { ExpectAShrunkCheckerOfTransparentTexelsNotToBeDarkened(backend); });
     }
 
+    TEST(SdlGpu2DPixelTest, ADataTextureIsSampledAsItsValues) {
+        ForEach2DBackend([](SdlGpuRendererBackend& backend) { ExpectADataTextureToBeSampledAsItsValues(backend); });
+    }
+
     TEST(SdlGpu2DPixelTest, ATriangleOfDrawGeometryFillsItsHalfOfTheSquare) {
         ForEach2DBackend([](SdlGpuRendererBackend& backend) { ExpectATriangleOfDrawGeometryToFillItsHalfOfTheSquare(backend); });
     }

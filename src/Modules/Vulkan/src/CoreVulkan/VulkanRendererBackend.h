@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/TexelContent.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanDevice.h>
@@ -80,6 +81,7 @@ namespace BECore {
         [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
         using IRenderer::CreateTexture;
         IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
+        IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
 
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         void SetRenderTarget(IRenderTarget* target) override;
@@ -204,6 +206,9 @@ namespace BECore {
 
         // Acquires into _currentImageIndex, rebuilding an out-of-date swapchain once. False when the frame is to be skipped.
         bool AcquireSwapchainImage(uint32_t frameIdx, int pixelWidth, int pixelHeight);
+
+        // CreateTexture() and CreateDataTexture(); empty for a zero size, no pixels or a failed upload
+        [[nodiscard]] IntrusivePtr<ITexture> MakeMemoryTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content);
 
         // How a capture of the back buffer is read back, or why there can be none
         [[nodiscard]] std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView> FindCaptureOrder() const;

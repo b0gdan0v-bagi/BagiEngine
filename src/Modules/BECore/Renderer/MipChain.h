@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Renderer/TexelContent.h>
 #include <BECore/Renderer/TextureMips.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
@@ -9,10 +10,11 @@
 namespace BECore {
 
     /**
-     * @brief The mip chain of a picture, built on the CPU for every backend: levels 1 and further of a straight-alpha RGBA8 level 0.
+     * @brief The mip chain of a picture, built on the CPU for every backend: levels 1 and further of an RGBA8 level 0.
      *
-     * Each level is a box filter of the one before over the source texels a texel covers, so an odd side drops no row or column. The colour
-     * is averaged in linear light (the bytes are sRGB) and weighted by alpha, the alpha as it is. A texel that comes out with alpha 0 takes
+     * Each level is a box filter of the one before over the source texels a texel covers, so an odd side drops no row or column. Data
+     * (TexelContent::Data) is averaged as the bytes are, each channel alone. Colour has straight alpha and is averaged in linear light (the
+     * bytes are sRGB) and weighted by alpha, the alpha as it is. A texel that comes out with alpha 0 takes
      * the colour of the neighbours that have alpha, so filtering straight alpha makes no fringe. Level 0 stays the caller's: it is neither
      * kept nor changed. The static functions are also what a backend without mipmaps of its own chooses a level with.
      */
@@ -43,7 +45,7 @@ namespace BECore {
         [[nodiscard]] static float TexelsPerPixel(const GeometryVertex& a, const GeometryVertex& b, const GeometryVertex& c, float textureWidth, float textureHeight);
 
         /// Builds the levels @p mips allows from @p rgba, which holds `width * height * kTexelBytes` bytes, rows from the top
-        MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
+        MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content = TexelContent::Color);
 
         /// Level 0 included
         [[nodiscard]] uint32_t GetLevelCount() const {
