@@ -178,7 +178,7 @@ namespace BECore::Tests {
             return image;
         }
 
-        /// A renderer that draws nothing and keeps the default RequestCapture, like a backend that cannot read its output back
+        /// A renderer that draws nothing and keeps the default captures, like a backend that cannot read its output back
         class BlindRenderer : public RecordingRenderer {
         public:
             BlindRenderer() {
@@ -1026,6 +1026,17 @@ namespace BECore::Tests {
         Optional<CaptureResult> captured;
 
         renderer.RequestCapture([&captured](CaptureResult result) { captured = std::move(result); });
+
+        ASSERT_TRUE(captured.has_value());
+        ASSERT_FALSE(captured->has_value());
+        EXPECT_FALSE(captured->error().empty());
+    }
+
+    TEST(RendererCaptureDefaultTest, ARendererThatCannotReadATargetAnswersWithAnError) {
+        BlindRenderer renderer;
+        Optional<CaptureResult> captured;
+
+        renderer.RequestTargetCapture({}, [&captured](CaptureResult result) { captured = std::move(result); });
 
         ASSERT_TRUE(captured.has_value());
         ASSERT_FALSE(captured->has_value());

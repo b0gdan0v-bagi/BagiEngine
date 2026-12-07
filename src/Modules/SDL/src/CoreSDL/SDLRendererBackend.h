@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <Events/RenderEvents.h>
@@ -50,6 +51,8 @@ namespace BECore {
 
         /// Serves the request just before the next SDL_RenderPresent with SDL_RenderReadPixels
         void RequestCapture(CaptureCallback callback) override;
+        /// Served at the same point, with the target bound for the read
+        void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
 
         SDL_Renderer* GetSDLRenderer() const {
             return _renderer;
@@ -110,6 +113,10 @@ namespace BECore {
         void OnRenderPresent();
         void PresentFrame();
         void ServeCapture();
+        /// Empties the pending request, its callback answered with an error
+        void SupersedeCapture();
+        /// The pixels of @p target, which must be one of this renderer; the back buffer is bound again on return
+        CaptureResult ReadTargetPixels(const IRenderTarget& target);
 
         /// Fills the scratch arrays from the vertices of @p batch and queues them: one SDL_RenderGeometryRaw, or one per run of equal mip level
         /// of its texture; false when there is no renderer, the texture is not ours or SDL refused
@@ -145,7 +152,8 @@ namespace BECore {
 
         SDL_Renderer* _renderer = nullptr;
         CaptureCallback _captureCallback;
-        Vector<SDLRenderTarget*> _targets;  // the live targets, not owned
+        IntrusivePtr<IRenderTarget> _captureTarget;  // what the pending request reads; null: the back buffer
+        Vector<SDLRenderTarget*> _targets;           // the live targets, not owned
         SDLRenderTarget* _currentTarget = nullptr;
         Color _nextTargetClear{0, 0, 0, 255};
         bool _frameOpen = false;  // between BeginFrame() and the present: Clear() then only names the colour of the next target

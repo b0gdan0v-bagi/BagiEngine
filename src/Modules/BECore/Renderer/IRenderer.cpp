@@ -1,5 +1,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <Generated/IRenderer.gen.hpp>
@@ -14,6 +15,12 @@ namespace BECore {
     void IRenderer::RequestCapture(CaptureCallback callback) {
         if (callback) {
             callback(std::unexpected(String("this renderer backend cannot read its output back")));
+        }
+    }
+
+    void IRenderer::RequestTargetCapture(IntrusivePtr<IRenderTarget> /*target*/, CaptureCallback callback) {
+        if (callback) {
+            callback(std::unexpected(String("this renderer backend cannot read a render target back")));
         }
     }
 

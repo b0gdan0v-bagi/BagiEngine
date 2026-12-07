@@ -139,6 +139,14 @@ namespace BECore {
         // an error. The default, for a backend that cannot read its output back, calls @p callback at once with an error.
         virtual void RequestCapture(CaptureCallback callback);
 
+        // RequestCapture() for @p target instead of the back buffer: @p callback gets the target as the frame being drawn leaves it, once, on the
+        // calling thread, from Present(), at the target's own size, alpha as the target holds it. The two share the one pending request: a newer
+        // one of either kind answers the older one with an error. A null target, a target of another backend or one whose renderer is gone is
+        // answered with an error. The backend keeps @p target alive until the request is answered or dropped. The default, for a backend that
+        // cannot read a target back, calls @p callback at once with an error.
+        // Not BE_FUNCTION, like RequestCapture() (a callback).
+        virtual void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback);
+
         // How the draws combine with the target (BlendMode.h; Alpha by default). State of the interface, like the view transform. Whoever sets
         // another mode puts the previous one back (ScopedBlendMode), so no mode leaks into a later draw.
         void SetBlendMode(BlendMode mode) {
