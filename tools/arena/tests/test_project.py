@@ -2,6 +2,7 @@
 
 import math
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -20,6 +21,12 @@ def test_the_rules_block_names_the_project(game, tmp_path):
     assert project.seed_ranges is None
     assert (project.seed_limit, project.scale_shift) == (arena_project.DEFAULT_SEED_LIMIT, arena_project.DEFAULT_SCALE_SHIFT)
     assert project.home == (tmp_path / "home").resolve() / "invented"
+
+
+def test_the_runs_home_is_the_ci_folders_unless_the_variable_names_another(tmp_path, monkeypatch):
+    assert arena_project.arena_home() == (tmp_path / "home").resolve()
+    monkeypatch.delenv(arena_project.HOME_ENV)
+    assert arena_project.arena_home() == Path.home() / ".bagi-ci" / "arena"
 
 
 def test_the_optional_keys(game):

@@ -45,7 +45,7 @@ The first fenced `json` block under `## Arena` of `<root>/.claude/rules/arena-pr
  "runTool": ["{python}", "{engine}/tools/arena/arena.py", "--root", "{root}"]}
 ```
 
-The runs' home (`<home>`) is `~/.claude/arena`, or `BAGI_ARENA_HOME`.
+The runs' home (`<home>`) is `~/.bagi-ci/arena`, or `BAGI_ARENA_HOME`. A person moves the runs left in `~/.claude/arena`: `mkdir -p ~/.bagi-ci && mv ~/.claude/arena ~/.bagi-ci/arena` (PowerShell: `mkdir -Force $HOME\.bagi-ci; Move-Item $HOME\.claude\arena $HOME\.bagi-ci\arena`). Only with no run live (stop it first; macOS would move it from under its worker), with `~/.bagi-ci/arena` not there yet (else the folder lands inside it) and before the first `start` with this runner (the new home has no list of played seeds). A moved run resumes: it holds no absolute path.
 
 ## Contract 1
 
@@ -79,7 +79,7 @@ A **task** (they are listed by name): `name`, what `start` takes; `title` and `d
 | `tables` | `[{"title", "columns", "rows"}]`; a cell is a string or a number |
 | `log` | the last lines of the run's log |
 
-**Size.** Every value is cut first (limits: the head of `arena_list.py`): a table that lost rows says so in its title, a long report ends with a note, only the latest finished runs are listed. An answer still too big loses, the oldest first: report, tables and log of finished runs; the descriptions of tasks; finished runs; then the same of live ones; at last tasks.
+**Size.** To fit, values are cut and then whole parts and entries dropped (limits and order: `arena_list.py`).
 
 **`list` reads files only:** it writes nothing, starts no program, verifies no copy and reads only the end of a log. A task file or a run that cannot be read is shown with its `problem` or `error`, an adapter that cannot be loaded is the problem of every task, and only a broken rules block fails the list.
 
@@ -189,10 +189,8 @@ What a command finds already done is no error. `speed` is participant x seed pai
 
 ## What a run does to the machine
 
-In `arena_host.py` what differs between systems takes the system and its calls as arguments, so every branch has a test on any of them. Portions have a low priority, a worker once it has taken its run (a low one could keep a busy PC from getting it there), a stop ends a portion with all it started, the PC is kept awake only while a run plays (a failure costs a line of the log), and the load shown is the whole PC's.
+Portions have a low priority, a worker once it has taken its run (a low one could keep a busy PC from getting it there), a stop ends a portion with all it started, the PC is kept awake only while a run plays (a failure costs a line of the log), and the load shown is the whole PC's.
 
-- A worker gets no stream of its starter (a caller that reads the output of `start` would wait for the run), no terminal and, on Windows, leaves the starter's job when the job lets go. It reopens its stderr to append to the log: the handle it is passed would write over it on Windows.
-- The file of a lock holds no data: a lock of Windows is mandatory.
 - A worker ended from outside does not take its portion with it; the portion ends by itself.
 - On macOS a worker leaves the background band that the todo service's agent passes on before it takes a lock, as the last resort replaces the process (`tools/alltests/CLAUDE.md`, "What a run does to the machine").
 
