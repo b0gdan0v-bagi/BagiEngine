@@ -27,8 +27,8 @@ namespace BECore {
 
     /// What SceneSpatialSystem::PickAt() found
     struct SpatialHit {
-        const MeshRendererComponent* mesh = nullptr;
-        float depth = 0.0f;  ///< the view depth of the point where the ray enters the mesh
+        const IComponent* component = nullptr;  ///< a MeshRendererComponent or a ModelRendererComponent
+        float depth = 0.0f;                     ///< the view depth of the point where the ray enters it
     };
 
     /**
@@ -74,11 +74,11 @@ namespace BECore {
             return _modelRenderers;
         }
 
-        /// The target that takes the pointer on @p mesh: the first enabled one on its node, else on the nearest node above that has one
-        [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const MeshRendererComponent& mesh) const;
+        /// The target that takes the pointer on what @p drawn shows: the first enabled one on its node, else on the nearest node above that has one
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const IComponent& drawn) const;
 
         /**
-         * @brief The shown mesh nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into
+         * @brief The shown mesh or model nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into
          * (`Scene/Spatial/CLAUDE.md`, "Picking").
          *
          * Reads the components as they are now and needs no GPU device. Empty without a camera, before the first draw and off the output.
@@ -87,10 +87,10 @@ namespace BECore {
         [[nodiscard]] Optional<SpatialHit> PickAt(const Vec2& outputPoint) const;
 
         /**
-         * @brief The 3D pointer target under @p outputPoint: that of the mesh PickAt() finds there, null without a mesh or a target of it
+         * @brief The 3D pointer target under @p outputPoint: that of what PickAt() finds there, null without a hit or a target of it
          *
-         * Inside a dispatch of UIInput the pick is made once and kept for every target that asks about the same point, until a mesh
-         * renderer, a camera or a target joins or leaves. Outside one it is made at every call.
+         * Inside a dispatch of UIInput the pick is made once and kept for every target that asks about the same point, until a mesh or
+         * model renderer, a camera or a target joins or leaves. Outside one it is made at every call.
          */
         [[nodiscard]] const PointerTarget3DComponent* FindTargetAt(const Vec2& outputPoint);
 

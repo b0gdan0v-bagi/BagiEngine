@@ -48,6 +48,7 @@ namespace BECore {
             _pose.locals.clear();
             _nodeMatrices.clear();
             _palettes.clear();
+            _arePoseBoundsStale = true;
         }
         if (_system != nullptr) {
             _system->OnModelChanged({});
@@ -69,6 +70,26 @@ namespace BECore {
         for (size_t i = 0; i < model.skins.size(); ++i) {
             ComputeSkinPalette(model.skins[i], GetNodeMatrices(), _palettes[i]);
         }
+        _arePoseBoundsStale = true;
+    }
+
+    const Optional<ModelBounds>& ModelRendererComponent::GetPoseBounds() const {
+        if (_arePoseBoundsStale) {
+            _arePoseBoundsStale = false;
+            _poseBounds.reset();
+            if (_resource) {
+                VisitPosedBounds(_resource->GetData(), _resource->GetMeshBounds(), GetNodeMatrices(), GetSkinPalettes(), [this](const Mat4& matrix, const ModelBounds& bounds) {
+                    const ModelBounds moved = TransformBounds(matrix, bounds);
+                    if (!_poseBounds) {
+                        _poseBounds = moved;
+                        return;
+                    }
+                    _poseBounds->min = {std::min(_poseBounds->min.x, moved.min.x), std::min(_poseBounds->min.y, moved.min.y), std::min(_poseBounds->min.z, moved.min.z)};
+                    _poseBounds->max = {std::max(_poseBounds->max.x, moved.max.x), std::max(_poseBounds->max.y, moved.max.y), std::max(_poseBounds->max.z, moved.max.z)};
+                });
+            }
+        }
+        return _poseBounds;
     }
 
 }  // namespace BECore

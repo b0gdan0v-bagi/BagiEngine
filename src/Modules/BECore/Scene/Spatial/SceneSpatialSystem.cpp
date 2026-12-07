@@ -11,6 +11,7 @@
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
+#include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Events/ApplicationEvents.h>
 
@@ -32,29 +33,6 @@ namespace BECore {
         template <typename T>
         void RemoveFrom(Vector<const T*>& components, const T& component) {
             components.erase(std::remove(components.begin(), components.end(), &component), components.end());
-        }
-
-        /// The view depth at which @p ray, one of Camera3D::MakeRay(), enters the drawn side of the mesh of @p component; empty when it does not
-        Optional<float> EnterMesh(const MeshRendererComponent& component, const Ray3& ray) {
-            const SpatialMeshKey key = component.GetMeshKey();
-            if (!key.HasGeometry()) {
-                return std::nullopt;
-            }
-            const Mat4 world = GetSpatialWorld(component.GetNode());
-            const Optional<Mat4> toMesh = world.Inverse();
-            if (!toMesh) {
-                return std::nullopt;
-            }
-            const Ray3 local{toMesh->TransformPoint(ray.origin), toMesh->TransformDirection(ray.direction)};
-            if (key.shape == MeshShape::Plane) {
-                // A mirroring matrix turns the winding over, so the renderer then draws the -Y side instead
-                const bool isMirrored = Dot(Cross(world.Column(0).XYZ(), world.Column(1).XYZ()), world.Column(2).XYZ()) < 0.0f;
-                const float towardFront = isMirrored ? local.direction.y : -local.direction.y;
-                if (!(towardFront > 0.0f)) {
-                    return std::nullopt;
-                }
-            }
-            return local.EnterBox(key.size * 0.5f);
         }
 
         BoxMeshData BuildMeshData(const SpatialMeshKey& key) {
@@ -213,15 +191,28 @@ namespace BECore {
         const Ray3 ray = eye->MakeRay(ndc, output.x / output.y);
 
         Optional<SpatialHit> nearest;
-        for (const MeshRendererComponent* component : _renderers) {
-            if (!IsShown(*component)) {
-                continue;
-            }
-            const Optional<float> depth = EnterMesh(*component, ray);
+        const IComponent* tested = nullptr;
+        const auto take = [&ray, &eye, &nearest, &tested](const SpatialBox& box) {
+            const Optional<float> depth = EnterSpatialBox(box, ray);
             // Only what lies between the planes is drawn; of two at one depth the first stays, as it does in the depth test
             if (depth && *depth >= eye->nearPlane && *depth <= eye->farPlane && (!nearest || *depth < nearest->depth)) {
-                nearest = SpatialHit{component, *depth};
+                nearest = SpatialHit{tested, *depth};
             }
+        };
+        for (const MeshRendererComponent* component : _renderers) {
+            if (IsShown(*component)) {
+                tested = component;
+                VisitSpatialBoxes(*component, take);
+            }
+        }
+        for (const ModelRendererComponent* component : _modelRenderers) {
+            const Optional<ModelBounds>& around = component->GetPoseBounds();
+            // One box around the model first: a model has a box per joint to test
+            if (!around || !IsShown(*component) || !EnterSpatialBox({GetSpatialWorld(component->GetNode()), (around->min + around->max) * 0.5f, (around->max - around->min) * 0.5f}, ray)) {
+                continue;
+            }
+            tested = component;
+            VisitSpatialBoxes(*component, take);
         }
         return nearest;
     }
@@ -232,15 +223,15 @@ namespace BECore {
             return _targetPick->target;
         }
         const Optional<SpatialHit> hit = PickAt(outputPoint);
-        const PointerTarget3DComponent* const target = hit ? FindTargetOf(*hit->mesh) : nullptr;
+        const PointerTarget3DComponent* const target = hit ? FindTargetOf(*hit->component) : nullptr;
         if (dispatch) {
             _targetPick = TargetPick{*dispatch, outputPoint, target};
         }
         return target;
     }
 
-    const PointerTarget3DComponent* SceneSpatialSystem::FindTargetOf(const MeshRendererComponent& mesh) const {
-        for (const SceneNode* node = &mesh.GetNode(); node != nullptr; node = node->GetParent()) {
+    const PointerTarget3DComponent* SceneSpatialSystem::FindTargetOf(const IComponent& drawn) const {
+        for (const SceneNode* node = &drawn.GetNode(); node != nullptr; node = node->GetParent()) {
             const auto found = std::find_if(_targets.begin(), _targets.end(), [node](const PointerTarget3DComponent* target) { return target->IsEnabled() && target->TryGetNode() == node; });
             if (found != _targets.end()) {
                 return *found;

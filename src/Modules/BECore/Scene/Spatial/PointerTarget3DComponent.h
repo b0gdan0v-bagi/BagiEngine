@@ -8,7 +8,7 @@ namespace BECore {
     class SceneSpatialSystem;
 
     /**
-     * @brief The base of a game's pointer targets in 3D: it takes the pointer where a mesh of its node, or of a node below, is the nearest
+     * @brief The base of a game's pointer targets in 3D: it takes the pointer where a mesh or model of its node, or of a node below, is the nearest
      * one (`Scene/Spatial/CLAUDE.md`, "Pointer targets").
      *
      * The callbacks, the press, the hover and the rules for a callback that destroys the component are those of PointerTargetComponent. What

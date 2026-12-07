@@ -103,7 +103,7 @@ namespace BECore::Tests {
         /// The name of the node whose mesh is picked at @p pixel, empty for none
         StringView PickedAt(const Vec2& pixel) const {
             const Optional<SpatialHit> hit = PickAt(pixel);
-            return hit ? hit->mesh->GetNode().GetName().ToStringView() : StringView{};
+            return hit ? hit->component->GetNode().GetName().ToStringView() : StringView{};
         }
 
         float DepthAt(const Vec2& pixel) const {

@@ -11,9 +11,10 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
-#include <BECore/Scene/Spatial/SpatialWorld.h>
+#include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/UI/UIControl.h>
 #include <Generated/SceneClickControl.gen.hpp>
 
@@ -49,7 +50,7 @@ namespace BECore {
 
         struct ClickPoint {
             Vec2 output;
-            const IUIInputHandler* target = nullptr;  // the 3D target of the mesh there; compared only
+            const IUIInputHandler* target = nullptr;  // the 3D target of what is there; compared only
         };
 
         bool IsAtOrBelow(const SceneNode& node, const SceneNode& top) {
@@ -61,19 +62,36 @@ namespace BECore {
             return false;
         }
 
-        /// The mesh renderers a click on @p node may land on: those on it and below it, but for the ones a 3D target below it has as its own
-        Vector<const MeshRendererComponent*> CollectMeshes(const SceneSpatialSystem& system, const SceneNode& node) {
-            Vector<const MeshRendererComponent*> meshes;
-            for (const MeshRendererComponent* mesh : system.GetRenderers()) {
-                if (!IsAtOrBelow(mesh->GetNode(), node)) {
+        /// A box of a mesh or model renderer that a click on the node may land on
+        struct ClickBox {
+            const IComponent* component = nullptr;
+            SpatialBox box;
+        };
+
+        struct ClickBoxes {
+            size_t ownCount = 0;  // the renderers the node has as its own, shown or not
+            Vector<ClickBox> boxes;
+        };
+
+        /**
+         * Adds the renderers of @p components that a click on @p node may land on: those on it and below it, but for the ones a 3D target below
+         * it has as its own; of the shown ones their boxes
+         */
+        template <typename TRenderer>
+        void CollectBoxes(const SceneSpatialSystem& system, const SceneNode& node, const Vector<const TRenderer*>& components, ClickBoxes& out) {
+            for (const TRenderer* component : components) {
+                if (!IsAtOrBelow(component->GetNode(), node)) {
                     continue;
                 }
-                const PointerTarget3DComponent* const target = system.FindTargetOf(*mesh);
-                if (target == nullptr || &target->GetNode() == &node || !IsAtOrBelow(target->GetNode(), node)) {
-                    meshes.push_back(mesh);
+                const PointerTarget3DComponent* const target = system.FindTargetOf(*component);
+                if (target != nullptr && &target->GetNode() != &node && IsAtOrBelow(target->GetNode(), node)) {
+                    continue;
+                }
+                ++out.ownCount;
+                if (SceneSpatialSystem::IsShown(*component)) {
+                    VisitSpatialBoxes(*component, [component, &out](const SpatialBox& box) { out.boxes.push_back({component, box}); });
                 }
             }
-            return meshes;
         }
 
         /// Where the output of the size @p output shows @p world; empty behind the camera and off the output
@@ -89,17 +107,19 @@ namespace BECore {
             return ProjectedPoint{point, clip.w};
         }
 
-        /// A point of the output where one of the meshes of @p node is the nearest one, or why there is none
+        /// A point of the output where a mesh or model of @p node is the nearest one, or why there is none
         std::expected<ClickPoint, String> FindClickPoint(const Scene& scene, const SceneNode& node) {
             const SceneSpatialSystem* const system = scene.FindSystem<SceneSpatialSystem>();
-            Vector<const MeshRendererComponent*> meshes = system != nullptr ? CollectMeshes(*system, node) : Vector<const MeshRendererComponent*>();
-            if (meshes.empty()) {
-                return std::unexpected(String("it has no mesh of its own, on it or below (a node below with a 3D target keeps its meshes)"));
+            ClickBoxes own;
+            if (system != nullptr) {
+                CollectBoxes(*system, node, system->GetRenderers(), own);
+                CollectBoxes(*system, node, system->GetModelRenderers(), own);
             }
-            meshes.erase(std::remove_if(meshes.begin(), meshes.end(), [](const MeshRendererComponent* mesh) { return !SceneSpatialSystem::IsShown(*mesh) || !mesh->GetMeshKey().HasGeometry(); }),
-                         meshes.end());
-            if (meshes.empty()) {
-                return std::unexpected(String("its meshes are hidden, disabled or of a size that draws nothing"));
+            if (own.ownCount == 0) {
+                return std::unexpected(String("it has no mesh or model of its own, on it or below (a node below with a 3D target keeps its own)"));
+            }
+            if (own.boxes.empty()) {
+                return std::unexpected(String("its meshes and models are hidden or disabled, or what is left draws nothing"));
             }
             const Optional<Camera3D> eye = system->FindViewCamera();
             if (!eye) {
@@ -111,14 +131,14 @@ namespace BECore {
             }
 
             const Mat4 viewProjection = eye->ProjectionMatrix(output.x / output.y) * eye->ViewMatrix();
-            const MeshRendererComponent* cover = nullptr;
+            const IComponent* cover = nullptr;
             bool isOnScreen = false;
             for (const Span<const Vec3> points : {Span<const Vec3>(kMiddlePoints), Span<const Vec3>(kCornerPoints)}) {
-                for (const MeshRendererComponent* mesh : meshes) {
-                    const Vec3 half = mesh->GetMeshKey().size * 0.5f;
-                    const Mat4 world = GetSpatialWorld(mesh->GetNode());
+                for (const auto& [component, box] : own.boxes) {
+                    const Vec3& half = box.halfExtents;
                     for (const Vec3& unit : points) {
-                        const Optional<ProjectedPoint> point = ProjectToOutput(viewProjection, output, world.TransformPoint({unit.x * half.x, unit.y * half.y, unit.z * half.z}));
+                        const Vec3 world = box.world.TransformPoint(box.center + Vec3{unit.x * half.x, unit.y * half.y, unit.z * half.z});
+                        const Optional<ProjectedPoint> point = ProjectToOutput(viewProjection, output, world);
                         if (!point) {
                             continue;
                         }
@@ -127,12 +147,12 @@ namespace BECore {
                         if (!hit) {
                             continue;
                         }
-                        if (std::find(meshes.begin(), meshes.end(), hit->mesh) != meshes.end()) {
-                            return ClickPoint{point->output, system->FindTargetOf(*hit->mesh)};
+                        if (std::any_of(own.boxes.begin(), own.boxes.end(), [&hit](const ClickBox& mine) { return mine.component == hit->component; })) {
+                            return ClickPoint{point->output, system->FindTargetOf(*hit->component)};
                         }
-                        // A mesh farther than the point is behind a side of this one that is not drawn, and covers nothing
+                        // What is farther than the point is behind a side of this box that is not drawn, and covers nothing
                         if (hit->depth < point->depth) {
-                            cover = hit->mesh;
+                            cover = hit->component;
                         }
                     }
                 }
@@ -140,7 +160,8 @@ namespace BECore {
             if (cover != nullptr) {
                 String path;
                 AppendSceneNodePath(path, cover->GetNode());
-                return std::unexpected(Format("it is covered: the mesh of node '{}' is the nearest one where it was tried", ShownClientText(path)));
+                const StringView kind = cover->Is<ModelRendererComponent>() ? "model" : "mesh";
+                return std::unexpected(Format("it is covered: the {} of node '{}' is the nearest one where it was tried", kind, ShownClientText(path)));
             }
             if (isOnScreen) {
                 return std::unexpected(String("it cannot be hit: it faces away from the camera or lies outside the near and far planes"));
@@ -199,10 +220,11 @@ namespace BECore {
 
     void RegisterSceneClickControl(ControlService& service, SceneProvider activeScene) {
         service.RegisterHandler("scene_click", [&service, scene = std::move(activeScene)](ControlCall& call) mutable { HandleSceneClick(call, service, scene); });
-        service.DescribeMethod("scene_click", {"Clicks a 3D node of the active scene by name, as a person does, at a point where one of its meshes is the nearest; a screen point is click_at",
-                                               {{"node", "any", true, "The node: its path (a string) or its id (an integer, as scene_tree lists it)"},
-                                                {"button", "string", false, "\"left\" (default), \"right\" or \"middle\""},
-                                                {"which", "number", false, "The pointer id, default 0"}}});
+        service.DescribeMethod("scene_click",
+                               {"Clicks a 3D node of the active scene by name, as a person does, at a point where one of its meshes or models is the nearest; a screen point is click_at",
+                                {{"node", "any", true, "The node: its path (a string) or its id (an integer, as scene_tree lists it)"},
+                                 {"button", "string", false, "\"left\" (default), \"right\" or \"middle\""},
+                                 {"which", "number", false, "The pointer id, default 0"}}});
     }
 
 }  // namespace BECore

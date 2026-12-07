@@ -69,6 +69,9 @@ namespace BECore {
             return {_palettes.data(), _palettes.size()};
         }
 
+        /// A box around what is drawn, in the space of the model, made at the first call after a pose; empty without anything to draw
+        [[nodiscard]] const Optional<ModelBounds>& GetPoseBounds() const;
+
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Model)) PoolString _model;  ///< empty shows nothing
 
     private:
@@ -79,6 +82,8 @@ namespace BECore {
         ModelPose _pose;
         Vector<Mat4> _nodeMatrices;
         Vector<Vector<Mat4>> _palettes;
+        mutable Optional<ModelBounds> _poseBounds;
+        mutable bool _arePoseBoundsStale = true;
         SceneSpatialSystem* _system = nullptr;  // set while registered
     };
 

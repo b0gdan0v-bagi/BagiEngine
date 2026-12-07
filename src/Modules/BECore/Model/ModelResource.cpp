@@ -44,6 +44,7 @@ namespace BECore {
         auto model = New<ModelResource>();
         model->_path = path;
         model->_data = std::move(data);
+        model->_meshBounds = ComputeMeshBounds(model->_data);
         model->_state = ResourceState::Loaded;
         return model;
     }
@@ -64,7 +65,14 @@ namespace BECore {
     }
 
     uint64_t ModelResource::GetMemoryUsage() const {
-        return sizeof(ModelResource) + HeapBytesOf(_data);
+        uint64_t bounds = HeapBytes(_meshBounds);
+        for (const Vector<ModelPrimitiveBounds>& mesh : _meshBounds) {
+            bounds += HeapBytes(mesh);
+            for (const ModelPrimitiveBounds& primitive : mesh) {
+                bounds += HeapBytes(primitive.joints);
+            }
+        }
+        return sizeof(ModelResource) + HeapBytesOf(_data) + bounds;
     }
 
     PoolString ModelResource::GetTypeName() const {

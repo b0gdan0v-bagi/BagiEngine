@@ -21,10 +21,10 @@ namespace BECore {
     };
 
     /**
-     * @brief Registers the control API method that clicks a 3D node by name: `scene_click`, at a point where one of its meshes is the nearest,
+     * @brief Registers the control API method that clicks a 3D node by name: `scene_click`, at a point where one of its meshes or models is the nearest,
      * through `UIInput` as `click_at` does.
      *
-     * Which meshes and points count, shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handler.
+     * Which renderers and points count, shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handler.
      */
     void RegisterSceneClickControl(ControlService& service, SceneProvider activeScene);
 

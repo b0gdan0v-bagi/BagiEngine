@@ -32,6 +32,10 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 
 A pose is a local translation, rotation and scale per node. `ResetToRest()`, then any number of `SampleClip()` (each writes only what its clip animates, so a later one wins where two meet), `ComputeWorldMatrices()`, `ComputeSkinPalette()` per skin. A joint's matrix is `world[joint] * inverseBind`: the transform of the node that holds the skinned mesh is left out, as glTF says, so whoever draws a skin puts the model's own matrix before the palette and not that node's.
 
+## Boxes for picking (`ModelPickBounds.h`)
+
+Picking tests boxes, not triangles, so it needs no GPU and costs little: `ComputeMeshBounds()` takes them from the vertices at rest once (a `ModelResource` is made with them) and `VisitPosedBounds()` places them in a pose by the rules of `AppendInstances()` ("On the GPU"). A joint's box holds the vertices the joint moves at all, so the boxes of two neighbours overlap where the skin blends.
+
 ## On the GPU (`ModelRenderData.h`)
 
 One `ModelRenderData` per model and renderer holds the meshes and textures; everything that shows the model shares it, and `AppendInstances()` turns a pose into the `MeshInstance`s of a `Scene3D`. Release it before the renderer dies, and with textures only after `IRenderer::WaitIdle()`. Images are decoded and their mips built where it is made, on the main thread.

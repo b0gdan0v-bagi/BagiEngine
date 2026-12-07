@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Model/ModelData.h>
+#include <BECore/Model/ModelPickBounds.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Resource/IResource.h>
 
@@ -30,10 +31,16 @@ namespace BECore {
             return _data;
         }
 
+        /// ComputeMeshBounds() of the data, made with it
+        [[nodiscard]] const ModelMeshBounds& GetMeshBounds() const {
+            return _meshBounds;
+        }
+
     private:
         PoolString _path;
         ResourceState _state = ResourceState::Unloaded;
         ModelData _data;
+        ModelMeshBounds _meshBounds;
     };
 
 }  // namespace BECore
