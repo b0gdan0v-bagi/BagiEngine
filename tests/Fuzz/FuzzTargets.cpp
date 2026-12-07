@@ -26,6 +26,7 @@ namespace BECore::Fuzz {
             {"AudioWav", &FuzzAudioWav, "audio_wav", 1},
             {"AudioFlac", &FuzzAudioFlac, "audio_flac", 1},
             {"Glb", &FuzzGlb, "glb", 1},
+            {"JpegSides", &FuzzJpegSides, "jpeg", 1},
         };
         return targets;
     }

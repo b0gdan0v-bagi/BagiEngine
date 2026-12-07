@@ -17,6 +17,11 @@ namespace BECore {
         constexpr size_t kDoubleSidedVariant = 2;
         constexpr size_t kSkinnedVariant = 3;
         constexpr size_t kSkinnedDoubleSidedVariant = 4;
+        // The places of the shadow variants (Renderer3D::kShadowVariantCount)
+        constexpr size_t kPlainShadowVariant = 0;
+        constexpr size_t kDoubleSidedShadowVariant = 1;
+        constexpr size_t kSkinnedShadowVariant = 2;
+        constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
         constexpr Vec3 kWorldUp{0.0f, 1.0f, 0.0f};
         constexpr Vec3 kSteepLightUp{0.0f, 0.0f, 1.0f};
         constexpr float kSteepLightY = 0.99f;  // a light nearer to the vertical than this has no use for the world's up
@@ -99,7 +104,10 @@ namespace BECore {
         }
 
         size_t ShadowVariantOf(const InstanceBatch& draw) {
-            return (draw.skinned ? 2 : 0) + (draw.doubleSided ? 1 : 0);
+            if (draw.skinned) {
+                return draw.doubleSided ? kSkinnedDoubleSidedShadowVariant : kSkinnedShadowVariant;
+            }
+            return draw.doubleSided ? kDoubleSidedShadowVariant : kPlainShadowVariant;
         }
 
         /// Sets the pipeline of the draws of a pass, and with it the Frame block, which a change of pipeline drops

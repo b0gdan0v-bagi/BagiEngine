@@ -103,6 +103,10 @@ namespace BECore::Fuzz {
     /// agree) and its clips sample; a refusal is a line for the log; the same bytes give the same answer
     void FuzzGlb(const uint8_t* data, size_t size);
 
+    /// ReadJpegSides (BECore/Renderer): sides of 16 bits or a refusal that is a line for the log; the walk ends at the first end marker, so
+    /// what follows an accepted file and an accepted start of a file change nothing
+    void FuzzJpegSides(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 
