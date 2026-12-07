@@ -1,14 +1,20 @@
-// The physics scene of `BagiDemo --physics` (config/SceneConfig.xml, Components/DemoShapeComponent.h): the shipped content under fixed steps, and
-// what the demo draws of the shapes the engine has no renderer for.
+// The physics scene of `BagiDemo --physics` (config/SceneConfig.xml, config/nodes/DemoBall.xml, Components/): the shipped content under fixed steps,
+// the balls poured by the pointer and by the panel, and what the demo draws of the shapes the engine has no renderer for. The demo's configs are not
+// mounted in the test environment: the node file and the words are read from the source folder.
 
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/UI/UIStrings.h>
+#include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Demo/Components/DemoPhysicsFieldComponent.h>
 #include <Demo/Components/DemoShapeComponent.h>
 #include <EASTL/algorithm.h>
 #include <Physics/Components/BoxColliderComponent.h>
@@ -30,6 +36,12 @@ namespace BECore::Demo::Tests {
 
         constexpr int kSecond = 32;  // frames of kFrame
         constexpr float kTolerance = 0.01f;
+        constexpr const char* kField = "PhysicsField";
+        constexpr const char* kPanel = "PhysicsPanel";
+        constexpr const char* kPortion = "PhysicsPortion";
+        constexpr Rect kInsideWalls{40.0f, 80.0f, 900.0f, 616.0f};
+        // A ball falls this far at most in the frame that drops it
+        constexpr float kFirstFall = 2.0f;
 
         template <typename T>
         bool HasBelow(const SceneNode& node) {
@@ -57,15 +69,25 @@ namespace BECore::Demo::Tests {
             const Vector<String> physicsFlag{String(DemoPhysicsNames::flag)};
             CoreManager::GetCommandLine().Set({physicsFlag.data(), physicsFlag.size()});
 
+            auto strings = XmlConfig::Create();
+            const Path file = DemoRoot() / "config" / "UIStrings.xml";
+            ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
+            ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
+
             ASSERT_NO_FATAL_FAILURE(LoadScene());
             ASSERT_EQ(GetScene().GetName(), DemoPhysicsNames::scene);
             GiveTextures();
+            _field = Node(kField).GetComponent<DemoPhysicsFieldComponent>();
+            ASSERT_TRUE(_field);
+            _field->UseNodeLoader(MakeDirectoryNodeLoader(DemoRoot() / "config"));
             _log.emplace();
         }
 
         void TearDown() override {
             _log.reset();
+            _field.Reset();
             DemoSceneFixture::TearDown();
+            CoreManager::GetUIStrings().Clear();
             CoreManager::GetCommandLine().Set({_arguments.data(), _arguments.size()});
         }
 
@@ -74,6 +96,28 @@ namespace BECore::Demo::Tests {
                 Update();
             }
             Draw();
+        }
+
+        /// A left click on the scene at @p point, after a draw so that the order of the pointer targets is current
+        void PressField(Vec2 point) {
+            Draw();
+            BECore::Tests::PressLeftAt(point.x, point.y);
+            CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(point.x, point.y, false));
+        }
+
+        void PressPortion() {
+            ClickOn(Component<UICanvasComponent>(kPanel), kPortion);
+        }
+
+        /// The balls in the field, the oldest first
+        const SceneNode::ChildList& Balls() const {
+            return Node(kField).GetChildren();
+        }
+
+        static Vec2 CentreOf(const SceneNode& node) {
+            const Optional<NodeBox> box = FindNodeBox(node);
+            EXPECT_TRUE(box) << node.GetName().CStr();
+            return box ? box->GetBoxToScene().TransformPoint(box->GetSize() * 0.5f) : Vec2();
         }
 
         /// What the DemoShapeComponent of @p node draws, in scene units (the view of the scene is the output)
@@ -94,6 +138,7 @@ namespace BECore::Demo::Tests {
 
         Vector<String> _arguments;
         Optional<BECore::Tests::LogRecorder> _log;
+        IntrusivePtr<DemoPhysicsFieldComponent> _field;
     };
 
     // A body or a shape that the physics refuses is logged, so a clean log says the content is taken whole
@@ -117,6 +162,84 @@ namespace BECore::Demo::Tests {
         EXPECT_TRUE(HasBelow<CapsuleColliderComponent>(root));
         EXPECT_TRUE(HasBelow<Polygon2DColliderComponent>(root));
         EXPECT_TRUE(HasBelow<Chain2DColliderComponent>(root));
+    }
+
+    TEST_F(DemoPhysicsTest, APressOnTheFieldPoursThereStartingUnderThePointer) {
+        PressField({300.7f, 150.4f});
+
+        Update();
+
+        ASSERT_EQ(Balls().size(), 1u);
+        const SceneNode& ball = *Balls().front();
+        const Vec2 centre = CentreOf(ball);
+        EXPECT_EQ(centre.x, 300.0f);
+        EXPECT_NEAR(centre.y, 150.0f, kFirstFall);
+        const auto sprite = ball.GetComponent<SpriteRendererComponent>();
+        ASSERT_TRUE(sprite);
+        EXPECT_NE(CoreManager::GetTextureLibrary().GetSprite(sprite->_spriteId), nullptr);
+    }
+
+    TEST_F(DemoPhysicsTest, TheButtonPoursOnePortion) {
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+
+        Run(5 * kSecond);
+
+        EXPECT_EQ(Balls().size(), static_cast<size_t>(_field->_portion));
+        ExpectNothingLogged();
+    }
+
+    TEST_F(DemoPhysicsTest, PastTheCapTheOldestBallsGo) {
+        _field->_portion = 5;
+        _field->_maxBalls = 8;
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Run(kSecond);
+        ASSERT_EQ(Balls().size(), 5u);
+        const IntrusivePtr<SceneNode> first = Balls().front();
+
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        Run(kSecond);
+
+        EXPECT_EQ(Balls().size(), 8u);
+        EXPECT_EQ(first->TryGetScene(), nullptr);
+    }
+
+    // A full field, poured against the walls as well as by the button: none is squeezed out by the pile or the windmill
+    TEST_F(DemoPhysicsTest, AFullFieldSettlesInsideTheWalls) {
+        const Vec2 corners[] = {{41.0f, 81.0f}, {939.0f, 81.0f}, {41.0f, 695.0f}, {939.0f, 695.0f}, {490.0f, 600.0f}};
+        for (const Vec2 corner : corners) {
+            PressField(corner);
+            Run(2 * kSecond);
+        }
+        while (Balls().size() < static_cast<size_t>(_field->_maxBalls)) {
+            ASSERT_NO_FATAL_FAILURE(PressPortion());
+            Run(2 * kSecond);
+        }
+
+        Run(10 * kSecond);
+
+        ASSERT_EQ(Balls().size(), static_cast<size_t>(_field->_maxBalls));
+        for (const auto& ball : Balls()) {
+            const Vec2 centre = CentreOf(*ball);
+            EXPECT_TRUE(centre.x > kInsideWalls.x && centre.x < kInsideWalls.x + kInsideWalls.w) << centre.x << ", " << centre.y;
+            EXPECT_TRUE(centre.y > kInsideWalls.y && centre.y < kInsideWalls.y + kInsideWalls.h) << centre.x << ", " << centre.y;
+        }
+        ExpectNothingLogged();
+    }
+
+    TEST_F(DemoPhysicsTest, ASteadyFrameAfterAPourAllocatesNothing) {
+        ASSERT_NO_FATAL_FAILURE(PressPortion());
+        // As the application runs frames: the frame arena ends with each, or the draws would fill it chunk by chunk
+        const auto frames = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                Update();
+                Draw();
+                FrameArena::Advance();
+            }
+        };
+        // Long enough that the balls lie still and no list of the physics grows any more
+        frames(15 * kSecond);
+
+        BECore::Tests::ExpectNoAllocations([&] { frames(2 * kSecond); });
     }
 
     TEST_F(DemoPhysicsTest, TheShapeOfATurnedNodeIsDrawnWhereItStands) {

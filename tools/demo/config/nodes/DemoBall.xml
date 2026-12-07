@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- A ball of the physics scene, which DemoPhysicsFieldComponent pours. The radius is that of the orb as its sprite draws it in a box of this size -->
+<node contentVersion="7" name="DemoBall">
+  <components>
+    <component type="TransformComponent" x="0" y="0" />
+    <component type="RectComponent" width="24" height="24" />
+    <component type="SpriteRendererComponent" spriteId="DemoOrb" />
+    <component type="RigidBodyComponent" />
+    <component type="SphereColliderComponent" radius="10.125" restitution="0.3" />
+  </components>
+</node>

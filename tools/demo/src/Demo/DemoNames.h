@@ -60,6 +60,9 @@ namespace BECore::Demo {
     struct DemoPhysicsNames {
         static constexpr auto scene = "DemoPhysics"_intern;
         static constexpr StringView flag = "--physics";
+        static constexpr auto portionAction = "DemoPhysicsPortion"_intern;
+        // The node file of a ball
+        static constexpr auto ballPrefab = "nodes/DemoBall"_intern;
     };
 
     /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests

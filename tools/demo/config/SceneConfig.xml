@@ -686,6 +686,7 @@
             <component type="QuadRendererComponent">
               <color r="34" g="43" b="70" a="255" />
             </component>
+            <component type="DemoPhysicsFieldComponent" />
           </components>
         </node>
         <node name="Walls">
@@ -888,6 +889,29 @@
               </components>
             </node>
           </children>
+        </node>
+        <node name="PhysicsPanel" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIPanel" name="PhysicsControls" anchor="TopRight" x="-24" y="24" width="220" height="170" layout="Stack" direction="Vertical" padding="16" spacing="10" crossAlign="Stretch" color="44,56,92,255" cornerRadius="14">
+                  <children>
+                    <element type="UIElement" name="PhysicsPortion" height="56" fontSize="24" color="214,110,52,255" cornerRadius="10">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.physics.portion}" align="Center" verticalAlign="Center" wrap="false" />
+                        <component type="UIInputClicker" action="DemoPhysicsPortion" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="PhysicsHint" height="72" fontSize="18">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.physics.hint}" align="Center" verticalAlign="Center" />
+                      </components>
+                    </element>
+                  </children>
+                </element>
+              </elements>
+            </component>
+          </components>
         </node>
         <node ref="nodes/SceneSwitcher" />
       </nodes>
