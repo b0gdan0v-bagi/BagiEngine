@@ -293,6 +293,13 @@ namespace BECore::Tests {
         EXPECT_EQ(HitTest(frame, Tool::Scale, {20.0f, 0.0f}, 1.0f), Handle::None);
     }
 
+    TEST(GizmoGeometryTest, TheColliderToolLeavesTheNodesNoHandle) {
+        const Frame frame = FrameOf(kFlat);
+        for (const Vec2 point : {kFlatCenter, kFlatCenter + Vec2{kRingRadius, 0.0f}, Vec2{0.0f, 0.0f}}) {
+            EXPECT_EQ(HitTest(frame, Tool::Collider, point, 1.0f), Handle::None);
+        }
+    }
+
     TEST(GizmoGeometryTest, HitReachFollowsUnitsPerScreenPixel) {
         const Frame frame = FrameOf(kFlat);
         const Vec2 point = kFlatCenter + Vec2{10.0f, 0.0f};

@@ -104,15 +104,15 @@ namespace BECore {
         b2World_SetHitEventThreshold(_state->world, values.hitSpeedThreshold);
     }
 
-    void PhysicsWorld2D::Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>) {
+    bool PhysicsWorld2D::Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>) {
         if (_state->worlds.front() != &component) {
-            return;
+            return false;
         }
         BE_PROFILE_SCOPE("PhysicsWorld2D::Step");
         _state->bodies.Compact();
         _state->colliders.Compact();
         if (!IsBuilt() && !Build(component)) {
-            return;
+            return false;
         }
         ReadStructure();
         SyncPhysicsBodies(*_state, deltaTime);
@@ -127,6 +127,7 @@ namespace BECore {
         ++_state->stepCount;
         // Last: a handler may remove anything, the component this step is of included
         SendPhysicsContacts(*_state);
+        return true;
     }
 
     Span<const PhysicsContact> PhysicsWorld2D::GetContacts(PhysicsContactKind kind) const {

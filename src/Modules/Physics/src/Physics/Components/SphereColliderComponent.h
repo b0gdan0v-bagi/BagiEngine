@@ -1,6 +1,8 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <EASTL/algorithm.h>
 #include <Physics/Components/ColliderComponent.h>
 
 namespace BECore {
@@ -15,6 +17,12 @@ namespace BECore {
         /// In scene units, before the scale of the node
         [[nodiscard]] float GetRadius() const {
             return _radius;
+        }
+        void SetRadius(float radius);
+
+        /// The radius of the shape of a stored @p radius on a node whose box is @p box
+        [[nodiscard]] static float FitRadius(float radius, Vec2 box) {
+            return radius != 0.0f ? radius : 0.5f * eastl::min(box.x, box.y);
         }
 
         void BuildShape(ColliderShapeBuilder& builder) const override;

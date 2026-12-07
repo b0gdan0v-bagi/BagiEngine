@@ -2,12 +2,12 @@
 
 ## Overview
 
-2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## World (`PhysicsWorld2D`)
 
 - A scene system that every physics component makes and registers with, **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
-- `PhysicsWorld2DComponent` enables it. The first one registered runs; the others wait. The Box2D world is built at the first simulation step and dropped when the running component leaves, so a scene that is not stepped has none. A disabled one gets no step, which pauses the world.
+- `PhysicsWorld2DComponent` enables it. The first one registered runs; the others wait. The Box2D world is built at its first step and dropped when the running component leaves, so a scene that is not stepped has none. A disabled one gets no step, which pauses the world.
 - A write of `gravity` or `hitSpeedThreshold` applies at once; one of `unitsPerMeter` or `subSteps` drops the world, and the next step builds it **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached.
 - Threads (`physicsThreads` of the application config, or `SetThreadCount()`) are read at a build.
 
@@ -41,6 +41,17 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - Fields are not compared: a write reaches the live world through a setter or `OnPropertyWritten(field)`; with no field named, a body applies only the fields that differ from what it last took, so an inspector edit of the damping keeps the velocity reached.
 - A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A kinematic body writes nothing it has no velocity for: its node is the exact statement of where it was carried.
 - A component that leaves takes its body or shape at once; what is added waits for the step.
+
+## Pause, step and statistics
+
+`PhysicsSimulation` stops the physics apart from the game, to look at one step at a time.
+
+- The pause is one switch for the process, off by default, not saved and left alone by Play and Stop. A paused simulation pass steps nothing: writes from outside wait for the next step, and the contacts of the last one stay. A disabled world component pauses one world the same way.
+- `StepOnce()` is the component's own step with the fixed delta of `Time`, so it syncs, writes transforms and delivers contacts as a pass does, and works while the game is paused. Only the physics advances: no `SceneFixedUpdateEvent`, tween or task.
+- It is refused as `NotPlaying` while the scenes are edited (it would move the authored scene outside the undo history), `NotPaused`, or `NoWorld` (no active scene or world component, the running one disabled, or Box2D has no place for a world). `CheckStep()` asks the same without building anything, so it cannot foresee the last.
+- `MakeReport()` reads the world of the active scene; without a built one every number is 0. `contacts` counts the pairs Box2D tracks, touching or only close, not the entries of `GetContacts()`.
+- The control methods `physics_pause {paused?}` and `physics_step {}` (`PhysicsSimulationControl`, registered by `Application`) answer the report. A `paused` that is no boolean is `invalid_params`; a refused step is `not_playing`, `not_paused` or `no_world`. The step runs inside the call, a safe point of the frame, so under `--manual-clock` it needs no `step` of the game.
+- The editor's Physics panel (`src/Widgets/PhysicsPanel/`) shows the report and drives both; its Step waits for the next `NewFrameEvent`, outside the widgets' update, and its model resumes the physics when it dies, so the Game mode is never left frozen.
 
 ## Contacts
 
@@ -77,6 +88,14 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - The editor's switches are "Physics" and its layers in the `Overlays` dropdown of the viewport: the same options, so each side sees what the other set. Nothing turns them off when the editor is left for the Game mode.
 - Not shown: text (separations, masses, names). Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
 - While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
+
+## Editor handles
+
+`ColliderHandles.h` tells an editor where the grips of a box, sphere or capsule collider are and what sizes a drag of one gives. Polygons, chains and subclasses have none.
+
+- The outline is of the shape a world would make now, read from the components through `ColliderShapeBuilder` and the placement of the step, so it needs no world. Enabled flags are not asked; where no shape would be made there are no handles. An editor asks every frame, so a refusal formats no message and allocates nothing.
+- A box stays symmetric about its centre and `offset` is never written. A round shape that a capsule has become keeps the handles of both its sizes.
+- A drag never stores 0, which means "fit the box of the node", and never less than still gives a shape. The sizes it does not drag keep their stored bits, a 0 included, so a cancel is exact.
 
 ## 3D-ready data
 

@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<PanelAsset id="Physics" title="Physics" command="view.physics" open="false" window="Floating" width="320" height="220">
+  <sources>
+    <item name="physics" model="PhysicsPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelRow" id="controls">
+      <elements>
+        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="physics.pause" fill="Accent" fillWhen="physics.paused" enableWhen="physics.local" tooltip="Hold the physics while the game goes on; click again to resume"/>
+        <element type="PanelButton" id="step" icon="step-forward" text="Step" command="physics.step" enableWhen="physics.canStep" tooltip="One fixed step of the paused physics while the game plays"/>
+      </elements>
+    </element>
+    <element type="PanelEmptyState" id="remote" icon="unplug" text="Not shown while attached" visible="!physics.local"/>
+    <element type="PanelEmptyState" id="nothing" icon="shapes" text="No physics world is built" visible="physics.noWorld"/>
+    <element type="PanelText" id="bodies" bind="physics.bodies" visible="physics.hasWorld"/>
+    <element type="PanelText" id="awakeBodies" bind="physics.awakeBodies" visible="physics.hasWorld"/>
+    <element type="PanelText" id="contacts" bind="physics.contacts" visible="physics.hasWorld" tooltip="Pairs the world tracks, touching or only close"/>
+    <element type="PanelText" id="stepTime" bind="physics.stepTime" visible="physics.hasWorld"/>
+  </elements>
+</PanelAsset>

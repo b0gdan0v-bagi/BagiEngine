@@ -386,6 +386,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClickText(kPlayText));
         ASSERT_NO_FATAL_FAILURE(Click("toolRotate"));
         EXPECT_EQ(Toolbar().GetGizmoSettings().tool, Gizmo::Tool::Rotate);
+        ASSERT_NO_FATAL_FAILURE(Click("toolCollider"));
+        EXPECT_EQ(Toolbar().GetGizmoSettings().tool, Gizmo::Tool::Collider);
         ASSERT_NO_FATAL_FAILURE(ClickText(kWorldText));
         EXPECT_EQ(Toolbar().GetGizmoSettings().space, Gizmo::Space::Local);
         EXPECT_EQ(FindText(kWorldText), nullptr) << "the Local button replaces World";

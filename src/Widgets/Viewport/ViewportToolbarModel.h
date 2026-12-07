@@ -117,7 +117,7 @@ namespace BECore {
      * without being told back; a change the user made is told once with `ViewportPreviewChangedEvent` or `ViewportInputModeChangedEvent` from the `Update`
      * that reads it. The size rules: a device brings the Device safe area, any other size drops it, Custom keeps the shape's other fields, and a stored
      * device this build lacks shows the row of its aspect. The forced view is session state, kept with the name of the scene it was chosen in and dropped
-     * (Auto) when another scene is active or the variant is gone. Commands: `viewport.inputMode` flips the mode; `viewport.tool.translate|rotate|scale`,
+     * (Auto) when another scene is active or the variant is gone. Commands: `viewport.inputMode` flips the mode; `viewport.tool.translate|rotate|scale|collider`,
      * `viewport.gizmoSpace` and `viewport.snap` (all three snap switches off when any is on, otherwise all on) set the gizmo's choices, which are session state
      * like the keys that reach them through `SetTool` and `ToggleSpace`. The rows, the view text and the zoom text are
      * made again only when what they show changed, so a steady `Update` allocates nothing. The per-canvas switches and the checked devices are session state,

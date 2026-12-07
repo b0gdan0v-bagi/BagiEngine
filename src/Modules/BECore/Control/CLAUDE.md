@@ -115,7 +115,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Widgets/ContentValidateControl` | `content_validate` (`control-validate-api.md`) |
 | `BECore/Audio/AudioControl` | `audio_state`, `audio_set` (`{bus, volume?, muted?}`); `Audio/CLAUDE.md` |
 | `BECore/Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
-| `Physics/PhysicsDebugControl` | `physics_debug_draw`; `Physics/CLAUDE.md`, "Debug draw" |
+| `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Games/GameControl` | `list_games`, `switch_game`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay` (`Games/CLAUDE.md`; shape of `run_until`: `.claude/rules/control-qa-api.md`) |

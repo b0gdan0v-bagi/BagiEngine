@@ -4,6 +4,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Physics/Internal/PhysicsPose.h>
 #include <box2d/math_functions.h>
 #include <cstdint>
 
@@ -22,7 +23,6 @@ namespace BECore {
     class PhysicsWorld2DComponent;
     class RigidBodyComponent;
     class SceneNode;
-    struct PhysicsBodyInputs;
     struct RigidBodySettings;
 
     namespace PhysicsLimits {
@@ -88,6 +88,8 @@ namespace BECore {
     [[nodiscard]] float CheckAngularDamping(float damping, ComponentProblems& problems);
     [[nodiscard]] float CheckGravityScale(float scale, ComponentProblems& problems);
     [[nodiscard]] PhysicsMaterial CheckMaterial(const ColliderComponent& component, ComponentProblems& problems);
+    /// True for an offset that is a place
+    [[nodiscard]] bool IsUsableOffset(const Vec3& offset);
     /// False, with the error, for an offset that is not a place
     [[nodiscard]] bool CheckOffset(const Vec3& offset, ComponentProblems& problems);
 
@@ -105,6 +107,18 @@ namespace BECore {
 
     /// Where a body of @p inputs stands, in metres; empty when that is farther than Box2D takes, or is not a number
     [[nodiscard]] Optional<b2Transform> ToBodyPose(const PhysicsBodyInputs& inputs, float unitsPerMeter);
+
+    /// Where a world would stand a body
+    struct PhysicsBodyPlace {
+        PhysicsFrame above;  // ComposeAbove() of its node
+        b2Transform pose;    // in metres
+    };
+
+    /**
+     * @brief Where a world would stand a body of @p node, @p dynamic or not, read from the components alone; empty where it would make none
+     * (SyncPhysicsBodies). Neither the body component nor its being enabled is asked for
+     */
+    [[nodiscard]] Optional<PhysicsBodyPlace> PlaceBodyWithoutWorld(const SceneNode& node, bool dynamic, float unitsPerMeter);
 
     /// For a person, why @p node has no body; @p refusal is not None
     [[nodiscard]] String DescribeBodyRefusal(PhysicsBodyRefusal refusal, const SceneNode& node);

@@ -20,6 +20,7 @@
 #include <Events/ConfigEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneEditorWidget.gen.hpp>
+#include <Physics/Components/ColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -76,6 +77,21 @@ namespace BECore {
             return "Transform {} nodes"_format(edits.size());
         }
 
+        /// A drag of a collider handle is the user's edit of the sizes it changed, so their marks go
+        void DismissResizedFieldMarks(const ColliderEditEvent& event) {
+            const ColliderDimensions& before = event.before;
+            const ColliderDimensions& after = event.after;
+            const struct {
+                StringView name;
+                bool changed;
+            } fields[] = {{"size", before.size != after.size}, {"radius", before.radius != after.radius}, {"height", before.height != after.height}};
+            for (const auto& field : fields) {
+                if (field.changed) {
+                    TouchHighlights::GetInstance().Dismiss(event.node->GetRuntimeId(), event.component->GetTypeMeta().typeName, field.name);
+                }
+            }
+        }
+
         /// A drag of the gizmo is the user's edit of the fields it moved, so their marks go
         void DismissMovedFieldMarks(const NodeTransformEdit& edit) {
             const IComponent* const transform = edit.node->FindTransform();
@@ -117,6 +133,7 @@ namespace BECore {
         Subscribe<ViewportBoxSelectEvent, &SceneEditorWidget::OnViewportBoxSelect>(this);
         Subscribe<ViewportAssetDropEvent, &SceneEditorWidget::OnViewportAssetDrop>(this);
         Subscribe<NodeTransformEditEvent, &SceneEditorWidget::OnTransformEdit>(this);
+        Subscribe<ColliderEditEvent, &SceneEditorWidget::OnColliderEdit>(this);
         Subscribe<SceneEditedEvent, &SceneEditorWidget::OnSceneEdited>(this);
         Subscribe<SceneEvents::SceneNodeEditedEvent, &SceneEditorWidget::OnNodeEdited>(this);
         Subscribe<SceneEvents::SceneSavedEvent, &SceneEditorWidget::OnSceneSaved>(this);
@@ -350,6 +367,7 @@ namespace BECore {
         ForgetTreePointers();
         _gizmoCapture.Release();
         _rectCapture.Release();
+        _colliderCapture.Release();
         _uiFileSession.Clear();
         _announcedNodes.clear();
         _boxHits.clear();
@@ -559,6 +577,31 @@ namespace BECore {
                 break;
             case NodeTransformEditPhase::Cancel:
                 _gizmoCapture.Release();
+                break;
+        }
+    }
+
+    void SceneEditorWidget::OnColliderEdit(const ColliderEditEvent& event) {
+        Scene* const scene = FindActiveScene();
+        const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
+        switch (event.phase) {
+            case ColliderEditPhase::Begin:
+                if (local) {
+                    IComponent* const edited[] = {event.component};
+                    History().BeginEdit(*scene, _colliderCapture, edited);
+                }
+                break;
+            case ColliderEditPhase::Change:
+                break;
+            case ColliderEditPhase::Commit:
+                if (local) {
+                    History().CommitEdit(*scene, _colliderCapture, "Resize the collider of {}"_format(event.node->GetName().CStr()));
+                    DismissResizedFieldMarks(event);
+                }
+                _colliderCapture.Release();
+                break;
+            case ColliderEditPhase::Cancel:
+                _colliderCapture.Release();
                 break;
         }
     }

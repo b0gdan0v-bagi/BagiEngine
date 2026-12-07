@@ -49,7 +49,8 @@ namespace BECore {
         void AddWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>);
         void RemoveWorld(PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>);
         void ApplySettings(const PhysicsWorld2DComponent& component, PassKey<PhysicsWorld2DComponent>);
-        void Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>);
+        /// False when nothing was stepped: @p component is not the running one, or Box2D could not build the world
+        bool Step(const PhysicsWorld2DComponent& component, float deltaTime, PassKey<PhysicsWorld2DComponent>);
 
         void AddBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         void RemoveBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>);

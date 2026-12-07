@@ -1,5 +1,6 @@
 #include "PhysicsRules.h"
 
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -97,8 +98,12 @@ namespace BECore {
         return material;
     }
 
+    bool IsUsableOffset(const Vec3& offset) {
+        return std::isfinite(offset.x) && std::isfinite(offset.y);
+    }
+
     bool CheckOffset(const Vec3& offset, ComponentProblems& problems) {
-        if (std::isfinite(offset.x) && std::isfinite(offset.y)) {
+        if (IsUsableOffset(offset)) {
             return true;
         }
         problems.Add(ContentSeverity::Error, "offset", "'offset' is not a number: no shape is made");
@@ -150,6 +155,22 @@ namespace BECore {
             return {};
         }
         return b2Transform{position, pose.q};
+    }
+
+    Optional<PhysicsBodyPlace> PlaceBodyWithoutWorld(const SceneNode& node, bool dynamic, float unitsPerMeter) {
+        const TransformComponent* const transform = node.FindTransform();
+        if (transform == nullptr || (dynamic && FindMovingBodyNodeAbove(node) != nullptr)) {
+            return {};
+        }
+        const Optional<PhysicsFrame> above = ComposeAbove(node);
+        if (!above) {
+            return {};
+        }
+        const Optional<b2Transform> pose = ToBodyPose(ReadBodyInputs(node, *transform, *above), unitsPerMeter);
+        if (!pose) {
+            return {};
+        }
+        return PhysicsBodyPlace{*above, *pose};
     }
 
     String DescribeBodyRefusal(PhysicsBodyRefusal refusal, const SceneNode& node) {

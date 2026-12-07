@@ -9,11 +9,13 @@
 #include <BECore/UI/UIRectSpec.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Events/EventBase.h>
+#include <Physics/ColliderHandles.h>
 #include <Widgets/Viewport/GizmoGeometry.h>
 #include <cstdint>
 
 namespace BECore {
 
+    class ColliderComponent;
     class Scene;
     class SceneNode;
     class UIElement;
@@ -98,6 +100,30 @@ namespace BECore {
 
         NodeTransformEditEvent() = default;
         NodeTransformEditEvent(NodeTransformEditPhase editPhase, const Scene* editScene, Span<const NodeTransformEdit> editEdits) : phase(editPhase), scene(editScene), edits(editEdits) {}
+    };
+
+    /// The part of a drag of a collider handle that an event tells
+    CORE_ENUM(ColliderEditPhase, uint8_t, Begin, Change, Commit, Cancel)
+
+    /**
+     * @brief A drag of a handle of a collider in the viewport: the hook for whoever records it, as for NodeTransformEditEvent
+     *
+     * The phases as for NodeTransformEditEvent, with the stored sizes of the collider held by value: @c before those at the press, @c after those the collider holds now; at a
+     * @c Cancel it holds @c before again and @c after is what was undone. Emitted, not enqueued. The pointers are valid for the frame of the event only, and are null on a
+     * @c Cancel that finds the node or the collider gone.
+     */
+    struct ColliderEditEvent : public EventBase<ColliderEditEvent> {
+        ColliderEditPhase phase = ColliderEditPhase::Begin;
+        const Scene* scene = nullptr;
+        SceneNode* node = nullptr;
+        ColliderComponent* component = nullptr;
+        ColliderDimensions before;
+        ColliderDimensions after;
+
+        ColliderEditEvent() = default;
+        ColliderEditEvent(ColliderEditPhase editPhase, const Scene* editScene, SceneNode* editNode, ColliderComponent* editComponent, const ColliderDimensions& sizesBefore,
+                          const ColliderDimensions& sizesAfter)
+            : phase(editPhase), scene(editScene), node(editNode), component(editComponent), before(sizesBefore), after(sizesAfter) {}
     };
 
     /// The part of a drag of a canvas element that an event tells

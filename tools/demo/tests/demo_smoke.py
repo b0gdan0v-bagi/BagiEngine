@@ -1,7 +1,7 @@
 """Control smoke test of BagiDemo (the ctest entry BagiDemoControlSmoke, `be_add_game_control_tests`).
 
 The scenarios of tools/control/tests/smoke.py and one of the demo's own on the manual clock: the dropdown switches to the board scene, `perform_action`
-switches back, the physics debug draw goes on and off, and none of it leaves a Warning or Error in the log. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+switches back, the physics debug draw goes on and off, the physics is paused and resumed, and none of it leaves a Warning or Error in the log. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "control"))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 
 from bagi_control_client import BagiControlClient  # noqa: E402
-from smoke import SCENARIOS, check, check_state_push, find_ui_element, run_smoke  # noqa: E402
+from smoke import SCENARIOS, check, check_state_push, expect_error, find_ui_element, run_smoke  # noqa: E402
 
 DEMO_SCENE = "DemoScene"
 BOARD_SCENE = "BoardScene"
@@ -41,6 +41,15 @@ def check_physics_debug_draw(client: BagiControlClient) -> None:
         client.call("step")
 
 
+def check_physics_pause(client: BagiControlClient) -> None:
+    """The demo has no physics world, so a step of the paused physics is refused as such."""
+    for paused in (True, False):
+        answer = client.call("physics_pause", {"paused": paused})
+        check(answer["paused"] is paused and answer["built"] is False, f"physics_pause answered {answer} to paused={paused}")
+        expect_error("no_world" if paused else "not_paused", lambda: client.call("physics_step"), f"physics_step with paused={paused}")
+        client.call("step")
+
+
 def check_scene_switch(client: BagiControlClient, headless: bool) -> None:
     mark = client.call("log_mark")["mark"]
     client.call("step", {"frames": 2})
@@ -60,6 +69,7 @@ def check_scene_switch(client: BagiControlClient, headless: bool) -> None:
     check_state_push(client, back)
     check_shown(client, DEMO_SCENE, DEMO_BUTTON)
     check_physics_debug_draw(client)
+    check_physics_pause(client)
 
     log = client.call("log_since", {"mark": mark})
     check(not log["lines"] and not log["dropped"], f"the switch of scenes logged: {log['lines']}")
