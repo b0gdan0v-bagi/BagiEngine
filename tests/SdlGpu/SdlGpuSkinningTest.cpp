@@ -19,4 +19,8 @@ namespace BECore::Tests {
         ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuPass::ExpectASkinnedMeshToCastAndReceiveTheShadowOfItsPose(backend); });
     }
 
+    TEST(SdlGpuSkinningTest, TheSampleModelIsDrawnInItsPose) {
+        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuPass::ExpectTheSampleModelToBeDrawnInItsPose(backend); });
+    }
+
 }  // namespace BECore::Tests

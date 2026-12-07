@@ -181,7 +181,7 @@ namespace BECore {
                 }
                 // Views that overlap would let a small file ask for any amount of memory
                 if (bytes->size() > _imageBytesLeft) {
-                    return std::unexpected(String("the images overlap in the binary chunk"));
+                    return std::unexpected(String("the images add up to more than the binary chunk (only overlapping views can)"));
                 }
                 _imageBytesLeft -= bytes->size();
 

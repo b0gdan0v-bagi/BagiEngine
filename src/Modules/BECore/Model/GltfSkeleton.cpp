@@ -6,6 +6,11 @@ namespace BECore {
 
     namespace {
 
+        /// A matrix as glTF writes one: its elements column by column
+        Mat4 MatrixOfColumns(const float* m) {
+            return Mat4::FromColumns({m[0], m[1], m[2], m[3]}, {m[4], m[5], m[6], m[7]}, {m[8], m[9], m[10], m[11]}, {m[12], m[13], m[14], m[15]});
+        }
+
         std::expected<ModelNode, String> ReadNode(JsonView source, size_t meshCount, size_t skinCount) {
             ModelNode node;
             const auto name = GltfJson::ReadName(source);
@@ -29,7 +34,7 @@ namespace BECore {
                 return std::unexpected(hasMatrix.error());
             }
             if (*hasMatrix) {
-                node.matrix = Mat4::FromColumns({m[0], m[1], m[2], m[3]}, {m[4], m[5], m[6], m[7]}, {m[8], m[9], m[10], m[11]}, {m[12], m[13], m[14], m[15]});
+                node.matrix = MatrixOfColumns(m.data());
                 return node;
             }
             Array<float, 3> translation{};
@@ -126,8 +131,7 @@ namespace BECore {
                 return std::unexpected(read.error());
             }
             for (size_t i = 0; i < skin.joints.size(); ++i) {
-                const float* m = values.data() + i * Mat4::kElementCount;
-                skin.inverseBindMatrices[i] = Mat4::FromColumns({m[0], m[1], m[2], m[3]}, {m[4], m[5], m[6], m[7]}, {m[8], m[9], m[10], m[11]}, {m[12], m[13], m[14], m[15]});
+                skin.inverseBindMatrices[i] = MatrixOfColumns(values.data() + i * Mat4::kElementCount);
             }
             return skin;
         }

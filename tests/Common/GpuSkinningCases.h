@@ -2,7 +2,12 @@
 
 // The cases of the skinned shader with the caller's own draws, run by both GPU backends
 
+#include <BECore/Model/GltfImport.h>
+#include <BECore/Model/ModelPose.h>
+#include <BECore/Model/ModelRenderData.h>
 #include <Common/GpuSurfaceCases.h>
+#include <Common/TestFiles.h>
+#include <cstdlib>
 
 namespace BECore::Tests::GpuPass {
 
@@ -289,6 +294,73 @@ namespace BECore::Tests::GpuPass {
         ExpectPixel(image, 33, 28, lit);
         ExpectPixel(image, 19, 19, lit);
         ExpectPixel(image, 44, 19, lit);
+        backend.WaitIdle();
+        renderer3D.Reset();
+    }
+
+    /// Something was drawn over the background there
+    inline void ExpectCovered(const PixelBuffer& image, uint32_t x, uint32_t y) {
+        const size_t offset = (static_cast<size_t>(y) * image.width + x) * kPixelChannels;
+        ASSERT_LE(offset + kPixelChannels, image.rgba.size());
+        const Array<uint8_t, 3> background{kBackground.r, kBackground.g, kBackground.b};
+        int difference = 0;
+        for (size_t channel = 0; channel < background.size(); ++channel) {
+            difference += std::abs(static_cast<int>(image.rgba[offset + channel]) - static_cast<int>(background[channel]));
+        }
+        EXPECT_GT(difference, 3 * kPixelTolerance) << "only the background at pixel (" << x << ", " << y << ")";
+    }
+
+    /// The sample model (tests/BECore/ModelData/make_sample_glb.py) from its file to the screen: the bar stands at rest, `bend` at 1 s lays its
+    /// upper half out to the left, and the plate no joint moves stays
+    inline void ExpectTheSampleModelToBeDrawnInItsPose(IRenderer& backend) {
+        const Vector<uint8_t> bytes = ReadFileBytes(Path(__FILE__).Parent().Parent() / "BECore" / "ModelData" / "sample_rig.glb");
+        const std::expected<ModelData, String> imported = ImportGlb({bytes.data(), bytes.size()});
+        ASSERT_TRUE(imported.has_value()) << imported.error().c_str();
+        const ModelData& model = *imported;
+        ASSERT_FALSE(model.skins.empty() || model.clips.empty());
+        const std::expected<IntrusivePtr<ModelRenderData>, String> made = ModelRenderData::Create(backend, model);
+        ASSERT_TRUE(made.has_value()) << made.error().c_str();
+
+        Scene3D scene;
+        scene.camera.position = Vec3{0.0f, 1.0f, 4.0f};
+        scene.camera.target = Vec3{0.0f, 1.0f, 0.0f};
+        scene.camera.fovYRadians = std::numbers::pi_v<float> * 2.0f / 9.0f;
+        scene.light.direction = Vec3{0.0f, -0.6f, -0.8f};
+        scene.light.intensity = kSurfaceLight;
+        scene.ambient.intensity = kSurfaceAmbient;
+        // The plate's factor of the file, in no texture
+        const Color plateTint{LinearToSrgb(0.25f), LinearToSrgb(0.25f), LinearToSrgb(0.25f), 255};
+        const Color plate = Lit(kUntinted, plateTint, kSurfaceAmbient + kSurfaceLight * 0.6f);
+
+        Renderer3D renderer3D;
+        ModelPose pose;
+        Vector<Mat4> world;
+        Vector<Vector<Mat4>> palettes(model.skins.size());
+        const auto draw = [&](float bendTime) {
+            ResetToRest(model, pose);
+            SampleClip(model.clips[0], bendTime, pose);
+            ComputeWorldMatrices(model, pose, world);
+            ComputeSkinPalette(model.skins[0], {world.data(), world.size()}, palettes[0]);
+            scene.instances.clear();
+            (*made)->AppendInstances(model, {world.data(), world.size()}, {palettes.data(), palettes.size()}, Mat4::Identity(), scene.instances);
+            return CaptureFrame(backend, kBackground, [&] {
+                PassDesc pass;
+                pass.colorLoadOp = PassLoadOp::Load;
+                const std::expected<void, String> drawn = renderer3D.Render(backend, scene, pass);
+                EXPECT_TRUE(drawn.has_value()) << drawn.error().c_str();
+            });
+        };
+
+        // Near the top of the bar at rest, and where the bend takes that point: at the height of the second joint, to the left
+        const PixelBuffer rest = draw(0.0f);
+        ExpectCovered(rest, 32, 10);
+        ExpectPixel(rest, 18, 24, kBackground);
+        ExpectPixel(rest, 37, 40, plate);
+        const PixelBuffer bent = draw(1.0f);
+        ExpectCovered(bent, 18, 24);
+        ExpectPixel(bent, 32, 10, kBackground);
+        ExpectPixel(bent, 37, 40, plate);
+        // The textures of the model are destroyed here, which a GPU still drawing with them does not allow
         backend.WaitIdle();
         renderer3D.Reset();
     }

@@ -1,0 +1,207 @@
+#include "ModelRenderData.h"
+
+#include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr uint8_t kOpaqueAlpha = 255;
+        constexpr uint8_t kBlendedAlpha = 254;  // below opaque, so that the instance keeps its place in the list (Scene3D)
+        constexpr size_t kBytesPerTexel = 4;
+        constexpr size_t kAlphaByte = 3;
+
+        /// How the materials of a model read one of its images
+        struct ImageUse {
+            bool color = false;
+            bool normals = false;
+            bool alpha = false;  ///< some material that shows its colour reads its alpha too
+        };
+
+        struct ImageTextures {
+            IntrusivePtr<ITexture> color;
+            IntrusivePtr<ITexture> normals;
+        };
+
+        /// Which forms of the primitives of one mesh the nodes of a model ask for
+        struct MeshUse {
+            bool withoutSkin = false;
+            bool withSkin = false;
+        };
+
+        /// A mask that lets everything pass is an opaque material
+        ModelAlphaMode AlphaModeOf(const ModelMaterial& material) {
+            return material.alphaMode == ModelAlphaMode::Mask && !(material.alphaCutoff > 0.0f) ? ModelAlphaMode::Opaque : material.alphaMode;
+        }
+
+        Vector<ImageUse> FindImageUses(const ModelData& model) {
+            Vector<ImageUse> uses(model.images.size());
+            for (const ModelMaterial& material : model.materials) {
+                if (material.baseColorImage) {
+                    ImageUse& use = uses[*material.baseColorImage];
+                    use.color = true;
+                    use.alpha = use.alpha || AlphaModeOf(material) != ModelAlphaMode::Opaque;
+                }
+                if (material.normalImage) {
+                    uses[*material.normalImage].normals = true;
+                }
+            }
+            return uses;
+        }
+
+        Vector<ImageTextures> MakeTextures(IRenderer& renderer, const ModelData& model) {
+            const Vector<ImageUse> uses = FindImageUses(model);
+            Vector<ImageTextures> textures(model.images.size());
+            uint64_t texelsLeft = kMaxModelTexels;
+            for (size_t i = 0; i < model.images.size(); ++i) {
+                if (texelsLeft == 0) {
+                    LOG_WARNING("ModelRenderData: image {} of a model is not shown: the images before it used up the {} texels of a model", i, kMaxModelTexels);
+                    continue;
+                }
+                const Vector<uint8_t>& encoded = model.images[i].bytes;
+                std::expected<PixelBuffer, String> pixels = renderer.DecodeImage({encoded.data(), encoded.size()}, kMaxModelImageSide);
+                if (!pixels) {
+                    LOG_WARNING("ModelRenderData: image {} of a model is not shown: {}", i, pixels.error());
+                    continue;
+                }
+                const uint64_t texels = uint64_t{pixels->width} * pixels->height;
+                if (texels > texelsLeft) {
+                    LOG_WARNING("ModelRenderData: image {} of a model is not shown: {} x {} is past the {} texels of a model", i, pixels->width, pixels->height, kMaxModelTexels);
+                    // Nothing more is decoded: an image costs its full size before it can be seen not to fit
+                    texelsLeft = 0;
+                    continue;
+                }
+                texelsLeft -= texels;
+
+                ImageTextures& made = textures[i];
+                if (uses[i].normals) {
+                    made.normals = renderer.CreateDataTexture(pixels->rgba.data(), pixels->width, pixels->height);
+                }
+                if (uses[i].color) {
+                    if (!uses[i].alpha) {
+                        // Opaque by its materials, whatever the file holds: also before the mips, whose average weighs by alpha
+                        for (size_t byte = kAlphaByte; byte < pixels->rgba.size(); byte += kBytesPerTexel) {
+                            pixels->rgba[byte] = kOpaqueAlpha;
+                        }
+                    }
+                    made.color = renderer.CreateTexture(pixels->rgba.data(), pixels->width, pixels->height);
+                }
+                if ((uses[i].color && !made.color) || (uses[i].normals && !made.normals)) {
+                    LOG_WARNING("ModelRenderData: image {} of a model is not shown: the renderer made no texture of it", i);
+                }
+            }
+            return textures;
+        }
+
+        Material MakeMaterial(const ModelMaterial& source, const Vector<ImageTextures>& textures) {
+            Material material;
+            if (source.baseColorImage) {
+                material.texture = textures[*source.baseColorImage].color;
+            }
+            if (source.normalImage) {
+                material.normalMap = textures[*source.normalImage].normals;
+            }
+            material.normalScale = source.normalScale;
+            material.doubleSided = source.doubleSided;
+            const Vec4& factor = source.baseColorFactor;
+            material.tint = Color{LinearToSrgb(factor.x), LinearToSrgb(factor.y), LinearToSrgb(factor.z), kOpaqueAlpha};
+            const auto alpha = static_cast<uint8_t>(std::clamp(factor.w, 0.0f, 1.0f) * static_cast<float>(kOpaqueAlpha) + 0.5f);
+            const ModelAlphaMode mode = AlphaModeOf(source);
+            if (mode == ModelAlphaMode::Mask) {
+                material.tint.a = alpha;
+                material.alphaCutoff = source.alphaCutoff;
+            } else if (mode == ModelAlphaMode::Blend) {
+                material.tint.a = std::min(alpha, kBlendedAlpha);
+            }
+            return material;
+        }
+
+        Vector<MeshUse> FindMeshUses(const ModelData& model) {
+            Vector<MeshUse> uses(model.meshes.size());
+            for (const ModelNode& node : model.nodes) {
+                if (node.mesh) {
+                    MeshUse& use = uses[*node.mesh];
+                    (node.skin ? use.withSkin : use.withoutSkin) = true;
+                }
+            }
+            return uses;
+        }
+
+        Vector<SkinnedVertex3D> MakeSkinnedVertices(const ModelPrimitive& primitive) {
+            Vector<SkinnedVertex3D> vertices;
+            vertices.reserve(primitive.mesh.vertices.size());
+            for (size_t i = 0; i < primitive.mesh.vertices.size(); ++i) {
+                const Vertex3D& vertex = primitive.mesh.vertices[i];
+                const ModelSkinInfluence& influence = primitive.influences[i];
+                const Vec4 weights{influence.weights[0], influence.weights[1], influence.weights[2], influence.weights[3]};
+                vertices.push_back(SkinnedVertex3D{vertex.position, vertex.normal, vertex.uv, influence.joints, weights});
+            }
+            return vertices;
+        }
+
+        /// Uploads the forms of @p primitive that @p use asks for; false when one could not be
+        bool MakeMeshes(IGpuDevice& device, const ModelPrimitive& primitive, const MeshUse& use, ModelRenderPrimitive& made) {
+            const MeshData& data = primitive.mesh;
+            if (data.vertices.empty() || data.indices.empty()) {
+                return true;
+            }
+            const bool hasInfluences = !primitive.influences.empty();
+            if (use.withoutSkin || (use.withSkin && !hasInfluences)) {
+                made.rigid = Mesh::Create(device, data);
+                if (!made.rigid) {
+                    return false;
+                }
+            }
+            if (use.withSkin && hasInfluences) {
+                const Vector<SkinnedVertex3D> vertices = MakeSkinnedVertices(primitive);
+                made.skinned = Mesh::CreateSkinned(device, {vertices.data(), vertices.size()}, {data.indices.data(), data.indices.size()});
+                if (!made.skinned) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+    }  // namespace
+
+    std::expected<IntrusivePtr<ModelRenderData>, String> ModelRenderData::Create(IRenderer& renderer, const ModelData& model) {
+        const std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
+        if (!device) {
+            return std::unexpected(device.error());
+        }
+        const Vector<ImageTextures> textures = MakeTextures(renderer, model);
+        const Vector<MeshUse> uses = FindMeshUses(model);
+        const ModelMaterial defaultMaterial;
+        Vector<Primitives> meshes(model.meshes.size());
+        for (size_t mesh = 0; mesh < model.meshes.size(); ++mesh) {
+            for (const ModelPrimitive& primitive : model.meshes[mesh].primitives) {
+                ModelRenderPrimitive& made = meshes[mesh].emplace_back();
+                made.material = MakeMaterial(primitive.material ? model.materials[*primitive.material] : defaultMaterial, textures);
+                if (!MakeMeshes(**device, primitive, uses[mesh], made)) {
+                    return std::unexpected(Format("ModelRenderData: mesh {} of the model could not be uploaded", mesh));
+                }
+            }
+        }
+        return New<ModelRenderData>(std::move(meshes));
+    }
+
+    void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const {
+        for (size_t i = 0; i < model.nodes.size(); ++i) {
+            const ModelNode& node = model.nodes[i];
+            if (!node.mesh) {
+                continue;
+            }
+            for (const ModelRenderPrimitive& primitive : _meshes[*node.mesh]) {
+                if (node.skin && primitive.skinned) {
+                    // The joints alone place a skinned mesh: the transform of its node is not part of it (ModelPose.h)
+                    const Vector<Mat4>& palette = palettes[*node.skin];
+                    instances.push_back(MeshInstance{primitive.skinned.Get(), primitive.material, modelMatrix, {palette.data(), palette.size()}});
+                } else if (primitive.rigid) {
+                    instances.push_back(MeshInstance{primitive.rigid.Get(), primitive.material, modelMatrix * world[i]});
+                }
+            }
+        }
+    }
+
+}  // namespace BECore
