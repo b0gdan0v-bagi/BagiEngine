@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
@@ -17,6 +18,7 @@
 struct SDL_GPUCommandBuffer;
 struct SDL_GPUDevice;
 struct SDL_GPUFence;
+struct SDL_GPURenderPass;
 struct SDL_GPUTexture;
 struct SDL_GPUTransferBuffer;
 
@@ -28,10 +30,11 @@ namespace BECore {
 
     /**
      * IRenderer on the SDL3 GPU API, without a window: the back buffer is a texture of its own that RequestCapture() reads back. It is not
-     * registered with the factory, and the 2D draws are dropped.
+     * registered with the factory.
      *
-     * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. The passes of GetGpuDevice() are recorded
-     * into it. Main thread only.
+     * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. The passes of GetGpuDevice() and the 2D
+     * draws are recorded into it, the latter by GpuPainter2D over that device into a render pass the backend keeps open between batches. Main
+     * thread only.
      */
     class SdlGpuRendererBackend : public IRenderer {
     public:
@@ -66,7 +69,7 @@ namespace BECore {
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
-        /// Made on the first call after a start, null before one and after Destroy()
+        /// Null before a start and after Destroy()
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
 
@@ -86,19 +89,21 @@ namespace BECore {
             return _device;
         }
 
+        /// Ends the render pass of the 2D draws, if one is open: SDL begins no other pass while it is
+        void EndDrawPass(PassKey<SdlGpuDevice>) {
+            EndDrawPass();
+        }
         /// The command buffer of the open frame, null between frames
         [[nodiscard]] SDL_GPUCommandBuffer* GetFrameCommands(PassKey<SdlGpuDevice>) const {
             return _commands;
         }
         /// The colour attachment of a pass of @p desc, or why it has none
-        [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const;
+        [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const {
+            return FindColorTarget(desc);
+        }
         /// A pass has written the colour of @p renderTarget, null for the back buffer
         void MarkColorWritten(PassKey<SdlGpuDevice>, SdlGpuRenderTarget* renderTarget) {
-            if (renderTarget) {
-                renderTarget->MarkWritten();
-            } else {
-                _backBufferWritten = true;
-            }
+            MarkWritten(renderTarget);
         }
         void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles) {
             CountDraw(texture, triangles);
@@ -108,18 +113,34 @@ namespace BECore {
         }
 
     protected:
-        // It has no 2D: every draw is refused here and logged once
+        // Opens the 2D pass at a draw; refuses it without one, and under a clip that leaves no pixel of the output
         [[nodiscard]] bool PrepareDraw() override;
+        [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
         void SubmitBatch(const RenderBatch& batch) override;
 
     private:
         // Takes a reference on the SDL video system, starting it when nothing has
         bool StartVideo();
         bool CreateBackBuffer(uint32_t width, uint32_t height);
+        bool CreateGpuDevice();
         // Blocks until the GPU is done with the last submit of the frame slot
         void WaitForSlot(uint32_t slot);
+        // Null (logged) when SDL begins none. @p linearColor is read by a pass that clears
+        [[nodiscard]] SDL_GPURenderPass* BeginColorPass(SDL_GPUTexture* texture, PassLoadOp loadOp, const Vec4& linearColor);
         // Fills @p texture with @p linearColor in a pass of its own
         [[nodiscard]] bool ClearColorTexture(SDL_GPUTexture* texture, const Vec4& linearColor);
+        [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
+        // True with the 2D pass of the output open: it is opened here, unless the frame has no command buffer or the device records a pass
+        [[nodiscard]] bool EnsureDrawPass();
+        void EndDrawPass();
+        // Null is the back buffer
+        void MarkWritten(SdlGpuRenderTarget* renderTarget) {
+            if (renderTarget) {
+                renderTarget->MarkWritten();
+            } else {
+                _backBufferWritten = true;
+            }
+        }
         // Records the copy of the back buffer into _readback, after its last pass
         bool RecordCapture();
         // The picture the submit behind @p fence copied
@@ -133,9 +154,13 @@ namespace BECore {
         SDL_GPUCommandBuffer* _commands = nullptr;
         // What the textures and the resources of the device own on _device
         SdlGpuObjects _objects;
-        // Null until GetGpuDevice() is asked after a start
+        // Made at the start: the 2D draws go through it
         IntrusivePtr<SdlGpuDevice> _gpuDevice;
-        bool _gpuDeviceFailed = false;
+        GpuPainter2D _painter;
+        // The render pass of the 2D draws, in _commands; null while none is open
+        SDL_GPURenderPass* _drawPass = nullptr;
+        // No batch has been recorded into _drawPass, so the painter and the device know nothing of it
+        bool _painterNeedsNewPass = false;
         SdlGpuDriver _driver = SdlGpuDriver::Metal;
         // The fence of the last submit of each frame slot, null for a slot with nothing to wait for
         Array<SDL_GPUFence*, kMaxFramesInFlight> _fences{};
@@ -152,7 +177,7 @@ namespace BECore {
         Optional<Vec4> _targetClearColor;
         bool _loggedBoundAtPresent = false;
         bool _holdsVideo = false;
-        bool _logged2dDraw = false;
+        bool _loggedDrawInGpuPass = false;
         // The capture request not yet served
         CaptureCallback _captureCallback;
     };

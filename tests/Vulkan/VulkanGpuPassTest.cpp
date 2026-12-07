@@ -279,10 +279,7 @@ namespace BECore::Tests {
 
     TEST(VulkanGpuPassTest, ABrokenCallIsDroppedWithoutHarmToTheDrawsThatFollow) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
-            ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(
-                backend, [&backend](IRenderTarget& target) { return ReadTarget(backend, target); },
-                // The 2D draws go on to the back buffer
-                [](const PixelBuffer& after) { ExpectPixel(after, 44, 12, kYellow); });
+            ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(backend, [&backend](IRenderTarget& target) { return ReadTarget(backend, target); });
         });
     }
 

@@ -284,9 +284,8 @@ namespace BECore::Tests::GpuPass {
         ExpectPixel(image, 28, 2, kBackground);
     }
 
-    /// @p readTarget gives the pixels of a render target of the backend. The frame after a pass and a bound target were left open also asks for
-    /// a yellow 2D rect of 8 x 8 at (40, 8) after its pass: its picture goes to @p expect2D, for a backend that draws 2D
-    inline void ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(IRenderer& backend, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget, FunctionRef<void(const PixelBuffer&)> expect2D) {
+    /// @p readTarget gives the pixels of a render target of the backend
+    inline void ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(IRenderer& backend, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget) {
         const Painter painter(backend);
         const Painter flat(backend, false);
         ASSERT_TRUE(painter.device);
@@ -363,7 +362,8 @@ namespace BECore::Tests::GpuPass {
             backend.DrawFilledRect(40.0f, 8.0f, 8.0f, 8.0f, kYellow);
         });
         ExpectPixel(after, 16, 24, kOrange);
-        expect2D(after);
+        // The 2D draws go on to the back buffer
+        ExpectPixel(after, 44, 12, kYellow);
 
         // A depth-only pass takes no colour pipeline, and a colour pass no depth-only one
         const DepthPainter depthPainter(device);

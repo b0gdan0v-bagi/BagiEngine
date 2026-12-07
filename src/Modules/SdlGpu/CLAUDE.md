@@ -4,7 +4,16 @@
 
 ## `SdlGpuRendererBackend`
 
-An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (`PrepareDraw()` refuses every draw and logs once). It makes textures, render targets and an `IGpuDevice`.
+An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain and no ImGui. It draws 2D and makes textures, render targets and an `IGpuDevice`.
+
+## 2D draws
+
+The start turns the `IRenderer` batcher on. `SubmitBatch()` is the only 2D draw: the backend's `GpuPainter2D` records it through the backend's `IGpuDevice` into a render pass that the backend owns, with the clip as the scissor.
+
+- **The 2D pass** is opened by the first draw that needs it (`PrepareDraw()`, which refuses a draw without a frame, inside a pass of the device and under a clip that leaves no pixel) and stays open over batches. It loads what the output has; a back buffer nothing wrote this frame is cleared to the frame colour.
+- **Everything else ends it**, since SDL begins no pass while another is open: `BeginPass()` of the device (after a `Flush()`), the target calls, `Present()` and `Destroy()` (before the command buffer is cancelled). Whatever new records into the frame's command buffer ends it first.
+- **The way in** is `RecordInto2DPass()` of the device (the backend's alone, by `PassKey`). It is no pass of the device: a call from outside between two batches is still refused as one outside a pass, and a draw is not counted, since the renderer counts the batch. What is bound lasts until the backend says the pass is another one.
+- A texture of another backend, or of an earlier start, is refused by `CanDrawTexture()`, so it is not counted. `Destroy()` releases the painter before the device.
 
 ## Resources
 
@@ -15,7 +24,7 @@ An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`
 
 ## `SdlGpuDevice`
 
-`GetGpuDevice()` makes it on the first call after a start; `Destroy()` takes it first, and a caller that still holds it gets nothing from it. Its contract is that of `RecordingGpuDevice` and of the Vulkan device (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Frame integration", "Dropped calls"); a rule both devices need and that needs no GPU type goes into `GpuValidation`.
+The backend makes it at its start, since the 2D draws go through it, and a start that cannot make it fails; `Destroy()` takes it, and a caller that still holds it gets nothing from it. Its contract is that of `RecordingGpuDevice` and of the Vulkan device (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Frame integration", "Dropped calls"); a rule both devices need and that needs no GPU type goes into `GpuValidation`.
 
 - Passes are recorded into the frame's command buffer; without one (no `BeginFrame()`) they are skipped silently. A load of a back buffer nothing wrote this frame clears to the frame colour, and one of a depth texture nothing wrote clears too.
 - A depth-only pass opens no colour target, has the size of its depth texture and counts no colour image as written, so a frame of such passes alone is still cleared to the frame colour at `Present()`.
@@ -26,7 +35,7 @@ An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`
 
 ## Targets
 
-`SdlGpuRenderTarget` is a colour attachment for passes and nothing else: no 2D draws into it, nothing samples it and it has no ImGui id.
+`SdlGpuRenderTarget` is a colour attachment for passes and 2D draws: nothing samples it and it has no ImGui id.
 
 - `SetRenderTarget()` clears the target at once, in a pass of its own, with the colour of the last `Clear()`, else opaque black; `Clear()` never fills the back buffer, as on Vulkan. Between frames and inside a pass of the device it binds nothing, since SDL opens no pass inside a pass.
 - A `Load` of a target nothing has written clears it to `PassDesc::clearColor`: it has no frame colour.

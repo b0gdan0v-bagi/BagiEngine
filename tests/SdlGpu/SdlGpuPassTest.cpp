@@ -46,7 +46,7 @@ namespace BECore::Tests {
     // A broken call that reached SDL would end the process
     TEST(SdlGpuPassTest, ABrokenCallIsDroppedWithoutHarmToTheDrawsThatFollow) {
         ForEachPassBackend([](SdlGpuRendererBackend& backend) {
-            GpuPass::ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(backend, [&backend](IRenderTarget& target) { return ReadSdlGpuTarget(backend, target); }, [](const PixelBuffer&) {});
+            GpuPass::ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(backend, [&backend](IRenderTarget& target) { return ReadSdlGpuTarget(backend, target); });
         });
     }
 

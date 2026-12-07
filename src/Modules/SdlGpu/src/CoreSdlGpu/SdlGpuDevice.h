@@ -3,6 +3,8 @@
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/PassKey.h>
 #include <CoreSdlGpu/SdlGpuBuffer.h>
 #include <CoreSdlGpu/SdlGpuDepthTexture.h>
 #include <CoreSdlGpu/SdlGpuDriver.h>
@@ -34,14 +36,15 @@ namespace BECore {
         Vec4 clearColor;  ///< linear
     };
 
-    /// Skipped: a pass of a frame without a command buffer, which records nothing and says nothing
-    CORE_ENUM(SdlGpuPassState, uint8_t, Closed, Recording, Skipped)
+    /// Closed: no pass. Skipped: a pass of a frame without a command buffer, which records nothing and says nothing. In2DPass: inside
+    /// RecordInto2DPass()
+    CORE_ENUM(SdlGpuPassState, uint8_t, Closed, Recording, Skipped, In2DPass)
 
     /// The kinds of broken calls: each is logged once, so a frame loop with a bug does not flood the log
     CORE_ENUM(SdlGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
 
     /**
-     * IGpuDevice of a started SdlGpuRendererBackend: it records the passes into the command buffer of the frame.
+     * IGpuDevice of a started SdlGpuRendererBackend: it records the passes and the 2D draws into the command buffer of the frame.
      *
      * Every rule of a call is checked here before SDL is called, which would end the process instead of answering. A call that breaks the
      * contract is dropped and logged once per SdlGpuFault; so are a draw without a texture the shader reads, an index range past the buffer and a
@@ -67,7 +70,12 @@ namespace BECore {
         [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
             return _frameGeometry.GetCapacity();
         }
-        /// A render pass of SDL is open, in which no other can begin
+        /// Calls @p record while the recording calls go into @p renderPass, the 2D pass the backend has open in @p commands over a target of
+        /// @p width x @p height pixels: the way in of the 2D path (GpuPainter2D). It is no pass of the device, so IsPassOpen() stays false, and
+        /// its draws are not counted: the renderer counted the batch. @p newPass: it is not the pass of the call before, or something else
+        /// recorded into it since; then nothing counts as bound
+        void RecordInto2DPass(PassKey<SdlGpuRendererBackend>, SDL_GPUCommandBuffer& commands, SDL_GPURenderPass& renderPass, uint32_t width, uint32_t height, bool newPass, FunctionRef<void()> record);
+        /// A pass of the device is recording, so no other pass can begin
         [[nodiscard]] bool IsPassOpen() const {
             return _pass == SdlGpuPassState::Recording;
         }
@@ -104,7 +112,7 @@ namespace BECore {
         };
 
         void Report(SdlGpuFault fault, StringView reason);
-        // True in a recording pass; outside any pass the call is reported
+        // True in a pass that records, the 2D one included; outside any pass the call is reported
         [[nodiscard]] bool RequirePass(StringView call);
         // False and reported for a slot past the last one
         [[nodiscard]] bool CheckSlot(uint32_t slot);
