@@ -1,8 +1,8 @@
 #pragma once
 
-// The pass cases of IGpuDevice that need no 2D draw: depth shared between passes, indices, blend modes, viewport and scissor, broken calls.
-// The tests of the GPU backends call them, so they expect the same pixels of each: every case takes a started backend with a back buffer of
-// GpuPass::kWidth x kHeight.
+// The pass cases of IGpuDevice: 2D draws around passes, depth shared between passes, indices, blend modes, viewport and scissor, broken
+// calls. The tests of the GPU backends call them, so they expect the same pixels of each: every case takes a started backend with a back
+// buffer of GpuPass::kWidth x kHeight.
 
 #include <BECore/Math/Color.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
@@ -135,6 +135,178 @@ namespace BECore::Tests::GpuPass {
         const float clamped = std::clamp(linear, 0.0f, 1.0f);
         const float srgb = clamped <= 0.0031308f ? clamped * 12.92f : 1.055f * std::pow(clamped, 1.0f / 2.4f) - 0.055f;
         return static_cast<uint8_t>(std::lround(srgb * 255.0f));
+    }
+
+    /// @p readTarget gives the pixels of a render target of the backend, here and below
+    inline void ExpectAPassIntoTheBoundTargetToKeepItsClearColourAndThe2DDrawsAroundIt(IRenderer& backend, uint32_t framesInFlight, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget) {
+        const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
+        ASSERT_TRUE(target && backend.GetGpuDevice());
+        const TintedCube cube(*backend.GetGpuDevice(), kPurple);
+        Renderer3D renderer3D;
+        for (uint32_t frame = 0; frame <= framesInFlight; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer back = CaptureFrame(backend, kBackground, [&] {
+                backend.Clear(kGreen);
+                backend.SetRenderTarget(target.Get());
+                backend.DrawFilledRect(0.0f, 0.0f, 8.0f, kTargetHeight, kOrange);
+                cube.Render(backend, renderer3D);
+                // The target is the output still
+                EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kTargetWidth));
+                backend.DrawFilledRect(kTargetWidth - 8.0f, 0.0f, 8.0f, kTargetHeight, kYellow);
+                backend.DrawFilledRect(23.0f, 15.0f, 3.0f, 3.0f, kGrey);
+                backend.UnsetRenderTarget();
+                EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kWidth));
+            });
+            ExpectPixel(back, 4, 4, kBackground);
+            ExpectPixel(back, 24, 16, kBackground);
+
+            const PixelBuffer drawn = readTarget(*target);
+            ExpectPixel(drawn, 3, 16, kOrange);
+            ExpectPixel(drawn, kTargetWidth - 4, 16, kYellow);
+            ExpectPixel(drawn, 20, 16, kPurple);
+            ExpectPixel(drawn, 24, 16, kGrey);
+            ExpectPixel(drawn, 24, 2, kGreen);
+            ExpectPixel(drawn, 12, 16, kGreen);
+        }
+    }
+
+    inline void ExpectAnExplicitTargetToBeDrawnWithoutBeingBoundAndKeepItsContent(IRenderer& backend, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget) {
+        const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
+        const IntrusivePtr<IRenderTarget> bound = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
+        const Painter painter(backend);
+        ASSERT_TRUE(target && bound && painter.device);
+        const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kTargetWidth, kTargetHeight);
+        const IntrusivePtr<Mesh> leftHalf = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f);
+        const IntrusivePtr<Mesh> bottomRight = painter.Quad(0.0f, -1.0f, 1.0f, 0.0f);
+        const IntrusivePtr<Mesh> topRight = painter.Quad(0.5f, 0.5f, 1.0f, 1.0f);
+        PassDesc pass = LoadingPass(depth.Get());
+        pass.target = target.Get();
+        // Nothing has been drawn into the target, so the first load clears it to this
+        pass.clearColor = kPurple;
+
+        const PixelBuffer back = CaptureFrame(backend, kBackground, [&] {
+            backend.DrawFilledRect(0.0f, 0.0f, 8.0f, 8.0f, kOrange);
+            painter.Paint(pass, *leftHalf, kGreen);
+            EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kWidth));
+            backend.DrawFilledRect(16.0f, 0.0f, 8.0f, 8.0f, kYellow);
+        });
+        ExpectPixel(back, 4, 4, kOrange);
+        ExpectPixel(back, 20, 4, kYellow);
+        ExpectPixel(back, 12, 30, kBackground);
+        PixelBuffer drawn = readTarget(*target);
+        ExpectPixel(drawn, 8, 16, kGreen);
+        ExpectPixel(drawn, 40, 16, kPurple);
+
+        pass.clearColor = kGrey;
+        CaptureFrame(backend, kBackground, [&] { painter.Paint(pass, *bottomRight, kOrange); });
+        drawn = readTarget(*target);
+        ExpectPixel(drawn, 8, 16, kGreen);
+        ExpectPixel(drawn, 40, 8, kPurple);
+        ExpectPixel(drawn, 40, 24, kOrange);
+
+        // While another target is bound: a pass goes where it says, one that names nothing into the bound one, and the 2D draws stay there
+        CaptureFrame(backend, kBackground, [&] {
+            backend.Clear(kGrey);
+            backend.SetRenderTarget(bound.Get());
+            backend.DrawFilledRect(0.0f, 0.0f, 8.0f, 8.0f, kOrange);
+            painter.Paint(pass, *topRight, kYellow);
+            painter.Paint(LoadingPass(depth.Get()), *bottomRight, kPurple);
+            backend.DrawFilledRect(16.0f, 0.0f, 8.0f, 8.0f, kGreen);
+            backend.UnsetRenderTarget();
+        });
+        drawn = readTarget(*target);
+        ExpectPixel(drawn, 44, 3, kYellow);
+        ExpectPixel(drawn, 8, 16, kGreen);
+        const PixelBuffer other = readTarget(*bound);
+        ExpectPixel(other, 4, 4, kOrange);
+        ExpectPixel(other, 20, 4, kGreen);
+        ExpectPixel(other, 36, 24, kPurple);
+        ExpectPixel(other, 44, 3, kGrey);
+    }
+
+    inline void ExpectA3DPassThatLoadsToKeepThe2DDrawsBeforeItAndTakeTheOnesAfter(IRenderer& backend, uint32_t framesInFlight) {
+        const Painter painter(backend);
+        ASSERT_TRUE(painter.device);
+        const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth, kHeight);
+        const IntrusivePtr<Mesh> middle = painter.Quad(-0.25f, -0.5f, 0.25f, 0.5f);
+        for (uint32_t frame = 0; frame <= framesInFlight; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                backend.DrawFilledRect(4.0f, 4.0f, 8.0f, 8.0f, kOrange);
+                painter.Paint(LoadingPass(depth.Get()), *middle, kGreen);
+                backend.DrawFilledRect(48.0f, 4.0f, 8.0f, 8.0f, kYellow);
+                painter.Paint(LoadingPass(depth.Get()), *middle, kPurple);
+                backend.DrawFilledRect(30.0f, 22.0f, 4.0f, 4.0f, kGrey);
+            });
+            ExpectPixel(image, 8, 8, kOrange);
+            ExpectPixel(image, 52, 8, kYellow);
+            ExpectPixel(image, 26, 24, kPurple);
+            ExpectPixel(image, 32, 24, kGrey);
+            ExpectPixel(image, 8, 40, kBackground);
+        }
+    }
+
+    inline void ExpectADepthOnlyPassToKeepThe2DDrawsAroundItOnTheBackBuffer(IRenderer& backend, uint32_t framesInFlight) {
+        const Painter painter(backend);
+        ASSERT_TRUE(painter.device);
+        const DepthPainter depthPainter(*painter.device);
+        // Of a size of its own: the pass takes it from the texture, not from the output
+        const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth * 2, kHeight / 2);
+        const IntrusivePtr<Mesh> whole = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f);
+
+        for (uint32_t frame = 0; frame <= framesInFlight; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                backend.DrawFilledRect(4.0f, 4.0f, 8.0f, 8.0f, kOrange);
+                depthPainter.Paint(*depth, *whole);
+                EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kWidth));
+                backend.DrawFilledRect(48.0f, 4.0f, 8.0f, 8.0f, kYellow);
+                // And the last thing of the frame
+                depthPainter.Paint(*depth, *whole);
+            });
+            ExpectPixel(image, 8, 8, kOrange);
+            ExpectPixel(image, 52, 8, kYellow);
+            ExpectPixel(image, 32, 24, kBackground);
+            ExpectPixel(image, 56, 40, kBackground);
+        }
+    }
+
+    inline void ExpectADepthOnlyPassToKeepTheBoundTargetAndTheColorPassThatLoadsAfterIt(IRenderer& backend, uint32_t framesInFlight, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget) {
+        const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
+        const Painter painter(backend);
+        ASSERT_TRUE(target && painter.device);
+        const DepthPainter depthPainter(*painter.device);
+        const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kTargetWidth, kTargetHeight);
+        const IntrusivePtr<IGpuDepthTexture> other = painter.device->CreateDepthTexture(kWidth, kHeight);
+        const IntrusivePtr<Mesh> leftHalf = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f, 0.3f);
+        const IntrusivePtr<Mesh> middle = painter.Quad(-0.5f, -0.5f, 0.5f, 0.5f, 0.7f);
+
+        for (uint32_t frame = 0; frame <= framesInFlight; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer back = CaptureFrame(backend, kBackground, [&] {
+                backend.Clear(kGreen);
+                backend.SetRenderTarget(target.Get());
+                backend.DrawFilledRect(0.0f, 0.0f, 8.0f, 8.0f, kOrange);
+                depthPainter.Paint(*other, *middle);
+                backend.DrawFilledRect(40.0f, 0.0f, 8.0f, 8.0f, kYellow);
+                depthPainter.Paint(*depth, *leftHalf);
+                // The left half of the quad lies behind what the depth-only pass wrote
+                painter.Paint(LoadingPass(depth.Get(), PassLoadOp::Load), *middle, kPurple);
+                depthPainter.Paint(*other, *middle);
+                backend.DrawFilledRect(40.0f, 24.0f, 8.0f, 8.0f, kGrey);
+                EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kTargetWidth));
+                backend.UnsetRenderTarget();
+            });
+            ExpectPixel(back, 32, 24, kBackground);
+
+            const PixelBuffer drawn = readTarget(*target);
+            ExpectPixel(drawn, 4, 4, kOrange);
+            ExpectPixel(drawn, 44, 4, kYellow);
+            ExpectPixel(drawn, 44, 28, kGrey);
+            ExpectPixel(drawn, 18, 16, kGreen);
+            ExpectPixel(drawn, 30, 16, kPurple);
+            ExpectPixel(drawn, 4, 28, kGreen);
+        }
     }
 
     inline void ExpectPassesThatShareADepthTextureToHideWhatIsBehind(IRenderer& backend) {
@@ -284,9 +456,8 @@ namespace BECore::Tests::GpuPass {
         ExpectPixel(image, 28, 2, kBackground);
     }
 
-    /// @p readTarget gives the pixels of a render target of the backend. The frame after a pass and a bound target were left open also asks for
-    /// a yellow 2D rect of 8 x 8 at (40, 8) after its pass: its picture goes to @p expect2D, for a backend that draws 2D
-    inline void ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(IRenderer& backend, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget, FunctionRef<void(const PixelBuffer&)> expect2D) {
+    /// @p readTarget gives the pixels of a render target of the backend
+    inline void ExpectABrokenCallToBeDroppedWithoutHarmToTheDrawsThatFollow(IRenderer& backend, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget) {
         const Painter painter(backend);
         const Painter flat(backend, false);
         ASSERT_TRUE(painter.device);
@@ -363,7 +534,8 @@ namespace BECore::Tests::GpuPass {
             backend.DrawFilledRect(40.0f, 8.0f, 8.0f, 8.0f, kYellow);
         });
         ExpectPixel(after, 16, 24, kOrange);
-        expect2D(after);
+        // The 2D draws go on to the back buffer
+        ExpectPixel(after, 44, 12, kYellow);
 
         // A depth-only pass takes no colour pipeline, and a colour pass no depth-only one
         const DepthPainter depthPainter(device);

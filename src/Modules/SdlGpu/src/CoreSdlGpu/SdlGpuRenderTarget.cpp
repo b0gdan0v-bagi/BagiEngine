@@ -14,7 +14,8 @@ namespace BECore {
         SDL_GPUTextureCreateInfo info{};
         info.type = SDL_GPU_TEXTURETYPE_2D;
         info.format = kSdlGpuColorFormat;
-        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        // Sampled by ImGui::Image
+        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         info.width = width;
         info.height = height;
         info.layer_count_or_depth = 1;

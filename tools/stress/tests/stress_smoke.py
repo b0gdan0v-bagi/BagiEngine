@@ -5,7 +5,7 @@ it over the control API: the state, `set_count` shown in the next frame (`frame_
 the bad values, screenshots that are not flat, `set_language` rewording the `ui` scene, `set_scene`, `ui_tree`, the scene methods on the `sprites` scene and the `set_window` step of smoke.py
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
-`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
+`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
 `get_property`, `set_property`, `call_method`) and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the View menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `GameProcess`, because the check of the game's log needs the log's
@@ -63,6 +63,9 @@ CYCLE_NODE = "Run"
 CYCLE_RENAMED = "RunRenamed"
 CONFIG_EDITOR_WINDOW = "ConfigEditor"  # the id part of `Config Editor###ConfigEditor`; an ini that knew the window as `Config Editor` leaves it floating
 EDITOR_FRAMES = 5  # ImGui lays its docks out over more than one frame
+EDITOR_PANEL_COLOR = (36, 42, 53)  # `panelBg` of src/Widgets/ImGuiTheme.cpp in bytes
+EDITOR_PANEL_TOLERANCE = 2  # a channel: the rounding of the way to linear light and back
+EDITOR_MIN_PANEL_SHARE = 0.1  # of the picture; the docked panels around the viewport cover several times that
 STRESS_SCENE_FILE = ENGINE_DIR / "tools" / "stress" / "config" / "SceneConfig.xml"  # the tracked file the editor's scene document stands for
 EDITOR_SCENE_PATH = "config/SceneConfig.xml"
 INSPECTED_CONFIG = "config/LoggerConfig.xml"
@@ -190,6 +193,28 @@ def scenario_gpu_cube(client: BagiControlClient) -> None:
     first = check_not_flat(client, "the cube")
     client.call("step", {"frames": CUBE_TURN_STEPS})
     check(check_not_flat(client, "the turned cube").rows != first.rows, f"the picture of the cube did not change in {CUBE_TURN_STEPS} frames")
+
+
+def share_of_color(image: object, color: tuple[int, ...], tolerance: int) -> float:
+    """The part of the pixels of `image` whose first channels are those of `color`, each within `tolerance`."""
+    matches = 0
+    for row in image.rows:
+        for start in range(0, len(row), image.channels):
+            matches += all(abs(row[start + channel] - value) <= tolerance for channel, value in enumerate(color))
+    return matches / (image.width * image.height)
+
+
+def scenario_gpu_editor(client: BagiControlClient) -> None:
+    """The editor on a GPU backend, where ImGui writes into an sRGB target: its empty panels have the theme's colour, not the lighter one of a colour encoded twice. A build without the editor skips."""
+    run_mode = client.call("status")["runMode"]
+    if run_mode == "Game":
+        print("gpu editor: SKIPPED, status.runMode is Game (the build has no editor)", flush=True)
+        return
+    check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
+    client.call("step", {"frames": EDITOR_FRAMES})
+    shot = take_screenshot(client, {"maxSize": max(EDITOR_WINDOW)})
+    share = share_of_color(shot, EDITOR_PANEL_COLOR, EDITOR_PANEL_TOLERANCE)
+    check(share >= EDITOR_MIN_PANEL_SHARE, f"only {share:.3f} of the editor's picture has the panel colour {EDITOR_PANEL_COLOR}")
 
 
 def check_frame_memory_is_given_back(client: BagiControlClient) -> None:
@@ -697,6 +722,7 @@ GPU_SPRITES_FLAGS = ["--stress-scene=sprites", f"--stress-count={GPU_SPRITES_COU
 GPU_UNBATCHED_FLAGS = [*GPU_SPRITES_FLAGS, "--stress-no-batching"]
 GPU_BATCHED = functools.partial(scenario_gpu_batching, batching=True)
 GPU_UNBATCHED = functools.partial(scenario_gpu_batching, batching=False)
+GPU_EDITOR_FLAGS = [*GPU_SPRITES_FLAGS, "--editor"]
 
 # (name, backend, flags, scenario): a fresh game on a hidden window of the GPU; a machine without the backend skips them (never a failure)
 GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
@@ -705,6 +731,11 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
     ("vulkan batched", "vulkan", GPU_SPRITES_FLAGS, GPU_BATCHED),
     ("vulkan unbatched", "vulkan", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
     ("vulkan cube", "vulkan", CUBE_FLAGS, scenario_gpu_cube),
+    ("vulkan editor", "vulkan", GPU_EDITOR_FLAGS, scenario_gpu_editor),
+    ("sdl-gpu-api batched", "sdl-gpu-api", GPU_SPRITES_FLAGS, GPU_BATCHED),
+    ("sdl-gpu-api unbatched", "sdl-gpu-api", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
+    ("sdl-gpu-api cube", "sdl-gpu-api", CUBE_FLAGS, scenario_gpu_cube),
+    ("sdl-gpu-api editor", "sdl-gpu-api", GPU_EDITOR_FLAGS, scenario_gpu_editor),
 ]
 
 
@@ -802,8 +833,10 @@ def main() -> int:
     for name, backend, scene_flags, scenario in GPU_SCENARIOS:
         print(f"{name}: running", flush=True)
         flags = [*scene_flags, "--hidden-window", f"--backend={backend}"]
+        is_editor = scenario is scenario_gpu_editor
         try:
-            play_with_retry(exe, flags, scenario, args.port, name, headless=False)
+            with temporary_editor_directory() if is_editor else contextlib.nullcontext():
+                play_with_retry(exe, flags, scenario, args.port, name, (NO_EDITOR_WARNING,) if is_editor else (), headless=False)
         except BackendUnavailable as error:
             print(f"SKIPPED ({name}): {error}")
         except SmokeFailure as error:

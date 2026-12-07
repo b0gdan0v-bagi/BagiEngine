@@ -106,6 +106,26 @@ namespace BECore {
         _pass = SdlGpuPassState::Closed;
     }
 
+    void SdlGpuDevice::RecordInto2DPass(PassKey<SdlGpuRendererBackend>, SDL_GPUCommandBuffer& commands, SDL_GPURenderPass& renderPass, uint32_t width, uint32_t height, bool newPass,
+                                        FunctionRef<void()> record) {
+        ASSERT(_backend != nullptr && _pass == SdlGpuPassState::Closed);
+        _pass = SdlGpuPassState::In2DPass;
+        _commands = &commands;
+        _renderPass = &renderPass;
+        _targetWidth = width;
+        _targetHeight = height;
+        _passHasColor = true;
+        _passDepth = nullptr;
+        if (newPass) {
+            // SDL has begun the pass with the viewport and the scissor of the whole target
+            _viewportEmpty = false;
+            _scissorEmpty = false;
+            _bound = {};
+        }
+        record();
+        _pass = SdlGpuPassState::Closed;
+    }
+
     IntrusivePtr<IGpuBuffer> SdlGpuDevice::CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) {
         if (!_backend) {
             return {};
@@ -143,7 +163,7 @@ namespace BECore {
         if (_backend != nullptr && _pass == SdlGpuPassState::Closed) {
             Report(SdlGpuFault::PassOrder, Format("{} outside a pass", call));
         }
-        return _pass == SdlGpuPassState::Recording;
+        return _pass == SdlGpuPassState::Recording || _pass == SdlGpuPassState::In2DPass;
     }
 
     void SdlGpuDevice::BeginPass(const PassDesc& desc) {
@@ -158,6 +178,7 @@ namespace BECore {
             return;
         }
         _backend->Flush();  // the 2D quads gathered before the pass are drawn before it
+        _backend->EndDrawPass({});
         SDL_GPUCommandBuffer* commands = _backend->GetFrameCommands({});
         if (!commands) {
             _pass = SdlGpuPassState::Skipped;
@@ -469,8 +490,10 @@ namespace BECore {
         }
         BindTextures();
         SDL_DrawGPUIndexedPrimitives(_renderPass, indexCount, 1, firstIndex, vertexOffset, 0);
-        const ITexture* texture = _bound.pipeline->GetTextureSlotCount() > 0 ? _bound.textures[0].Get() : nullptr;
-        _backend->CountGpuDraw({}, texture, indexCount / kIndicesPerTriangle);
+        if (_pass == SdlGpuPassState::Recording) {
+            const ITexture* texture = _bound.pipeline->GetTextureSlotCount() > 0 ? _bound.textures[0].Get() : nullptr;
+            _backend->CountGpuDraw({}, texture, indexCount / kIndicesPerTriangle);
+        }
     }
 
 }  // namespace BECore

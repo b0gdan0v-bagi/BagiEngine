@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
@@ -14,11 +15,15 @@
 #include <cstdint>
 #include <expected>
 
+struct ImGuiViewport;
 struct SDL_GPUCommandBuffer;
 struct SDL_GPUDevice;
 struct SDL_GPUFence;
+struct SDL_GPUGraphicsPipeline;
+struct SDL_GPURenderPass;
 struct SDL_GPUTexture;
 struct SDL_GPUTransferBuffer;
+struct SDL_Window;
 
 namespace BECore {
 
@@ -27,21 +32,28 @@ namespace BECore {
     CORE_ENUM(SdlGpuError, uint8_t, NoDriver, Failed)
 
     /**
-     * IRenderer on the SDL3 GPU API, without a window: the back buffer is a texture of its own that RequestCapture() reads back. It is not
-     * registered with the factory, and the 2D draws are dropped.
+     * IRenderer on the SDL3 GPU API. In a window or without one it draws into a back buffer of its own, which RequestCapture() reads back;
+     * with a window Present() copies it into the swapchain.
      *
-     * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. The passes of GetGpuDevice() are recorded
-     * into it. Main thread only.
+     * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. The passes of GetGpuDevice() and the 2D
+     * draws are recorded into it, the latter by GpuPainter2D over that device into a render pass the backend keeps open between batches. In
+     * a window it also serves the RenderEvents::ImGui*Event, drawing ImGui into the back buffer. Main thread only.
      */
     class SdlGpuRendererBackend : public IRenderer {
+        BE_CLASS(SdlGpuRendererBackend)
+
     public:
         static constexpr uint32_t kMaxFramesInFlight = 2;
 
         SdlGpuRendererBackend() = default;
         ~SdlGpuRendererBackend() override = default;
 
-        /// Logs why and returns false: this backend draws into no window
+        /// Starts in @p window, an SDLMainWindow that is not headless, on Metal (Apple) or SDL's Vulkan driver; the back buffer follows the
+        /// window's size in pixels. The frames are presented and the backend is destroyed by the application's events
         bool Initialize(IMainWindow& window) override;
+        void SetUncapped(bool uncapped) override {
+            _uncapped = uncapped;
+        }
         /// Starts the backend with a back buffer of @p width x @p height pixels on @p driver, and the SDL video system when nothing has. A
         /// failed start leaves nothing behind; after Destroy() the backend can start again.
         [[nodiscard]] std::expected<void, SdlGpuError> InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver);
@@ -53,20 +65,22 @@ namespace BECore {
         void EndFrame() override;
         /// The colour the next SetRenderTarget() clears its target with, then opaque black again. It never fills the back buffer
         void Clear(const Color& color) override;
-        /// Submits the frame; with a capture pending it waits for the GPU and calls back
+        /// Submits the frame, with a window also shown in it; with a capture pending it waits for the GPU and calls back
         void Present() override;
         void RequestCapture(CaptureCallback callback) override;
 
         using IRenderer::CreateTexture;
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
+        /// As CreateTexture(), for the pixels of the file @p path, which the texture reports
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips);
         /// A target for passes; one still held at Destroy() loses its SDL texture and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         /// Binds @p target in an open frame, cleared. Dropped (logged): inside a pass of the device, and a target that is not of this backend
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
-        /// Made on the first call after a start, null before one and after Destroy()
+        /// Null before a start and after Destroy()
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
 
@@ -86,19 +100,21 @@ namespace BECore {
             return _device;
         }
 
+        /// Ends the render pass of the 2D draws, if one is open: SDL begins no other pass while it is
+        void EndDrawPass(PassKey<SdlGpuDevice>) {
+            EndDrawPass();
+        }
         /// The command buffer of the open frame, null between frames
         [[nodiscard]] SDL_GPUCommandBuffer* GetFrameCommands(PassKey<SdlGpuDevice>) const {
             return _commands;
         }
         /// The colour attachment of a pass of @p desc, or why it has none
-        [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const;
+        [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindGpuColorTarget(PassKey<SdlGpuDevice>, const PassDesc& desc) const {
+            return FindColorTarget(desc);
+        }
         /// A pass has written the colour of @p renderTarget, null for the back buffer
         void MarkColorWritten(PassKey<SdlGpuDevice>, SdlGpuRenderTarget* renderTarget) {
-            if (renderTarget) {
-                renderTarget->MarkWritten();
-            } else {
-                _backBufferWritten = true;
-            }
+            MarkWritten(renderTarget);
         }
         void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles) {
             CountDraw(texture, triangles);
@@ -108,34 +124,80 @@ namespace BECore {
         }
 
     protected:
-        // It has no 2D: every draw is refused here and logged once
+        // Opens the 2D pass at a draw; refuses it without one, and under a clip that leaves no pixel of the output
         [[nodiscard]] bool PrepareDraw() override;
+        [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
         void SubmitBatch(const RenderBatch& batch) override;
 
     private:
         // Takes a reference on the SDL video system, starting it when nothing has
         bool StartVideo();
+        // NoDriver is not logged: how much of a failure it is depends on who starts
+        [[nodiscard]] std::expected<void, SdlGpuError> CreateDevice(SdlGpuDriver driver, bool debugMode);
+        // What every start makes after its device
+        bool CreateFrameResources(uint32_t width, uint32_t height);
+        // Takes the swapchain of @p window and sets its colour space and present mode
+        bool ClaimWindow(SDL_Window& window);
+        // Replaces the back buffer and its read-back buffer; a failure keeps the old ones
         bool CreateBackBuffer(uint32_t width, uint32_t height);
+        void ReleaseBackBuffer();
+        // Gives the back buffer the window's size. False, after a sleep so that the loop does not spin, for a frame that records nothing
+        [[nodiscard]] bool FollowWindow();
+        // Records the copy of the back buffer into the window's swapchain image, if there is one. The frame's command buffer must be
+        // submitted afterwards: SDL cancels none that holds a swapchain image
+        void BlitToSwapchain();
+        bool CreateGpuDevice();
         // Blocks until the GPU is done with the last submit of the frame slot
         void WaitForSlot(uint32_t slot);
+        // Null (logged) when SDL begins none. @p linearColor is read by a pass that clears
+        [[nodiscard]] SDL_GPURenderPass* BeginColorPass(SDL_GPUTexture* texture, PassLoadOp loadOp, const Vec4& linearColor);
         // Fills @p texture with @p linearColor in a pass of its own
         [[nodiscard]] bool ClearColorTexture(SDL_GPUTexture* texture, const Vec4& linearColor);
+        [[nodiscard]] std::expected<SdlGpuColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
+        // True with the 2D pass of the output open: it is opened here, unless the frame has no command buffer or the device records a pass
+        [[nodiscard]] bool EnsureDrawPass();
+        void EndDrawPass();
+        // Null is the back buffer
+        void MarkWritten(SdlGpuRenderTarget* renderTarget) {
+            if (renderTarget) {
+                renderTarget->MarkWritten();
+            } else {
+                _backBufferWritten = true;
+            }
+        }
         // Records the copy of the back buffer into _readback, after its last pass
         bool RecordCapture();
         // The picture the submit behind @p fence copied
         [[nodiscard]] CaptureResult ReadCapture(SDL_GPUFence* fence);
         void AnswerCapture(CaptureResult result);
 
+        // The handlers of the ImGui events, in SdlGpuRendererBackendImGui.cpp
+        void OnImGuiInit();
+        void OnImGuiNewFrame();
+        // Records ImGui's draw data over what the back buffer has. Dropped while a target is bound or the device records a pass
+        void OnImGuiRender();
+        // Does nothing unless OnImGuiInit() started ImGui's renderer
+        void ShutdownImGui();
+        // ImGuiPlatformIO::Renderer_RenderWindow of a window outside the main one
+        static void RenderImGuiViewport(ImGuiViewport* viewport, void* renderArgument);
+        void DrawImGuiViewport(ImGuiViewport& viewport);
+
         SDL_GPUDevice* _device = nullptr;
+        // The claimed window, null without one
+        SDL_Window* _window = nullptr;
         SDL_GPUTexture* _backBuffer = nullptr;
         SDL_GPUTransferBuffer* _readback = nullptr;
         // The command buffer of the open frame, null between frames
         SDL_GPUCommandBuffer* _commands = nullptr;
         // What the textures and the resources of the device own on _device
         SdlGpuObjects _objects;
-        // Null until GetGpuDevice() is asked after a start
+        // Made at the start: the 2D draws go through it
         IntrusivePtr<SdlGpuDevice> _gpuDevice;
-        bool _gpuDeviceFailed = false;
+        GpuPainter2D _painter;
+        // The render pass of the 2D draws, in _commands; null while none is open
+        SDL_GPURenderPass* _drawPass = nullptr;
+        // No batch has been recorded into _drawPass, so the painter and the device know nothing of it
+        bool _painterNeedsNewPass = false;
         SdlGpuDriver _driver = SdlGpuDriver::Metal;
         // The fence of the last submit of each frame slot, null for a slot with nothing to wait for
         Array<SDL_GPUFence*, kMaxFramesInFlight> _fences{};
@@ -152,9 +214,21 @@ namespace BECore {
         Optional<Vec4> _targetClearColor;
         bool _loggedBoundAtPresent = false;
         bool _holdsVideo = false;
-        bool _logged2dDraw = false;
+        bool _loggedDrawInGpuPass = false;
+        bool _loggedAcquireFailure = false;
+        bool _uncapped = false;
         // The capture request not yet served
         CaptureCallback _captureCallback;
+        // The SDL_GPUPresentMode of _window
+        uint32_t _presentMode = 0;
+        // ImGui's renderer is started in the ImGui context of the application
+        bool _imguiStarted = false;
+        // What ImGui is drawn with into the back buffer and into the swapchain of a window outside the main one, whose format is
+        // _imguiWindowFormat (an SDL_GPUTextureFormat)
+        SDL_GPUGraphicsPipeline* _imguiPipeline = nullptr;
+        SDL_GPUGraphicsPipeline* _imguiWindowPipeline = nullptr;
+        uint32_t _imguiWindowFormat = 0;
+        bool _loggedImGuiWindow = false;
     };
 
 }  // namespace BECore

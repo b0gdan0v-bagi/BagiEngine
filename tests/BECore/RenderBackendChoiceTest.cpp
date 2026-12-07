@@ -4,7 +4,7 @@
 namespace BECore::Tests {
 
     TEST(RenderBackendChoiceTest, EachSpellingParsesAndNamesItselfBack) {
-        for (const RenderBackendChoice choice : {RenderBackendChoice::Software, RenderBackendChoice::SdlGpu, RenderBackendChoice::Vulkan}) {
+        for (const RenderBackendChoice choice : {RenderBackendChoice::Software, RenderBackendChoice::SdlGpu, RenderBackendChoice::Vulkan, RenderBackendChoice::SdlGpuApi}) {
             const Optional<RenderBackendChoice> parsed = ParseRenderBackend(RenderBackendName(choice));
             ASSERT_TRUE(parsed.has_value());
             EXPECT_EQ(*parsed, choice);
@@ -12,7 +12,7 @@ namespace BECore::Tests {
     }
 
     TEST(RenderBackendChoiceTest, AnyOtherTextIsNotABackend) {
-        for (const char* text : {"", "auto", "Auto", "SDL-GPU", "sdl_gpu", "metal", " vulkan", "vulkan "}) {
+        for (const char* text : {"", "auto", "Auto", "SDL-GPU", "sdl_gpu", "sdl-gpu-", "metal", " vulkan", "vulkan "}) {
             EXPECT_FALSE(ParseRenderBackend(text).has_value()) << text;
         }
     }

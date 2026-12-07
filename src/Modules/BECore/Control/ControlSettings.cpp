@@ -98,8 +98,8 @@ namespace BECore {
         if (const Optional<CommandLineArgument> backend = commandLine.Find(ControlArguments::kBackend)) {
             const Optional<RenderBackendChoice> parsed = ParseRenderBackend(flags._backend);
             if (!parsed) {
-                return std::unexpected(InvalidSetting(Format("{}: '{}' is not a backend: {}, {} or {}", ControlArguments::kBackend, flags._backend, RenderBackendSpelling::kSoftware,
-                                                             RenderBackendSpelling::kSdlGpu, RenderBackendSpelling::kVulkan)));
+                return std::unexpected(InvalidSetting(Format("{}: '{}' is not a backend: {}, {}, {} or {}", ControlArguments::kBackend, flags._backend, RenderBackendSpelling::kSoftware,
+                                                             RenderBackendSpelling::kSdlGpu, RenderBackendSpelling::kVulkan, RenderBackendSpelling::kSdlGpuApi)));
             }
             settings.backend = *parsed;
         }
@@ -135,7 +135,7 @@ namespace BECore {
             return std::unexpected(
                 InvalidSetting(Format("{}={} needs {}: the software renderer is the headless one", ControlArguments::kBackend, RenderBackendSpelling::kSoftware, ControlArguments::kHeadless)));
         }
-        if ((settings.backend == RenderBackendChoice::SdlGpu || settings.backend == RenderBackendChoice::Vulkan) && settings.headless) {
+        if (settings.backend != RenderBackendChoice::Auto && settings.backend != RenderBackendChoice::Software && settings.headless) {
             return std::unexpected(InvalidSetting(
                 Format("{}={} cannot run with {}: the dummy video driver has no GPU surface", ControlArguments::kBackend, RenderBackendName(settings.backend), ControlArguments::kHeadless)));
         }

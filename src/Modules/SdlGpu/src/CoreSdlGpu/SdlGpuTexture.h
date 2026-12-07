@@ -13,22 +13,27 @@ namespace BECore {
 
     class IRenderer;
 
-    /// A texture from pixels in memory, with the mip levels of MipChain. It may be held past the backend, which takes its SDL texture
+    /// A texture from pixels, in memory or of a file, with the mip levels of MipChain. It may be held past the backend, which takes its SDL
+    /// texture
     class SdlGpuTexture final : public ITexture {
     public:
-        SdlGpuTexture(uint32_t width, uint32_t height, uint32_t mipLevels, SdlGpuObjects& objects, const SdlGpuHandles& handles)
-            : _width(width), _height(height), _mipLevels(mipLevels), _handles(objects, handles) {}
+        SdlGpuTexture(PoolString path, uint32_t width, uint32_t height, uint32_t mipLevels, SdlGpuObjects& objects, const SdlGpuHandles& handles)
+            : _path(path), _width(width), _height(height), _mipLevels(mipLevels) {
+            _handles.emplace(objects, handles);
+        }
+        /// The texture of the file @p path that could not be loaded: Failed, without a size and an SDL texture, so nothing draws it
+        explicit SdlGpuTexture(PoolString path) : _path(path) {}
 
-        /// As IRenderer::CreateTexture() of @p renderer, whose device is @p device and whose resources @p objects owns. The pixels count as
-        /// uploaded by @p renderer. Empty (logged) when a side is zero or too long, or SDL fails
-        [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, const uint8_t* rgba, uint32_t width, uint32_t height,
-                                                                TextureMips mips);
+        /// As IRenderer::CreateTexture() of @p renderer, whose device is @p device and whose resources @p objects owns; the texture reports
+        /// @p path. The pixels count as uploaded by @p renderer. Empty (logged) when a side is zero or too long, or SDL fails
+        [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, uint32_t width,
+                                                                uint32_t height, TextureMips mips);
 
         ResourceState GetState() const override {
-            return ResourceState::Loaded;
+            return _handles ? ResourceState::Loaded : ResourceState::Failed;
         }
         PoolString GetPath() const override {
-            return TexturePaths::memory;
+            return _path;
         }
         uint64_t GetMemoryUsage() const override;
         PoolString GetTypeName() const override;
@@ -44,19 +49,21 @@ namespace BECore {
         void* GetNativeHandle() const override {
             return GetSdlTexture();
         }
-        /// Null once the owner is destroyed
+        /// Null once the owner is destroyed, and for a texture that failed
         [[nodiscard]] SDL_GPUTexture* GetSdlTexture() const {
-            return _handles.Get().texture;
+            return _handles ? _handles->Get().texture : nullptr;
         }
         [[nodiscard]] bool IsOwnedBy(const SdlGpuObjects& objects) const {
-            return _handles.IsOwnedBy(objects);
+            return _handles && _handles->IsOwnedBy(objects);
         }
 
     private:
+        PoolString _path;
         uint32_t _width = 0;
         uint32_t _height = 0;
         uint32_t _mipLevels = 1;
-        SdlGpuOwnedHandles _handles;
+        // Empty for a texture that failed
+        Optional<SdlGpuOwnedHandles> _handles;
     };
 
 }  // namespace BECore

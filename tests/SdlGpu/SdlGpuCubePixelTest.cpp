@@ -28,24 +28,16 @@ namespace BECore::Tests {
         ForEachCubeBackend([](SdlGpuRendererBackend& backend) { GpuCube::ExpectAFartherCubeDrawnLaterToStayBehind(backend); });
     }
 
+    TEST(SdlGpuCubePixelTest, A2DRectDrawnAfterThePassCoversTheCube) {
+        ForEachCubeBackend([](SdlGpuRendererBackend& backend) { GpuCube::ExpectA2DRectDrawnAfterThePassToCoverTheCube(backend); });
+    }
+
     TEST(SdlGpuCubePixelTest, EveryOneOfMoreFramesThanAreInFlightShowsItsOwnConstants) {
         ForEachCubeBackend([](SdlGpuRendererBackend& backend) { GpuCube::ExpectEveryFrameToShowItsOwnConstants(backend, SdlGpuRendererBackend::kMaxFramesInFlight); });
     }
 
-    TEST(SdlGpuCubePixelTest, AnEmptySceneLeavesTheFramesColour) {
-        ForEachCubeBackend([](SdlGpuRendererBackend& backend) {
-            Renderer3D renderer3D;
-            const Scene3D empty;
-            backend.TakeRenderCounters();
-            const PixelBuffer image = CaptureFrame(backend, GpuCube::kBackground, [&] {
-                PassDesc pass;
-                pass.clearColor = Color{10, 140, 70, 255};
-                EXPECT_TRUE(renderer3D.Render(backend, empty, pass).has_value());
-            });
-            ExpectPixel(image, GpuCube::kWidth / 2, GpuCube::kHeight / 2, GpuCube::kBackground);
-            GpuCube::ExpectCorners(image, GpuCube::kBackground);
-            EXPECT_EQ(backend.TakeRenderCounters().primitives, 0u);
-        });
+    TEST(SdlGpuCubePixelTest, AnEmptySceneLeavesThePlain2DPicture) {
+        ForEachCubeBackend([](SdlGpuRendererBackend& backend) { GpuCube::ExpectAnEmptySceneToLeaveThePlain2DPicture(backend); });
     }
 
 }  // namespace BECore::Tests

@@ -42,6 +42,7 @@ namespace BECore {
         _current.paused = held;
         _frameBegin = Now();
         _stageBegin = {};
+        _inPresent = false;
         _allocsAtBegin = AllocTracker::GetTotals();
         _tagsAtBegin = AllocTracker::GetTagTotals();
     }
@@ -49,12 +50,21 @@ namespace BECore {
     void FrameStatsCollector::BeginStage(FrameStage stage) {
         if (_open) {
             _stageBegin[+stage] = Now();
+            _inPresent = _inPresent || stage == FrameStage::Present;
         }
     }
 
     void FrameStatsCollector::EndStage(FrameStage stage) {
-        if (_open) {
-            _current.stageMs[+stage] += ToMs(Now() - _stageBegin[+stage]);
+        if (!_open) {
+            return;
+        }
+        const double ms = ToMs(Now() - _stageBegin[+stage]);
+        _current.stageMs[+stage] += ms;
+        if (stage == FrameStage::Present) {
+            _inPresent = false;
+        } else if (stage == FrameStage::Wait && _inPresent) {
+            // The present's own end adds its whole span, the wait included
+            _current.stageMs[+FrameStage::Present] -= ms;
         }
     }
 
