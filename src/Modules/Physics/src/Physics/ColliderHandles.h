@@ -48,9 +48,7 @@ namespace BECore {
         float radius = 0.0f;
         float height = 0.0f;
 
-        [[nodiscard]] bool operator==(const ColliderDimensions& other) const {
-            return size.x == other.size.x && size.y == other.size.y && size.z == other.size.z && radius == other.radius && height == other.height;
-        }
+        [[nodiscard]] bool operator==(const ColliderDimensions&) const = default;
     };
 
     struct ColliderDragOptions {

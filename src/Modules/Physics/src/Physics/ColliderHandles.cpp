@@ -214,8 +214,7 @@ namespace BECore {
 
     void WriteColliderDimensions(ColliderComponent& collider, const ColliderDimensions& dimensions) {
         if (auto* const box = collider.Cast<BoxColliderComponent>()) {
-            const Vec3 size = box->GetSize();
-            if (size.x != dimensions.size.x || size.y != dimensions.size.y || size.z != dimensions.size.z) {
+            if (box->GetSize() != dimensions.size) {
                 box->SetSize(dimensions.size);
             }
         } else if (auto* const sphere = collider.Cast<SphereColliderComponent>()) {

@@ -32,6 +32,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Physics/Components/BoxColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
@@ -44,6 +45,7 @@
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ColliderEditSession.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportToolbarModel.h>
@@ -1247,6 +1249,47 @@ namespace BECore::Tests {
         EXPECT_EQ(warnings.count, 1u);
         EXPECT_NE(ReadFile(_sceneFile), loaded);
         EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, ADragOfAColliderHandleIsOneStepThatRestoresItsSizesAndAnUnchangedOneIsNone) {
+        SceneNode& token = Node("Token");
+        const IntrusivePtr<BoxColliderComponent> box = New<BoxColliderComponent>();
+        token.AddComponent(box);
+        const uint64_t id = token.GetRuntimeId();
+        const StringView boxType = BoxColliderComponent::GetStaticTypeName();
+        TouchHighlights& highlights = TouchHighlights::GetInstance();
+        highlights.Connect(_service.Touches());
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+        _service.ReportTouch(agent.Get(), id, boxType, "size");
+        _service.ReportTouch(agent.Get(), id, boxType, "density");
+        highlights.Update(0.0f);
+        const Optional<ColliderOutline> outline = OutlineCollider(*box);
+        ASSERT_TRUE(outline.has_value());
+        const ColliderHandleId corner{1, 1};
+        const Vec2 press = eastl::find_if(outline->handles.begin(), outline->handles.end(), [corner](const ColliderHandle& handle) { return handle.id == corner; })->position;
+        ColliderEditSession session;
+
+        ASSERT_TRUE(session.Begin(ActiveScene(), *box, corner, press, 0.0f));
+        session.Finish(ActiveScene());
+        EXPECT_EQ(StepCount(), 0u);
+        EXPECT_FALSE(IsDirty());
+
+        ASSERT_TRUE(session.Begin(ActiveScene(), *box, corner, press, 0.0f));
+        session.Update(ActiveScene(), press + Vec2{kDragPixels, kDragPixels}, false);
+        session.Update(ActiveScene(), press + Vec2{2.0f * kDragPixels, kDragPixels}, false);
+        session.Finish(ActiveScene());
+        const Vec3 resized = box->GetSize();
+        EXPECT_GT(resized.x, 0.0f);
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_TRUE(IsDirty());
+        EXPECT_EQ(highlights.FindMark(id, boxType, "size"), nullptr);
+        EXPECT_NE(highlights.FindMark(id, boxType, "density"), nullptr);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(box->GetSize(), Vec3{});
+        EXPECT_FALSE(IsDirty());
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(box->GetSize(), resized);
     }
 
 }  // namespace BECore::Tests
