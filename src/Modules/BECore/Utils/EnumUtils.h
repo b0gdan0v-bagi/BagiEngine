@@ -16,24 +16,48 @@ namespace BECore {
 
         namespace ranges = std::ranges;
 
+        /// The half-open range [first, last) of a text.
+        struct NameRange {
+            size_t first = 0;
+            size_t last = 0;
+        };
+
+        /// Where the enumerator's name stands in a compiler's function signature: from after the last ':' up to the last `closing`.
+        /// Empty when there is no `closing`.
+        consteval NameRange FindEnumName(const char* signature, char closing) {
+            NameRange name;
+            size_t afterColon = 0;
+            for (size_t i = 0; signature[i] != '\0'; ++i) {
+                if (signature[i] == ':') {
+                    afterColon = i + 1;
+                } else if (signature[i] == closing) {
+                    name = {afterColon, i};
+                }
+            }
+            return name;
+        }
+
         template <auto EnumVal>
         static consteval auto enumName() {
 #if defined(__clang__)
             // Clang (including ClangCL on Windows): auto Impl::enumName() [EnumVal = align::CM]
-            constexpr std::string_view sv{__PRETTY_FUNCTION__};  //-NoStd: eastl::string_view::find_last_of is not constexpr
-            constexpr auto last = sv.find_last_of("]");
+            constexpr const char* signature = __PRETTY_FUNCTION__;
+            constexpr char closing = ']';
 #elif defined(_MSC_VER)
             // MSVC: auto __cdecl Impl::enumName<align::CM>(void)
-            constexpr std::string_view sv{__FUNCSIG__};  //-NoStd: as above  // NOLINT(clang-diagnostic-language-extension-token)
-            constexpr size_t last = sv.find_last_of(">");
+            constexpr const char* signature = __FUNCSIG__;  // NOLINT(clang-diagnostic-language-extension-token)
+            constexpr char closing = '>';
 #else
             // GCC: consteval auto Impl::enumName() [with auto EnumVal = align::CM]
-            constexpr std::string_view sv{__PRETTY_FUNCTION__};  //-NoStd: eastl::string_view::find_last_of is not constexpr
-            constexpr auto last = sv.find_last_of("]");
+            constexpr const char* signature = __PRETTY_FUNCTION__;
+            constexpr char closing = ']';
 #endif
-            constexpr size_t first = sv.find_last_of(':', last) + 1;
-            Array<char, last - first + 1> buf{};                                           // +1 '\0' terminated c_str
-            ranges::copy(std::string_view{sv.data() + first, last - first}, buf.begin());  //-NoStd: as above
+            constexpr NameRange name = FindEnumName(signature, closing);
+            static_assert(name.first < name.last, "No enumerator name in the compiler's function signature");
+            Array<char, name.last - name.first + 1> buf{};  // +1 '\0' terminated c_str
+            for (size_t i = name.first; i < name.last; ++i) {
+                buf[i - name.first] = signature[i];
+            }
             return buf;
         }
 
