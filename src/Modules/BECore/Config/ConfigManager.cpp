@@ -344,15 +344,17 @@ namespace BECore {
                 return false;
             }
             auto& entry = it->second;
-            Path target = GetFileSystem().WriteTarget(entry.filePath);
-            // As XmlDocument::SaveToFile: the rename that ends an atomic write would put a plain file in the place of a link
+            const Path target = GetFileSystem().WriteTarget(entry.filePath);
+            // The rename that ends an atomic write would put a plain file in the place of a link, so the bytes go to the file it names.
+            // The entry keeps the link: the watcher and GetConfigFilePath know the config by that path
+            Path destination = target;
             if (IsSymbolicLink(target)) {
                 if (auto linked = CanonicalPath(target)) {
-                    target = Path(eastl::move(*linked));
+                    destination = Path(eastl::move(*linked));
                 }
             }
-            if (const auto written = WriteFileAtomically(target.View(), text); !written) {
-                LOG_ERROR("[ConfigManager] Failed to save config '{}' to {}: {}", name.ToStringView(), target.View(), written.error());
+            if (const auto written = WriteFileAtomically(destination.View(), text); !written) {
+                LOG_ERROR("[ConfigManager] Failed to save config '{}' to {}: {}", name.ToStringView(), destination.View(), written.error());
                 return false;
             }
             entry.doc = doc;

@@ -114,6 +114,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(recorder.names.empty());
     }
 
+    TEST_F(ConfigHotReloadTest, SaveConfigTextThroughASymbolicLinkKeepsTheLinkAsTheConfigsFile) {
+        const TestTempFolder elsewhere("cfg_hot_linked");
+        const Path linked(elsewhere.Write("linked.xml", String(kHotText)));
+        const auto removed = RemoveFile(HotPath());
+        ASSERT_TRUE(removed) << removed.error().c_str();
+        CreateSymlink(HotPath(), linked);
+        StartOnFake();
+        ChangeRecorder recorder;
+
+        ASSERT_TRUE(_manager.SaveConfigText(kHot, "<HotConfig value=\"saved\"/>\n"));
+
+        EXPECT_TRUE(IsSymbolicLink(HotPath()));
+        EXPECT_EQ(ReadFile(linked), "<HotConfig value=\"saved\"/>\n");
+        EXPECT_EQ(_manager.GetConfigFilePath(kHot), HotPath());
+        PostAndSettle(HotPath());
+        WriteFile(HotPath(), "<HotConfig value=\"two\"/>\n");
+        PostAndSettle(HotPath());
+        EXPECT_EQ(HotValue(), "two");
+        EXPECT_EQ(recorder.names.size(), 2u) << "the save and the later edit";
+    }
+
     TEST_F(ConfigHotReloadTest, SaveConfigTextWritesIntoTheContentOverlay) {
         const Path overlay = TestTempDirectory("cfg_hot_overlay");
         MakeEmptyDirectory(overlay);
