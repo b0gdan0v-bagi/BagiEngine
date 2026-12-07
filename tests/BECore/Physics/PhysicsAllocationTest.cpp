@@ -150,4 +150,28 @@ namespace BECore::Tests {
         CoreManager::GetRendererManager().SetRenderer({});
     }
 
+    TEST_F(PhysicsAllocationTest, ASteadyDebugDrawWithoutAWorldAllocatesNothing) {
+        constexpr StringView kGround = R"(<node name="Ground"><components><component type="TransformComponent" x="100" y="400"/><component type="RigidBodyComponent" bodyType="Static"/>
+            <component type="Chain2DColliderComponent"><points><item x="0" y="0"/><item x="100" y="20"/><item x="200" y="0"/></points></component></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, kGround, kBall)));
+        IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
+        const PhysicsDebugDrawOptions before = options;
+        options.enabled = true;
+        const auto frame = [this, &renderer] {
+            renderer->ClearCalls();
+            Main().Draw();
+        };
+        frame();
+        frame();
+
+        ExpectNoAllocations(frame);
+
+        EXPECT_FALSE(Physics().IsBuilt());
+        EXPECT_EQ(renderer->calls.size(), 1u);
+        options = before;
+        CoreManager::GetRendererManager().SetRenderer({});
+    }
+
 }  // namespace BECore::Tests

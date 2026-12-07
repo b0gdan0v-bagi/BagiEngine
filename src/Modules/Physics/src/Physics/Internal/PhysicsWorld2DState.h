@@ -61,6 +61,7 @@ namespace BECore {
         Array<Vector<PhysicsContact>, EnumUtils<PhysicsContactKind>::Count()> contacts;  // of the last step, by kind
         Vector<PhysicsLostShape> lostShapes;                                             // of the shapes destroyed since
         Vector<b2ShapeId> shapeScratch;
+        Vector<b2Vec2> debugChain;           // of the debug draw without a world
         PhysicsDebugGeometry debugGeometry;  // of the last debug draw
         uint64_t stepCount = 0;
         UniquePtr<Box2dTaskBridge> bridge;  // of the world, which it outlives

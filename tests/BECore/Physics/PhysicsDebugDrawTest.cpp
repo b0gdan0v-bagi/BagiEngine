@@ -2,6 +2,7 @@
 
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <Common/LogRecorder.h>
 #include <Common/RecordingRenderer.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRendererBackend.h>
@@ -51,6 +52,17 @@ namespace BECore::Tests {
         private:
             PhysicsDebugDrawOptions _before;
         };
+
+        /// True when every vertex of @p vertices has one of its colour in @p others, near it
+        bool IsCovered(const Vector<GeometryVertex>& vertices, const Vector<GeometryVertex>& others) {
+            constexpr float kTolerance = 0.1f;
+            return eastl::all_of(vertices.begin(), vertices.end(), [&others](const GeometryVertex& vertex) {
+                return eastl::any_of(others.begin(), others.end(), [&vertex](const GeometryVertex& other) {
+                    return std::abs(vertex.x - other.x) <= kTolerance && std::abs(vertex.y - other.y) <= kTolerance && vertex.color.r == other.color.r && vertex.color.g == other.color.g &&
+                           vertex.color.b == other.color.b;
+                });
+            });
+        }
 
         class PhysicsDebugDrawTest : public PhysicsSceneTest {
         protected:
@@ -239,6 +251,66 @@ namespace BECore::Tests {
         EXPECT_TRUE(showsNear(178, 70, 1, 0));
         EXPECT_TRUE(showsNear(140, 48, 0, 1));  // the top
         EXPECT_TRUE(showsNear(140, 88, 0, 1));
+    }
+
+    TEST_F(PhysicsDebugDrawTest, WithoutAWorldTheCollidersAreOutlinedWhereTheWorldPutsThem) {
+        const ScopedDebugDraw debug;
+        // Bodies that a step does not move, far enough apart to touch nothing
+        const auto body = [](StringView name, float x, float y, StringView bodyType, StringView components, StringView children = {}) {
+            return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RectComponent" width="60" height="40"/>
+                <component type="RigidBodyComponent" bodyType="{}"/>{}</components><children>{}</children></node>)",
+                          name, x, y, bodyType, components, children);
+        };
+        const String nodes =
+            Format("{}{}{}{}{}{}{}{}", kWorld, body("Box", 20.0f, 20.0f, "Static", R"(<component type="BoxColliderComponent"/>)"),
+                   body("Circle", 120.0f, 20.0f, "Kinematic", R"(<component type="SphereColliderComponent"/>)"),
+                   body("Capsule", 220.0f, 20.0f, "Static", R"(<component type="CapsuleColliderComponent" axis="X" radius="10"/>)"),
+                   body("Polygon", 320.0f, 20.0f, "Static",
+                        R"(<component type="Polygon2DColliderComponent" sensor="true"><points><item x="-30" y="-20"/><item x="30" y="-20"/><item x="0" y="30"/></points></component>)"),
+                   body("Open", 20.0f, 220.0f, "Static", R"(<component type="Chain2DColliderComponent"><points><item x="-30" y="0"/><item x="0" y="20"/><item x="40" y="0"/></points></component>)"),
+                   body("Loop", 220.0f, 220.0f, "Static",
+                        R"(<component type="Chain2DColliderComponent" loop="true" sensor="true"><points><item x="-30" y="-20"/><item x="30" y="-20"/><item x="0" y="30"/></points></component>)"),
+                   body("Parent", 420.0f, 220.0f, "Static", {},
+                        R"(<node name="Part"><components><component type="TransformComponent" x="40" y="30" scaleX="2" scaleY="1.5"><rotation x="0" y="0" z="0.3826834" w="0.9238795"/></component>
+                     <component type="RectComponent" width="30" height="20"/><component type="BoxColliderComponent"><offset x="5" y="3"/></component></components></node>)"));
+        ASSERT_NO_FATAL_FAILURE(Load(nodes));
+        // A collider that left keeps its place among the records until a step
+        Insert(body("Gone", 500.0f, 400.0f, "Static", R"(<component type="BoxColliderComponent"/>)"));
+        Node("Gone").GetParent()->RemoveChild(&Node("Gone"));
+
+        const Vector<GeometryVertex> preview = Draw();
+        ASSERT_FALSE(Physics().IsBuilt());
+        Step();
+        // Every kind was made, the segments of the two chains among them, so both draws have all of them to show
+        ASSERT_EQ(Counters().shapeCount, 10);
+        const Vector<GeometryVertex> built = Draw();
+
+        ASSERT_FALSE(preview.empty());
+        EXPECT_EQ(preview.size(), built.size());
+        EXPECT_TRUE(IsCovered(preview, built));
+        EXPECT_TRUE(IsCovered(built, preview));
+    }
+
+    TEST_F(PhysicsDebugDrawTest, WithoutAWorldWhatItWouldRefuseIsLeftOutSilently) {
+        const ScopedDebugDraw debug;
+        const String uneven = Format("{}{}{}{}", kWorld,
+                                     BallNode("DynamicChain", 100.0f, 100.0f, {}, R"(<component type="Chain2DColliderComponent"><points><item x="0" y="0"/><item x="40" y="0"/></points></component>)"),
+                                     BallNode("Tiny", 200.0f, 100.0f, {}, R"(<component type="SphereColliderComponent" radius="0.0001"/>)"),
+                                     BallNode("Off", 300.0f, 100.0f, {}, R"(<component type="SphereColliderComponent" enabled="false"/>)"));
+        const String refused = Format(R"({}<node name="Moving"><components><component type="TransformComponent" x="400" y="100"/><component type="RigidBodyComponent"/></components>
+            <children>{}</children></node><node name="Stretched"><components><component type="TransformComponent" x="500" y="100" scaleX="2"/></components><children>{}</children></node>
+            <node name="Placeless"><components><component type="RigidBodyComponent"/><component type="SphereColliderComponent" radius="20"/></components></node>
+            <node name="Loose"><components><component type="TransformComponent" x="600" y="100"/><component type="SphereColliderComponent" radius="20"/></components></node>)",
+                                      uneven, BallNode("Below", 0.0f, 0.0f), BallNode("Inside", 0.0f, 0.0f));
+        ASSERT_NO_FATAL_FAILURE(Load(refused));
+        LogRecorder log;
+
+        EXPECT_TRUE(Draw().empty());
+
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
+        EXPECT_FALSE(Physics().IsBuilt());
     }
 
 }  // namespace BECore::Tests
