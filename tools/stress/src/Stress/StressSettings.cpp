@@ -12,7 +12,7 @@ namespace BECore::Stress {
         constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "cubes"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
-        constexpr StringView kMeasureNames[] = {"work", "cpu"};
+        constexpr StringView kMeasureNames[] = {"work", "cpu", "frame"};
 
         bool EqualsIgnoreCase(StringView a, StringView b) {
             if (a.size() != b.size()) {
@@ -139,6 +139,9 @@ namespace BECore::Stress {
         settings.noBatching = commandLine.HasFlag(StressFlags::kNoBatching);
         settings.noShadow = commandLine.HasFlag(StressFlags::kNoShadow);
         settings.load.mix = commandLine.HasFlag(StressFlags::kMix);
+        if (settings.measure == StressMeasure::Frame && !commandLine.FindValue(StressFlags::kBudgetMs)) {
+            settings.budgetMs = kDefaultFrameBudgetMs;
+        }
         return settings;
     }
 

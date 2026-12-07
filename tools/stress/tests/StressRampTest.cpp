@@ -131,6 +131,19 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST(StressRampTest, TheFrameMeasureHoldsTheIntervalNotTheWork) {
+        RampController controller(StressMeasure::Frame, kDefaultFrameBudgetMs);
+        StressSample missedRefresh = FrameOf(0.0);  // the CPU is idle: only the display's interval is long
+        missedRefresh.frameMs = kDefaultFrameBudgetMs * 2.0;
+
+        RampNext next;
+        for (uint32_t i = 0; i < kSettleFrames + kMeasureFrames; ++i) {
+            next = controller.OnFrame(missedRefresh);
+        }
+        EXPECT_TRUE(next.done);
+        EXPECT_EQ(controller.GetResult().objectsAt60fps, 0u);
+    }
+
     TEST(StressRampTest, HalfTheBudgetFindsAboutHalfTheCount) {
         RampController whole(StressMeasure::Work, 16.6);
         RampController half(StressMeasure::Work, 8.3);

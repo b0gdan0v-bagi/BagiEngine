@@ -121,6 +121,14 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-warmup=x"}, "--stress-warmup");
     }
 
+    TEST(StressSettingsTest, TheFrameMeasureHasADefaultBudgetOfItsOwn) {
+        const auto result = Parse({"--stress-measure=frame"});
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->measure, StressMeasure::Frame);
+        EXPECT_DOUBLE_EQ(result->budgetMs, kDefaultFrameBudgetMs);
+        EXPECT_DOUBLE_EQ(Parse({"--stress-budget-ms=8", "--stress-measure=frame"})->budgetMs, 8.0);
+    }
+
     TEST(StressSettingsTest, TheBudgetIsADecimalWithinItsBounds) {
         EXPECT_FLOAT_EQ(static_cast<float>(Parse({"--stress-budget-ms=8.3"})->budgetMs), 8.3f);
         EXPECT_DOUBLE_EQ(Parse({"--stress-budget-ms=1"})->budgetMs, kMinRampBudgetMs);
@@ -200,6 +208,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(ToFlagValue(StressScene::Entities), "entities");
         EXPECT_EQ(ToFlagValue(StressLanguage::Ru), "ru");
         EXPECT_EQ(ToFlagValue(StressMeasure::Cpu), "cpu");
+        EXPECT_EQ(ToFlagValue(StressMeasure::Frame), "frame");
         EXPECT_FALSE(ParseScene("").has_value());
         EXPECT_FALSE(ParseScene("sprite").has_value());
         EXPECT_FALSE(ParseLanguage("english").has_value());

@@ -9,6 +9,7 @@
 #include <Generated/StressRunComponent.gen.hpp>
 #include <SDL3/SDL_platform.h>
 #include <Stress/StressGame.h>
+#include <Stress/StressPage.h>
 
 namespace BECore::Stress {
 
@@ -59,8 +60,9 @@ namespace BECore::Stress {
         }
         _done = true;
         // tools/perf/stress_frames.py knows this refusal by its words
-        LOG_ERROR("StressRunComponent: no measurement without 3D: {}", device.error());
-        ApplicationEvents::QuitEvent::Emit();
+        const String reason = Format("no measurement without 3D: {}", device.error());
+        LOG_ERROR("StressRunComponent: {}", reason);
+        EndRun(reason);
         return true;
     }
 
@@ -97,6 +99,9 @@ namespace BECore::Stress {
     void StressRunComponent::UpdateRamp(StressGame& game) {
         const StressSettings& settings = game.GetSettings();
         if (!_ramp) {
+            if (settings.measure == StressMeasure::Frame && IsManualClock()) {
+                LOG_WARNING("StressRunComponent: the measure frame on a manual clock holds the idle between steps");
+            }
             _ramp.emplace(settings.measure, settings.budgetMs);  // the state already shows kRampStart (StressGame)
         }
         const FrameStats* frame = TakeNewFrame();
@@ -140,8 +145,9 @@ namespace BECore::Stress {
         context.allocTracking = AllocTracker::kEnabled;
         context.load = settings.load;
         context.target = TargetOf(game);
-        Print(FormatJsonLine(_recorder.Summarize(), context));
-        ApplicationEvents::QuitEvent::Emit();
+        const String line = FormatJsonLine(_recorder.Summarize(), context);
+        Print(line);
+        EndRun(line);
     }
 
     void StressRunComponent::FinishRamp(const StressGame& game) {
@@ -156,8 +162,15 @@ namespace BECore::Stress {
         context.budgetMs = settings.budgetMs;
         context.load = settings.load;
         context.target = TargetOf(game);
-        Print(FormatRampLine(_ramp->GetResult(), settings.measure, context));
-        ApplicationEvents::QuitEvent::Emit();
+        const String line = FormatRampLine(_ramp->GetResult(), settings.measure, context);
+        Print(line);
+        EndRun(line);
+    }
+
+    void StressRunComponent::EndRun(StringView result) {
+        if (!ShowOnPage(result)) {
+            ApplicationEvents::QuitEvent::Emit();
+        }
     }
 
     void StressRunComponent::Print(const String& line) const {

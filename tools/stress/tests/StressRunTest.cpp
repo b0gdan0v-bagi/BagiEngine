@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <Common/JsonDoc.h>
 #include <Common/LogRecorder.h>
@@ -448,6 +449,18 @@ namespace BECore::Stress::Tests {
         ASSERT_TRUE(parsed.IsParsed());
         EXPECT_EQ(GetParamInt(parsed.Root(), "objectsAt60fps").value_or(-1), 0) << "a present of 50 ms is over the budget at any count";
         EXPECT_EQ(GetParamString(parsed.Root(), "measure").value_or(""), "cpu");
+    }
+
+    TEST_F(StressRunTest, AFrameRampOnAManualClockSaysItsNumberIsNotTheDisplays) {
+        BECore::Tests::LogRecorder log;
+        CoreManager::GetControlService().SetManualClock(true);
+        StartRamp({"--stress-measure=frame"});
+        Frame(kFastMs);
+        Frame(kFastMs);
+        CoreManager::GetControlService().SetManualClock(false);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"manual clock"}), 1u);
     }
 
     TEST_F(StressRunTest, TheRampWinsOverTheFramesFlag) {

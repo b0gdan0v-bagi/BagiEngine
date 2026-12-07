@@ -37,6 +37,8 @@ namespace BECore::Stress {
      * (`FormatRampLine`) goes out and the application is asked to quit, once. Both modes: `CLAUDE.md`, "Fixed mode" and "Ramp mode".
      *
      * A measuring run of `cubes` on a renderer without 3D draws nothing, so it logs one error and quits without a line.
+     *
+     * A browser's page has nothing to quit to: wherever the above says quit, it goes on running and shows the line (or the reason) over the page.
      */
     class StressRunComponent : public IComponent {
         BE_CLASS(StressRunComponent, CATEGORY = logic)
@@ -57,7 +59,7 @@ namespace BECore::Stress {
             _sink = std::move(sink);
         }
 
-        /// The run is over (its line printed, or refused) and asked the application to quit
+        /// The run is over: its line printed, or refused
         bool IsDone() const {
             return _done;
         }
@@ -80,10 +82,12 @@ namespace BECore::Stress {
         const FrameStats* TakeNewFrame();
         void UpdateFixed(const StressGame& game);
         void UpdateRamp(StressGame& game);
-        /// Prints the line of the run and asks the application to quit
+        /// Prints the line of the run and ends it
         void FinishFixed(const StressGame& game);
         void FinishRamp(const StressGame& game);
         void Print(const String& line) const;
+        /// Asks the application to quit; a page shows @p result instead
+        static void EndRun(StringView result);
         static bool IsManualClock();
         static RunTarget TargetOf(const StressGame& game);
 

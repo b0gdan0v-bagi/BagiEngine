@@ -1,6 +1,6 @@
 # The sources of BagiStress
 
-The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, the scene `ui`, and the 3D scenes `cube` and `cubes`.
+The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, the scene `ui`, a browser's page, and the 3D scenes `cube` and `cubes`.
 
 ## The `sprites` scene
 
@@ -37,3 +37,12 @@ The 3D load: `count` cubes over a floor, so a frame has `count + 1` lit draws an
 - **`CubeField` (pure)** stands the cubes on a square grid inside a fixed square of the floor: the cubes shrink as the count grows, and camera, light and shadow radius stay, so every cube is always in the picture and the count changes the draws, not what is looked at.
 - **Two stages of a run:** `StressCubesComponent` writes the model matrices in the scene update (`updateMs`) and records the passes in `OnDraw()` (`drawMs`). The instances are made again only when the state's version moved or the stage let go of them; a steady update allocates nothing.
 - **No 3D** and **lifetimes:** as the scene `cube`, without any 2D behind.
+
+## In a browser's page
+
+A page has no command line, no stdout a phone can show and nothing to quit to (`StressPage`).
+
+- The flags are the `stress-*` parameters of the address. The app reads them, not `web/shell.html`: no game's page changes, and an address cannot pass an engine flag.
+- Where a desktop run quits (its line, or the refusal of `cubes`) the page goes on and shows the text over itself with the user agent, which names the device. A wrong flag is shown the same way: it would otherwise leave a scene that never measures.
+- `Present` on a page can wait out the refresh, so `cpu` of a light scene is already a whole interval: devices are compared with the measure `frame`.
+

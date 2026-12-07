@@ -16,6 +16,18 @@ namespace BECore::Stress {
             return static_cast<uint32_t>(std::min<uint64_t>(next, kMaxCount));
         }
 
+        double MeasuredMs(const StressSample& sample, StressMeasure measure) {
+            switch (measure) {
+                case StressMeasure::Work:
+                    return sample.workMs;
+                case StressMeasure::Cpu:
+                    return sample.cpuMs;
+                case StressMeasure::Frame:
+                    return sample.frameMs;
+            }
+            return sample.workMs;
+        }
+
         /// The widest bracket the bisection leaves: kRampPrecision of @p lo, at least 1
         uint32_t Resolution(uint32_t lo) {
             return std::max<uint32_t>(1, static_cast<uint32_t>(static_cast<double>(lo) * kRampPrecision));
@@ -41,7 +53,7 @@ namespace BECore::Stress {
         }
 
         _stepSum.Add(sample);
-        _window[_measured++] = _measure == StressMeasure::Work ? sample.workMs : sample.cpuMs;
+        _window[_measured++] = MeasuredMs(sample, _measure);
         if (_measured < kMeasureFrames) {
             return {_count, false};
         }

@@ -14,8 +14,9 @@ namespace BECore::Stress {
 #else
     CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Cubes)
 #endif
-    /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame (CLAUDE.md, "Fixed mode")
-    CORE_ENUM(StressMeasure, uint8_t, Work, Cpu)
+    /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame, `frame` the interval from the
+    /// frame before, which is what a vsynced display shows (CLAUDE.md, "Fixed mode")
+    CORE_ENUM(StressMeasure, uint8_t, Work, Cpu, Frame)
     CORE_ENUM(StressLanguage, uint8_t, En, Ru)
 
     /// The largest object count the app builds (`--stress-count`, `set_count`)
@@ -30,6 +31,8 @@ namespace BECore::Stress {
     inline constexpr uint32_t kDefaultAtlases = 4;
     /// The frame time a step of the ramp must keep unless the flag says otherwise: a frame that fits 60 fps (1000 / 60, rounded down)
     inline constexpr double kDefaultRampBudgetMs = 16.6;
+    /// The default of the measure `frame`: above the interval of a 60 Hz display, below that of a missed refresh
+    inline constexpr double kDefaultFrameBudgetMs = 20.0;
     inline constexpr double kMinRampBudgetMs = 1.0;
     inline constexpr double kMaxRampBudgetMs = 1000.0;
     /// The largest side `--stress-sprite-size` takes: the height of the view, so a sprite of any allowed side fits the field
@@ -98,8 +101,8 @@ namespace BECore::Stress {
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
      * | --stress-ramp | bare flag (the ramp starts at kRampStart: StressGame ignores --stress-count then; it wins over --stress-frames) |
-     * | --stress-measure= | work, cpu |
-     * | --stress-budget-ms= | a decimal from kMinRampBudgetMs to kMaxRampBudgetMs |
+     * | --stress-measure= | work, cpu, frame |
+     * | --stress-budget-ms= | a decimal from kMinRampBudgetMs to kMaxRampBudgetMs; without it kDefaultRampBudgetMs, kDefaultFrameBudgetMs for `frame` |
      * | --stress-interleave | bare flag |
      * | --stress-no-batching | bare flag |
      * | --stress-no-shadow | bare flag |
