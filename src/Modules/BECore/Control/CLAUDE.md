@@ -18,7 +18,7 @@ The core of the external control API: a program or a model sends commands, the e
 | `SchemaExport` | The type registry as JSON; pure over a `TypeRegistry`; its rules: `Reflection/CLAUDE.md`, "Schema export" |
 | `ControlBuiltins` | `RegisterControlBuiltins()`; its and `EventControl`'s answers: `ControlBuiltinAnswers.h` |
 | `ControlClock` | Reflected clock (`frame`, `totalTime`, ...); the parent of every answer that carries it |
-| `ControlSettings` | `ResolveControlSettings(args, ApplicationConfigLoad)`: the start-up flags and the reflected `ApplicationConfig`; pure |
+| `ControlSettings`, `ControlIdleExit` | `ResolveControlSettings()`: flags over `ApplicationConfig`; idle quit (`control-startup.md`) |
 | `ControlTypes.h` | `ControlError`, `ControlErrors::k*` (error codes), `ControlReplyFn`, `ControlServerStatus`, `ControlMethodInfo` (what a module says about a method) |
 | `ControlEnvelope.h` | The envelopes as reflected structs (`ControlOkEnvelope`, ...); `id`, `result` and `data` are payloads; a `JsonWriter` failure is the error `ControlCall` answers or `Publish` drops |
 | `JsonWriter` | Streaming JSON writer into a caller's `String`: no DOM, no allocation beyond its growth; doubles by `JsonDoubleText` (Grisu2, not always the shortest) |
