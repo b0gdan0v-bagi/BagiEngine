@@ -32,6 +32,17 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 
 A pose is a local translation, rotation and scale per node. `ResetToRest()`, then any number of `SampleClip()` (each writes only what its clip animates, so a later one wins where two meet), `ComputeWorldMatrices()`, `ComputeSkinPalette()` per skin. A joint's matrix is `world[joint] * inverseBind`: the transform of the node that holds the skinned mesh is left out, as glTF says, so whoever draws a skin puts the model's own matrix before the palette and not that node's.
 
+`BlendPose()` moves one pose toward another, optionally only the nodes of a mask (`MakeNodeMask()`: nodes by name, each with everything below it).
+
+## Playing (`ModelAnimator.h`)
+
+A `ModelAnimator` turns calls and time steps into a `ModelPose`. It needs only a `ModelData`, so a preview or a test plays clips without a scene. Clips are given by index (`FindClip()`), speeds are 0 or more.
+
+- **Layers** are put over the rest pose in order. A layer covers what is below only where its clip has a channel, by its weight and inside its mask; the rest shows through and goes on moving. Layer 0 is the base and takes no mask.
+- **Cross-fade:** `Play()` or `Stop()` with a `fade` mixes what the layer showed into what comes, linearly in time. The outgoing clip goes on playing; from or to no clip the fade is against what is below.
+- **An interrupted fade** (`Play()` or `Stop()` while one runs) comes from the layer as it was at that moment, kept still, so nothing jumps. Not so `Play()` of the clip the layer plays already (it takes the loop and speed only, unless `restart`) and `Stop()` of a layer that is fading out: both leave the fade running, so code may call them every frame.
+- A looping time wraps; a one-shot holds its last pose and `IsFinished()`.
+
 ## Boxes for picking (`ModelPickBounds.h`)
 
 Picking tests boxes, not triangles, so it needs no GPU and costs little: `ComputeMeshBounds()` takes them from the vertices at rest once (a `ModelResource` is made with them) and `VisitPosedBounds()` places them in a pose by the rules of `AppendInstances()` ("On the GPU"). A joint's box holds the vertices the joint moves at all, so the boxes of two neighbours overlap where the skin blends.

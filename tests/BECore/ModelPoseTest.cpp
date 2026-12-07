@@ -147,4 +147,45 @@ namespace BECore::Tests {
         ExpectNear(Skinned(model, pose, 1, tip), {0.0f, 2.0f, -1.0f}, "a matrix node ignores the pose");
     }
 
+    TEST(ModelPoseTest, ABlendMovesTowardTheTargetInsideItsMask) {
+        ModelPose pose;
+        pose.locals.resize(2);
+        ModelPose target = pose;
+        for (ModelTransform& local : target.locals) {
+            local.translation = {4.0f, 0.0f, 0.0f};
+            local.scale = {3.0f, 3.0f, 3.0f};
+            local.rotation = Quat::FromAxisAngle(kAxisZ, kHalfTurn * 0.5f);
+        }
+        const bool mask[] = {false, true};
+        BlendPose(pose, target, 0.25f, mask);
+        ExpectNear(pose.locals[0].translation, {}, "outside the mask");
+        ExpectNear(pose.locals[1].translation, {1.0f, 0.0f, 0.0f});
+        ExpectNear(pose.locals[1].scale, {1.5f, 1.5f, 1.5f});
+        ExpectNear(pose.locals[1].rotation, Quat::FromAxisAngle(kAxisZ, kHalfTurn * 0.125f));
+
+        BlendPose(pose, target, 0.0f);
+        ExpectNear(pose.locals[0].translation, {}, "a weight of 0");
+        BlendPose(pose, target, 2.0f);
+        ExpectNear(pose.locals[0].translation, {4.0f, 0.0f, 0.0f}, "no further than the target");
+    }
+
+    TEST(ModelPoseTest, AMaskTakesEveryNamedNodeAndAllBelowIt) {
+        ModelData model;
+        model.nodes.resize(5);
+        model.nodes[1].name = "arm"_intern;
+        model.nodes[1].parent = 0;
+        model.nodes[2].parent = 1;
+        model.nodes[3].name = "leg"_intern;
+        model.nodes[3].parent = 0;
+        model.nodes[4].name = "arm"_intern;
+        model.nodes[4].parent = 3;
+        EXPECT_EQ(FindNode(model, "leg"_intern), Optional<uint32_t>(3u));
+        EXPECT_FALSE(FindNode(model, {}).has_value()) << "not a node without a name";
+
+        const PoolString joints[] = {"arm"_intern, "tail"_intern, PoolString{}};
+        Vector<bool> mask;
+        MakeNodeMask(model, joints, mask);
+        EXPECT_EQ(mask, (Vector<bool>{false, true, true, false, true}));
+    }
+
 }  // namespace BECore::Tests

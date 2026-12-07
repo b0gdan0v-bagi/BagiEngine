@@ -2,10 +2,12 @@
 
 #include <BECore/Math/Mat4.h>
 #include <BECore/Model/ModelData.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 
 /**
- * A clip into the matrices that draw a model: ResetToRest(), SampleClip(), ComputeWorldMatrices(), ComputeSkinPalette(). Pure functions over a
+ * A clip into the matrices that draw a model: ResetToRest(), SampleClip(), ComputeWorldMatrices(), ComputeSkinPalette(); two poses into one
+ * with BlendPose(). Pure functions over a
  * ModelData: any thread, one pose each. The outputs are the caller's, so a pose and its matrices that are kept allocate nothing after the first
  * time.
  */
@@ -17,6 +19,29 @@ namespace BECore {
     };
 
     void ResetToRest(const ModelData& model, ModelPose& pose);
+
+    /// How far each part of a node moves toward another transform, 0 to 1
+    struct ModelBlendWeights {
+        float translation = 0.0f;
+        float rotation = 0.0f;
+        float scale = 0.0f;
+    };
+
+    /// Moves @p transform toward @p target: translation and scale linearly, rotation by Slerp. A weight of 0 or less (or not a number) leaves the
+    /// part, 1 or more takes the target's
+    void BlendTransform(ModelTransform& transform, const ModelTransform& target, const ModelBlendWeights& weights);
+
+    /**
+     * @brief BlendTransform() of every node of @p pose toward the same node of @p target, all parts by @p weight; both are of one model.
+     * @param mask one entry per node (MakeNodeMask()), a node with false is left; empty takes every node
+     */
+    void BlendPose(ModelPose& pose, const ModelPose& target, float weight, Span<const bool> mask = {});
+
+    /// The first node of @p model named @p name; none of an empty name
+    [[nodiscard]] Optional<uint32_t> FindNode(const ModelData& model, PoolString name);
+
+    /// One entry per node: true for every node named one of @p roots and for everything below it. A name that no node has adds nothing
+    void MakeNodeMask(const ModelData& model, Span<const PoolString> roots, Vector<bool>& mask);
 
     /**
      * @brief Writes the transforms that @p clip animates at @p time (seconds) and leaves the rest of @p pose as it was, so clips stack.

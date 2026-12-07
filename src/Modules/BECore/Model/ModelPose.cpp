@@ -60,6 +60,55 @@ namespace BECore {
         }
     }
 
+    void BlendTransform(ModelTransform& transform, const ModelTransform& target, const ModelBlendWeights& weights) {
+        const auto mix = [](Vec3& value, const Vec3& toward, float weight) {
+            if (weight >= 1.0f) {
+                value = toward;
+            } else if (weight > 0.0f) {
+                value = value + (toward - value) * weight;
+            }
+        };
+        mix(transform.translation, target.translation, weights.translation);
+        mix(transform.scale, target.scale, weights.scale);
+        if (weights.rotation >= 1.0f) {
+            transform.rotation = target.rotation;
+        } else if (weights.rotation > 0.0f) {
+            transform.rotation = Slerp(transform.rotation, target.rotation, weights.rotation);
+        }
+    }
+
+    void BlendPose(ModelPose& pose, const ModelPose& target, float weight, Span<const bool> mask) {
+        ASSERT(pose.locals.size() == target.locals.size(), "the poses are of different models");
+        ASSERT(mask.empty() || mask.size() == pose.locals.size(), "the mask is not of the model of the pose");
+        for (size_t i = 0; i < pose.locals.size(); ++i) {
+            if (mask.empty() || mask[i]) {
+                BlendTransform(pose.locals[i], target.locals[i], {weight, weight, weight});
+            }
+        }
+    }
+
+    Optional<uint32_t> FindNode(const ModelData& model, PoolString name) {
+        if (name.Empty()) {
+            return std::nullopt;
+        }
+        for (size_t i = 0; i < model.nodes.size(); ++i) {
+            if (model.nodes[i].name == name) {
+                return static_cast<uint32_t>(i);
+            }
+        }
+        return std::nullopt;
+    }
+
+    void MakeNodeMask(const ModelData& model, Span<const PoolString> roots, Vector<bool>& mask) {
+        mask.assign(model.nodes.size(), false);
+        // A parent comes before its children (ModelData::nodes), so its entry is final when they ask
+        for (size_t i = 0; i < model.nodes.size(); ++i) {
+            const ModelNode& node = model.nodes[i];
+            const bool named = !node.name.Empty() && eastl::find(roots.begin(), roots.end(), node.name) != roots.end();
+            mask[i] = named || (node.parent && mask[*node.parent]);
+        }
+    }
+
     void SampleClip(const ModelClip& clip, float time, ModelPose& pose) {
         for (const ModelChannel& channel : clip.channels) {
             ASSERT(channel.node < pose.locals.size(), "the pose is not of the model of the clip");
