@@ -27,6 +27,8 @@ namespace BECore {
                                                              kInstanceUvRectLocation,    kInstanceParamsLocation,    kVertex3DJointsLocation,    kVertex3DWeightsLocation};
         constexpr Array<uint32_t, 5> kShadowDepth3DInstancedLocations{kVertex3DPositionLocation, kInstanceModelLocation, kInstanceModelLocation + 1, kInstanceModelLocation + 2,
                                                                       kInstanceModelLocation + 3};
+        constexpr Array<uint32_t, 8> kShadowDepth3DSkinnedLocations{kVertex3DPositionLocation,  kInstanceModelLocation,  kInstanceModelLocation + 1, kInstanceModelLocation + 2,
+                                                                    kInstanceModelLocation + 3, kInstanceParamsLocation, kVertex3DJointsLocation,    kVertex3DWeightsLocation};
         constexpr Array<uint32_t, 3> kDraw2DVertexLocations{kDraw2DPositionLocation, kDraw2DColorLocation, kDraw2DUvLocation};
         constexpr uint32_t kDraw2DTextureSlots = 1;
 
@@ -82,6 +84,18 @@ namespace BECore {
             .vertexLocations = {kShadowDepth3DInstancedLocations.data(), kShadowDepth3DInstancedLocations.size()},
             .fragmentStage = false,
         };
+        static const ShaderInterface lit3DSkinnedShadowed{
+            .frameConstantsSize = sizeof(ShadowedFrameConstants),
+            .vertexLocations = {kLit3DSkinnedLocations.data(), kLit3DSkinnedLocations.size()},
+            .textureSlots = kLit3DSurfaceShadowedTextureSlots,
+            .storageStride = kJointStorageStride,
+        };
+        static const ShaderInterface shadowDepth3DSkinned{
+            .frameConstantsSize = sizeof(ShadowPassConstants),
+            .vertexLocations = {kShadowDepth3DSkinnedLocations.data(), kShadowDepth3DSkinnedLocations.size()},
+            .fragmentStage = false,
+            .storageStride = kJointStorageStride,
+        };
         static const ShaderInterface draw2D{
             .frameConstantsSize = sizeof(Draw2DConstants),
             .vertexLocations = {kDraw2DVertexLocations.data(), kDraw2DVertexLocations.size()},
@@ -110,6 +124,12 @@ namespace BECore {
         }
         if (id == ShaderIds::lit3DSkinned) {
             return &lit3DSkinned;
+        }
+        if (id == ShaderIds::lit3DSkinnedShadowed) {
+            return &lit3DSkinnedShadowed;
+        }
+        if (id == ShaderIds::shadowDepth3DSkinned) {
+            return &shadowDepth3DSkinned;
         }
         if (id == ShaderIds::shadowDepth3DInstanced) {
             return &shadowDepth3DInstanced;

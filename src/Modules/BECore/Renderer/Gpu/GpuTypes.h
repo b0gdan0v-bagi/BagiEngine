@@ -33,6 +33,8 @@ namespace BECore {
         static constexpr auto lit3DSurfaceShadowedInstanced = "Lit3DSurfaceShadowedInstanced"_intern;
         // Lit3D.slang compiled with SKINNED, SURFACE and INSTANCED: the vertices follow the joint matrices of the frame storage block
         static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
+        static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
+        static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
     };
 
     /// The type of one vertex attribute

@@ -16,4 +16,8 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuPass::ExpectEveryDrawToReadTheStorageBoundAtIt(backend); });
     }
 
+    TEST(VulkanGpuSkinningTest, ASkinnedMeshCastsAndReceivesTheShadowOfItsPose) {
+        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuPass::ExpectASkinnedMeshToCastAndReceiveTheShadowOfItsPose(backend); });
+    }
+
 }  // namespace BECore::Tests

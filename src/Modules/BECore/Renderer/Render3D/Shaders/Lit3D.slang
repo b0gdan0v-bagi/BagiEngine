@@ -2,7 +2,7 @@
 // source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
 // as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
 // surface has a normal map, may be cut out by its alpha and has two sides: params of InstanceData says how. With SKINNED besides both
-// ("Lit3DSkinned") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
+// ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 
 #include "ShaderBindings.slangh"
 
@@ -35,8 +35,7 @@ BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 #endif
 #ifdef SKINNED
-// The joint matrices of the frame, four columns each. Not a matrix type, whose layout in a buffer differs by target
-BAGI_STORAGE_BUFFER StructuredBuffer<float4> jointColumns;
+#include "Skinning.slangh"
 #endif
 BAGI_TEXTURE(0) Sampler2D baseColor;
 #ifdef SHADOWED
@@ -91,16 +90,10 @@ struct VertexOutput {
 };
 
 #ifdef SKINNED
-// Moves a vertex and its normal from the mesh at rest to the model in the pose: the weighted sum of the matrices of its joints
+// Moves a vertex and its normal from the mesh at rest to the model in the pose
 void Skin(VertexInput input, inout float3 position, inout float3 normal) {
-    float4 columns[4] = { float4(0.0), float4(0.0), float4(0.0), float4(0.0) };
-    const uint first = uint(input.params.x);
-    for (uint influence = 0; influence < 4; ++influence) {
-        const uint start = (first + input.joints[influence]) * 4;
-        for (uint column = 0; column < 4; ++column) {
-            columns[column] += jointColumns[start + column] * input.weights[influence];
-        }
-    }
+    float4 columns[4];
+    BlendJoints(uint(input.params.x), input.joints, input.weights, columns);
     position = (columns[0] * position.x + columns[1] * position.y + columns[2] * position.z + columns[3]).xyz;
     normal = (columns[0] * normal.x + columns[1] * normal.y + columns[2] * normal.z).xyz;
 }

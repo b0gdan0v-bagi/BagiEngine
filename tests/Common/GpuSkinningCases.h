@@ -9,10 +9,10 @@ namespace BECore::Tests::GpuPass {
     /// Vertices and indices of quads that face the camera, each bound to joints of its own
     struct SkinnedQuads {
         /// A quad about @p center of the mesh's space, every vertex of it moved by the same influences
-        SkinnedQuads& Add(const Vec2& center, const Vec2& half, const Array<uint8_t, 4>& joints, const Vec4& weights) {
+        SkinnedQuads& Add(const Vec2& center, const Vec2& half, const Array<uint8_t, 4>& joints, const Vec4& weights, float z = 0.0f) {
             const auto first = static_cast<uint32_t>(vertices.size());
             for (const Vec2& corner : {Vec2{-1.0f, -1.0f}, Vec2{1.0f, -1.0f}, Vec2{1.0f, 1.0f}, Vec2{-1.0f, 1.0f}}) {
-                vertices.push_back(SkinnedVertex3D{{center.x + corner.x * half.x, center.y + corner.y * half.y, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.5f, 0.5f}, joints, weights});
+                vertices.push_back(SkinnedVertex3D{{center.x + corner.x * half.x, center.y + corner.y * half.y, z}, {0.0f, 0.0f, 1.0f}, {0.5f, 0.5f}, joints, weights});
             }
             for (const uint32_t index : {0u, 1u, 2u, 0u, 2u, 3u}) {
                 indices.push_back(first + index);
@@ -231,6 +231,66 @@ namespace BECore::Tests::GpuPass {
         ExpectAt(image, -0.5f, 0.0f, kBackground);
         // The textures are destroyed here, which a GPU still drawing with them does not allow
         backend.WaitIdle();
+    }
+
+    /// One shadowed Render() of Renderer3D: a skinned occluder in two poses over a floor that is half static and half skinned. Each pose casts
+    /// its own shadow, none falls where the mesh at rest would cast one, and the skinned floor receives it where its pose put it
+    inline void ExpectASkinnedMeshToCastAndReceiveTheShadowOfItsPose(IRenderer& backend) {
+        IGpuDevice* device = backend.GetGpuDevice();
+        ASSERT_NE(device, nullptr);
+        const auto makeSkinned = [device](const SkinnedQuads& quads) {
+            return Mesh::CreateSkinned(*device, {quads.vertices.data(), quads.vertices.size()}, {quads.indices.data(), quads.indices.size()});
+        };
+        // At rest above the middle of the floor; its second joint carries it to one side
+        SkinnedQuads occluderQuad;
+        occluderQuad.Add({0.0f, 1.5f}, {0.4f, 0.25f}, {1, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f}, 2.0f);
+        // The right half of the floor, at rest far below the picture
+        SkinnedQuads floorQuad;
+        floorQuad.Add({1.25f, -8.0f}, {1.25f, 1.0f}, {0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f});
+        const IntrusivePtr<Mesh> occluder = makeSkinned(occluderQuad);
+        const IntrusivePtr<Mesh> rightFloor = makeSkinned(floorQuad);
+        const IntrusivePtr<Mesh> leftFloor = Mesh::Create(*device, QuadData(-2.5f, -1.0f, 0.0f, 1.0f, 0.0f));
+        ASSERT_TRUE(occluder && rightFloor && leftFloor);
+
+        const Vector<Mat4> toLeft{Mat4::Identity(), Mat4::Translation(Vec3{-1.5f, 0.0f, 0.0f})};
+        const Vector<Mat4> toRight{Mat4::Identity(), Mat4::Translation(Vec3{1.5f, 0.0f, 0.0f})};
+        const Vector<Mat4> raised{Mat4::Translation(Vec3{0.0f, 8.0f, 0.0f})};
+        Scene3D scene;
+        scene.light.direction = Vec3{0.0f, -1.0f, -1.0f};
+        scene.light.intensity = kSurfaceLight;
+        // The filter reaches a texel further down the slanted floor than the default bias covers at this resolution
+        scene.light.shadow = DirectionalShadow{.radius = 5.0f, .resolution = 256, .bias = 0.15f};
+        scene.ambient.intensity = kSurfaceAmbient;
+        scene.instances.push_back(MeshInstance{occluder.Get(), Material{}, Mat4::Identity(), {toLeft.data(), toLeft.size()}});
+        scene.instances.push_back(MeshInstance{leftFloor.Get(), Material{}, Mat4::Identity()});
+        scene.instances.push_back(MeshInstance{occluder.Get(), Material{}, Mat4::Identity(), {toRight.data(), toRight.size()}});
+        scene.instances.push_back(MeshInstance{rightFloor.Get(), Material{}, Mat4::Identity(), {raised.data(), raised.size()}});
+
+        Renderer3D renderer3D;
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+            PassDesc pass;
+            pass.colorLoadOp = PassLoadOp::Load;
+            const std::expected<void, String> drawn = renderer3D.Render(backend, scene, pass);
+            EXPECT_TRUE(drawn.has_value()) << drawn.error().c_str();
+        });
+
+        const Vec3 toLight = -scene.light.direction.Normalized();
+        const Color lit = Lit(kUntinted, kUntinted, kSurfaceAmbient + kSurfaceLight * LambertTerm(Vec3{0.0f, 0.0f, 1.0f}, toLight));
+        const Color shadowed = Lit(kUntinted, kUntinted, kSurfaceAmbient);
+        // The occluders themselves, in the top rows
+        ExpectPixel(image, 11, 3, lit);
+        ExpectPixel(image, 52, 3, lit);
+        ExpectPixel(image, 32, 3, kBackground);
+        // Their shadows, on the static half and on the skinned one
+        ExpectPixel(image, 19, 28, shadowed);
+        ExpectPixel(image, 44, 28, shadowed);
+        // Where the occluder at rest would cast its own
+        ExpectPixel(image, 30, 28, lit);
+        ExpectPixel(image, 33, 28, lit);
+        ExpectPixel(image, 19, 19, lit);
+        ExpectPixel(image, 44, 19, lit);
+        backend.WaitIdle();
+        renderer3D.Reset();
     }
 
 }  // namespace BECore::Tests::GpuPass

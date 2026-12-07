@@ -12,6 +12,8 @@
 #include <sdl_lit3d_shadowed_instanced_vert_spv.h>
 #include <sdl_lit3d_shadowed_vert_spv.h>
 #include <sdl_lit3d_skinned_frag_spv.h>
+#include <sdl_lit3d_skinned_shadowed_frag_spv.h>
+#include <sdl_lit3d_skinned_shadowed_vert_spv.h>
 #include <sdl_lit3d_skinned_vert_spv.h>
 #include <sdl_lit3d_surface_instanced_frag_spv.h>
 #include <sdl_lit3d_surface_instanced_vert_spv.h>
@@ -19,6 +21,7 @@
 #include <sdl_lit3d_surface_shadowed_instanced_vert_spv.h>
 #include <sdl_lit3d_vert_spv.h>
 #include <sdl_shadow_depth3d_instanced_vert_spv.h>
+#include <sdl_shadow_depth3d_skinned_vert_spv.h>
 #include <sdl_shadow_depth3d_vert_spv.h>
 #if defined(__APPLE__)
 #include <sdl_draw2d_frag_msl.h>
@@ -32,6 +35,8 @@
 #include <sdl_lit3d_shadowed_instanced_vert_msl.h>
 #include <sdl_lit3d_shadowed_vert_msl.h>
 #include <sdl_lit3d_skinned_frag_msl.h>
+#include <sdl_lit3d_skinned_shadowed_frag_msl.h>
+#include <sdl_lit3d_skinned_shadowed_vert_msl.h>
 #include <sdl_lit3d_skinned_vert_msl.h>
 #include <sdl_lit3d_surface_instanced_frag_msl.h>
 #include <sdl_lit3d_surface_instanced_vert_msl.h>
@@ -39,6 +44,7 @@
 #include <sdl_lit3d_surface_shadowed_instanced_vert_msl.h>
 #include <sdl_lit3d_vert_msl.h>
 #include <sdl_shadow_depth3d_instanced_vert_msl.h>
+#include <sdl_shadow_depth3d_skinned_vert_msl.h>
 #include <sdl_shadow_depth3d_vert_msl.h>
 #endif
 
@@ -92,6 +98,12 @@ namespace BECore {
             if (id == ShaderIds::shadowDepth3DInstanced) {
                 return StageCodes{Spirv(kSdlShadowDepth3DInstancedVertSpv), Spirv(kSdlEmptyFragSpv)};
             }
+            if (id == ShaderIds::lit3DSkinnedShadowed) {
+                return StageCodes{Spirv(kSdlLit3DSkinnedShadowedVertSpv), Spirv(kSdlLit3DSkinnedShadowedFragSpv)};
+            }
+            if (id == ShaderIds::shadowDepth3DSkinned) {
+                return StageCodes{Spirv(kSdlShadowDepth3DSkinnedVertSpv), Spirv(kSdlEmptyFragSpv)};
+            }
             return {};
         }
 
@@ -127,6 +139,12 @@ namespace BECore {
             }
             if (id == ShaderIds::shadowDepth3DInstanced) {
                 return StageCodes{{kSdlShadowDepth3DInstancedVertMsl, kSdlShadowDepth3DInstancedVertMslSize}, {kSdlEmptyFragMsl, kSdlEmptyFragMslSize}};
+            }
+            if (id == ShaderIds::lit3DSkinnedShadowed) {
+                return StageCodes{{kSdlLit3DSkinnedShadowedVertMsl, kSdlLit3DSkinnedShadowedVertMslSize}, {kSdlLit3DSkinnedShadowedFragMsl, kSdlLit3DSkinnedShadowedFragMslSize}};
+            }
+            if (id == ShaderIds::shadowDepth3DSkinned) {
+                return StageCodes{{kSdlShadowDepth3DSkinnedVertMsl, kSdlShadowDepth3DSkinnedVertMslSize}, {kSdlEmptyFragMsl, kSdlEmptyFragMslSize}};
             }
             return {};
         }

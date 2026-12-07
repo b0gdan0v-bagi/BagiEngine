@@ -15,4 +15,8 @@ namespace BECore::Tests {
         ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuPass::ExpectEveryDrawToReadTheStorageBoundAtIt(backend); });
     }
 
+    TEST(SdlGpuSkinningTest, ASkinnedMeshCastsAndReceivesTheShadowOfItsPose) {
+        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuPass::ExpectASkinnedMeshToCastAndReceiveTheShadowOfItsPose(backend); });
+    }
+
 }  // namespace BECore::Tests

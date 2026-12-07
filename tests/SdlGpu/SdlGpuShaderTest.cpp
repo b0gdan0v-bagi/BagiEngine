@@ -22,9 +22,10 @@ namespace BECore::Tests {
     TEST(SdlGpuShaderTest, EveryShaderOfTheBuildIsMadeOnEveryDriver) {
         ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver driver) {
             ASSERT_NE(backend.GetSdlDevice(), nullptr);
-            for (const ShaderId id : {ShaderId(ShaderIds::lit3D), ShaderId(ShaderIds::lit3DShadowed), ShaderId(ShaderIds::shadowDepth3D), ShaderId(ShaderIds::draw2D),
-                                      ShaderId(ShaderIds::lit3DInstanced), ShaderId(ShaderIds::lit3DShadowedInstanced), ShaderId(ShaderIds::shadowDepth3DInstanced),
-                                      ShaderId(ShaderIds::lit3DSurfaceInstanced), ShaderId(ShaderIds::lit3DSurfaceShadowedInstanced), ShaderId(ShaderIds::lit3DSkinned)}) {
+            for (const ShaderId id :
+                 {ShaderId(ShaderIds::lit3D), ShaderId(ShaderIds::lit3DShadowed), ShaderId(ShaderIds::shadowDepth3D), ShaderId(ShaderIds::draw2D), ShaderId(ShaderIds::lit3DInstanced),
+                  ShaderId(ShaderIds::lit3DShadowedInstanced), ShaderId(ShaderIds::shadowDepth3DInstanced), ShaderId(ShaderIds::lit3DSurfaceInstanced),
+                  ShaderId(ShaderIds::lit3DSurfaceShadowedInstanced), ShaderId(ShaderIds::lit3DSkinned), ShaderId(ShaderIds::lit3DSkinnedShadowed), ShaderId(ShaderIds::shadowDepth3DSkinned)}) {
                 SCOPED_TRACE(id.CStr());
                 const Optional<SdlGpuShader> shader = FindSdlGpuShader(id, driver);
                 ASSERT_TRUE(shader);

@@ -10,6 +10,8 @@
 #include <lit3d_shadowed_instanced_vert_spv.h>
 #include <lit3d_shadowed_vert_spv.h>
 #include <lit3d_skinned_frag_spv.h>
+#include <lit3d_skinned_shadowed_frag_spv.h>
+#include <lit3d_skinned_shadowed_vert_spv.h>
 #include <lit3d_skinned_vert_spv.h>
 #include <lit3d_surface_instanced_frag_spv.h>
 #include <lit3d_surface_instanced_vert_spv.h>
@@ -17,6 +19,7 @@
 #include <lit3d_surface_shadowed_instanced_vert_spv.h>
 #include <lit3d_vert_spv.h>
 #include <shadow_depth3d_instanced_vert_spv.h>
+#include <shadow_depth3d_skinned_vert_spv.h>
 #include <shadow_depth3d_vert_spv.h>
 
 namespace BECore {
@@ -65,6 +68,15 @@ namespace BECore {
             .declared = FindShaderInterface(ShaderIds::shadowDepth3DInstanced),
             .vertex = {kShadowDepth3DInstancedVertSpv, kShadowDepth3DInstancedVertSpvSize},
         };
+        static const VulkanShaderInfo lit3DSkinnedShadowed{
+            .declared = FindShaderInterface(ShaderIds::lit3DSkinnedShadowed),
+            .vertex = {kLit3DSkinnedShadowedVertSpv, kLit3DSkinnedShadowedVertSpvSize},
+            .fragment = {kLit3DSkinnedShadowedFragSpv, kLit3DSkinnedShadowedFragSpvSize},
+        };
+        static const VulkanShaderInfo shadowDepth3DSkinned{
+            .declared = FindShaderInterface(ShaderIds::shadowDepth3DSkinned),
+            .vertex = {kShadowDepth3DSkinnedVertSpv, kShadowDepth3DSkinnedVertSpvSize},
+        };
         static const VulkanShaderInfo draw2D{
             .declared = FindShaderInterface(ShaderIds::draw2D),
             .vertex = {kDraw2DVertSpv, kDraw2DVertSpvSize},
@@ -93,6 +105,12 @@ namespace BECore {
         }
         if (id == ShaderIds::lit3DSkinned) {
             return &lit3DSkinned;
+        }
+        if (id == ShaderIds::lit3DSkinnedShadowed) {
+            return &lit3DSkinnedShadowed;
+        }
+        if (id == ShaderIds::shadowDepth3DSkinned) {
+            return &shadowDepth3DSkinned;
         }
         if (id == ShaderIds::shadowDepth3DInstanced) {
             return &shadowDepth3DInstanced;

@@ -16,6 +16,7 @@ namespace BECore {
         ITexture* normalMap = nullptr;  ///< as `texture`
         bool surface = false;           ///< a surface material (Material); always false in a shadow draw
         bool doubleSided = false;       ///< drawn without culling, in both passes
+        bool skinned = false;           ///< the mesh is: its instances read Joints() from params.x on
     };
 
     /**
@@ -26,7 +27,10 @@ namespace BECore {
      * first instance, list order within a group. The others follow in list order, so that blending sees the order of the list.
      *
      * The order is kept between builds and made again only when the sequence of what decides it changed (mesh, texture, normal map, surface,
-     * sidedness, opaque); otherwise models, tints, rects and params are written in place, and the build allocates nothing.
+     * sidedness, opaque); otherwise models, tints, rects, params and joint matrices are written in place, and the build allocates nothing.
+     *
+     * The joint matrices of the skinned instances are copied into one array, a span once for the skinned instances that follow each other in the
+     * list with it, and InstanceData::params.x says where an instance's own begin. A skinned instance is always a surface one.
      */
     class InstanceBatches {
     public:
@@ -45,6 +49,10 @@ namespace BECore {
         [[nodiscard]] Span<const InstanceBatch> ShadowDraws() const {
             return {_shadowDraws.data(), _shadowDraws.size()};
         }
+        /// The joint matrices of every skinned instance; empty without one
+        [[nodiscard]] Span<const Mat4> Joints() const {
+            return {_joints.data(), _joints.size()};
+        }
 
     private:
         /// What of an instance decides its place. The pointers of an earlier build are compared, never followed.
@@ -55,6 +63,7 @@ namespace BECore {
             bool surface = false;
             bool doubleSided = false;
             bool opaque = false;
+            bool skinned = false;
 
             bool operator==(const Key&) const = default;
         };
@@ -71,6 +80,8 @@ namespace BECore {
         [[nodiscard]] static Key KeyOf(const MeshInstance& instance);
         [[nodiscard]] bool HasSameKeys(Span<const MeshInstance> instances) const;
         void MakeOrder(Span<const MeshInstance> instances);
+        /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin
+        void GatherJoints(Span<const MeshInstance> instances);
         /// Gives every element of `_gathered` the first indices of its groups
         void FindFirsts();
 
@@ -80,6 +91,8 @@ namespace BECore {
         Vector<InstanceBatch> _litDraws;
         Vector<InstanceBatch> _shadowDraws;
         Vector<Gathered> _gathered;
+        Vector<Mat4> _joints;
+        Vector<uint32_t> _firstJoints;  ///< by list index; 0 for a static instance
     };
 
 }  // namespace BECore

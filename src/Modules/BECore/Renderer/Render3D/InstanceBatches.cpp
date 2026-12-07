@@ -33,8 +33,14 @@ namespace BECore {
     InstanceBatches::Key InstanceBatches::KeyOf(const MeshInstance& instance) {
         const Material& material = instance.material;
         const bool cutout = material.alphaCutoff > 0.0f;
-        return Key{
-            instance.mesh, material.texture.Get(), material.normalMap.Get(), cutout || material.normalMap || material.doubleSided, material.doubleSided, cutout || material.tint.a == kOpaqueAlpha};
+        const bool skinned = instance.mesh != nullptr && instance.mesh->JointCount() != 0;
+        return Key{.mesh = instance.mesh,
+                   .texture = material.texture.Get(),
+                   .normalMap = material.normalMap.Get(),
+                   .surface = skinned || cutout || material.normalMap || material.doubleSided,
+                   .doubleSided = material.doubleSided,
+                   .opaque = cutout || material.tint.a == kOpaqueAlpha,
+                   .skinned = skinned};
     }
 
     bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances) const {
@@ -107,8 +113,9 @@ namespace BECore {
         _shadowDraws.clear();
         for (uint32_t position = 0; position < _order.size(); ++position) {
             const Key& key = _keys[_order[position]];
-            Append(_litDraws, InstanceBatch{.mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided}, position);
-            Append(_shadowDraws, InstanceBatch{.mesh = key.mesh, .doubleSided = key.doubleSided}, position);
+            Append(_litDraws, InstanceBatch{.mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned},
+                   position);
+            Append(_shadowDraws, InstanceBatch{.mesh = key.mesh, .doubleSided = key.doubleSided, .skinned = key.skinned}, position);
         }
     }
 
@@ -142,18 +149,39 @@ namespace BECore {
         }
     }
 
+    void InstanceBatches::GatherJoints(Span<const MeshInstance> instances) {
+        _joints.clear();
+        _firstJoints.assign(instances.size(), 0);
+        Span<const Mat4> copied;
+        uint32_t copiedAt = 0;
+        for (size_t i = 0; i < instances.size(); ++i) {
+            const MeshInstance& instance = instances[i];
+            if (instance.mesh == nullptr || instance.mesh->JointCount() == 0) {
+                continue;
+            }
+            if (instance.joints.data() != copied.data() || instance.joints.size() != copied.size()) {
+                copied = instance.joints;
+                copiedAt = static_cast<uint32_t>(_joints.size());
+                _joints.insert(_joints.end(), copied.begin(), copied.end());
+            }
+            _firstJoints[i] = copiedAt;
+        }
+    }
+
     bool InstanceBatches::Build(Span<const MeshInstance> instances) {
         const bool reorder = !HasSameKeys(instances);
         if (reorder) {
             MakeOrder(instances);
         }
+        GatherJoints(instances);
         _data.resize(_order.size());
         for (size_t position = 0; position < _order.size(); ++position) {
             const MeshInstance& instance = instances[_order[position]];
             const Material& material = instance.material;
             const Rect& uv = material.uvRect;
             // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
-            const Vec4 params{0.0f, material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), 0.0f};
+            const float firstJoint = static_cast<float>(_firstJoints[_order[position]]);
+            const Vec4 params{firstJoint, material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), 0.0f};
             _data[position] = InstanceData{instance.model, ColorToLinear(material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}, params};
         }
         return reorder;
