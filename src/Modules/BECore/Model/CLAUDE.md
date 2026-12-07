@@ -26,4 +26,8 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 - Refused: any `extensionsRequired` (the file says it is wrong without it), an index out of range, nodes that are not a forest, an inverse bind matrix count that differs from the joints' (glTF allows more), key times that do not increase. Also a model over `kMaxModelVertices` / `kMaxModelIndices` / `kMaxModelKeys` and images over overlapping bytes: these bound the memory a small file can ask for.
 - A warning, not a refusal, for what only looks different: a primitive that is not a triangle list or has no positions, morph targets, `JOINTS_1`, texture coordinates outside 0 to 1 (engine textures clamp), a second set of texture coordinates, an image given by `uri` or in another format, an animation of morph weights or without a node.
 
+## Posing (`ModelPose.h`)
+
+A pose is a local translation, rotation and scale per node. `ResetToRest()`, then any number of `SampleClip()` (each writes only what its clip animates, so a later one wins where two meet), `ComputeWorldMatrices()`, `ComputeSkinPalette()` per skin. A joint's matrix is `world[joint] * inverseBind`: the transform of the node that holds the skinned mesh is left out, as glTF says, so whoever draws a skin puts the model's own matrix before the palette and not that node's.
+
 Tests build their files with `tests/Common/GlbBuilder.h`.

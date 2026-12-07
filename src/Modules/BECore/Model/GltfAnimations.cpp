@@ -7,9 +7,6 @@ namespace BECore {
 
     namespace {
 
-        /// In-tangent, value, out-tangent
-        constexpr uint32_t kCubicValuesPerKey = 3;
-
         std::expected<ModelInterpolation, String> ReadInterpolation(JsonView sampler) {
             const Optional<JsonView> member = sampler.Find("interpolation");
             if (!member || member->TextEquals("LINEAR")) {
@@ -146,7 +143,7 @@ namespace BECore {
                     return std::unexpected(String("key values are floats, of a rotation also normalized integers"));
                 }
                 const bool cubic = channel.interpolation == ModelInterpolation::CubicSpline;
-                const uint32_t perKey = cubic ? kCubicValuesPerKey : 1;
+                const uint32_t perKey = cubic ? kValuesPerCubicKey : 1;
                 if (output->count != uint64_t{input->count} * perKey) {
                     return std::unexpected(Format("{} values for {} keys of {}", output->count, input->count, channel.interpolation));
                 }

@@ -83,6 +83,19 @@ namespace BECore {
         Vec3 translation;
         Quat rotation;
         Vec3 scale{1.0f, 1.0f, 1.0f};
+
+        [[nodiscard]] constexpr Mat4 ToMat4() const {
+            Mat4 result = rotation.ToMat4();
+            for (size_t row = 0; row < 3; ++row) {
+                result(row, 0) *= scale.x;
+                result(row, 1) *= scale.y;
+                result(row, 2) *= scale.z;
+            }
+            result(0, 3) = translation.x;
+            result(1, 3) = translation.y;
+            result(2, 3) = translation.z;
+            return result;
+        }
     };
 
     struct ModelNode {
@@ -102,14 +115,17 @@ namespace BECore {
     CORE_ENUM(ModelChannelPath, uint8_t, Translation, Rotation, Scale)
     CORE_ENUM(ModelInterpolation, uint8_t, Linear, Step, CubicSpline)
 
+    /// The values of one key of a CubicSpline channel: in-tangent, value, out-tangent
+    inline constexpr uint32_t kValuesPerCubicKey = 3;
+
     /// The keys of one part of the transform of one node
     struct ModelChannel {
         uint32_t node = 0;  ///< into ModelData::nodes
         ModelChannelPath path = ModelChannelPath::Translation;
         ModelInterpolation interpolation = ModelInterpolation::Linear;
         Vector<float> times;  ///< seconds from 0, strictly increasing, at least one
-        /// One per time; of CubicSpline three per time: in-tangent, value, out-tangent. A rotation is a unit quaternion (x, y, z, w), its
-        /// tangents are not; a translation and a scale leave w at 0
+        /// One per time; of CubicSpline kValuesPerCubicKey per time. A rotation is a unit quaternion (x, y, z, w), its tangents are not; a
+        /// translation and a scale leave w at 0
         Vector<Vec4> values;
     };
 
