@@ -37,6 +37,9 @@ namespace BECore {
     /// Next to a colour target the depth attachment has the size of that target
     [[nodiscard]] GpuValidation ValidateDepthSize(uint32_t depthWidth, uint32_t depthHeight, uint32_t targetWidth, uint32_t targetHeight);
 
+    /// The geometry of IGpuDevice::SetFrameGeometry() has vertices and indices, and no more of either than a device can place with 32 bits
+    [[nodiscard]] GpuValidation ValidateFrameGeometry(size_t vertexBytes, size_t indexCount);
+
     /// The indices a draw reads lie in an index buffer of @p capacity indices
     [[nodiscard]] GpuValidation ValidateIndexRange(uint32_t indexCount, uint32_t firstIndex, uint32_t capacity);
 

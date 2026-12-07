@@ -4,7 +4,7 @@
 
 ## `SdlGpuRendererBackend`
 
-An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (the 2D draws are dropped and logged once). It makes textures, render targets and an `IGpuDevice`.
+An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`, so neither the factory, a config nor `--backend` can choose it, `Initialize(window)` refuses, no game links it, and there is no swapchain, no ImGui and no 2D (`PrepareDraw()` refuses every draw and logs once). It makes textures, render targets and an `IGpuDevice`.
 
 ## Resources
 
@@ -21,6 +21,7 @@ An `IRenderer` that draws without a window, for `BagiSdlGpuTests`: no `BE_CLASS`
 - A depth-only pass opens no colour target, has the size of its depth texture and counts no colour image as written, so a frame of such passes alone is still cleared to the frame colour at `Present()`.
 - A depth texture is sampled in the fragment slots of the textures, through a sampler of the device that is nearest and compares nothing. SDL orders the writes of a pass before the samples of a later one by itself.
 - **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
+- **Frame geometry** (`SdlGpuFrameGeometry`): SDL records no copy inside a render pass, so the copies of a frame go into one command buffer of their own, which `Present()` submits before the frame's. The first set of a frame cycles the vertex, index and transfer buffers and the later ones are written beside it without cycling, since SDL would keep a whole buffer for each cycled set. A full buffer is replaced by one that holds the whole frame.
 - Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
 
 ## Targets

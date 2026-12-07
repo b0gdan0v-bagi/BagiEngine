@@ -39,7 +39,7 @@ target_include_directories(VulkanModule PUBLIC
     ${CMAKE_BINARY_DIR}
 )
 
-# Generated SPIR-V headers (rect_vert_spv.h, rect_frag_spv.h, ...) land here.
+# Generated SPIR-V headers (draw2d_vert_spv.h, draw2d_frag_spv.h, ...) land here.
 target_include_directories(VulkanModule PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 
 target_link_libraries(VulkanModule PUBLIC
@@ -111,7 +111,7 @@ function(embed_spv STAGE BASE_NAME VAR_NAME)
 endfunction()
 
 # Helper macro: GLSL -> SPV -> C++ header
-# Arguments: STAGE (vert|frag), BASE_NAME (e.g. rect), VAR_NAME (e.g. kRectVertSpv)
+# Arguments: STAGE (vert|frag), BASE_NAME (e.g. imgui), VAR_NAME (e.g. kImGuiVertSpv)
 macro(compile_shader STAGE BASE_NAME VAR_NAME)
     set(_GLSL_FILE   "${_SHADER_SRC_DIR}/${BASE_NAME}.${STAGE}.glsl")
     set(_SPV_FILE    "${_SHADER_BIN_DIR}/${BASE_NAME}_${STAGE}.spv")
@@ -140,33 +140,25 @@ function(compile_slang_shader STAGE SLANG_NAME ENTRY BASE_NAME VAR_NAME)
     embed_spv(${STAGE} ${BASE_NAME} ${VAR_NAME})
 endfunction()
 
-compile_shader(vert rect kRectVertSpv)
-compile_shader(frag rect kRectFragSpv)
-compile_shader(vert texture kTextureVertSpv)
-compile_shader(frag texture kTextureFragSpv)
-compile_shader(vert geometry kGeometryVertSpv)
-compile_shader(frag geometry kGeometryFragSpv)
 compile_shader(vert imgui kImGuiVertSpv)
 compile_slang_shader(vert Lit3D vsMain lit3d kLit3DVertSpv)
 compile_slang_shader(frag Lit3D fsMain lit3d kLit3DFragSpv)
 compile_slang_shader(vert Lit3D vsMain lit3d_shadowed kLit3DShadowedVertSpv SHADOWED)
 compile_slang_shader(frag Lit3D fsMain lit3d_shadowed kLit3DShadowedFragSpv SHADOWED)
 compile_slang_shader(vert ShadowDepth3D vsMain shadow_depth3d kShadowDepth3DVertSpv)
+compile_slang_shader(vert Draw2D vsMain draw2d kDraw2DVertSpv)
+compile_slang_shader(frag Draw2D fsMain draw2d kDraw2DFragSpv)
 
 add_custom_target(VulkanShaders
     DEPENDS
-        "${_SHADER_BIN_DIR}/rect_vert_spv.h"
-        "${_SHADER_BIN_DIR}/rect_frag_spv.h"
-        "${_SHADER_BIN_DIR}/texture_vert_spv.h"
-        "${_SHADER_BIN_DIR}/texture_frag_spv.h"
-        "${_SHADER_BIN_DIR}/geometry_vert_spv.h"
-        "${_SHADER_BIN_DIR}/geometry_frag_spv.h"
         "${_SHADER_BIN_DIR}/imgui_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_frag_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_shadowed_vert_spv.h"
         "${_SHADER_BIN_DIR}/lit3d_shadowed_frag_spv.h"
         "${_SHADER_BIN_DIR}/shadow_depth3d_vert_spv.h"
+        "${_SHADER_BIN_DIR}/draw2d_vert_spv.h"
+        "${_SHADER_BIN_DIR}/draw2d_frag_spv.h"
 )
 set_target_properties(VulkanShaders PROPERTIES FOLDER "Modules")
 add_dependencies(VulkanModule VulkanShaders)

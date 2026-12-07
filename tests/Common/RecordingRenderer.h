@@ -65,7 +65,7 @@ namespace BECore::Tests {
 
     CORE_ENUM(DrawKind, uint8_t, Rect, Texture, Geometry, Batch)
 
-    /// One call of DrawFilledRect(), DrawTexture() or DrawGeometry(), or one submitted batch, as the backend would see it
+    /// One draw made at once (a rect, a texture or geometry; a turned or mirrored quad is geometry) or one submitted batch, as the backend sees it
     struct DrawCall {
         DrawKind kind = DrawKind::Rect;
         Rect rect;    ///< the destination in output pixels, after the view transform; for geometry the box around its vertices
@@ -75,27 +75,25 @@ namespace BECore::Tests {
         Optional<Rect> clip;                 ///< the clip in effect for this call
         BlendMode blend = BlendMode::Alpha;  ///< the blend mode in effect for this call
         Vector<GeometryVertex> vertices;     ///< geometry and batch: the vertices with their positions in output pixels (translation and view transform applied)
-        Vector<int> indices;                 ///< geometry: the indices as they were passed; batch: four vertices and six indices per quad
+        Vector<int> indices;                 ///< the indices of the whole triangles; in a batch counted from its first vertex
         uint32_t quads = 0;                  ///< batch: how many quads it holds
     };
 
     /**
      * @brief An IRenderer that draws nothing, records what it was asked to draw and reports a settable output size.
      *
-     * Needs no window or GPU, so layout and draw-order tests can run anywhere. It applies the view transform and the
-     * clip like a backend does, which lets a test read the calls in output pixels. Textures it makes keep their pixels.
+     * Needs no window or GPU, so layout and draw-order tests can run anywhere. It is handed the draws as a backend is (output pixels, the
+     * opacity applied) and records them with the clip in effect. Textures it makes keep their pixels.
      *
-     * Batching is off until SetBatchingEnabled(true); then the rect, texture and transformed draws gather into DrawKind::Batch calls that are
-     * recorded in `calls` where the batch was submitted, so a test reads the order a backend would see. DrawGeometry() and the frame and target
-     * calls submit the open batch first, as a backend does.
+     * Batching is off until SetBatchingEnabled(true); then the draws the renderer gathers become DrawKind::Batch calls that are recorded in
+     * `calls` where the batch was submitted, so a test reads the order a backend would see. The frame and target calls submit the open batch
+     * first, as a backend does.
      *
      * An allocation test calls ClearCalls() between frames: it keeps the storage of the calls, so from the second equal frame on the recorder
      * allocates nothing and the test counts only the code it measures. `calls.clear()` gives the geometry storage up.
      */
     class RecordingRenderer : public IRenderer {
     public:
-        static constexpr size_t kGeometryIndicesPerTriangle = 3;
-
         bool Initialize(IMainWindow&) override {
             return true;
         }
@@ -118,82 +116,6 @@ namespace BECore::Tests {
         }
         void WaitIdle() override {
             ++waitIdleCalls;
-        }
-
-        void DrawFilledRect(float x, float y, float w, float h, const Color& color) override {
-            if (IsBatchingEnabled()) {
-                BatchRect(x, y, w, h, color);
-                return;
-            }
-            if (IsClipEmpty()) {
-                return;
-            }
-            DrawCall call;
-            call.kind = DrawKind::Rect;
-            call.rect = GetViewTransform().ToOutput(x, y, w, h);
-            call.color = ApplyOpacity(color);
-            call.clip = GetClipRect();
-            call.blend = GetBlendMode();
-            calls.push_back(call);
-            CountDraw(nullptr, kQuadTriangles);
-        }
-
-        using IRenderer::DrawTexture;
-        void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override {
-            if (IsBatchingEnabled()) {
-                BatchTexture(texture, srcRect, dstX, dstY, dstW, dstH, tint);
-                return;
-            }
-            if (IsClipEmpty()) {
-                return;
-            }
-            DrawCall call;
-            call.kind = DrawKind::Texture;
-            call.rect = GetViewTransform().ToOutput(dstX, dstY, dstW, dstH);
-            call.color = ApplyOpacity(tint);
-            call.texture = &texture;
-            if (srcRect) {
-                call.source = *srcRect;
-            }
-            call.clip = GetClipRect();
-            call.blend = GetBlendMode();
-            calls.push_back(call);
-            CountDraw(&texture, kQuadTriangles);
-        }
-
-        void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override {
-            Flush(BatchBreak::Unbatched);
-            if (IsClipEmpty() || vertices.empty()) {
-                return;
-            }
-            DrawCall call = MakeCallWithSpareStorage();
-            call.kind = DrawKind::Geometry;
-            call.texture = texture;
-            call.color = ApplyOpacity(vertices[0].color);
-            call.clip = GetClipRect();
-            call.blend = GetBlendMode();
-            const ViewTransform& view = GetViewTransform();
-            float left = 0.0f;
-            float top = 0.0f;
-            float right = 0.0f;
-            float bottom = 0.0f;
-            for (const GeometryVertex& vertex : vertices) {
-                GeometryVertex mapped = vertex;
-                mapped.color = ApplyOpacity(vertex.color);
-                mapped.x = (vertex.x + translateX) * view.scale + view.offsetX;
-                mapped.y = (vertex.y + translateY) * view.scale + view.offsetY;
-                const bool first = call.vertices.empty();
-                left = first ? mapped.x : std::min(left, mapped.x);
-                top = first ? mapped.y : std::min(top, mapped.y);
-                right = first ? mapped.x : std::max(right, mapped.x);
-                bottom = first ? mapped.y : std::max(bottom, mapped.y);
-                call.vertices.push_back(mapped);
-            }
-            call.rect = Rect{left, top, right - left, bottom - top};
-            call.indices.assign(indices.begin(), indices.end());
-            CountGeometryUpload(GeometryBytes(call));
-            calls.push_back(std::move(call));
-            CountDraw(texture, indices.size() / kGeometryIndicesPerTriangle);
         }
 
         using IRenderer::CreateTexture;
@@ -257,12 +179,68 @@ namespace BECore::Tests {
 
     protected:
         void SubmitBatch(const RenderBatch& batch) override {
-            DrawCall call = MakeCallWithSpareStorage();
-            call.kind = DrawKind::Batch;
+            DrawCall call = MakeGeometryCall(DrawKind::Batch, batch);
+            call.quads = batch.quads;
+            CountGeometryUpload(GeometryBytes(call));
+            calls.push_back(std::move(call));
+        }
+
+        /// An upright quad is recorded as the rect or the texture draw it is, any texture included; a turned or mirrored one as geometry
+        void DrawQuadNow(const RenderQuad& quad) override {
+            if (quad.IsTransformed()) {
+                if (const Optional<Array<Vec2, 4>> uvs = quad.MakeUvs()) {
+                    _turned.texture = IntrusivePtr<ITexture>(quad.texture);
+                    _turned.blend = GetBlendMode();
+                    _turned.AddQuad(quad.MakeCorners(), *uvs, quad.color);
+                    DrawGeometryNow(_turned);
+                    _turned.Reset();
+                }
+                return;
+            }
+            DrawCall call;
+            call.kind = quad.texture ? DrawKind::Texture : DrawKind::Rect;
+            call.rect = quad.destination;
+            call.color = quad.color;
+            call.texture = quad.texture;
+            if (quad.source) {
+                call.source = *quad.source;
+            }
+            call.clip = GetClipRect();
+            call.blend = GetBlendMode();
+            calls.push_back(call);
+            CountDraw(quad.texture, kQuadTriangles);
+        }
+
+        /// Any texture is recorded, one this renderer did not make too
+        void DrawGeometryNow(const RenderBatch& draw) override {
+            DrawCall call = MakeGeometryCall(DrawKind::Geometry, draw);
+            CountGeometryUpload(GeometryBytes(call));
+            calls.push_back(std::move(call));
+            CountDraw(draw.texture.Get(), draw.indices.size() / kIndicesPerTriangle);
+        }
+
+        /// Like a backend: only a texture this renderer made can be drawn
+        [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override {
+            return dynamic_cast<const RecordedTexture*>(&texture) != nullptr;
+        }
+
+    private:
+        static uint64_t GeometryBytes(const DrawCall& call) {
+            return call.vertices.size() * sizeof(GeometryVertex) + call.indices.size() * sizeof(int);
+        }
+
+        /// A call of the vertices of @p batch, with storage of an earlier frame when there is some
+        DrawCall MakeGeometryCall(DrawKind kind, const RenderBatch& batch) {
+            DrawCall call;
+            if (!_spareGeometry.empty()) {
+                call.vertices = std::move(_spareGeometry.back().vertices);
+                call.indices = std::move(_spareGeometry.back().indices);
+                _spareGeometry.pop_back();
+            }
+            call.kind = kind;
             call.texture = batch.texture.Get();
             call.clip = GetClipRect();
             call.blend = batch.blend;
-            call.quads = batch.quads;
             call.vertices.assign(batch.vertices.begin(), batch.vertices.end());
             call.indices.assign(batch.indices.begin(), batch.indices.end());
             call.color = call.vertices[0].color;
@@ -277,27 +255,6 @@ namespace BECore::Tests {
                 bottom = std::max(bottom, vertex.y);
             }
             call.rect = Rect{left, top, right - left, bottom - top};
-            CountGeometryUpload(GeometryBytes(call));
-            calls.push_back(std::move(call));
-        }
-
-        /// Like a backend: only a texture this renderer made can be drawn
-        [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override {
-            return dynamic_cast<const RecordedTexture*>(&texture) != nullptr;
-        }
-
-    private:
-        static uint64_t GeometryBytes(const DrawCall& call) {
-            return call.vertices.size() * sizeof(GeometryVertex) + call.indices.size() * sizeof(int);
-        }
-
-        DrawCall MakeCallWithSpareStorage() {
-            DrawCall call;
-            if (!_spareGeometry.empty()) {
-                call.vertices = std::move(_spareGeometry.back().vertices);
-                call.indices = std::move(_spareGeometry.back().indices);
-                _spareGeometry.pop_back();
-            }
             return call;
         }
 
@@ -308,6 +265,7 @@ namespace BECore::Tests {
 
         IntrusivePtr<IGpuDevice> _gpuDevice;
         Vector<GeometryStorage> _spareGeometry;
+        RenderBatch _turned;  // the quad of a turned or mirrored draw made at once
     };
 
     /// An opaque white texture of @p width by @p height made by @p renderer

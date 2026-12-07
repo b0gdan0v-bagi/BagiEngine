@@ -4,6 +4,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
+#include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <CoreVulkan/VulkanScissor.h>
 
@@ -24,6 +25,11 @@ namespace BECore {
             return false;
         }
         _frameConstants.Initialize(*setup.device, _resources.GetFrameSetLayout(), setup.framesInFlight);
+        if (!_frameGeometry.Initialize(*setup.device, setup.framesInFlight)) {
+            Destroy();
+            return false;
+        }
+        _vkDevice = setup.device->GetDevice();
         _frameSlot = setup.frameSlot;
         _backend = &backend;
         return true;
@@ -33,6 +39,7 @@ namespace BECore {
         _pass = VulkanGpuPassState::Closed;
         _bound = {};
         _frameConstants.Destroy();
+        _frameGeometry.Destroy(_vkDevice);
         _resources.Destroy();
         _backend = nullptr;
     }
@@ -43,6 +50,7 @@ namespace BECore {
         _frameSlot = slot;
         _resources.BeginFrame(slot);
         _frameConstants.BeginFrame(slot);
+        _frameGeometry.BeginFrame(slot);
     }
 
     void VulkanGpuDevice::AbandonFrame() {
@@ -58,6 +66,21 @@ namespace BECore {
         _pass = VulkanGpuPassState::Closed;
     }
 
+    void VulkanGpuDevice::RecordInto2DPass(PassKey<VulkanRendererBackend>, VkCommandBuffer cmd, VkExtent2D extent, bool newPass, FunctionRef<void()> record) {
+        ASSERT(_backend != nullptr && _pass == VulkanGpuPassState::Closed);
+        _pass = VulkanGpuPassState::In2DPass;
+        _cmd = cmd;
+        _extent = extent;
+        _passHasColor = true;
+        _passDepth = nullptr;
+        if (newPass) {
+            _bound = {};
+            SetWholeTarget();
+        }
+        record();
+        _pass = VulkanGpuPassState::Closed;
+    }
+
     void VulkanGpuDevice::Report(VulkanGpuFault fault, StringView reason) {
         const uint32_t bit = 1u << +fault;
         if ((_reportedFaults & bit) == 0) {
@@ -70,7 +93,7 @@ namespace BECore {
         if (_backend != nullptr && _pass == VulkanGpuPassState::Closed) {
             Report(VulkanGpuFault::PassOrder, Format("{} outside a pass", call));
         }
-        return _pass == VulkanGpuPassState::Recording;
+        return _pass == VulkanGpuPassState::Recording || _pass == VulkanGpuPassState::In2DPass;
     }
 
     void VulkanGpuDevice::BeginPass(const PassDesc& desc) {
@@ -234,6 +257,30 @@ namespace BECore {
         _bound.indexCapacity = buffer.GetDesc().size / IndexTypeSize(type);
     }
 
+    void VulkanGpuDevice::SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) {
+        if (!RequirePass("SetFrameGeometry")) {
+            return;
+        }
+        if (const GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
+            Report(VulkanGpuFault::Buffer, valid.error());
+            return;
+        }
+        VulkanGeometryBuffer::Allocation allocation;
+        if (!_frameGeometry.Allocate(_frameSlot, vertices.size(), indices.size_bytes(), allocation)) {
+            // Logged. A draw that follows is dropped, not made of the geometry bound before
+            _bound.hasVertexBuffer = false;
+            _bound.indexCapacity = 0;
+            return;
+        }
+        std::memcpy(allocation.vertices, vertices.data(), vertices.size());
+        std::memcpy(allocation.indices, indices.data(), indices.size_bytes());
+        vkCmdBindVertexBuffers(_cmd, 0, 1, &allocation.buffer, &allocation.vertexOffset);
+        vkCmdBindIndexBuffer(_cmd, allocation.buffer, allocation.indexOffset, VK_INDEX_TYPE_UINT32);
+        _bound.hasVertexBuffer = true;
+        _bound.indexCapacity = static_cast<uint32_t>(indices.size());
+        _backend->CountGpuUpload({}, vertices.size() + indices.size_bytes());
+    }
+
     void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
         if (!RequirePass("SetTexture")) {
             return;
@@ -383,7 +430,9 @@ namespace BECore {
             }
         }
         vkCmdDrawIndexed(_cmd, indexCount, 1, firstIndex, vertexOffset, 0);
-        _backend->CountGpuDraw({}, textureSlots > 0 ? _bound.textures[0].Get() : nullptr, indexCount / kIndicesPerTriangle);
+        if (_pass == VulkanGpuPassState::Recording) {
+            _backend->CountGpuDraw({}, textureSlots > 0 ? _bound.textures[0].Get() : nullptr, indexCount / kIndicesPerTriangle);
+        }
     }
 
 }  // namespace BECore

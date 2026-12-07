@@ -1,6 +1,8 @@
 #include "SdlGpuShaderTable.h"
 
 #include <SDL3/SDL_gpu.h>
+#include <sdl_draw2d_frag_spv.h>
+#include <sdl_draw2d_vert_spv.h>
 #include <sdl_empty_frag_spv.h>
 #include <sdl_lit3d_frag_spv.h>
 #include <sdl_lit3d_shadowed_frag_spv.h>
@@ -8,6 +10,8 @@
 #include <sdl_lit3d_vert_spv.h>
 #include <sdl_shadow_depth3d_vert_spv.h>
 #if defined(__APPLE__)
+#include <sdl_draw2d_frag_msl.h>
+#include <sdl_draw2d_vert_msl.h>
 #include <sdl_empty_frag_msl.h>
 #include <sdl_lit3d_frag_msl.h>
 #include <sdl_lit3d_shadowed_frag_msl.h>
@@ -36,6 +40,9 @@ namespace BECore {
         }
 
         Optional<StageCodes> FindSpirv(ShaderId id) {
+            if (id == ShaderIds::draw2D) {
+                return StageCodes{Spirv(kSdlDraw2DVertSpv), Spirv(kSdlDraw2DFragSpv)};
+            }
             if (id == ShaderIds::lit3D) {
                 return StageCodes{Spirv(kSdlLit3DVertSpv), Spirv(kSdlLit3DFragSpv)};
             }
@@ -50,6 +57,9 @@ namespace BECore {
 
 #if defined(__APPLE__)
         Optional<StageCodes> FindMetal(ShaderId id) {
+            if (id == ShaderIds::draw2D) {
+                return StageCodes{{kSdlDraw2DVertMsl, kSdlDraw2DVertMslSize}, {kSdlDraw2DFragMsl, kSdlDraw2DFragMslSize}};
+            }
             if (id == ShaderIds::lit3D) {
                 return StageCodes{{kSdlLit3DVertMsl, kSdlLit3DVertMslSize}, {kSdlLit3DFragMsl, kSdlLit3DFragMslSize}};
             }

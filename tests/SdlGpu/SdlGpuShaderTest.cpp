@@ -20,7 +20,7 @@ namespace BECore::Tests {
     TEST(SdlGpuShaderTest, EveryShaderOfTheBuildIsMadeOnEveryDriver) {
         ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver driver) {
             ASSERT_NE(backend.GetSdlDevice(), nullptr);
-            for (const ShaderId id : {ShaderId(ShaderIds::lit3D), ShaderId(ShaderIds::lit3DShadowed), ShaderId(ShaderIds::shadowDepth3D)}) {
+            for (const ShaderId id : {ShaderId(ShaderIds::lit3D), ShaderId(ShaderIds::lit3DShadowed), ShaderId(ShaderIds::shadowDepth3D), ShaderId(ShaderIds::draw2D)}) {
                 SCOPED_TRACE(id.CStr());
                 const Optional<SdlGpuShader> shader = FindSdlGpuShader(id, driver);
                 ASSERT_TRUE(shader);

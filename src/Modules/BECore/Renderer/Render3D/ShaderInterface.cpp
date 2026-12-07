@@ -1,5 +1,6 @@
 #include "ShaderInterface.h"
 
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Vertex3D.h>
 
@@ -13,6 +14,8 @@ namespace BECore {
         static_assert(std::max(kLit3DTextureSlots, kLit3DShadowedTextureSlots) <= kMaxShaderTextureSlots, "kMaxShaderTextureSlots covers every shader");
         static_assert(kMaxShaderTextureSlots <= kMaxTextureSlots, "a shader declares no slot the interface of the device lacks");
         constexpr Array<uint32_t, 1> kShadowDepth3DVertexLocations{kVertex3DPositionLocation};
+        constexpr Array<uint32_t, 3> kDraw2DVertexLocations{kDraw2DPositionLocation, kDraw2DColorLocation, kDraw2DUvLocation};
+        constexpr uint32_t kDraw2DTextureSlots = 1;
 
     }  // namespace
 
@@ -35,6 +38,14 @@ namespace BECore {
             .vertexLocations = {kShadowDepth3DVertexLocations.data(), kShadowDepth3DVertexLocations.size()},
             .fragmentStage = false,
         };
+        static const ShaderInterface draw2D{
+            .frameConstantsSize = sizeof(Draw2DConstants),
+            .vertexLocations = {kDraw2DVertexLocations.data(), kDraw2DVertexLocations.size()},
+            .textureSlots = kDraw2DTextureSlots,
+        };
+        if (id == ShaderIds::draw2D) {
+            return &draw2D;
+        }
         if (id == ShaderIds::lit3D) {
             return &lit3D;
         }

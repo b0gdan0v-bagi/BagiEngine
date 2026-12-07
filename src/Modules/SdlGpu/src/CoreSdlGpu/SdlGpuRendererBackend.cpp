@@ -287,6 +287,9 @@ namespace BECore {
         const bool wantsCapture = static_cast<bool>(_captureCallback);
         const bool copied = wantsCapture && RecordCapture();
 
+        if (_gpuDevice) {
+            _gpuDevice->SubmitFrameGeometry();
+        }
         SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(_commands);
         _commands = nullptr;
         if (!fence) {
@@ -360,23 +363,16 @@ namespace BECore {
         }
     }
 
-    void SdlGpuRendererBackend::DropDraw2D() {
+    bool SdlGpuRendererBackend::PrepareDraw() {
         if (!_logged2dDraw) {
             _logged2dDraw = true;
             LOG_WARNING("SdlGpuRendererBackend: it has no 2D draws, so rects, textures and geometry are not drawn");
         }
+        return false;
     }
 
-    void SdlGpuRendererBackend::DrawFilledRect(float /*x*/, float /*y*/, float /*w*/, float /*h*/, const Color& /*color*/) {
-        DropDraw2D();
-    }
-
-    void SdlGpuRendererBackend::DrawTexture(ITexture& /*texture*/, const Rect* /*srcRect*/, float /*dstX*/, float /*dstY*/, float /*dstW*/, float /*dstH*/, const Color& /*tint*/) {
-        DropDraw2D();
-    }
-
-    void SdlGpuRendererBackend::DrawGeometry(ITexture* /*texture*/, Span<const GeometryVertex> /*vertices*/, Span<const int> /*indices*/, float /*translateX*/, float /*translateY*/) {
-        DropDraw2D();
+    void SdlGpuRendererBackend::SubmitBatch(const RenderBatch& /*batch*/) {
+        // Nothing reaches it: PrepareDraw() refuses every draw
     }
 
     IGpuDevice* SdlGpuRendererBackend::GetGpuDevice() {

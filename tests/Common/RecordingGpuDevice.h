@@ -76,7 +76,8 @@ namespace BECore::Tests {
         uint32_t _height = 0;
     };
 
-    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetTexture, SetDepthTexture, SetConstants, SetViewport, SetScissor, DrawIndexed)
+    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetFrameGeometry, SetTexture, SetDepthTexture, SetConstants, SetViewport, SetScissor,
+              DrawIndexed)
 
     /// One call of the recording part of IGpuDevice; only the fields of its kind are set
     struct GpuCommand {
@@ -85,6 +86,8 @@ namespace BECore::Tests {
         const IGpuPipeline* pipeline = nullptr;              ///< SetPipeline
         const IGpuBuffer* buffer = nullptr;                  ///< SetVertexBuffer, SetIndexBuffer
         IndexType indexType = IndexType::Uint32;             ///< SetIndexBuffer
+        Vector<std::byte> frameVertices;                     ///< SetFrameGeometry
+        Vector<uint32_t> frameIndices;                       ///< SetFrameGeometry
         uint32_t textureSlot = 0;                            ///< SetTexture, SetDepthTexture
         const ITexture* texture = nullptr;                   ///< SetTexture
         const IGpuDepthTexture* depthTexture = nullptr;      ///< SetDepthTexture
@@ -99,9 +102,11 @@ namespace BECore::Tests {
     /// A DrawIndexed() with the state it saw: what a test of a renderer wants to read without replaying the commands
     struct RecordedDraw {
         const IGpuPipeline* pipeline = nullptr;
-        const IGpuBuffer* vertexBuffer = nullptr;
-        const IGpuBuffer* indexBuffer = nullptr;
+        const IGpuBuffer* vertexBuffer = nullptr;  ///< null when the vertices are frame geometry
+        const IGpuBuffer* indexBuffer = nullptr;   ///< null when the indices are frame geometry
         IndexType indexType = IndexType::Uint32;
+        Vector<std::byte> frameVertices;                          ///< the vertices of SetFrameGeometry(), empty with a vertex buffer
+        Vector<uint32_t> frameIndices;                            ///< the indices of SetFrameGeometry(), empty with an index buffer
         Array<Vector<std::byte>, kConstantsSlotCount> constants;  ///< by ConstantsSlot, the last block set (empty when none)
         Array<const ITexture*, kMaxTextureSlots> textures{};      ///< null where a depth texture holds the slot
         Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
@@ -223,6 +228,7 @@ namespace BECore::Tests {
                 return;
             }
             _state.vertexBuffer = &buffer;
+            _state.frameVertices.clear();
             GpuCommand command;
             command.kind = GpuCommandKind::SetVertexBuffer;
             command.buffer = &buffer;
@@ -239,10 +245,31 @@ namespace BECore::Tests {
             }
             _state.indexBuffer = &buffer;
             _state.indexType = type;
+            _state.frameIndices.clear();
             GpuCommand command;
             command.kind = GpuCommandKind::SetIndexBuffer;
             command.buffer = &buffer;
             command.indexType = type;
+            commands.push_back(std::move(command));
+        }
+
+        void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override {
+            if (!RequirePass("SetFrameGeometry")) {
+                return;
+            }
+            if (GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
+                Fail(valid.error());
+                return;
+            }
+            _state.vertexBuffer = nullptr;
+            _state.indexBuffer = nullptr;
+            _state.indexType = IndexType::Uint32;
+            _state.frameVertices.assign(vertices.begin(), vertices.end());
+            _state.frameIndices.assign(indices.begin(), indices.end());
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetFrameGeometry;
+            command.frameVertices = _state.frameVertices;
+            command.frameIndices = _state.frameIndices;
             commands.push_back(std::move(command));
         }
 
@@ -340,7 +367,7 @@ namespace BECore::Tests {
                 Fail("DrawIndexed without a pipeline");
                 return;
             }
-            if (_state.vertexBuffer == nullptr || _state.indexBuffer == nullptr) {
+            if ((_state.vertexBuffer == nullptr && _state.frameVertices.empty()) || (_state.indexBuffer == nullptr && _state.frameIndices.empty())) {
                 Fail("DrawIndexed without a vertex buffer and an index buffer");
                 return;
             }
@@ -351,11 +378,18 @@ namespace BECore::Tests {
                     return;
                 }
             }
+            const auto indexCapacity = static_cast<uint32_t>(_state.indexBuffer != nullptr ? _state.indexBuffer->GetDesc().size / IndexTypeSize(_state.indexType) : _state.frameIndices.size());
+            if (GpuValidation inside = ValidateIndexRange(indexCount, firstIndex, indexCapacity); !inside) {
+                Fail(inside.error());
+                return;
+            }
             RecordedDraw draw;
             draw.pipeline = _state.pipeline;
             draw.vertexBuffer = _state.vertexBuffer;
             draw.indexBuffer = _state.indexBuffer;
             draw.indexType = _state.indexType;
+            draw.frameVertices = _state.frameVertices;
+            draw.frameIndices = _state.frameIndices;
             draw.constants = _state.constants;
             draw.textures = _state.textures;
             draw.depthTextures = _state.depthTextures;
@@ -407,6 +441,8 @@ namespace BECore::Tests {
             const IGpuBuffer* vertexBuffer = nullptr;
             const IGpuBuffer* indexBuffer = nullptr;
             IndexType indexType = IndexType::Uint32;
+            Vector<std::byte> frameVertices;  // empty unless SetFrameGeometry() bound them
+            Vector<uint32_t> frameIndices;    // the same
             Array<Vector<std::byte>, kConstantsSlotCount> constants;
             Array<bool, kConstantsSlotCount> constantsSet{};
             Array<const ITexture*, kMaxTextureSlots> textures{};

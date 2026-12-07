@@ -240,27 +240,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// A renderer that keeps the default DrawGeometry, like a backend without the primitive
-        class NoGeometryRenderer : public RecordingRenderer {
-        public:
-            void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override {
-                IRenderer::DrawGeometry(texture, vertices, indices, translateX, translateY);
-            }
-        };
-
-    }  // namespace
-
-    TEST(RendererGeometryTest, TheDefaultDrawsNothingAndDoesNotCrash) {
-        NoGeometryRenderer renderer;
-
-        renderer.DrawGeometry(nullptr, {kQuad.data(), kQuad.size()}, {kQuadIndices.data(), kQuadIndices.size()}, 0.0f, 0.0f);
-        renderer.DrawGeometry(nullptr, {kQuad.data(), kQuad.size()}, {kQuadIndices.data(), kQuadIndices.size()}, 0.0f, 0.0f);
-
-        EXPECT_TRUE(renderer.calls.empty());
-    }
-
-    namespace {
-
         constexpr const char* kProbeSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Probe" viewWidth="1000" viewHeight="600"><nodes>

@@ -5,12 +5,14 @@
 // GpuPass::kWidth x kHeight.
 
 #include <BECore/Math/Color.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/RenderBatch.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/FrameCapture.h>
@@ -302,6 +304,9 @@ namespace BECore::Tests::GpuPass {
 
         // Between frames nothing is recorded and nothing is wrong
         everyCallOfAPass();
+        const MeshData quad = QuadData(-1.0f, -1.0f, 1.0f, 1.0f, 0.1f);
+        const Span<const std::byte> quadVertices{reinterpret_cast<const std::byte*>(quad.vertices.data()), quad.vertices.size() * sizeof(Vertex3D)};
+        device.SetFrameGeometry(quadVertices, quad.indices);
 
         const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
             painter.Draw(*whole, kGrey);
@@ -327,6 +332,10 @@ namespace BECore::Tests::GpuPass {
             device.DrawIndexed(kQuadIndexCount, 0, 0);
             device.SetTexture(kMaxTextureSlots, *painter.white);
             device.SetTexture(0, *painter.white);
+            device.DrawIndexed(kQuadIndexCount, 1, 0);
+            device.SetFrameGeometry({}, quad.indices);
+            device.SetFrameGeometry(quadVertices, {});
+            device.SetFrameGeometry(quadVertices, quad.indices);
             device.DrawIndexed(kQuadIndexCount, 1, 0);
             backend.DrawFilledRect(40.0f, 8.0f, 8.0f, 8.0f, kGrey);
             painter.Draw(*left, kGreen);
@@ -373,6 +382,176 @@ namespace BECore::Tests::GpuPass {
         });
         ExpectPixel(mixed, 16, 24, kGreen);
         ExpectPixel(mixed, 48, 24, kBackground);
+    }
+
+    /// A quad of the 2D path over @p rect, in output pixels, showing the part @p uv of the texture
+    inline RenderBatch QuadBatch(const Rect& rect, const Color& color, const IntrusivePtr<ITexture>& texture = {}, BlendMode blend = BlendMode::Alpha, const Rect& uv = {0.0f, 0.0f, 1.0f, 1.0f}) {
+        RenderBatch batch;
+        batch.texture = texture;
+        batch.blend = blend;
+        batch.AddQuad({Vec2{rect.x, rect.y}, Vec2{rect.x + rect.w, rect.y}, Vec2{rect.x, rect.y + rect.h}, Vec2{rect.x + rect.w, rect.y + rect.h}},
+                      {Vec2{uv.x, uv.y}, Vec2{uv.x + uv.w, uv.y}, Vec2{uv.x, uv.y + uv.h}, Vec2{uv.x + uv.w, uv.y + uv.h}}, color);
+        return batch;
+    }
+
+    /// The shared 2D path (GpuPainter2D) on a device: output pixels from the top left, a texture by its UVs, the three blend modes in linear
+    /// light, the clip as a scissor, and colors written as they are for a target said to be no sRGB one
+    inline void ExpectThe2DPathToDrawBatchesIntoAPassOfTheDevice(IRenderer& backend, uint32_t framesInFlight) {
+        IGpuDevice* device = backend.GetGpuDevice();
+        ASSERT_TRUE(device);
+        // A block of a color in each corner, large enough that its middle is that color through any filter
+        constexpr uint32_t kSide = 8;
+        const Array<Color, 4> corners{Color{255, 0, 0, 255}, kGreen, Color{0, 0, 255, 255}, kYellow};
+        Array<Color, kSide * kSide> texels{};
+        for (uint32_t y = 0; y < kSide; ++y) {
+            for (uint32_t x = 0; x < kSide; ++x) {
+                texels[y * kSide + x] = corners[(y < kSide / 2 ? 0 : 2) + (x < kSide / 2 ? 0 : 1)];
+            }
+        }
+        const IntrusivePtr<ITexture> blocks = backend.CreateTexture(reinterpret_cast<const uint8_t*>(texels.data()), kSide, kSide, TextureMips::None());
+        ASSERT_TRUE(blocks);
+        const Color half{kPurple.r, kPurple.g, kPurple.b, 128};
+        const Color added{150, 60, 0, 255};
+        const Color factor{255, 128, 0, 255};
+        GpuPainter2D painter;
+        const auto draw = [&](const RenderBatch& batch, const Optional<Rect>& clip = {}) { painter.Draw(backend, *device, batch, clip); };
+
+        for (uint32_t frame = 0; frame <= framesInFlight; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                PassDesc pass;
+                pass.clearColor = kBackground;
+                device->BeginPass(pass);
+                painter.NewPass(kWidth, kHeight, true);
+                draw(QuadBatch({0.0f, 0.0f, 16.0f, 12.0f}, kOrange));
+                draw(QuadBatch({16.0f, 0.0f, 32.0f, 24.0f}, {255, 255, 255, 255}, blocks));
+                // Well inside the bottom right block
+                draw(QuadBatch({48.0f, 0.0f, 16.0f, 24.0f}, {255, 255, 255, 255}, blocks, BlendMode::Alpha, {0.625f, 0.625f, 0.25f, 0.25f}));
+                draw(QuadBatch({0.0f, 24.0f, 64.0f, 24.0f}, kGrey));
+                draw(QuadBatch({0.0f, 24.0f, 16.0f, 24.0f}, half));
+                draw(QuadBatch({16.0f, 24.0f, 16.0f, 24.0f}, added, {}, BlendMode::Add));
+                draw(QuadBatch({32.0f, 24.0f, 16.0f, 24.0f}, factor, {}, BlendMode::Multiply));
+                draw(QuadBatch({48.0f, 24.0f, 16.0f, 24.0f}, kGreen), Rect{48.0f, 24.0f, 8.0f, 24.0f});
+                draw(QuadBatch({0.0f, 14.0f, 8.0f, 8.0f}, kYellow));
+                device->EndPass();
+
+                pass.colorLoadOp = PassLoadOp::Load;
+                device->BeginPass(pass);
+                painter.NewPass(kWidth, kHeight, false);
+                draw(QuadBatch({8.0f, 14.0f, 8.0f, 8.0f}, kOrange));
+                device->EndPass();
+            });
+            ExpectPixel(image, 8, 6, kOrange);
+            ExpectPixel(image, 24, 6, corners[0]);
+            ExpectPixel(image, 40, 6, corners[1]);
+            ExpectPixel(image, 24, 18, corners[2]);
+            ExpectPixel(image, 40, 18, corners[3]);
+            ExpectPixel(image, 56, 12, corners[3]);
+
+            const Vec4 grey = ColorToLinear(kGrey);
+            const Vec4 over = ColorToLinear(half);
+            const auto blend = [&over](float source, float target) { return source * over.w + target * (1.0f - over.w); };
+            ExpectPixel(image, 8, 36, Color{Encode(blend(over.x, grey.x)), Encode(blend(over.y, grey.y)), Encode(blend(over.z, grey.z)), 255});
+            ExpectPixel(image, 24, 36, Color{Encode(grey.x + SrgbToLinear(added.r)), Encode(grey.y + SrgbToLinear(added.g)), kGrey.b, 255});
+            ExpectPixel(image, 40, 36, Color{kGrey.r, Encode(grey.y * SrgbToLinear(factor.g)), 0, 255});
+            ExpectPixel(image, 52, 36, kGreen);
+            ExpectPixel(image, 60, 36, kGrey);
+            ExpectPixel(image, 4, 18, kYellow);
+            // Written as it is into an sRGB target, which encodes it a second time
+            ExpectPixel(image, 12, 18, Color{Encode(kOrange.r / 255.0f), Encode(kOrange.g / 255.0f), Encode(kOrange.b / 255.0f), 255});
+        }
+    }
+
+    /// A quad as frame geometry, its four vertices behind @p unusedVertices others and its six indices behind @p unusedIndices that draw nothing:
+    /// a set that is only drawn right when all of it reached the GPU
+    struct FrameQuad {
+        FrameQuad(float left, float bottom, float right, float top, uint32_t unusedVertices = 0, uint32_t unusedIndices = 0) {
+            const MeshData quad = QuadData(left, bottom, right, top, 0.5f);
+            vertices.resize(unusedVertices);
+            vertices.insert(vertices.end(), quad.vertices.begin(), quad.vertices.end());
+            indices.resize(unusedIndices, 0u);
+            for (const uint32_t index : quad.indices) {
+                indices.push_back(unusedVertices + index);
+            }
+        }
+
+        void Draw(IGpuDevice& device) const {
+            device.SetFrameGeometry({reinterpret_cast<const std::byte*>(vertices.data()), vertices.size() * sizeof(Vertex3D)}, indices);
+            device.DrawIndexed(static_cast<uint32_t>(indices.size()), 0, 0);
+        }
+
+        [[nodiscard]] uint64_t Bytes() const {
+            return vertices.size() * sizeof(Vertex3D) + indices.size() * sizeof(uint32_t);
+        }
+
+        Vector<Vertex3D> vertices;
+        Vector<uint32_t> indices;
+    };
+
+    /// Every set of frame geometry of a pass keeps its own vertices and indices: a small one, one past the first memory of a device and a small
+    /// one again. The frames, more than are in flight, draw into a target each and none is waited for, so a set written over by a later frame
+    /// shows; their geometry alternates between two mirrored layouts. @p readTarget as above, @p capacity the bytes behind SetFrameGeometry()
+    inline void ExpectEverySetOfFrameGeometryToBeDrawnAsItWasHanded(IRenderer& backend, uint32_t framesInFlight, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget,
+                                                                    FunctionRef<uint64_t()> capacity) {
+        const Painter painter(backend, false);
+        ASSERT_TRUE(painter.device);
+        IGpuDevice& device = *painter.device;
+        // About 1.3 MB of vertices and 1.2 MB of indices; the last frame asks for several times that again
+        constexpr uint32_t kUnusedVertices = 40000;
+        constexpr uint32_t kUnusedIndices = 300000;
+        constexpr uint32_t kLastGrowth = 4;
+        const uint32_t steadyFrames = framesInFlight * 3;
+        const Array<Color, 3> colors{kOrange, kGreen, kPurple};
+        Vector<IntrusivePtr<IRenderTarget>> targets;
+        uint64_t warmedUp = 0;
+
+        for (uint32_t frame = 0; frame <= steadyFrames; ++frame) {
+            const bool last = frame == steadyFrames;
+            const float side = frame % 2 == 0 ? 1.0f : -1.0f;  // the big quad on the right, or mirrored on the left
+            const uint32_t growth = last ? kLastGrowth : 1;
+            const FrameQuad upper(std::min(-side, 0.0f), 0.0f, std::max(-side, 0.0f), 1.0f);
+            const FrameQuad big(std::min(side, 0.0f), -1.0f, std::max(side, 0.0f), 1.0f, kUnusedVertices * growth, kUnusedIndices * growth);
+            const FrameQuad lower(std::min(-side, 0.0f), -1.0f, std::max(-side, 0.0f), 0.0f);
+            targets.push_back(backend.CreateRenderTarget(kWidth, kHeight));
+            ASSERT_TRUE(targets.back());
+
+            backend.BeginFrame(kBackground);
+            backend.TakeRenderCounters();
+            PassDesc pass;
+            pass.target = targets.back().Get();
+            pass.clearColor = kBackground;
+            device.BeginPass(pass);
+            painter.Bind(colors[frame % 3]);
+            upper.Draw(device);
+            const DrawConstants second{Mat4::Identity(), ColorToLinear(colors[(frame + 1) % 3])};
+            device.SetConstants(ConstantsSlot::Draw, BytesOf(second));
+            big.Draw(device);
+            const DrawConstants third{Mat4::Identity(), ColorToLinear(colors[(frame + 2) % 3])};
+            device.SetConstants(ConstantsSlot::Draw, BytesOf(third));
+            lower.Draw(device);
+            device.EndPass();
+            EXPECT_EQ(backend.TakeRenderCounters().geometryUploadBytes, upper.Bytes() + big.Bytes() + lower.Bytes());
+            backend.EndFrame();
+            backend.Present();
+
+            if (frame + 1 == framesInFlight * 2) {
+                warmedUp = capacity();
+            }
+            if (frame + 1 == steadyFrames) {
+                EXPECT_EQ(capacity(), warmedUp) << "a steady frame makes no memory";
+            }
+        }
+        EXPECT_GT(capacity(), warmedUp);
+
+        for (uint32_t frame = 0; frame <= steadyFrames; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer image = readTarget(*targets[frame]);
+            const bool mirrored = frame % 2 != 0;
+            const uint32_t small = mirrored ? 48 : 16;
+            ExpectPixel(image, small, 12, colors[frame % 3]);
+            ExpectPixel(image, mirrored ? 16 : 48, 24, colors[(frame + 1) % 3]);
+            ExpectPixel(image, small, 36, colors[(frame + 2) % 3]);
+        }
     }
 
 }  // namespace BECore::Tests::GpuPass

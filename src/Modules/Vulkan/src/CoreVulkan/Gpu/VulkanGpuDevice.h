@@ -4,10 +4,13 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
 #include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
+#include <CoreVulkan/VulkanGeometryBuffer.h>
 #include <CoreVulkan/VulkanTexture.h>
 #include <cstddef>
 #include <cstdint>
@@ -19,8 +22,8 @@ namespace BECore {
     class VulkanRendererBackend;
     class VulkanRenderTarget;
 
-    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing
-    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped)
+    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing. In2DPass: inside RecordInto2DPass()
+    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped, In2DPass)
 
     /// The kinds of calls a VulkanGpuDevice drops, each logged once
     CORE_ENUM(VulkanGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
@@ -60,12 +63,22 @@ namespace BECore {
         /// A pass the caller left open is ended (and said so), before the frame is
         void ClosePassAtPresent();
 
+        /// Calls @p record while the recording calls go into the 2D pass the backend has open in @p cmd, over a target of @p extent: the way in of
+        /// the 2D path (GpuPainter2D). It is no pass of the device, so IsRecordingPass() stays false, and its draws are not counted: the renderer
+        /// counted the batch. @p newPass: it is not the pass of the call before, or something else recorded into it since; then nothing counts as
+        /// bound, and the viewport and the scissor become the whole target
+        void RecordInto2DPass(PassKey<VulkanRendererBackend>, VkCommandBuffer cmd, VkExtent2D extent, bool newPass, FunctionRef<void()> record);
+
         /// True between a BeginPass() and its EndPass() that record
         [[nodiscard]] bool IsRecordingPass() const {
             return _pass == VulkanGpuPassState::Recording;
         }
         [[nodiscard]] VulkanGpuResources& GetResources() {
             return _resources;
+        }
+        /// The bytes of the memory behind SetFrameGeometry(), over every frame slot
+        [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
+            return _frameGeometry.GetCapacity();
         }
 
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override {
@@ -83,6 +96,7 @@ namespace BECore {
         void SetPipeline(IGpuPipeline& pipeline) override;
         void SetVertexBuffer(IGpuBuffer& buffer) override;
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
+        void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -116,6 +130,8 @@ namespace BECore {
         VulkanRendererBackend* _backend = nullptr;
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
+        VulkanGeometryBuffer _frameGeometry;
+        VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
         uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault
 

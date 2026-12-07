@@ -58,6 +58,11 @@ namespace BECore {
         virtual void SetPipeline(IGpuPipeline& pipeline) = 0;
         virtual void SetVertexBuffer(IGpuBuffer& buffer) = 0;
         virtual void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) = 0;
+        /// Geometry that lives for this frame, without a buffer of the caller: @p vertices and the 32-bit @p indices are copied and bound in
+        /// place of a vertex and an index buffer, until the pass ends or the next call that binds that kind; DrawIndexed() reads within
+        /// @p indices. Every call has memory of its own, which the device keeps for later frames. Refused and reported
+        /// (ValidateFrameGeometry()): no vertices or no indices.
+        virtual void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) = 0;
         /// Binds @p texture to @p slot (below kMaxTextureSlots); it stays bound until replaced or the pass ends
         virtual void SetTexture(uint32_t slot, ITexture& texture) = 0;
         /// Binds what an earlier pass wrote into @p texture to @p slot, the slots of SetTexture(): the later call owns the slot, and the binding

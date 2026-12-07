@@ -7,6 +7,9 @@ namespace BECore {
 
     namespace {
 
+        // Far below what 32 bits count, so a device may add the sets of a frame and double its buffers without overflow
+        constexpr size_t kMaxFrameGeometryBytes = size_t{1} << 30;
+
         GpuValidation ValidateConstantsSize(const char* what, ConstantsSlot slot, uint32_t size) {
             if (size > MaxConstantsBytes(slot)) {
                 return std::unexpected(Format("{} constants are {} bytes, at most {} are allowed", what, size, MaxConstantsBytes(slot)));
@@ -130,6 +133,16 @@ namespace BECore {
     GpuValidation ValidateDepthSize(uint32_t depthWidth, uint32_t depthHeight, uint32_t targetWidth, uint32_t targetHeight) {
         if (depthWidth != targetWidth || depthHeight != targetHeight) {
             return std::unexpected(Format("the depth texture is {} x {}, the target of the pass {} x {}", depthWidth, depthHeight, targetWidth, targetHeight));
+        }
+        return {};
+    }
+
+    GpuValidation ValidateFrameGeometry(size_t vertexBytes, size_t indexCount) {
+        if (vertexBytes == 0 || indexCount == 0) {
+            return std::unexpected(Format("the frame geometry has {} bytes of vertices and {} indices, it needs both", vertexBytes, indexCount));
+        }
+        if (vertexBytes > kMaxFrameGeometryBytes || indexCount > kMaxFrameGeometryBytes / sizeof(uint32_t)) {
+            return std::unexpected(Format("the frame geometry of {} bytes of vertices and {} indices is over {} bytes", vertexBytes, indexCount, kMaxFrameGeometryBytes));
         }
         return {};
     }

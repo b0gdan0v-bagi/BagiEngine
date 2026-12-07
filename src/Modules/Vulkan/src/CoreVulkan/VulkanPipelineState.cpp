@@ -50,11 +50,6 @@ namespace BECore {
 
     }  // namespace
 
-    VkPipeline CreatePipeline2D(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
-                                const VkPipelineVertexInputStateCreateInfo& vertexInput) {
-        return CreateGraphicsPipeline(device, renderPass, layout, vertex, fragment, vertexInput, VulkanRasterState{});
-    }
-
     VkPipeline CreateGraphicsPipeline(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
                                       const VkPipelineVertexInputStateCreateInfo& vertexInput, const VulkanRasterState& state) {
         const bool hasFragment = fragment.code != nullptr;

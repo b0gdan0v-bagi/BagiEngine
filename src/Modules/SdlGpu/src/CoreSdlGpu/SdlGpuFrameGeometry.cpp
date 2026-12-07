@@ -1,0 +1,118 @@
+#include "SdlGpuFrameGeometry.h"
+
+#include <BECore/Logger/LogEvent.h>
+#include <SDL3/SDL_gpu.h>
+
+namespace BECore {
+
+    namespace {
+
+        // Metal on macOS copies into a buffer and binds a vertex buffer at multiples of this
+        constexpr uint64_t kAlignment = 4;
+        constexpr uint64_t kFirstCapacity = 256 * 1024;
+
+    }  // namespace
+
+    void SdlGpuFrameGeometry::Destroy() {
+        if (_copies) {
+            SDL_CancelGPUCommandBuffer(_copies);
+            _copies = nullptr;
+        }
+        Release(_vertices);
+        Release(_indices);
+        _device = nullptr;
+    }
+
+    Optional<SdlGpuFrameGeometry::Range> SdlGpuFrameGeometry::Add(Span<const std::byte> vertices, Span<const std::byte> indices) {
+        if (!_copies) {
+            _copies = SDL_AcquireGPUCommandBuffer(_device);
+        }
+        SDL_GPUCopyPass* pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
+        if (!pass) {
+            LOG_ERROR("SDL GPU: the frame geometry cannot be copied: {}", SDL_GetError());
+            return {};
+        }
+        const Optional<uint32_t> vertexOffset = Append(*pass, _vertices, SDL_GPU_BUFFERUSAGE_VERTEX, vertices);
+        const Optional<uint32_t> indexOffset = vertexOffset ? Append(*pass, _indices, SDL_GPU_BUFFERUSAGE_INDEX, indices) : Optional<uint32_t>{};
+        SDL_EndGPUCopyPass(pass);
+        if (!indexOffset) {
+            return {};
+        }
+        return Range{_vertices.buffer, *vertexOffset, _indices.buffer, *indexOffset};
+    }
+
+    void SdlGpuFrameGeometry::Submit() {
+        if (!_copies) {
+            return;
+        }
+        if (!SDL_SubmitGPUCommandBuffer(_copies)) {
+            LOG_ERROR("SDL GPU: the frame geometry was not submitted: {}", SDL_GetError());
+        }
+        _copies = nullptr;
+    }
+
+    Optional<uint32_t> SdlGpuFrameGeometry::Append(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, Span<const std::byte> bytes) {
+        const uint64_t size = (bytes.size() + kAlignment - 1) / kAlignment * kAlignment;
+        if (stream.used + size > stream.capacity && !Grow(stream, usage, stream.used + size)) {
+            return {};
+        }
+        // The first copy of a frame cycles, since earlier frames may still read. A later one goes beside it: cycling would have SDL keep a whole
+        // buffer for every set
+        const bool cycle = stream.used == 0;
+        auto* mapped = static_cast<std::byte*>(SDL_MapGPUTransferBuffer(_device, stream.source, cycle));
+        if (!mapped) {
+            LOG_ERROR("SDL GPU: the transfer buffer of the frame geometry cannot be mapped: {}", SDL_GetError());
+            return {};
+        }
+        std::memcpy(mapped + stream.used, bytes.data(), bytes.size());
+        SDL_UnmapGPUTransferBuffer(_device, stream.source);
+        const uint32_t offset = stream.used;
+        const SDL_GPUTransferBufferLocation from{stream.source, offset};
+        const SDL_GPUBufferRegion to{stream.buffer, offset, static_cast<uint32_t>(size)};
+        SDL_UploadToGPUBuffer(&pass, &from, &to, cycle);
+        stream.used += static_cast<uint32_t>(size);
+        return offset;
+    }
+
+    bool SdlGpuFrameGeometry::Grow(Stream& stream, uint32_t usage, uint64_t needed) {
+        BE_PROFILE_SCOPE("SdlGpuFrameGeometry::Grow");
+        const uint64_t capacity = std::max({uint64_t{stream.capacity} * 2, needed, kFirstCapacity});
+        if (capacity > UINT32_MAX) {
+            LOG_ERROR("SDL GPU: a frame geometry of {} bytes is more than a buffer holds", needed);
+            return false;
+        }
+        Stream bigger;
+        bigger.capacity = static_cast<uint32_t>(capacity);
+
+        SDL_GPUBufferCreateInfo bufferInfo{};
+        bufferInfo.usage = usage;
+        bufferInfo.size = bigger.capacity;
+        bigger.buffer = SDL_CreateGPUBuffer(_device, &bufferInfo);
+
+        SDL_GPUTransferBufferCreateInfo sourceInfo{};
+        sourceInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        sourceInfo.size = bigger.capacity;
+        bigger.source = bigger.buffer ? SDL_CreateGPUTransferBuffer(_device, &sourceInfo) : nullptr;
+
+        if (!bigger.source) {
+            LOG_ERROR("SDL GPU: no buffers of {} bytes for the frame geometry: {}", capacity, SDL_GetError());
+            Release(bigger);
+            return false;
+        }
+        // The sets already in the old ones are still drawn: SDL destroys them only when no command buffer uses them
+        Release(stream);
+        stream = bigger;
+        return true;
+    }
+
+    void SdlGpuFrameGeometry::Release(Stream& stream) {
+        if (stream.buffer) {
+            SDL_ReleaseGPUBuffer(_device, stream.buffer);
+        }
+        if (stream.source) {
+            SDL_ReleaseGPUTransferBuffer(_device, stream.source);
+        }
+        stream = {};
+    }
+
+}  // namespace BECore
