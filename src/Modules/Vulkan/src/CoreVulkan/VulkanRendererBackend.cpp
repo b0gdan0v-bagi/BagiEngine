@@ -8,6 +8,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/ITexture.h>
+#include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
@@ -933,6 +934,10 @@ namespace BECore {
             }
             _painter.Draw(*this, *_gpuDevice, batch, GetClipRect());
         });
+    }
+
+    std::expected<PixelBuffer, String> VulkanRendererBackend::DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) {
+        return DecodePngOrJpegImage(encoded, maxSide);
     }
 
     IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {

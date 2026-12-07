@@ -77,6 +77,7 @@ namespace BECore {
         /// Made at the start, since the 2D draws go through it. Null before a start, and when the back buffer is not sRGB: only 2D works there
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
+        [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
         using IRenderer::CreateTexture;
         IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
 

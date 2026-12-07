@@ -13,6 +13,7 @@
 #include <BECore/Renderer/TextureMips.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -126,6 +127,16 @@ namespace BECore::Tests {
             ++texturesCreated;
             CountTextureUpload(width, height);
             return New<RecordedTexture>(Vector<uint8_t>(rgba, rgba + static_cast<size_t>(width) * height * 4), width, height, mips);
+        }
+
+        using ImageDecoder = MoveOnlyFunction<std::expected<PixelBuffer, String>(Span<const uint8_t>, uint32_t)>;
+
+        /// What DecodeImage() answers with; without one it is the refusal of a renderer that decodes nothing
+        void SetImageDecoder(ImageDecoder decoder) {
+            _imageDecoder = std::move(decoder);
+        }
+        std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override {
+            return _imageDecoder ? _imageDecoder(encoded, maxSide) : IRenderer::DecodeImage(encoded, maxSide);
         }
 
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t, uint32_t) override {
@@ -264,6 +275,7 @@ namespace BECore::Tests {
         };
 
         IntrusivePtr<IGpuDevice> _gpuDevice;
+        ImageDecoder _imageDecoder;
         Vector<GeometryStorage> _spareGeometry;
         RenderBatch _turned;  // the quad of a turned or mirrored draw made at once
     };

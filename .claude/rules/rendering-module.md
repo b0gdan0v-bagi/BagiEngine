@@ -69,6 +69,7 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 ## Texture Pipeline
 
 - Texture loading goes through dedicated `IResourceLoader` classes (`SDLTextureLoader`, `VulkanTextureLoader`, `SdlGpuTextureLoader`), so it follows `src/Modules/BECore/Resource/CLAUDE.md`. Textures from pixels in memory come from `IRenderer::CreateTexture()` instead and are not cached by path.
+- A picture held in memory as PNG or JPEG (a model's) is decoded by the renderer, `IRenderer::DecodeImage(encoded, maxSide)`, since BECore links no decoder: a GPU backend answers with `DecodePngOrJpegImage()` (`src/Modules/SDL/CLAUDE.md`), any other renderer with an error.
 - Keep texture lifetime and ownership behind `ITexture`. Do not expose backend handles in scene/component public APIs (`GetNativeHandle()` is for backend code).
 - Named sprites come from `TextureLibrary` (`config/TextureLibrary.xml`): name → texture path + source rect.
 - The aspect of a sprite is the scene's business, not the backends': `SceneDrawSystem` fits the sprite into the unscaled box with `FitSpriteRect()` (`fit="Contain"`, in scene units, before the view transform) and passes the result, scaled, to `DrawTexture()` (or `DrawTransformedTexture()` for a turned or mirrored node, about the node's pivot; a sheared box goes to `DrawGeometry()`). `SpriteRendererComponent::SetTexture()` gives a sprite a texture from pixels (`CreateTexture()`), which is how a test makes one draw.
