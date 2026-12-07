@@ -3,11 +3,13 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Utils/PassKey.h>
 #include <Physics/PhysicsVec3.h>
 #include <cstdint>
 
 namespace BECore {
 
+    class PhysicsSimulation;
     class PhysicsWorld2D;
 
     namespace SceneEvents {
@@ -15,7 +17,8 @@ namespace BECore {
     }  // namespace SceneEvents
 
     /**
-     * @brief Gives its scene a 2D physics world (PhysicsWorld2D) and steps it once per fixed step, after the fixed updates
+     * @brief Gives its scene a 2D physics world (PhysicsWorld2D) and steps it once per fixed step, after the fixed updates, unless the physics
+     * is paused (PhysicsSimulation)
      *
      * One per scene: while an earlier one is there, a second does nothing. The Box2D world is made by the first step and goes when this component
      * leaves the scene. A disabled one pauses the world. A write of `unitsPerMeter` or `subSteps` makes the next step build the world anew from the
@@ -75,6 +78,9 @@ namespace BECore {
             _hitSpeedThreshold = speed;
             Apply();
         }
+
+        /// One step outside the simulation pass; false when no world was stepped. A handler of a contact may remove this component during the call
+        bool StepOnce(float deltaTime, PassKey<PhysicsSimulation>);
 
     private:
         void OnSimulation(const SceneEvents::SceneSimulationEvent& event);
