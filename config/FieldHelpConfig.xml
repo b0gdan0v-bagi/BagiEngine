@@ -8,10 +8,27 @@
     <item component="AudioSourceComponent" field="volume" text="The volume of this source: 0 is silent, 1 is full." />
     <item component="BindingsComponent" field="document" text="The name of the bindings config the node runs: events that call methods, and state machines." />
     <item component="BindingsComponent" field="machines" text="The current state of every state machine of the document that runs; read only, and not saved." />
+    <item component="Camera3DComponent" field="farPlane" text="The far end of what the camera sees, in world units; above the near plane." />
+    <item component="Camera3DComponent" field="fovYDegrees" text="The full vertical angle the camera sees, in degrees; the width follows the shape of the output." />
+    <item component="Camera3DComponent" field="nearPlane" text="The near end of what the camera sees, in world units; above 0." />
     <item component="ChangeToRandomColorDebugComponent" field="actionFilter" text="Debug helper: this action gives the quad of the node a random colour; empty reacts to any action." />
     <item component="ClickableComponent" field="actionName" text="The action a click on the node emits; empty emits none." />
     <item component="ClickableComponent" field="blocksInput" text="Takes the press, the release and the motion over the shape even with no action, and emits nothing: a shield for what is drawn below." />
     <item component="ClickableComponent" field="shape" text="The clickable area inside the node's rect: the rect itself, or the ellipse inscribed in it." />
+    <item component="DirectionalLightComponent" field="ambientColor" text="The colour of the light every surface gets from all sides." />
+    <item component="DirectionalLightComponent" field="ambientIntensity" text="The strength of the ambient light." />
+    <item component="DirectionalLightComponent" field="castShadow" text="The meshes cast shadows on each other within the shadow box." />
+    <item component="DirectionalLightComponent" field="color" text="The colour of the light that travels along the node's -Z." />
+    <item component="DirectionalLightComponent" field="intensity" text="The strength of the light." />
+    <item component="DirectionalLightComponent" field="shadowBias" text="How far behind the shadow map a surface is still lit, in world units: too small stripes lit surfaces, too large lifts a shadow off its caster." />
+    <item component="DirectionalLightComponent" field="shadowRadius" text="The radius of the part of the world around the node that has shadows; a larger one gives a coarser edge." />
+    <item component="DirectionalLightComponent" field="shadowResolution" text="The side of the shadow map in texels." />
+    <item component="MeshRendererComponent" field="faceMaterial" text="A material of its own for the +Y side of a box; without one the face looks like the rest. A plane does not use it." />
+    <item component="MeshRendererComponent" field="material" text="The tint and the texture: a sprite of the Sprite Library, which wins, or an image file." />
+    <item component="MeshRendererComponent" field="radius" text="The radius of the rounded edges of a RoundedBox, at most half the smallest side." />
+    <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox is." />
+    <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, or a flat plane that faces +Y." />
+    <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z. A change builds a new mesh, so animate the scale." />
     <item component="ParticleEmitterComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />
     <item component="ParticleEmitterComponent" field="effect" text="The particle effect as data: how many particles, where they are born, how they move and look." />
     <item component="ParticleEmitterComponent" field="playOnStart" text="Starts the effect when the component is attached; a one-shot effect then fires at the first update." />

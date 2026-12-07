@@ -55,12 +55,6 @@ namespace BECore {
             }
         }
 
-        Material MakeMaterial(const MeshRendererMaterial& material) {
-            Material result;
-            result.tint = material.tint;
-            return result;
-        }
-
     }  // namespace
 
     SceneSpatialSystem::SceneSpatialSystem(Scene& scene) : _scene(scene) {
@@ -135,11 +129,10 @@ namespace BECore {
             }
             const Mat4 model = GetSpatialWorld(component->GetNode());
             if (shared->body) {
-                _scene3D.instances.push_back({shared->body.Get(), MakeMaterial(component->_material), model});
+                _scene3D.instances.push_back({shared->body.Get(), component->MakeBodyMaterial(), model});
             }
             if (shared->face) {
-                const MeshRendererMaterial& face = component->_faceMaterial ? *component->_faceMaterial : component->_material;
-                _scene3D.instances.push_back({shared->face.Get(), MakeMaterial(face), model});
+                _scene3D.instances.push_back({shared->face.Get(), component->MakeFaceMaterial(), model});
             }
         }
         DropUnusedMeshes(renderer);

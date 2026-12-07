@@ -19,6 +19,16 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
 - Meshes are drawn in registration order as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
 
+## Materials
+
+`material` and `faceMaterial` are a tint over a texture, named as a sprite renderer names one: a `spriteId` of the `TextureLibrary` (its source rect is what the part shows, so the sprites of an atlas stay one draw) or else a `texturePath`. They are loaded at the attach and on `OnPropertyWritten()`; code that writes a sprite id or a path calls `ReloadTextures()`. A tint is read at every draw.
+
+`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite.
+
+## Moving a node
+
+A game tweens a 3D node through its `TransformComponent` on `CoreManager::GetTweens()` (game time): `Start<Vec3>` with `SetPosition` / `SetScale`, `Start<Quat>` with `SetRotation`. The setter holds the component by `IntrusivePtr` (`Animation/CLAUDE.md`).
+
 ## What it holds on the renderer
 
 - Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size` or `radius` builds a mesh: animate the node's scale instead.
