@@ -2,7 +2,6 @@
 
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
@@ -39,30 +38,6 @@ namespace BECore {
             draw.drawJoints = options.joints;
             draw.drawingBounds = OutputBounds(renderer, state.unitsPerMeter, draw.drawingBounds);
             b2World_Draw(state.world, &draw);
-        }
-
-        /// Where a world would stand a body
-        struct PreviewBody {
-            PhysicsFrame above;  // ComposeAbove() of its node
-            b2Transform pose;    // in metres
-        };
-
-        /// Empty for a body the step would refuse (SyncPhysicsBodies) and for a disabled one, which Box2D does not draw
-        Optional<PreviewBody> PlaceBody(const RigidBodyComponent& body, float unitsPerMeter) {
-            const SceneNode& node = body.GetNode();
-            const TransformComponent* const transform = node.FindTransform();
-            if (!body.IsEnabled() || transform == nullptr || (body.GetBodyType() == RigidBodyType::Dynamic && FindMovingBodyNodeAbove(node) != nullptr)) {
-                return {};
-            }
-            const Optional<PhysicsFrame> above = ComposeAbove(node);
-            if (!above) {
-                return {};
-            }
-            const Optional<b2Transform> pose = ToBodyPose(ReadBodyInputs(node, *transform, *above), unitsPerMeter);
-            if (!pose) {
-                return {};
-            }
-            return PreviewBody{*above, *pose};
         }
 
         /// The colour of Box2D's draw for a shape of a body that has not moved yet
@@ -125,7 +100,9 @@ namespace BECore {
                     continue;
                 }
                 const RigidBodyComponent& body = *FindBodyComponent(*bodyNode);
-                const Optional<PreviewBody> placed = PlaceBody(body, unitsPerMeter);
+                // Box2D draws no disabled body
+                const Optional<PhysicsBodyPlace> placed =
+                    body.IsEnabled() ? PlaceBodyWithoutWorld(*bodyNode, body.GetBodyType() == RigidBodyType::Dynamic, unitsPerMeter) : Optional<PhysicsBodyPlace>{};
                 if (!placed) {
                     continue;
                 }

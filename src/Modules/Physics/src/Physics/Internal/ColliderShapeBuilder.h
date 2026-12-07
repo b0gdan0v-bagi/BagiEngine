@@ -33,6 +33,16 @@ namespace BECore {
         bool onDynamicBody = false;
 
         [[nodiscard]] bool operator==(const ColliderPlacement& other) const;
+
+        /// The point @p fromCentre of the geometry, in the body, in metres
+        [[nodiscard]] b2Vec2 Map(b2Vec2 fromCentre) const;
+        /// The point of the geometry that Map() puts at @p inBody; only where not IsFlat()
+        [[nodiscard]] b2Vec2 Unmap(b2Vec2 inBody) const;
+        /// The x and the y axis of the collider's node as the body sees them, scale included, in scene units
+        [[nodiscard]] b2Vec2 MapAxisX() const;
+        [[nodiscard]] b2Vec2 MapAxisY() const;
+        /// True where a scale of zero leaves nothing to make
+        [[nodiscard]] bool IsFlat() const;
     };
 
     /**
@@ -106,13 +116,6 @@ namespace BECore {
         }
 
     private:
-        /// The point @p fromCentre of the geometry, in the body, in metres
-        [[nodiscard]] b2Vec2 Map(b2Vec2 fromCentre) const;
-        /// The x and the y axis of the collider's node as the body sees them, scale included, in scene units
-        [[nodiscard]] b2Vec2 MapAxisX() const;
-        [[nodiscard]] b2Vec2 MapAxisY() const;
-        /// True where a scale of zero leaves nothing to make
-        [[nodiscard]] bool IsFlat() const;
         /// True where the scales show the geometry as in a mirror
         [[nodiscard]] bool IsMirrored() const;
         /// The convex hull of @p points, in the body in metres, as the polygon of the shape; the number of its corners, 0 when there is none

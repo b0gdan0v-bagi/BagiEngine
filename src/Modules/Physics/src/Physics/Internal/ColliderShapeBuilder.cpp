@@ -43,6 +43,30 @@ namespace BECore {
                same(boxSize, other.boxSize) && same(center, other.center) && same(scale, other.scale) && same(origin, other.origin) && same(bodyScale, other.bodyScale);
     }
 
+    b2Vec2 ColliderPlacement::Map(b2Vec2 fromCentre) const {
+        const b2Vec2 scaled = b2Mul(scale, b2Add(center, fromCentre));
+        const b2Vec2 point = b2Mul(bodyScale, b2Add(origin, b2RotateVector(turn, scaled)));
+        return {point.x / unitsPerMeter, point.y / unitsPerMeter};
+    }
+
+    b2Vec2 ColliderPlacement::Unmap(b2Vec2 inBody) const {
+        const b2Vec2 fromOrigin{inBody.x * unitsPerMeter / bodyScale.x - origin.x, inBody.y * unitsPerMeter / bodyScale.y - origin.y};
+        const b2Vec2 scaled = b2InvRotateVector(turn, fromOrigin);
+        return {scaled.x / scale.x - center.x, scaled.y / scale.y - center.y};
+    }
+
+    b2Vec2 ColliderPlacement::MapAxisX() const {
+        return b2Mul(bodyScale, b2RotateVector(turn, {scale.x, 0.0f}));
+    }
+
+    b2Vec2 ColliderPlacement::MapAxisY() const {
+        return b2Mul(bodyScale, b2RotateVector(turn, {0.0f, scale.y}));
+    }
+
+    bool ColliderPlacement::IsFlat() const {
+        return scale.x == 0.0f || scale.y == 0.0f || bodyScale.x == 0.0f || bodyScale.y == 0.0f;
+    }
+
     Optional<ColliderPlacement> PlaceCollider(const SceneNode& bodyNode, const PhysicsFrame& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter) {
         ColliderPlacement placement;
         placement.hasBox = node.FindRect() != nullptr;
@@ -79,30 +103,12 @@ namespace BECore {
         Refuse(field, Format("'{}' of 0 fits the box of the node, which has no RectComponent: no shape is made", field));
     }
 
-    b2Vec2 ColliderShapeBuilder::Map(b2Vec2 fromCentre) const {
-        const b2Vec2 scaled = b2Mul(_placement.scale, b2Add(_placement.center, fromCentre));
-        const b2Vec2 point = b2Mul(_placement.bodyScale, b2Add(_placement.origin, b2RotateVector(_placement.turn, scaled)));
-        return {point.x / _placement.unitsPerMeter, point.y / _placement.unitsPerMeter};
-    }
-
-    b2Vec2 ColliderShapeBuilder::MapAxisX() const {
-        return b2Mul(_placement.bodyScale, b2RotateVector(_placement.turn, {_placement.scale.x, 0.0f}));
-    }
-
-    b2Vec2 ColliderShapeBuilder::MapAxisY() const {
-        return b2Mul(_placement.bodyScale, b2RotateVector(_placement.turn, {0.0f, _placement.scale.y}));
-    }
-
-    bool ColliderShapeBuilder::IsFlat() const {
-        return _placement.scale.x == 0.0f || _placement.scale.y == 0.0f || _placement.bodyScale.x == 0.0f || _placement.bodyScale.y == 0.0f;
-    }
-
     void ColliderShapeBuilder::AddCircle(float radius) {
-        if (IsFlat()) {
+        if (_placement.IsFlat()) {
             return;
         }
-        const float stretch = eastl::max(b2Length(MapAxisX()), b2Length(MapAxisY()));
-        const b2Circle circle{Map({0.0f, 0.0f}), radius * stretch / _placement.unitsPerMeter};
+        const float stretch = eastl::max(b2Length(_placement.MapAxisX()), b2Length(_placement.MapAxisY()));
+        const b2Circle circle{_placement.Map({0.0f, 0.0f}), radius * stretch / _placement.unitsPerMeter};
         if (circle.radius < B2_LINEAR_SLOP) {
             Refuse("radius", TooSmall("radius", "circle radius", circle.radius));
         } else if (!std::isfinite(circle.radius) || !IsWithinReach(circle.center, circle.radius)) {
@@ -114,27 +120,27 @@ namespace BECore {
     }
 
     void ColliderShapeBuilder::AddBox(Vec2 size) {
-        if (IsFlat()) {
+        if (_placement.IsFlat()) {
             return;
         }
         // Turned under an uneven scale the box is a parallelogram
         const bool turned = _placement.turn.s != 0.0f || _placement.turn.c != 1.0f;
         if (turned && std::abs(_placement.bodyScale.x) != std::abs(_placement.bodyScale.y)) {
             const b2Vec2 half{0.5f * size.x, 0.5f * size.y};
-            const b2Vec2 corners[] = {Map({-half.x, -half.y}), Map({half.x, -half.y}), Map(half), Map({-half.x, half.y})};
+            const b2Vec2 corners[] = {_placement.Map({-half.x, -half.y}), _placement.Map({half.x, -half.y}), _placement.Map(half), _placement.Map({-half.x, half.y})};
             AddHull(corners, "size");
             return;
         }
         const float halfWidth = 0.5f * std::abs(size.x * _placement.scale.x * _placement.bodyScale.x) / _placement.unitsPerMeter;
         const float halfHeight = 0.5f * std::abs(size.y * _placement.scale.y * _placement.bodyScale.y) / _placement.unitsPerMeter;
-        const b2Vec2 center = Map({0.0f, 0.0f});
+        const b2Vec2 center = _placement.Map({0.0f, 0.0f});
         if (halfWidth < B2_LINEAR_SLOP || halfHeight < B2_LINEAR_SLOP) {
             Refuse("size", TooSmall("size", "half side", eastl::min(halfWidth, halfHeight)));
         } else if (!IsUsableLength(halfWidth) || !IsUsableLength(halfHeight) || !IsWithinReach(center, halfWidth + halfHeight)) {
             Refuse("size", OutOfReach("size"));
         } else {
             _geometry.kind = ColliderShapeKind::Polygon;
-            _geometry.polygon = b2MakeOffsetBox(halfWidth, halfHeight, center, turned ? b2NormalizeRot({MapAxisX().x, MapAxisX().y}) : b2Rot_identity);
+            _geometry.polygon = b2MakeOffsetBox(halfWidth, halfHeight, center, turned ? b2NormalizeRot({_placement.MapAxisX().x, _placement.MapAxisX().y}) : b2Rot_identity);
         }
     }
 
@@ -143,7 +149,7 @@ namespace BECore {
     }
 
     void ColliderShapeBuilder::AddCapsule(float radius, float height, CapsuleAxis axis) {
-        if (IsFlat()) {
+        if (_placement.IsFlat()) {
             return;
         }
         if (height < 0.0f) {
@@ -154,11 +160,11 @@ namespace BECore {
             AddCircle(radius);
             return;
         }
-        const b2Vec2 along = axis == CapsuleAxis::X ? MapAxisX() : MapAxisY();
-        const float acrossStretch = b2Length(axis == CapsuleAxis::X ? MapAxisY() : MapAxisX());
+        const b2Vec2 along = axis == CapsuleAxis::X ? _placement.MapAxisX() : _placement.MapAxisY();
+        const float acrossStretch = b2Length(axis == CapsuleAxis::X ? _placement.MapAxisY() : _placement.MapAxisX());
         const float round = radius * acrossStretch / _placement.unitsPerMeter;
         const float half = 0.5f * height * b2Length(along) / _placement.unitsPerMeter - round;
-        const b2Vec2 center = Map({0.0f, 0.0f});
+        const b2Vec2 center = _placement.Map({0.0f, 0.0f});
         if (round < B2_LINEAR_SLOP) {
             Refuse("radius", TooSmall("radius", "capsule radius", round));
         } else if (!std::isfinite(round) || !std::isfinite(half) || !IsWithinReach(center, eastl::max(half, 0.0f) + round)) {
@@ -175,7 +181,7 @@ namespace BECore {
     }
 
     void ColliderShapeBuilder::AddPolygon(Span<const Vec2> points) {
-        if (IsFlat()) {
+        if (_placement.IsFlat()) {
             return;
         }
         const auto count = static_cast<int32_t>(points.size());
@@ -185,7 +191,7 @@ namespace BECore {
         }
         b2Vec2 mapped[B2_MAX_POLYGON_VERTICES];
         for (int32_t i = 0; i < count; ++i) {
-            mapped[i] = Map({points[i].x, points[i].y});
+            mapped[i] = _placement.Map({points[i].x, points[i].y});
         }
         const int32_t corners = AddHull({mapped, static_cast<size_t>(count)}, "points");
         if (corners != 0 && corners < count) {
@@ -199,7 +205,7 @@ namespace BECore {
     }
 
     void ColliderShapeBuilder::AddChain(Span<const Vec2> points, bool loop) {
-        if (IsFlat()) {
+        if (_placement.IsFlat()) {
             return;
         }
         if (_placement.onDynamicBody) {
@@ -214,7 +220,7 @@ namespace BECore {
         Vector<b2Vec2>& chain = _geometry.chain;
         chain.reserve(points.size());
         for (const Vec2 point : points) {
-            chain.push_back(Map({point.x, point.y}));
+            chain.push_back(_placement.Map({point.x, point.y}));
         }
         // The solid side goes with the order of the points, which a mirror turns round
         if (IsMirrored()) {
