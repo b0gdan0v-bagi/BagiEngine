@@ -24,7 +24,7 @@ The image generator of the games' art is **ComfyUI**, today on the owner's Windo
 | `artgen_gemini.py`, `artgen_gemini_api.py` | The Gemini provider (its spec, price and files) and its API client (key, status); the API's facts are `gemini/model.json` |
 | `artgen_generators.py` | The provider-neutral interface (`ProviderSpec`, `Capabilities`, `Generator`, `Job`, `Session`, `Output`), `FakeGenerator` (tests, `--generator fake`) |
 | `artgen_comfyui.py` | The ComfyUI provider: its spec, its workflows (`load_workflow`, `find_workflows`, `effective_workflow`, `Workflow.describe`), `ComfyUIPlan` (what a job is for it, from files alone), `build_graph`, `models_of`, `ComfyUIGenerator` (the server's client) |
-| `ci_generate.py`, `artgen_ci.py` | The CI's generation step (the subject from the environment, local providers only, `[k/n]` progress lines) and a game's pipeline block with its check (`ci/CLAUDE.md`) |
+| `ci_generate.py`, `artgen_ci.py` | The CI generation step (local providers, `[k/n]` lines; it starts and stops ComfyUI) and a game's pipeline block with its check (`ci/CLAUDE.md`) |
 | `artgen_picks.py`, `artgen_import.py` | The picks of a CI run: download by `bagi-ci`, their names, the Accept through the game's own headless editor (`ci/CLAUDE.md`) |
 | `ci/` | `ci/CLAUDE.md`: the CI contract, for a game's owner (only that file) |
 | `presets/` | The engine's starter presets (`sprite`, `icon`, `sfx`; `sprite_gemini` and `icon_gemini` on Gemini), so a game without presets can generate at once |
@@ -34,7 +34,7 @@ The image generator of the games' art is **ComfyUI**, today on the owner's Windo
 
 ## In the CI
 
-A game's `pipelines.toml` has a pipeline `artgen` (printed by `artgen.py pipeline`): a `generate` job on a machine labelled `comfyui` runs `ci_generate.py` into `artgen/out/ci`, a `pick` gate follows, and `artgen.py accept --ci-run N` takes the marked files into the game through the editor's Accept. The contract, the rules and the check a game's test runs are in `ci/CLAUDE.md`.
+A game's `pipelines.toml` has a pipeline `artgen` (printed by `artgen.py pipeline`): a `generate` job on a machine labelled `comfyui` (ComfyUI installed, not running: the job starts and stops it) runs `ci_generate.py` into `artgen/out/ci`, a `pick` gate follows, and `artgen.py accept --ci-run N` takes the marked files into the game through the editor's Accept. The contract and the game's check are in `ci/CLAUDE.md`.
 
 ## Setup and models
 

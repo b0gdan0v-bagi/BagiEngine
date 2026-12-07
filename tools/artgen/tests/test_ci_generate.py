@@ -13,7 +13,9 @@ import pytest
 ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
+import artgen_setup  # noqa: E402
 import ci_generate  # noqa: E402
+from artgen_generators import FakeGenerator, GeneratorState  # noqa: E402
 
 PROGRESS_LINE = re.compile(r"^\[(\d+)/(\d+)\] ", re.MULTILINE)
 SUBJECT = 'a "rook"; rm -rf x $HOME'
@@ -32,6 +34,17 @@ def game(tmp_path):
     write_preset(root, "paid", {"preset": 1, "title": "Paid", "provider": "gemini", "prompt": "{subject}"})
     write_preset(root, "broken", "{ not json")
     return root
+
+
+@pytest.fixture(autouse=True)
+def no_real_comfyui(monkeypatch):
+    """A test never starts or stops a real ComfyUI, whatever this machine has installed; `comfyui` below puts its own in."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a test may not start or stop a real ComfyUI")
+
+    monkeypatch.setattr(artgen_setup, "start", refuse)
+    monkeypatch.setattr(artgen_setup, "stop", refuse)
 
 
 @pytest.fixture
@@ -137,12 +150,204 @@ def test_a_second_run_in_the_default_folder_is_refused(game, subject):
     assert run(game, count="1") == ci_generate.EXIT_REFUSED
 
 
-def test_comfyui_not_running_exits_1_with_a_clear_line(game, subject, capsys):
+LOCAL = "http://127.0.0.1:8188"
+
+
+class Machine:
+    """A ComfyUI that is a state, an install root and a record of what the job did to it; no process, no network."""
+
+    def __init__(self, root, state, url=LOCAL, start_error=None, start_leaves_pid_file=False, ready_after_start=True):
+        self.root = root
+        self.state = state
+        self.url = url
+        self.start_error = start_error
+        self.start_leaves_pid_file = start_leaves_pid_file
+        self.ready_after_start = ready_after_start
+        self.calls = []
+
+    def status(self, args):
+        return ci_generate.ComfyUIProbe(self.state, f"fake {self.state}", self.url, self.root)
+
+    def start(self, root, url, **kwargs):
+        self.calls.append(("start", root, url))
+        if self.start_error:
+            if self.start_leaves_pid_file:
+                write_pid_file(root)
+            raise artgen_setup.SetupError(self.start_error)
+        write_pid_file(root)
+        self.state = GeneratorState.READY if self.ready_after_start else GeneratorState.NOT_INSTALLED
+        return 4242
+
+    def stop(self, root, **kwargs):
+        self.calls.append(("stop", root))
+        return True
+
+
+def write_pid_file(root):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / artgen_setup.PID_FILE).write_text(json.dumps({"pid": 4242, "url": LOCAL}) + "\n", encoding="utf-8")
+
+
+class Interrupted(FakeGenerator):
+    def render(self, job, seed, on_progress=None, cancel=None):
+        raise KeyboardInterrupt
+
+
+@pytest.fixture
+def comfyui(game, subject, tmp_path, monkeypatch):
+    """The `comfyui` generator of a run is a fake one, and the machine's ComfyUI is `Machine`: a test never starts a process."""
+    machine = Machine(tmp_path / "ComfyUI", GeneratorState.NOT_RUNNING)
+    monkeypatch.setattr(ci_generate, "comfyui_status", machine.status)
+    monkeypatch.setattr(artgen_setup, "start", machine.start)
+    monkeypatch.setattr(artgen_setup, "stop", machine.stop)
+    monkeypatch.setattr(artgen_setup, "_ours", lambda root, pid: pid == 4242)
+    monkeypatch.setattr(artgen_setup.LocalSetup, "_context", lambda self: (None, self.root))
+    generator = FakeGenerator()
+    monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: generator)
+    machine.generator = generator
+    return machine
+
+
+def run_comfyui(game, *extra, preset="wood", count="2"):
+    return ci_generate.main(["--game-root", str(game), "--preset", preset, "--count", count, *extra])
+
+
+def test_a_comfyui_that_is_down_is_started_for_the_run_and_stopped_after(game, comfyui, capsys):
+    assert run_comfyui(game) == ci_generate.EXIT_OK
+    assert comfyui.calls == [("start", comfyui.root, LOCAL), ("stop", comfyui.root)]
+    out = capsys.readouterr().out
+    assert PROGRESS_LINE.findall(out) == [("1", "2"), ("2", "2")]  # the two lines about ComfyUI are no progress
+    assert "started it" in out and "stopped the ComfyUI this job started" in out
+
+
+def test_a_failed_generation_still_stops_what_the_run_started(game, comfyui):
+    comfyui.generator.fail = "the graph failed"
+    assert run_comfyui(game) == ci_generate.EXIT_FAILED
+    assert comfyui.calls[-1] == ("stop", comfyui.root)
+
+
+def test_a_cancelled_run_still_stops_what_it_started(game, comfyui, monkeypatch):
+    monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: Interrupted())
+    assert run_comfyui(game) == ci_generate.EXIT_CANCELLED
+    assert comfyui.calls[-1] == ("stop", comfyui.root)
+
+
+def test_an_interrupt_while_ComfyUI_starts_stops_it_too(game, comfyui, monkeypatch):
+    def interrupted(root, url, **kwargs):
+        write_pid_file(root)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(artgen_setup, "start", interrupted)
+    assert run_comfyui(game) == ci_generate.EXIT_CANCELLED
+    assert comfyui.calls == [("stop", comfyui.root)]
+
+
+def test_a_leftover_of_ours_is_used_and_stopped_after(game, comfyui, capsys):
+    comfyui.state = GeneratorState.READY
+    write_pid_file(comfyui.root)
+    assert run_comfyui(game) == ci_generate.EXIT_OK
+    assert comfyui.calls == [("stop", comfyui.root)]
+    assert "earlier job" in capsys.readouterr().out
+
+
+def test_a_comfyui_started_by_hand_is_used_and_left_running(game, comfyui):
+    comfyui.state = GeneratorState.READY
+    assert run_comfyui(game) == ci_generate.EXIT_OK
+    assert comfyui.calls == []
+    assert len(list(out_of(game).glob("*.png"))) == 2
+
+
+def test_a_pid_file_that_is_not_a_comfyui_any_more_is_not_ours(game, comfyui, monkeypatch):
+    comfyui.state = GeneratorState.READY
+    write_pid_file(comfyui.root)
+    monkeypatch.setattr(artgen_setup, "_ours", lambda root, pid: False)
+    assert run_comfyui(game) == ci_generate.EXIT_OK
+    assert comfyui.calls == []
+
+
+def test_keep_comfyui_leaves_what_the_run_started(game, comfyui, capsys):
+    assert run_comfyui(game, "--keep-comfyui") == ci_generate.EXIT_OK
+    assert comfyui.calls == [("start", comfyui.root, LOCAL)]
+    assert "left running" in capsys.readouterr().out
+
+
+def test_keep_comfyui_leaves_a_leftover_too(game, comfyui):
+    comfyui.state = GeneratorState.READY
+    write_pid_file(comfyui.root)
+    assert run_comfyui(game, "--keep-comfyui") == ci_generate.EXIT_OK
+    assert comfyui.calls == []
+
+
+def test_a_comfyui_that_is_not_installed_is_never_started_or_installed(game, comfyui, capsys):
+    comfyui.state = GeneratorState.NOT_INSTALLED
+    assert run_comfyui(game) == ci_generate.EXIT_FAILED
+    err = capsys.readouterr().err
+    assert "not installed" in err and "labelled comfyui" in err
+    assert comfyui.calls == [] and not (game / "artgen" / "out").exists()
+
+
+def test_a_remote_url_is_never_started_or_stopped(game, comfyui, capsys):
+    comfyui.url = "http://render-box:8188"
+    assert run_comfyui(game, "--url", comfyui.url) == ci_generate.EXIT_FAILED
+    assert "render-box" in capsys.readouterr().err
+    assert comfyui.calls == []
+
+
+def test_a_start_that_fails_exits_1_with_its_reason_and_stops_nothing(game, comfyui, capsys):
+    comfyui.start_error = "ComfyUI exited with 1 while starting: out of memory (log D:/ComfyUI/artgen-comfyui.log)"
+    assert run_comfyui(game) == ci_generate.EXIT_FAILED
+    err = capsys.readouterr().err
+    assert "out of memory" in err and "artgen-comfyui.log" in err
+    assert [call[0] for call in comfyui.calls] == ["start"] and not (game / "artgen" / "out").exists()
+
+
+def test_a_start_that_times_out_stops_the_process_it_left(game, comfyui):
+    comfyui.start_error = "ComfyUI (pid 4242) does not answer after 180 s"
+    comfyui.start_leaves_pid_file = True
+    assert run_comfyui(game) == ci_generate.EXIT_FAILED
+    assert [call[0] for call in comfyui.calls] == ["start", "stop"]
+
+
+def test_a_started_comfyui_that_lacks_a_model_stops_and_exits_1(game, comfyui, capsys):
+    comfyui.ready_after_start = False
+    assert run_comfyui(game) == ci_generate.EXIT_FAILED
+    assert "not installed or lacks a model" in capsys.readouterr().err
+    assert comfyui.calls[-1] == ("stop", comfyui.root)
+
+
+def test_the_fake_generator_never_looks_at_comfyui(game, comfyui):
+    comfyui.state = GeneratorState.NOT_INSTALLED
+    assert run(game, count="1") == ci_generate.EXIT_OK
+    assert comfyui.calls == []
+
+
+@pytest.fixture
+def silent_machine(tmp_path, monkeypatch):
+    """The real status over a closed port and an install root of the test's own: what `comfyui_status` makes of them."""
+    root = tmp_path / "ComfyUI"
+    monkeypatch.setattr(artgen_setup, "default_root", lambda settings_path=None: root)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    code = ci_generate.main(["--game-root", str(game), "--preset", "wood", "--count", "2", "--url", f"http://127.0.0.1:{port}"])
-    assert code == ci_generate.EXIT_FAILED
-    captured = capsys.readouterr()
-    assert "ComfyUI" in captured.err and "labelled comfyui" in captured.err
-    assert not PROGRESS_LINE.search(captured.out) and not (game / "artgen" / "out").exists()
+    return root, f"http://127.0.0.1:{port}"
+
+
+def test_the_real_status_of_a_missing_install_is_not_installed(game, subject, silent_machine, capsys):
+    root, url = silent_machine
+    assert ci_generate.main(["--game-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
+    assert "not installed" in capsys.readouterr().err
+
+
+def test_the_real_status_of_an_installed_comfyui_that_is_down_asks_for_a_start(game, subject, silent_machine, monkeypatch, capsys):
+    root, url = silent_machine
+    (root / "ComfyUI").mkdir(parents=True)
+    (root / "ComfyUI" / "main.py").write_text("", encoding="utf-8")
+    started = []
+
+    def refuse(started_root, started_url, **kwargs):
+        started.append((started_root, started_url))
+        raise artgen_setup.SetupError("no window for a test")
+
+    monkeypatch.setattr(artgen_setup, "start", refuse)
+    assert ci_generate.main(["--game-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
+    assert started == [(root, url)] and "no window for a test" in capsys.readouterr().err
