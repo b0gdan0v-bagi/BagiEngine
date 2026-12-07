@@ -25,9 +25,9 @@ namespace BECore {
 
         /// Every extension the browser lists, with the kind a file of it has unless a rule of `AssetKindOfName` says otherwise
         constexpr AssetExtension kAssetExtensions[] = {
-            {".png", AssetKind::Texture}, {".jpg", AssetKind::Texture}, {".jpeg", AssetKind::Texture}, {".bmp", AssetKind::Texture}, {".ttf", AssetKind::Font},
-            {".otf", AssetKind::Font},    {".wav", AssetKind::Sound},   {".ogg", AssetKind::Sound},    {".flac", AssetKind::Sound},  {".html", AssetKind::UiDocument},
-            {".css", AssetKind::Other},   {".rcss", AssetKind::Other},  {".rml", AssetKind::Other},    {".json", AssetKind::Other},  {".xml", AssetKind::Other},
+            {".png", AssetKind::Texture}, {".jpg", AssetKind::Texture}, {".jpeg", AssetKind::Texture}, {".bmp", AssetKind::Texture},     {".ttf", AssetKind::Font},  {".otf", AssetKind::Font},
+            {".wav", AssetKind::Sound},   {".ogg", AssetKind::Sound},   {".flac", AssetKind::Sound},   {".html", AssetKind::UiDocument}, {".glb", AssetKind::Model}, {".css", AssetKind::Other},
+            {".rcss", AssetKind::Other},  {".rml", AssetKind::Other},   {".json", AssetKind::Other},   {".xml", AssetKind::Other},
         };
 
         constexpr size_t CountTextureExtensions() {

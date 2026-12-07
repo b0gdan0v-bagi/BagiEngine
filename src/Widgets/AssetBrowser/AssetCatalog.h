@@ -10,7 +10,7 @@ namespace BECore {
     class FileSystem;
 
     /// What the browser's type filter lets through: every kind, or one. The values after `All` are those of `AssetKind`
-    CORE_ENUM(AssetTypeFilter, uint8_t, All, Texture, Font, Sound, Scene, Node, UiDocument, Config, Other)
+    CORE_ENUM(AssetTypeFilter, uint8_t, All, Texture, Font, Sound, Scene, Node, UiDocument, Config, Model, Other)
 
     /// A listed content file
     struct AssetFile {
