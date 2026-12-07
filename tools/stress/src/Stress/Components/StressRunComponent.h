@@ -36,7 +36,7 @@ namespace BECore::Stress {
      * answers is set into the state; its settle frames cover the frame that builds the new count. When it is done (or aborted) the line
      * (`FormatRampLine`) goes out and the application is asked to quit, once. Both modes: `CLAUDE.md`, "Fixed mode" and "Ramp mode".
      *
-     * A measuring run of `cubes` on a renderer without 3D draws nothing, so it logs one error and quits without a line.
+     * A measuring run of `cubes` or `crowd` on a renderer without 3D draws nothing, so it logs one error and quits without a line.
      *
      * A browser's page has nothing to quit to: wherever the above says quit, it goes on running and shows the line (or the reason) over the page.
      */

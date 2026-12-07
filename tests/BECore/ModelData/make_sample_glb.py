@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Writes sample_rig.glb, the animated model of the engine's tests, and the seeds of tests/Fuzz/corpus/glb: the same bytes on every run.
+"""Writes sample_rig.glb, the animated model of the engine's tests, the seeds of tests/Fuzz/corpus/glb and crowd_figure.glb, the character of
+BagiStress's crowd (tools/stress/assets/models): the same bytes on every run.
 
     python3 tests/BECore/ModelData/make_sample_glb.py
 
-The model is the engine's own work, under the engine's licence (LICENSE); nothing in it comes from elsewhere.
+Both models are the engine's own work, under the engine's licence (LICENSE); nothing in them comes from elsewhere.
 
 A square bar 2 units high stands at the origin, skinned to the joints `root` (y 0) and `tip` (y 1) under the node `armature`, its middle half
 blended between them. The node `base` is a plate under it that no joint moves. The clip `bend` turns `tip` by 90 degrees about Z in 1 s;
-`sway` moves `root` in steps and `tip` along a cubic spline. Standard library only.
+`sway` moves `root` in steps and `tip` along a cubic spline.
+
+The figure is 1.84 units high, stands on the origin and faces +Z: 20 joints, a box on every joint but `root`, one primitive and one material,
+and the looping clips `idle`, `walk` (on the spot) and `wave` (the right arm and the head only, for a layer over another clip). Standard
+library only.
 """
 
 from __future__ import annotations
@@ -321,6 +326,166 @@ def fix_extension_name() -> bytes:
     return glb.bytes()
 
 
+# (name, parent, place in the model at rest); a parent stands before its children
+FIGURE_JOINTS = [
+    ("root", None, (0.0, 0.0, 0.0)),
+    ("hips", "root", (0.0, 0.95, 0.0)),
+    ("spine", "hips", (0.0, 1.1, 0.0)),
+    ("chest", "spine", (0.0, 1.3, 0.0)),
+    ("neck", "chest", (0.0, 1.52, 0.0)),
+    ("head", "neck", (0.0, 1.6, 0.0)),
+] + [
+    joint
+    for side, x in (("L", 1.0), ("R", -1.0))
+    for joint in (
+        (f"shoulder.{side}", "chest", (0.12 * x, 1.45, 0.0)),
+        (f"upperarm.{side}", f"shoulder.{side}", (0.22 * x, 1.45, 0.0)),
+        (f"forearm.{side}", f"upperarm.{side}", (0.22 * x, 1.18, 0.0)),
+        (f"hand.{side}", f"forearm.{side}", (0.22 * x, 0.92, 0.0)),
+    )
+] + [
+    joint
+    for side, x in (("L", 1.0), ("R", -1.0))
+    for joint in (
+        (f"thigh.{side}", "hips", (0.095 * x, 0.9, 0.0)),
+        (f"shin.{side}", f"thigh.{side}", (0.095 * x, 0.48, 0.0)),
+        (f"foot.{side}", f"shin.{side}", (0.095 * x, 0.08, 0.0)),
+    )
+]
+# The columns of the figure's texture, each two pixels wide
+SKIN, SHIRT, TROUSERS, SHOES = range(4)
+FIGURE_COLORS = ((224, 172, 128), (196, 72, 56), (54, 70, 112), (36, 32, 30))
+
+
+def figure_boxes() -> list:
+    """(joint, low corner, high corner, colour)"""
+    boxes = [
+        ("hips", (-0.15, 0.88, -0.09), (0.15, 1.08, 0.09), TROUSERS),
+        ("spine", (-0.14, 1.08, -0.085), (0.14, 1.28, 0.085), SHIRT),
+        ("chest", (-0.17, 1.28, -0.1), (0.17, 1.5, 0.1), SHIRT),
+        ("neck", (-0.04, 1.5, -0.04), (0.04, 1.6, 0.04), SKIN),
+        ("head", (-0.11, 1.6, -0.11), (0.11, 1.84, 0.11), SKIN),
+    ]
+    places = {name: place for name, _, place in FIGURE_JOINTS}
+
+    def limb(joint: str, half: float, low: float, high: float, color: int, back: float | None = None, front: float | None = None) -> None:
+        x = places[joint][0]
+        boxes.append((joint, (x - half, low, -half if back is None else back), (x + half, high, half if front is None else front), color))
+
+    for side, x in (("L", 1.0), ("R", -1.0)):
+        low, high = sorted((0.13 * x, 0.23 * x))
+        boxes.append((f"shoulder.{side}", (low, 1.41, -0.05), (high, 1.49, 0.05), SHIRT))
+        limb(f"upperarm.{side}", 0.05, 1.18, 1.46, SHIRT)
+        limb(f"forearm.{side}", 0.042, 0.92, 1.18, SKIN)
+        limb(f"hand.{side}", 0.04, 0.8, 0.92, SKIN)
+        limb(f"thigh.{side}", 0.07, 0.48, 0.92, TROUSERS)
+        limb(f"shin.{side}", 0.055, 0.08, 0.48, TROUSERS)
+        limb(f"foot.{side}", 0.06, 0.0, 0.08, SHOES, back=-0.07, front=0.17)
+    return boxes
+
+
+def add_box(vertices: Vertices, low: tuple, high: tuple, uv: tuple) -> None:
+    corner = [(high[0] if i & 1 else low[0], high[1] if i & 2 else low[1], high[2] if i & 4 else low[2]) for i in range(8)]
+    # Each face counter-clockwise seen from outside
+    faces = (
+        ((4, 5, 7, 6), (0.0, 0.0, 1.0)),
+        ((1, 0, 2, 3), (0.0, 0.0, -1.0)),
+        ((5, 1, 3, 7), (1.0, 0.0, 0.0)),
+        ((0, 4, 6, 2), (-1.0, 0.0, 0.0)),
+        ((6, 7, 3, 2), (0.0, 1.0, 0.0)),
+        ((0, 1, 5, 4), (0.0, -1.0, 0.0)),
+    )
+    for indices, normal in faces:
+        vertices.quad(*(vertices.add(corner[i], normal, uv) for i in indices))
+
+
+def turn(axis: int, degrees: float) -> tuple:
+    """The quaternion of a turn about one axis (0 is X)."""
+    half = math.radians(degrees) / 2.0
+    rotation = [0.0, 0.0, 0.0, math.cos(half)]
+    rotation[axis] = math.sin(half)
+    return tuple(rotation)
+
+
+def looping(glb: Glb, name: str, seconds: float, joints: dict, turns: dict, moves: dict | None = None) -> None:
+    """A clip of `turns` (joint: (axis, degrees at evenly spaced keys)) and `moves` (joint: (offsets from the rest place at such keys)).
+    The first key is repeated at the end, so the clip loops without a jump."""
+    channels = []
+
+    def times(keys: int) -> list:
+        return [seconds * key / keys for key in range(keys + 1)]
+
+    for joint, (axis, degrees) in turns.items():
+        channels.append((joints[joint][0], "rotation", "LINEAR", times(len(degrees)), [turn(axis, angle) for angle in (*degrees, degrees[0])]))
+    for joint, offsets in (moves or {}).items():
+        node, rest = joints[joint]
+        values = [tuple(a + b for a, b in zip(rest, offset)) for offset in (*offsets, offsets[0])]
+        channels.append((node, "translation", "LINEAR", times(len(offsets)), values))
+    animation(glb, name, channels)
+
+
+def crowd_figure() -> bytes:
+    glb = Glb()
+    image = glb.add("images", {"bufferView": glb.view(png(8, 8, lambda x, y: FIGURE_COLORS[x // 2])), "mimeType": "image/png"})
+    glb.add("textures", {"source": image})
+    material = glb.add("materials", {"name": "figure", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0}})
+
+    indices_of = {name: index for index, (name, _, _) in enumerate(FIGURE_JOINTS)}
+    vertices = Vertices()
+    influences = []
+    for joint, low, high, color in figure_boxes():
+        before = len(vertices.positions)
+        add_box(vertices, low, high, ((2 * color + 1) / 8.0, 0.5))
+        influences += [(indices_of[joint], 0, 0, 0)] * (len(vertices.positions) - before)
+    body = primitive(glb, vertices, material)
+    body["attributes"]["JOINTS_0"] = glb.accessor("VEC4", UNSIGNED_BYTE, influences, ARRAY_BUFFER)
+    body["attributes"]["WEIGHTS_0"] = glb.accessor("VEC4", FLOAT, [(1.0, 0.0, 0.0, 0.0)] * len(influences), ARRAY_BUFFER)
+    mesh = glb.add("meshes", {"name": "body", "primitives": [body]})
+
+    places = {name: place for name, _, place in FIGURE_JOINTS}
+    joints = {}  # name: (node, translation at rest)
+    for name, parent, place in FIGURE_JOINTS:
+        offset = tuple(a - b for a, b in zip(place, places[parent])) if parent else place
+        node = glb.add("nodes", {"name": name, "translation": list(offset)})
+        joints[name] = (node, offset)
+        if parent:
+            glb.document["nodes"][joints[parent][0]].setdefault("children", []).append(node)
+    body_node = glb.add("nodes", {"name": "body", "mesh": mesh, "skin": 0})
+    glb.document["scenes"] = [{"nodes": [joints["root"][0], body_node]}]
+    glb.document["scene"] = 0
+
+    inverse_binds = [(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -x, -y, -z, 1.0) for _, _, (x, y, z) in FIGURE_JOINTS]
+    glb.add("skins", {"joints": [joints[name][0] for name, _, _ in FIGURE_JOINTS], "inverseBindMatrices": glb.accessor("MAT4", FLOAT, inverse_binds), "skeleton": joints["root"][0]})
+
+    x, y, z = 0, 1, 2
+    looping(glb, "idle", 2.0, joints, {
+        "spine": (x, (0.0, 3.0, 0.0, -1.0)),
+        "head": (y, (0.0, 18.0, 0.0, -18.0)),
+        "upperarm.L": (z, (4.0, 9.0, 4.0, 3.0)),
+        "upperarm.R": (z, (-4.0, -9.0, -4.0, -3.0)),
+        "forearm.L": (x, (-8.0, -16.0, -8.0, -4.0)),
+        "forearm.R": (x, (-8.0, -16.0, -8.0, -4.0)),
+    }, {"chest": ((0.0, 0.0, 0.0), (0.0, 0.012, 0.0), (0.0, 0.0, 0.0), (0.0, -0.006, 0.0))})
+    # A turn about X below zero swings what hangs forward
+    looping(glb, "walk", 1.0, joints, {
+        "thigh.L": (x, (-32.0, 0.0, 28.0, 0.0)),
+        "thigh.R": (x, (28.0, 0.0, -32.0, 0.0)),
+        "shin.L": (x, (4.0, 8.0, 14.0, 56.0)),
+        "shin.R": (x, (14.0, 56.0, 4.0, 8.0)),
+        "upperarm.L": (x, (28.0, 0.0, -28.0, 0.0)),
+        "upperarm.R": (x, (-28.0, 0.0, 28.0, 0.0)),
+        "forearm.L": (x, (-10.0, -18.0, -34.0, -18.0)),
+        "forearm.R": (x, (-34.0, -18.0, -10.0, -18.0)),
+        "spine": (y, (7.0, 0.0, -7.0, 0.0)),
+    }, {"hips": ((0.0, -0.02, 0.0), (0.0, 0.02, 0.0), (0.0, -0.02, 0.0), (0.0, 0.02, 0.0))})
+    looping(glb, "wave", 1.0, joints, {
+        "upperarm.R": (z, (-122.0, -128.0, -122.0, -116.0)),
+        "forearm.R": (z, (-58.0, -28.0, -58.0, -88.0)),
+        "head": (z, (8.0, 12.0, 8.0, 4.0)),
+    })
+    return glb.bytes()
+
+
 SEEDS = {
     "sample_rig": sample_rig,
     "triangle": triangle,
@@ -333,6 +498,9 @@ SEEDS = {
 
 def main() -> None:
     (HERE / "sample_rig.glb").write_bytes(sample_rig())
+    models = HERE.parents[2] / "tools" / "stress" / "assets" / "models"
+    models.mkdir(parents=True, exist_ok=True)
+    (models / "crowd_figure.glb").write_bytes(crowd_figure())
     corpus = HERE.parents[1] / "Fuzz" / "corpus" / "glb"
     corpus.mkdir(parents=True, exist_ok=True)
     for name, make in SEEDS.items():

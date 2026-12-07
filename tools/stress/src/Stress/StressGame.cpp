@@ -26,6 +26,8 @@ namespace BECore::Stress {
                     return StressNames::cube;
                 case StressScene::Cubes:
                     return StressNames::cubes;
+                case StressScene::Crowd:
+                    return StressNames::crowd;
 #ifdef STRESS_WITH_RMLUI
                 case StressScene::RmlUi:
                     return StressNames::rmlui;

@@ -150,6 +150,20 @@ namespace BECore::Stress::Tests {
         ExpectCubesRunRefused(Format("--stress-frames={}", kFrames));
     }
 
+    TEST_F(StressRunTest, ACrowdRunWithoutThreeDEndsWithoutANumber) {
+        BECore::Tests::LogRecorder log;
+        StartGame({"--stress-scene=crowd", Format("--stress-count={}", kCount), Format("--stress-frames={}", kFrames)});
+        _sceneName = "StressCrowd";
+        Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
+
+        Frame(kFastMs);
+        LogEvent::Flush();
+
+        EXPECT_TRUE(_lines.empty());
+        EXPECT_TRUE(Run().IsDone());
+        EXPECT_EQ(log.Count(LogLevel::Error, {"StressRunComponent", "no measurement without 3D"}), 1u);
+    }
+
     TEST_F(StressRunTest, ACubesRunOnADeviceSaysWhatItMeasuredOn) {
         StartCubesRun(Format("--stress-frames={}", kFrames));
         _renderer->SetGpuDevice(New<BECore::Tests::RecordingGpuDevice>());

@@ -1,6 +1,6 @@
 """The ramps of the scenes of BagiStress that draw, on every backend, as one markdown table of `objectsAt60fps`. Standard library only.
 
-    python3 tools/perf/stress_matrix.py --exe build/macos-release/bin/BagiStress [--scenes sprites,ui,cubes]
+    python3 tools/perf/stress_matrix.py --exe build/macos-release/bin/BagiStress [--scenes sprites,ui,cubes,crowd]
         [--backends software,sdl-gpu,vulkan,sdl-gpu-api] [--repetitions N] [--budget-ms MS] [--out table.md]
 
 Every cell is the median of `--repetitions` ramps of `stress_frames.py` with `--measure cpu`, which holds the backend's wait for the GPU, so a
@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perf_baseline  # noqa: E402
 import stress_frames  # noqa: E402
 
-SCENES = ("sprites", "ui", "cubes")
+SCENES = ("sprites", "ui", "cubes", "crowd")
 BACKENDS = ("software", "sdl-gpu", "vulkan", "sdl-gpu-api")
 MEASURE = "cpu"
 NOT_AVAILABLE = "not available"

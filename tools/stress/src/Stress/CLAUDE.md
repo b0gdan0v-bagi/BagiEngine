@@ -1,6 +1,6 @@
 # The sources of BagiStress
 
-The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, the scene `ui`, a browser's page, and the 3D scenes `cube` and `cubes`.
+The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, the scene `ui`, a browser's page, and the 3D scenes `cube`, `cubes` and `crowd`.
 
 ## The `sprites` scene
 
@@ -38,11 +38,20 @@ The 3D load: `count` cubes over a floor, `count + 1` instances of one mesh and (
 - **No 3D** (as the scene `cube`): one `LOG_ERROR` per renderer, and nothing drawn: there is no 2D.
 - **Lifetimes** are `StressStage3D`'s (the `Renderer3D`, the scene, the mesh, the checker and the one error): what was made belongs to the renderer of that `GetId()`; it goes, after `WaitIdle()`, for another renderer, with the component, and on `ApplicationCleanUpEvent`, which comes before the renderer's own `Destroy()`. The instances go with it, so the component fills an empty scene again.
 
+## The `crowd` scene
+
+The animated load, made of what a game would use: each character is a node with a `TransformComponent`, a `ModelRendererComponent` and an `AnimatorComponent` (`src/Modules/BECore/Scene/Spatial/CLAUDE.md`), so a run pays their update and their draw. All show one file, `assets/models/crowd_figure.glb` (the engine's own, written by `tests/BECore/ModelData/make_sample_glb.py`), so the crowd is one instanced draw per pass and the floor another. Camera, light and floor are in `SceneConfig.xml`.
+
+- **`CrowdField` (pure)** is to the characters what `CubeField` is to the cubes. The clip, its start and speed, and the wave over the upper body depend on the index alone, so the crowd is out of step and a bigger count keeps what the first ones play.
+- **Two stages of a run:** `updateMs` is the animators (clips, blends, joint matrices); `drawMs` the instances, the joint block and the two passes. `StressCrowdComponent` only makes and removes nodes, when the state's version moved.
+- A frame holds the joint matrices of every character in one block of limited size (`Renderer/Gpu/GpuValidation.cpp`): above it the crowd is not drawn and the renderer says so. The ramp's budget ends far below.
+- **No 3D:** the one `LOG_ERROR` of the engine's 3D system, and nothing drawn; the animators still run.
+
 ## In a browser's page
 
 A page has no command line, no stdout a phone can show and nothing to quit to (`StressPage`).
 
 - The flags are the `stress-*` parameters of the address. The app reads them, not `web/shell.html`: no game's page changes, and an address cannot pass an engine flag.
-- Where a desktop run quits (its line, or the refusal of `cubes`) the page goes on and shows the text over itself with the user agent, which names the device. A wrong flag is shown the same way: it would otherwise leave a scene that never measures.
+- Where a desktop run quits (its line, or the refusal of a 3D scene) the page goes on and shows the text over itself with the user agent, which names the device. A wrong flag is shown the same way: it would otherwise leave a scene that never measures.
 - `Present` on a page can wait out the refresh, so `cpu` of a light scene is already a whole interval: devices are compared with the measure `frame`.
 

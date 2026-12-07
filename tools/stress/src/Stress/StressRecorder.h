@@ -120,7 +120,7 @@ namespace BECore::Stress {
     struct RunTarget {
         StringView backend;   // as `--backend` spells it (BackendNameOf)
         StringView platform;  // SDL_GetPlatform()
-        bool shadow = false;  // the run drew a shadow map (the scene `cubes` unless `--stress-no-shadow`)
+        bool shadow = false;  // the run drew a shadow map (the scenes `cubes` and `crowd` unless `--stress-no-shadow`)
     };
 
     /**

@@ -18,7 +18,7 @@ before it exits: that is not an error here but the line `skip: <the game's own w
 passes `--stress-budget-ms` (the frame time a `--ramp` holds; the game checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
 the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`), are passed only when given and checked by the game too.
 
-`--scene cubes` is 3D, so it takes `--backend vulkan` or `sdl-gpu-api` and is refused on the others (`--no-shadow` passes
+`--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
 `--stress-no-shadow`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
 """
 
@@ -34,8 +34,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
 from game_process import BACKEND_UNAVAILABLE_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
 
-SCENES = ("sprites", "entities", "ui", "cubes")
-SCENES_3D = ("cubes",)
+SCENES = ("sprites", "entities", "ui", "cubes", "crowd")
+SCENES_3D = ("cubes", "crowd")
 BACKENDS = ("software", "sdl-gpu", "sdl-gpu-api", "vulkan")
 BACKENDS_3D = ("sdl-gpu-api", "vulkan")
 NO_3D_MARKER = "no measurement without 3D"  # the refusal of StressRunComponent
@@ -213,7 +213,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera (the game's default: 1)")
     parser.add_argument("--churn", help="sprites of the sprites scene despawned and spawned every frame (the game's default: none)")
     parser.add_argument("--mix", action="store_true", help="make the objects of the sprites scene sprites, texts, shapes and particle emitters on several layers")
-    parser.add_argument("--no-shadow", action="store_true", help="draw the cubes scene without its shadow map (--stress-no-shadow)")
+    parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")
