@@ -9,6 +9,9 @@ matches the manifest is left alone, so a second run only checks. It never overwr
     python tools/artgen/artgen_setup.py detect            the platform key and the GPUs seen
     python tools/artgen/artgen_setup.py install [--root DIR] [--yes] [--dry-run] [--json] [--skip-models] [--audio] [--style] [--structure]
     python tools/artgen/artgen_setup.py start [--wait S] [-- ARGS]  ComfyUI in the background on the address of local.json
+    python tools/artgen/artgen_setup.py start --auto-stop [--idle S]  the same, and a watchdog stops the ComfyUI this call started
+                                                          after S idle seconds (default 600; nothing running or queued)
+    python tools/artgen/artgen_setup.py keep              ends that lease: ComfyUI goes on running
     python tools/artgen/artgen_setup.py stop              only the ComfyUI this tool started
     python tools/artgen/artgen_setup.py status            ready / not_running / not_installed and why
 
@@ -38,6 +41,9 @@ START_BAT = ARTGEN_DIR / "comfyui" / "start-local.bat"
 MARKER = ".artgen-setup.json"
 PID_FILE = "artgen-comfyui.pid"
 LOG_FILE = "artgen-comfyui.log"
+WATCH_FILE = "artgen-comfyui.watch"
+DEFAULT_IDLE_SECONDS = 600
+DEFAULT_POLL_SECONDS = 15
 CHUNK = 1 << 20
 PROGRESS_EVERY_S = 0.5
 
@@ -668,21 +674,30 @@ def _log_tail(path, lines=4):
     return " ".join(line.strip() for line in text.strip().splitlines()[-lines:])
 
 
-def start(root, url, wait_s=180.0, python=None, extra=(), emit=None, clock=time.monotonic, sleep=time.sleep):
+def _detached_kwargs():
+    """Popen arguments that let a process outlive this one: ComfyUI, and the watchdog of its lease."""
+    if os.name == "nt":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+    return {"start_new_session": True}
+
+
+def start(root, url, wait_s=180.0, python=None, extra=(), emit=None, clock=time.monotonic, sleep=time.sleep,
+          auto_stop=None, poll_s=DEFAULT_POLL_SECONDS):
+    """Starts ComfyUI of `root`; returns its pid, or None when one already answers at `url` (not started here, so never watched).
+    `auto_stop` (idle seconds) also arms the watchdog of the lease, only for the process this call started and after it answered."""
     emit = emit or (lambda event: None)
     root = Path(root)
     if _reachable(url):
         emit({"event": "log", "text": f"ComfyUI already answers at {url}"})
+        if auto_stop is not None:
+            emit({"event": "log", "text": "already running, not started here: not watched"})
         return None
     if not (root / "ComfyUI" / "main.py").is_file():
         raise SetupError(f"no ComfyUI installed in {root}: run `artgen_setup.py install` first")
     command = launch_command(root, url, python, extra)
+    (root / WATCH_FILE).unlink(missing_ok=True)  # a lease belongs to the process it was armed for, and this is a new one
     log = open(root / LOG_FILE, "ab")
-    kwargs = {"cwd": str(root), "stdout": log, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL}
-    if os.name == "nt":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-    else:
-        kwargs["start_new_session"] = True
+    kwargs = {"cwd": str(root), "stdout": log, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, **_detached_kwargs()}
     process = subprocess.Popen(command, **kwargs)
     log.close()
     (root / PID_FILE).write_text(json.dumps({"pid": process.pid, "url": url}) + "\n", encoding="utf-8")
@@ -694,6 +709,14 @@ def start(root, url, wait_s=180.0, python=None, extra=(), emit=None, clock=time.
             raise SetupError(f"ComfyUI exited with {process.returncode} while starting: {_log_tail(root / LOG_FILE)} (log {root / LOG_FILE})")
         if _reachable(url):
             emit({"event": "log", "text": f"ComfyUI answers at {url}"})
+            if auto_stop is not None:
+                try:
+                    arm(root, url, process.pid, auto_stop, poll_s)
+                except OSError as error:
+                    emit({"event": "log", "text": f"started ComfyUI, but not its watchdog ({error}): nothing stops it but `artgen_setup.py stop`"})
+                else:
+                    emit({"event": "log", "text": f"started ComfyUI: stopped after {_duration_text(auto_stop)} idle "
+                                                  f"(nothing running or queued); `artgen_setup.py keep` to go on"})
             return process.pid
         sleep(0.5)
     raise SetupError(f"ComfyUI (pid {process.pid}) does not answer at {url} after {wait_s:.0f} s: see {root / LOG_FILE}")
@@ -703,6 +726,7 @@ def stop(root, emit=None, clock=time.monotonic, sleep=time.sleep):
     """Stops the ComfyUI `start` left in `root`; one started by hand is not touched. True when one was stopped."""
     emit = emit or (lambda event: None)
     pid_file = Path(root) / PID_FILE
+    (Path(root) / WATCH_FILE).unlink(missing_ok=True)
     try:
         pid = json.loads(pid_file.read_text(encoding="utf-8"))["pid"]
     except (OSError, ValueError, KeyError):
@@ -721,6 +745,122 @@ def stop(root, emit=None, clock=time.monotonic, sleep=time.sleep):
     pid_file.unlink(missing_ok=True)
     emit({"event": "log", "text": f"stopped ComfyUI (pid {pid})"})
     return True
+
+
+# --- the lease: stop what an agent started when nobody uses it ----------------------------------------------------------
+# `start --auto-stop` is the only way to arm it: the panel's Start writes the same pid file, so the pid file alone cannot tell the
+# agent's ComfyUI from the person's. Idle time is the one signal that survives a crashed or forgotten session.
+
+
+def _duration_text(seconds):
+    if seconds < 60:
+        return f"{seconds:g} seconds"
+    minutes = seconds / 60
+    return f"{minutes:g} minute" + ("" if minutes == 1 else "s")
+
+
+def _read_json(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _get_json(url, timeout=3):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, ConnectionError, TimeoutError, OSError, ValueError):
+        return None
+
+
+def comfy_activity(url):
+    """`(busy, newest_prompt_id)` of the ComfyUI at `url`, or None when it does not answer. Busy: a prompt is running or pending.
+    The newest finished prompt id changes when anyone, an agent, the bridge or a person in ComfyUI's page, ran something."""
+    queue = _get_json(f"{url}/queue")
+    if queue is None:
+        return None
+    busy = isinstance(queue, dict) and any(isinstance(queue.get(key), list) and queue[key] for key in ("queue_running", "queue_pending"))
+    history = _get_json(f"{url}/history?max_items=1")  # an older ComfyUI ignores max_items and lists all: take the last key
+    newest = list(history)[-1] if isinstance(history, dict) and history else None
+    return busy, newest
+
+
+def watch_loop(root, url, idle_s, poll_s, activity=comfy_activity, stop_fn=stop, ours=_ours, clock=time.monotonic, sleep=time.sleep, emit=None):
+    """The watchdog of a lease: stops the ComfyUI of `root` after `idle_s` seconds with nothing running, queued or finished anew.
+    Returns why it ended: `stopped`, `disarmed` (the watch file is gone or names another ComfyUI than the pid file: `keep`, `stop`,
+    a newer `start`; nothing is stopped) or `gone` (the process is not our ComfyUI any more). An unreachable ComfyUI counts as idle:
+    a wedged one must not hold the GPU for ever."""
+    emit = emit or (lambda event: None)
+    root = Path(root)
+    unset = object()
+    token = unset  # the newest finished prompt id of the last reading
+    idle_since = clock()
+    while True:
+        lease = _read_json(root / WATCH_FILE)
+        pid_file = _read_json(root / PID_FILE)
+        pid = lease.get("comfyPid") if lease else None
+        if pid is None or not pid_file or pid_file.get("pid") != pid:
+            return "disarmed"
+        if not ours(root, pid):
+            (root / WATCH_FILE).unlink(missing_ok=True)
+            emit({"event": "log", "text": f"pid {pid} is no longer ComfyUI: lease ended"})
+            return "gone"
+        found = activity(url)
+        if found is not None:
+            busy, newest = found
+            if busy or (token is not unset and newest != token):
+                idle_since = clock()
+            token = newest
+            if busy:
+                sleep(poll_s)
+                continue
+        if clock() - idle_since >= idle_s:
+            found = activity(url)  # the last look: a prompt may have come in since the poll
+            if found is not None and (found[0] or found[1] != token):
+                idle_since = clock()
+                token = found[1]
+            elif stop_fn(root):
+                emit({"event": "log", "text": f"no use of ComfyUI (pid {pid}) for {_duration_text(idle_s)}: stopped it (lease of `start --auto-stop`)"})
+                return "stopped"
+            else:
+                return "gone"
+        sleep(poll_s)
+
+
+def arm(root, url, comfy_pid, idle_s, poll_s=DEFAULT_POLL_SECONDS):
+    """Writes the watch file and starts the detached watchdog for the ComfyUI `comfy_pid` of `root`; returns the watchdog's pid (OSError when it
+    cannot be started, with no file left). The file comes first: the watchdog reads it at once, and a missing file means `keep`."""
+    root = Path(root)
+    lease = {"comfyPid": comfy_pid, "watchdogPid": None, "idle": idle_s}
+    watch_file = root / WATCH_FILE
+    watch_file.write_text(json.dumps(lease) + "\n", encoding="utf-8")
+    command = [sys.executable, str(Path(__file__).resolve()), "watch", "--root", str(root), "--url", url, "--idle", str(idle_s), "--poll", str(poll_s)]
+    log = open(root / LOG_FILE, "ab")
+    try:
+        # Not the root as cwd: a live process there would lock the folder on Windows
+        process = subprocess.Popen(command, cwd=str(ARTGEN_DIR), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **_detached_kwargs())
+    except OSError:
+        watch_file.unlink(missing_ok=True)
+        raise
+    finally:
+        log.close()
+    lease["watchdogPid"] = process.pid
+    if watch_file.is_file():  # not when a `keep` came in between
+        watch_file.write_text(json.dumps(lease) + "\n", encoding="utf-8")
+    return process.pid
+
+
+def keep(root, emit=None):
+    """Ends the lease of `start --auto-stop`: the watchdog sees the file gone at its next poll and exits; ComfyUI goes on running.
+    True when there was a lease."""
+    emit = emit or (lambda event: None)
+    watch_file = Path(root) / WATCH_FILE
+    had = watch_file.is_file()
+    watch_file.unlink(missing_ok=True)
+    emit({"event": "log", "text": "lease ended: ComfyUI keeps running until `artgen_setup.py stop`" if had else "no lease: nothing to keep"})
+    return had
 
 
 class LocalSetup:
@@ -819,6 +959,17 @@ def main(argv=None, probe=probe_machine, ask=input):
         command.add_argument("--url")
         command.add_argument("--json", action="store_true")
     sub.choices["start"].add_argument("--wait", type=float, default=180.0)
+    sub.choices["start"].add_argument("--auto-stop", action="store_true", help="stop the ComfyUI this call starts after it is idle (see --idle); `keep` ends the lease")
+    sub.choices["start"].add_argument("--idle", type=float, help=f"idle seconds of the lease (default {DEFAULT_IDLE_SECONDS}); needs --auto-stop")
+    sub.choices["start"].add_argument("--poll", type=float, default=DEFAULT_POLL_SECONDS, help=argparse.SUPPRESS)
+    keep_command = sub.add_parser("keep", help="end the lease of `start --auto-stop`: ComfyUI keeps running")
+    keep_command.add_argument("--root", type=Path)
+    keep_command.add_argument("--json", action="store_true")
+    watch = sub.add_parser("watch", help=argparse.SUPPRESS)  # the watchdog `start --auto-stop` spawns
+    watch.add_argument("--root", type=Path, required=True)
+    watch.add_argument("--url", required=True)
+    watch.add_argument("--idle", type=float, required=True)
+    watch.add_argument("--poll", type=float, default=DEFAULT_POLL_SECONDS)
     sub.choices["start"].add_argument("comfy_args", nargs="*", help="after --: arguments of ComfyUI (--lowvram)")
     args = parser.parse_args(argv)
     emit = _printer(getattr(args, "json", False))
@@ -857,9 +1008,19 @@ def main(argv=None, probe=probe_machine, ask=input):
             if not args.json:
                 print(f"done. Start: python {Path(__file__).name} start")
             return EXIT_OK
+        if args.command == "keep":
+            keep(root, emit=emit)
+            emit({"event": "done", "ok": True})
+            return EXIT_OK
+        if args.command == "watch":
+            watch_loop(root, args.url, args.idle, args.poll, emit=_printer(False))
+            return EXIT_OK
         url = comfyui_check.resolve_url(args.url)
         if args.command == "start":
-            start(root, url, args.wait, extra=args.comfy_args, emit=emit)
+            if args.idle is not None and not args.auto_stop:
+                raise SetupError("--idle needs --auto-stop")
+            idle = (DEFAULT_IDLE_SECONDS if args.idle is None else args.idle) if args.auto_stop else None
+            start(root, url, args.wait, extra=args.comfy_args, emit=emit, auto_stop=idle, poll_s=args.poll)
         elif args.command == "stop":
             stop(root, emit=emit)
         else:

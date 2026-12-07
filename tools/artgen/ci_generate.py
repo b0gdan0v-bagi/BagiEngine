@@ -16,7 +16,8 @@ preset; nothing is written), 130 cancelled.
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
 the run ends (a `finally`: success, failure, Ctrl+C; a CI cancel or timeout kills the step, so none runs, and the next run stops
 what survived); one an earlier job left (its pid file is ours) is used and stopped too; one started by hand is used and
-left. `--keep-comfyui` leaves what this run started. Nothing is ever installed from here.
+left. `--keep-comfyui` leaves what this run started and ends a lease on it (`artgen_setup.keep`); a job itself never arms one.
+Nothing is ever installed from here.
 
 A paid provider (one with no `local_setup`: Gemini) is refused whatever the generator: a page must not spend money, and the CI
 machine holds no key. The images go to `CI_OUT` (default `<game root>/artgen/out/ci`), an empty or new folder: a run's folder is its
@@ -163,6 +164,7 @@ def take_down(args, owned):
     """Stops what `bring_up` took responsibility for, whatever way the run ended."""
     for root in owned:
         if args.keep_comfyui:
+            artgen_setup.keep(root)  # a lease an agent armed on a leftover must not end it behind this "keep"
             print("ComfyUI left running (--keep-comfyui)", flush=True)
         elif artgen_setup.stop(root):
             print("stopped the ComfyUI this job started", flush=True)
@@ -206,7 +208,7 @@ def main(argv=None, environ=None):
     parser.add_argument("--out", help=f"the folder of the images (default <game root>/{CI_OUT})")
     parser.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
     parser.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
-    parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running")
+    parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running, also when `start --auto-stop` armed it")
     args = parser.parse_args(argv)
     try:
         subject = subject_of(os.environ if environ is None else environ)

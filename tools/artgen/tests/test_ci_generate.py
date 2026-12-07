@@ -164,12 +164,14 @@ class Machine:
         self.start_leaves_pid_file = start_leaves_pid_file
         self.ready_after_start = ready_after_start
         self.calls = []
+        self.start_kwargs = []
 
     def status(self, args):
         return ci_generate.ComfyUIProbe(self.state, f"fake {self.state}", self.url, self.root)
 
     def start(self, root, url, **kwargs):
         self.calls.append(("start", root, url))
+        self.start_kwargs.append(kwargs)
         if self.start_error:
             if self.start_leaves_pid_file:
                 write_pid_file(root)
@@ -200,6 +202,7 @@ def comfyui(game, subject, tmp_path, monkeypatch):
     monkeypatch.setattr(ci_generate, "comfyui_status", machine.status)
     monkeypatch.setattr(artgen_setup, "start", machine.start)
     monkeypatch.setattr(artgen_setup, "stop", machine.stop)
+    monkeypatch.setattr(artgen_setup, "keep", lambda root: machine.calls.append(("keep", root)))
     monkeypatch.setattr(artgen_setup, "_ours", lambda root, pid: pid == 4242)
     monkeypatch.setattr(artgen_setup.LocalSetup, "_context", lambda self: (None, self.root))
     generator = FakeGenerator()
@@ -267,7 +270,7 @@ def test_a_pid_file_that_is_not_a_comfyui_any_more_is_not_ours(game, comfyui, mo
 
 def test_keep_comfyui_leaves_what_the_run_started(game, comfyui, capsys):
     assert run_comfyui(game, "--keep-comfyui") == ci_generate.EXIT_OK
-    assert comfyui.calls == [("start", comfyui.root, LOCAL)]
+    assert comfyui.calls == [("start", comfyui.root, LOCAL), ("keep", comfyui.root)]  # keep: a lease on it ends too
     assert "left running" in capsys.readouterr().out
 
 
@@ -275,7 +278,17 @@ def test_keep_comfyui_leaves_a_leftover_too(game, comfyui):
     comfyui.state = GeneratorState.READY
     write_pid_file(comfyui.root)
     assert run_comfyui(game, "--keep-comfyui") == ci_generate.EXIT_OK
-    assert comfyui.calls == []
+    assert comfyui.calls == [("keep", comfyui.root)]
+
+
+def test_a_job_never_arms_a_lease_and_keeps_none_of_a_comfyui_it_did_not_start(game, comfyui):
+    assert run_comfyui(game) == ci_generate.EXIT_OK
+    assert ("keep", comfyui.root) not in comfyui.calls and comfyui.start_kwargs == [{}]  # no auto_stop
+    comfyui.calls.clear()
+    comfyui.state = GeneratorState.READY
+    (comfyui.root / artgen_setup.PID_FILE).unlink()  # the first run's: this one is by hand
+    assert run_comfyui(game, "--keep-comfyui", "--out", str(game / "second")) == ci_generate.EXIT_OK
+    assert comfyui.calls == []  # one started by hand is not ours: no keep either
 
 
 def test_a_comfyui_that_is_not_installed_is_never_started_or_installed(game, comfyui, capsys):
