@@ -21,7 +21,8 @@ namespace BECore {
     /// Lets go of the contacts and of what was kept, with the world they are of
     void ClearPhysicsContacts(PhysicsWorld2DState& state);
 
-    /// Sends the contacts of the last step to the colliders that report them. A handler may change the scene, drop the world and step it
+    /// Sends the contacts of the last step: a PhysicsContactEvent to each collider that reports them, and the ActionEvents the colliders name.
+    /// A handler of either may change the scene, drop the world and step it
     void SendPhysicsContacts(const PhysicsWorld2DState& state);
 
 }  // namespace BECore

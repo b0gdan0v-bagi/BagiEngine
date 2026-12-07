@@ -59,6 +59,14 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - One channel for all scenes (`Events/CLAUDE.md`): a subscriber filters on `self.node` or `self.collider`.
 - It comes after the solver, which has already pushed the two shapes apart: a one-sided platform cannot be made with it.
 
+**Contact actions** are the same from data: `enterAction` (a touch or a sensor begins), `exitAction` (it ends) and `hitAction` of a collider name an `InputEvents::ActionEvent` of the same delivery, which Bindings, `burstAction` of an emitter and the control API hear as any other. **Meant for sensors and rare hits, not for thousands of contacts a frame:** every listener filters every one; code that reads many reads the arrays.
+
+- The value is the name of the other side's body node.
+- Each side sends its own (what entered a sensor too), by the rules of the event above, the event first. Neither needs the other: no `reportContacts` for an action.
+- `hitAction` is sent for a hit no slower than `hitActionMinSpeed` (scene units per second), on top of `hitSpeedThreshold` of the world, which stays the floor. A negative minimum counts as 0, one that is not a number sends nothing; both are findings of `content_validate`.
+- Once per pair of shapes: a body of several shapes, or one walking along a chain, sends per shape or segment, and a remade shape sends exit and enter (an inspector edit of a collider too; a write of these four fields by name remakes nothing).
+- A tutorial step can wait for `ActionEvent` but cannot read its name, as for a button's action.
+
 ## 3D-ready data
 
 Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so a 3D world can read the same content. The 2D world reads x and y of a vector, z of an angular velocity, and the heading of a rotation.
@@ -93,4 +101,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step, contacts sent to a subscriber) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step, contacts and their actions sent to subscribers) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.
