@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Writes sample_rig.glb, the animated model of the engine's tests: the same bytes on every run.
+
+    python3 tests/BECore/ModelData/make_sample_glb.py
+
+The model is the engine's own work, under the engine's licence (LICENSE); nothing in it comes from elsewhere.
+
+A square bar 2 units high stands at the origin, skinned to the joints `root` (y 0) and `tip` (y 1) under the node `armature`, its middle half
+blended between them. The node `base` is a plate under it that no joint moves. The clip `bend` turns `tip` by 90 degrees about Z in 1 s;
+`sway` moves `root` in steps and `tip` along a cubic spline. Standard library only.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import struct
+import zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+BYTE, UNSIGNED_BYTE, SHORT, UNSIGNED_SHORT, UNSIGNED_INT, FLOAT = 5120, 5121, 5122, 5123, 5125, 5126
+COMPONENT_FORMATS = {BYTE: "b", UNSIGNED_BYTE: "B", SHORT: "h", UNSIGNED_SHORT: "H", UNSIGNED_INT: "I", FLOAT: "f"}
+TYPE_SIZES = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
+
+HALF_WIDTH = 0.125
+HEIGHT = 2.0
+SEGMENTS = 8
+JOINT_HEIGHT = 1.0
+# The heights between which a vertex of the bar passes from `root` to `tip`
+BLEND_FROM, BLEND_TO = 0.5, 1.5
+PLATE_HALF_WIDTH = 0.5
+
+
+class Glb:
+    """The document and the binary chunk of one file."""
+
+    def __init__(self) -> None:
+        self.binary = bytearray()
+        self.document: dict = {"asset": {"version": "2.0", "generator": "BagiEngine make_sample_glb.py"}}
+
+    def add(self, key: str, item: dict) -> int:
+        items = self.document.setdefault(key, [])
+        items.append(item)
+        return len(items) - 1
+
+    def view(self, data: bytes, target: int | None = None, stride: int | None = None) -> int:
+        self.binary += bytes(-len(self.binary) % 4)
+        view = {"buffer": 0, "byteOffset": len(self.binary), "byteLength": len(data)}
+        if target is not None:
+            view["target"] = target
+        if stride is not None:
+            view["byteStride"] = stride
+        self.binary += data
+        return self.add("bufferViews", view)
+
+    def accessor(self, kind: str, component: int, rows: list, target: int | None = None, bounds: bool = False, normalized: bool = False) -> int:
+        """An accessor over a view of its own; a row is a tuple of the components of one element, a number for SCALAR."""
+        elements = [row if isinstance(row, (tuple, list)) else (row,) for row in rows]
+        element = struct.Struct("<" + COMPONENT_FORMATS[component] * TYPE_SIZES[kind])
+        # A vertex attribute is aligned to 4 bytes per element
+        padding = bytes(-element.size % 4) if target == ARRAY_BUFFER else b""
+        data = b"".join(element.pack(*values) + padding for values in elements)
+        view = self.view(data, target, element.size + len(padding) if padding else None)
+        accessor = {"bufferView": view, "componentType": component, "count": len(elements), "type": kind}
+        if normalized:
+            accessor["normalized"] = True
+        if bounds:
+            accessor["min"] = [min(column) for column in zip(*elements)]
+            accessor["max"] = [max(column) for column in zip(*elements)]
+        return self.add("accessors", accessor)
+
+    def bytes(self) -> bytes:
+        document = dict(self.document)
+        if self.binary:
+            document["buffers"] = [{"byteLength": len(self.binary)}]
+        text = json.dumps(document, separators=(",", ":")).encode("ascii")
+        chunks = [(0x4E4F534A, text + b" " * (-len(text) % 4))]
+        if self.binary:
+            chunks.append((0x004E4942, bytes(self.binary) + bytes(-len(self.binary) % 4)))
+        body = b"".join(struct.pack("<II", len(data), kind) + data for kind, data in chunks)
+        return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
+
+
+def png(width: int, height: int, pixel) -> bytes:
+    """An RGB image of pixel(x, y). Stored, not compressed: the output of a compressor differs between versions of zlib."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\0" + bytes(value for x in range(width) for value in pixel(x, y)) for y in range(height))
+    # One final stored block of deflate between the header and the checksum of a zlib stream
+    stream = b"\x78\x01\x01" + struct.pack("<HH", len(rows), len(rows) ^ 0xFFFF) + rows + struct.pack(">I", zlib.adler32(rows))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", stream) + chunk(b"IEND", b"")
+
+
+def base_color(x: int, y: int) -> tuple:
+    return (226, 124, 44) if (x // 4 + y) % 2 == 0 else (40, 62, 104)
+
+
+def normal_map(x: int, y: int) -> tuple:
+    # Vertical grooves: the normal leans one way, then the other
+    return {1: (96, 128, 244), 2: (160, 128, 244)}.get(x % 4, (128, 128, 255))
+
+
+class Vertices:
+    def __init__(self) -> None:
+        self.positions: list = []
+        self.normals: list = []
+        self.uvs: list = []
+        self.indices: list = []
+
+    def add(self, position: tuple, normal: tuple, uv: tuple) -> int:
+        self.positions.append(position)
+        self.normals.append(normal)
+        self.uvs.append(uv)
+        return len(self.positions) - 1
+
+    def quad(self, a: int, b: int, c: int, d: int) -> None:
+        """The corners counter-clockwise seen from the front."""
+        self.indices += [a, b, c, a, c, d]
+
+
+def bar() -> Vertices:
+    vertices = Vertices()
+    h = HALF_WIDTH
+    for normal in ((0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (-1.0, 0.0, 0.0)):
+        right = (normal[2], 0.0, -normal[0])
+        rings = []
+        for ring in range(SEGMENTS + 1):
+            y = HEIGHT * ring / SEGMENTS
+            v = 1.0 - ring / SEGMENTS
+            left_corner = (h * (normal[0] - right[0]), y, h * (normal[2] - right[2]))
+            right_corner = (h * (normal[0] + right[0]), y, h * (normal[2] + right[2]))
+            rings.append((vertices.add(left_corner, normal, (0.0, v)), vertices.add(right_corner, normal, (1.0, v))))
+        for low, high in zip(rings, rings[1:]):
+            vertices.quad(low[0], low[1], high[1], high[0])
+    uvs = ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+    top = ((-h, HEIGHT, h), (h, HEIGHT, h), (h, HEIGHT, -h), (-h, HEIGHT, -h))
+    bottom = ((-h, 0.0, -h), (h, 0.0, -h), (h, 0.0, h), (-h, 0.0, h))
+    for corners, normal in ((top, (0.0, 1.0, 0.0)), (bottom, (0.0, -1.0, 0.0))):
+        vertices.quad(*(vertices.add(position, normal, uv) for position, uv in zip(corners, uvs)))
+    return vertices
+
+
+def plate() -> Vertices:
+    vertices = Vertices()
+    h = PLATE_HALF_WIDTH
+    corners = ((-h, 0.0, h), (h, 0.0, h), (h, 0.0, -h), (-h, 0.0, -h))
+    uvs = ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+    vertices.quad(*(vertices.add(position, (0.0, 1.0, 0.0), uv) for position, uv in zip(corners, uvs)))
+    return vertices
+
+
+def influence(y: float) -> tuple:
+    """(joints, weights) of a vertex of the bar at height y; an unused slot names joint 0."""
+    tip = min(max((y - BLEND_FROM) / (BLEND_TO - BLEND_FROM), 0.0), 1.0)
+    if tip == 0.0:
+        return (0, 0, 0, 0), (1.0, 0.0, 0.0, 0.0)
+    if tip == 1.0:
+        return (1, 0, 0, 0), (1.0, 0.0, 0.0, 0.0)
+    return (0, 1, 0, 0), (1.0 - tip, tip, 0.0, 0.0)
+
+
+def primitive(glb: Glb, vertices: Vertices, material: int) -> dict:
+    return {
+        "attributes": {
+            "POSITION": glb.accessor("VEC3", FLOAT, vertices.positions, ARRAY_BUFFER, bounds=True),
+            "NORMAL": glb.accessor("VEC3", FLOAT, vertices.normals, ARRAY_BUFFER),
+            "TEXCOORD_0": glb.accessor("VEC2", FLOAT, vertices.uvs, ARRAY_BUFFER),
+        },
+        "indices": glb.accessor("SCALAR", UNSIGNED_SHORT, vertices.indices, ELEMENT_ARRAY_BUFFER),
+        "material": material,
+    }
+
+
+def about_z(degrees: float) -> tuple:
+    half = math.radians(degrees) / 2.0
+    return (0.0, 0.0, math.sin(half), math.cos(half))
+
+
+def animation(glb: Glb, name: str, channels: list) -> None:
+    """A channel is (node, path, interpolation, times, values)."""
+    samplers = []
+    targets = []
+    for node, path, interpolation, times, values in channels:
+        kind = "VEC4" if path == "rotation" else "VEC3"
+        samplers.append({"input": glb.accessor("SCALAR", FLOAT, times, bounds=True), "output": glb.accessor(kind, FLOAT, values), "interpolation": interpolation})
+        targets.append({"sampler": len(samplers) - 1, "target": {"node": node, "path": path}})
+    glb.add("animations", {"name": name, "samplers": samplers, "channels": targets})
+
+
+def sample_rig() -> bytes:
+    glb = Glb()
+    for pixel in (base_color, normal_map):
+        image = glb.add("images", {"bufferView": glb.view(png(8, 8, pixel)), "mimeType": "image/png"})
+        glb.add("textures", {"source": image})
+    skin_material = glb.add("materials", {"name": "bar", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0}, "normalTexture": {"index": 1}})
+    plate_material = glb.add("materials", {"name": "plate", "pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.25, 0.25, 1.0], "metallicFactor": 0.0}})
+
+    vertices = bar()
+    skinned = primitive(glb, vertices, skin_material)
+    influences = [influence(position[1]) for position in vertices.positions]
+    skinned["attributes"]["JOINTS_0"] = glb.accessor("VEC4", UNSIGNED_BYTE, [joints for joints, _ in influences], ARRAY_BUFFER)
+    skinned["attributes"]["WEIGHTS_0"] = glb.accessor("VEC4", FLOAT, [weights for _, weights in influences], ARRAY_BUFFER)
+    bar_mesh = glb.add("meshes", {"name": "bar", "primitives": [skinned]})
+    plate_mesh = glb.add("meshes", {"name": "plate", "primitives": [primitive(glb, plate(), plate_material)]})
+
+    armature, root, tip, bar_node, base = range(5)
+    glb.add("nodes", {"name": "armature", "children": [root]})
+    glb.add("nodes", {"name": "root", "children": [tip]})
+    glb.add("nodes", {"name": "tip", "translation": [0.0, JOINT_HEIGHT, 0.0]})
+    glb.add("nodes", {"name": "bar", "mesh": bar_mesh, "skin": 0})
+    glb.add("nodes", {"name": "base", "mesh": plate_mesh})
+    glb.document["scenes"] = [{"nodes": [armature, bar_node, base]}]
+    glb.document["scene"] = 0
+
+    # Column by column; the bind pose is the rest pose, so a matrix only takes the joint's own place away
+    inverse_binds = [(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -height, 0.0, 1.0) for height in (0.0, JOINT_HEIGHT)]
+    glb.add("skins", {"joints": [root, tip], "inverseBindMatrices": glb.accessor("MAT4", FLOAT, inverse_binds), "skeleton": root})
+
+    animation(glb, "bend", [(tip, "rotation", "LINEAR", [0.0, 1.0], [about_z(0.0), about_z(90.0)])])
+    still = (0.0, 0.0, 0.0, 0.0)
+    spline = [value for angle in (0.0, -30.0, 0.0) for value in (still, about_z(angle), still)]
+    hops = [(0.0, 0.0, 0.0), (0.0, 0.25, 0.0), (0.0, 0.0, 0.0)]
+    animation(glb, "sway", [(root, "translation", "STEP", [0.0, 1.0, 2.0], hops), (tip, "rotation", "CUBICSPLINE", [0.0, 1.0, 2.0], spline)])
+    return glb.bytes()
+
+
+def main() -> None:
+    (HERE / "sample_rig.glb").write_bytes(sample_rig())
+
+
+if __name__ == "__main__":
+    main()

@@ -30,4 +30,6 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 
 A pose is a local translation, rotation and scale per node. `ResetToRest()`, then any number of `SampleClip()` (each writes only what its clip animates, so a later one wins where two meet), `ComputeWorldMatrices()`, `ComputeSkinPalette()` per skin. A joint's matrix is `world[joint] * inverseBind`: the transform of the node that holds the skinned mesh is left out, as glTF says, so whoever draws a skin puts the model's own matrix before the palette and not that node's.
 
-Tests build their files with `tests/Common/GlbBuilder.h`.
+## Tests and the sample
+
+Tests build their files with `tests/Common/GlbBuilder.h`. `tests/BECore/ModelData/sample_rig.glb` is a model to load, draw and preview: the engine's own work under its licence, written by `make_sample_glb.py` beside it, so it is changed there and never in a tool.
