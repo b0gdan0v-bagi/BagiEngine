@@ -13,7 +13,7 @@ Type this in the root of the repository:
 build/macos-debug/bin/BagiDemo
 ```
 
-A window opens with the demo scene: a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right.
+A window opens with the demo scene: a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right. The dropdown at the top left switches to the other scene of the demo, a board of tiles and pieces, and back.
 
 ![BagiDemo in Game mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
 

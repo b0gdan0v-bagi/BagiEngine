@@ -1,5 +1,5 @@
 # BagiDemo
-# The engine's demo scene: an IGame with no rules and one scene of the engine's components, made to be looked at and edited (CLAUDE.md).
+# The engine's demo: an IGame with no rules and scenes of the engine's components, made to be looked at and edited (CLAUDE.md).
 # A program of the engine repository, in tools/. Not a game of its own repository, so there is no standalone block.
 
 be_add_module(Demo LINK

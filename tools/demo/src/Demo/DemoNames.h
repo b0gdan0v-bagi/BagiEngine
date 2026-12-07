@@ -56,4 +56,11 @@ namespace BECore::Demo {
         static constexpr auto ring = "Ring"_intern;
     };
 
+    /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
+    struct DemoSwitcherNames {
+        static constexpr auto element = "SceneSwitcher"_intern;
+        static constexpr auto sceneVar = "demoScene"_intern;
+        static constexpr auto action = "DemoSwitchScene"_intern;
+    };
+
 }  // namespace BECore::Demo

@@ -39,8 +39,8 @@
           <children>
             <node name="Title">
               <components>
-                <component type="TransformComponent" x="24" y="14" />
-                <component type="RectComponent" width="912" height="62" />
+                <component type="TransformComponent" x="204" y="14" />
+                <component type="RectComponent" width="552" height="62" />
                 <component type="TextComponent" text="BagiEngine demo scene" fontFamily="Russo One" fontSize="46" align="Center" wrap="false" overflow="AutoFit" outlineWidth="2" shadowOffsetX="3" shadowOffsetY="4">
                   <color r="255" g="226" b="140" a="255" />
                   <outlineColor r="90" g="45" b="10" a="255" />
@@ -355,6 +355,7 @@
             <component type="DemoTutorialComponent" fountainNode="Particles/Fountain" />
           </components>
         </node>
+        <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
     <!-- The scene of BagiDemo's board flag: a board assembled from data (BECore/Board/CLAUDE.md), which DemoBoardComponent publishes views to -->
@@ -487,7 +488,7 @@
           <children>
             <node name="BoardTitle">
               <components>
-                <component type="TransformComponent" x="24" y="20" />
+                <component type="TransformComponent" x="212" y="20" />
                 <component type="RectComponent" width="240" height="44" />
                 <component type="TextComponent" text="Item board" fontSize="28" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -658,6 +659,7 @@
             </component>
           </components>
         </node>
+        <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
   </scenes>
