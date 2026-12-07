@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <Physics/Components/ColliderComponent.h>
@@ -17,6 +18,12 @@ namespace BECore {
         /// The full sides in scene units, before the scale of the node
         [[nodiscard]] Vec3 GetSize() const {
             return _size;
+        }
+        void SetSize(const Vec3& size);
+
+        /// The sides of the shape of a stored @p size on a node whose box is @p box
+        [[nodiscard]] static Vec2 FitSize(const Vec3& size, Vec2 box) {
+            return {size.x != 0.0f ? size.x : box.x, size.y != 0.0f ? size.y : box.y};
         }
 
         void BuildShape(ColliderShapeBuilder& builder) const override;

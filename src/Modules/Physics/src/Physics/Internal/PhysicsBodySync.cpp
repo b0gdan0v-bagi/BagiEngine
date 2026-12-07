@@ -3,6 +3,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsContactSync.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <box2d/box2d.h>
 #include <cmath>
@@ -21,13 +22,6 @@ namespace BECore {
                     break;
             }
             return b2_dynamicBody;
-        }
-
-        void DestroyBody(PhysicsBodyRecord& record) {
-            if (b2Body_IsValid(record.body)) {
-                b2DestroyBody(record.body);
-            }
-            record.body = b2_nullBodyId;
         }
 
         void Report(PhysicsBodyRecord& record, const ComponentProblems& problems) {
@@ -136,11 +130,19 @@ namespace BECore {
 
     }  // namespace
 
+    void DestroyPhysicsBody(PhysicsWorld2DState& state, b2BodyId body) {
+        if (b2Body_IsValid(body)) {
+            KeepPhysicsBodyShapes(state, body);
+            b2DestroyBody(body);
+        }
+    }
+
     void SyncPhysicsBodies(PhysicsWorld2DState& state, float deltaTime) {
         for (PhysicsBodyRecord& record : state.bodies.GetAll()) {
             const PhysicsBodyRefusal refusal = Sync(state, record, deltaTime);
             if (refusal != PhysicsBodyRefusal::None) {
-                DestroyBody(record);
+                DestroyPhysicsBody(state, record.body);
+                record.body = b2_nullBodyId;
                 if (refusal != record.refused) {
                     const SceneNode& node = record.component->GetNode();
                     LOG_ERROR("Physics: no body for the node '{}': {}", PhysicsNodePath(node), DescribeBodyRefusal(refusal, node));

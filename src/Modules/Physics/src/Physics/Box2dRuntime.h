@@ -4,16 +4,19 @@
 
 namespace BECore {
 
-    /// What Box2D has taken from the heap through the engine's allocator hook
+    /// The engine's allocator hook of Box2D: what Box2D holds and has asked for, and what the module keeps of what it gave back
     struct Box2dMemoryStats {
         uint64_t liveBlocks = 0;
         uint64_t liveBytes = 0;
-        uint64_t allocatedBlocks = 0;  // since the start of the process, freed ones included
+        uint64_t allocatedBlocks = 0;  // asked for since the start of the process, freed ones included
+        uint64_t heapBlocks = 0;       // those of allocatedBlocks that had to come from the heap
+        uint64_t cachedBlocks = 0;     // given back and kept for a later request
+        uint64_t cachedBytes = 0;
     };
 
     /**
-     * The engine's process-wide hooks in Box2D: its blocks come from the global operator new (so the profiler counts them), its assertions
-     * are the engine's, and its messages are warnings of the engine's log.
+     * The engine's process-wide hooks in Box2D: its blocks come from the global operator new (so the profiler counts them) and are recycled
+     * until it holds none, its assertions are the engine's, and its messages are warnings of the engine's log.
      */
     class Box2dRuntime {
     public:

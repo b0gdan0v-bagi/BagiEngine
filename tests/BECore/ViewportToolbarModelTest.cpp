@@ -11,6 +11,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Events/SubscriptionHolder.h>
+#include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/Viewport/ViewportToolbarModel.h>
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <gtest/gtest.h>
@@ -108,6 +109,8 @@ namespace BECore::Tests {
 
         void SetUp() override {
             ASSERT_GT(DeviceCount(), 0);
+            _physics = PhysicsDebugDraw::GetInstance().GetOptions();
+            PhysicsDebugDraw::GetInstance().GetOptions() = {};
             UseScenes(LoadScenes(kScenesXml));
             _model = New<ViewportToolbarModel>();
             _model->Initialize();
@@ -118,6 +121,7 @@ namespace BECore::Tests {
             _model.Reset();
             EngineEnvironment::UseSceneManager({});
             _scenes.Reset();
+            PhysicsDebugDraw::GetInstance().GetOptions() = _physics;
         }
 
         /// Makes @p manager the engine's, with its first scene active
@@ -159,6 +163,7 @@ namespace BECore::Tests {
             return _model->GetPreview().shape;
         }
 
+        PhysicsDebugDrawOptions _physics;  // the switch of the process as the case found it
         IntrusivePtr<SceneManager> _scenes;
         IntrusivePtr<ViewportToolbarModel> _model;
         ViewportUIDebug _uiDebug;
@@ -350,6 +355,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportToolScale.View(), {}));
         EXPECT_EQ(_model->GetGizmoSettings().tool, Gizmo::Tool::Scale);
         EXPECT_EQ(Updated().tool, Gizmo::Tool::Scale);
+        EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportToolCollider.View(), {}));
+        EXPECT_EQ(Updated().tool, Gizmo::Tool::Collider);
         EXPECT_TRUE(_model->RunCommand(EditorCommandIds::kViewportToolTranslate.View(), {}));
         EXPECT_EQ(_model->GetGizmoSettings().tool, Gizmo::Tool::Translate);
 
@@ -553,6 +560,26 @@ namespace BECore::Tests {
         _model->Update();
         EXPECT_EQ(_model->GetShapeMask(), 0b101u);
         EXPECT_TRUE(_model->IsLandscapeShapes());
+    }
+
+    TEST_F(ViewportToolbarModelTest, APhysicsCheckboxSetsTheSwitchAndASwitchSetFromOutsideIsShownAndKept) {
+        ToolbarEventRecorder recorder;
+        PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
+
+        Controls().physics = true;
+        Controls().physicsShapes = false;
+        _model->Update();
+        EXPECT_TRUE(options.enabled);
+        EXPECT_FALSE(options.shapes);
+
+        // As the control API does, between two updates
+        options.enabled = false;
+        options.bounds = true;
+        EXPECT_FALSE(Updated().physics);
+        EXPECT_TRUE(Updated().physicsBounds);
+        EXPECT_FALSE(options.enabled) << "what the view showed before is not taken for a click";
+        EXPECT_TRUE(options.bounds);
+        EXPECT_EQ(recorder.previews, 0) << "not a part of the stored preview";
     }
 
     TEST_F(ViewportToolbarModelTest, ASteadyUpdateAllocatesNothing) {

@@ -6,6 +6,7 @@
 #include <Generated/PhysicsWorld2DComponent.gen.hpp>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
+#include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
 
 namespace BECore {
@@ -35,8 +36,14 @@ namespace BECore {
         }
     }
 
+    bool PhysicsWorld2DComponent::StepOnce(float deltaTime, PassKey<PhysicsSimulation>) {
+        return _world != nullptr && _world->Step(*this, deltaTime, {});
+    }
+
     void PhysicsWorld2DComponent::OnSimulation(const SceneEvents::SceneSimulationEvent& event) {
-        _world->Step(*this, event.deltaTime, {});
+        if (!PhysicsSimulation::GetInstance().IsPaused()) {
+            _world->Step(*this, event.deltaTime, {});
+        }
     }
 
     void PhysicsWorld2DComponent::Apply() {

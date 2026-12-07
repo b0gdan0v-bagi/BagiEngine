@@ -47,7 +47,8 @@ namespace BECore::Demo::Tests {
             XmlDocument document;
             ASSERT_TRUE(document.LoadFromFile(SavedPath()));
             Vector<String> notes;
-            ASSERT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), GetScene(), nullptr, &notes));
+            const NodeFileLoader loader = MakeDirectoryNodeLoader(DemoRoot() / "config");
+            ASSERT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), GetScene(), &loader, &notes));
             ASSERT_TRUE(document.SaveToFile(SavedPath()));
             EXPECT_TRUE(notes.empty()) << notes.front().c_str();
 

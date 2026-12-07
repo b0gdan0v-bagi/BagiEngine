@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) and of the buttons of the board scene.
+<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene and of the panel of the physics scene.
      English is the default. -->
 <UIStrings default="en">
     <language id="en">
@@ -13,6 +13,8 @@
         <string key="demo.tour.bye" text="The tweens run again. That was the tour."/>
         <string key="demo.board.step" text="Next move"/>
         <string key="demo.board.reset" text="Start over"/>
+        <string key="demo.physics.portion" text="Portion"/>
+        <string key="demo.physics.hint" text="Click the field to pour balls there."/>
     </language>
     <language id="ru">
         <string key="tutorial.next" text="Дальше"/>
@@ -25,5 +27,7 @@
         <string key="demo.tour.bye" text="Анимации снова идут. Тур окончен."/>
         <string key="demo.board.step" text="Следующий ход"/>
         <string key="demo.board.reset" text="Сначала"/>
+        <string key="demo.physics.portion" text="Порция"/>
+        <string key="demo.physics.hint" text="Нажмите на поле, и туда посыплются шарики."/>
     </language>
 </UIStrings>

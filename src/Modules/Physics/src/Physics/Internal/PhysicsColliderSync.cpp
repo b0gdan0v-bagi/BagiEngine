@@ -3,6 +3,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsContactSync.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <box2d/box2d.h>
 
@@ -18,7 +19,7 @@ namespace BECore {
             record.reported = found;
         }
 
-        /// A chain takes the surface, the filter and the owner of @p shape; it has no density and is no sensor
+        /// A chain takes the surface, the filter, the owner and the sensor events of @p shape; it has no density and is no sensor
         b2ChainId MakeChain(b2BodyId body, const b2ShapeDef& shape, const ColliderGeometry& geometry) {
             b2ChainDef definition = b2DefaultChainDef();
             definition.points = geometry.chain.data();
@@ -32,6 +33,8 @@ namespace BECore {
             definition.materialCount = 1;
             definition.filter = shape.filter;
             definition.userData = shape.userData;
+            // Box2D leaves the contact and hit events of a chain off: the other shape of a touch asks for them
+            definition.enableSensorEvents = shape.enableSensorEvents;
             return b2CreateChain(body, &definition);
         }
 
@@ -53,6 +56,10 @@ namespace BECore {
             definition.filter.categoryBits = state.layers.GetBit(component.GetCollisionLayer());
             definition.filter.maskBits = state.layers.GetMask(component.GetCollisionMask());
             definition.userData = record.component;
+            // On for every shape: the contacts of a step are complete whoever asks, and a sensor sees only a shape that has its events on
+            definition.enableContactEvents = true;
+            definition.enableHitEvents = true;
+            definition.enableSensorEvents = true;
 
             const ColliderGeometry& geometry = builder.GetGeometry();
             switch (geometry.kind) {
@@ -77,7 +84,7 @@ namespace BECore {
             const ColliderComponent& component = *record.component;
             PhysicsBodyRecord* const owner = record.owner != nullptr ? &state.bodies.Get(*record.owner) : nullptr;
             if (owner == nullptr || !component.IsEnabled() || !b2Body_IsValid(owner->body)) {
-                if (DestroyPhysicsShape(record) && owner != nullptr) {
+                if (DestroyPhysicsShape(state, record) && owner != nullptr) {
                     owner->wake = true;
                 }
                 record.stale = true;
@@ -85,7 +92,7 @@ namespace BECore {
             }
             Optional<ColliderPlacement> placement = PlaceCollider(record.owner->GetNode(), owner->seen.above, component.GetNode(), component.GetOffset(), state.unitsPerMeter);
             if (!placement) {
-                owner->wake |= DestroyPhysicsShape(record);
+                owner->wake |= DestroyPhysicsShape(state, record);
                 record.stale = true;
                 // Asked at every step while it lasts, which then allocates nothing
                 if (!record.reported) {
@@ -99,7 +106,7 @@ namespace BECore {
             if (!record.stale && B2_ID_EQUALS(record.builtOn, owner->body) && *placement == record.built) {
                 return;
             }
-            DestroyPhysicsShape(record);
+            DestroyPhysicsShape(state, record);
             record.stale = false;
             record.builtOn = owner->body;
             record.built = *placement;
@@ -109,13 +116,15 @@ namespace BECore {
 
     }  // namespace
 
-    bool DestroyPhysicsShape(PhysicsColliderRecord& record) {
+    bool DestroyPhysicsShape(PhysicsWorld2DState& state, PhysicsColliderRecord& record) {
         const bool shape = b2Shape_IsValid(record.shape);
         if (shape) {
+            KeepPhysicsShape(state, record.shape);
             b2DestroyShape(record.shape, true);
         }
         const bool chain = b2Chain_IsValid(record.chain);
         if (chain) {
+            KeepPhysicsChain(state, record.chain);
             b2DestroyChain(record.chain);
         }
         record.shape = b2_nullShapeId;

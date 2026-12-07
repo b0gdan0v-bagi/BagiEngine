@@ -229,6 +229,8 @@ namespace BECore::Gizmo {
                 return HitRotate(frame, point, units);
             case Tool::Scale:
                 return HitScale(frame, point, units);
+            case Tool::Collider:
+                break;
         }
         return Handle::None;
     }

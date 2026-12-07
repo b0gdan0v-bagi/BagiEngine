@@ -7,16 +7,20 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <Events/SubscriptionHolder.h>
+#include <Physics/PhysicsDebugDraw.h>
 #include <SDL3/SDL_time.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -94,6 +98,20 @@ namespace BECore::Tests {
             IntrusivePtr<IRenderTarget> requested;
             CaptureCallback answer;
             int requests = 0;
+        };
+
+        /// Notes at each draw of its scene whether the physics debug draw was on
+        class DebugDrawProbe final : public SceneSystem {
+        public:
+            explicit DebugDrawProbe(Scene&) {}
+
+            void DrawOverlay(IRenderer&) override {
+                on = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
+                passesWithout += on ? 0 : 1;
+            }
+
+            bool on = false;
+            int passesWithout = 0;
         };
 
         PixelBuffer Image(uint32_t width, uint32_t height) {
@@ -298,6 +316,24 @@ namespace BECore::Tests {
 
         _renderer->answer(Image(4, 4));
         EXPECT_EQ(FilesOf(Captures()).size(), 1u);
+    }
+
+    TEST_F(ViewportCaptureWidgetTest, OnlyTheCapturedPassGoesWithoutThePhysicsDebugDraw) {
+        XmlDeserializer scene;
+        ASSERT_TRUE(scene.LoadFromString(SceneConfigText("")));
+        _scenes->Deserialize(scene);
+        _scenes->Initialize();
+        DebugDrawProbe& probe = Require(_scenes->GetActiveScene()).GetOrMakeSystem<DebugDrawProbe>();
+        bool& enabled = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
+        const bool before = std::exchange(enabled, true);
+
+        Capture();
+
+        EXPECT_EQ(_renderer->requests, 1);
+        EXPECT_EQ(probe.passesWithout, 1);
+        EXPECT_TRUE(probe.on) << "the frames after the capture draw it again";
+        EXPECT_TRUE(enabled);
+        enabled = before;
     }
 
     TEST_F(ViewportCaptureWidgetTest, AClosedViewportCapturesNothing) {

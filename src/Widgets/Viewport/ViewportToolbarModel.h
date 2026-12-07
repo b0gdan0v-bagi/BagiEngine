@@ -42,7 +42,7 @@ namespace BECore {
      * @brief What `ViewportToolbarPanel.xml` binds to: the Viewport's choices as rows, indices and bools
      *
      * The controls write the fields themselves; `ViewportToolbarModel::Update` reads them back. A combo's row is a choice only when it differs from the
-     * row the model last wrote, so the model's own rewrite after a preferences event is never taken for the user's.
+     * row the model last wrote, so the model's own rewrite after a preferences event is never taken for the user's; a physics checkbox likewise.
      */
     struct ViewportToolbarView {
         BE_CLASS(ViewportToolbarView)
@@ -69,6 +69,12 @@ namespace BECore {
         BE_REFLECT_FIELD bool overlayAnchors = false;
         BE_REFLECT_FIELD bool overlayDesignRect = false;
         BE_REFLECT_FIELD bool overlayFindings = false;
+        /// The physics debug draw and its layers (`Physics/PhysicsDebugDraw.h`)
+        BE_REFLECT_FIELD bool physics = false;
+        BE_REFLECT_FIELD bool physicsShapes = false;
+        BE_REFLECT_FIELD bool physicsBounds = false;
+        BE_REFLECT_FIELD bool physicsContacts = false;
+        BE_REFLECT_FIELD bool physicsJoints = false;
         BE_REFLECT_FIELD ViewportInputMode inputMode = ViewportInputMode::Play;
         /// The scenes are edited, so @c inputMode shows Edit whatever the choice and the choice cannot be flipped
         BE_REFLECT_FIELD bool inputModeForced = false;
@@ -111,13 +117,14 @@ namespace BECore {
      * without being told back; a change the user made is told once with `ViewportPreviewChangedEvent` or `ViewportInputModeChangedEvent` from the `Update`
      * that reads it. The size rules: a device brings the Device safe area, any other size drops it, Custom keeps the shape's other fields, and a stored
      * device this build lacks shows the row of its aspect. The forced view is session state, kept with the name of the scene it was chosen in and dropped
-     * (Auto) when another scene is active or the variant is gone. Commands: `viewport.inputMode` flips the mode; `viewport.tool.translate|rotate|scale`,
+     * (Auto) when another scene is active or the variant is gone. Commands: `viewport.inputMode` flips the mode; `viewport.tool.translate|rotate|scale|collider`,
      * `viewport.gizmoSpace` and `viewport.snap` (all three snap switches off when any is on, otherwise all on) set the gizmo's choices, which are session state
      * like the keys that reach them through `SetTool` and `ToggleSpace`. The rows, the view text and the zoom text are
      * made again only when what they show changed, so a steady `Update` allocates nothing. The per-canvas switches and the checked devices are session state,
      * never stored; a canvas switched off is kept by its node (compared, never dereferenced) until a canvas list of another scene comes or the scenes are
      * restored (ScenesWillRestoreEvent: the nodes are made anew). While the scenes are edited the view shows the input mode in effect (EffectiveInputMode) and
-     * `viewport.inputMode` does nothing; the choice stays and `GetInputMode` answers it.
+     * `viewport.inputMode` does nothing; the choice stays and `GetInputMode` answers it. The physics checkboxes are not the model's choice: they show the
+     * switch of `PhysicsDebugDraw`, which the control API sets too, and are neither stored nor told with an event.
      */
     class ViewportToolbarModel : public IPanelModel, public SubscriptionHolder, public IViewportToolbar {
         BE_CLASS(ViewportToolbarModel)
@@ -177,7 +184,10 @@ namespace BECore {
         /// Tells the editor what differs from what it last stored or was told
         void EmitChanges();
 
+        static constexpr size_t kPhysicsSwitchCount = 5;
+
         ViewportToolbarView _view;
+        Array<bool, kPhysicsSwitchCount> _writtenPhysics{};  // what the physics checkboxes last showed: another value is the user's
         PreviewShape _shape;
         SafeAreaSimulation _safeArea = SafeAreaSimulation::None;
         PreviewOverlays _overlays;

@@ -5,6 +5,16 @@
 
 namespace BECore {
 
+    void CapsuleColliderComponent::SetRadius(float radius) {
+        _radius = radius;
+        OnPropertyWritten("radius");
+    }
+
+    void CapsuleColliderComponent::SetHeight(float height) {
+        _height = height;
+        OnPropertyWritten("height");
+    }
+
     void CapsuleColliderComponent::BuildShape(ColliderShapeBuilder& builder) const {
         const bool intoTheScene = _axis == CapsuleAxis::Z;
         if (!builder.HasBox() && (_radius == 0.0f || (!intoTheScene && _height == 0.0f))) {
@@ -12,9 +22,7 @@ namespace BECore {
             return;
         }
         const Vec2 box = builder.GetBoxSize();
-        const float along = _axis == CapsuleAxis::X ? box.x : box.y;
-        const float across = intoTheScene ? eastl::min(box.x, box.y) : (_axis == CapsuleAxis::X ? box.y : box.x);
-        builder.AddCapsule(_radius != 0.0f ? _radius : 0.5f * across, _height != 0.0f ? _height : along, _axis);
+        builder.AddCapsule(FitRadius(_radius, _axis, box), FitHeight(_height, _axis, box), _axis);
     }
 
 }  // namespace BECore

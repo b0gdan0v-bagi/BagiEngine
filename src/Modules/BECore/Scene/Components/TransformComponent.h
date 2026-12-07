@@ -257,6 +257,9 @@ namespace BECore {
         const Mat4& MatrixOfWorld(const TransformComponent* parent, const RectComponent* rect) const;
 
         struct WorldMaps {
+            // Every node below a turned one asks its parent for them, so nodes that come and go as they turn must not reach the heap
+            BE_POOLED_SINGLE_THREAD(WorldMaps)
+
             Affine2D map;
             Mat4 matrix;
         };

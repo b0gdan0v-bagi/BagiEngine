@@ -191,6 +191,8 @@ namespace BECore {
 
         /// Answers a gizmo drag: the transforms are captured at Begin, ahead of the first write, a Commit records the drag as one step and a Cancel records nothing
         void OnTransformEdit(const NodeTransformEditEvent& event);
+        /// The same for a drag of a collider handle
+        void OnColliderEdit(const ColliderEditEvent& event);
         void OnSceneEdited(const SceneEditedEvent& event);
         /// A field a control client wrote is unsaved like one the inspector edits, unless Save leaves its node out
         void OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event);
@@ -258,6 +260,7 @@ namespace BECore {
         FocusArrival _focusArrival;
         SceneEditCapture _gizmoCapture;               // open between the Begin and the end of a gizmo drag
         SceneEditCapture _rectCapture;                // the same for a drag of a canvas element
+        SceneEditCapture _colliderCapture;            // the same for a drag of a collider handle
         Optional<Vector<uint64_t>> _selectionAtPlay;  // noted when the scenes were captured; none for a widget made during a Play
         Vector<uint64_t> _selectionToRestore;         // between the two events of a Stop
         ComponentDefaults _componentDefaults;

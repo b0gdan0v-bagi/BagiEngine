@@ -18,17 +18,11 @@ namespace BECore::Stress {
         double gpuMs = 0.0;   // 0: no value (the backend measures none, or has none for this frame), so no statistic counts it
     };
 
-    /// The mean of the stage times of the frames added so far, `gpuMs` over those that have one; allocates nothing
-    class StageSum {
-    public:
-        void Add(const StageTimes& frame);
-        /// 0 for a quantity without a frame
-        StageTimes Mean() const;
-
-    private:
-        StageTimes _sum;
-        uint32_t _frames = 0;
-        uint32_t _gpuFrames = 0;
+    /// What the physics of a frame did, or a statistic of each over many; all 0 in a scene without a physics world
+    struct PhysicsNumbers {
+        double stepMs = 0.0;       // Box2D's time of the last step; 0: no value (the frame stepped nothing), so no statistic counts it
+        double contacts = 0.0;     // as PhysicsSimulationReport counts them
+        double awakeBodies = 0.0;  // the balls and the kinematic box of the scene `physics`; its static body is never awake
     };
 
     /// What one measured frame cost (a `FrameStats` of the collector, reduced to what the JSON line reports)
@@ -46,6 +40,27 @@ namespace BECore::Stress {
         uint64_t allocCount = 0;  // without the driver's; 0 without ENGINE_PROFILER_ALLOC
         uint64_t allocBytes = 0;
         uint64_t driverAllocCount = 0;
+        PhysicsNumbers physics;  // not in the FrameStats: whoever takes the sample reads it in the frame it measures
+    };
+
+    /// What both lines report as a mean per frame
+    struct SampleMeans {
+        StageTimes stages;
+        PhysicsNumbers physics;
+    };
+
+    /// The means of the samples added so far, `gpuMs` and `stepMs` over those that have one; allocates nothing
+    class SampleSum {
+    public:
+        void Add(const StressSample& sample);
+        /// 0 for a quantity without a sample
+        SampleMeans Mean() const;
+
+    private:
+        SampleMeans _sum;
+        uint32_t _frames = 0;
+        uint32_t _gpuFrames = 0;
+        uint32_t _stepFrames = 0;
     };
 
     /// The sample of @p stats; `workMs` is `cpuMs` minus the Present and Wait stages and `drawMs` is SceneDraw minus Submit, neither below 0
@@ -85,6 +100,8 @@ namespace BECore::Stress {
         StageTimes stages;     // means
         StageTimes stagesP50;  // medians, `gpuMs` of the frames that have one
         double gpuMsP99 = 0.0;
+        PhysicsNumbers physics;  // means
+        double stepMsP50 = 0.0;  // of the frames that have a step time
     };
 
     /**
@@ -125,6 +142,7 @@ namespace BECore::Stress {
         bool batching = true;      // the renderer batched 2D quads during the run
         bool manualClock = false;  // `frameMs` of a manual-clock run includes the idle between steps: it is reported, nothing gates on it
         bool allocTracking = false;
+        uint32_t physicsThreads = 0;  // what the physics world of the shown scene ran with, 0 without one; `load` holds what was asked
         StressLoad load;
     };
 

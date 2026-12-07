@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+  The scene dropdown of BagiDemo (nodes/SceneSwitcher). DemoSceneSwitcherComponent adds one option per loaded scene, in the look of
+  this header. It is a screen document and not inline elements of the canvas, so that a Save writes none of those options.
+-->
+<ui>
+  <elements>
+    <element type="UIDropdown" name="SceneSwitcher" bind="demoScene" action="DemoSwitchScene" anchor="TopLeft" x="16" y="16" width="180" height="44" fontSize="22" color="58,74,118,255" cornerRadius="10">
+      <components>
+        <component type="UITextComponent" text="Scenes" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit"/>
+      </components>
+    </element>
+  </elements>
+</ui>

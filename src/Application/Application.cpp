@@ -38,6 +38,8 @@
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
 #include <Games/ReplayControl.h>
+#include <Physics/PhysicsDebugControl.h>
+#include <Physics/PhysicsSimulationControl.h>
 #include <TaskSystem/TaskManager.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/WebSocketServer.h>
@@ -201,6 +203,7 @@ namespace BECore {
         }
 
         _headless = controlSettings->headless;
+        _idleExit = ControlIdleExit(std::chrono::seconds(controlSettings->idleExitSeconds));
         _clearColor = config._clearColor;
 
         ApplicationOptions options;
@@ -231,6 +234,10 @@ namespace BECore {
                 play.RequestPlay();
             }
         }
+
+        // Here and not in CoreManager with the other methods: BECore knows nothing of the physics
+        RegisterPhysicsDebugControl(CoreManager::GetControlService());
+        RegisterPhysicsSimulationControl(CoreManager::GetControlService());
 
         // After OnApplicationInit: the game reads its configs and registers control methods.
         GameManager::GetInstance().Initialize();
@@ -388,12 +395,17 @@ namespace BECore {
         window->SetTitle(ComposeWindowTitle(window->GetConfiguredTitle(), gameName.ToStringView(), editorMode));
     }
 
-    void Application::PublishControlStatus() const {
+    void Application::PublishControlStatus() {
+        ControlService& control = CoreManager::GetControlService();
 #if BE_WITH_REMOTE_CONTROL
         if (_controlServer) {
-            CoreManager::GetControlService().SetServerStatus({_controlServer->IsRunning(), _controlServer->GetPort(), _controlServer->GetClientCount()});
+            control.SetServerStatus({_controlServer->IsRunning(), _controlServer->GetPort(), _controlServer->GetClientCount()});
         }
 #endif
+        if (_idleExit.Update(control, std::chrono::steady_clock::now())) {
+            LOG_INFO("Control API: no client for {} s, quitting ({}=0 keeps the game)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
+            ApplicationEvents::QuitEvent::Emit();
+        }
     }
 
     void Application::Finish() {

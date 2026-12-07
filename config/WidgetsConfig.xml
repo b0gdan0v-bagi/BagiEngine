@@ -90,5 +90,8 @@
     <widget
       type="AssetPanelWidget"
       asset="HistoryPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="PhysicsPanel" />
   </widgets>
 </root>

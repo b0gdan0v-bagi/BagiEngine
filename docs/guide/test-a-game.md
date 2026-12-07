@@ -24,7 +24,7 @@ A test is for pinning a contract or reproducing a bug. It does not retell the im
         SOURCES ${DEMO_TEST_SOURCES}
         WHOLE_ARCHIVE DemoModule
     )
-    be_add_game_control_tests(BagiDemo)
+    be_add_game_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
 ...
     be_add_game_scenario_tests(BagiDemo DIR tests/scenarios)
 ```
@@ -137,7 +137,7 @@ A test of one component needs no scene file and no fixture: `tests/BECore/Clicka
 
 A gtest runs your classes, not your program. The **control smoke** starts the built executable with no window, drives it over the control API ([the previous page](control-api.md)) and checks what every game answers: that it starts, answers a malformed call and an unknown method with an error and not with silence, steps its clock, takes a screenshot, lists its UI and scene, and exits.
 
-Its line is one word in the demo's CMake file, `be_add_game_control_tests(BagiDemo)`, and the default script is `tools/control/tests/smoke.py`, which knows no game. Run it:
+Its line in a game's CMake file is `be_add_game_control_tests(<ExeTarget>)`, and the default script is `tools/control/tests/smoke.py`, which knows no game. The demo names a script of its own, which runs those checks and one of its own. Run it:
 
 <!-- command -->
 ```bash
@@ -149,7 +149,7 @@ ctest --preset macos-debug -R BagiDemoControlSmoke
 1/1 Test #72: BagiDemoControlSmoke .............   Passed   11.04 sec
 ```
 
-A game with rules of its own writes its own script. It imports the helpers of `smoke.py` and calls `run_smoke()` with the scenarios it wants, so it can start a game in each scene and check the rules through the API. `BagiStress` does:
+A game with rules of its own writes its own script. It imports the helpers of `smoke.py` and calls `run_smoke()` with the scenarios it wants, so it can start a game in each scene and check the rules through the API. The demo's `tools/demo/tests/demo_smoke.py` is a short one: it switches the scene by the dropdown and back by an action. `BagiStress` has a longer one:
 
 <!-- source: tools/stress/CMakeLists.txt -->
 ```cmake
