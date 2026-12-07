@@ -32,6 +32,8 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - A depth texture is sampled in the fragment slots of the textures, through a sampler of the device that is nearest and compares nothing. SDL orders the writes of a pass before the samples of a later one by itself.
 - **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
 - **Frame geometry** (`SdlGpuFrameGeometry`): SDL records no copy inside a render pass, so the copies of a frame go into one command buffer of their own, which `Present()` submits before the frame's. The first set of a frame cycles the vertex, index and transfer buffers and the later ones are written beside it without cycling, since SDL would keep a whole buffer for each cycled set. A full buffer is replaced by one that holds the whole frame.
+- **Instance blocks** go the same way, into a stream of their own. A set is bound as soon as it is copied, a block at any later time of its frame, so an outgrown instance buffer is released only at the next `BeginFrame()`.
+- **The vendored SDL (3.2.0) and instancing:** its Metal driver binds the wrong buffer in an `SDL_BindGPUVertexBuffers()` call that starts past slot 0, so the instances are bound at the draw, in one call with the vertices. It takes `instance_step_rate` as the divisor, so the pipeline says 1; a later SDL reserves the field and asks for 0.
 - Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
 
 ## Targets

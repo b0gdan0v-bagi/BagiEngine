@@ -40,6 +40,17 @@ namespace BECore {
     /// The geometry of IGpuDevice::SetFrameGeometry() has vertices and indices, and no more of either than a device can place with 32 bits
     [[nodiscard]] GpuValidation ValidateFrameGeometry(size_t vertexBytes, size_t indexCount);
 
+    /// The data of IGpuDevice::AddFrameInstances(): a whole number of strides, at least one, a stride that is a multiple of 4, and no more bytes
+    /// than a set of frame geometry takes
+    [[nodiscard]] GpuValidation ValidateFrameInstances(size_t byteCount, uint32_t stride);
+
+    /// IGpuDevice::SetFrameInstances() starts at an instance the block of @p instanceCount holds
+    [[nodiscard]] GpuValidation ValidateFirstInstance(uint32_t firstInstance, uint32_t instanceCount);
+
+    /// What a draw of @p instanceCount instances asks of the pipeline and of what is bound: with an instance layout a block of its stride
+    /// (@p bound, empty for none) that holds them all from @p firstInstance; without one at most one instance
+    [[nodiscard]] GpuValidation ValidateInstancedDraw(const PipelineDesc& desc, const GpuFrameInstances& bound, uint32_t firstInstance, uint32_t instanceCount);
+
     /// The indices a draw reads lie in an index buffer of @p capacity indices
     [[nodiscard]] GpuValidation ValidateIndexRange(uint32_t indexCount, uint32_t firstIndex, uint32_t capacity);
 

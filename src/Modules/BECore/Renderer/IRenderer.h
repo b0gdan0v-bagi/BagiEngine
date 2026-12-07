@@ -265,6 +265,16 @@ namespace BECore {
             CountSubmission(texture);
         }
 
+        // A backend calls it once per instanced draw of its GPU device: one submission of @p instances primitives of @p triangles each
+        void CountInstancedDraw(const ITexture* texture, uint64_t triangles, uint32_t instances) {
+            if (_countersPaused > 0) {
+                return;
+            }
+            _counters.primitives += instances;
+            _counters.triangles += triangles * instances;
+            CountSubmission(texture);
+        }
+
         // One primitive was asked of the renderer: a primitive and its triangles, not a submission
         void CountPrimitive(uint64_t triangles) {
             if (_countersPaused > 0) {

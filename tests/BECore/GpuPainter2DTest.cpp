@@ -77,10 +77,14 @@ namespace BECore::Tests {
             void SetFrameGeometry(Span<const std::byte>, Span<const uint32_t>) override {}
             void SetTexture(uint32_t, ITexture&) override {}
             void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
+            GpuFrameInstances AddFrameInstances(Span<const std::byte>, uint32_t) override {
+                return {};
+            }
+            void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
             void SetConstants(ConstantsSlot, Span<const std::byte>) override {}
             void SetViewport(const Rect&) override {}
             void SetScissor(const Rect&) override {}
-            void DrawIndexed(uint32_t, uint32_t, int32_t) override {
+            void DrawIndexedInstanced(uint32_t, uint32_t, int32_t, uint32_t) override {
                 ++draws;
             }
 

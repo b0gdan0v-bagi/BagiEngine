@@ -145,8 +145,8 @@ namespace BECore {
         [[nodiscard]] uint32_t GetWriteEpoch(PassKey<VulkanGpuDevice>) const {
             return _writeEpoch;
         }
-        void CountGpuDraw(PassKey<VulkanGpuDevice>, const ITexture* texture, uint64_t triangles) {
-            CountDraw(texture, triangles);
+        void CountGpuDraw(PassKey<VulkanGpuDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
+            CountInstancedDraw(texture, triangles, instances);
         }
         void CountGpuUpload(PassKey<VulkanGpuDevice>, uint64_t bytes) {
             CountGeometryUpload(bytes);

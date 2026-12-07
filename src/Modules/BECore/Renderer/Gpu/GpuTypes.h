@@ -176,6 +176,19 @@ namespace BECore {
         PoolString debugName;
     };
 
+    /// Per-instance data that IGpuDevice::AddFrameInstances() copied: valid in the frame it was added in. Empty by default.
+    struct GpuFrameInstances {
+        uint32_t count = 0;  ///< instances in the block
+        uint32_t stride = 0;
+        uint32_t index = 0;  ///< the device's: which block of its frame
+        uint64_t frame = 0;  ///< the device's: the frame the block was added in
+
+        [[nodiscard]] bool Empty() const {
+            return count == 0;
+        }
+        bool operator==(const GpuFrameInstances&) const = default;
+    };
+
     struct BufferDesc {
         BufferUsage usage = BufferUsage::Vertex;
         uint32_t size = 0;  ///< bytes
