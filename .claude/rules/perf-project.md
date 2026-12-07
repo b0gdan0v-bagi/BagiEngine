@@ -232,7 +232,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "stress-sprites-sdl-gpu-api",
-      "about": "stress-sprites-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "about": "stress-sprites-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 6 to 7: work_ms_p50 0.25, cpu_ms_p50 0.35 ms, 23 draw calls (Vulkan 0.26 and 0.45)",
       "fast": false,
       "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api"],
       "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "sprites", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
@@ -257,7 +257,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "stress-sprites-sdl-gpu-api-500k",
-      "about": "stress-sprites-vulkan-500k on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "about": "stress-sprites-vulkan-500k on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 5 to 7: work_ms_p50 23.7, cpu_ms_p50 23.8, update 4.6, draw 16.8, submit 2.3, present 0.04, wait 0.02 ms, 1957 draw calls (Vulkan work 23.4, submit 2.5). The times inform until a baseline shows their noise",
       "fast": false,
       "repetitions": 3,
       "timeoutSeconds": 180,
@@ -287,7 +287,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "stress-sprites-world-sdl-gpu-api",
-      "about": "stress-sprites-world-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "about": "stress-sprites-world-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 4 to 5: work_ms_p50 12.9, update 4.6, draw 6.3, submit 2.0 ms, 34783 primitives, 1957 draw calls (Vulkan work 12.7, submit 1.9). The times inform until a baseline shows their noise",
       "fast": false,
       "repetitions": 3,
       "timeoutSeconds": 180,
@@ -314,7 +314,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "stress-sprites-fill-sdl-gpu-api",
-      "about": "stress-sprites-fill-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "about": "stress-sprites-fill-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. Without a GPU time the number to read is cpu_ms_p50, almost all of it the wait for the GPU. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 4 to 5: cpu_ms_p50 5.41, wait 5.29, work_ms_p50 0.10 ms, 11 draw calls (Vulkan cpu 7.51). The times inform until a baseline shows their noise",
       "fast": false,
       "repetitions": 3,
       "timeoutSeconds": 180,
@@ -340,7 +340,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "stress-sprites-churn-sdl-gpu-api",
-      "about": "stress-sprites-churn-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "about": "stress-sprites-churn-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 5: work_ms_p50 8.7, update 5.9, draw 2.6, submit 0.12 ms, 83 draw calls (Vulkan work 8.4). The times inform until a baseline shows their noise",
       "fast": false,
       "repetitions": 3,
       "timeoutSeconds": 180,
@@ -367,7 +367,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "stress-sprites-mix-sdl-gpu-api",
-      "about": "stress-sprites-mix-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "about": "stress-sprites-mix-vulkan on the SDL GPU API (Metal on macOS), the same load and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing. On a Mac16,7 (M4 Pro), macos-release, medians of five runs alternated with the Vulkan one at load average 4 to 5: work_ms_p50 7.7, cpu_ms_p50 7.7, update 0.41, draw 2.2, submit 5.0 ms, 6073 draw calls (Vulkan work 6.7, cpu 7.2, submit 3.8, present 0.47). The times inform until a baseline shows their noise",
       "fast": false,
       "repetitions": 3,
       "timeoutSeconds": 180,

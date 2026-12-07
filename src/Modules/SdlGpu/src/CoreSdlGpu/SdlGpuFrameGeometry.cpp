@@ -14,6 +14,7 @@ namespace BECore {
     }  // namespace
 
     void SdlGpuFrameGeometry::Destroy() {
+        EndCopyPass();
         if (_copies) {
             SDL_CancelGPUCommandBuffer(_copies);
             _copies = nullptr;
@@ -33,13 +34,12 @@ namespace BECore {
     }
 
     Optional<SdlGpuFrameGeometry::Range> SdlGpuFrameGeometry::Add(Span<const std::byte> vertices, Span<const std::byte> indices) {
-        SDL_GPUCopyPass* pass = BeginCopyPass();
+        SDL_GPUCopyPass* pass = EnsureCopyPass();
         if (!pass) {
             return {};
         }
         const Optional<uint32_t> vertexOffset = Append(*pass, _vertices, SDL_GPU_BUFFERUSAGE_VERTEX, vertices);
         const Optional<uint32_t> indexOffset = vertexOffset ? Append(*pass, _indices, SDL_GPU_BUFFERUSAGE_INDEX, indices) : Optional<uint32_t>{};
-        SDL_EndGPUCopyPass(pass);
         if (!indexOffset) {
             return {};
         }
@@ -47,30 +47,40 @@ namespace BECore {
     }
 
     Optional<SdlGpuFrameGeometry::InstanceRange> SdlGpuFrameGeometry::AddInstances(Span<const std::byte> bytes) {
-        SDL_GPUCopyPass* pass = BeginCopyPass();
+        SDL_GPUCopyPass* pass = EnsureCopyPass();
         if (!pass) {
             return {};
         }
         const Optional<uint32_t> offset = Append(*pass, _instances, SDL_GPU_BUFFERUSAGE_VERTEX, bytes);
-        SDL_EndGPUCopyPass(pass);
         if (!offset) {
             return {};
         }
         return InstanceRange{_instances.buffer, *offset};
     }
 
-    SDL_GPUCopyPass* SdlGpuFrameGeometry::BeginCopyPass() {
+    SDL_GPUCopyPass* SdlGpuFrameGeometry::EnsureCopyPass() {
+        if (_pass) {
+            return _pass;
+        }
         if (!_copies) {
             _copies = SDL_AcquireGPUCommandBuffer(_device);
         }
-        SDL_GPUCopyPass* pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
-        if (!pass) {
+        _pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
+        if (!_pass) {
             LOG_ERROR("SDL GPU: the frame geometry cannot be copied: {}", SDL_GetError());
         }
-        return pass;
+        return _pass;
+    }
+
+    void SdlGpuFrameGeometry::EndCopyPass() {
+        if (_pass) {
+            SDL_EndGPUCopyPass(_pass);
+            _pass = nullptr;
+        }
     }
 
     void SdlGpuFrameGeometry::Submit() {
+        EndCopyPass();
         if (!_copies) {
             return;
         }

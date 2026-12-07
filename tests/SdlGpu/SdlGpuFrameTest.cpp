@@ -82,6 +82,9 @@ namespace BECore::Tests {
             backend.BeginFrame(kBackground);
             Optional<CaptureResult> pending;
             EXPECT_FALSE(AskForCapture(backend, pending));
+            // The frame dies with its geometry copied and not submitted
+            backend.DrawFilledRect(0.0f, 0.0f, 8.0f, 8.0f, kBackground);
+            backend.Flush();
             backend.Destroy();
             ASSERT_TRUE(pending);
             EXPECT_FALSE(pending->has_value());
