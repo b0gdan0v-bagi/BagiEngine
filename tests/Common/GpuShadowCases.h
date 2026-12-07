@@ -429,7 +429,9 @@ namespace BECore::Tests::GpuShadow {
         floor.scene.light.direction = Vec3{1.2f, -1.0f, -0.4f};
         backend.TakeRenderCounters();
         const PixelBuffer image = floor.Capture(backend);
-        EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 4u) << "the draws of the shadow map count too";
+        const RenderCounters counters = backend.TakeRenderCounters();
+        EXPECT_EQ(counters.drawCalls, 2u) << "the floor and the cube are one draw, into the map and into the picture";
+        EXPECT_EQ(counters.primitives, 4u) << "the instances of the map count too";
 
         const Color dark = Surface(floor.scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, false);
         const Color open = Surface(floor.scene, Vec3{0.0f, 1.0f, 0.0f}, kFloorTint, true);

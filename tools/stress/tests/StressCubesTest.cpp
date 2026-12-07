@@ -16,7 +16,11 @@ namespace BECore::Stress::Tests {
 
         constexpr size_t kCount = 5;
         constexpr size_t kInstances = kCount + 1;  // the cubes, then the floor
-        constexpr size_t kShadowedDraws = 2 * kInstances;
+        // The draws of a frame: everything into the shadow map as one mesh, then the cubes and the floor apart, since their textures differ
+        constexpr size_t kShadowedDraws = 3;
+        constexpr size_t kUnshadowedDraws = 2;
+        constexpr size_t kLitCubes = 1;
+        constexpr size_t kLitFloor = 2;
 
     }  // namespace
 
@@ -43,8 +47,17 @@ namespace BECore::Stress::Tests {
             return device.draws.size() - before;
         }
 
-        static Mat4 ModelOf(const RecordingGpuDevice& device, size_t draw) {
-            return device.draws[draw].ConstantsAs<DrawConstants>(ConstantsSlot::Draw).model;
+        static Mat4 ModelOf(const RecordingGpuDevice& device, size_t draw, uint32_t instance) {
+            return device.draws[draw].InstanceAs<InstanceData>(instance).model;
+        }
+
+        /// The instances of the draws of @p device from @p first on
+        static size_t InstancesFrom(const RecordingGpuDevice& device, size_t first) {
+            size_t instances = 0;
+            for (size_t draw = first; draw < device.draws.size(); ++draw) {
+                instances += device.draws[draw].instanceCount;
+            }
+            return instances;
         }
     };
 
@@ -61,9 +74,13 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(passes[0]->pass.colorAttachment) << "the shadow map first";
         EXPECT_TRUE(passes[1]->pass.colorAttachment);
         ASSERT_EQ(device->draws.size(), kShadowedDraws);
-        for (size_t i = 0; i < kInstances; ++i) {
-            EXPECT_EQ(ModelOf(*device, i), ModelOf(*device, kInstances + i)) << "casts from where it is drawn";
+        EXPECT_EQ(device->draws[0].instanceCount, kInstances);
+        ASSERT_EQ(device->draws[kLitCubes].instanceCount, kCount);
+        ASSERT_EQ(device->draws[kLitFloor].instanceCount, 1u);
+        for (uint32_t i = 0; i < kCount; ++i) {
+            EXPECT_EQ(ModelOf(*device, 0, i), ModelOf(*device, kLitCubes, i)) << "casts from where it is drawn";
         }
+        EXPECT_EQ(ModelOf(*device, 0, kCount), ModelOf(*device, kLitFloor, 0));
         for (const auto& draw : device->draws) {
             EXPECT_EQ(draw.vertexBuffer, device->draws.front().vertexBuffer) << "one mesh";
         }
@@ -74,13 +91,14 @@ namespace BECore::Stress::Tests {
         StartCubes({"--stress-no-shadow"});
         const auto device = GiveADevice();
 
-        EXPECT_EQ(DrawsOfAFrame(*device), kInstances);
+        EXPECT_EQ(DrawsOfAFrame(*device), kUnshadowedDraws);
 
+        EXPECT_EQ(InstancesFrom(*device, 0), kInstances);
         EXPECT_EQ(device->CommandsOf(GpuCommandKind::BeginPass).size(), 1u);
         EXPECT_EQ(device->depthTexturesCreated, 1u) << "the screen's alone";
     }
 
-    TEST_F(StressCubesTest, TheDrawsFollowTheCountAndNothingIsMadeTwice) {
+    TEST_F(StressCubesTest, TheInstancesFollowTheCountAndNothingIsMadeTwice) {
         StartCubes();
         const auto device = GiveADevice();
         EXPECT_EQ(DrawsOfAFrame(*device), kShadowedDraws);
@@ -91,7 +109,9 @@ namespace BECore::Stress::Tests {
 
         for (const uint32_t count : {9u, 2u, 0u}) {
             SetCount(count);
-            EXPECT_EQ(DrawsOfAFrame(*device), 2 * (count + 1)) << count;
+            const size_t first = device->draws.size();
+            EXPECT_EQ(DrawsOfAFrame(*device), count > 0 ? kShadowedDraws : kUnshadowedDraws) << count;
+            EXPECT_EQ(InstancesFrom(*device, first), 2 * (count + 1)) << count;
         }
 
         EXPECT_TRUE(device->errors.empty());
@@ -112,11 +132,11 @@ namespace BECore::Stress::Tests {
         Draw();
 
         ASSERT_EQ(device->draws.size(), 3 * kShadowedDraws);
-        for (size_t i = 0; i < kCount; ++i) {
-            EXPECT_EQ(ModelOf(*device, kShadowedDraws + i), ModelOf(*device, i));
-            EXPECT_NE(ModelOf(*device, 2 * kShadowedDraws + i), ModelOf(*device, i));
+        for (uint32_t i = 0; i < kCount; ++i) {
+            EXPECT_EQ(ModelOf(*device, kShadowedDraws + kLitCubes, i), ModelOf(*device, kLitCubes, i));
+            EXPECT_NE(ModelOf(*device, 2 * kShadowedDraws + kLitCubes, i), ModelOf(*device, kLitCubes, i));
         }
-        EXPECT_EQ(ModelOf(*device, 2 * kShadowedDraws + kCount), ModelOf(*device, kCount));
+        EXPECT_EQ(ModelOf(*device, 2 * kShadowedDraws + kLitFloor, 0), ModelOf(*device, kLitFloor, 0));
     }
 
     TEST_F(StressCubesTest, EveryCubeIsInThePicture) {
@@ -128,13 +148,15 @@ namespace BECore::Stress::Tests {
             const size_t first = device->draws.size();
             Update();
             Draw();
-            for (size_t draw = first; draw < first + count; ++draw) {
-                const Mat4 toClip = device->draws[draw].ConstantsAs<FrameConstants>(ConstantsSlot::Frame).viewProjection * ModelOf(*device, draw);
+            ASSERT_EQ(device->draws.size(), first + kUnshadowedDraws);
+            ASSERT_EQ(device->draws[first].instanceCount, count);
+            for (uint32_t i = 0; i < count; ++i) {
+                const Mat4 toClip = device->draws[first].ConstantsAs<FrameConstants>(ConstantsSlot::Frame).viewProjection * ModelOf(*device, first, i);
                 for (int corner = 0; corner < 8; ++corner) {
                     const Vec4 clip = toClip * Vec4{(corner & 1) != 0 ? 0.5f : -0.5f, (corner & 2) != 0 ? 0.5f : -0.5f, (corner & 4) != 0 ? 0.5f : -0.5f, 1.0f};
                     ASSERT_GT(clip.w, 0.0f);
-                    ASSERT_LE(std::abs(clip.x), clip.w) << draw - first << " of " << count;
-                    ASSERT_LE(std::abs(clip.y), clip.w) << draw - first << " of " << count;
+                    ASSERT_LE(std::abs(clip.x), clip.w) << i << " of " << count;
+                    ASSERT_LE(std::abs(clip.y), clip.w) << i << " of " << count;
                 }
             }
         }

@@ -32,9 +32,9 @@ A load is a flag of this scene, not a scene of its own: they combine, and the co
 
 ## The `cubes` scene
 
-The 3D load: `count` cubes over a floor, so a frame has `count + 1` lit draws and as many into the shadow map, all of one mesh and (but the floor) one texture, with a tint and a model matrix per draw. It is what instancing is to be compared with. `--stress-no-shadow` leaves the map and its draws out. There is no 2D node, so the draw counters of a run are the 3D draws alone.
+The 3D load: `count` cubes over a floor, `count + 1` instances of one mesh and (but the floor) one texture, each with a tint and a model matrix. A frame is three instanced draws (everything into the shadow map; the cubes and the floor apart into the picture), so the load is the vertices and the per-instance data, not the draw calls. `--stress-no-shadow` leaves the map and its draw out. There is no 2D node, so the draw counters of a run are the 3D draws alone.
 
-- **`CubeField` (pure)** stands the cubes on a square grid inside a fixed square of the floor: the cubes shrink as the count grows, and camera, light and shadow radius stay, so every cube is always in the picture and the count changes the draws, not what is looked at.
+- **`CubeField` (pure)** stands the cubes on a square grid inside a fixed square of the floor: the cubes shrink as the count grows, and camera, light and shadow radius stay, so every cube is always in the picture and the count changes the instances, not what is looked at.
 - **Two stages of a run:** `StressCubesComponent` writes the model matrices in the scene update (`updateMs`) and records the passes in `OnDraw()` (`drawMs`). The instances are made again only when the state's version moved or the stage let go of them; a steady update allocates nothing.
 - **No 3D** and **lifetimes:** as the scene `cube`, without any 2D behind.
 

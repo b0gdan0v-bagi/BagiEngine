@@ -16,7 +16,13 @@ namespace BECore {
         Mat4 model;  ///< model to world
     };
 
-    /// Everything one 3D pass draws: a camera, the lights and the instances in the order they are drawn
+    /**
+     * @brief Everything one 3D pass draws: a camera, the lights and the instances.
+     *
+     * The list order is not the draw order: instances with an opaque tint are drawn first, gathered by mesh and texture (InstanceBatches), then
+     * those with a tint alpha below 255 in list order. So an instance whose texels are translucent and that must keep its place in the list needs
+     * a tint alpha below 255.
+     */
     struct Scene3D {
         Camera3D camera;
         DirectionalLight light;

@@ -96,7 +96,7 @@
         </node>
       </nodes>
     </scene>
-    <!-- Many lit cubes in 3D, one draw each; no 2D nodes, so the draw counters of a run are the 3D ones alone -->
+    <!-- Many lit cubes in 3D, instances of one mesh; no 2D nodes, so the draw counters of a run are the 3D ones alone -->
     <scene type="Scene" name="StressCubes" viewWidth="1920" viewHeight="1080">
       <nodes>
         <node name="Field">
