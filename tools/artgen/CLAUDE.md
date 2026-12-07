@@ -7,7 +7,7 @@ The image generator of the games' art is **ComfyUI**, today on the owner's Windo
 | File | Purpose |
 |------|---------|
 | `comfyui/manifest.json` | What is installed: ComfyUI's pinned version, a variant per platform, and every model and custom node, pinned, hashed and with its licence. Where a version or a model is changed |
-| `artgen_setup.py` | The setup pipeline: `detect`, `install`, `start` / `stop`, `status` (`comfyui/CLAUDE.md`) |
+| `artgen_setup.py` | The setup pipeline: `detect`, `install`, `start` (`--auto-stop`) / `stop` / `keep`, `status` (`comfyui/CLAUDE.md`) |
 | `comfyui/start-local.bat` | Starts a portable ComfyUI on `127.0.0.1:8188` by hand, in a window (the installer copies it into the root); extra arguments go to ComfyUI |
 | `comfyui/CLAUDE.md` | The setup, what may enter the manifest, the health check and the panel's setup actions |
 | `comfyui_check.py` | The health check: reachable, version, devices, every manifest model present; `--generate` makes one image; `--json` for the service and the editor panel |
@@ -30,7 +30,7 @@ The image generator of the games' art is **ComfyUI**, today on the owner's Windo
 | `presets/` | The engine's starter presets (`sprite`, `icon`, `sfx`; `sprite_gemini` and `icon_gemini` on Gemini), so a game without presets can generate at once |
 | `artgen_ws.py` | A WebSocket client for ComfyUI's progress stream (the codec of `tools/control/bagi_control_client.py`) |
 | `workflows/` | The engine's ComfyUI workflows and their input maps (`workflows/CLAUDE.md`) |
-| `tests/` | pytest over fakes (ComfyUI with a real WebSocket stream, Gemini, platforms, a download server); `conftest.py` keeps all of it off the cloud |
+| `tests/` | pytest over fakes (ComfyUI with a WebSocket stream, Gemini, platforms, a download server); `conftest.py` keeps it off the cloud |
 
 ## In the CI
 
