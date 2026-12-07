@@ -7,7 +7,7 @@
 namespace BECore {
 
     /// The most texture slots a shader of the build declares
-    constexpr uint32_t kMaxShaderTextureSlots = 2;
+    constexpr uint32_t kMaxShaderTextureSlots = 3;
 
     /// What a shader of the build declares, whatever backend compiled it: what a PipelineDesc has to match, and what a backend needs to know
     /// of the code it embeds

@@ -122,6 +122,14 @@ namespace BECore {
         return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DInstanced);
     }
 
+    PipelineDesc Renderer3D::MakeInstancedSurfaceLitPipelineDesc() {
+        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() {
+        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
+    }
+
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
         const Vec3 direction = light.direction.Normalized();
         const Vec3 up = std::abs(direction.y) < kSteepLightY ? kWorldUp : kSteepLightUp;

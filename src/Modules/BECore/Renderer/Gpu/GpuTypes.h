@@ -28,6 +28,9 @@ namespace BECore {
         static constexpr auto lit3DInstanced = "Lit3DInstanced"_intern;
         static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;
         static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;
+        // Lit3D.slang compiled with SURFACE and INSTANCED: a normal map (the last texture slot), an alpha cutoff, both sides lit
+        static constexpr auto lit3DSurfaceInstanced = "Lit3DSurfaceInstanced"_intern;
+        static constexpr auto lit3DSurfaceShadowedInstanced = "Lit3DSurfaceShadowedInstanced"_intern;
     };
 
     /// The type of one vertex attribute

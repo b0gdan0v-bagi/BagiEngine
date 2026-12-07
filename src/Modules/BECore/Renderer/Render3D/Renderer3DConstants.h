@@ -40,19 +40,22 @@ namespace BECore {
         Vec4 shadowParams;         ///< x: one texel of the map in UV; y: the depth bias in map depth units, which the shader grows with the slope; z, w: not read
     };
 
-    /// One element of the instance buffer of the instanced pipelines (`Lit3DInstanced`, `Lit3DShadowedInstanced`, `ShadowDepth3DInstanced`):
-    /// what DrawConstants gives a single draw, and the part of the texture the instance shows. The defaults change nothing of the mesh.
+    /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
+    /// instance shows and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides; the others leave
+    /// `params` alone. The defaults change nothing of the mesh.
     struct InstanceData {
         Mat4 model;                           ///< model to world
         Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1
         Vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};  ///< in UV: xy where the part of the texture starts, zw its size
+        Vec4 params{};                        ///< y: the scale of the normal map; z: the alpha below which a pixel is dropped, 0 for none; x, w: not read
     };
 
     constexpr uint32_t kInstanceModelLocation = 3;  ///< the first of four, a column of `model` each
     constexpr uint32_t kInstanceTintLocation = 7;
     constexpr uint32_t kInstanceUvRectLocation = 8;
+    constexpr uint32_t kInstanceParamsLocation = 9;
 
-    static_assert(std::is_standard_layout_v<InstanceData> && std::is_trivially_copyable_v<InstanceData> && sizeof(InstanceData) == 96, "InstanceData goes to the GPU as it is");
+    static_assert(std::is_standard_layout_v<InstanceData> && std::is_trivially_copyable_v<InstanceData> && sizeof(InstanceData) == 112, "InstanceData goes to the GPU as it is");
 
     /// The instance buffer layout of InstanceData
     [[nodiscard]] inline VertexLayout MakeInstanceDataLayout() {
@@ -63,6 +66,7 @@ namespace BECore {
         }
         layout.AddAttribute(kInstanceTintLocation, VertexFormat::Float4, offsetof(InstanceData, tint));
         layout.AddAttribute(kInstanceUvRectLocation, VertexFormat::Float4, offsetof(InstanceData, uvRect));
+        layout.AddAttribute(kInstanceParamsLocation, VertexFormat::Float4, offsetof(InstanceData, params));
         return layout;
     }
 

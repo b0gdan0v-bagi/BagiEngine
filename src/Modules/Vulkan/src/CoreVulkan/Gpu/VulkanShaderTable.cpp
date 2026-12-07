@@ -9,6 +9,10 @@
 #include <lit3d_shadowed_instanced_frag_spv.h>
 #include <lit3d_shadowed_instanced_vert_spv.h>
 #include <lit3d_shadowed_vert_spv.h>
+#include <lit3d_surface_instanced_frag_spv.h>
+#include <lit3d_surface_instanced_vert_spv.h>
+#include <lit3d_surface_shadowed_instanced_frag_spv.h>
+#include <lit3d_surface_shadowed_instanced_vert_spv.h>
 #include <lit3d_vert_spv.h>
 #include <shadow_depth3d_instanced_vert_spv.h>
 #include <shadow_depth3d_vert_spv.h>
@@ -40,6 +44,16 @@ namespace BECore {
             .vertex = {kLit3DShadowedInstancedVertSpv, kLit3DShadowedInstancedVertSpvSize},
             .fragment = {kLit3DShadowedInstancedFragSpv, kLit3DShadowedInstancedFragSpvSize},
         };
+        static const VulkanShaderInfo lit3DSurfaceInstanced{
+            .declared = FindShaderInterface(ShaderIds::lit3DSurfaceInstanced),
+            .vertex = {kLit3DSurfaceInstancedVertSpv, kLit3DSurfaceInstancedVertSpvSize},
+            .fragment = {kLit3DSurfaceInstancedFragSpv, kLit3DSurfaceInstancedFragSpvSize},
+        };
+        static const VulkanShaderInfo lit3DSurfaceShadowedInstanced{
+            .declared = FindShaderInterface(ShaderIds::lit3DSurfaceShadowedInstanced),
+            .vertex = {kLit3DSurfaceShadowedInstancedVertSpv, kLit3DSurfaceShadowedInstancedVertSpvSize},
+            .fragment = {kLit3DSurfaceShadowedInstancedFragSpv, kLit3DSurfaceShadowedInstancedFragSpvSize},
+        };
         static const VulkanShaderInfo shadowDepth3DInstanced{
             .declared = FindShaderInterface(ShaderIds::shadowDepth3DInstanced),
             .vertex = {kShadowDepth3DInstancedVertSpv, kShadowDepth3DInstancedVertSpvSize},
@@ -63,6 +77,12 @@ namespace BECore {
         }
         if (id == ShaderIds::lit3DShadowedInstanced) {
             return &lit3DShadowedInstanced;
+        }
+        if (id == ShaderIds::lit3DSurfaceInstanced) {
+            return &lit3DSurfaceInstanced;
+        }
+        if (id == ShaderIds::lit3DSurfaceShadowedInstanced) {
+            return &lit3DSurfaceShadowedInstanced;
         }
         if (id == ShaderIds::shadowDepth3DInstanced) {
             return &shadowDepth3DInstanced;

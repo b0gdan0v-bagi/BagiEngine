@@ -78,6 +78,12 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();
 
+        /// The instanced lit pipelines of a surface with a normal map (the shaders `Lit3DSurfaceInstanced` and `Lit3DSurfaceShadowedInstanced`):
+        /// the normal map is the texture slot behind those of the plain form, InstanceData::params says its scale and the alpha cutoff, and a
+        /// back face is lit from its own side where the pipeline's cull mode lets it be drawn.
+        [[nodiscard]] static PipelineDesc MakeInstancedSurfaceLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedSurfaceShadowedLitPipelineDesc();
+
     private:
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
         std::expected<void, String> PrepareShadow(IGpuDevice& device, uint32_t resolution);
