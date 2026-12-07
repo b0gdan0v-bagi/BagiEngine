@@ -18,9 +18,9 @@ namespace BECore::Tests {
         constexpr int kSteadySteps = kStepsPerSecond;
 
         /// A static body without a shape and a ball below it, joined by a @p type; far to the right of what collides
-        String JointedPair(StringView type, StringView name, float x, StringView attributes = {}) {
-            return Format(R"({}{}<node name="{}"><components><component type="{}" bodyA="{}Post" bodyB="{}Ball" {}><anchorB x="0" y="-60"/></component></components></node>)",
-                          BallNode(Format("{}Post", name), x, 100.0f, R"(bodyType="Static")", {}), BallNode(Format("{}Ball", name), x, 160.0f), name, type, name, name, attributes);
+        String JointedPair(StringView type, StringView name, float x, StringView attributes = {}, StringView children = {}) {
+            return Format(R"({}{}<node name="{}"><components><component type="{}" bodyA="{}Post" bodyB="{}Ball" {}><anchorB x="0" y="-60"/>{}</component></components></node>)",
+                          BallNode(Format("{}Post", name), x, 100.0f, R"(bodyType="Static")", {}), BallNode(Format("{}Ball", name), x, 160.0f), name, type, name, name, attributes, children);
         }
 
         class ContactCounter : public SubscriptionHolder {
@@ -76,9 +76,9 @@ namespace BECore::Tests {
                     <component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent" sensor="true" reportContacts="true" enterAction="Entered" exitAction="Left"/></components></node>)";
                 const String bouncer =
                     BallNode("Bouncer", 720.0f, 320.0f, R"(sleepAllowed="false")", R"(<component type="SphereColliderComponent" restitution="1" reportContacts="true" hitAction="Bounce"/>)");
-                const String joints =
-                    Format("{}{}{}{}", JointedPair("RevoluteJointComponent", "Hinge", 1200.0f), JointedPair("PrismaticJointComponent", "Slider", 1400.0f, R"(enableMotor="true" maxMotorForce="10")"),
-                           JointedPair("DistanceJointComponent", "Rod", 1600.0f), JointedPair("WeldJointComponent", "Weld", 1800.0f));
+                const String joints = Format("{}{}{}{}", JointedPair("RevoluteJointComponent", "Hinge", 1200.0f),
+                                             JointedPair("PrismaticJointComponent", "Slider", 1400.0f, R"(enableMotor="true" maxMotorForce="10")", R"(<axis x="1"/>)"),
+                                             JointedPair("DistanceJointComponent", "Rod", 1600.0f), JointedPair("WeldJointComponent", "Weld", 1800.0f));
                 ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}{}{}", kWorld, kFloor, BallNode("Awake", 200.0f, 360.0f, R"(sleepAllowed="false")"), BallNode("Asleep", 380.0f, 360.0f), kTurner,
                                                     group, BallNode("Dragged", 500.0f, 100.0f, R"(gravityScale="0" sleepAllowed="false")"), kZone, bouncer, joints)));
             }

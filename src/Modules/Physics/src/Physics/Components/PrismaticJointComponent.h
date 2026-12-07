@@ -9,7 +9,8 @@ namespace BECore {
     /**
      * @brief A slider: body B moves along the axis of body A and does not turn against it
      *
-     * `axis` is a direction in the space of the node of body A, scaled with that node, so a mirrored node mirrors its slider; 2D reads x and y.
+     * `axis` is a direction in the space of the node of body A, scaled with that node, so a mirrored node mirrors its slider. 2D reads x and y of
+     * it, and the default is along Z: **a 2D slider has to set its axis**, or there is no joint.
      * The translation is how far anchor B is from anchor A along the axis. Lengths are in scene units, the motor speed in units per second, its force
      * in newtons. The spring pulls towards `targetTranslation`.
      */
@@ -32,7 +33,7 @@ namespace BECore {
         void SetMotorSpeed(float speed);
 
     private:
-        BE_REFLECT_FIELD PhysicsVec3 _axis{1.0f, 0.0f, 0.0f};
+        BE_REFLECT_FIELD PhysicsVec3 _axis{0.0f, 0.0f, 1.0f};
         BE_REFLECT_FIELD bool _enableLimit = false;
         BE_REFLECT_FIELD float _lowerTranslation = 0.0f;
         BE_REFLECT_FIELD float _upperTranslation = 0.0f;

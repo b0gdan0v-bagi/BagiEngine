@@ -13,7 +13,6 @@
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <box2d/box2d.h>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 
@@ -46,7 +45,9 @@ namespace BECore::Tests {
             return JointNode("RevoluteJointComponent", name, bodyA, bodyB, attributes, children);
         }
 
-        String SliderNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}, StringView children = {}) {
+        constexpr StringView kAlongX = R"(<axis x="1"/>)";
+
+        String SliderNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}, StringView children = kAlongX) {
             return JointNode("PrismaticJointComponent", name, bodyA, bodyB, attributes, children);
         }
 
@@ -61,14 +62,22 @@ namespace BECore::Tests {
 
         class PhysicsJointTest : public PhysicsSceneTest {
         protected:
+            /// The joint of @p node, or a failure of the case and a null id, which only b2Joint_IsValid() may be asked about
             b2JointId JointOf(StringView node) const {
                 const SceneNode& holder = Node(node);
                 for (const PhysicsJointRecord& record : Physics().GetState().joints.GetAll()) {
-                    if (record.component != nullptr && &record.component->GetNode() == &holder) {
+                    if (record.component != nullptr && &record.component->GetNode() == &holder && b2Joint_IsValid(record.joint)) {
                         return record.joint;
                     }
                 }
+                ADD_FAILURE() << "no joint of " << node.data();
                 return b2_nullJointId;
+            }
+
+            /// Whether the body B of the joint of @p node is the body of @p body
+            bool JoinsAsB(StringView node, StringView body) const {
+                const b2JointId joint = JointOf(node);
+                return b2Joint_IsValid(joint) && B2_ID_EQUALS(b2Joint_GetBodyB(joint), BodyOf(body));
             }
 
             b2BodyId BodyOf(StringView node) const {
@@ -91,7 +100,8 @@ namespace BECore::Tests {
             }
 
             float AngleOf(StringView node) const {
-                return b2RevoluteJoint_GetCurrentAngle(JointOf(node));
+                const b2JointId joint = JointOf(node);
+                return b2Joint_IsValid(joint) ? b2RevoluteJoint_GetCurrentAngle(joint) : 0.0f;
             }
 
             /// Where the centre of the box of @p node is, from (@p x, @p y)
@@ -234,8 +244,10 @@ namespace BECore::Tests {
         LogEvent::Flush();
 
         ASSERT_EQ(Counters().jointCount, 1);
-        EXPECT_NEAR(b2RevoluteJoint_GetLowerLimit(JointOf("Hinge")), -178.0f * B2_PI / 180.0f, kAngleTolerance);
-        EXPECT_NEAR(b2RevoluteJoint_GetUpperLimit(JointOf("Hinge")), 178.0f * B2_PI / 180.0f, kAngleTolerance);
+        const b2JointId hinge = JointOf("Hinge");
+        ASSERT_TRUE(b2Joint_IsValid(hinge));
+        EXPECT_NEAR(b2RevoluteJoint_GetLowerLimit(hinge), -178.0f * B2_PI / 180.0f, kAngleTolerance);
+        EXPECT_NEAR(b2RevoluteJoint_GetUpperLimit(hinge), 178.0f * B2_PI / 180.0f, kAngleTolerance);
         for (const StringView field : {"'lowerAngle'", "'upperAngle'", "'maxMotorTorque'", "'springHertz'", "'targetAngle'"}) {
             EXPECT_GE(log.Count(LogLevel::Error, {"'Hinge'", field}), 1u) << field.data();
         }
@@ -273,6 +285,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, Pendulum(), HingeNode("Hinge", "Pivot", "Bob"))));
         Step(kStepsPerSecond / 2);
         const b2JointId made = JointOf("Hinge");
+        ASSERT_TRUE(b2Joint_IsValid(made));
 
         ASSERT_NO_FATAL_FAILURE(Write("Hinge", "upperAngle", "30"));
         ASSERT_NO_FATAL_FAILURE(Write("Hinge", "enableLimit", "true"));
@@ -303,13 +316,13 @@ namespace BECore::Tests {
     TEST_F(PhysicsJointTest, ARewrittenPathJoinsTheOtherBody) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWeightless, Pendulum(), BobNode("Other", 400.0f, 300.0f), HingeNode("Hinge", "Pivot", "Bob"))));
         Step();
-        ASSERT_TRUE(B2_ID_EQUALS(b2Joint_GetBodyB(JointOf("Hinge")), BodyOf("Bob")));
+        ASSERT_TRUE(JoinsAsB("Hinge", "Bob"));
 
         ASSERT_NO_FATAL_FAILURE(Write("Hinge", "bodyB", R"("Other")"));
         Step();
 
         EXPECT_EQ(Counters().jointCount, 1);
-        EXPECT_TRUE(B2_ID_EQUALS(b2Joint_GetBodyB(JointOf("Hinge")), BodyOf("Other")));
+        EXPECT_TRUE(JoinsAsB("Hinge", "Other"));
     }
 
     TEST_F(PhysicsJointTest, ADisabledJointIsNotInTheWorldAndAnEnabledOneIsMadeAsNew) {
@@ -449,13 +462,16 @@ namespace BECore::Tests {
 
         Step(kStepsPerSecond);
 
-        const b2Pos left = b2Body_GetWorldCenter(BodyOf("Left"));
-        const b2Pos other = b2Body_GetWorldCenter(BodyOf("Right"));
+        const b2BodyId leftBody = BodyOf("Left");
+        const b2BodyId rightBody = BodyOf("Right");
+        ASSERT_TRUE(b2Body_IsValid(leftBody) && b2Body_IsValid(rightBody));
+        const b2Pos left = b2Body_GetWorldCenter(leftBody);
+        const b2Pos other = b2Body_GetWorldCenter(rightBody);
         EXPECT_GT(b2ToVec2(left).y, 4.0f);
         EXPECT_NEAR(b2Length(b2SubPos(other, left)), 0.6f, 0.02f);
-        const b2Rot leftTurn = b2Body_GetRotation(BodyOf("Left"));
+        const b2Rot leftTurn = b2Body_GetRotation(leftBody);
         EXPECT_GT(std::abs(b2Rot_GetAngle(leftTurn)), 0.2f);
-        EXPECT_NEAR(b2RelativeAngle(leftTurn, b2Body_GetRotation(BodyOf("Right"))), 0.5f * B2_PI, kAngleTolerance);
+        EXPECT_NEAR(b2RelativeAngle(leftTurn, b2Body_GetRotation(rightBody)), 0.5f * B2_PI, kAngleTolerance);
     }
 
     TEST_F(PhysicsJointTest, AWeldGivesWayOnceItsAngularHertzIsWritten) {
@@ -476,7 +492,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(
             Load(Format("{}{}{}{}{}{}{}{}{}", kWorld, Pendulum(), kSquashed,
                         SliderNode("Slider", "Pivot", "Bob", R"(enableLimit="true" lowerTranslation="20" upperTranslation="10" maxMotorForce="-1" targetTranslation="1e30" motorSpeed="1e30")"),
-                        SliderNode("Upward", "Pivot", "Bob", {}, R"(<axis x="0" y="0" z="1"/>)"), SliderNode("Flat", "Squashed", "Bob"),
+                        SliderNode("Unset", "Pivot", "Bob", {}, {}), SliderNode("Flat", "Squashed", "Bob"),
                         RodNode("Rod", "Pivot", "Bob", R"(length="-5" enableSpring="true" enableLimit="true" minLength="20" maxLength="10")"), RodNode("Reel", "Pivot", "Bob", R"(maxMotorForce="-1")"),
                         JointNode("WeldJointComponent", "Weld", "Pivot", "Bob", R"(linearHertz="-1" angularDampingRatio="-1")"))));
 
@@ -489,7 +505,7 @@ namespace BECore::Tests {
         EXPECT_EQ(errors("Slider", "maxMotorForce", "outside"), 1u);
         EXPECT_EQ(errors("Slider", "targetTranslation", "outside"), 1u);
         EXPECT_EQ(errors("Slider", "motorSpeed", "outside"), 1u);
-        EXPECT_EQ(errors("Upward", "axis", "no joint"), 1u);
+        EXPECT_EQ(errors("Unset", "axis", "no joint"), 1u);
         EXPECT_EQ(errors("Flat", "axis", "no joint"), 1u);
         EXPECT_EQ(errors("Rod", "length", "outside"), 1u);
         EXPECT_EQ(errors("Rod", "maxLength", "the other way round"), 1u);

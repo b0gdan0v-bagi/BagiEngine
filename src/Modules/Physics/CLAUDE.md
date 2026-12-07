@@ -48,7 +48,7 @@ A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two
 
 - A joint is made at a step once both paths lead to a body that is in the world. It goes with either body, with its component or while that is disabled, and is made anew when the paths lead to other bodies. Making or removing one wakes both bodies; without it two that overlap collide again.
 - **The zero** of a joint is how the two bodies are turned against each other as it is made, and a distance joint's `length` of 0 the way between its anchors then, so what is authored in place stays there. Both are kept until the joint is made anew.
-- Only a slider has frames turned by its `axis`, taken through the scales of body A's node. Box2D holds a distance joint without `enableSpring` rigid, whatever its limit and motor say.
+- Only a slider has frames turned by its `axis`, taken through the scales of body A's node. Its default is along Z, as a hinge's, so **a 2D slider has to set its axis**. Box2D holds a distance joint without `enableSpring` rigid, whatever its limit and motor say.
 - **No joint:** a path to no node, or to one without a `RigidBodyComponent` of its own; both the same body; an anchor or axis Box2D cannot take. A body that is itself refused or not yet made gives no joint and no message of the joint's.
 - A write reaches the joint at the next step, which keeps it (and its zero) unless the bodies changed; anchors and a slider's axis are read at every step. What changes a joint, or moves or reshapes one of its bodies, wakes both.
 - Paths are read when ownership is ("A step"): a rename alone re-reads nothing.
