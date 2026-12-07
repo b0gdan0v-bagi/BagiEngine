@@ -12,6 +12,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -40,6 +41,8 @@ namespace BECore::Tests {
         constexpr const char* kPlayText = "Play";
         constexpr const char* kEditText = "Edit";
         constexpr const char* kResetText = "Reset";
+        // The whole label: the ids of the layers start like the id of the switch
+        constexpr const char* kPhysicsText = "Physics###physics";
         constexpr ImVec2 kOutside{kDisplaySize.x - 4.0f, kDisplaySize.y - 4.0f};
         constexpr const char* kWorldText = "World";
         // Far enough that a drag at any snap step's speed runs past its maximum
@@ -97,6 +100,8 @@ namespace BECore::Tests {
         }
 
         void SetUp() override {
+            _physics = PhysicsDebugDraw::GetInstance().GetOptions();
+            PhysicsDebugDraw::GetInstance().GetOptions() = {};
             _dir = TestTempDirectory("viewport_toolbar_config");
             MakeEmptyDirectory(_dir);
             WriteFile(_dir / "ViewportToolbarPanel.xml", ReadFile(ShippedFile()));
@@ -129,6 +134,7 @@ namespace BECore::Tests {
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
             RemoveDirectory(_dir);
+            PhysicsDebugDraw::GetInstance().GetOptions() = _physics;
         }
 
         /// The model the widget made, as the viewport sees it
@@ -261,6 +267,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(ClickText(text));
         }
 
+        PhysicsDebugDrawOptions _physics;  // the switch of the process as the case found it
         Path _dir;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
@@ -327,6 +334,17 @@ namespace BECore::Tests {
 
         ClickAt(kOutside.x, kOutside.y);
         EXPECT_EQ(Find("viewBounds"), nullptr);
+    }
+
+    TEST_F(ViewportToolbarAssetTest, ThePhysicsSwitchOfTheOverlaysTurnsTheDebugDrawOnAndShowsItsLayers) {
+        const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
+        ASSERT_NO_FATAL_FAILURE(Click("overlays"));
+        EXPECT_EQ(Find("physicsBounds"), nullptr) << "no layers while the debug draw is off";
+
+        ASSERT_NO_FATAL_FAILURE(ClickText(kPhysicsText));
+        EXPECT_TRUE(options.enabled);
+        ASSERT_NO_FATAL_FAILURE(Click("physicsBounds"));
+        EXPECT_TRUE(options.bounds);
     }
 
     TEST_F(ViewportToolbarAssetTest, ADeviceSwitchOfTheOverlaysChecksItsShape) {
