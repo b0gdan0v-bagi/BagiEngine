@@ -44,6 +44,7 @@ namespace BECore {
     bool VulkanRenderTarget::Initialize(const VulkanDevice& vulkanDevice, VkFormat format, uint32_t width, uint32_t height, bool registerWithImGui) {
         VkDevice device = vulkanDevice.GetDevice();
         _device = device;
+        _format = format;
         _width  = width;
         _height = height;
 

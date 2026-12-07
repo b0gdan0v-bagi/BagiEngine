@@ -125,7 +125,7 @@ namespace BECore {
         Subscribe<RenderEvents::RenderPresentEvent, &SdlGpuRendererBackend::Present>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SdlGpuRendererBackend::Destroy>(this);
         Subscribe<RenderEvents::ImGuiInitEvent, &SdlGpuRendererBackend::OnImGuiInit>(this);
-        Subscribe<RenderEvents::ImGuiShutdownEvent, &SdlGpuRendererBackend::ShutdownImGui>(this);
+        Subscribe<RenderEvents::ImGuiShutdownEvent, &SdlGpuRendererBackend::OnImGuiShutdown>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &SdlGpuRendererBackend::OnImGuiNewFrame>(this);
         Subscribe<RenderEvents::ImGuiRenderEvent, &SdlGpuRendererBackend::OnImGuiRender>(this);
 
@@ -241,28 +241,14 @@ namespace BECore {
             return false;
         }
 
-        SDL_GPUTransferBufferCreateInfo download{};
-        download.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-        download.size = static_cast<Uint32>(static_cast<size_t>(width) * height * kBytesPerPixel);
-        SDL_GPUTransferBuffer* readback = SDL_CreateGPUTransferBuffer(_device, &download);
-        if (!readback) {
-            LOG_ERROR("SdlGpuRendererBackend: cannot make the read-back buffer: {}", SDL_GetError());
-            SDL_ReleaseGPUTexture(_device, backBuffer);
-            return false;
-        }
         ReleaseBackBuffer();
         _backBuffer = backBuffer;
-        _readback = readback;
         _width = width;
         _height = height;
         return true;
     }
 
     void SdlGpuRendererBackend::ReleaseBackBuffer() {
-        if (_readback) {
-            SDL_ReleaseGPUTransferBuffer(_device, _readback);
-            _readback = nullptr;
-        }
         if (_backBuffer) {
             SDL_ReleaseGPUTexture(_device, _backBuffer);
             _backBuffer = nullptr;
@@ -317,6 +303,7 @@ namespace BECore {
                 _commands = nullptr;
             }
             _boundTarget = {};
+            _capture.target = {};
             SDL_WaitForGPUIdle(_device);
             for (SDL_GPUFence*& fence : _fences) {
                 if (fence) {
@@ -348,7 +335,7 @@ namespace BECore {
         _loggedBoundAtPresent = false;
 
         // Last: the callback may call the renderer
-        AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
+        _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
     }
 
     void SdlGpuRendererBackend::WaitIdle() {
@@ -479,8 +466,10 @@ namespace BECore {
         if (!_backBufferWritten) {
             _backBufferWritten = ClearColorTexture(_backBuffer, _frameClearColor);
         }
-        const bool wantsCapture = static_cast<bool>(_captureCallback);
-        const bool copied = wantsCapture && RecordCapture();
+        Optional<std::expected<CaptureCopy, String>> capture;
+        if (_capture.callback) {
+            capture = RecordCapture();
+        }
         if (_window) {
             BlitToSwapchain();
         }
@@ -490,15 +479,18 @@ namespace BECore {
         _commands = nullptr;
         if (!fence) {
             LOG_ERROR("SdlGpuRendererBackend: submitting the frame failed: {}", SDL_GetError());
-            AnswerCapture(std::unexpected(String("the frame was not submitted")));
+            if (capture && capture->has_value()) {
+                SDL_ReleaseGPUTransferBuffer(_device, (*capture)->buffer);
+            }
+            _capture.Answer(std::unexpected(String("the frame was not submitted")));
             return;
         }
         _fences[_currentFrame] = fence;
         _currentFrame = (_currentFrame + 1) % kMaxFramesInFlight;
 
         // Last: the callback may call the renderer
-        if (wantsCapture) {
-            AnswerCapture(copied ? ReadCapture(fence) : CaptureResult(std::unexpected(String("the back buffer could not be copied"))));
+        if (capture) {
+            _capture.Answer(capture->has_value() ? ReadCapture(**capture, fence) : CaptureResult(std::unexpected(capture->error())));
         }
     }
 
@@ -544,60 +536,78 @@ namespace BECore {
             }
             return;
         }
-        // The new request is in place before the old callback runs, which may ask again
-        CaptureCallback superseded = std::move(_captureCallback);
-        _captureCallback = std::move(callback);
-        if (superseded) {
-            superseded(std::unexpected(String("the capture was replaced by a newer request")));
-        }
+        _capture.Replace(std::move(callback), {});
     }
 
-    bool SdlGpuRendererBackend::RecordCapture() {
+    void SdlGpuRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
+        const auto* sdlTarget = dynamic_cast<const SdlGpuRenderTarget*>(target.Get());
+        // IsOwnedBy() also refuses a target of an earlier start, whose texture is gone
+        if (!_device || !sdlTarget || !sdlTarget->IsOwnedBy(_objects)) {
+            if (callback) {
+                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            }
+            return;
+        }
+        _capture.Replace(std::move(callback), std::move(target));
+    }
+
+    std::expected<SdlGpuRendererBackend::CaptureCopy, String> SdlGpuRendererBackend::RecordCapture() {
+        const auto* target = static_cast<const SdlGpuRenderTarget*>(_capture.target.Get());
+        if (target && !target->IsWritten()) {
+            return std::unexpected(String("nothing has drawn into the render target"));
+        }
+        CaptureCopy copy;
+        copy.width = target ? target->GetWidth() : _width;
+        copy.height = target ? target->GetHeight() : _height;
+        // What the alpha of a window's picture holds is not on the screen: the window is opaque. A target keeps its own
+        copy.opaque = !target && _window;
+
+        SDL_GPUTransferBufferCreateInfo download{};
+        download.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        download.size = static_cast<Uint32>(static_cast<size_t>(copy.width) * copy.height * kBytesPerPixel);
+        copy.buffer = SDL_CreateGPUTransferBuffer(_device, &download);
+        if (!copy.buffer) {
+            return std::unexpected(Format("there is no memory for the captured picture: {}", SDL_GetError()));
+        }
         SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(_commands);
         if (!pass) {
-            LOG_ERROR("SdlGpuRendererBackend: cannot copy the back buffer: {}", SDL_GetError());
-            return false;
+            SDL_ReleaseGPUTransferBuffer(_device, copy.buffer);
+            return std::unexpected(Format("the picture cannot be copied: {}", SDL_GetError()));
         }
         SDL_GPUTextureRegion source{};
-        source.texture = _backBuffer;
-        source.w = _width;
-        source.h = _height;
+        source.texture = target ? target->GetSdlTexture() : _backBuffer;
+        source.w = copy.width;
+        source.h = copy.height;
         source.d = 1;
         SDL_GPUTextureTransferInfo destination{};
-        destination.transfer_buffer = _readback;
+        destination.transfer_buffer = copy.buffer;
         SDL_DownloadFromGPUTexture(pass, &source, &destination);
         SDL_EndGPUCopyPass(pass);
-        return true;
+        return copy;
     }
 
-    CaptureResult SdlGpuRendererBackend::ReadCapture(SDL_GPUFence* fence) {
+    CaptureResult SdlGpuRendererBackend::ReadCapture(const CaptureCopy& copy, SDL_GPUFence* fence) {
         BE_PROFILE_SCOPE("SdlGpu::ReadCapture");
-        if (!SDL_WaitForGPUFences(_device, true, &fence, 1)) {
-            return std::unexpected(Format("the GPU did not finish the captured frame: {}", SDL_GetError()));
-        }
-        const void* mapped = SDL_MapGPUTransferBuffer(_device, _readback, false);
+        const bool finished = SDL_WaitForGPUFences(_device, true, &fence, 1);
+        const void* mapped = finished ? SDL_MapGPUTransferBuffer(_device, copy.buffer, false) : nullptr;
         if (!mapped) {
-            return std::unexpected(Format("the captured picture cannot be read: {}", SDL_GetError()));
+            String reason = Format("{}: {}", finished ? "the captured picture cannot be read" : "the GPU did not finish the captured frame", SDL_GetError());
+            SDL_ReleaseGPUTransferBuffer(_device, copy.buffer);
+            return std::unexpected(std::move(reason));
         }
         PixelBuffer image;
-        image.width = _width;
-        image.height = _height;
-        image.rgba.resize(static_cast<size_t>(_width) * _height * kBytesPerPixel);
+        image.width = copy.width;
+        image.height = copy.height;
+        image.rgba.resize(static_cast<size_t>(copy.width) * copy.height * kBytesPerPixel);
         std::memcpy(image.rgba.data(), mapped, image.rgba.size());
-        SDL_UnmapGPUTransferBuffer(_device, _readback);
-        // What the alpha of a window's picture holds is not on the screen: the window is opaque
-        if (_window) {
+        SDL_UnmapGPUTransferBuffer(_device, copy.buffer);
+        SDL_ReleaseGPUTransferBuffer(_device, copy.buffer);
+        if (copy.opaque) {
             for (size_t alpha = kBytesPerPixel - 1; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
                 image.rgba[alpha] = kOpaqueAlpha;
             }
         }
         return image;
-    }
-
-    void SdlGpuRendererBackend::AnswerCapture(CaptureResult result) {
-        if (CaptureCallback callback = std::move(_captureCallback)) {
-            callback(std::move(result));
-        }
     }
 
     bool SdlGpuRendererBackend::PrepareDraw() {

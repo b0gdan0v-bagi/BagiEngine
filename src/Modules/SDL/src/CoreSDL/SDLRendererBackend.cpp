@@ -258,9 +258,8 @@ namespace BECore {
     }
 
     void SDLRendererBackend::Destroy() {
-        DiscardBatch();              // its texture and its target go with the renderer
-        _captureCallback = nullptr;  // nothing will be presented any more
-        _captureTarget = nullptr;
+        DiscardBatch();    // its texture and its target go with the renderer
+        _capture = {};     // nothing will be presented any more
         ReleaseTargets();  // before the renderer: SDL frees a texture with its renderer, and a target must not free it a second time
         if (_renderer) {
             SDL_DestroyRenderer(_renderer);
@@ -607,40 +606,25 @@ namespace BECore {
     }
 
     void SDLRendererBackend::RequestCapture(CaptureCallback callback) {
-        SupersedeCapture();
-        _captureCallback = std::move(callback);
+        _capture.Replace(std::move(callback), {});
     }
 
     void SDLRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
-        SupersedeCapture();
-        if (!callback) {
-            return;
-        }
         const auto* sdlTarget = dynamic_cast<const SDLRenderTarget*>(target.Get());
         if (!sdlTarget || sdlTarget->_owner != this) {  // a destroyed renderer has taken itself out of its targets
-            callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            if (callback) {
+                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            }
             return;
         }
-        _captureTarget = std::move(target);
-        _captureCallback = std::move(callback);
-    }
-
-    void SDLRendererBackend::SupersedeCapture() {
-        _captureTarget = nullptr;
-        if (_captureCallback) {
-            CaptureCallback superseded = std::move(_captureCallback);
-            superseded(std::unexpected(String("the capture was replaced by a newer request")));
-        }
+        _capture.Replace(std::move(callback), std::move(target));
     }
 
     void SDLRendererBackend::ServeCapture() {
         BE_PROFILE_SCOPE("SDLRenderer::ServeCapture");
-        if (!_captureCallback) {
-            return;
+        if (_capture.callback) {
+            _capture.Answer(_capture.target ? ReadTargetPixels(*_capture.target) : ReadBoundPixels(_renderer));
         }
-        CaptureCallback callback = std::move(_captureCallback);
-        const IntrusivePtr<IRenderTarget> target = std::move(_captureTarget);
-        callback(target ? ReadTargetPixels(*target) : ReadBoundPixels(_renderer));
     }
 
     CaptureResult SDLRendererBackend::ReadTargetPixels(const IRenderTarget& target) {

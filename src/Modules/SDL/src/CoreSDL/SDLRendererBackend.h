@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <Events/RenderEvents.h>
@@ -113,8 +112,6 @@ namespace BECore {
         void OnRenderPresent();
         void PresentFrame();
         void ServeCapture();
-        /// Empties the pending request, its callback answered with an error
-        void SupersedeCapture();
         /// The pixels of @p target, which must be one of this renderer; the back buffer is bound again on return
         CaptureResult ReadTargetPixels(const IRenderTarget& target);
 
@@ -151,9 +148,8 @@ namespace BECore {
         void OnImGuiRender();
 
         SDL_Renderer* _renderer = nullptr;
-        CaptureCallback _captureCallback;
-        IntrusivePtr<IRenderTarget> _captureTarget;  // what the pending request reads; null: the back buffer
-        Vector<SDLRenderTarget*> _targets;           // the live targets, not owned
+        PendingCapture _capture;
+        Vector<SDLRenderTarget*> _targets;  // the live targets, not owned
         SDLRenderTarget* _currentTarget = nullptr;
         Color _nextTargetClear{0, 0, 0, 255};
         bool _frameOpen = false;  // between BeginFrame() and the present: Clear() then only names the colour of the next target

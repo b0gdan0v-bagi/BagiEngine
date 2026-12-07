@@ -1,6 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
-#include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <Generated/IRenderer.gen.hpp>
@@ -10,6 +9,24 @@ namespace BECore {
     IRenderer::IRenderer() {
         static std::atomic<uint64_t> nextId{1};
         _id = nextId.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    void PendingCapture::Replace(CaptureCallback newCallback, IntrusivePtr<IRenderTarget> newTarget) {
+        // The new request is in place before the old callback runs, which may ask again
+        CaptureCallback superseded = std::move(callback);
+        callback = std::move(newCallback);
+        target = callback ? std::move(newTarget) : IntrusivePtr<IRenderTarget>();
+        if (superseded) {
+            superseded(std::unexpected(String("the capture was replaced by a newer request")));
+        }
+    }
+
+    void PendingCapture::Answer(CaptureResult result) {
+        CaptureCallback answered = std::move(callback);
+        target = {};
+        if (answered) {
+            answered(std::move(result));
+        }
     }
 
     void IRenderer::RequestCapture(CaptureCallback callback) {

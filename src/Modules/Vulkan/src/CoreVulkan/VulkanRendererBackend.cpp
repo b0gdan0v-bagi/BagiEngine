@@ -230,8 +230,9 @@ namespace BECore {
 
             // The pass is gone, so the open batch is not submitted; dropping it releases its texture while the descriptor pool is still there
             DiscardBatch();
-            // While the device is there: this may be the last reference
+            // While the device is there: each of these may be the last reference
             _boundTarget = {};
+            _capture.target = {};
 
             // A start that failed may have made only some of these
             for (const VkSemaphore semaphore : _imageAvailableSemaphores) {
@@ -292,9 +293,7 @@ namespace BECore {
         _currentExtent = {};
 
         // Last: the callback may call the renderer
-        if (CaptureCallback pending = std::move(_captureCallback)) {
-            pending(std::unexpected(String("the renderer was destroyed before the capture was taken")));
-        }
+        _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
     }
 
     bool VulkanRendererBackend::RecreateSwapchain(int pixelWidth, int pixelHeight) {
@@ -625,7 +624,7 @@ namespace BECore {
 
         EndSwapchainPass();
         Optional<std::expected<CaptureOrder, StringView>> capture;
-        if (_captureCallback) {
+        if (_capture.callback) {
             capture = RecordCapture(cmd);
         }
         _gpuTimer.EndFrame(cmd, frameIdx);
@@ -795,12 +794,20 @@ namespace BECore {
             callback(std::unexpected(String(order.error())));
             return;
         }
-        // The new request is in place before the old callback runs, which may ask again
-        CaptureCallback superseded = std::move(_captureCallback);
-        _captureCallback = std::move(callback);
-        if (superseded) {
-            superseded(std::unexpected(String("the capture was replaced by a newer request")));
+        _captureOutcome.reset();  // a copy recorded already is of the request replaced here
+        _capture.Replace(std::move(callback), {});
+    }
+
+    void VulkanRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
+        const auto* vkTarget = dynamic_cast<const VulkanRenderTarget*>(target.Get());
+        if (!_started || !vkTarget || vkTarget->GetDevice() != _device.GetDevice()) {
+            if (callback) {
+                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            }
+            return;
         }
+        _captureOutcome.reset();
+        _capture.Replace(std::move(callback), std::move(target));
     }
 
     std::expected<CaptureOrder, StringView> VulkanRendererBackend::FindCaptureOrder() const {
@@ -812,13 +819,29 @@ namespace BECore {
     }
 
     std::expected<CaptureOrder, StringView> VulkanRendererBackend::RecordCapture(VkCommandBuffer cmd) {
-        // Asked again: a swapchain rebuilt since the request may not allow what the one before did
-        const std::expected<CaptureOrder, StringView> order = FindCaptureOrder();
+        const auto* target = static_cast<const VulkanRenderTarget*>(_capture.target.Get());
+        if (target && !target->IsWritten(_writeEpoch)) {
+            return std::unexpected(StringView("nothing has drawn into the render target"));
+        }
+        // A target is made to be copied from, whatever the window surface allows. The back buffer is asked again: a swapchain rebuilt since
+        // the request may not allow what the one before did
+        const std::expected<CaptureOrder, StringView> order = target ? ChooseCaptureOrder(VK_IMAGE_USAGE_TRANSFER_SRC_BIT, target->GetFormat()) : FindCaptureOrder();
         if (!order) {
             return order;
         }
-        const VkImage image = _offscreen ? _offscreenOutput.GetImage() : _swapchain.GetImage(_currentImageIndex);
-        if (!_readback.RecordCopy(_device, cmd, image, GetBackBufferExtent(), GetBackBufferFinalLayout())) {
+        VkImage image = VK_NULL_HANDLE;
+        VkExtent2D extent{};
+        VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (target) {
+            image = target->GetImage();
+            extent = target->GetExtent();
+            layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;  // where every pass on a target leaves it
+        } else {
+            image = _offscreen ? _offscreenOutput.GetImage() : _swapchain.GetImage(_currentImageIndex);
+            extent = GetBackBufferExtent();
+            layout = GetBackBufferFinalLayout();
+        }
+        if (!_readback.RecordCopy(_device, cmd, image, extent, layout)) {
             return std::unexpected(StringView("there is no memory for the captured picture"));
         }
         return order;
@@ -831,20 +854,20 @@ namespace BECore {
         BE_PROFILE_SCOPE("Vulkan::ServeCapture");
         const std::expected<CaptureOrder, StringView> outcome = *_captureOutcome;
         _captureOutcome.reset();
-        CaptureCallback callback = std::move(_captureCallback);
-        if (!callback) {
+        if (!_capture.callback) {
             return;
         }
         if (!outcome) {
-            callback(std::unexpected(String(outcome.error())));
+            _capture.Answer(std::unexpected(String(outcome.error())));
             return;
         }
         if (!FrameCallSucceeded(vkWaitForFences(_device.GetDevice(), 1, &_inFlightFences[frameIdx], VK_TRUE, VulkanFramePolicy::kFenceTimeoutNs), "waiting for the captured frame")) {
-            callback(std::unexpected(String("the GPU did not finish the captured frame")));
+            _capture.Answer(std::unexpected(String("the GPU did not finish the captured frame")));
             return;
         }
-        // What the alpha of a window's image holds is not on the screen: the compositor takes the image as opaque
-        callback(_readback.ReadPixels(*outcome, !_offscreen));
+        // What the alpha of a window's image holds is not on the screen: the compositor takes the image as opaque. A target keeps its own
+        const bool opaque = !_offscreen && !_capture.target;
+        _capture.Answer(_readback.ReadPixels(*outcome, opaque));
     }
 
     VkCommandBuffer VulkanRendererBackend::GetCurrentCommandBuffer() const {
@@ -1084,6 +1107,11 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::OnImGuiShutdown() {
+        // The request may hold the last reference to a target whose widget is gone, and its destructor calls ImGui's backend
+        if (_capture.target) {
+            _captureOutcome.reset();
+            _capture.Answer(std::unexpected(String("ImGui was shut down before the capture was taken")));
+        }
         ImGui_ImplVulkan_Shutdown();
     }
 
