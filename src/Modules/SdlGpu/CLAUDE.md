@@ -87,6 +87,13 @@ The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream 
 - Metal needs the `cocoa` video driver, so a logged-in macOS session.
 - SDL's Vulkan driver loads the loader itself and does not find the vendored one next to an executable on macOS: whoever wants it names it in `SDL_HINT_VULKAN_LIBRARY` (`tests/SdlGpu/SdlGpuTestSupport.h`).
 
+## Checking by hand
+
+`BagiStressControlSmoke` sees no window on the screen. After a change of the window or of ImGui, run `BagiStress` or `BagiDemo` with `--backend=sdl-gpu-api`:
+
+- The window cases and the editor of `../Vulkan/CLAUDE.md`, "Checking by hand": resize and minimize, a high-density display, a docked panel and a floating window of the same colour, the viewport as bright as the game, Ctrl+Shift+E there and back.
+- Against Vulkan: `tools/control/bagi_backends.py <exe> <scenario> --out <folder> --backends vulkan,sdl-gpu-api` (`tools/control/CLAUDE.md`).
+
 ## SDL asserts instead of answering
 
 A call that breaks a rule of the SDL GPU API is an `SDL_assert_release` in debug mode, not an error return: a dialog, or the end of the process with `SDL_ASSERT=abort`. So the backend and its device check **before** they call SDL, and a new call into SDL gets its check in this module.

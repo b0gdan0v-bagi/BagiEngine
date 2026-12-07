@@ -48,6 +48,7 @@ PROFILES = {
         Profile("software", headless=True),  # no window, the SDL software renderer: available wherever the game runs
         Profile("window", headless=False),  # a real window, the SDL renderer on the machine's driver: needs a display
         Profile("vulkan", headless=False, flags=("--backend=vulkan", "--hidden-window")),  # the Vulkan renderer in a window nobody sees: needs a driver and a display
+        Profile("sdl-gpu-api", headless=False, flags=("--backend=sdl-gpu-api", "--hidden-window")),  # the SDL GPU renderer, the same way
         Profile("browser", None, f"cannot capture (the browser build cannot be reached by this tool; {SDL_DOC})"),
     )
 }

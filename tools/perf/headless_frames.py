@@ -3,7 +3,7 @@
     python3 tools/perf/headless_frames.py --exe build/macos-release/bin/BagiStress --frames 600
     python3 tools/perf/headless_frames.py --exe ... --call perform_action '{"type": "set_count", "count": 1000}' --frames 600 --trace trace.json
 
-`--backend sdl-gpu|vulkan` runs the game on that GPU backend in a hidden window instead of `--headless`, uncapped by the display. A machine
+`--backend sdl-gpu|sdl-gpu-api|vulkan` runs the game on that GPU backend in a hidden window instead of `--headless`, uncapped by the display. A machine
 without it is not an error: the line `skip: <the game's own words>` and exit code 77, as in `stress_frames.py`.
 
 Starts the game `--headless --manual-clock` on a free port, runs the `--call`s (method and JSON params, in order; a `step` follows each so
