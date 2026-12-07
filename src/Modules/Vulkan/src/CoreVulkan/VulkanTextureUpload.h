@@ -27,8 +27,7 @@ namespace BECore {
         /// The levels of the mip chain @p mips allows are built here (MipChain) and uploaded with level 0; @p content picks the format and the
         /// average of the levels.
         /// The texture is in the Failed state when any step fails, never empty.
-        static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips,
-                                                  TexelContent content);
+        static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content);
     };
 
 }  // namespace BECore

@@ -63,8 +63,8 @@ namespace BECore {
         _pipelineContext.emptySetLayout = CreateFrameSetLayout(device, 0);
         _pipelineContext.frameStorageSetLayout = CreateFrameSetLayout(device, 2);
         _depthSampler = CreateDepthSampler(device);
-        if (_pipelineContext.frameSetLayout == VK_NULL_HANDLE || _pipelineContext.emptySetLayout == VK_NULL_HANDLE ||
-            _pipelineContext.frameStorageSetLayout == VK_NULL_HANDLE || _depthSampler == VK_NULL_HANDLE) {
+        if (_pipelineContext.frameSetLayout == VK_NULL_HANDLE || _pipelineContext.emptySetLayout == VK_NULL_HANDLE || _pipelineContext.frameStorageSetLayout == VK_NULL_HANDLE ||
+            _depthSampler == VK_NULL_HANDLE) {
             LOG_ERROR("Vulkan: the descriptor set layouts and the depth sampler of the GPU device could not be made");
             Destroy();
             return false;
