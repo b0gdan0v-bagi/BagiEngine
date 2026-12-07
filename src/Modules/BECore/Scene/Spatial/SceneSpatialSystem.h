@@ -16,6 +16,7 @@ namespace BECore {
 
     class Camera3DComponent;
     class DirectionalLightComponent;
+    class IComponent;
     class IRenderer;
     class MeshRendererComponent;
     class PointerTarget3DComponent;
@@ -53,6 +54,20 @@ namespace BECore {
         [[nodiscard]] const Scene3D& GetFilledScene() const {
             return _scene3D;
         }
+
+        /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
+        [[nodiscard]] static bool IsShown(const IComponent& component);
+
+        /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
+        [[nodiscard]] Optional<Camera3D> FindViewCamera() const;
+
+        /// The mesh renderers of the scene, shown or not, in the order they registered
+        [[nodiscard]] const Vector<const MeshRendererComponent*>& GetRenderers() const {
+            return _renderers;
+        }
+
+        /// The target that takes the pointer on @p mesh: the first enabled one on its node, else on the nearest node above that has one
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const MeshRendererComponent& mesh) const;
 
         /**
          * @brief The shown mesh nearest to the camera under @p outputPoint, in pixels of the output the scene last drew into
@@ -95,8 +110,6 @@ namespace BECore {
             const PointerTarget3DComponent* target = nullptr;  // compared only
         };
 
-        /// The first enabled target on the node of @p mesh, else on the nearest node above that has one
-        [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const MeshRendererComponent& mesh) const;
         [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
         SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
         [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);

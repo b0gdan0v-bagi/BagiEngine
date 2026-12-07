@@ -467,7 +467,6 @@ namespace BECore {
 
         /// The words of `takenBy`: lower case, so not the names of a reflected enum
         struct TakenBy {
-            static constexpr auto none = "none"_intern;
             static constexpr auto element = "element"_intern;
             static constexpr auto target = "target"_intern;
         };
@@ -553,7 +552,7 @@ namespace BECore {
                 answer.x = outputX;
                 answer.y = outputY;
                 answer.consumed = consumed;
-                answer.takenBy = !consumed ? PoolString(TakenBy::none) : takenAbove ? PoolString(TakenBy::target) : PoolString(TakenBy::element);
+                answer.takenBy = !consumed ? PoolString(ClickNames::takenByNone) : takenAbove ? PoolString(TakenBy::target) : PoolString(TakenBy::element);
                 if (owner != nullptr) {
                     answer.action = optionAction;
                     answer.value = optionValue;

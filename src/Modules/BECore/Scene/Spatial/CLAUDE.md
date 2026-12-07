@@ -38,6 +38,7 @@ What is hit is what the picture shows, to the precision of a box:
 - The target of a mesh is the first enabled one on its node or above, so one target serves a tile built of several meshes.
 - **Every shown mesh covers what is behind it,** with a target or without: a target holds a point only where the nearest mesh is its own.
 - One pick per event: `FindTargetAt()` keeps its answer under `UIInput::GetDispatchSerial()` for the other targets of the dispatch, and drops it when a mesh renderer, a camera or a target joins or leaves. What a callback only moves is seen from the next event.
+- A script clicks a node by name with `scene_click` (`SceneClickControl.h`; `.claude/rules/control-scene-api.md`).
 
 ## Materials
 

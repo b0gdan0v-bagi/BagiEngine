@@ -42,37 +42,6 @@ namespace BECore {
             return static_cast<float>(*number);
         }
 
-        Optional<uint8_t> ReadButton(JsonView params) {
-            if (!FindParam(params, "button")) {
-                return static_cast<uint8_t>(SDL_BUTTON_LEFT);
-            }
-            const auto text = GetParamString(params, "button");
-            if (!text) {
-                return {};
-            }
-            if (*text == "left") {
-                return static_cast<uint8_t>(SDL_BUTTON_LEFT);
-            }
-            if (*text == "right") {
-                return static_cast<uint8_t>(SDL_BUTTON_RIGHT);
-            }
-            if (*text == "middle") {
-                return static_cast<uint8_t>(SDL_BUTTON_MIDDLE);
-            }
-            return {};
-        }
-
-        Optional<uint32_t> ReadWhich(JsonView params) {
-            if (!FindParam(params, "which")) {
-                return kControlPointerId;
-            }
-            const auto value = GetParamInt(params, "which");
-            if (!value || *value < 0 || *value > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
-                return {};
-            }
-            return static_cast<uint32_t>(*value);
-        }
-
         /// A wheel amount: absent is 0, present has to be finite and not beyond the click range
         Optional<float> ReadWheelAmount(JsonView params, StringView key) {
             if (!FindParam(params, key)) {
@@ -108,9 +77,9 @@ namespace BECore {
                 }
                 flipped = *value;
             }
-            const auto which = ReadWhich(params);
+            const auto which = RequireParamPointer(params);
             if (!which) {
-                call.Fail(ControlErrors::kInvalidParams, "'which' has to be a pointer id, an integer from 0 to 4294967295");
+                call.Fail(which.error());
                 return;
             }
 
@@ -138,14 +107,14 @@ namespace BECore {
                 }
                 sceneSpace = *space == kSpaceScene;
             }
-            const auto button = ReadButton(params);
+            const auto button = RequireParamButton(params);
             if (!button) {
-                call.Fail(ControlErrors::kInvalidParams, "'button' has to be \"left\", \"right\" or \"middle\"");
+                call.Fail(button.error());
                 return;
             }
-            const auto which = ReadWhich(params);
+            const auto which = RequireParamPointer(params);
             if (!which) {
-                call.Fail(ControlErrors::kInvalidParams, "'which' has to be a pointer id, an integer from 0 to 4294967295");
+                call.Fail(which.error());
                 return;
             }
 
@@ -174,6 +143,35 @@ namespace BECore {
         }
 
     }  // namespace
+
+    std::expected<uint8_t, ControlError> RequireParamButton(JsonView params) {
+        if (!FindParam(params, "button")) {
+            return static_cast<uint8_t>(SDL_BUTTON_LEFT);
+        }
+        if (const auto text = GetParamString(params, "button")) {
+            if (*text == "left") {
+                return static_cast<uint8_t>(SDL_BUTTON_LEFT);
+            }
+            if (*text == "right") {
+                return static_cast<uint8_t>(SDL_BUTTON_RIGHT);
+            }
+            if (*text == "middle") {
+                return static_cast<uint8_t>(SDL_BUTTON_MIDDLE);
+            }
+        }
+        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'button' has to be \"left\", \"right\" or \"middle\""));
+    }
+
+    std::expected<uint32_t, ControlError> RequireParamPointer(JsonView params) {
+        if (!FindParam(params, "which")) {
+            return kControlPointerId;
+        }
+        const auto value = GetParamInt(params, "which");
+        if (!value || *value < 0 || *value > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'which' has to be a pointer id, an integer from 0 to 4294967295"));
+        }
+        return static_cast<uint32_t>(*value);
+    }
 
     PointClick ClickOutputPoint(UIInput& input, float x, float y, uint8_t button, uint32_t which) {
         SDL_MouseMotionEvent motion{};

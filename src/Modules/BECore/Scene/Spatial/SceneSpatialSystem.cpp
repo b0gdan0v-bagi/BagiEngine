@@ -22,22 +22,9 @@ namespace BECore {
             static constexpr auto mesh = "SpatialMesh"_intern;
         };
 
-        /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
-        bool IsShown(const IComponent& component) {
-            if (!component.IsEnabled()) {
-                return false;
-            }
-            for (const SceneNode* node = component.TryGetNode(); node != nullptr; node = node->GetParent()) {
-                if (!node->IsVisible() || node->HasEditorFlag(EditorFlags::Hidden)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         template <typename T>
         const T* FindShown(const Vector<const T*>& components) {
-            const auto found = std::find_if(components.begin(), components.end(), [](const T* component) { return IsShown(*component); });
+            const auto found = std::find_if(components.begin(), components.end(), [](const T* component) { return SceneSpatialSystem::IsShown(*component); });
             return found != components.end() ? *found : nullptr;
         }
 
@@ -109,6 +96,23 @@ namespace BECore {
         }
     }
 
+    bool SceneSpatialSystem::IsShown(const IComponent& component) {
+        if (!component.IsEnabled()) {
+            return false;
+        }
+        for (const SceneNode* node = component.TryGetNode(); node != nullptr; node = node->GetParent()) {
+            if (!node->IsVisible() || node->HasEditorFlag(EditorFlags::Hidden)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    Optional<Camera3D> SceneSpatialSystem::FindViewCamera() const {
+        const Camera3DComponent* const camera = FindShown(_cameras);
+        return camera != nullptr ? Optional<Camera3D>(camera->MakeCamera()) : Optional<Camera3D>();
+    }
+
     bool SceneSpatialSystem::Fill(IRenderer& renderer) {
         if (_cleanedUp) {
             return false;
@@ -174,16 +178,15 @@ namespace BECore {
 
     Optional<SpatialHit> SceneSpatialSystem::PickAt(const Vec2& outputPoint) const {
         const Vec2 output = _scene.GetDrawOutputSize();
-        const Camera3DComponent* const camera = FindShown(_cameras);
-        if (camera == nullptr || !(output.x > 0.0f && output.y > 0.0f)) {
+        const Optional<Camera3D> eye = FindViewCamera();
+        if (!eye || !(output.x > 0.0f && output.y > 0.0f)) {
             return std::nullopt;
         }
         if (!(outputPoint.x >= 0.0f && outputPoint.y >= 0.0f && outputPoint.x <= output.x && outputPoint.y <= output.y)) {
             return std::nullopt;
         }
-        const Camera3D eye = camera->MakeCamera();
         const Vec2 ndc{2.0f * outputPoint.x / output.x - 1.0f, 1.0f - 2.0f * outputPoint.y / output.y};
-        const Ray3 ray = eye.MakeRay(ndc, output.x / output.y);
+        const Ray3 ray = eye->MakeRay(ndc, output.x / output.y);
 
         Optional<SpatialHit> nearest;
         for (const MeshRendererComponent* component : _renderers) {
@@ -192,7 +195,7 @@ namespace BECore {
             }
             const Optional<float> depth = EnterMesh(*component, ray);
             // Only what lies between the planes is drawn; of two at one depth the first stays, as it does in the depth test
-            if (depth && *depth >= eye.nearPlane && *depth <= eye.farPlane && (!nearest || *depth < nearest->depth)) {
+            if (depth && *depth >= eye->nearPlane && *depth <= eye->farPlane && (!nearest || *depth < nearest->depth)) {
                 nearest = SpatialHit{component, *depth};
             }
         }

@@ -4,6 +4,7 @@ paths:
   - "src/Modules/BECore/Scene/SceneNodeControl*"
   - "src/Modules/BECore/Scene/SceneNodePath*"
   - "src/Modules/BECore/Scene/ScenePick*"
+  - "src/Modules/BECore/Scene/Spatial/SceneClickControl*"
   - "src/Modules/BECore/Scene/SceneSaveControl*"
   - "src/Modules/BECore/Scene/SceneConfigWriter*"
   - "src/Modules/BECore/Control/ControlProperty*"
@@ -11,12 +12,13 @@ paths:
   - "tests/BECore/SceneControl*"
   - "tests/BECore/SceneNodeControl*"
   - "tests/BECore/ScenePickControl*"
+  - "tests/BECore/SceneClickControl*"
   - "tests/BECore/SceneSaveControl*"
 ---
 
-# The scene by name over the control API (`scene_tree`, `scene_get`, `scene_set`, `scene_set_node`, the node, component and list methods, `scene_snapshot`, `scene_put`, `scene_pick`, `scene_save`)
+# The scene by name over the control API (`scene_tree`, `scene_get`, `scene_set`, `scene_set_node`, the node, component and list methods, `scene_snapshot`, `scene_put`, `scene_pick`, `scene_click`, `scene_save`)
 
-Additive to protocol version 1. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_set_node`, the node methods, the component methods, the list methods, `scene_snapshot`, `scene_put`, `scene_pick` and `scene_save` have registrations of their own over the same scene (`RegisterSceneNodeControl`, `RegisterSceneStructureControl` of `SceneControlStructure.h`, `RegisterSceneComponentsControl` of `SceneControlComponents.h`, `RegisterSceneListsControl` of `SceneControlLists.h`, `RegisterSceneSnapshotControl` of `SceneControlSnapshot.h`, `RegisterScenePutControl` of `SceneControlPut.h`, `RegisterScenePickControl`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and games feed: `control-activity.md`.
+Additive to protocol version 1. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_set_node`, the node methods, the component methods, the list methods, `scene_snapshot`, `scene_put`, `scene_pick`, `scene_click` and `scene_save` have registrations of their own over the same scene (`RegisterSceneNodeControl`, `RegisterSceneStructureControl` of `SceneControlStructure.h`, `RegisterSceneComponentsControl` of `SceneControlComponents.h`, `RegisterSceneListsControl` of `SceneControlLists.h`, `RegisterSceneSnapshotControl` of `SceneControlSnapshot.h`, `RegisterScenePutControl` of `SceneControlPut.h`, `RegisterScenePickControl`, `RegisterSceneClickControl` of `Spatial/SceneClickControl.h`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and games feed: `control-activity.md`.
 
 ## Node paths (`Scene/SceneNodePath.h`)
 
@@ -67,9 +69,10 @@ While the program is authored, a client's new names may go into the `PoolString`
 | `scene_snapshot` | `{node?, depth?}` | `{id, node, scene, snapshot, truncated}` |
 | `scene_put` | `{node, snapshot}` | `{added, changed, id, node, scene}` |
 | `scene_pick` | `{x, y}` | `{hit, id, node}` |
+| `scene_click` | `{node, button?, which?}` | `{consumed, id, node, outputX, outputY, takenBy}` |
 | `scene_save` | none | `{file, notes, persistent, scene}` |
 
-`scene_tree`, `scene_get`, `scene_snapshot` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node, component and list methods, `scene_put`, `scene_save`) are not.
+`scene_tree`, `scene_get`, `scene_snapshot` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node, component and list methods, `scene_put`, `scene_save`) and `scene_click` are not.
 
 - `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be (so is a `node` given by id that is one). Every listed `path` and `id` names its node.
 - `component` is a type name (`TransformComponent`); `index` picks among several of that type on one node, from 0.
@@ -160,6 +163,7 @@ Makes a node and what is below it match an entry of the snapshot shape: read, ed
 | Method | Node | Component, field |
 |--------|------|------------------|
 | `ui_click` that found its element | the canvas's | the canvas component, no field; also when something above took the press |
+| `scene_click` that pressed | the named one | none; also when something else took the press |
 | `artgen_accept` with `useOnSelected` that succeeded | the selected one | the sprite renderer's `spriteId`, or the audio source's `clip` |
 
 The Generate panel's own buttons record nothing, `artgen_accept_set` touches no node, and `click_at`, `wheel_at`, `imgui_input` and a game's `set_property` / `call_method` report none.
@@ -171,6 +175,17 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 - A miss is `hit: false` with `id: 0` and `node: ""` (an empty `node` with `hit: true` is a top-level node with an empty name): nothing under the point, a scene that never drew, or a node no path can name (the root, a node past the limits of a path).
 - The screen is the scene only in the **Game** run mode. A program in the Editor mode draws the scene into its viewport's target and its screenshot is the editor window: `not_screen_view`. The mode is asked on every request.
 
+## Clicking a 3D node (`scene_click`)
+
+Clicks a node by name through `UIInput`, as `click_at` clicks a point: a point of the screen needs no method of its own, `click_at` reaches the 3D pointer targets too (`Scene/Spatial/CLAUDE.md`, "Pointer targets").
+
+- `button` and `which` are those of `click_at`.
+- **The meshes of the node** are the mesh renderers on it and below it, but for those a 3D pointer target below it has as its own. Only the shown ones with a size that draws count.
+- **The point** is the first of the projected middles and face middles of their boxes, then of points drawn in from the corners, that is on the output and whose nearest mesh is one of them. A node that shows only elsewhere is refused: nothing else is tried.
+- `takenBy`: `node` (the 3D pointer target of the mesh there took the press), `other` (a handler above it: a canvas, a 2D target) or `none` (nobody, so the game got the raw mouse events).
+- It reads the camera and the output of the scene's last `Draw()` (`step` a frame first) and needs no GPU device, so it works headless.
+- `not_clickable` (the message says why: no mesh, hidden, no camera, never drawn, off screen, facing away or outside the near and far planes, covered by which node): nothing is pressed.
+
 ## Saving (`scene_save`)
 
 - Writes the **active scene** as the Save of the program's editor writes the scene file (`SaveSceneToConfig`, `SceneConfigWriter.h`): its `<scene>` of the program's own `SceneConfig` is edited and saved by `ConfigManager::SaveConfig`, so a content overlay is honoured. Only what differs from what the element loads as is touched (comments, order, spelling and explicit defaults stay), so an unchanged scene leaves it as it is; the other scenes stay.
@@ -181,4 +196,4 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 
 ## Codes
 
-`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path or id, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; the node methods have `invalid_params` (params, the rules of `name`, `index`, the two refusals of the tree), `no_scene`, `node_not_found` (the node or the parent; the root is no `node`), `generated_node` and, for a name, `interning`; the component methods have `invalid_params`, `no_scene`, `node_not_found`, `generated_node`, and `unknown_type` and `component_exists` (an add) or `component_not_found` (a removal); the list methods have `invalid_params` (`at`, `type` and the other members), `no_scene`, `node_not_found`, `component_not_found`, `generated_node` and for the list `not_a_list`, `invalid_path`, `not_found`, `out_of_range` (a position outside the list, a fixed or full one), `read_only`, `hidden`, `type_mismatch` (a `type` given or missing against the kind of the list), `unknown_type` and `component_exists`; `scene_snapshot` has `invalid_params` (`node`, `depth`), `no_scene`, `node_not_found`, `snapshot_too_large` and `internal_error`; `scene_put` has `invalid_params` (`node`, `snapshot`), `no_scene`, `node_not_found` (the node, or an `id` that names no authored node below it), `generated_node`, `interning`, `read_only` (also a changed `type`, `sourceRef` or own field of a node subclass, and the `sourceRef` of a new node), `hidden`, `unknown_type` (a new node or component), `component_exists` and `bad_snapshot` for everything else, a value the reader or its `range` refuses included, with a message that starts with the place in the snapshot; `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).
+`no_scene`, `node_not_found`, `component_not_found`, `invalid_params` (a missing or mistyped param, a bad node path or id, `index`, `limit` or `layer` out of range) and for `path` and `value` the codes of the by-name methods (`invalid_path`, `not_found`, `not_a_value`, `interning`, ...). `scene_set_node` has `no_scene`, `node_not_found` and `invalid_params` alone; the node methods have `invalid_params` (params, the rules of `name`, `index`, the two refusals of the tree), `no_scene`, `node_not_found` (the node or the parent; the root is no `node`), `generated_node` and, for a name, `interning`; the component methods have `invalid_params`, `no_scene`, `node_not_found`, `generated_node`, and `unknown_type` and `component_exists` (an add) or `component_not_found` (a removal); the list methods have `invalid_params` (`at`, `type` and the other members), `no_scene`, `node_not_found`, `component_not_found`, `generated_node` and for the list `not_a_list`, `invalid_path`, `not_found`, `out_of_range` (a position outside the list, a fixed or full one), `read_only`, `hidden`, `type_mismatch` (a `type` given or missing against the kind of the list), `unknown_type` and `component_exists`; `scene_snapshot` has `invalid_params` (`node`, `depth`), `no_scene`, `node_not_found`, `snapshot_too_large` and `internal_error`; `scene_put` has `invalid_params` (`node`, `snapshot`), `no_scene`, `node_not_found` (the node, or an `id` that names no authored node below it), `generated_node`, `interning`, `read_only` (also a changed `type`, `sourceRef` or own field of a node subclass, and the `sourceRef` of a new node), `hidden`, `unknown_type` (a new node or component), `component_exists` and `bad_snapshot` for everything else, a value the reader or its `range` refuses included, with a message that starts with the place in the snapshot; `scene_pick` has `invalid_params` (`x` or `y` absent, not a finite number or outside 0..1), `no_scene` and `not_screen_view`; `scene_click` has `invalid_params` (`node`, `button`, `which`), `no_scene`, `node_not_found` and `not_clickable`; `scene_save` has `no_scene` and `save_failed` (no `SceneConfig`, a cooked one, a failed write; no file is written).
