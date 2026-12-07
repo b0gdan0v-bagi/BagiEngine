@@ -395,6 +395,7 @@ namespace BECore::Stress::Tests {
         context.load.world = 4;
         context.load.churn = 12;
         context.load.mix = true;
+        context.target = {.backend = "vulkan", .platform = "Linux", .shadow = true};
 
         const String line = FormatRampLine(result, StressMeasure::Cpu, context);
 
@@ -402,6 +403,9 @@ namespace BECore::Stress::Tests {
         ASSERT_TRUE(parsed.IsParsed()) << line.c_str();
         EXPECT_EQ(GetParamString(parsed.Root(), "mode").value_or(""), "ramp");
         EXPECT_EQ(GetParamString(parsed.Root(), "scene").value_or(""), "entities");
+        EXPECT_EQ(GetParamString(parsed.Root(), "backend").value_or(""), "vulkan");
+        EXPECT_EQ(GetParamString(parsed.Root(), "platform").value_or(""), "Linux");
+        EXPECT_EQ(GetParamBool(parsed.Root(), "shadow"), Optional(true));
         EXPECT_EQ(GetParamString(parsed.Root(), "measure").value_or(""), "cpu");
         EXPECT_EQ(GetParamInt(parsed.Root(), "objectsAt60fps").value_or(0), 4321);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "budgetMs").value_or(0.0), 8.5);
@@ -421,9 +425,9 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(line.front(), '{');
         EXPECT_EQ(line.find('\n'), String::npos);
         const Vector<String> keys = KeysInOrder(line);
-        const Vector<String> expected = {"aborted",      "allocTracking", "atlases", "budgetMs",      "capped",   "churn",    "drawMs",         "frames",    "gpuMs",
-                                         "interleave",   "manualClock",   "measure", "measureFrames", "mix",      "mode",     "objectsAt60fps", "presentMs", "scene",
-                                         "settleFrames", "spriteSize",    "steps",   "submitMs",      "updateMs", "verified", "waitMs",         "world"};
+        const Vector<String> expected = {"aborted",      "allocTracking", "atlases",    "backend",       "budgetMs", "capped",   "churn",          "drawMs",   "frames",    "gpuMs",
+                                         "interleave",   "manualClock",   "measure",    "measureFrames", "mix",      "mode",     "objectsAt60fps", "platform", "presentMs", "scene",
+                                         "settleFrames", "shadow",        "spriteSize", "steps",         "submitMs", "updateMs", "verified",       "waitMs",   "world"};
         EXPECT_EQ(keys, expected);
         EXPECT_EQ(keys.size(), parsed.Root().Size());
         for (size_t i = 1; i < keys.size(); ++i) {

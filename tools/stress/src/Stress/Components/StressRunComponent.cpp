@@ -7,6 +7,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressRunComponent.gen.hpp>
+#include <SDL3/SDL_platform.h>
 #include <Stress/StressGame.h>
 
 namespace BECore::Stress {
@@ -26,7 +27,7 @@ namespace BECore::Stress {
         frameStats.SetCounter(_counterName, game->GetState().GetCount());
 
         const StressSettings& settings = game->GetSettings();
-        if (_done || !settings.IsMeasuring()) {
+        if (_done || !settings.IsMeasuring() || RefuseWithout3D(*game)) {
             return;
         }
         if (settings.ramp) {
@@ -45,6 +46,22 @@ namespace BECore::Stress {
             renderer->SetBatchingEnabled(false);
             _batchingOff = true;
         }
+    }
+
+    bool StressRunComponent::RefuseWithout3D(const StressGame& game) {
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        if (game.GetState().GetScene() != StressScene::Cubes || !renderer) {
+            return false;
+        }
+        const std::expected<IGpuDevice*, String> device = RequireGpuDevice(*renderer);
+        if (device) {
+            return false;
+        }
+        _done = true;
+        // tools/perf/stress_frames.py knows this refusal by its words
+        LOG_ERROR("StressRunComponent: no measurement without 3D: {}", device.error());
+        ApplicationEvents::QuitEvent::Emit();
+        return true;
     }
 
     const FrameStats* StressRunComponent::TakeNewFrame() {
@@ -98,6 +115,16 @@ namespace BECore::Stress {
         return CoreManager::GetControlService().IsManualClock();
     }
 
+    RunTarget StressRunComponent::TargetOf(const StressGame& game) {
+        RunTarget target;
+        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+            target.backend = BackendNameOf(renderer->GetTypeMeta().typeName, renderer->GetGeometryDetail());
+        }
+        target.platform = SDL_GetPlatform();
+        target.shadow = game.GetState().GetScene() == StressScene::Cubes && !game.GetSettings().noShadow;
+        return target;
+    }
+
     void StressRunComponent::FinishFixed(const StressGame& game) {
         _done = true;
         const StressSettings& settings = game.GetSettings();
@@ -112,6 +139,7 @@ namespace BECore::Stress {
         context.manualClock = IsManualClock();
         context.allocTracking = AllocTracker::kEnabled;
         context.load = settings.load;
+        context.target = TargetOf(game);
         Print(FormatJsonLine(_recorder.Summarize(), context));
         ApplicationEvents::QuitEvent::Emit();
     }
@@ -127,6 +155,7 @@ namespace BECore::Stress {
         context.allocTracking = AllocTracker::kEnabled;
         context.budgetMs = settings.budgetMs;
         context.load = settings.load;
+        context.target = TargetOf(game);
         Print(FormatRampLine(_ramp->GetResult(), settings.measure, context));
         ApplicationEvents::QuitEvent::Emit();
     }

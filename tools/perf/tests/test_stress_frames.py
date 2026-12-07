@@ -18,34 +18,7 @@ import stress_frames  # noqa: E402
 
 
 def make_args(*argv: str) -> argparse.Namespace:
-    """The namespace main() would parse: the parser is rebuilt from the module's own defaults."""
-    namespace = argparse.Namespace(
-        exe="BagiStress",
-        scene="sprites",
-        count=stress_frames.DEFAULT_COUNT,
-        frames=stress_frames.DEFAULT_FRAMES,
-        warmup=stress_frames.DEFAULT_WARMUP,
-        ramp=False,
-        measure="work",
-        interleave=False,
-        atlases=stress_frames.DEFAULT_ATLASES,
-        chunk=stress_frames.DEFAULT_CHUNK,
-        timeout=stress_frames.DEFAULT_TIMEOUT_SECONDS,
-        trace=None,
-        backend=stress_frames.DEFAULT_BACKEND,
-        no_batching=False,
-        budget_ms=None,
-        sprite_size=None,
-        world=None,
-        churn=None,
-        mix=False,
-    )
-    for item in argv:
-        name, _, value = item.partition("=")
-        key = name.lstrip("-").replace("-", "_")
-        current = getattr(namespace, key)
-        setattr(namespace, key, True if value == "" and isinstance(current, bool) else type(current)(value) if current is not None else value)
-    return namespace
+    return stress_frames.parse_args(["--exe", "BagiStress", *argv])
 
 
 def test_a_fixed_run_passes_the_count_the_frames_and_the_warmup():
@@ -75,6 +48,20 @@ def test_a_load_of_the_sprites_scene_is_passed_only_when_asked_for():
     assert "--stress-churn=100" in stress_frames.stress_flags(make_args("--churn=100"))
     assert "--stress-mix" in stress_frames.stress_flags(make_args("--mix"))
     assert not any(flag.startswith(("--stress-sprite-size", "--stress-world", "--stress-churn", "--stress-mix")) for flag in stress_frames.stress_flags(make_args()))
+
+
+def test_the_cubes_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out():
+    for backend in stress_frames.BACKENDS_3D:
+        flags = stress_frames.stress_flags(make_args("--scene=cubes", f"--backend={backend}", "--no-shadow"))
+        assert "--stress-scene=cubes" in flags and "--stress-no-shadow" in flags
+    assert "--stress-no-shadow" not in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan"))
+
+
+@pytest.mark.parametrize("backend", ["software", "sdl-gpu"])
+def test_the_cubes_scene_is_refused_on_a_backend_without_3d(backend, capsys):
+    with pytest.raises(SystemExit):
+        make_args("--scene=cubes", f"--backend={backend}")
+    assert f"--backend {backend} has none" in capsys.readouterr().err
 
 
 def test_the_software_backend_is_the_headless_run_and_a_gpu_backend_a_hidden_window():
@@ -152,6 +139,12 @@ def test_a_game_that_quits_without_a_line_is_an_error_with_its_log(fake_stress_e
     result = run_script(fake_stress_exe, "--frames", "50", "--warmup", "0", env={"FAKE_STRESS_MODE": "noline"})
     assert result.returncode == 1 and result.stdout == ""
     assert "without a JSON line" in result.stderr and "the run is over" in result.stderr
+
+
+def test_a_game_without_3d_is_an_error_with_its_words(fake_stress_exe):
+    result = run_script(fake_stress_exe, "--scene", "cubes", "--backend", "vulkan", "--frames", "50", "--warmup", "0", env={"FAKE_STRESS_MODE": "no3d"})
+    assert result.returncode == 1 and result.stdout == ""
+    assert stress_frames.NO_3D_MARKER in result.stderr and "game log (tail)" not in result.stderr
 
 
 def test_a_non_zero_exit_code_is_an_error_even_with_a_line(fake_stress_exe):

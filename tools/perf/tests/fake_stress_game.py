@@ -6,7 +6,7 @@
 It counts the stepped frames; when they reach warmup + frames (a ramp: RAMP_FRAMES) it prints a log line and its JSON line (the flags it
 was given, so a test sees what the script passed) and exits in the middle of the step, as the real game does after its QuitEvent.
 FAKE_STRESS_MODE changes the end: `noline` (exits 0 without a line), `crash` (a line, then exit code 4), `never` (never quits),
-`torn` (a line that is not JSON); `unavailable` exits 1 before it listens, after the line a game logs when a backend is missing, and
+`torn` (a line that is not JSON), `no3d` (the refusal of a 3D scene, exit 0 without a line); `unavailable` exits 1 before it listens, after the line a game logs when a backend is missing, and
 `earlyexit` does the same without that line. Runs until the watchdog at the latest.
 """
 
@@ -46,6 +46,9 @@ def main() -> int:
     def finish() -> None:
         print("[Info] [12:00:00.000] the run is over", flush=True)
         if mode == "noline":
+            os._exit(0)
+        if mode == "no3d":
+            print("[Error] [12:00:00.000] StressRunComponent: no measurement without 3D: FakeRenderer cannot draw in 3D: it has no device", flush=True)
             os._exit(0)
         if mode == "torn":
             print('{"scene":"sprites","frames":', flush=True)

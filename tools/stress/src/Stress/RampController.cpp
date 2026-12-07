@@ -132,6 +132,7 @@ namespace BECore::Stress {
         line.AddBool("aborted", result.aborted);
         line.AddBool("allocTracking", context.allocTracking);
         line.AddInteger("atlases", context.atlases);
+        line.AddText("backend", context.target.backend);
         line.AddNumber("budgetMs", context.budgetMs);
         line.AddBool("capped", result.capped);
         line.AddInteger("churn", context.load.churn);
@@ -145,9 +146,11 @@ namespace BECore::Stress {
         line.AddBool("mix", context.load.mix);
         line.AddText("mode", "ramp");
         line.AddInteger("objectsAt60fps", result.objectsAt60fps);
+        line.AddText("platform", context.target.platform);
         line.AddNumber("presentMs", result.stages.presentMs);
         line.AddText("scene", ToFlagValue(context.scene));
         line.AddInteger("settleFrames", kSettleFrames);
+        line.AddBool("shadow", context.target.shadow);
         line.AddInteger("spriteSize", context.load.spriteSize);
         line.AddInteger("steps", result.steps);
         line.AddNumber("submitMs", result.stages.submitMs);
