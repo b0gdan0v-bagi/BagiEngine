@@ -124,7 +124,7 @@ namespace BECore {
             Array<IntrusivePtr<VulkanGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
             bool hasVertexBuffer = false;
-            uint32_t indexCapacity = 0;  ///< indices the bound index buffer holds; 0 without one
+            uint32_t indexCapacity = 0;   ///< indices the bound index buffer holds; 0 without one
             GpuFrameInstances instances;  ///< empty without one
             uint32_t firstInstance = 0;
             Array<bool, kConstantsSlotCount> constantsSet{};

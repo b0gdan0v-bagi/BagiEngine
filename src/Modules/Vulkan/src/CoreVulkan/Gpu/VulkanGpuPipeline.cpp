@@ -89,8 +89,8 @@ namespace BECore {
             }
         }
 
-        const Array<VkVertexInputBindingDescription, 2> bindings{{{kVulkanVertexBinding, desc.vertexLayout.stride, VK_VERTEX_INPUT_RATE_VERTEX},
-                                                                  {kVulkanInstanceBinding, desc.instanceLayout.stride, VK_VERTEX_INPUT_RATE_INSTANCE}}};
+        const Array<VkVertexInputBindingDescription, 2> bindings{
+            {{kVulkanVertexBinding, desc.vertexLayout.stride, VK_VERTEX_INPUT_RATE_VERTEX}, {kVulkanInstanceBinding, desc.instanceLayout.stride, VK_VERTEX_INPUT_RATE_INSTANCE}}};
         VkPipelineVertexInputStateCreateInfo vertexInput{};
         vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
         vertexInput.vertexBindingDescriptionCount = desc.IsInstanced() ? 2 : 1;
