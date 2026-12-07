@@ -85,7 +85,7 @@ namespace BECore {
         SDL_GPUDevice* _device = nullptr;
         // The command buffer of the copies, null while the frame has none to submit
         SDL_GPUCommandBuffer* _copies = nullptr;
-        // Open in _copies from the first copy until Submit()
+        // Open in _copies from the first copy until Submit() or Destroy()
         SDL_GPUCopyPass* _pass = nullptr;
         Stream _vertices;
         Stream _indices;
