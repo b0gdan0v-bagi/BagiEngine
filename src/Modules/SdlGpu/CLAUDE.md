@@ -4,7 +4,7 @@
 
 ## `SdlGpuRendererBackend`
 
-An `IRenderer` chosen by `renderer="SdlGpuRendererBackend"` or `--backend=sdl-gpu-api`; every game executable links the module whole. It draws 2D and makes textures, render targets and an `IGpuDevice`, in a window ("Window") or without one (`BagiSdlGpuTests`). It has no ImGui.
+An `IRenderer` chosen by `renderer="SdlGpuRendererBackend"` or `--backend=sdl-gpu-api`; every game executable links the module whole. It draws 2D and makes textures, render targets and an `IGpuDevice`, in a window ("Window", with "ImGui") or without one (`BagiSdlGpuTests`).
 
 ## 2D draws
 
@@ -36,7 +36,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 ## Targets
 
-`SdlGpuRenderTarget` is a colour attachment for passes and 2D draws: nothing samples it and it has no ImGui id.
+`SdlGpuRenderTarget` is a colour attachment for passes and 2D draws that `ImGui::Image` samples: its ImGui id is the `SDL_GPUTexture*`, as that of a texture is its native handle.
 
 - `SetRenderTarget()` clears the target at once, in a pass of its own, with the colour of the last `Clear()`, else opaque black; `Clear()` never fills the back buffer, as on Vulkan. Between frames and inside a pass of the device it binds nothing, since SDL opens no pass inside a pass.
 - A `Load` of a target nothing has written clears it to `PassDesc::clearColor`: it has no frame colour.
@@ -72,6 +72,14 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - A window's capture is opaque.
 - The SDL GPU API has no timestamp queries, so `FrameStats::gpuMs` has no value.
 - No gtest drives a window: `BagiStressControlSmoke` draws in a hidden one.
+
+## ImGui
+
+The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream `imgui_impl_sdlgpu3` (`src/Modules/imgui/`, unedited; `SdlGpuRendererBackendImGui.cpp`). ImGui goes into the back buffer, in a pass after the upload of its draw data, which SDL records outside any pass.
+
+- **Colour:** ImGui means sRGB values and every target here encodes on write, so it is drawn with a pipeline of the engine (`shaders/ImGui.slang`, the upstream shaders with the vertex colour made linear): one for the back buffer, one for the swapchain format of the windows outside the main one.
+- **Those windows** are drawn by a handler of the backend that replaces the upstream `Renderer_RenderWindow`, which knows only the upstream pipeline. It submits before the frame does, so a render target shown there is the one of the last frame, as on Vulkan.
+- `Destroy()` stops ImGui's renderer first, when nothing else has.
 
 ## Video and drivers
 

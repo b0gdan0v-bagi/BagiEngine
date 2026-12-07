@@ -41,6 +41,8 @@ compile_sdl_shader(vert "${_SLANG_SRC_DIR}/ShadowDepth3D.slang" vsMain shadow_de
 compile_sdl_shader(vert "${_SLANG_SRC_DIR}/Draw2D.slang" vsMain draw2d Draw2DVert)
 compile_sdl_shader(frag "${_SLANG_SRC_DIR}/Draw2D.slang" fsMain draw2d Draw2DFrag)
 compile_sdl_shader(frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/EmptyFragment.slang" fsMain empty EmptyFrag)
+compile_sdl_shader(vert "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ImGui.slang" vsMain imgui ImGuiVert)
+compile_sdl_shader(frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ImGui.slang" fsMain imgui ImGuiFrag)
 
 add_custom_target(SdlGpuShaders DEPENDS ${_SHADER_HEADERS})
 set_target_properties(SdlGpuShaders PROPERTIES FOLDER "Modules")

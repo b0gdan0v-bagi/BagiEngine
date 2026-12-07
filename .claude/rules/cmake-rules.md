@@ -86,7 +86,7 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src)          # RuntimeModule: src/Applicati
 # 7. Test support (BagiEngineTestSupport), if ENGINE_BUILD_TESTS
 ```
 
-The vendored `src/Modules/imgui/CMakeLists.txt` uses `${CMAKE_SOURCE_DIR}/external/SDL/include`; `BagiEngine.cmake` adds the right path with `target_include_directories(imgui ...)` instead of editing vendored code.
+The vendored `src/Modules/imgui/CMakeLists.txt` uses `${CMAKE_SOURCE_DIR}/external/SDL/include`; `BagiEngine.cmake` adds the right path with `target_include_directories(imgui ...)` instead of editing vendored code. The renderer backend of the SDL GPU module (`backends/imgui_impl_sdlgpu3.cpp`) joins that library the same way, by `target_sources(imgui ...)` with `ENGINE_WITH_SDL_GPU`.
 
 ## Public API (`cmake/BagiEngine.cmake`)
 
@@ -184,7 +184,7 @@ BECoreModule must be first (provides PCH):
 Each GPU backend module turns its shaders into code at build time and embeds it in headers of its build folder; no compiled shader is committed. `cmake/BagiShaders.cmake` (functions only, included before the backend modules) holds what they share: the `slangc` lookup, `be_compile_slang` (one entry point of a `.slang` file as SPIR-V or Metal source) and `be_embed_shader` (`cmake/SpvToHeader.cmake`, `cmake/TextToHeader.cmake`).
 
 - `src/Modules/Vulkan/CMakeLists.txt` (target `VulkanShaders`): SPIR-V only. `compile_shader` takes a GLSL file of the module (`glslc`), `compile_slang_shader` one entry point of a `.slang` file of `BECore/Renderer/Render3D/Shaders/`, where a shader lives that more than one backend compiles.
-- `src/Modules/SdlGpu/CMakeLists.txt` (target `SdlGpuShaders`): `compile_sdl_shader` gives SPIR-V in SDL's binding layout and, on Apple, Metal source (`rendering-module.md`, "Generic GPU interface and 3D"). Its empty fragment shader (`shaders/`) is what a depth-only pipeline gets: SDL refuses a pipeline without a fragment stage.
+- `src/Modules/SdlGpu/CMakeLists.txt` (target `SdlGpuShaders`): `compile_sdl_shader` gives SPIR-V in SDL's binding layout and, on Apple, Metal source (`rendering-module.md`, "Generic GPU interface and 3D"). The module's own shaders are in its `shaders/`: the empty fragment shader a depth-only pipeline gets (SDL refuses a pipeline without a fragment stage) and ImGui's.
 
 Further arguments of `compile_slang_shader` and `compile_sdl_shader` are macros to define, for a variant of one source under a base name of its own. A new shader is a line in each module (in the Vulkan one also its header in the target's `DEPENDS`), plus its rows (`ShaderInterface.cpp`, the shader table of each backend). `slangc` and `glslc` come from `VULKAN_SDK`, else `PATH`, and a configure without them fails. A Slang step tracks the one file it is given: an included file goes into its `DEPENDS`.
 

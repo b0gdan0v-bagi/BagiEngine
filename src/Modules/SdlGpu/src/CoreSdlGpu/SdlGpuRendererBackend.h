@@ -15,9 +15,11 @@
 #include <cstdint>
 #include <expected>
 
+struct ImGuiViewport;
 struct SDL_GPUCommandBuffer;
 struct SDL_GPUDevice;
 struct SDL_GPUFence;
+struct SDL_GPUGraphicsPipeline;
 struct SDL_GPURenderPass;
 struct SDL_GPUTexture;
 struct SDL_GPUTransferBuffer;
@@ -34,8 +36,8 @@ namespace BECore {
      * with a window Present() copies it into the swapchain.
      *
      * A frame is BeginFrame() .. Present(): one command buffer, submitted by Present() with a fence. The passes of GetGpuDevice() and the 2D
-     * draws are recorded into it, the latter by GpuPainter2D over that device into a render pass the backend keeps open between batches. Main
-     * thread only.
+     * draws are recorded into it, the latter by GpuPainter2D over that device into a render pass the backend keeps open between batches. In
+     * a window it also serves the RenderEvents::ImGui*Event, drawing ImGui into the back buffer. Main thread only.
      */
     class SdlGpuRendererBackend : public IRenderer {
         BE_CLASS(SdlGpuRendererBackend)
@@ -169,6 +171,17 @@ namespace BECore {
         [[nodiscard]] CaptureResult ReadCapture(SDL_GPUFence* fence);
         void AnswerCapture(CaptureResult result);
 
+        // The handlers of the ImGui events, in SdlGpuRendererBackendImGui.cpp
+        void OnImGuiInit();
+        void OnImGuiNewFrame();
+        // Records ImGui's draw data over what the back buffer has. Dropped while a target is bound or the device records a pass
+        void OnImGuiRender();
+        // Does nothing unless OnImGuiInit() started ImGui's renderer
+        void ShutdownImGui();
+        // ImGuiPlatformIO::Renderer_RenderWindow of a window outside the main one
+        static void RenderImGuiViewport(ImGuiViewport* viewport, void* renderArgument);
+        void DrawImGuiViewport(ImGuiViewport& viewport);
+
         SDL_GPUDevice* _device = nullptr;
         // The claimed window, null without one
         SDL_Window* _window = nullptr;
@@ -206,6 +219,16 @@ namespace BECore {
         bool _uncapped = false;
         // The capture request not yet served
         CaptureCallback _captureCallback;
+        // The SDL_GPUPresentMode of _window
+        uint32_t _presentMode = 0;
+        // ImGui's renderer is started in the ImGui context of the application
+        bool _imguiStarted = false;
+        // What ImGui is drawn with into the back buffer and into the swapchain of a window outside the main one, whose format is
+        // _imguiWindowFormat (an SDL_GPUTextureFormat)
+        SDL_GPUGraphicsPipeline* _imguiPipeline = nullptr;
+        SDL_GPUGraphicsPipeline* _imguiWindowPipeline = nullptr;
+        uint32_t _imguiWindowFormat = 0;
+        bool _loggedImGuiWindow = false;
     };
 
 }  // namespace BECore

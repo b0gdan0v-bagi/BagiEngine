@@ -38,8 +38,6 @@ namespace BECore {
 #else
         constexpr SdlGpuDriver kWindowDriver = SdlGpuDriver::Vulkan;
 #endif
-        // An sRGB swapchain: the copy of the back buffer encodes into it what the back buffer holds
-        constexpr SDL_GPUSwapchainComposition kSwapchainComposition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR_LINEAR;
         // A minimized window skips its frames; this sleep keeps the loop from spinning at full speed meanwhile
         constexpr uint32_t kMinimizedSleepMs = 16;
         // The same after a back buffer that could not be made, so that a lasting failure does not log at every frame
@@ -126,6 +124,10 @@ namespace BECore {
 
         Subscribe<RenderEvents::RenderPresentEvent, &SdlGpuRendererBackend::Present>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SdlGpuRendererBackend::Destroy>(this);
+        Subscribe<RenderEvents::ImGuiInitEvent, &SdlGpuRendererBackend::OnImGuiInit>(this);
+        Subscribe<RenderEvents::ImGuiShutdownEvent, &SdlGpuRendererBackend::ShutdownImGui>(this);
+        Subscribe<RenderEvents::ImGuiNewFrameEvent, &SdlGpuRendererBackend::OnImGuiNewFrame>(this);
+        Subscribe<RenderEvents::ImGuiRenderEvent, &SdlGpuRendererBackend::OnImGuiRender>(this);
 
         LOG_INFO("SdlGpuRendererBackend: Initialized on {}, {} x {}", GetDriverName(), width, height);
         return true;
@@ -188,16 +190,17 @@ namespace BECore {
             return false;
         }
         _window = &window;
-        if (!SDL_WindowSupportsGPUSwapchainComposition(_device, _window, kSwapchainComposition)) {
+        if (!SDL_WindowSupportsGPUSwapchainComposition(_device, _window, SdlGpuSwapchainPolicy::kComposition)) {
             LOG_ERROR("SdlGpuRendererBackend: the window has no linear sRGB swapchain");
             return false;
         }
         const SDL_GPUPresentMode presentMode = SdlGpuSwapchainPolicy::ChoosePresentMode(SDL_WindowSupportsGPUPresentMode(_device, _window, SDL_GPU_PRESENTMODE_IMMEDIATE),
                                                                                         SDL_WindowSupportsGPUPresentMode(_device, _window, SDL_GPU_PRESENTMODE_MAILBOX), _uncapped);
-        if (!SDL_SetGPUSwapchainParameters(_device, _window, kSwapchainComposition, presentMode)) {
+        if (!SDL_SetGPUSwapchainParameters(_device, _window, SdlGpuSwapchainPolicy::kComposition, presentMode)) {
             LOG_ERROR("SdlGpuRendererBackend: cannot set up the swapchain: {}", SDL_GetError());
             return false;
         }
+        _presentMode = static_cast<uint32_t>(presentMode);
         return true;
     }
 
@@ -300,6 +303,8 @@ namespace BECore {
         // The open batch is not submitted; dropping it releases its texture while the device is there
         DiscardBatch();
         if (_device) {
+            // Before the device, which its textures and pipelines are made on
+            ShutdownImGui();
             _painter.Reset();
             // A command buffer with an open pass can be neither submitted nor cancelled; the device ends its own
             EndDrawPass();
