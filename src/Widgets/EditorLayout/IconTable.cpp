@@ -13,6 +13,7 @@ namespace BECore {
             {"activity", ICON_LC_ACTIVITY},
             {"arrow-down", ICON_LC_ARROW_DOWN},
             {"arrow-up", ICON_LC_ARROW_UP},
+            {"axis-3d", ICON_LC_AXIS_3D},
             {"box", ICON_LC_BOX},
             {"bug", ICON_LC_BUG},
             {"camera", ICON_LC_CAMERA},

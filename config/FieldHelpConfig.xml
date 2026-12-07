@@ -30,6 +30,7 @@
     <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox is." />
     <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, or a flat plane that faces +Y." />
     <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z. A change builds a new mesh, so animate the scale." />
+    <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an animator moves it; empty shows nothing." />
     <item component="ParticleEmitterComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />
     <item component="ParticleEmitterComponent" field="effect" text="The particle effect as data: how many particles, where they are born, how they move and look." />
     <item component="ParticleEmitterComponent" field="playOnStart" text="Starts the effect when the component is attached; a one-shot effect then fires at the first update." />

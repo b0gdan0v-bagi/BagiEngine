@@ -1,0 +1,301 @@
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Model/ModelPose.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
+#include <Common/MathTestSupport.h>
+#include <Common/Printers.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <CoreSDL/ImageFile.h>
+#include <Events/ApplicationEvents.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kMount = "test_scene_models";
+        constexpr const char* kSample = "test_scene_models/sample_rig.glb";
+
+        // Two characters of one file, one of them moved; "Empty" names no model
+        constexpr const char* kScenesXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Space"><nodes>
+    <node name="Eye"><components>
+      <component type="TransformComponent" y="1" z="6"/><component type="Camera3DComponent"/>
+    </components></node>
+    <node name="Sun"><components>
+      <component type="TransformComponent"/><component type="DirectionalLightComponent" castShadow="true"/>
+    </components></node>
+    <node name="First"><components>
+      <component type="TransformComponent" x="-2"/><component type="ModelRendererComponent" model="test_scene_models/sample_rig.glb"/>
+    </components></node>
+    <node name="Second"><components>
+      <component type="TransformComponent" x="2" y="1"/><component type="ModelRendererComponent" model="test_scene_models/sample_rig.glb"/>
+    </components></node>
+    <node name="Empty"><components><component type="ModelRendererComponent"/></components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        Vec3 PlaceOf(const Mat4& matrix) {
+            return matrix.TransformPoint({});
+        }
+
+    }  // namespace
+
+    /// The folder of the sample model is mounted; every case starts with two nodes that show it on a renderer with a device
+    class ModelRendererTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            CoreManager::GetResourceManager().ClearCache();
+            ASSERT_TRUE(CoreManager::GetFileSystem().Mount(PoolString::Intern(kMount), AbsoluteNormalPath(Path(__FILE__).Parent() / "ModelData")));
+            UseNewRenderer();
+            Load(kScenesXml);
+        }
+
+        void TearDown() override {
+            _manager.Reset();
+            CoreManager::GetRendererManager().SetRenderer({});
+            CoreManager::GetResourceManager().ClearCache();
+            CoreManager::GetFileSystem().Unmount(PoolString::Intern(kMount));
+        }
+
+        void UseNewRenderer() {
+            _renderer = New<RecordingRenderer>();
+            _device = New<RecordingGpuDevice>();
+            _renderer->SetGpuDevice(_device);
+            _renderer->SetImageDecoder(&DecodePngOrJpegImage);
+            CoreManager::GetRendererManager().SetRenderer(_renderer);
+        }
+
+        void Load(const char* xml) {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(xml));
+            _manager = New<SceneManager>();
+            _manager->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            _manager->Initialize();
+        }
+
+        Scene& GetScene() const {
+            return *_manager->GetSceneByName("Space"_intern);
+        }
+
+        SceneNode& Node(StringView name) const {
+            return Require(FindNodeBelow(GetScene().GetRootNode(), name));
+        }
+
+        IntrusivePtr<ModelRendererComponent> ModelOf(StringView name) const {
+            return Node(name).GetComponent<ModelRendererComponent>();
+        }
+
+        SceneSpatialSystem& System() const {
+            return *GetScene().FindSystem<SceneSpatialSystem>();
+        }
+
+        /// The instances of the next frame
+        const Vector<MeshInstance>& Fill() {
+            System().Fill(*_renderer);
+            return System().GetFilledScene().instances;
+        }
+
+        /// The texture of an instance of the next frame (the bar of the sample has one); empty when nothing textured is drawn
+        IntrusivePtr<ITexture> TextureDrawn() {
+            for (const MeshInstance& instance : Fill()) {
+                if (instance.material.texture) {
+                    return instance.material.texture;
+                }
+            }
+            return {};
+        }
+
+        /// A bar of a skin and a rigid plate each
+        static constexpr size_t kInstancesPerModel = 2;
+
+        IntrusivePtr<RecordingRenderer> _renderer;
+        IntrusivePtr<RecordingGpuDevice> _device;
+        IntrusivePtr<SceneManager> _manager;
+    };
+
+    TEST_F(ModelRendererTest, TheSampleIsDrawnAtRestByTheNodesWorldMatrix) {
+        const auto component = ModelOf("Second");
+        ASSERT_TRUE(component && component->GetModel());
+        const ModelData& data = component->GetModel()->GetData();
+        ModelPose rest;
+        ResetToRest(data, rest);
+        Vector<Mat4> world;
+        ComputeWorldMatrices(data, rest, world);
+
+        const Vector<MeshInstance>& instances = Fill();
+
+        ASSERT_EQ(instances.size(), 2 * kInstancesPerModel) << "the node without a model draws nothing";
+        size_t skinned = 0;
+        for (size_t i = kInstancesPerModel; i < instances.size(); ++i) {
+            const MeshInstance& instance = instances[i];
+            if (instance.mesh->JointCount() > 0) {
+                ++skinned;
+                // The node of the model places a skin, the joints do the rest
+                EXPECT_EQ(PlaceOf(instance.model), Vec3(2.0f, 1.0f, 0.0f));
+                ASSERT_EQ(instance.joints.size(), data.skins.front().joints.size());
+                EXPECT_EQ(instance.joints.data(), component->GetSkinPalettes()[0].data());
+            }
+        }
+        EXPECT_EQ(skinned, 1u);
+        for (size_t node = 0; node < data.nodes.size(); ++node) {
+            ExpectVecNear(PlaceOf(component->GetNodeMatrices()[node]), PlaceOf(world[node]));
+        }
+    }
+
+    TEST_F(ModelRendererTest, NodesOfOneFileShareItsMeshesAndAreOneDrawPerPrimitive) {
+        GetScene().Draw();
+
+        ASSERT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
+        const Vector<MeshInstance>& instances = System().GetFilledScene().instances;
+        ASSERT_EQ(instances.size(), 2 * kInstancesPerModel);
+        for (size_t i = 0; i < kInstancesPerModel; ++i) {
+            EXPECT_EQ(instances[i].mesh, instances[i + kInstancesPerModel].mesh);
+            EXPECT_EQ(instances[i].material.texture, instances[i + kInstancesPerModel].material.texture);
+        }
+        size_t litDraws = 0;
+        for (const RecordedDraw& draw : _device->draws) {
+            if (draw.depthTextures[1] != nullptr) {
+                ++litDraws;
+                EXPECT_EQ(draw.instanceCount, 2u);
+            }
+        }
+        EXPECT_EQ(litDraws, kInstancesPerModel);
+    }
+
+    TEST_F(ModelRendererTest, AWrittenModelIsSwappedAndAWriteThatChangesNothingKeepsThePose) {
+        const auto component = ModelOf("First");
+        ModelPose moved = component->GetPose();
+        for (ModelTransform& local : moved.locals) {
+            local.translation.x += 1.0f;
+        }
+        component->SetPose(moved);
+
+        component->OnPropertyWritten({});
+        EXPECT_EQ(component->GetPose().locals.front().translation, moved.locals.front().translation);
+
+        component->_model = {};
+        component->OnPropertyWritten("model");
+        EXPECT_FALSE(component->GetModel());
+        EXPECT_TRUE(component->GetNodeMatrices().empty());
+        EXPECT_EQ(Fill().size(), kInstancesPerModel);
+
+        component->_model = PoolString::Intern(kSample);
+        component->ReloadModel();
+        ASSERT_TRUE(component->GetModel());
+        EXPECT_NE(component->GetPose().locals.front().translation, moved.locals.front().translation) << "at rest again";
+        EXPECT_EQ(Fill().size(), 2 * kInstancesPerModel);
+    }
+
+    TEST_F(ModelRendererTest, APoseOfAnotherModelIsIgnored) {
+        const auto component = ModelOf("First");
+        const size_t nodes = component->GetPose().locals.size();
+
+        component->SetPose(ModelPose{});
+
+        EXPECT_EQ(component->GetPose().locals.size(), nodes);
+    }
+
+    TEST_F(ModelRendererTest, WhatNoNodeShowsIsLetGoAfterTheGpuIsIdle) {
+        const IntrusivePtr<ITexture> texture = TextureDrawn();
+        ASSERT_TRUE(texture);
+
+        // Hidden: the model keeps what it has on the renderer
+        Node("First").SetVisible(false);
+        Node("Second").SetVisible(false);
+        const uint32_t waits = _renderer->waitIdleCalls;
+        EXPECT_TRUE(Fill().empty());
+        EXPECT_EQ(_renderer->waitIdleCalls, waits);
+        EXPECT_GT(texture->GetRefCount(), 1u);
+
+        Node("First").RemoveComponent("ModelRendererComponent"_intern);
+        EXPECT_TRUE(System().GetFilledScene().instances.empty()) << "its joints are gone";
+        Node("Second").RemoveComponent("ModelRendererComponent"_intern);
+        Fill();
+
+        EXPECT_EQ(_renderer->waitIdleCalls, waits + 1);
+        EXPECT_EQ(texture->GetRefCount(), 1u);
+    }
+
+    TEST_F(ModelRendererTest, AnotherRendererGetsItsOwnAndTheCleanUpLetsEverythingGo) {
+        const IntrusivePtr<ITexture> first = TextureDrawn();
+        const IntrusivePtr<RecordingRenderer> before = _renderer;
+
+        UseNewRenderer();
+        const IntrusivePtr<ITexture> second = TextureDrawn();
+        ASSERT_TRUE(first && second);
+
+        EXPECT_NE(first, second);
+        EXPECT_EQ(first->GetRefCount(), 1u);
+
+        ApplicationEvents::ApplicationCleanUpEvent::Emit();
+        EXPECT_EQ(second->GetRefCount(), 1u);
+    }
+
+    TEST_F(ModelRendererTest, ARendererWithoutADeviceIsOneError) {
+        _renderer->SetGpuDevice({});
+        const LogRecorder log;
+
+        GetScene().Draw();
+        GetScene().Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 1u);
+    }
+
+    TEST_F(ModelRendererTest, AModelThatDoesNotLoadIsOneErrorAndShowsNothing) {
+        const LogRecorder log;
+
+        for (const char* name : {"First", "Second"}) {
+            ModelOf(name)->_model = "test_scene_models/missing.glb"_intern;
+            ModelOf(name)->OnPropertyWritten("model");
+            ModelOf(name)->OnPropertyWritten("model");
+        }
+        EXPECT_TRUE(Fill().empty());
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"missing.glb"}), 1u);
+    }
+
+    TEST_F(ModelRendererTest, ASteadyFrameAllocatesNothing) {
+        const auto component = ModelOf("First");
+        const ModelPose pose = component->GetPose();
+        Fill();
+
+        ExpectNoAllocations([&] {
+            component->SetPose(pose);
+            System().Fill(*_renderer);
+        });
+    }
+
+    TEST_F(ModelRendererTest, ACopyOfANodeReadFromItsXmlShowsTheSameModel) {
+        const IntrusivePtr<SceneNode> copy = GetScene().DuplicateNode(Node("Second"));
+
+        ASSERT_TRUE(copy);
+        const auto component = copy->GetComponent<ModelRendererComponent>();
+        ASSERT_TRUE(component);
+        EXPECT_EQ(component->_model, PoolString::Intern(kSample));
+        EXPECT_TRUE(component->GetModel());
+        EXPECT_EQ(Fill().size(), 3 * kInstancesPerModel);
+    }
+
+}  // namespace BECore::Tests

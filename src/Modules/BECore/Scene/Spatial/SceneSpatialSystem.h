@@ -1,6 +1,8 @@
 #pragma once
 
 #include <BECore/Math/Vec2.h>
+#include <BECore/Model/ModelRenderData.h>
+#include <BECore/Model/ModelResource.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -19,6 +21,7 @@ namespace BECore {
     class IComponent;
     class IRenderer;
     class MeshRendererComponent;
+    class ModelRendererComponent;
     class PointerTarget3DComponent;
     class Scene;
 
@@ -29,7 +32,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The 3D of one scene: its mesh renderers, cameras, lights and pointer targets, and what they hold on the renderer
+     * @brief The 3D of one scene: its mesh and model renderers, cameras, lights and pointer targets, and what they hold on the renderer
      * (`Scene/Spatial/CLAUDE.md`)
      *
      * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
@@ -44,13 +47,13 @@ namespace BECore {
         void Draw();
 
         /**
-         * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes it lacks on
-         * @p renderer and drops those no renderer component has a use for. A steady frame allocates nothing.
+         * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes and models it
+         * lacks on @p renderer and drops those no renderer component has a use for. A steady frame allocates nothing.
          * @return false when there is nothing to draw, or nothing to draw it with
          */
         bool Fill(IRenderer& renderer);
 
-        /// What the last Fill() left
+        /// What the last Fill() left; emptied by a model renderer that leaves or takes another model, whose joints the instances point into
         [[nodiscard]] const Scene3D& GetFilledScene() const {
             return _scene3D;
         }
@@ -64,6 +67,11 @@ namespace BECore {
         /// The mesh renderers of the scene, shown or not, in the order they registered
         [[nodiscard]] const Vector<const MeshRendererComponent*>& GetRenderers() const {
             return _renderers;
+        }
+
+        /// The model renderers of the scene, shown or not, in the order they registered
+        [[nodiscard]] const Vector<const ModelRendererComponent*>& GetModelRenderers() const {
+            return _modelRenderers;
         }
 
         /// The target that takes the pointer on @p mesh: the first enabled one on its node, else on the nearest node above that has one
@@ -88,6 +96,10 @@ namespace BECore {
 
         void AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
         void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
+        void AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
+        void RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
+        /// A model renderer took another model, or none
+        void OnModelChanged(PassKey<ModelRendererComponent>);
         void AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
@@ -103,6 +115,12 @@ namespace BECore {
             uint64_t lastFill = 0;  // the last Fill() that found a renderer component of this key
         };
 
+        struct SharedModel {
+            IntrusivePtr<ModelResource> resource;  // held, so that no other model gets its address while it is the key
+            IntrusivePtr<ModelRenderData> data;    // empty when the renderer refused it
+            uint64_t lastFill = 0;
+        };
+
         /// The last FindTargetAt() of a dispatch
         struct TargetPick {
             uint64_t dispatch = 0;
@@ -112,8 +130,10 @@ namespace BECore {
 
         [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
         SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
+        [[nodiscard]] SharedModel* FindModel(const ModelResource& resource);
+        SharedModel& MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource);
         [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);
-        void DropUnusedMeshes(IRenderer& renderer);
+        void DropUnused(IRenderer& renderer);
         void Report(const String& reason);
         /// Waits for the GPU and lets go of everything made on a renderer
         void Release();
@@ -122,11 +142,13 @@ namespace BECore {
         Scene& _scene;
         // In the order they registered: the first camera and light that count are the ones used, and the instances are drawn in this order
         Vector<const MeshRendererComponent*> _renderers;
+        Vector<const ModelRendererComponent*> _modelRenderers;
         Vector<const Camera3DComponent*> _cameras;
         Vector<const DirectionalLightComponent*> _lights;
         Vector<const PointerTarget3DComponent*> _targets;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
+        Vector<SharedModel> _models;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
         Vector<String> _reported;  // the reasons logged for the renderer of _rendererId

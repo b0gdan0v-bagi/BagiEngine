@@ -9,6 +9,7 @@
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Events/ApplicationEvents.h>
@@ -129,6 +130,21 @@ namespace BECore {
         const Camera3DComponent* const camera = FindShown(_cameras);
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
+        // What a shown component is drawn on; null when nothing can be. Asked for only once there is something to draw
+        const auto findDrawDevice = [this, &renderer, camera, &device, &deviceAsked]() -> IGpuDevice* {
+            if (camera == nullptr) {
+                if (!_warnedNoCamera) {
+                    _warnedNoCamera = true;
+                    LOG_WARNING("Scene '{}': it has 3D meshes or models and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
+                }
+                return nullptr;
+            }
+            if (!deviceAsked) {
+                deviceAsked = true;
+                device = FindDevice(renderer);
+            }
+            return device;
+        };
         for (const MeshRendererComponent* component : _renderers) {
             const SpatialMeshKey key = component->GetMeshKey();
             SharedMesh* shared = FindMesh(key);
@@ -138,23 +154,12 @@ namespace BECore {
             if (!IsShown(*component)) {
                 continue;
             }
-            if (camera == nullptr) {
-                if (!_warnedNoCamera) {
-                    _warnedNoCamera = true;
-                    LOG_WARNING("Scene '{}': it has 3D meshes and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
-                }
-                continue;
-            }
-            // Asked for only once there is something to draw
-            if (!deviceAsked) {
-                deviceAsked = true;
-                device = FindDevice(renderer);
-            }
-            if (device == nullptr) {
+            IGpuDevice* const drawOn = findDrawDevice();
+            if (drawOn == nullptr) {
                 continue;
             }
             if (shared == nullptr) {
-                shared = &MakeMesh(*device, key);
+                shared = &MakeMesh(*drawOn, key);
             }
             const Mat4 model = GetSpatialWorld(component->GetNode());
             if (shared->body) {
@@ -164,7 +169,26 @@ namespace BECore {
                 _scene3D.instances.push_back({shared->face.Get(), component->MakeFaceMaterial(), model});
             }
         }
-        DropUnusedMeshes(renderer);
+        for (const ModelRendererComponent* component : _modelRenderers) {
+            const IntrusivePtr<ModelResource>& resource = component->GetModel();
+            if (!resource) {
+                continue;
+            }
+            SharedModel* shared = FindModel(*resource);
+            if (shared != nullptr) {
+                shared->lastFill = _fillCount;  // as a mesh: a hidden one keeps it
+            }
+            if (!IsShown(*component) || findDrawDevice() == nullptr) {
+                continue;
+            }
+            if (shared == nullptr) {
+                shared = &MakeModel(renderer, resource);
+            }
+            if (shared->data) {
+                shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances);
+            }
+        }
+        DropUnused(renderer);
         if (_scene3D.instances.empty()) {
             return false;
         }
@@ -245,6 +269,25 @@ namespace BECore {
         return _meshes.back();
     }
 
+    SceneSpatialSystem::SharedModel* SceneSpatialSystem::FindModel(const ModelResource& resource) {
+        const auto found = std::find_if(_models.begin(), _models.end(), [&resource](const SharedModel& shared) { return shared.resource.Get() == &resource; });
+        return found != _models.end() ? &*found : nullptr;
+    }
+
+    SceneSpatialSystem::SharedModel& SceneSpatialSystem::MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource) {
+        SharedModel shared;
+        shared.resource = resource;
+        shared.lastFill = _fillCount;
+        // Kept when refused too, or it would be tried, and its images decoded, at every draw
+        if (std::expected<IntrusivePtr<ModelRenderData>, String> made = ModelRenderData::Create(renderer, resource->GetData())) {
+            shared.data = std::move(*made);
+        } else {
+            Report(Format("the model '{}': {}", resource->GetPath().ToStringView(), made.error()));
+        }
+        _models.push_back(std::move(shared));
+        return _models.back();
+    }
+
     IGpuDevice* SceneSpatialSystem::FindDevice(IRenderer& renderer) {
         IGpuDevice* const device = renderer.GetGpuDevice();
         // The reason is a new string, so it is not asked for at every draw of a renderer without 3D
@@ -255,13 +298,14 @@ namespace BECore {
         return device;
     }
 
-    void SceneSpatialSystem::DropUnusedMeshes(IRenderer& renderer) {
-        const auto isUnused = [this](const SharedMesh& shared) { return shared.lastFill != _fillCount; };
-        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused)) {
+    void SceneSpatialSystem::DropUnused(IRenderer& renderer) {
+        const auto isUnused = [this](const auto& shared) { return shared.lastFill != _fillCount; };
+        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused) && std::none_of(_models.begin(), _models.end(), isUnused)) {
             return;
         }
         renderer.WaitIdle();  // a frame in flight may still draw from them
         _meshes.erase(std::remove_if(_meshes.begin(), _meshes.end(), isUnused), _meshes.end());
+        _models.erase(std::remove_if(_models.begin(), _models.end(), isUnused), _models.end());
     }
 
     void SceneSpatialSystem::Report(const String& reason) {
@@ -274,13 +318,14 @@ namespace BECore {
 
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
-        if (_meshes.empty() && !_rendered) {
+        if (_meshes.empty() && _models.empty() && !_rendered) {
             return;
         }
         if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
             renderer->WaitIdle();
         }
         _meshes.clear();
+        _models.clear();
         _renderer3D.Reset();
         _rendered = false;
     }
@@ -297,6 +342,22 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         RemoveFrom(_renderers, component);
+        _targetPick.reset();
+    }
+
+    void SceneSpatialSystem::AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
+        _modelRenderers.push_back(&component);
+        _targetPick.reset();
+    }
+
+    void SceneSpatialSystem::RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
+        RemoveFrom(_modelRenderers, component);
+        _scene3D.instances.clear();
+        _targetPick.reset();
+    }
+
+    void SceneSpatialSystem::OnModelChanged(PassKey<ModelRendererComponent>) {
+        _scene3D.instances.clear();
         _targetPick.reset();
     }
 

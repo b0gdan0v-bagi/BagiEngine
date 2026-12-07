@@ -1,12 +1,17 @@
 # 3D in a scene
 
-Three components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, and for the pointer targets of "Pointer targets".
+These components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, and for the pointer targets of "Pointer targets".
 
 | Component | What it takes from its node |
 |-----------|------------------------------|
 | `MeshRendererComponent` | A `Box`, a `RoundedBox` or a `Plane` built at `size`, centered on the origin, placed by the world matrix. The face is the +Y side of a box and has its own material when `faceMaterial` is set; a plane lies in XZ, faces +Y and takes `material` |
+| `ModelRendererComponent` | The model of a `.glb` (`model`; `Model/CLAUDE.md`) in the pose it holds ("The pose of a model"), placed by the world matrix |
 | `Camera3DComponent` | Stands at the node and looks along its -Z with its +Y up. The size of a scale does not matter, a negative one mirrors the axis |
 | `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. The ambient light is a field of it too |
+
+## The pose of a model
+
+`ModelRendererComponent` is the skeleton of what it shows: it holds a `ModelPose` of its model and what the pose gives, the matrix of every node and the palette of every skin, at rest after a load. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load.
 
 ## Coordinates
 
@@ -17,7 +22,7 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - `Scene::Draw()` runs the system before the 2D draws, and only when a spatial component made it: a 2D scene asks the renderer nothing.
 - It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
-- Meshes are drawn in registration order as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
+- Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
 
 ## Picking
 
@@ -53,6 +58,7 @@ A game tweens a 3D node through its `TransformComponent` on `CoreManager::GetTwe
 ## What it holds on the renderer
 
 - Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size` or `radius` builds a mesh: animate the node's scale instead.
-- A hidden renderer keeps its mesh; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene and on `ApplicationCleanUpEvent`.
+- Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses. It is made by the first draw that shows the model, which also decodes its images: a large one is a hitch there. A refusal is kept and reported once.
+- A hidden renderer keeps its mesh or model; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene and on `ApplicationCleanUpEvent`.
 - A renderer without 3D (the SDL renderers: headless runs and the browser) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on.
 - A steady `Fill()` allocates nothing.

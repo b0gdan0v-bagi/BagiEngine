@@ -1,0 +1,85 @@
+#pragma once
+
+#include <BECore/Math/Mat4.h>
+#include <BECore/Memory/Pooled.h>
+#include <BECore/Model/ModelPose.h>
+#include <BECore/Model/ModelResource.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Types/Types.h>
+
+namespace BECore {
+
+    class SceneSpatialSystem;
+
+    /**
+     * @brief The model of a `.glb` file shown in 3D at the node's world matrix, in a pose of its own (`Scene/Spatial/CLAUDE.md`)
+     *
+     * It is the skeleton of what it shows: it holds the pose and what the pose gives (a matrix per node of the model, a palette per skin), at
+     * rest after a load. The model is loaded at the attach and on OnPropertyWritten().
+     */
+    class ModelRendererComponent : public IComponent {
+        BE_CLASS(ModelRendererComponent, ICON = axis - 3d, CATEGORY = render)
+    public:
+        BE_POOLED_SINGLE_THREAD(ModelRendererComponent)
+
+        ModelRendererComponent() = default;
+        ~ModelRendererComponent() override = default;
+
+        bool HasOnDraw() const override {
+            return false;
+        }
+        bool IsSpatial() const override {
+            return true;
+        }
+        void OnAttached() override;
+        void OnDetached() override;
+        void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
+
+        /// Takes the model `_model` names, at rest: for code that writes `_model`
+        void ReloadModel();
+
+        /// Empty while `_model` names no model that loaded
+        [[nodiscard]] const IntrusivePtr<ModelResource>& GetModel() const {
+            return _resource;
+        }
+
+        [[nodiscard]] const ModelPose& GetPose() const {
+            return _pose;
+        }
+
+        /**
+         * @brief Shows the model in @p pose, the only way to move its nodes. Allocates nothing.
+         * @param pose of this model (ResetToRest() of its data sizes one); another one, or any without a model, is ignored
+         */
+        void SetPose(const ModelPose& pose);
+
+        /// From the space of each node to that of the model, in the pose; empty without a model
+        [[nodiscard]] Span<const Mat4> GetNodeMatrices() const {
+            return {_nodeMatrices.data(), _nodeMatrices.size()};
+        }
+
+        /// ComputeSkinPalette() of each skin of the model in the pose; empty without a model
+        [[nodiscard]] Span<const Vector<Mat4>> GetSkinPalettes() const {
+            return {_palettes.data(), _palettes.size()};
+        }
+
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Model)) PoolString _model;  ///< empty shows nothing
+
+    private:
+        void ComputeMatrices();
+
+        IntrusivePtr<ModelResource> _resource;
+        PoolString _loadedPath;  // what ReloadModel() last asked for, so a model that failed is not asked for at every write
+        ModelPose _pose;
+        Vector<Mat4> _nodeMatrices;
+        Vector<Vector<Mat4>> _palettes;
+        SceneSpatialSystem* _system = nullptr;  // set while registered
+    };
+
+}  // namespace BECore
