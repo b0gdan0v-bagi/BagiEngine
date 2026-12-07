@@ -12,7 +12,7 @@ namespace BECore {
 
     class SceneNode;
 
-    CORE_ENUM(PhysicsJointKind, uint8_t, Revolute)
+    CORE_ENUM(PhysicsJointKind, uint8_t, Revolute, Prismatic, Distance, Weld)
 
     /// The limit of a joint as it is written
     struct PhysicsJointLimit {
@@ -36,6 +36,12 @@ namespace BECore {
         float target = 0.0f;
     };
 
+    /// How one of the two directions of a weld gives way as it is written; 0 hertz is rigid
+    struct PhysicsJointSoftness {
+        float hertz = 0.0f;
+        float dampingRatio = 0.0f;
+    };
+
     /// The numbers of a joint as Box2D takes them, in metres and radians
     struct PhysicsJointValues {
         PhysicsJointKind kind = PhysicsJointKind::Revolute;
@@ -47,29 +53,46 @@ namespace BECore {
         float upper = 0.0f;
         float motorSpeed = 0.0f;
         float maxEffort = 0.0f;
-        float hertz = 0.0f;
+        float hertz = 0.0f;  // of the spring, of a weld the linear one
         float dampingRatio = 0.0f;
         float target = 0.0f;
+        float angularHertz = 0.0f;  // of a weld
+        float angularDampingRatio = 0.0f;
+        float length = 0.0f;      // of a distance joint, 0 for the one measured as it is made
+        b2Vec2 axis{0.0f, 0.0f};  // of a slider, in the space of the node of body A
     };
 
     /**
      * @brief Makes the numbers of a joint: JointComponent::BuildJoint() gives them as they are written
      *
-     * A number out of range is clamped and is an error in the problems.
+     * A number out of range is clamped and is an error in the problems. Lengths and linear speeds are written in scene units.
      */
     class PhysicsJointBuilder {
     public:
-        explicit PhysicsJointBuilder(ComponentProblems& problems) : _problems(problems) {}
+        PhysicsJointBuilder(float unitsPerMeter, ComponentProblems& problems) : _problems(problems), _unitsPerMeter(unitsPerMeter) {}
 
         /// A hinge about @p axis; the angles of the limit and the target are in degrees
         void AddRevolute(const Vec3& axis, const PhysicsJointLimit& limit, const PhysicsJointMotor& motor, const PhysicsJointSpring& spring);
+        /// A slider along @p axis
+        void AddPrismatic(const Vec3& axis, const PhysicsJointLimit& limit, const PhysicsJointMotor& motor, const PhysicsJointSpring& spring);
+        /// Two anchors @p length apart; a bound of 0 of the limit is none, and the target of the spring is not read
+        void AddDistance(float length, const PhysicsJointLimit& limit, const PhysicsJointMotor& motor, const PhysicsJointSpring& spring);
+        void AddWeld(const PhysicsJointSoftness& linear, const PhysicsJointSoftness& angular);
 
         [[nodiscard]] const PhysicsJointValues& GetValues() const {
             return _values;
         }
 
     private:
+        /// @p value in scene units, within what a world reaches, and as the metres Box2D takes
+        float CheckLength(float value, float least, StringView field);
+        /// The motor of a joint that moves along a line
+        void AddLinearMotor(const PhysicsJointMotor& motor);
+        void AddMotor(bool enabled, float speed, float maxEffort, StringView effortField);
+        void AddSpring(const PhysicsJointSpring& spring);
+
         ComponentProblems& _problems;
+        float _unitsPerMeter;
         PhysicsJointValues _values;
     };
 
@@ -79,5 +102,13 @@ namespace BECore {
      * @p aboveBody is ComposeAbove(bodyNode). Empty when that is not a place Box2D takes.
      */
     [[nodiscard]] Optional<b2Vec2> PlaceJointAnchor(const SceneNode& bodyNode, const PhysicsFrame& aboveBody, const Vec3& anchor, float unitsPerMeter);
+
+    /**
+     * @brief How the frames of a joint are turned in body A, of @p bodyNode: a slider along its axis as the scales of that node leave it, any other
+     * joint not at all
+     *
+     * Empty when the axis of @p values gives the 2D world no joint.
+     */
+    [[nodiscard]] Optional<b2Rot> PlaceJointAxis(const SceneNode& bodyNode, const PhysicsFrame& aboveBody, const PhysicsJointValues& values);
 
 }  // namespace BECore

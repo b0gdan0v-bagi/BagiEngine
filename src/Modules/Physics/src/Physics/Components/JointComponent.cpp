@@ -52,13 +52,15 @@ namespace BECore {
             problems.Add(ContentSeverity::Warning, {}, "neither body of the joint is dynamic, so the joint moves nothing");
         }
 
-        PhysicsJointBuilder builder(problems);
+        const float unitsPerMeter = FindUnitsPerMeter(node);
+        PhysicsJointBuilder builder(unitsPerMeter, problems);
         BuildJoint(builder);
-        if (builder.GetValues().badAxis) {
+        const bool noAxis =
+            bodyA != nullptr ? !PlaceJointAxis(bodyA->GetNode(), ComposeAbove(bodyA->GetNode()).value_or(PhysicsFrame{}), builder.GetValues()).has_value() : builder.GetValues().badAxis;
+        if (noAxis) {
             ReportPhysicsJointRefusal(PhysicsJointRefusal::BadAxis, *this, problems);
         }
 
-        const float unitsPerMeter = FindUnitsPerMeter(node);
         const auto checkAnchor = [this, unitsPerMeter, &problems](const RigidBodyComponent* body, const Vec3& anchor, PhysicsJointRefusal refusal) {
             // Without a body there is no scale to take the anchor by, so only its being a number is asked
             const bool placed = body != nullptr ? PlaceJointAnchor(body->GetNode(), ComposeAbove(body->GetNode()).value_or(PhysicsFrame{}), anchor, unitsPerMeter).has_value() : IsUsableOffset(anchor);

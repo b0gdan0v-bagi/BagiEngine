@@ -44,12 +44,13 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 
 ## Joints
 
-A `JointComponent` joins the bodies of two nodes it names by path; its header and those of the kinds say what the fields mean and their units (`Internal/PhysicsJointSync`).
+A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two nodes it names by path; its header and those of the kinds say what the fields mean and their units (`Internal/PhysicsJointSync`).
 
 - A joint is made at a step once both paths lead to a body that is in the world. It goes with either body, with its component or while that is disabled, and is made anew when the paths lead to other bodies. Making or removing one wakes both bodies; without it two that overlap collide again.
-- **The zero** of a joint is how the two bodies are turned against each other as it is made, so what is authored in place stays there.
+- **The zero** of a joint is how the two bodies are turned against each other as it is made, and a distance joint's `length` of 0 the way between its anchors then, so what is authored in place stays there. Both are kept until the joint is made anew.
+- Only a slider has frames turned by its `axis`, taken through the scales of body A's node. Box2D holds a distance joint without `enableSpring` rigid, whatever its limit and motor say.
 - **No joint:** a path to no node, or to one without a `RigidBodyComponent` of its own; both the same body; an anchor or axis Box2D cannot take. A body that is itself refused or not yet made gives no joint and no message of the joint's.
-- A write reaches the joint at the next step, which keeps it (and its zero) unless the bodies changed; anchors are read at every step. What changes a joint, or moves or reshapes one of its bodies, wakes both.
+- A write reaches the joint at the next step, which keeps it (and its zero) unless the bodies changed; anchors and a slider's axis are read at every step. What changes a joint, or moves or reshapes one of its bodies, wakes both.
 - Paths are read when ownership is ("A step"): a rename alone re-reads nothing.
 
 ## Pause, step and statistics
@@ -96,12 +97,12 @@ A `JointComponent` joins the bodies of two nodes it names by path; its header an
 - Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
 - The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing.
 - The editor's switches are "Physics" and its layers in the `Overlays` dropdown of the viewport: the same options, so each side sees what the other set. Nothing turns them off when the editor is left for the Game mode.
-- Not shown: text (separations, masses, names). Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
+- No text is shown. Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
 - While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
 
 ## Editor handles
 
-`ColliderHandles.h` tells an editor where the grips of a box, sphere or capsule collider are and what sizes a drag of one gives. Polygons, chains and subclasses have none.
+`ColliderHandles.h` gives an editor the grips of a box, sphere or capsule collider (no other, subclasses neither) and the sizes a drag gives.
 
 - The outline is of the shape a world would make now, read from the components through `ColliderShapeBuilder` and the placement of the step, so it needs no world. Enabled flags are not asked; where no shape would be made there are no handles. An editor asks every frame, so a refusal formats no message and allocates nothing.
 - A box stays symmetric about its centre and `offset` is never written. A round shape that a capsule has become keeps the handles of both its sizes.

@@ -7,6 +7,8 @@
 #include <BECore/Scene/SceneControl.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/LogRecorder.h>
+#include <Physics/Components/DistanceJointComponent.h>
+#include <Physics/Components/PrismaticJointComponent.h>
 #include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <box2d/box2d.h>
@@ -36,9 +38,20 @@ namespace BECore::Tests {
             return BallNode(name, x - kHalfBody, y - kHalfBody);
         }
 
+        String JointNode(StringView type, StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}, StringView children = {}) {
+            return Format(R"(<node name="{}"><components><component type="{}" bodyA="{}" bodyB="{}" {}>{}</component></components></node>)", name, type, bodyA, bodyB, attributes, children);
+        }
+
         String HingeNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}, StringView children = kAtPivot) {
-            return Format(R"(<node name="{}"><components><component type="RevoluteJointComponent" bodyA="{}" bodyB="{}" {}>{}</component></components></node>)", name, bodyA, bodyB, attributes,
-                          children);
+            return JointNode("RevoluteJointComponent", name, bodyA, bodyB, attributes, children);
+        }
+
+        String SliderNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}, StringView children = {}) {
+            return JointNode("PrismaticJointComponent", name, bodyA, bodyB, attributes, children);
+        }
+
+        String RodNode(StringView name, StringView bodyA, StringView bodyB, StringView attributes = {}) {
+            return JointNode("DistanceJointComponent", name, bodyA, bodyB, attributes);
         }
 
         /// A pivot at (400, 200) and a bob an arm to the right of it
@@ -68,11 +81,11 @@ namespace BECore::Tests {
                 return b2_nullBodyId;
             }
 
-            /// `scene_set` of the field @p field of the hinge of @p node to the JSON @p value
-            void Write(StringView node, StringView field, StringView value) {
+            /// `scene_set` of the field @p field of the joint of @p node to the JSON @p value
+            void Write(StringView node, StringView field, StringView value, StringView component = "RevoluteJointComponent") {
                 ControlService service;
                 RegisterSceneControl(service, [this] { return &Main(); });
-                const String params = Format(R"({{"node":"{}","component":"RevoluteJointComponent","path":"{}","value":{}}})", node, field, value);
+                const String params = Format(R"({{"node":"{}","component":"{}","path":"{}","value":{}}})", node, component, field, value);
                 const ControlReply written = CallControlText(service, 1, "scene_set", params);
                 ASSERT_TRUE(written.IsOk()) << written.ErrorMessage().c_str();
             }
@@ -85,6 +98,12 @@ namespace BECore::Tests {
             Vec2 CentreFrom(StringView node, float x, float y) const {
                 const Vec2 corner = PositionOf(node);
                 return {corner.x + kHalfBody - x, corner.y + kHalfBody - y};
+            }
+
+            /// How far the centre of the box of @p node is from (@p x, @p y)
+            float DistanceFrom(StringView node, float x, float y) const {
+                const Vec2 apart = CentreFrom(node, x, y);
+                return std::hypot(apart.x, apart.y);
             }
         };
 
@@ -333,6 +352,150 @@ namespace BECore::Tests {
         for (const ContentFinding& finding : findings.GetKept()) {
             EXPECT_NE(finding.node, "Good") << finding.message.c_str();
         }
+    }
+
+    TEST_F(PhysicsJointTest, ASliderKeepsToItsAxisAndItsMotorRunsInSceneUnitsUpToTheLimit) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}", kWorld, PivotNode("Rail", 400.0f, 200.0f), BobNode("Cart", 400.0f, 200.0f),
+                                            SliderNode("Slider", "Rail", "Cart", R"(enableMotor="true" motorSpeed="100" maxMotorForce="10")"), PivotNode("Slope", 900.0f, 200.0f),
+                                            BobNode("Sled", 900.0f, 200.0f), SliderNode("Tilted", "Slope", "Sled", {}, R"(<axis x="1" y="1"/>)"))));
+
+        Step(kStepsPerSecond);
+        EXPECT_NEAR(CentreFrom("Cart", 400.0f, 200.0f).x, 100.0f, 3.0f);
+        EXPECT_NEAR(CentreFrom("Cart", 400.0f, 200.0f).y, 0.0f, kRestTolerance);
+        const Vec2 sled = CentreFrom("Sled", 900.0f, 200.0f);
+        EXPECT_GT(sled.y, 100.0f);
+        EXPECT_NEAR(sled.x, sled.y, kRestTolerance);
+
+        ASSERT_NO_FATAL_FAILURE(Write("Slider", "upperTranslation", "150", "PrismaticJointComponent"));
+        ASSERT_NO_FATAL_FAILURE(Write("Slider", "enableLimit", "true", "PrismaticJointComponent"));
+        Step(2 * kStepsPerSecond);
+        EXPECT_NEAR(CentreFrom("Cart", 400.0f, 200.0f).x, 150.0f, 2.0f);
+
+        Component<PrismaticJointComponent>("Slider").SetMotorSpeed(-100.0f);
+        Step(kStepsPerSecond);
+        EXPECT_NEAR(CentreFrom("Cart", 400.0f, 200.0f).x, 50.0f, 3.0f);
+    }
+
+    TEST_F(PhysicsJointTest, AMirroredNodeMirrorsItsSliderWhoseSpringPullsToTheTarget) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWeightless, PivotNode("Rail", 400.0f, 200.0f), BobNode("Cart", 400.0f, 200.0f),
+                                            SliderNode("Slider", "Rail", "Cart", R"(enableSpring="true" springHertz="2" springDampingRatio="1" targetTranslation="80")"))));
+        Require(Node("Rail").FindTransform()).SetScale2D({-1.0f, 1.0f});
+
+        Step(3 * kStepsPerSecond);
+
+        EXPECT_NEAR(CentreFrom("Cart", 400.0f, 200.0f).x, -80.0f, 2.0f);
+    }
+
+    TEST_F(PhysicsJointTest, ARodKeepsTheLengthItWasMadeAtOrTheOneItIsGiven) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}", kWorld, Pendulum(), RodNode("Measured", "Pivot", "Bob"), PivotNode("Post", 900.0f, 200.0f), BobNode("Other", 900.0f + kArm, 200.0f),
+                                            RodNode("Given", "Post", "Other", R"(length="150")"))));
+
+        for (int i = 0; i < 2 * kStepsPerSecond; ++i) {
+            Step();
+            ASSERT_NEAR(DistanceFrom("Bob", 400.0f, 200.0f), kArm, 2.0f) << "step " << i;
+        }
+
+        EXPECT_NEAR(DistanceFrom("Other", 900.0f, 200.0f), 150.0f, 2.0f);
+    }
+
+    TEST_F(PhysicsJointTest, AWrittenLengthMovesASleepingPairAndZeroGivesTheMeasuredOneBack) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWeightless, Pendulum(), RodNode("Rod", "Pivot", "Bob"))));
+        Step(2 * kStepsPerSecond);
+        ASSERT_FALSE(Component<RigidBodyComponent>("Bob").IsAwake());
+
+        DistanceJointComponent& rod = Component<DistanceJointComponent>("Rod");
+        rod.SetLength(160.0f);
+        Step(2 * kStepsPerSecond);
+        EXPECT_NEAR(DistanceFrom("Bob", 400.0f, 200.0f), 160.0f, 2.0f);
+
+        rod.SetLength(0.0f);
+        Step(2 * kStepsPerSecond);
+        EXPECT_NEAR(DistanceFrom("Bob", 400.0f, 200.0f), kArm, 2.0f);
+    }
+
+    TEST_F(PhysicsJointTest, ARopeStopsAtItsMaxLengthWhereALimitWithoutOneLetsGo) {
+        constexpr StringView kSlack = R"(enableSpring="true" enableLimit="true" )";
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format("{}{}{}{}{}{}{}", kWorld, PivotNode("Pivot", 400.0f, 200.0f), BobNode("Bob", 400.0f, 220.0f), RodNode("Rope", "Pivot", "Bob", Format(R"({}maxLength="100")", kSlack)),
+                        PivotNode("Post", 900.0f, 200.0f), BobNode("Other", 900.0f, 220.0f), RodNode("Strut", "Post", "Other", Format(R"({}minLength="10")", kSlack)))));
+
+        for (int i = 0; i < 2 * kStepsPerSecond; ++i) {
+            Step();
+            ASSERT_LT(DistanceFrom("Bob", 400.0f, 200.0f), 105.0f) << "step " << i;
+        }
+
+        EXPECT_NEAR(DistanceFrom("Bob", 400.0f, 200.0f), 100.0f, 2.0f);
+        EXPECT_GT(DistanceFrom("Other", 900.0f, 200.0f), 500.0f);
+    }
+
+    TEST_F(PhysicsJointTest, TheMotorOfADistanceJointWithASpringRunsInSceneUnits) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWeightless, Pendulum(), RodNode("Winch", "Pivot", "Bob", R"(enableSpring="true" maxMotorForce="1000")"))));
+        Step();
+
+        DistanceJointComponent& winch = Component<DistanceJointComponent>("Winch");
+        winch.SetMotorSpeed(50.0f);
+        winch.SetMotorEnabled(true);
+        Step(kStepsPerSecond);
+
+        EXPECT_NEAR(DistanceFrom("Bob", 400.0f, 200.0f), kArm + 50.0f, 3.0f);
+    }
+
+    TEST_F(PhysicsJointTest, AWeldKeepsThePlaceAndTheTurnOfTwoFallingBodies) {
+        // The right one is turned a quarter, so that its anchor 60 units down in its own space is the centre of the left one
+        ASSERT_NO_FATAL_FAILURE(Load(
+            Format("{}{}{}{}", kWorld, BobNode("Left", 400.0f, 200.0f), BobNode("Right", 460.0f, 200.0f), JointNode("WeldJointComponent", "Weld", "Left", "Right", {}, R"(<anchorB x="0" y="60"/>)"))));
+        Require(Node("Right").FindTransform()).SetRotationDegrees(90.0f);
+        Component<RigidBodyComponent>("Left").SetAngularVelocity({0.0f, 0.0f, 3.0f});
+
+        Step(kStepsPerSecond);
+
+        const b2Pos left = b2Body_GetWorldCenter(BodyOf("Left"));
+        const b2Pos other = b2Body_GetWorldCenter(BodyOf("Right"));
+        EXPECT_GT(b2ToVec2(left).y, 4.0f);
+        EXPECT_NEAR(b2Length(b2SubPos(other, left)), 0.6f, 0.02f);
+        const b2Rot leftTurn = b2Body_GetRotation(BodyOf("Left"));
+        EXPECT_GT(std::abs(b2Rot_GetAngle(leftTurn)), 0.2f);
+        EXPECT_NEAR(b2RelativeAngle(leftTurn, b2Body_GetRotation(BodyOf("Right"))), 0.5f * B2_PI, kAngleTolerance);
+    }
+
+    TEST_F(PhysicsJointTest, AWeldGivesWayOnceItsAngularHertzIsWritten) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, Pendulum(), JointNode("WeldJointComponent", "Weld", "Pivot", "Bob", {}, kAtPivot))));
+        Step(kStepsPerSecond);
+        ASSERT_NEAR(CentreFrom("Bob", 400.0f, 200.0f).y, 0.0f, 5.0f);
+
+        ASSERT_NO_FATAL_FAILURE(Write("Weld", "angularHertz", "0.5", "WeldJointComponent"));
+        ASSERT_NO_FATAL_FAILURE(Write("Weld", "angularDampingRatio", "1", "WeldJointComponent"));
+        Step(3 * kStepsPerSecond);
+
+        EXPECT_GT(CentreFrom("Bob", 400.0f, 200.0f).y, 50.0f);
+    }
+
+    TEST_F(PhysicsJointTest, ValuesTheOtherKindsCannotTakeAreFindingsAndDoNotAssert) {
+        constexpr StringView kSquashed = R"(<node name="Squashed"><components><component type="TransformComponent" x="600" y="200" scaleX="0"/><component type="RigidBodyComponent" bodyType="Static"/>
+            </components></node>)";
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format("{}{}{}{}{}{}{}{}{}", kWorld, Pendulum(), kSquashed,
+                        SliderNode("Slider", "Pivot", "Bob", R"(enableLimit="true" lowerTranslation="20" upperTranslation="10" maxMotorForce="-1" targetTranslation="1e30" motorSpeed="1e30")"),
+                        SliderNode("Upward", "Pivot", "Bob", {}, R"(<axis x="0" y="0" z="1"/>)"), SliderNode("Flat", "Squashed", "Bob"),
+                        RodNode("Rod", "Pivot", "Bob", R"(length="-5" enableSpring="true" enableLimit="true" minLength="20" maxLength="10")"), RodNode("Reel", "Pivot", "Bob", R"(maxMotorForce="-1")"),
+                        JointNode("WeldJointComponent", "Weld", "Pivot", "Bob", R"(linearHertz="-1" angularDampingRatio="-1")"))));
+
+        Step(3);
+        const ContentFindings findings = Validate();
+
+        EXPECT_EQ(Counters().jointCount, 4);
+        const auto errors = [&findings](StringView node, StringView field, StringView part) { return CountFindings(findings, ContentSeverity::Error, node, field, part); };
+        EXPECT_EQ(errors("Slider", "upperTranslation", "the other way round"), 1u);
+        EXPECT_EQ(errors("Slider", "maxMotorForce", "outside"), 1u);
+        EXPECT_EQ(errors("Slider", "targetTranslation", "outside"), 1u);
+        EXPECT_EQ(errors("Slider", "motorSpeed", "outside"), 1u);
+        EXPECT_EQ(errors("Upward", "axis", "no joint"), 1u);
+        EXPECT_EQ(errors("Flat", "axis", "no joint"), 1u);
+        EXPECT_EQ(errors("Rod", "length", "outside"), 1u);
+        EXPECT_EQ(errors("Rod", "maxLength", "the other way round"), 1u);
+        EXPECT_EQ(errors("Reel", "maxMotorForce", "outside"), 1u);
+        EXPECT_EQ(errors("Weld", "linearHertz", "outside"), 1u);
+        EXPECT_EQ(errors("Weld", "angularDampingRatio", "outside"), 1u);
     }
 
     TEST_F(PhysicsJointTest, ANodeFileIsAskedForItsPathsButNotWhereTheyLead) {
