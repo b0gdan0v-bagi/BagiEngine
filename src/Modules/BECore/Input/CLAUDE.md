@@ -1,6 +1,6 @@
 # Input
 
-`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at` and `wheel_at` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
+`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at`, `wheel_at` and `scene_click` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
 
 ## The walk
 
