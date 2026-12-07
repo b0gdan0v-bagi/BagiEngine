@@ -30,16 +30,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import artgen  # noqa: E402
+import artgen_ci  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
 from artgen_generators import Cancelled, GenerationError  # noqa: E402
 
-SUBJECT_ENV = "ARTGEN_SUBJECT"
+SUBJECT_ENV = artgen_ci.SUBJECT_ENV
 MAX_SUBJECT = 200
 MIN_COUNT = 1
-# The folder of a run, `/`-separated as a pipeline's `artifacts` path writes it
-CI_OUT = "artgen/out/ci"
+CI_OUT = artgen_ci.CI_OUT
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_REFUSED = 2

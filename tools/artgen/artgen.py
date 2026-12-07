@@ -9,9 +9,15 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
     python3 tools/artgen/artgen.py check    <png>... [--preset <name or file> [--game-root <game repository>]] [--json]
+    python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
+                                            [--check <pipelines.toml>]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
 channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened.
+
+`pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
+`--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
+presets or ci_generate.py, one line each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
 
 `generate` makes up to `--extra` more images (on the next seeds) while fewer than `--min-pass` pass their checks; both default to
 the preset's `regenerate`, and a run still short at the limit exits 0 (the verdicts are in the provenance).
@@ -38,6 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import artgen_checks  # noqa: E402
+import artgen_ci  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
@@ -49,6 +56,7 @@ EXIT_FAILED = 1
 EXIT_NOT_INSTALLED = 2
 EXIT_USAGE = 2  # `check`: a file or a preset that cannot be read
 EXIT_CANCELLED = 130
+EXIT_SKIPPED = 77  # the convention of the tests: this machine cannot run it
 DEFAULT_REFERENCE_MODE = "init"
 
 
@@ -175,6 +183,18 @@ def cmd_generate(args):
     return EXIT_OK
 
 
+def cmd_pipeline(args):
+    if args.check:
+        if sys.version_info < (3, 11):
+            print("skipped: reading pipelines.toml needs Python 3.11")
+            return EXIT_SKIPPED
+        problems = artgen_ci.check(args.check, args.game_root, args.engine_dir, args.name)
+        print("\n".join(problems) if problems else "ok")
+        return EXIT_FAILED if problems else EXIT_OK
+    print(artgen_ci.block(args.game_root, args.engine_dir, args.name, args.title), end="")
+    return EXIT_OK
+
+
 def check_line(path, verdict):
     if verdict is None:
         return f"{path}: not applicable (no alpha channel)"
@@ -236,10 +256,17 @@ def main(argv=None):
     check.add_argument("--preset", help="a preset name or .json file whose thresholds are used (default: the defaults)")
     check.add_argument("--game-root", help="the game repository, to find the preset")
     check.add_argument("--json", action="store_true")
+    pipeline = sub.add_parser("pipeline", help="print or check the artgen block of a game's pipelines.toml")
+    pipeline.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
+    pipeline.add_argument("--engine-dir", default="engine", help="where the game's CI steps find the engine (default engine)")
+    pipeline.add_argument("--name", default="artgen", help="the pipeline's name in pipelines.toml (default artgen)")
+    pipeline.add_argument("--title", help="the game's name in the pipeline's title (default: the game folder's name)")
+    pipeline.add_argument("--check", metavar="FILE", help="check this pipelines.toml against the presets instead of printing the block")
     args = parser.parse_args(argv)
     try:
-        return {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check}[args.command](args)
-    except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError) as error:
+        commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "pipeline": cmd_pipeline}
+        return commands[args.command](args)
+    except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_USAGE if args.command == "check" else EXIT_FAILED
 
