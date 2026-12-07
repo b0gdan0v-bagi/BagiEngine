@@ -12,6 +12,7 @@
     <item component="Camera3DComponent" field="fovYDegrees" text="The full vertical angle the camera sees, in degrees; the width follows the shape of the output." />
     <item component="Camera3DComponent" field="nearPlane" text="The near end of what the camera sees, in world units; above 0." />
     <item component="ChangeToRandomColorDebugComponent" field="actionFilter" text="Debug helper: this action gives the quad of the node a random colour; empty reacts to any action." />
+    <item component="Clickable3DComponent" field="actionName" text="The action a click on a mesh of the node, or of a node below it, emits; empty takes no click." />
     <item component="ClickableComponent" field="actionName" text="The action a click on the node emits; empty emits none." />
     <item component="ClickableComponent" field="blocksInput" text="Takes the press, the release and the motion over the shape even with no action, and emits nothing: a shield for what is drawn below." />
     <item component="ClickableComponent" field="shape" text="The clickable area inside the node's rect: the rect itself, or the ellipse inscribed in it." />

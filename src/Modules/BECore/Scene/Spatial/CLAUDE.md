@@ -1,6 +1,6 @@
 # 3D in a scene
 
-Three components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them.
+Three components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, and for the pointer targets of "Pointer targets".
 
 | Component | What it takes from its node |
 |-----------|------------------------------|
@@ -29,6 +29,15 @@ What is hit is what the picture shows, to the precision of a box:
 - Only a point between the near and the far plane: a box the near plane cuts is not hit where its front is cut away.
 - Not a size that draws nothing, nor a matrix with no inverse (a scale of 0). Textures and tint alpha are not read.
 - Of two at one depth, the first registered.
+
+## Pointer targets
+
+`PointerTarget3DComponent` is the `PointerTargetComponent` of 3D: the same callbacks, press and hover (`Input/CLAUDE.md`, "The walk"); a game derives from it. `Clickable3DComponent` (`actionName`) emits an action on a press and takes nothing while the name is empty.
+
+- It is asked after every 2D handler, whatever its 2D layer, since all of them are drawn over the 3D. No 2D clip or shape applies to it, and a 2D quad without a target does not stop a click.
+- The target of a mesh is the first enabled one on its node or above, so one target serves a tile built of several meshes.
+- **Every shown mesh covers what is behind it,** with a target or without: a target holds a point only where the nearest mesh is its own.
+- One pick per event: `FindTargetAt()` keeps its answer under `UIInput::GetDispatchSerial()` for the other targets of the dispatch, and drops it when a mesh renderer, a camera or a target joins or leaves. What a callback only moves is seen from the next event.
 
 ## Materials
 

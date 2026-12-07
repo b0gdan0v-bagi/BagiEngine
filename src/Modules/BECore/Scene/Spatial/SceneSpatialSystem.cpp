@@ -1,6 +1,7 @@
 #include "SceneSpatialSystem.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Scene/Scene.h>
@@ -8,6 +9,7 @@
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Events/ApplicationEvents.h>
 
@@ -197,6 +199,29 @@ namespace BECore {
         return nearest;
     }
 
+    const PointerTarget3DComponent* SceneSpatialSystem::FindTargetAt(const Vec2& outputPoint) {
+        const Optional<uint64_t> dispatch = CoreManager::GetUIInput().GetDispatchSerial();
+        if (dispatch && _targetPick && _targetPick->dispatch == *dispatch && _targetPick->point == outputPoint) {
+            return _targetPick->target;
+        }
+        const Optional<SpatialHit> hit = PickAt(outputPoint);
+        const PointerTarget3DComponent* const target = hit ? FindTargetOf(*hit->mesh) : nullptr;
+        if (dispatch) {
+            _targetPick = TargetPick{*dispatch, outputPoint, target};
+        }
+        return target;
+    }
+
+    const PointerTarget3DComponent* SceneSpatialSystem::FindTargetOf(const MeshRendererComponent& mesh) const {
+        for (const SceneNode* node = &mesh.GetNode(); node != nullptr; node = node->GetParent()) {
+            const auto found = std::find_if(_targets.begin(), _targets.end(), [node](const PointerTarget3DComponent* target) { return target->IsEnabled() && target->TryGetNode() == node; });
+            if (found != _targets.end()) {
+                return *found;
+            }
+        }
+        return nullptr;
+    }
+
     SceneSpatialSystem::SharedMesh* SceneSpatialSystem::FindMesh(const SpatialMeshKey& key) {
         const auto found = std::find_if(_meshes.begin(), _meshes.end(), [&key](const SharedMesh& shared) { return shared.key == key; });
         return found != _meshes.end() ? &*found : nullptr;
@@ -264,18 +289,22 @@ namespace BECore {
 
     void SceneSpatialSystem::AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         _renderers.push_back(&component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         RemoveFrom(_renderers, component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         _cameras.push_back(&component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         RemoveFrom(_cameras, component);
+        _targetPick.reset();
     }
 
     void SceneSpatialSystem::AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
@@ -284,6 +313,16 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
         RemoveFrom(_lights, component);
+    }
+
+    void SceneSpatialSystem::AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {
+        _targets.push_back(&component);
+        _targetPick.reset();
+    }
+
+    void SceneSpatialSystem::RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {
+        RemoveFrom(_targets, component);
+        _targetPick.reset();
     }
 
 }  // namespace BECore

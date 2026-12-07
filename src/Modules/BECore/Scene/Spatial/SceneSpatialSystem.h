@@ -18,6 +18,7 @@ namespace BECore {
     class DirectionalLightComponent;
     class IRenderer;
     class MeshRendererComponent;
+    class PointerTarget3DComponent;
     class Scene;
 
     /// What SceneSpatialSystem::PickAt() found
@@ -27,7 +28,8 @@ namespace BECore {
     };
 
     /**
-     * @brief The 3D of one scene: its mesh renderers, cameras and lights, and what they hold on the renderer (`Scene/Spatial/CLAUDE.md`)
+     * @brief The 3D of one scene: its mesh renderers, cameras, lights and pointer targets, and what they hold on the renderer
+     * (`Scene/Spatial/CLAUDE.md`)
      *
      * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
      * WaitIdle(), for another renderer, with the scene and on the application's clean-up, after which it draws nothing.
@@ -57,9 +59,17 @@ namespace BECore {
          * (`Scene/Spatial/CLAUDE.md`, "Picking").
          *
          * Reads the components as they are now and needs no GPU device. Empty without a camera, before the first draw and off the output.
-         * Allocates nothing.
+         * Allocates nothing but what a transform makes at its first read.
          */
         [[nodiscard]] Optional<SpatialHit> PickAt(const Vec2& outputPoint) const;
+
+        /**
+         * @brief The 3D pointer target under @p outputPoint: that of the mesh PickAt() finds there, null without a mesh or a target of it
+         *
+         * Inside a dispatch of UIInput the pick is made once and kept for every target that asks about the same point, until a mesh
+         * renderer, a camera or a target joins or leaves. Outside one it is made at every call.
+         */
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetAt(const Vec2& outputPoint);
 
         void AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
         void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
@@ -67,6 +77,8 @@ namespace BECore {
         void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
         void RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
+        void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
+        void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
 
     private:
         struct SharedMesh {
@@ -76,6 +88,15 @@ namespace BECore {
             uint64_t lastFill = 0;  // the last Fill() that found a renderer component of this key
         };
 
+        /// The last FindTargetAt() of a dispatch
+        struct TargetPick {
+            uint64_t dispatch = 0;
+            Vec2 point;
+            const PointerTarget3DComponent* target = nullptr;  // compared only
+        };
+
+        /// The first enabled target on the node of @p mesh, else on the nearest node above that has one
+        [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const MeshRendererComponent& mesh) const;
         [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
         SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
         [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);
@@ -90,6 +111,8 @@ namespace BECore {
         Vector<const MeshRendererComponent*> _renderers;
         Vector<const Camera3DComponent*> _cameras;
         Vector<const DirectionalLightComponent*> _lights;
+        Vector<const PointerTarget3DComponent*> _targets;
+        Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
