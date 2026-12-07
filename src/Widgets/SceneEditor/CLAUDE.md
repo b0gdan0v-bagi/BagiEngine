@@ -65,11 +65,12 @@ The asset `FieldHelpPanel` (hidden until `view.fieldHelp`) over `FieldHelpPanelM
 
 ## The transform and the rect
 
-`InspectorNumbers.h` (no ImGui) says which numbers stand in place of the stored fields: a `RectComponent`'s size and pivot, and for a planar `TransformComponent` the position, the turn in degrees and the scale of 2D. A transform with a depth, a depth scale or a turn off the Z axis is drawn field by field, the rotation as its quaternion.
+`InspectorNumbers.h` (no ImGui) says which numbers stand in place of the stored fields: a `RectComponent`'s size and pivot, and for a `TransformComponent` the position, the turn in degrees and the scale, of 2D or of 3D. The 3D view is for a node with a spatial component (`IComponent::IsSpatial()`) and for a transform with a depth, a depth scale or a turn off the Z axis; its angles are Euler angles (`Math/Quat.h`), the file keeps the quaternion.
 
-- The numbers are read and written through the component's accessors and drawn by the generic visitor under the serialized names, so touch marks, default marks, reset, help and undo work on the stored fields. The mark of a field no number stands for has a line of its own.
+- The numbers are read and written through the component's accessors and drawn by the generic visitor as the fields they stand for (the three angles together as `rotation`), so touch marks, default marks, reset, help and undo work on the stored fields. The mark of a field no number stands for has a line of its own.
 - A write of the generic visitor goes past the setters, so after one on a component whose `IComponent::WantsInspectorWrites()` is true (the transform and the rect, which cache a place) the inspector calls `OnPropertyWritten({})`.
-- A transform drawn field by field stays so while an item is held: a drag that takes `z` back to 0 would otherwise change the view under the pointer.
+- A transform shown in 3D stays so while an item is held: a drag that takes `z` back to 0 would otherwise change the view under the pointer.
+- Written angles are shown as written while the stored quaternion is the one they made (a pitch past 90 degrees would otherwise jump), and an angle written as it is shown writes nothing.
 - The remote inspector shows the stored fields.
 
 ## Numbers
