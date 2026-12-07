@@ -2,7 +2,7 @@
 
 ## Overview
 
-2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (`src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and a bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## World (`PhysicsWorld2D`)
 
@@ -19,7 +19,7 @@ Positions, sizes, offsets and linear velocities are in scene units (+Y down, as 
 
 - A body needs a `RigidBodyComponent` and a `TransformComponent`. Its origin is the pivot of the node's box in the world.
 - A collider belongs to the body of its node, else of the nearest ancestor with a `RigidBodyComponent`, disabled or refused ones included; with none it takes no part. Its offset is from the centre of its node's box; geometry and offset are scaled by the scales from its node up. A box turned under a body whose scale is uneven becomes a parallelogram; a circle stays round, as large as the larger stretch.
-- Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), made with `b2CreateChain` so a record holds a shape or a chain, and has no mass, so a dynamic body refuses it. A mirroring scale reverses the order of a chain's points to keep the solid side.
+- Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), and has no mass, so a dynamic body refuses it.
 - A disabled body stays in the world, switched off, and starts with the velocities of its fields when switched on; a disabled collider has no shape. **A dynamic body without mass (no enabled shape with a density) is not pulled by gravity.**
 - Layers are names; a world gives each a bit as a shape first asks for it, and a mask is the layers a shape meets.
 
@@ -32,15 +32,26 @@ No number of a file or a client reaches Box2D unchecked (`Internal/PhysicsRules`
 
 ## A step
 
-In the simulation pass (after the fixed one): what came and went (a world just built takes bodies, then shapes, in **tree order**, later ones in the order they registered), then **writes from outside**, `b2World_Step`, the move events write the transforms of the bodies that moved, and the contacts of the step are copied out ("Contacts").
+In the simulation pass (after the fixed one): what came and went (a world just built takes bodies, then shapes, then joints, in **tree order**, later ones in the order they registered), then **writes from outside**, `b2World_Step`, the move events write the transforms of the bodies that moved, and the contacts of the step are copied out ("Contacts").
 
 - Writes from outside are found by comparing: a body keeps what it last took from its node or wrote into it (local pose, pivot, the composed pose above), a shape where it was last put (`ColliderPlacement`). So a setter, a tween, a drag or an undo needs no hook, and what nobody touched is neither remade nor rewritten.
 - The body's own transform or box changed: a **teleport**, velocity kept. Only a parent moved: a static or dynamic body teleports, a kinematic one is **driven** there (`b2Body_SetTargetTransform`) on top of its own velocity, which it gets back after the step; a way too long for Box2D's speed cap is a teleport. What touched a teleported or reshaped body wakes, before and after the step.
 - Parents are read ahead of the step, so a **static or kinematic child of a body that moves in the step follows one step later**.
-- Ownership is read again when a body or a collider comes or leaves, a body type is written, or `Scene::GetMoveCount()` moved.
+- Ownership and the targets of joints are read again when a body or a collider comes or leaves, a body type is written, a joint comes or is repathed, or `Scene::GetMoveCount()` moved.
 - Fields are not compared: a write reaches the live world through a setter or `OnPropertyWritten(field)`; with no field named, a body applies only the fields that differ from what it last took, so an inspector edit of the damping keeps the velocity reached.
 - A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A kinematic body writes nothing it has no velocity for: its node is the exact statement of where it was carried.
-- A component that leaves takes its body or shape at once; what is added waits for the step.
+- A component that leaves takes its body, shape or joint at once; what is added waits for the step.
+
+## Joints
+
+A `JointComponent` (revolute, prismatic, distance, weld) joins the bodies of two nodes it names by path; its header and those of the kinds say what the fields mean and their units (`Internal/PhysicsJointSync`).
+
+- A joint is made at a step once both paths lead to a body that is in the world. It goes with either body, with its component or while that is disabled, and is made anew when the paths lead to other bodies. Making or removing one wakes both bodies; without it two that overlap collide again.
+- **The zero** of a joint is how the two bodies are turned against each other as it is made, and a distance joint's `length` of 0 the way between its anchors then, so what is authored in place stays there. Both are kept until the joint is made anew.
+- Only a slider has frames turned by its `axis`, taken through the scales of body A's node. Its default is along Z, as a hinge's, so **a 2D slider has to set its axis**. Box2D holds a distance joint without `enableSpring` rigid, whatever its limit and motor say.
+- **No joint:** a path to no node, or to one without a `RigidBodyComponent` of its own; both the same body; an anchor or axis Box2D cannot take. A body that is itself refused or not yet made gives no joint and no message of the joint's.
+- A write reaches the joint at the next step, which keeps it (and its zero) unless the bodies changed; anchors and a slider's axis are read at every step. What changes a joint, or moves or reshapes one of its bodies, wakes both.
+- Paths are read when ownership is ("A step"): a rename alone re-reads nothing.
 
 ## Pause, step and statistics
 
@@ -70,7 +81,7 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - One channel for all scenes (`Events/CLAUDE.md`): a subscriber filters on `self.node` or `self.collider`.
 - It comes after the solver, which has already pushed the two shapes apart: a one-sided platform cannot be made with it.
 
-**Contact actions** are the same from data: `enterAction` (a touch or a sensor begins), `exitAction` (it ends) and `hitAction` of a collider name an `InputEvents::ActionEvent` of the same delivery, which Bindings, `burstAction` of an emitter and the control API hear as any other. **Meant for sensors and rare hits, not for thousands of contacts a frame:** every listener filters every one; code that reads many reads the arrays.
+**Contact actions** are the same from data: `enterAction` (a touch or a sensor begins), `exitAction` (it ends) and `hitAction` of a collider name an `InputEvents::ActionEvent` of the same delivery, which Bindings, `burstAction` of an emitter and the control API hear as any other. **Meant for sensors and rare hits, not for thousands of contacts a frame:** every listener filters every one.
 
 - The value is the name of the other side's body node.
 - Each side sends its own (what entered a sensor too), by the rules of the event above, the event first. Neither needs the other: no `reportContacts` for an action.
@@ -84,14 +95,14 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 
 - Layers of the options: shape outlines in Box2D's colours, which tell the body type and sleep apart; contact points and normals; the boxes of the broad phase; joints, however they were made.
 - Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
-- The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing. A headless `screenshot` shows the result.
+- The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing.
 - The editor's switches are "Physics" and its layers in the `Overlays` dropdown of the viewport: the same options, so each side sees what the other set. Nothing turns them off when the editor is left for the Game mode.
-- Not shown: text (separations, masses, names). Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
+- No text is shown. Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
 - While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
 
 ## Editor handles
 
-`ColliderHandles.h` tells an editor where the grips of a box, sphere or capsule collider are and what sizes a drag of one gives. Polygons, chains and subclasses have none.
+`ColliderHandles.h` gives an editor the grips of a box, sphere or capsule collider (no other, subclasses neither) and the sizes a drag gives.
 
 - The outline is of the shape a world would make now, read from the components through `ColliderShapeBuilder` and the placement of the step, so it needs no world. Enabled flags are not asked; where no shape would be made there are no handles. An editor asks every frame, so a refusal formats no message and allocates nothing.
 - A box stays symmetric about its centre and `offset` is never written. A round shape that a capsule has become keeps the handles of both its sizes.
@@ -99,7 +110,7 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 
 ## 3D-ready data
 
-Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so a 3D world can read the same content. The 2D world reads x and y of a vector, z of an angular velocity, and the heading of a rotation.
+Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so a 3D world can read the same content. The 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
 
 ## Hooks (`Box2dRuntime`)
 
@@ -123,7 +134,7 @@ The same steps give the same bits on every platform and with any number of worke
 - every source that includes a Box2D header compiles with `BE_DETERMINISTIC_FLOAT_OPTION` (`cmake/BagiEngine.cmake`; Box2D's inline math compiles in the includer), and never with fast math;
 - Box2D keeps upstream's SIMD choice and single precision (`src/Modules/box2d/CMakeLists.txt`); on the web that is WebAssembly SIMD, so every page needs a browser that has it (`tools/web/CLAUDE.md`).
 
-The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` steps the scene of `box2d/shared/determinism.c` and expects the numbers of its header (Box2D and the bridge). `PhysicsDeterminismTest` steps `tests/BECore/Physics/data/DeterminismScene.xml` (every shape, a pile, a kinematic turner, a compound body, a chain ground, bodies under a turned and scaled parent), and `DeterminismReference.txt` holds, per body, the bits of the position and the turn it wrote: the same at 1 and 8 threads, after a snapshot restore and from the binary form of the scene. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof (the engine tests do not run on the web or Android).
+The other modules are compiled with floating-point contraction, so a value that must be bit-equal across platforms is computed inside this module: every number that reaches Box2D or a transform comes from the local values of the transforms, composed with Box2D's inline math (`Internal/PhysicsPose`), never from the world cache of `TransformComponent`, `Mat4`, `Affine2D` or the trigonometry of libm. There are two references. `Box2dDeterminismTest` steps the scene of `box2d/shared/determinism.c` and expects the numbers of its header (Box2D and the bridge). `PhysicsDeterminismTest` steps `tests/BECore/Physics/data/DeterminismScene.xml` (every shape, a pile, a kinematic turner, a compound body, a chain ground, bodies under a turned and scaled parent, a group per kind of joint), and `DeterminismReference.txt` holds, per body, the bits of the position and the turn it wrote: the same at 1 and 8 threads, after a snapshot restore and from the binary form of the scene. A miss means the build or the math changed, not that a number needs updating; the file is replaced by hand, from the lines the failing test prints, only when the scene changed on purpose. It was taken on arm64 macOS: a Windows or x86 build giving the same lines is the cross-platform proof (the engine tests do not run on the web or Android).
 
 ## A new Box2D tag
 
@@ -131,4 +142,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step, contacts and their actions sent to subscribers) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step, contacts and their actions sent to subscribers, joints of every kind, one dragged and two written each step) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.

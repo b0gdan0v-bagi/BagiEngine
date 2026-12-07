@@ -5,12 +5,14 @@
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Scene/Scene.h>
 #include <Physics/Components/ColliderComponent.h>
+#include <Physics/Components/JointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Internal/PhysicsBodySync.h>
 #include <Physics/Internal/PhysicsColliderSync.h>
 #include <Physics/Internal/PhysicsContactSync.h>
 #include <Physics/Internal/PhysicsDebugRender.h>
+#include <Physics/Internal/PhysicsJointSync.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <TaskSystem/TaskManager.h>
@@ -111,12 +113,14 @@ namespace BECore {
         BE_PROFILE_SCOPE("PhysicsWorld2D::Step");
         _state->bodies.Compact();
         _state->colliders.Compact();
+        _state->joints.Compact();
         if (!IsBuilt() && !Build(component)) {
             return false;
         }
         ReadStructure();
         SyncPhysicsBodies(*_state, deltaTime);
         SyncPhysicsColliders(*_state);
+        SyncPhysicsJoints(*_state);
         {
             BE_PROFILE_SCOPE("b2World_Step");
             b2World_Step(_state->world, deltaTime, _state->subSteps);
@@ -226,6 +230,25 @@ namespace BECore {
         record.reported = false;
     }
 
+    void PhysicsWorld2D::AddJoint(JointComponent& component, PassKey<JointComponent>) {
+        _state->joints.Add(component);
+        _state->structureStale = true;
+    }
+
+    void PhysicsWorld2D::RemoveJoint(JointComponent& component, PassKey<JointComponent>) {
+        DestroyPhysicsJoint(_state->joints.Get(component));
+        _state->joints.Remove(component);
+    }
+
+    void PhysicsWorld2D::ApplyChange(const JointComponent& component, StringView field, PassKey<JointComponent>) {
+        PhysicsJointRecord& record = _state->joints.Get(component);
+        record.stale = true;
+        record.refused = PhysicsJointRefusal::None;
+        if (field.empty() || field == "bodyA" || field == "bodyB") {
+            _state->structureStale = true;
+        }
+    }
+
     bool PhysicsWorld2D::Build(const PhysicsWorld2DComponent& settings) {
         PhysicsWorld2DState& state = *_state;
         ThreadPool* const pool = CoreManager::GetTaskManager().GetThreadPool();
@@ -269,6 +292,9 @@ namespace BECore {
         for (PhysicsColliderRecord& record : state.colliders.GetAll()) {
             record = PhysicsColliderRecord{record.component};
         }
+        for (PhysicsJointRecord& record : state.joints.GetAll()) {
+            record = PhysicsJointRecord{record.component};
+        }
         state.structureStale = true;
         state.layers.Clear();
         ClearPhysicsContacts(state);
@@ -279,6 +305,7 @@ namespace BECore {
         NumberComponents(_scene.GetRootNode(), order);
         _state->bodies.Sort(order);
         _state->colliders.Sort(order);
+        _state->joints.Sort(order);
     }
 
     void PhysicsWorld2D::ReadStructure() {
@@ -294,6 +321,9 @@ namespace BECore {
         for (PhysicsColliderRecord& record : state.colliders.GetAll()) {
             const SceneNode* const node = FindBodyNode(record.component->GetNode());
             record.owner = node != nullptr ? FindBodyComponent(*node) : nullptr;
+        }
+        for (PhysicsJointRecord& record : state.joints.GetAll()) {
+            record.targets = FindPhysicsJointTargets(_scene.GetRootNode(), *record.component, state.pathSegment);
         }
     }
 

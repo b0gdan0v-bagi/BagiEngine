@@ -11,6 +11,7 @@ namespace BECore {
 
     class ColliderComponent;
     class IRenderer;
+    class JointComponent;
     class PhysicsWorld2DComponent;
     class RigidBodyComponent;
     class Scene;
@@ -18,7 +19,7 @@ namespace BECore {
     struct PhysicsWorld2DState;
 
     /**
-     * @brief The 2D physics of one scene: the registry of its bodies and colliders and, from the first step until the world component leaves, the
+     * @brief The 2D physics of one scene: the registry of its bodies, colliders and joints and, from the first step until the world component leaves, the
      * Box2D world made of them (`Physics/CLAUDE.md`)
      *
      * A physics component makes it as it is attached. It steps for the first PhysicsWorld2DComponent of the scene; without one nothing is simulated.
@@ -69,13 +70,18 @@ namespace BECore {
         /// After a field of the collider was written from outside: its shape is made anew at the next step
         void ApplyChange(const ColliderComponent& component, PassKey<ColliderComponent>);
 
+        void AddJoint(JointComponent& component, PassKey<JointComponent>);
+        void RemoveJoint(JointComponent& component, PassKey<JointComponent>);
+        /// After a field of the joint was written, @p field its name, empty when the writer does not say which
+        void ApplyChange(const JointComponent& component, StringView field, PassKey<JointComponent>);
+
     private:
         /// Makes the Box2D world with the settings of @p settings; false when Box2D has no place for one more
         bool Build(const PhysicsWorld2DComponent& settings);
         /// Destroys the Box2D world; the components stay registered
         void Drop();
         void SortRecordsByTree();
-        /// Reads again who owns each collider and what stands above each body, after a change of the components or a move of a node
+        /// Reads again who owns each collider, which bodies each joint names and what stands above each body, after a change of the components or a move of a node
         void ReadStructure();
 
         Scene& _scene;
