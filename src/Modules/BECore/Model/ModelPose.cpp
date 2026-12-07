@@ -51,6 +51,21 @@ namespace BECore {
             return {unit.x, unit.y, unit.z, unit.w};
         }
 
+        void ApplyChannel(const ModelChannel& channel, float time, ModelTransform& local) {
+            const Vec4 value = SampleChannel(channel, time);
+            switch (channel.path) {
+                case ModelChannelPath::Translation:
+                    local.translation = value.XYZ();
+                    break;
+                case ModelChannelPath::Rotation:
+                    local.rotation = ToQuat(value);
+                    break;
+                case ModelChannelPath::Scale:
+                    local.scale = value.XYZ();
+                    break;
+            }
+        }
+
     }  // namespace
 
     void ResetToRest(const ModelData& model, ModelPose& pose) {
@@ -112,20 +127,19 @@ namespace BECore {
     void SampleClip(const ModelClip& clip, float time, ModelPose& pose) {
         for (const ModelChannel& channel : clip.channels) {
             ASSERT(channel.node < pose.locals.size(), "the pose is not of the model of the clip");
-            ModelTransform& local = pose.locals[channel.node];
-            const Vec4 value = SampleChannel(channel, time);
-            switch (channel.path) {
-                case ModelChannelPath::Translation:
-                    local.translation = value.XYZ();
-                    break;
-                case ModelChannelPath::Rotation:
-                    local.rotation = ToQuat(value);
-                    break;
-                case ModelChannelPath::Scale:
-                    local.scale = value.XYZ();
-                    break;
+            ApplyChannel(channel, time, pose.locals[channel.node]);
+        }
+    }
+
+    ModelTransform SampleNode(const ModelData& model, const ModelClip& clip, uint32_t node, float time) {
+        ASSERT(node < model.nodes.size(), "no such node");
+        ModelTransform local = model.nodes[node].rest;
+        for (const ModelChannel& channel : clip.channels) {
+            if (channel.node == node) {
+                ApplyChannel(channel, time, local);
             }
         }
+        return local;
     }
 
     void ComputeWorldMatrices(const ModelData& model, const ModelPose& pose, Vector<Mat4>& world) {

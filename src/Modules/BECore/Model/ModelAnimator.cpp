@@ -27,6 +27,13 @@ namespace BECore {
             return result < duration ? result : 0.0f;
         }
 
+        /// The mean share of the incoming side of a fade over a step of @p seconds, so what it weighs does not depend on the frame rate
+        float MeanFadeShare(float elapsed, float duration, float seconds) {
+            const float ramp = eastl::min(seconds, duration - elapsed);
+            const float rampShare = (elapsed + ramp * 0.5f) / duration;
+            return (rampShare * ramp + (seconds - ramp)) / seconds;
+        }
+
     }  // namespace
 
     Optional<uint32_t> FindClip(const ModelData& model, PoolString name) {
@@ -36,6 +43,25 @@ namespace BECore {
             }
         }
         return std::nullopt;
+    }
+
+    Optional<uint32_t> FindRootJoint(const ModelData& model) {
+        Optional<uint32_t> top;
+        size_t topDepth = 0;
+        if (model.skins.empty()) {
+            return top;
+        }
+        for (const uint32_t joint : model.skins.front().joints) {
+            size_t depth = 0;
+            for (Optional<uint32_t> parent = model.nodes[joint].parent; parent; parent = model.nodes[*parent].parent) {
+                ++depth;
+            }
+            if (!top || depth < topDepth) {
+                top = joint;
+                topDepth = depth;
+            }
+        }
+        return top;
     }
 
     ModelAnimator::ModelAnimator(const ModelData& model) : _model(&model) {
@@ -74,7 +100,7 @@ namespace BECore {
             return;
         }
         BeginFade(played, playback.fade);
-        played.current = {.clip = playback.clip, .time = 0.0f, .speed = speed, .loop = playback.loop};
+        played.current = {.clip = playback.clip, .time = 0.0f, .speed = speed, .loop = playback.loop, .isAtStart = true};
     }
 
     void ModelAnimator::Stop(uint32_t layer, float fade) {
@@ -96,6 +122,7 @@ namespace BECore {
         Track& track = _layers[layer].current;
         if (track.clip && std::isfinite(time)) {
             track.time = ClipTime(time, _model->clips[*track.clip].duration, track.loop);
+            track.isAtStart = false;
         }
     }
 
@@ -120,32 +147,132 @@ namespace BECore {
         return _layers[layer].fadeDuration > 0.0f;
     }
 
-    void ModelAnimator::Advance(float seconds) {
-        if (!(PositiveOrZero(seconds) > 0.0f)) {
-            return;
-        }
-        for (Layer& layer : _layers) {
-            AdvanceTrack(layer.current, seconds);
-            if (!(layer.fadeDuration > 0.0f)) {
+    void ModelAnimator::SetEvents(Span<const ModelClipEvent> events) {
+        _events.clear();
+        for (const ModelClipEvent& event : events) {
+            ASSERT(event.clip < _model->clips.size(), "no such clip");
+            const ModelClip& clip = _model->clips[event.clip];
+            if (!(event.time >= 0.0f && event.time <= clip.duration)) {
+                LOG_WARNING("[ModelAnimator] The event '{}' at {} s never fires: clip '{}' is {} s long", event.name.ToStringView(), event.time, clip.name.ToStringView(), clip.duration);
                 continue;
             }
-            if (!layer.isFromFrozen) {
-                AdvanceTrack(layer.outgoing, seconds);
+            const auto later = eastl::upper_bound(_events.begin(), _events.end(), event.time, [](float time, const ModelClipEvent& other) { return time < other.time; });
+            _events.insert(later, event);
+        }
+    }
+
+    void ModelAnimator::SetRootMotion(Optional<uint32_t> node) {
+        ASSERT(!node || *node < _model->nodes.size(), "no such node");
+        _rootNode = node;
+    }
+
+    Vec3 ModelAnimator::Advance(float seconds, Vector<ModelPassedEvent>* passed) {
+        Vec3 motion;
+        if (!(PositiveOrZero(seconds) > 0.0f)) {
+            return motion;
+        }
+        for (uint32_t index = 0; index < GetLayerCount(); ++index) {
+            Layer& layer = _layers[index];
+            const ClipStep step = AdvanceTrack(layer.current, seconds);
+            if (passed && layer.current.clip && layer.weight > 0.0f) {
+                AppendPassed(index, *layer.current.clip, step, *passed);
+            }
+            const bool isBaseWithRoot = index == 0 && _rootNode;
+            if (!(layer.fadeDuration > 0.0f)) {
+                if (isBaseWithRoot) {
+                    motion = RootMotion(layer.current, step) * layer.weight;
+                }
+                continue;
+            }
+            const float share = MeanFadeShare(layer.fadeElapsed, layer.fadeDuration, seconds);
+            // What is kept still walks nowhere
+            const ClipStep outgoingStep = layer.isFromFrozen ? ClipStep{} : AdvanceTrack(layer.outgoing, seconds);
+            if (isBaseWithRoot) {
+                const Vec3 outgoing = layer.isFromFrozen ? Vec3{} : RootMotion(layer.outgoing, outgoingStep);
+                motion = (RootMotion(layer.current, step) * share + outgoing * (1.0f - share)) * layer.weight;
             }
             layer.fadeElapsed += seconds;
             if (layer.fadeElapsed >= layer.fadeDuration) {
                 layer.fadeDuration = 0.0f;
             }
         }
+        return motion;
     }
 
-    void ModelAnimator::AdvanceTrack(Track& track, float seconds) const {
+    ModelAnimator::ClipStep ModelAnimator::AdvanceTrack(Track& track, float seconds) const {
+        ClipStep step;
         if (!track.clip) {
+            return step;
+        }
+        const float duration = _model->clips[*track.clip].duration;
+        step.from = track.time;
+        step.includesFrom = track.isAtStart;
+        // In doubles: a long step at a high speed is past what a float holds
+        step.length = static_cast<double>(seconds) * track.speed;
+        const double next = static_cast<double>(track.time) + step.length;
+        track.time = ClipTime(next, duration, track.loop);
+        track.isAtStart = false;
+        step.to = track.time;
+        if (track.loop && duration > 0.0f) {
+            step.wraps = std::round((next - step.to) / duration);
+        }
+        return step;
+    }
+
+    void ModelAnimator::AppendPassed(uint32_t layer, uint32_t clip, const ClipStep& step, Vector<ModelPassedEvent>& passed) const {
+        const float duration = _model->clips[clip].duration;
+        const auto isAhead = [&step](float time) { return time > step.from || (step.includesFrom && time >= step.from); };
+        const auto append = [&](bool ahead, float end) {
+            for (const ModelClipEvent& event : _events) {
+                if (event.clip == clip && isAhead(event.time) == ahead && event.time <= end) {
+                    passed.push_back({.layer = layer, .clip = clip, .name = event.name});
+                }
+            }
+        };
+        const bool wrapped = step.wraps > 0.0;
+        append(true, wrapped ? duration : step.to);
+        if (wrapped) {
+            // A step as long as the clip passed everything, whatever lies between its end and where it began
+            append(false, step.length >= duration ? duration : step.to);
+        }
+    }
+
+    Vec3 ModelAnimator::RootMotion(const Track& track, const ClipStep& step) const {
+        if (!track.clip || _model->nodes[*_rootNode].matrix) {
+            return {};
+        }
+        const ModelClip& clip = _model->clips[*track.clip];
+        const auto at = [&](float time) { return SampleNode(*_model, clip, *_rootNode, time).translation; };
+        Vec3 walked = at(step.to) - at(step.from);
+        if (step.wraps > 0.0) {
+            walked = walked + (at(clip.duration) - at(0.0f)) * static_cast<float>(step.wraps);
+        }
+        for (Optional<uint32_t> parent = _model->nodes[*_rootNode].parent; parent; parent = _model->nodes[*parent].parent) {
+            const ModelNode& node = _model->nodes[*parent];
+            const Mat4 local = node.matrix ? *node.matrix : SampleNode(*_model, clip, *parent, step.to).ToMat4();
+            walked = local.TransformDirection(walked);
+        }
+        return {walked.x, 0.0f, walked.z};
+    }
+
+    void ModelAnimator::HoldRoot(ModelPose& pose) const {
+        const ModelNode& root = _model->nodes[*_rootNode];
+        if (root.matrix) {
             return;
         }
-        // In doubles: a long step at a high speed is past what a float holds
-        const double next = static_cast<double>(track.time) + static_cast<double>(seconds) * track.speed;
-        track.time = ClipTime(next, _model->clips[*track.clip].duration, track.loop);
+        Mat4 parents;
+        for (Optional<uint32_t> parent = root.parent; parent; parent = _model->nodes[*parent].parent) {
+            const ModelNode& node = _model->nodes[*parent];
+            parents = (node.matrix ? *node.matrix : pose.locals[*parent].ToMat4()) * parents;
+        }
+        // Under a parent squashed flat there is no way back from the space of the model: the root stays as the clips have it
+        const Optional<Mat4> back = parents.Inverse();
+        if (!back) {
+            return;
+        }
+        Vec3& translation = pose.locals[*_rootNode].translation;
+        const Vec3 moved = parents.TransformDirection(translation - root.rest.translation);
+        translation = root.rest.translation + back->TransformDirection({0.0f, moved.y, 0.0f});
     }
 
     void ModelAnimator::BeginFade(Layer& layer, float fade) {
@@ -238,6 +365,9 @@ namespace BECore {
                     BlendPose(pose, _layerPose, layer.weight, {layer.mask.data(), layer.mask.size()});
                 }
             }
+        }
+        if (_rootNode) {
+            HoldRoot(pose);
         }
     }
 

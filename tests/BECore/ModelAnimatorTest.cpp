@@ -1,6 +1,7 @@
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/ModelAnimator.h>
 #include <Common/AllocCheck.h>
+#include <Common/LogRecorder.h>
 #include <Common/MathTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -95,6 +96,56 @@ namespace BECore::Tests {
 
         float DegreesAboutZ(const Quat& rotation) {
             return rotation.ToEuler().z * 180.0f / kHalfTurn;
+        }
+
+        /// The names of the events that a step of @p seconds passes, in the order they are reported
+        Vector<PoolString> Passed(ModelAnimator& animator, float seconds) {
+            Vector<ModelPassedEvent> events;
+            animator.Advance(seconds, &events);
+            Vector<PoolString> names;
+            for (const ModelPassedEvent& event : events) {
+                names.push_back(event.name);
+            }
+            return names;
+        }
+
+        using Names = Vector<PoolString>;
+
+        // The nodes of Walker()
+        constexpr uint32_t kFrame = 0;
+        constexpr uint32_t kPelvis = 1;
+        constexpr uint32_t kKnee = 2;
+
+        // The clips of Walker()
+        constexpr uint32_t kStroll = 0;  // 1 s: 2 along Z of the pelvis's parent, with a bob
+        constexpr uint32_t kRun = 1;     // 1 s: 6 along Z of the pelvis's parent
+
+        ModelChannel PelvisKeys(std::initializer_list<float> times, std::initializer_list<Vec4> values) {
+            ModelChannel channel;
+            channel.node = kPelvis;
+            channel.times.assign(times.begin(), times.end());
+            channel.values.assign(values.begin(), values.end());
+            return channel;
+        }
+
+        /// A pelvis 1 above its frame, skinned with the knee below it; the clips walk it along from where they begin, which is not the rest
+        ModelData Walker() {
+            ModelData model;
+            model.nodes.resize(3);
+            model.nodes[kPelvis].name = "pelvis"_intern;
+            model.nodes[kPelvis].parent = kFrame;
+            model.nodes[kPelvis].rest.translation = {0.0f, 1.0f, 0.0f};
+            model.nodes[kKnee].parent = kPelvis;
+            model.skins.emplace_back().joints = {kKnee, kPelvis};
+            AddClip(model, "stroll"_intern, 1.0f, {PelvisKeys({0.0f, 0.5f, 1.0f}, {{0, 1, 5, 0}, {0, 1.5f, 6, 0}, {0, 1, 7, 0}})});
+            AddClip(model, "run"_intern, 1.0f, {PelvisKeys({0.0f, 1.0f}, {{0, 1, 0, 0}, {0, 1, 6, 0}})});
+            return model;
+        }
+
+        Vec3 PelvisIn(const ModelData& model, ModelAnimator& animator) {
+            Vector<Mat4> world;
+            ComputeWorldMatrices(model, PoseOf(animator), world);
+            return At(world, kPelvis).TransformPoint({});
         }
 
     }  // namespace
@@ -297,12 +348,154 @@ namespace BECore::Tests {
         animator.Play(upper, {.clip = kReach, .fade = 100.0f});
         animator.Advance(0.1f);
         animator.Play(upper, {.clip = kWalk, .fade = 100.0f});  // from a frozen pose
+        const ModelClipEvent events[] = {{kWalk, 0.5f, "step"_intern}, {kLift, 0.2f, "lifted"_intern}};
+        animator.SetEvents(events);
+        animator.SetRootMotion(kLeg);
         ModelPose pose;
         animator.Evaluate(pose);
+        Vector<ModelPassedEvent> passed;
+        passed.reserve(4);
         ExpectNoAllocations([&] {
-            animator.Advance(0.1f);
+            animator.Advance(1.0f, &passed);
             animator.Evaluate(pose);
         });
+        EXPECT_FALSE(passed.empty());
+    }
+
+    TEST(ModelAnimatorTest, EventsFireOnceAsTheClipPassesThem) {
+        const ModelData body = Body();
+        ModelAnimator animator(body);
+        const ModelClipEvent events[] = {
+            {kWalk, 1.0f, "end"_intern}, {kWalk, 0.5f, "middle"_intern}, {kWalk, 0.0f, "start"_intern}, {kWalk, 0.5f, "alsoMiddle"_intern}, {kLift, 0.5f, "lifted"_intern},
+        };
+        animator.SetEvents(events);
+
+        animator.Play(0, {.clip = kWalk});
+        EXPECT_EQ(Passed(animator, 0.0f), Names{});
+        EXPECT_EQ(Passed(animator, 0.125f), (Names{"start"_intern}));
+        EXPECT_EQ(Passed(animator, 0.375f), (Names{"middle"_intern, "alsoMiddle"_intern})) << "up to and including the new time";
+        EXPECT_EQ(Passed(animator, 0.125f), Names{}) << "not from it again";
+        EXPECT_EQ(Passed(animator, 0.375f), (Names{"end"_intern, "start"_intern})) << "both ends of a wrap";
+        EXPECT_EQ(Passed(animator, 0.125f), Names{});
+        EXPECT_EQ(Passed(animator, 3.0f), (Names{"middle"_intern, "alsoMiddle"_intern, "end"_intern, "start"_intern})) << "each once, however long the step";
+        animator.SetTime(0, 0.75f);
+        EXPECT_EQ(Passed(animator, 0.5f), (Names{"end"_intern, "start"_intern}));
+        animator.SetTime(0, 0.0f);
+        EXPECT_EQ(Passed(animator, 0.125f), Names{}) << "a seek is no play";
+
+        animator.Play(0, {.clip = kWalk});
+        EXPECT_EQ(Passed(animator, 0.125f), Names{}) << "the running clip is not started again";
+        animator.Play(0, {.clip = kWalk, .loop = false, .restart = true});
+        EXPECT_EQ(Passed(animator, 5.0f), (Names{"start"_intern, "middle"_intern, "alsoMiddle"_intern, "end"_intern}));
+        EXPECT_EQ(Passed(animator, 1.0f), Names{}) << "a finished clip passes nothing";
+    }
+
+    TEST(ModelAnimatorTest, OnlyAClipThatIsShownReportsItsEvents) {
+        const ModelData body = Body();
+        ModelAnimator animator(body);
+        const uint32_t upper = animator.AddLayer();
+        const ModelClipEvent events[] = {{kWalk, 0.5f, "step"_intern}, {kLift, 0.5f, "lifted"_intern}};
+        animator.SetEvents(events);
+
+        animator.Play(0, {.clip = kWalk});
+        animator.Play(0, {.clip = kLift, .fade = 1.0f});
+        EXPECT_EQ(Passed(animator, 0.75f), (Names{"lifted"_intern})) << "not the clip that fades out";
+        animator.Stop(0, 1.0f);
+        animator.SetTime(0, 0.0f);
+        EXPECT_EQ(Passed(animator, 0.75f), Names{}) << "not a stopped one";
+
+        animator.Play(upper, {.clip = kWalk});
+        animator.SetLayerWeight(upper, 0.0f);
+        EXPECT_EQ(Passed(animator, 0.75f), Names{}) << "not a layer of weight 0";
+        animator.SetLayerWeight(upper, 1.0f);
+        Vector<ModelPassedEvent> passed;
+        animator.Advance(1.0f, &passed);
+        ASSERT_EQ(passed.size(), 1u);
+        EXPECT_EQ(passed[0].layer, upper);
+        EXPECT_EQ(passed[0].clip, kWalk);
+        EXPECT_EQ(passed[0].name, "step"_intern);
+    }
+
+    TEST(ModelAnimatorTest, AnEventOutsideItsClipIsSaidAndNeverFires) {
+        const ModelData body = Body();
+        ModelAnimator animator(body);
+        LogRecorder log;
+        const ModelClipEvent events[] = {{kWalk, 1.5f, "late"_intern}, {kWalk, -0.5f, "early"_intern}, {kStill, 0.0f, "only"_intern}};
+        animator.SetEvents(events);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"late", "walk"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"early", "walk"}), 1u);
+
+        animator.Play(0, {.clip = kWalk});
+        EXPECT_EQ(Passed(animator, 3.0f), Names{});
+        animator.Play(0, {.clip = kStill});
+        EXPECT_EQ(Passed(animator, 1.0f), (Names{"only"_intern}));
+        EXPECT_EQ(Passed(animator, 1.0f), Names{}) << "a clip of duration 0 does not go round";
+    }
+
+    TEST(ModelAnimatorTest, WithoutRootMotionTheRootGoesWhereTheClipSays) {
+        const ModelData walker = Walker();
+        ModelAnimator animator(walker);
+        animator.Play(0, {.clip = kStroll});
+        EXPECT_EQ(animator.Advance(0.5f), Vec3{});
+        ExpectVecNear(PelvisIn(walker, animator), {0.0f, 1.5f, 6.0f});
+    }
+
+    TEST(ModelAnimatorTest, RootMotionAddsUpOverLoopsAndHoldsTheRoot) {
+        const ModelData walker = Walker();
+        EXPECT_EQ(FindRootJoint(walker), Optional<uint32_t>(kPelvis));
+        ModelAnimator animator(walker);
+        animator.SetRootMotion(kPelvis);
+        animator.Play(0, {.clip = kStroll});
+        Vec3 walked;
+        for (int i = 0; i < 13; ++i) {
+            walked = walked + animator.Advance(0.25f);
+            EXPECT_NEAR(PelvisIn(walker, animator).z, 0.0f, kTolerance) << i;
+        }
+        ExpectVecNear(walked, {0.0f, 0.0f, 6.5f}, kTolerance);
+        ExpectVecNear(PelvisIn(walker, animator), {0.0f, 1.25f, 0.0f}, kTolerance);
+
+        animator.Play(0, {.clip = kStroll, .restart = true});
+        ExpectVecNear(animator.Advance(3.25f), {0.0f, 0.0f, 6.5f}, kTolerance);
+        animator.SetTime(0, 0.75f);
+        animator.SetLayerWeight(0, 0.5f);
+        ExpectVecNear(animator.Advance(0.5f), {0.0f, 0.0f, 0.5f}, kTolerance);
+    }
+
+    TEST(ModelAnimatorTest, RootMotionIsMeasuredInTheModelUnderATurnedAndScaledParent) {
+        ModelData walker = Walker();
+        // A quarter turn about X takes the parent's Y to the model's Z and its Z to the model's -Y
+        walker.nodes[kFrame].rest.rotation = Quat::FromAxisAngle({1.0f, 0.0f, 0.0f}, kHalfTurn * 0.5f);
+        walker.nodes[kFrame].rest.scale = {0.5f, 0.5f, 0.5f};
+        walker.nodes[kFrame].rest.translation = {3.0f, 0.0f, 0.0f};
+        walker.nodes[kPelvis].rest.translation = {0.0f, 0.0f, -2.0f};
+        AddClip(walker, "crawl"_intern, 1.0f, {PelvisKeys({0.0f, 1.0f}, {{0, 0, -2, 0}, {0, 4, -3, 0}})});
+        ModelAnimator animator(walker);
+        animator.SetRootMotion(kPelvis);
+        animator.Play(0, {.clip = Require(FindClip(walker, "crawl"_intern))});
+        ExpectVecNear(animator.Advance(2.5f), {0.0f, 0.0f, 5.0f}, kTolerance);
+        // Half way through: the height of the clip, over where the pelvis rests
+        ExpectVecNear(PelvisIn(walker, animator), {3.0f, 1.25f, 0.0f}, kTolerance);
+    }
+
+    TEST(ModelAnimatorTest, RootMotionOfAFadeIsWeighedByItsShares) {
+        const ModelData walker = Walker();
+        ModelAnimator animator(walker);
+        animator.SetRootMotion(kPelvis);
+        animator.Play(0, {.clip = kStroll});
+        animator.Play(0, {.clip = kRun, .fade = 1.0f});
+        EXPECT_NEAR(animator.Advance(0.5f).z, 1.0f * 0.75f + 3.0f * 0.25f, kTolerance);
+        EXPECT_NEAR(animator.Advance(0.5f).z, 1.0f * 0.25f + 3.0f * 0.75f, kTolerance);
+        EXPECT_NEAR(animator.Advance(0.5f).z, 3.0f, kTolerance);
+
+        animator.Stop(0, 0.5f);
+        EXPECT_NEAR(animator.Advance(1.0f).z, 6.0f * 0.25f, kTolerance) << "the fade ends inside the step";
+        EXPECT_NEAR(animator.Advance(1.0f).z, 0.0f, kTolerance);
+
+        const uint32_t upper = animator.AddLayer();
+        animator.Play(upper, {.clip = kRun});
+        EXPECT_EQ(animator.Advance(0.5f), Vec3{}) << "only the base layer walks";
+        ExpectVecNear(PelvisIn(walker, animator), {0.0f, 1.0f, 0.0f}, kTolerance);
     }
 
 }  // namespace BECore::Tests

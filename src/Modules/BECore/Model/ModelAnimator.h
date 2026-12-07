@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec3.h>
 #include <BECore/Model/ModelData.h>
 #include <BECore/Model/ModelPose.h>
 #include <BECore/PoolString/PoolString.h>
@@ -10,6 +11,23 @@ namespace BECore {
 
     /// The first clip of @p model named @p name
     [[nodiscard]] Optional<uint32_t> FindClip(const ModelData& model, PoolString name);
+
+    /// The topmost joint of the first skin of @p model, where root motion is usually taken from; none without a skin
+    [[nodiscard]] Optional<uint32_t> FindRootJoint(const ModelData& model);
+
+    /// A named moment of a clip, for ModelAnimator::SetEvents()
+    struct ModelClipEvent {
+        uint32_t clip = 0;  ///< into ModelData::clips
+        float time = 0.0f;  ///< seconds into the clip
+        PoolString name;
+    };
+
+    /// A ModelClipEvent that a step of ModelAnimator::Advance() passed
+    struct ModelPassedEvent {
+        uint32_t layer = 0;
+        uint32_t clip = 0;
+        PoolString name;
+    };
 
     /// What ModelAnimator::Play() starts
     struct ModelPlayback {
@@ -64,8 +82,18 @@ namespace BECore {
 
         [[nodiscard]] bool IsFading(uint32_t layer) const;
 
-        /// Plays on by @p seconds; a step that is not above 0, or not finite, does nothing
-        void Advance(float seconds);
+        /// Replaces the events. One whose time is outside its clip never fires and is a warning here
+        void SetEvents(Span<const ModelClipEvent> events);
+
+        /// Takes the horizontal movement of node @p node out of the pose and gives it back from Advance(); none, as at the start, leaves it
+        void SetRootMotion(Optional<uint32_t> node);
+
+        /**
+         * @brief Plays on by @p seconds; a step that is not above 0, or not finite, does nothing.
+         * @param passed the events of this step are appended to it (`Model/CLAUDE.md`, "Playing")
+         * @return how far the model walked: along X and Z of the model, 0 without root motion
+         */
+        Vec3 Advance(float seconds, Vector<ModelPassedEvent>* passed = nullptr);
 
         /// The pose of this moment, whatever @p pose held
         void Evaluate(ModelPose& pose);
@@ -76,6 +104,16 @@ namespace BECore {
             float time = 0.0f;
             float speed = 1.0f;
             bool loop = true;
+            bool isAtStart = false;  // played and not stepped yet: an event at its very time is still to come
+        };
+
+        /// What one step did to a track, in seconds of its clip
+        struct ClipStep {
+            float from = 0.0f;
+            float to = 0.0f;
+            double length = 0.0;  // played, past the ends too
+            double wraps = 0.0;   // how often a looping clip passed its end
+            bool includesFrom = false;
         };
 
         /// What a layer puts over what is below it: where a share is 0, that shows through and goes on moving
@@ -95,16 +133,21 @@ namespace BECore {
             bool isFromFrozen = false;
         };
 
-        void AdvanceTrack(Track& track, float seconds) const;
+        ClipStep AdvanceTrack(Track& track, float seconds) const;
+        void AppendPassed(uint32_t layer, uint32_t clip, const ClipStep& step, Vector<ModelPassedEvent>& passed) const;
+        void HoldRoot(ModelPose& pose) const;
+        [[nodiscard]] Vec3 RootMotion(const Track& track, const ClipStep& step) const;
         void BeginFade(Layer& layer, float fade);
         void ComputeContent(const Layer& layer);
         void SampleContent(const Track& track, Content& content) const;
 
         const ModelData* _model;
         Vector<Layer> _layers;
-        Content _content;      // scratch of ComputeContent()
-        Content _outgoing;     // scratch of ComputeContent()
-        ModelPose _layerPose;  // scratch of Evaluate()
+        Vector<ModelClipEvent> _events;  // by time, those of one time in the order they were given
+        Optional<uint32_t> _rootNode;    // set: root motion is on
+        Content _content;                // scratch of ComputeContent()
+        Content _outgoing;               // scratch of ComputeContent()
+        ModelPose _layerPose;            // scratch of Evaluate()
     };
 
 }  // namespace BECore

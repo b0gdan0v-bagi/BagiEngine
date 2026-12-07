@@ -51,6 +51,9 @@ namespace BECore {
      */
     void SampleClip(const ModelClip& clip, float time, ModelPose& pose);
 
+    /// The local transform of node @p node as @p clip has it at @p time: what the clip does not animate is at rest
+    [[nodiscard]] ModelTransform SampleNode(const ModelData& model, const ModelClip& clip, uint32_t node, float time);
+
     /// The matrix of every node from its space to the space of the model; @p pose is of this model
     void ComputeWorldMatrices(const ModelData& model, const ModelPose& pose, Vector<Mat4>& world);
 

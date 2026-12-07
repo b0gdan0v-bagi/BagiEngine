@@ -42,6 +42,8 @@ A `ModelAnimator` turns calls and time steps into a `ModelPose`. It needs only a
 - **Cross-fade:** `Play()` or `Stop()` with a `fade` mixes what the layer showed into what comes, linearly in time. The outgoing clip goes on playing; from or to no clip the fade is against what is below.
 - **An interrupted fade** (`Play()` or `Stop()` while one runs) comes from the layer as it was at that moment, kept still, so nothing jumps. Not so `Play()` of the clip the layer plays already (it takes the loop and speed only, unless `restart`) and `Stop()` of a layer that is fading out: both leave the fade running, so code may call them every frame.
 - A looping time wraps; a one-shot holds its last pose and `IsFinished()`.
+- **Events** (`SetEvents()`: clip, seconds, name) are what `Advance()` passed: after the old time up to and including the new one, the start too in the first step of a play, both ends across a wrap; each at most once per step, in the order passed. Only a layer's current clip reports, never one that fades out or was stopped, nor a layer of weight 0. `SetTime()` is a seek and reports nothing.
+- **Root motion** is off until `SetRootMotion()` names a node (`FindRootJoint()` when content names none). On, that node's movement along X and Z of the model is held at rest in the pose and `Advance()` returns it instead, loop wraps included, for whoever places the model to apply. Only the base layer walks: the two clips of its fade by their shares, a pose kept still not at all. Height and rotation stay in the pose.
 
 ## Boxes for picking (`ModelPickBounds.h`)
 
