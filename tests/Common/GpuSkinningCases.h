@@ -165,6 +165,9 @@ namespace BECore::Tests::GpuPass {
         SkinnedQuads quad;
         quad.Add({0.0f, 0.0f}, {0.1f, 0.1f}, {0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f});
         const IntrusivePtr<Mesh> still = Mesh::Create(*painter.device, QuadData(-0.1f, -0.1f, 0.1f, 0.1f, 0.0f));
+        // A pipeline with a Draw block, which Metal numbers where it numbers the storage block of a skinned one
+        std::expected<IntrusivePtr<IGpuPipeline>, String> single = painter.device->CreatePipeline(Renderer3D::MakeLitPipelineDesc());
+        ASSERT_TRUE(single.has_value()) << single.error().c_str();
         const auto at = [](float x, float y) { return Mat4::Translation(Vec3{x, y, 0.5f}); };
         // More Frame blocks than the Vulkan backend keeps in one buffer
         constexpr uint32_t kManyBlocks = 70;
@@ -190,10 +193,17 @@ namespace BECore::Tests::GpuPass {
             painter.Draw(quad, {SkinnedInstance(at(0.0f, 0.0f))});
             painter.device->SetFrameStorage(right);
             painter.Draw(quad, {SkinnedInstance(at(0.0f, 0.0f))});
-            // A pipeline without storage between two with it: the block stays bound
+            // Pipelines without storage between two with it: the block stays bound
             painter.device->SetPipeline(*plain.pipeline);
             plain.LightFrom(front);
             plain.Draw(*still, InstanceData{.model = at(-0.5f, -0.5f)}, *plain.white, *plain.white);
+            painter.device->SetPipeline(**single);
+            painter.LightFrom(front);
+            const DrawConstants draw{at(0.0f, 0.5f), Vec4{1.0f, 1.0f, 1.0f, 1.0f}};
+            painter.device->SetConstants(ConstantsSlot::Draw, BytesOf(draw));
+            painter.device->SetVertexBuffer(still->GetVertexBuffer());
+            painter.device->SetIndexBuffer(still->GetIndexBuffer(), Mesh::GetIndexType());
+            painter.device->DrawIndexed(still->IndexCount(), 0, 0);
             painter.Bind();
             painter.LightFrom(front);
             painter.Draw(quad, {SkinnedInstance(at(0.0f, -1.0f))});
@@ -214,6 +224,7 @@ namespace BECore::Tests::GpuPass {
         ExpectAt(image, -0.5f, 0.5f, lit);
         ExpectAt(image, 0.5f, 0.5f, lit);
         ExpectAt(image, -0.5f, -0.5f, lit);
+        ExpectAt(image, 0.0f, 0.5f, lit);
         ExpectAt(image, 0.5f, -0.5f, lit);
         ExpectAt(image, 0.5f, 0.0f, ShadeOf(front, slanted));
         ExpectAt(image, 0.0f, 0.0f, lit);  // the left block again, in a later pass, on an instance at (0.5, -0.5)

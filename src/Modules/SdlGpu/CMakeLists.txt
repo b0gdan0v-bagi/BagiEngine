@@ -47,6 +47,8 @@ compile_sdl_shader(vert "${_SLANG_SRC_DIR}/Lit3D.slang" vsMain lit3d_surface_ins
 compile_sdl_shader(frag "${_SLANG_SRC_DIR}/Lit3D.slang" fsMain lit3d_surface_instanced Lit3DSurfaceInstancedFrag SURFACE INSTANCED)
 compile_sdl_shader(vert "${_SLANG_SRC_DIR}/Lit3D.slang" vsMain lit3d_surface_shadowed_instanced Lit3DSurfaceShadowedInstancedVert SURFACE SHADOWED INSTANCED)
 compile_sdl_shader(frag "${_SLANG_SRC_DIR}/Lit3D.slang" fsMain lit3d_surface_shadowed_instanced Lit3DSurfaceShadowedInstancedFrag SURFACE SHADOWED INSTANCED)
+compile_sdl_shader(vert "${_SLANG_SRC_DIR}/Lit3D.slang" vsMain lit3d_skinned Lit3DSkinnedVert SKINNED SURFACE INSTANCED)
+compile_sdl_shader(frag "${_SLANG_SRC_DIR}/Lit3D.slang" fsMain lit3d_skinned Lit3DSkinnedFrag SKINNED SURFACE INSTANCED)
 compile_sdl_shader(vert "${_SLANG_SRC_DIR}/Draw2D.slang" vsMain draw2d Draw2DVert)
 compile_sdl_shader(frag "${_SLANG_SRC_DIR}/Draw2D.slang" fsMain draw2d Draw2DFrag)
 compile_sdl_shader(frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/EmptyFragment.slang" fsMain empty EmptyFrag)

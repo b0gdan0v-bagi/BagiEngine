@@ -84,6 +84,7 @@ namespace BECore {
         _pass = SdlGpuPassState::Closed;
         _bound = {};
         _instanceBlocks.clear();
+        _storageBlocks.clear();
         _frameGeometry.Destroy();
         ReleaseSampler(_device, _textureSampler);
         ReleaseSampler(_device, _depthSampler);
@@ -97,6 +98,7 @@ namespace BECore {
         _bound = {};
         _frameGeometry.BeginFrame();
         _instanceBlocks.clear();
+        _storageBlocks.clear();
         ++_frame;
     }
 
@@ -285,6 +287,7 @@ namespace BECore {
         SDL_BindGPUGraphicsPipeline(_renderPass, sdlPipeline->GetSdlPipeline());
         _bound.pipeline = IntrusivePtr<SdlGpuPipeline>(sdlPipeline);
         _bound.constantsSet = {};  // SDL keeps what was pushed, the contract does not
+        _bound.staleStorage = true;
         _bound.staleTextures = true;
     }
 
@@ -378,6 +381,45 @@ namespace BECore {
         _bound.instanceBuffer = range.buffer;
         _bound.instanceOffset = range.offset + firstInstance * instances.stride;
         _bound.staleInstances = true;
+    }
+
+    GpuFrameStorage SdlGpuDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || _backend->GetFrameCommands({}) == nullptr) {
+            return {};
+        }
+        if (const GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
+            Report(SdlGpuFault::Buffer, valid.error());
+            return {};
+        }
+        SDL_GPUBuffer* buffer = _frameGeometry.AddStorage(bytes);
+        if (buffer == nullptr) {
+            return {};  // logged
+        }
+        const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
+        _storageBlocks.push_back({handle, buffer});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
+    }
+
+    void SdlGpuDevice::SetFrameStorage(const GpuFrameStorage& storage) {
+        if (!RequirePass("SetFrameStorage")) {
+            return;
+        }
+        if (!storage.Empty() && (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage)) {
+            Report(SdlGpuFault::Buffer, "SetFrameStorage got a block this frame did not add");
+            return;
+        }
+        _bound.storage = storage;
+        _bound.storageBuffer = storage.Empty() ? nullptr : _storageBlocks[storage.index].buffer;
+        _bound.staleStorage = true;
+    }
+
+    void SdlGpuDevice::BindStorage() {
+        if (!_bound.staleStorage || _bound.pipeline->GetDesc().storageStride == 0) {
+            return;
+        }
+        SDL_BindGPUVertexStorageBuffers(_renderPass, 0, &_bound.storageBuffer, 1);
+        _bound.staleStorage = false;
     }
 
     void SdlGpuDevice::BindVertices(SDL_GPUBuffer* buffer, uint32_t offset) {
@@ -499,6 +541,10 @@ namespace BECore {
             Report(SdlGpuFault::Draw, set.error());
             return false;
         }
+        if (const GpuValidation storage = ValidateStorageDraw(_bound.pipeline->GetDesc(), _bound.storage); !storage) {
+            Report(SdlGpuFault::Draw, storage.error());
+            return false;
+        }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
             if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
                 Report(SdlGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
@@ -552,6 +598,7 @@ namespace BECore {
             return;
         }
         BindInstances();
+        BindStorage();
         BindTextures();
         SDL_DrawGPUIndexedPrimitives(_renderPass, indexCount, instanceCount, firstIndex, vertexOffset, 0);
         if (_pass == SdlGpuPassState::Recording) {
