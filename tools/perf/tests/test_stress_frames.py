@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 PERF_DIR = Path(__file__).resolve().parents[1]
-FAKE_GAME = Path(__file__).resolve().parent / "fake_stress_game.py"
 sys.path.insert(0, str(PERF_DIR))
 
 import stress_frames  # noqa: E402
@@ -92,19 +91,6 @@ def test_the_last_line_that_starts_with_a_brace_is_the_line():
 def test_a_log_without_a_brace_line_has_none():
     assert stress_frames.last_json_line("[Info] [12:00:00.000] start\n  {indented}\n") is None
     assert stress_frames.last_json_line("") is None
-
-
-@pytest.fixture
-def fake_stress_exe(tmp_path):
-    """An executable that runs fake_stress_game.py with the flags it is given (a script with a shebang, a .bat on Windows)."""
-    if sys.platform == "win32":
-        exe = tmp_path / "FakeStress.bat"
-        exe.write_text(f'@"{sys.executable}" "{FAKE_GAME}" %*\r\n@exit /b %ERRORLEVEL%\r\n')
-        return exe
-    exe = tmp_path / "FakeStress"
-    exe.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_GAME)!r}, run_name='__main__')\n")
-    exe.chmod(0o755)
-    return exe
 
 
 def run_script(exe: Path, *extra: str, env: dict | None = None) -> subprocess.CompletedProcess:
