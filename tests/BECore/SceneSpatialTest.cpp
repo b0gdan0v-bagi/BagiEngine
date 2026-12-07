@@ -1,0 +1,379 @@
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Math/Mat4.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
+#include <Common/MathTestSupport.h>
+#include <Common/Printers.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Events/ApplicationEvents.h>
+#include <gtest/gtest.h>
+#include <numbers>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr float kTolerance = 1e-5f;
+
+        // "Space" looks down on two equal boxes and a floor, with a 2D quad on a negative layer. "Flat" is 2D alone. "Blind" has a mesh and no camera
+        constexpr const char* kScenesXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Space"><nodes>
+    <node name="Backdrop" layer="-5"><components>
+      <component type="TransformComponent"/><component type="RectComponent" width="10" height="10"/><component type="QuadRendererComponent"/>
+    </components></node>
+    <node name="Eye"><components>
+      <component type="TransformComponent" y="8" scaleX="3" scaleY="3" scaleZ="3"><rotation x="-0.70710678" y="0" z="0" w="0.70710678"/></component>
+      <component type="Camera3DComponent" fovYDegrees="90" nearPlane="0.5" farPlane="50"/>
+    </components></node>
+    <node name="Sun"><components>
+      <component type="TransformComponent" x="1" y="2" z="3"><rotation x="-0.70710678" y="0" z="0" w="0.70710678"/></component>
+      <component type="DirectionalLightComponent" intensity="2" ambientIntensity="0.5" castShadow="true" shadowRadius="7" shadowResolution="256" shadowBias="0.1">
+        <color r="255" g="0" b="0" a="255"/>
+      </component>
+    </components></node>
+    <node name="Group"><components><component type="TransformComponent" x="1" y="2" z="3"/></components><children>
+      <node name="Left"><components>
+        <component type="TransformComponent" x="-2"/><component type="MeshRendererComponent"/>
+      </components></node>
+      <node name="Right"><components>
+        <component type="TransformComponent" x="2"/><component type="MeshRendererComponent"/>
+      </components></node>
+    </children></node>
+    <node name="Floor"><components>
+      <component type="MeshRendererComponent" shape="Plane"><size x="9" y="1" z="9"/><material><tint r="0" g="255" b="0" a="255"/></material></component>
+    </components></node>
+  </nodes></scene>
+  <scene type="Scene" name="Flat"><nodes>
+    <node name="Quad"><components>
+      <component type="TransformComponent"/><component type="RectComponent" width="10" height="10"/><component type="QuadRendererComponent"/>
+    </components></node>
+  </nodes></scene>
+  <scene type="Scene" name="Blind"><nodes>
+    <node name="Box"><components><component type="MeshRendererComponent"/></components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        /// Counts who asks for the device
+        class WatchedRenderer : public RecordingRenderer {
+        public:
+            IGpuDevice* GetGpuDevice() override {
+                ++deviceAsks;
+                return RecordingRenderer::GetGpuDevice();
+            }
+
+            uint32_t deviceAsks = 0;
+        };
+
+        /// Notes how much was drawn in 2D when the last pass began
+        class OrderedGpuDevice : public RecordingGpuDevice {
+        public:
+            explicit OrderedGpuDevice(const RecordingRenderer& renderer) : _renderer(renderer) {}
+
+            void BeginPass(const PassDesc& desc) override {
+                drawnBeforeThePass = _renderer.calls.size();
+                RecordingGpuDevice::BeginPass(desc);
+            }
+
+            size_t drawnBeforeThePass = 0;
+
+        private:
+            const RecordingRenderer& _renderer;
+        };
+
+        /// The draws of the last frame that shaded colour: the ones after the shadow map's
+        Vector<const RecordedDraw*> LitDraws(const RecordingGpuDevice& device) {
+            Vector<const RecordedDraw*> lit;
+            for (const RecordedDraw& draw : device.draws) {
+                if (draw.depthTextures[1] != nullptr) {
+                    lit.push_back(&draw);
+                }
+            }
+            return lit;
+        }
+
+        Vec3 PlaceOf(const Mat4& model) {
+            return model.TransformPoint({});
+        }
+
+    }  // namespace
+
+    class SceneSpatialTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            UseNewRenderer();
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(kScenesXml));
+            _manager = New<SceneManager>();
+            _manager->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            _manager->Initialize();
+            ASSERT_NE(GetScene().FindSystem<SceneSpatialSystem>(), nullptr);
+        }
+
+        void TearDown() override {
+            _manager.Reset();
+            CoreManager::GetRendererManager().SetRenderer({});
+        }
+
+        void UseNewRenderer() {
+            _renderer = New<WatchedRenderer>();
+            CoreManager::GetRendererManager().SetRenderer(_renderer);
+        }
+
+        IntrusivePtr<OrderedGpuDevice> GiveADevice() {
+            IntrusivePtr<OrderedGpuDevice> device = New<OrderedGpuDevice>(*_renderer);
+            _renderer->SetGpuDevice(device);
+            return device;
+        }
+
+        Scene& GetScene(StringView name = "Space") const {
+            return *_manager->GetSceneByName(PoolString::Intern(name));
+        }
+
+        SceneNode& Node(StringView name, StringView scene = "Space") const {
+            return Require(FindNodeBelow(GetScene(scene).GetRootNode(), name));
+        }
+
+        void Draw(StringView scene = "Space") {
+            _renderer->ClearCalls();
+            GetScene(scene).Draw();
+        }
+
+        /// The scene "Space" has a system from its load
+        SceneSpatialSystem& System() const {
+            return *GetScene().FindSystem<SceneSpatialSystem>();
+        }
+
+        /// How many instances the next frame would draw
+        size_t FillCount() {
+            return System().Fill(*_renderer) ? System().GetFilledScene().instances.size() : 0;
+        }
+
+        /// Two boxes of a body and a face each, and the plane
+        static constexpr size_t kInstances = 5;
+
+        IntrusivePtr<WatchedRenderer> _renderer;
+        IntrusivePtr<SceneManager> _manager;
+    };
+
+    TEST_F(SceneSpatialTest, ThePassesComeBeforeEveryTwoDDrawAndKeepTheFrame) {
+        const auto device = GiveADevice();
+
+        Draw();
+
+        ASSERT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        const auto passes = device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 2u);
+        EXPECT_FALSE(passes[0]->pass.colorAttachment) << "the shadow map first";
+        EXPECT_EQ(passes[1]->pass.colorLoadOp, PassLoadOp::Load);
+        EXPECT_EQ(device->drawnBeforeThePass, 0u) << "a node of a negative layer is over the 3D too";
+        EXPECT_FALSE(_renderer->calls.empty());
+    }
+
+    TEST_F(SceneSpatialTest, EqualShapesAreOneInstancedDrawAndModelsFollowTheirParents) {
+        const auto device = GiveADevice();
+
+        Draw();
+
+        auto lit = LitDraws(*device);
+        ASSERT_EQ(lit.size(), 3u) << "the bodies of the boxes, their faces, the plane";
+        EXPECT_EQ(lit[0]->instanceCount, 2u);
+        EXPECT_EQ(lit[1]->instanceCount, 2u);
+        EXPECT_EQ(lit[2]->instanceCount, 1u);
+        EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(0).model), Vec3(-1.0f, 2.0f, 3.0f));
+        EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(1).model), Vec3(3.0f, 2.0f, 3.0f));
+        EXPECT_NE(lit[2]->InstanceAs<InstanceData>(0).tint, lit[0]->InstanceAs<InstanceData>(0).tint);
+
+        Node("Group").FindTransform()->SetPosition({10.0f, 0.0f, 0.0f});
+        device->draws.clear();
+        device->NewFrame();
+        Draw();
+
+        lit = LitDraws(*device);
+        ASSERT_EQ(lit.size(), 3u);
+        EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(0).model), Vec3(8.0f, 0.0f, 0.0f));
+        EXPECT_EQ(PlaceOf(lit[1]->InstanceAs<InstanceData>(1).model), Vec3(12.0f, 0.0f, 0.0f));
+    }
+
+    TEST_F(SceneSpatialTest, TheCameraAndTheLightComeFromTheirNodes) {
+        GiveADevice();
+
+        Draw();
+
+        const Scene3D& scene = System().GetFilledScene();
+        EXPECT_EQ(scene.camera.position, Vec3(0.0f, 8.0f, 0.0f));
+        ExpectVecNear(scene.camera.target - scene.camera.position, {0.0f, -1.0f, 0.0f}, kTolerance);
+        ExpectVecNear(scene.camera.up, {0.0f, 0.0f, -1.0f}, kTolerance);
+        EXPECT_NEAR(scene.camera.fovYRadians, std::numbers::pi_v<float> / 2.0f, kTolerance);
+        EXPECT_EQ(scene.camera.nearPlane, 0.5f);
+        EXPECT_EQ(scene.camera.farPlane, 50.0f);
+        ExpectVecNear(scene.light.direction, {0.0f, -1.0f, 0.0f}, kTolerance);
+        EXPECT_EQ(scene.light.color.g, 0);
+        EXPECT_EQ(scene.light.intensity, 2.0f);
+        EXPECT_EQ(scene.ambient.intensity, 0.5f);
+        const DirectionalShadow shadow = Require(scene.light.shadow);
+        EXPECT_EQ(shadow.center, Vec3(1.0f, 2.0f, 3.0f));
+        EXPECT_EQ(shadow.radius, 7.0f);
+        EXPECT_EQ(shadow.resolution, 256u);
+        EXPECT_EQ(shadow.bias, 0.1f);
+
+        Node("Sun").SetVisible(false);
+        Draw();
+
+        EXPECT_FALSE(scene.light.shadow.has_value()) << "without a light the defaults of Scene3D";
+        EXPECT_EQ(scene.light.direction, DirectionalLight{}.direction);
+        EXPECT_EQ(scene.ambient.intensity, Ambient{}.intensity);
+    }
+
+    TEST_F(SceneSpatialTest, HiddenDisabledAndRemovedNodesLeaveAndKeepTheirMeshWhileTheyAreThere) {
+        const auto device = GiveADevice();
+        ASSERT_EQ(FillCount(), kInstances);
+        const uint32_t buffers = device->buffersCreated;
+        SceneNode& group = Node("Group");
+
+        group.SetVisible(false);
+        EXPECT_EQ(FillCount(), 1u) << "the nodes below go with it";
+        group.SetVisible(true);
+        group.SetEditorFlags(EditorFlags::Hidden);
+        EXPECT_EQ(FillCount(), 1u);
+        group.SetEditorFlags(EditorFlags::None);
+        Node("Left").GetComponent<MeshRendererComponent>()->SetEnabled(false);
+        EXPECT_EQ(FillCount(), 3u);
+        Node("Left").GetComponent<MeshRendererComponent>()->SetEnabled(true);
+        EXPECT_EQ(FillCount(), kInstances);
+        EXPECT_EQ(device->buffersCreated, buffers) << "a hidden mesh is not made again";
+
+        group.RemoveChild(&Node("Left"));
+        EXPECT_EQ(FillCount(), 3u);
+        Node("Right").RemoveComponent("MeshRendererComponent"_intern);
+        EXPECT_EQ(FillCount(), 1u);
+    }
+
+    TEST_F(SceneSpatialTest, AChangedShapeIsMadeAnewAndTheOldMeshGoesAfterTheGpu) {
+        const auto device = GiveADevice();
+        ASSERT_EQ(FillCount(), kInstances);
+        const uint32_t buffers = device->buffersCreated;
+        const uint32_t waited = _renderer->waitIdleCalls;
+        const auto floor = Node("Floor").GetComponent<MeshRendererComponent>();
+
+        floor->_size.x = 4.0f;  // as the generic inspector writes it: no setter, no hook
+        EXPECT_EQ(FillCount(), kInstances);
+
+        EXPECT_GT(device->buffersCreated, buffers);
+        EXPECT_GT(_renderer->waitIdleCalls, waited);
+
+        const uint32_t afterTheChange = device->buffersCreated;
+        floor->_size.x = 9.0f;
+        EXPECT_EQ(FillCount(), kInstances);
+        EXPECT_GT(device->buffersCreated, afterTheChange) << "nobody used the first one, so it was dropped";
+
+        floor->_size.x = -1.0f;
+        EXPECT_EQ(FillCount(), kInstances - 1) << "a size that is not positive has nothing to draw";
+    }
+
+    TEST_F(SceneSpatialTest, ASteadyFrameMakesNothingAndItsFillAllocatesNothing) {
+        const auto device = GiveADevice();
+        Draw();
+        const uint32_t buffers = device->buffersCreated;
+        const uint32_t depthTextures = device->depthTexturesCreated;
+        const uint32_t waited = _renderer->waitIdleCalls;
+        device->NewFrame();
+        Draw();
+
+        EXPECT_EQ(device->buffersCreated, buffers);
+        EXPECT_EQ(device->depthTexturesCreated, depthTextures);
+        EXPECT_EQ(_renderer->waitIdleCalls, waited);
+        SceneSpatialSystem& system = System();
+        ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
+    }
+
+    TEST_F(SceneSpatialTest, ARendererWithoutThreeDIsNamedOnceAndTheTwoDGoesOn) {
+        LogRecorder log;
+
+        for (int frame = 0; frame < 3; ++frame) {
+            Draw();
+            EXPECT_FALSE(_renderer->calls.empty());
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Space", "cannot draw in 3D", "the recording renderer has no GPU device set"}), 1u);
+    }
+
+    TEST_F(SceneSpatialTest, AFailingRenderIsNamedOnce) {
+        const auto device = GiveADevice();
+        LogRecorder log;
+        Node("Sun").GetComponent<DirectionalLightComponent>()->_shadowRadius = 0.0f;
+
+        Draw();
+        Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D", "radius"}), 1u);
+        EXPECT_TRUE(device->draws.empty());
+        EXPECT_FALSE(_renderer->calls.empty());
+    }
+
+    TEST_F(SceneSpatialTest, WithoutACameraThereIsNoPassAndOneWarning) {
+        const auto device = GiveADevice();
+        LogRecorder log;
+
+        Draw("Blind");
+        Draw("Blind");
+        LogEvent::Flush();
+
+        EXPECT_TRUE(device->commands.empty());
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Blind", "Camera3DComponent"}), 1u);
+    }
+
+    TEST_F(SceneSpatialTest, ATwoDSceneAsksNothingAndMakesNoSystem) {
+        const auto device = GiveADevice();
+
+        Draw("Flat");
+
+        EXPECT_EQ(GetScene("Flat").FindSystem<SceneSpatialSystem>(), nullptr);
+        EXPECT_EQ(_renderer->deviceAsks, 0u);
+        EXPECT_TRUE(device->commands.empty());
+        EXPECT_FALSE(_renderer->calls.empty());
+    }
+
+    TEST_F(SceneSpatialTest, AnotherRendererAndTheCleanUpReleaseEverything) {
+        const auto first = GiveADevice();
+        Draw();
+
+        UseNewRenderer();
+        const auto second = GiveADevice();
+        Draw();
+
+        EXPECT_EQ(first->GetRefCount(), 1) << "nothing holds the old device";
+        EXPECT_EQ(second->draws.size(), first->draws.size());
+        EXPECT_TRUE(second->errors.empty());
+        const int32_t held = second->GetRefCount();
+        const uint32_t waited = _renderer->waitIdleCalls;
+        const size_t drawn = second->draws.size();
+
+        ApplicationEvents::ApplicationCleanUpEvent::Emit();
+
+        EXPECT_LT(second->GetRefCount(), held);
+        EXPECT_GT(_renderer->waitIdleCalls, waited);
+        Draw();
+        EXPECT_EQ(second->draws.size(), drawn);
+    }
+
+}  // namespace BECore::Tests

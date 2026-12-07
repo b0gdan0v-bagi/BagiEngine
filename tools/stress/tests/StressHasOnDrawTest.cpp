@@ -17,12 +17,12 @@ namespace BECore::Stress::Tests {
 
     TEST(StressHasOnDrawTest, TheShapeOfAMixedFieldAndTheCubesDrawThemselves) {
         EXPECT_TRUE(StressShapeComponent().HasOnDraw());
-        EXPECT_TRUE(StressCubeComponent().HasOnDraw());
         EXPECT_TRUE(StressCubesComponent().HasOnDraw());
     }
 
     /// Components that never draw stay out of the scene's draw list
     TEST(StressHasOnDrawTest, TheSceneComponentsDrawNothingThemselves) {
+        EXPECT_FALSE(StressCubeComponent().HasOnDraw());
         EXPECT_FALSE(StressEntitiesComponent().HasOnDraw());
         EXPECT_FALSE(StressSpritesComponent().HasOnDraw());
         EXPECT_FALSE(StressLifeComponent().HasOnDraw());

@@ -67,37 +67,36 @@ namespace BECore {
         }
 
         /**
-         * The numbers the inspector shows for @p component. A transform drawn field by field stays so while an item is held: a drag that takes the
-         * z back to 0 would otherwise lose its field under the pointer
+         * The numbers the inspector shows for @p component. A transform shown in three dimensions stays so while an item is held: a drag that takes
+         * the z back to 0 would otherwise lose its field under the pointer
          */
         Span<const InspectorNumber> ChooseNumbers(const IComponent& component) {
-            const Span<const InspectorNumber> numbers = InspectorNumbersOf(component);
             if (component.GetTypeMeta().typeHash != TransformComponent::GetStaticTypeMeta().typeHash) {
-                return numbers;
+                return InspectorNumbersOf(component);
             }
             ImGuiStorage& storage = *ImGui::GetStateStorage();
-            const ImGuiID wasByField = ImGui::GetID(static_cast<const void*>(&component));
-            if (numbers.empty() || (storage.GetBool(wasByField) && ImGui::IsAnyItemActive())) {
-                storage.SetBool(wasByField, true);
-                return {};
-            }
-            if (storage.GetBool(wasByField)) {
-                storage.SetBool(wasByField, false);
-            }
-            return numbers;
+            const ImGuiID wasSpatial = ImGui::GetID(static_cast<const void*>(&component));
+            const bool spatial = (storage.GetBool(wasSpatial) && ImGui::IsAnyItemActive()) || IsSpatialTransform(static_cast<const TransformComponent&>(component));
+            storage.SetBool(wasSpatial, spatial);
+            return InspectorNumbersOf(component, spatial);
         }
 
         /// Draws @p numbers as the generic inspector draws the fields they stand for, so a mark, a default mark and the help stay with each
         bool DrawInspectorNumbers(IComponent& component, Span<const InspectorNumber> numbers, ImGuiPropertyVisitor& visitor) {
             bool changed = false;
-            // Ids of their own: a held item of the field by field view is never taken for the number drawn in its place
-            ImGui::PushID("##numbers");
-            for (const InspectorNumber& number : numbers) {
-                float value = number.get(component);
+            // Ids of each view's own: a held item of one is never taken for the number another has in its place
+            ImGui::PushID(static_cast<const void*>(numbers.data()));
+            for (size_t i = 0; i < numbers.size();) {
+                // The numbers of one field stand in one bracket, so the field has one mark, one reset arrow and one flash
+                const StringView field = numbers[i].field;
                 visitor.BeginField(FieldAttributes{});
-                if (visitor.Visit(number.field, value)) {
-                    number.set(component, value);
-                    changed = true;
+                visitor.NameField(field);
+                for (; i < numbers.size() && numbers[i].field == field; ++i) {
+                    float value = numbers[i].get(component);
+                    if (visitor.Visit(numbers[i].Label(), value)) {
+                        numbers[i].set(component, value);
+                        changed = true;
+                    }
                 }
                 visitor.EndField();
             }

@@ -14,6 +14,7 @@
 #include <Events/SceneEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
+#include <Widgets/SceneEditor/InspectorNumbers.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/Viewport/ViewportInput.h>
 
@@ -234,7 +235,7 @@ namespace BECore {
     }
 
     bool IsMovable(const SceneNode& node) {
-        return !node.HasEditorFlag(EditorFlags::Locked) && node.GetComponent<TransformComponent>();
+        return !node.HasEditorFlag(EditorFlags::Locked) && node.GetComponent<TransformComponent>() && (node.FindRect() != nullptr || !HasSpatialComponent(node));
     }
 
     void CollectMovable(Span<SceneNode* const> live, Vector<SceneNode*>& nodes, Vector<Gizmo::Item>& items) {

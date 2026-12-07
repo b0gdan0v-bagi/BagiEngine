@@ -1,0 +1,89 @@
+#pragma once
+
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/Render3D/Mesh.h>
+#include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Scene/SceneSystem.h>
+#include <BECore/Scene/Spatial/SpatialMeshKey.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/PassKey.h>
+#include <Events/SubscriptionHolder.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class Camera3DComponent;
+    class DirectionalLightComponent;
+    class IRenderer;
+    class MeshRendererComponent;
+    class Scene;
+
+    /**
+     * @brief The 3D of one scene: its mesh renderers, cameras and lights, and what they hold on the renderer (`Scene/Spatial/CLAUDE.md`)
+     *
+     * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
+     * WaitIdle(), for another renderer, with the scene and on the application's clean-up, after which it draws nothing.
+     */
+    class SceneSpatialSystem final : public SceneSystem, public SubscriptionHolder {
+    public:
+        explicit SceneSpatialSystem(Scene& scene);
+        ~SceneSpatialSystem() override;
+
+        /// The 3D passes of the scene, into the whole output over what is there; a reason not to draw is logged once per renderer
+        void Draw();
+
+        /**
+         * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes it lacks on
+         * @p renderer and drops those no renderer component has a use for. A steady frame allocates nothing.
+         * @return false when there is nothing to draw, or nothing to draw it with
+         */
+        bool Fill(IRenderer& renderer);
+
+        /// What the last Fill() left
+        [[nodiscard]] const Scene3D& GetFilledScene() const {
+            return _scene3D;
+        }
+
+        void AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
+        void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
+        void AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
+        void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
+        void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
+        void RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
+
+    private:
+        struct SharedMesh {
+            SpatialMeshKey key;
+            IntrusivePtr<Mesh> body;  // both empty for a shape with no geometry, or one the renderer refused
+            IntrusivePtr<Mesh> face;
+            uint64_t lastFill = 0;  // the last Fill() that found a renderer component of this key
+        };
+
+        [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
+        SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
+        [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);
+        void DropUnusedMeshes(IRenderer& renderer);
+        void Report(const String& reason);
+        /// Waits for the GPU and lets go of everything made on a renderer
+        void Release();
+        void OnApplicationCleanUp();
+
+        Scene& _scene;
+        // In the order they registered: the first camera and light that count are the ones used, and the instances are drawn in this order
+        Vector<const MeshRendererComponent*> _renderers;
+        Vector<const Camera3DComponent*> _cameras;
+        Vector<const DirectionalLightComponent*> _lights;
+        Vector<SharedMesh> _meshes;
+        Renderer3D _renderer3D;
+        Scene3D _scene3D;
+        Vector<String> _reported;  // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;  // 0 is never an id
+        uint64_t _fillCount = 0;
+        bool _rendered = false;  // _renderer3D may hold objects of the renderer
+        bool _reportedNoDevice = false;
+        bool _warnedNoCamera = false;
+        bool _cleanedUp = false;
+    };
+
+}  // namespace BECore

@@ -1,0 +1,239 @@
+#include "SceneSpatialSystem.h"
+
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/SpatialWorld.h>
+#include <Events/ApplicationEvents.h>
+
+namespace BECore {
+
+    namespace {
+
+        struct Names {
+            static constexpr auto pass = "Scene3D"_intern;
+            static constexpr auto mesh = "SpatialMesh"_intern;
+        };
+
+        /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
+        bool IsShown(const IComponent& component) {
+            if (!component.IsEnabled()) {
+                return false;
+            }
+            for (const SceneNode* node = component.TryGetNode(); node != nullptr; node = node->GetParent()) {
+                if (!node->IsVisible() || node->HasEditorFlag(EditorFlags::Hidden)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        template <typename T>
+        const T* FindShown(const Vector<const T*>& components) {
+            const auto found = std::find_if(components.begin(), components.end(), [](const T* component) { return IsShown(*component); });
+            return found != components.end() ? *found : nullptr;
+        }
+
+        template <typename T>
+        void RemoveFrom(Vector<const T*>& components, const T& component) {
+            components.erase(std::remove(components.begin(), components.end(), &component), components.end());
+        }
+
+        BoxMeshData BuildMeshData(const SpatialMeshKey& key) {
+            switch (key.shape) {
+                case MeshShape::Plane:
+                    return {MakePlane({key.size.x, key.size.z}), {}};
+                case MeshShape::RoundedBox:
+                    return MakeRoundedBox(key.size, key.radius, key.segments);
+                default:
+                    return MakeBox(key.size);
+            }
+        }
+
+    }  // namespace
+
+    SceneSpatialSystem::SceneSpatialSystem(Scene& scene) : _scene(scene) {
+        // Subscribed after the renderer's own handler, so it runs before the renderer destroys its device
+        Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SceneSpatialSystem::OnApplicationCleanUp>(this);
+    }
+
+    SceneSpatialSystem::~SceneSpatialSystem() {
+        Release();
+    }
+
+    void SceneSpatialSystem::Draw() {
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        if (!renderer || renderer->GetOutputWidth() < 1.0f || renderer->GetOutputHeight() < 1.0f) {
+            return;
+        }
+        BE_PROFILE_SCOPE("SceneSpatialSystem::Draw");
+        if (!Fill(*renderer)) {
+            return;
+        }
+        PassDesc pass;
+        pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with
+        pass.debugName = Names::pass;
+        _rendered = true;
+        if (const std::expected<void, String> drawn = _renderer3D.Render(*renderer, _scene3D, pass); !drawn) {
+            Report(drawn.error());
+        }
+    }
+
+    bool SceneSpatialSystem::Fill(IRenderer& renderer) {
+        if (_cleanedUp) {
+            return false;
+        }
+        if (renderer.GetId() != _rendererId) {
+            Release();
+            _rendererId = renderer.GetId();
+            _reported.clear();
+            _reportedNoDevice = false;
+        }
+        _scene3D.instances.clear();
+        ++_fillCount;
+
+        const Camera3DComponent* const camera = FindShown(_cameras);
+        IGpuDevice* device = nullptr;
+        bool deviceAsked = false;
+        for (const MeshRendererComponent* component : _renderers) {
+            const SpatialMeshKey key = component->GetMeshKey();
+            SharedMesh* shared = FindMesh(key);
+            if (shared != nullptr) {
+                shared->lastFill = _fillCount;  // a hidden one keeps its mesh for when it shows again
+            }
+            if (!IsShown(*component)) {
+                continue;
+            }
+            if (camera == nullptr) {
+                if (!_warnedNoCamera) {
+                    _warnedNoCamera = true;
+                    LOG_WARNING("Scene '{}': it has 3D meshes and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
+                }
+                continue;
+            }
+            // Asked for only once there is something to draw
+            if (!deviceAsked) {
+                deviceAsked = true;
+                device = FindDevice(renderer);
+            }
+            if (device == nullptr) {
+                continue;
+            }
+            if (shared == nullptr) {
+                shared = &MakeMesh(*device, key);
+            }
+            const Mat4 model = GetSpatialWorld(component->GetNode());
+            if (shared->body) {
+                _scene3D.instances.push_back({shared->body.Get(), component->MakeBodyMaterial(), model});
+            }
+            if (shared->face) {
+                _scene3D.instances.push_back({shared->face.Get(), component->MakeFaceMaterial(), model});
+            }
+        }
+        DropUnusedMeshes(renderer);
+        if (_scene3D.instances.empty()) {
+            return false;
+        }
+
+        _scene3D.camera = camera->MakeCamera();
+        const DirectionalLightComponent* const light = FindShown(_lights);
+        _scene3D.light = light != nullptr ? light->MakeLight() : DirectionalLight{};
+        _scene3D.ambient = light != nullptr ? light->MakeAmbient() : Ambient{};
+        return true;
+    }
+
+    SceneSpatialSystem::SharedMesh* SceneSpatialSystem::FindMesh(const SpatialMeshKey& key) {
+        const auto found = std::find_if(_meshes.begin(), _meshes.end(), [&key](const SharedMesh& shared) { return shared.key == key; });
+        return found != _meshes.end() ? &*found : nullptr;
+    }
+
+    SceneSpatialSystem::SharedMesh& SceneSpatialSystem::MakeMesh(IGpuDevice& device, const SpatialMeshKey& key) {
+        const BoxMeshData data = BuildMeshData(key);
+        SharedMesh shared;
+        shared.key = key;
+        shared.lastFill = _fillCount;
+        shared.body = Mesh::Create(device, data.body, Names::mesh);
+        shared.face = Mesh::Create(device, data.face, Names::mesh);
+        // Kept even so, or it would be tried at every draw
+        if ((!shared.body && !data.body.indices.empty()) || (!shared.face && !data.face.indices.empty())) {
+            Report(String("the renderer did not make the mesh of a shape"));
+        }
+        _meshes.push_back(std::move(shared));
+        return _meshes.back();
+    }
+
+    IGpuDevice* SceneSpatialSystem::FindDevice(IRenderer& renderer) {
+        IGpuDevice* const device = renderer.GetGpuDevice();
+        // The reason is a new string, so it is not asked for at every draw of a renderer without 3D
+        if (device == nullptr && !_reportedNoDevice) {
+            _reportedNoDevice = true;
+            Report(RequireGpuDevice(renderer).error());
+        }
+        return device;
+    }
+
+    void SceneSpatialSystem::DropUnusedMeshes(IRenderer& renderer) {
+        const auto isUnused = [this](const SharedMesh& shared) { return shared.lastFill != _fillCount; };
+        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused)) {
+            return;
+        }
+        renderer.WaitIdle();  // a frame in flight may still draw from them
+        _meshes.erase(std::remove_if(_meshes.begin(), _meshes.end(), isUnused), _meshes.end());
+    }
+
+    void SceneSpatialSystem::Report(const String& reason) {
+        if (std::find(_reported.begin(), _reported.end(), reason) != _reported.end()) {
+            return;
+        }
+        _reported.push_back(reason);
+        LOG_ERROR("Scene '{}': cannot draw in 3D: {}", _scene.GetName().ToStringView(), reason);
+    }
+
+    void SceneSpatialSystem::Release() {
+        _scene3D.instances.clear();  // they hold the textures of their materials
+        if (_meshes.empty() && !_rendered) {
+            return;
+        }
+        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+            renderer->WaitIdle();
+        }
+        _meshes.clear();
+        _renderer3D.Reset();
+        _rendered = false;
+    }
+
+    void SceneSpatialSystem::OnApplicationCleanUp() {
+        Release();
+        _cleanedUp = true;
+    }
+
+    void SceneSpatialSystem::AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
+        _renderers.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
+        RemoveFrom(_renderers, component);
+    }
+
+    void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
+        _cameras.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
+        RemoveFrom(_cameras, component);
+    }
+
+    void SceneSpatialSystem::AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
+        _lights.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
+        RemoveFrom(_lights, component);
+    }
+
+}  // namespace BECore

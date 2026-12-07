@@ -1,0 +1,37 @@
+# 3D in a scene
+
+Three components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them.
+
+| Component | What it takes from its node |
+|-----------|------------------------------|
+| `MeshRendererComponent` | A `Box`, a `RoundedBox` or a `Plane` built at `size`, centered on the origin, placed by the world matrix. The face is the +Y side of a box and has its own material when `faceMaterial` is set; a plane lies in XZ, faces +Y and takes `material` |
+| `Camera3DComponent` | Stands at the node and looks along its -Z with its +Y up. The size of a scale does not matter, a negative one mirrors the axis |
+| `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. The ambient light is a field of it too |
+
+## Coordinates
+
+One `TransformComponent` places both kinds. 3D reads its world matrix: right-handed, **Y up**, in world units that no view size or fit scales; the camera decides how large they look. 2D reads the XY projection of the same numbers with **y down**, in view units. So make a node one or the other: a 3D node under a 2D parent inherits positions meant as pixels. A node without a transform stands where the nearest one above it does. On a node with a `RectComponent` the matrix is that of its box ("Transform hierarchy" in `Scene/CLAUDE.md`): the origin of the mesh is the box's top left corner.
+
+## The pass
+
+- `Scene::Draw()` runs the system before the 2D draws, and only when a spatial component made it: a 2D scene asks the renderer nothing.
+- It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
+- Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No light: the defaults of `Scene3D`.
+- Meshes are drawn in registration order as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
+
+## Materials
+
+`material` and `faceMaterial` are a tint over a texture, named as a sprite renderer names one: a `spriteId` of the `TextureLibrary` (its source rect is what the part shows, so the sprites of an atlas stay one draw) or else a `texturePath`. They are loaded at the attach and on `OnPropertyWritten()`; code that writes a sprite id or a path calls `ReloadTextures()`. A tint is read at every draw.
+
+`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite.
+
+## Moving a node
+
+A game tweens a 3D node through its `TransformComponent` on `CoreManager::GetTweens()` (game time): `Start<Vec3>` with `SetPosition` / `SetScale`, `Start<Quat>` with `SetRotation`. The setter holds the component by `IntrusivePtr` (`Animation/CLAUDE.md`).
+
+## What it holds on the renderer
+
+- Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size` or `radius` builds a mesh: animate the node's scale instead.
+- A hidden renderer keeps its mesh; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene and on `ApplicationCleanUpEvent`.
+- A renderer without 3D (the SDL renderers: headless runs and the browser) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on.
+- A steady `Fill()` allocates nothing.

@@ -65,6 +65,11 @@ namespace BECore {
             return _resetRequest;
         }
 
+        /// Right after BeginField of a top-level field: its serialized name, in static storage, for widgets labelled otherwise (several numbers of one field)
+        void NameField(StringView field) {
+            _fieldName = field;
+        }
+
         bool Visit(StringView name, bool& value) override;
         bool Visit(StringView name, int8_t& value) override;
         bool Visit(StringView name, uint8_t& value) override;
@@ -140,7 +145,7 @@ namespace BECore {
         const ComponentFieldHelp* _help = nullptr;
         Span<const ComponentFieldDifference> _differences;
         StringView _resetRequest;
-        StringView _fieldName;    ///< of the open top-level field; empty until a widget of it names it
+        StringView _fieldName;    ///< of the open top-level field; empty until NameField or a widget of it names it
         float _fieldLeft = 0.0f;  ///< the screen position the open top-level field began at
         float _fieldTop = 0.0f;
         float _fieldWidth = 0.0f;

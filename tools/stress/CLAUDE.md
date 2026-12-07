@@ -9,7 +9,7 @@
 | `StressSprites` | `sprites` | N spinning sprites, one `IRenderer` call each |
 | `StressEntities` | `entities` | N nodes with a transform and a tween, nothing drawn |
 | `StressUi` | `ui` | one canvas of N text labels, English and Russian |
-| `StressCube` | `cube` | a turning lit cube in 3D, its shadow on a floor, 2D over it; the count changes nothing (no benchmark) |
+| `StressCube` | `cube` | a turning lit rounded box in 3D, its shadow on a floor, 2D over it, all engine components in XML; the count changes nothing (no benchmark) |
 | `StressCubes` | `cubes` | N lit turning cubes in 3D, instanced, with a shadow map (`--stress-no-shadow` drops it; `src/Stress/CLAUDE.md`) |
 | `StressRmlUi` | `rmlui` | N RmlUi documents and a scrollable panel; only with `ENGINE_UI_RMLUI` (`src/Stress/RmlUi/CLAUDE.md`) |
 
@@ -20,7 +20,7 @@ Each scene is 1920 x 1080 and has a node `Field` for the scene's component and a
 ```
 CMakeLists.txt        be_add_module(Stress), the reflection, BagiStress, StressTests (no standalone block: not a game of its own repository)
 config/               ApplicationConfig.xml (Game mode), SceneConfig.xml: kept at the engine's content version by ContentFilesVersionTest; UIStrings.xml (the `{#key}` labels of the `ui` scene)
-src/Stress/           StressSettings (the flags), StressState (what is shown now), StressGame (the IGame), StressNames (the scene and counter names the game and its tests share), StressGameControl (the control adapter), SpriteField, EntityField, UiField and CubeField (pure placement of the sprites, orbits, labels and cubes, and the texts of the labels), StressStage3D (what a 3D scene holds on a renderer), StressPage (the flags and the result of a browser's page), StressRandom (the keyed numbers they share, over `BECore::Rng`), StressRecorder (the samples, the percentiles, the JSON line of a run and the `JsonLineWriter` that both lines go through), RampController (the pure search of the ramp and its line)
+src/Stress/           StressSettings (the flags), StressState (what is shown now), StressGame (the IGame), StressNames (the scene and counter names the game and its tests share), StressGameControl (the control adapter), SpriteField, EntityField, UiField and CubeField (pure placement of the sprites, orbits, labels and cubes, and the texts of the labels), StressStage3D (what `cubes` holds on a renderer), StressPage (the flags and the result of a browser's page), StressRandom (the keyed numbers they share, over `BECore::Rng`), StressRecorder (the samples, the percentiles, the JSON line of a run and the `JsonLineWriter` that both lines go through), RampController (the pure search of the ramp and its line)
 src/Stress/RmlUi/     the `rmlui` scene (its own `CLAUDE.md`)
 src/Stress/Components/ the component of each scene (StressSpritesComponent, StressEntitiesComponent, StressUiComponent, StressCubeComponent, StressCubesComponent, StressRunComponent: the measurement, fixed and ramp)
 tests/                gtest sources of StressTests; StressSceneFixture.h is the shipped scene file on a RecordingRenderer with the StressGame active (the setup of every scene component's test)

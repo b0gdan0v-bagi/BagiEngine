@@ -112,6 +112,11 @@ namespace BECore {
             return false;
         }
 
+        /// Whether the component places or draws something in the 3D world, so the node's transform matters in all three dimensions (`Scene/Spatial/`)
+        [[nodiscard]] virtual bool IsSpatial() const {
+            return false;
+        }
+
         /**
          * @brief The node and the scene of an attached component. Both assert where the matching TryGet is null.
          *

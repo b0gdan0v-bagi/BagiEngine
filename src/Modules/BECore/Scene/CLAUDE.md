@@ -7,7 +7,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 | Class | Role |
 |-------|------|
 | `SceneManager` | Built by `LoadSceneManagerFromConfig()` (`SceneLoader.h`: `SceneConfig` with its node references expanded, see "Node files") in `CoreManager::OnApplicationInit`. Holds `_scenes`; the first one is active after `Initialize()`; `UpdateAll()` / `DrawAll()` drive the active scene. It is the only writer of `Scene::IsActive()` |
-| `Scene` | `FACTORY_BASE`. Owns a runtime root node (`"Root"`) and the serialized `_nodes`; optional view size `viewWidth` / `viewHeight` and `viewVariants` (see "View size"). `Update()`: "Gotchas"; `Draw()` runs `SceneDrawSystem` ("Draw order"). |
+| `Scene` | `FACTORY_BASE`. Owns a runtime root node (`"Root"`) and the serialized `_nodes`; optional view size `viewWidth` / `viewHeight` and `viewVariants` (see "View size"). `Update()`: "Gotchas"; `Draw()` runs the 3D (`Spatial/CLAUDE.md`), then `SceneDrawSystem` ("Draw order"). |
 | `SceneConfigWriter` | A live scene into its `SceneConfig` file (`SaveSceneToConfig`): the editor's Save and `scene_save` ("Saving") |
 | `SceneNode` | `FACTORY_BASE`, XML element `node`: `_name`, `_layer` (attribute `layer`, default 0), `_components`, children. Nothing deserializes into a node that has a scene (`FindTransform()`). **`IsGenerated()`** (never in a file): true for a node made at run time; Save and `DuplicateNode` skip it with its subtree, since its maker makes it again (`SceneNode.h`) |
 | `NodeBox` | `NodeBox.h`: a node's box in scene space (position in the parent's space when written); code reaches a node's size, pivot and corners through it. The size and pivot are the `RectComponent`'s (without one: none), and a write of them never adds a component, so loaded content keeps its form |
@@ -133,7 +133,7 @@ A scene says how big its picture is in scene units: `<scene type="Scene" name="G
 
 | Component | Fields | Behavior |
 |-----------|--------|----------|
-| `TransformComponent` | `_x`, `_y`, `_z`, `_rotation`, `_scale[XYZ]` | Position in view units (pixels when the scene has no view size), turn and scale: "Transform hierarchy" |
+| `TransformComponent` | `_x`, `_y`, `_z`, `_rotation`, `_scale[XYZ]` | Position, turn and scale: "Transform hierarchy" |
 | `RectComponent` | `_width`, `_height`, `_pivotX`, `_pivotY` | The size of the node's box and the pivot of its turn (`NodeBox`) |
 | `QuadRendererComponent` | `_color`, `_blend` | `SceneDrawSystem` fills the node's box; one quad per node counts |
 | `SpriteRendererComponent` | `_spriteId`, `_texturePath`, `_srcRect`, `_fit`, `_blend`, `_flipX`, `_flipY` | Drawn as the quad is; one sprite per node counts, none without a texture. `_fit`: `SpriteFit` (`Contain` keeps the source's aspect). |

@@ -7,6 +7,7 @@
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
@@ -221,6 +222,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsMovable(Node("Main", "A")));
         EXPECT_FALSE(IsMovable(Node("Main", "Locked")));
         EXPECT_FALSE(IsMovable(Node("Main", "Hud")));  // a canvas-only node has no gizmo
+    }
+
+    TEST_F(ViewportGizmosTest, ASpatialNodeIsMovableOnlyWithARect) {
+        SceneNode& spatial = Node("Main", "B");
+        spatial.AddComponent(New<Camera3DComponent>());
+        EXPECT_TRUE(IsMovable(spatial));
+
+        spatial.RemoveComponent("RectComponent"_intern);
+        EXPECT_FALSE(IsMovable(spatial));
+
+        SceneNode& flat = Node("Main", "A");
+        flat.RemoveComponent("RectComponent"_intern);
+        EXPECT_TRUE(IsMovable(flat));
     }
 
     TEST_F(ViewportGizmosTest, CollectKeepsTheMovableNodesInTheOrderOfTheLiveSelection) {

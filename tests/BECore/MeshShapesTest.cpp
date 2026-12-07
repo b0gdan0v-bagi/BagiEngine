@@ -1,0 +1,192 @@
+#include <BECore/Renderer/Render3D/MeshData.h>
+#include <Common/MathTestSupport.h>
+#include <algorithm>
+#include <cmath>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr size_t kTriangleCorners = 3;
+        constexpr float kTolerance = 1e-5f;
+        constexpr Vec3 kSize{4.0f, 1.0f, 2.0f};
+        constexpr float kRadius = 0.25f;
+        constexpr uint32_t kSegments = 3;
+        constexpr Vec3 kUp{0.0f, 1.0f, 0.0f};
+
+        struct Bounds {
+            Vec3 min{INFINITY, INFINITY, INFINITY};
+            Vec3 max{-INFINITY, -INFINITY, -INFINITY};
+
+            void Add(const MeshData& mesh) {
+                for (const Vertex3D& vertex : mesh.vertices) {
+                    min = {std::min(min.x, vertex.position.x), std::min(min.y, vertex.position.y), std::min(min.z, vertex.position.z)};
+                    max = {std::max(max.x, vertex.position.x), std::max(max.y, vertex.position.y), std::max(max.z, vertex.position.z)};
+                }
+            }
+        };
+
+        Bounds BoundsOf(const BoxMeshData& box) {
+            Bounds bounds;
+            bounds.Add(box.body);
+            bounds.Add(box.face);
+            return bounds;
+        }
+
+        void ExpectBounds(const BoxMeshData& box, const Vec3& size) {
+            const Bounds bounds = BoundsOf(box);
+            ExpectVecNear(bounds.max, size * 0.5f);
+            ExpectVecNear(bounds.min, size * -0.5f);
+        }
+
+        /// Front faces are counter-clockwise: each triangle's own normal points to the side every one of its vertex normals does
+        void ExpectSound(const MeshData& mesh) {
+            ASSERT_EQ(mesh.indices.size() % kTriangleCorners, 0u);
+            for (const Vertex3D& vertex : mesh.vertices) {
+                EXPECT_NEAR(vertex.normal.Length(), 1.0f, kTolerance);
+            }
+            for (size_t i = 0; i < mesh.indices.size(); i += kTriangleCorners) {
+                ASSERT_LT(mesh.indices[i], mesh.vertices.size());
+                ASSERT_LT(mesh.indices[i + 1], mesh.vertices.size());
+                ASSERT_LT(mesh.indices[i + 2], mesh.vertices.size());
+                const Vertex3D& a = mesh.vertices[mesh.indices[i]];
+                const Vertex3D& b = mesh.vertices[mesh.indices[i + 1]];
+                const Vertex3D& c = mesh.vertices[mesh.indices[i + 2]];
+                const Vec3 turned = Cross(b.position - a.position, c.position - a.position);
+                ASSERT_GT(turned.Length(), 0.0f) << "a degenerate triangle at index " << i;
+                for (const Vertex3D* vertex : {&a, &b, &c}) {
+                    ASSERT_GT(Dot(turned.Normalized(), vertex->normal), 0.0f) << "triangle at index " << i;
+                }
+            }
+        }
+
+        /// A closed surface of outward triangles encloses its volume; a hole or a side turned inside out changes the sum
+        float EnclosedVolume(const BoxMeshData& box) {
+            float volume = 0.0f;
+            for (const MeshData* mesh : {&box.body, &box.face}) {
+                for (size_t i = 0; i < mesh->indices.size(); i += kTriangleCorners) {
+                    const Vec3 a = mesh->vertices[mesh->indices[i]].position;
+                    const Vec3 b = mesh->vertices[mesh->indices[i + 1]].position;
+                    const Vec3 c = mesh->vertices[mesh->indices[i + 2]].position;
+                    volume += Dot(a, Cross(b, c)) / 6.0f;
+                }
+            }
+            return volume;
+        }
+
+        /// The face is one flat rectangle at the top, facing up, with the texture square on it: u along +X, v along +Z
+        void ExpectTopRect(const MeshData& face, float halfWidth, float height, float halfDepth) {
+            ASSERT_EQ(face.indices.size(), 6u);
+            Bounds bounds;
+            bounds.Add(face);
+            ExpectVecNear(bounds.min, {-halfWidth, height, -halfDepth});
+            ExpectVecNear(bounds.max, {halfWidth, height, halfDepth});
+            for (const Vertex3D& vertex : face.vertices) {
+                EXPECT_EQ(vertex.normal, kUp);
+                EXPECT_FLOAT_EQ(vertex.uv.x, vertex.position.x > 0.0f ? 1.0f : 0.0f);
+                EXPECT_FLOAT_EQ(vertex.uv.y, vertex.position.z > 0.0f ? 1.0f : 0.0f);
+            }
+        }
+
+    }  // namespace
+
+    TEST(MeshShapesTest, BoxIsASharpBoxOfItsSize) {
+        const BoxMeshData box = MakeBox(kSize);
+        ExpectSound(box.body);
+        ExpectSound(box.face);
+        ExpectBounds(box, kSize);
+        EXPECT_NEAR(EnclosedVolume(box), kSize.x * kSize.y * kSize.z, kTolerance);
+        ExpectTopRect(box.face, 2.0f, 0.5f, 1.0f);
+        // Sharp: five sides of two triangles, each flat
+        EXPECT_EQ(box.body.indices.size(), 5u * 6u);
+    }
+
+    TEST(MeshShapesTest, UprightSidesOfABoxKeepTheTextureUpright) {
+        for (const Vertex3D& vertex : MakeBox(kSize).body.vertices) {
+            if (vertex.normal.y == 0.0f) {
+                EXPECT_FLOAT_EQ(vertex.uv.y, vertex.position.y > 0.0f ? 0.0f : 1.0f);
+            }
+        }
+    }
+
+    TEST(MeshShapesTest, RoundedBoxIsClosedAndKeepsItsSize) {
+        const BoxMeshData box = MakeRoundedBox(kSize, kRadius, kSegments);
+        ExpectSound(box.body);
+        ExpectSound(box.face);
+        ExpectBounds(box, kSize);
+        // The rounding takes away less than a square prism of the radius along each of the twelve edges
+        const float edges = 4.0f * (kSize.x + kSize.y + kSize.z);
+        EXPECT_LT(EnclosedVolume(box), kSize.x * kSize.y * kSize.z);
+        EXPECT_GT(EnclosedVolume(box), kSize.x * kSize.y * kSize.z - edges * kRadius * kRadius);
+    }
+
+    TEST(MeshShapesTest, RoundingIsCircular) {
+        const BoxMeshData box = MakeRoundedBox(kSize, kRadius, kSegments);
+        const Vec3 inner = kSize * 0.5f - Vec3{kRadius, kRadius, kRadius};
+        for (const Vertex3D& vertex : box.body.vertices) {
+            const Vec3 center{std::clamp(vertex.position.x, -inner.x, inner.x), std::clamp(vertex.position.y, -inner.y, inner.y), std::clamp(vertex.position.z, -inner.z, inner.z)};
+            const Vec3 fromCenter = vertex.position - center;
+            EXPECT_NEAR(fromCenter.Length(), kRadius, kTolerance);
+            ExpectVecNear(fromCenter.Normalized(), vertex.normal, 1e-4f);
+        }
+    }
+
+    TEST(MeshShapesTest, FaceIsTheFlatPartOfTheTop) {
+        ExpectTopRect(MakeRoundedBox(kSize, kRadius, kSegments).face, 2.0f - kRadius, 0.5f, 1.0f - kRadius);
+    }
+
+    TEST(MeshShapesTest, ZeroOrNegativeRadiusIsThePlainBox) {
+        const BoxMeshData sharp = MakeBox(kSize);
+        for (const float radius : {0.0f, -1.0f}) {
+            const BoxMeshData box = MakeRoundedBox(kSize, radius, kSegments);
+            EXPECT_EQ(box.body.indices, sharp.body.indices);
+            EXPECT_EQ(box.body.vertices.size(), sharp.body.vertices.size());
+            EXPECT_EQ(box.face.vertices.size(), sharp.face.vertices.size());
+        }
+    }
+
+    TEST(MeshShapesTest, OversizedRadiusStopsAtHalfTheSmallestSide) {
+        // Half the smallest side is 0.5: the sides across Y are rounded all the way, the others keep a flat part
+        const BoxMeshData box = MakeRoundedBox(kSize, 100.0f, kSegments);
+        ExpectSound(box.body);
+        ExpectSound(box.face);
+        ExpectBounds(box, kSize);
+        ExpectTopRect(box.face, 1.5f, 0.5f, 0.5f);
+    }
+
+    TEST(MeshShapesTest, FullyRoundedCubeHasNoFace) {
+        const BoxMeshData ball = MakeRoundedBox({2.0f, 2.0f, 2.0f}, 1.0f, kSegments);
+        EXPECT_TRUE(ball.face.vertices.empty());
+        EXPECT_TRUE(ball.face.indices.empty());
+        ExpectSound(ball.body);
+        for (const Vertex3D& vertex : ball.body.vertices) {
+            EXPECT_NEAR(vertex.position.Length(), 1.0f, kTolerance);
+        }
+    }
+
+    TEST(MeshShapesTest, SegmentsAreClampedToTheRange) {
+        EXPECT_EQ(MakeRoundedBox(kSize, kRadius, 0).body.indices.size(), MakeRoundedBox(kSize, kRadius, kMinRoundedBoxSegments).body.indices.size());
+        EXPECT_EQ(MakeRoundedBox(kSize, kRadius, 1000).body.indices.size(), MakeRoundedBox(kSize, kRadius, kMaxRoundedBoxSegments).body.indices.size());
+        EXPECT_LT(MakeRoundedBox(kSize, kRadius, 2).body.indices.size(), MakeRoundedBox(kSize, kRadius, 3).body.indices.size());
+        ExpectSound(MakeRoundedBox(kSize, kRadius, kMaxRoundedBoxSegments).body);
+    }
+
+    TEST(MeshShapesTest, PlaneLiesInXzAndFacesUp) {
+        const MeshData plane = MakePlane({6.0f, 4.0f});
+        ExpectSound(plane);
+        ExpectTopRect(plane, 3.0f, 0.0f, 2.0f);
+    }
+
+    TEST(MeshShapesTest, SizeThatIsNotPositiveGivesNothing) {
+        for (const Vec3& size : {Vec3{0.0f, 1.0f, 1.0f}, Vec3{1.0f, -1.0f, 1.0f}, Vec3{1.0f, 1.0f, NAN}}) {
+            for (const BoxMeshData& box : {MakeBox(size), MakeRoundedBox(size, kRadius, kSegments)}) {
+                EXPECT_TRUE(box.body.vertices.empty());
+                EXPECT_TRUE(box.face.vertices.empty());
+            }
+        }
+        EXPECT_TRUE(MakePlane({1.0f, 0.0f}).vertices.empty());
+        EXPECT_TRUE(MakePlane({-1.0f, 1.0f}).vertices.empty());
+    }
+
+}  // namespace BECore::Tests
