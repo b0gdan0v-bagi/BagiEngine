@@ -8,6 +8,7 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/StringTable/StringTableDocument.h>
+#include <Widgets/StringTable/StringTableSlot.h>
 #include <cstdint>
 
 namespace BECore {
@@ -40,6 +41,10 @@ namespace BECore {
         BE_REFLECT_FIELD bool onlyMissing = false;
         BE_REFLECT_FIELD bool onlyDiffering = false;
         BE_REFLECT_FIELD bool dirty = false;
+        /// There are edits, one a cell still holds among them: Save and Revert have something to do
+        BE_REFLECT_FIELD bool canSave = false;
+        /// The checkbox of the fit highlight
+        BE_REFLECT_FIELD bool highlightFit = false;
         /// The file was changed by someone else and read again, without the edits there were
         BE_REFLECT_FIELD bool changedOnDisk = false;
         /// The name `stringTable.addKey` and `stringTable.renameKey` take
@@ -49,6 +54,9 @@ namespace BECore {
         /// The places that name the selected key in the files as they are now
         BE_REFLECT_FIELD Vector<StringTablePlaceRow> references;
         BE_REFLECT_FIELD bool hasReferences = false;
+        /// The deletion of a key that content files name waits for `stringTable.deleteConfirm`
+        BE_REFLECT_FIELD bool confirmDelete = false;
+        BE_REFLECT_FIELD String deleteMessage;
         /// The places the renames of the last Save did not rewrite
         BE_REFLECT_FIELD Vector<StringTablePlaceRow> leftPlaces;
         BE_REFLECT_FIELD bool hasLeftPlaces = false;
@@ -67,7 +75,9 @@ namespace BECore {
      * What reaches the running table and when, what Save refuses and what a change of the file does: `CLAUDE.md` of this
      * folder, "The panel". Commands, which the widget passes only while the panel is open: `stringTable.select` (the argument is
      * a key), `stringTable.save`, `stringTable.revert`, `stringTable.addKey` and `stringTable.renameKey` (the name is the view's
-     * `keyInput`), `stringTable.deleteKey`; the last two act on the selected key. A settled frame allocates nothing.
+     * `keyInput`), `stringTable.deleteKey`; the last two act on the selected key, and a deletion of a key that content files name
+     * asks first (`stringTable.deleteConfirm`, `stringTable.deleteCancel`). The cells are the slot `stringTable`
+     * (`StringTableSlot`). A settled frame allocates nothing.
      */
     class StringTablePanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(StringTablePanelModel)
@@ -112,6 +122,8 @@ namespace BECore {
         void Revert();
         void AddKey();
         void RenameSelected();
+        /// DeleteSelected() at once for a key no content file names, else the view asks
+        void RequestDelete();
         void DeleteSelected();
         void Select(StringView key);
         void ClearSelection();
@@ -159,8 +171,9 @@ namespace BECore {
         PoolString _languageChosen;
         int32_t _shownLanguageIndex = 0;
 
-        /// Save is writing the file: the event of it is not a change from elsewhere
+        /// Save is at work: the event of its write is not a change from elsewhere, and `editor_state` is asked about the others
         bool _saving = false;
+        StringTableSlot _slot{*this};
         EditorDocumentsHandle _documents;  // the source of `editor_state`, ends with the model
     };
 

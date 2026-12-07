@@ -177,6 +177,8 @@ namespace BECore {
         inline constexpr auto kStringTableAddKey = "stringTable.addKey"_intern;
         inline constexpr auto kStringTableRenameKey = "stringTable.renameKey"_intern;
         inline constexpr auto kStringTableDeleteKey = "stringTable.deleteKey"_intern;
+        inline constexpr auto kStringTableDeleteConfirm = "stringTable.deleteConfirm"_intern;
+        inline constexpr auto kStringTableDeleteCancel = "stringTable.deleteCancel"_intern;
         /// The Game panel's buttons (config/panels/GamePanel.xml names them). GamePanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
         inline constexpr auto kGamePanelReset = "gamePanel.reset"_intern;

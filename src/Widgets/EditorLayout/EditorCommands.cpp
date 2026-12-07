@@ -111,6 +111,8 @@ namespace BECore {
                 {kStringTableAddKey, "String Table: Add Key", std::nullopt, false},
                 {kStringTableRenameKey, "String Table: Rename Key", std::nullopt, false},
                 {kStringTableDeleteKey, "String Table: Delete Key", std::nullopt, false},
+                {kStringTableDeleteConfirm, "String Table: Confirm Delete", std::nullopt, false},
+                {kStringTableDeleteCancel, "String Table: Cancel Delete", std::nullopt, false},
                 {kConsolePause, "Console: Pause / Resume", std::nullopt, true},
                 {kConsoleClear, "Console: Clear Log", std::nullopt, true},
                 {kConsoleClearOutput, "Console: Clear Output", std::nullopt, true},

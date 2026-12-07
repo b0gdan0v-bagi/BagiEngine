@@ -308,6 +308,49 @@ namespace BECore::Tests {
             EXPECT_EQ(toasts.texts.size(), 1u);
         }
 
+        TEST_F(StringTablePanelModelTest, SaveWaitsWhileAnotherEditorHasUnsavedEditsOfTheTable) {
+            StartWithFile();
+            Type("menu.start", kEn, "Play");
+            // Registered after the model, as the Config Editor is: the model's own row of the file would hide it
+            EditorDocumentsHandle other = CoreManager::GetEditorDocuments().Add([](Vector<EditorDocumentState>& out) {
+                EditorDocumentState table;
+                table.id = "config:UIStrings";
+                table.dirty = true;
+                table.path = "config/UIStrings.xml";
+                out.push_back(eastl::move(table));
+            });
+            const Toasts toasts;
+
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_EQ(ReadFile(TableFile()), kFile);
+            EXPECT_TRUE(View().dirty);
+            EXPECT_EQ(toasts.texts.size(), 1u);
+
+            other.Reset();
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_NE(ReadFile(TableFile()).find("text=\"Play\""), String::npos);
+        }
+
+        TEST_F(StringTablePanelModelTest, ADeletionOfANamedKeyAsksFirst) {
+            WriteFile(_root / "assets" / "menu.ui.xml", kScreen);
+            StartWithFile();
+            Run(EditorCommandIds::kStringTableSelect, "menu.start");
+
+            Run(EditorCommandIds::kStringTableDeleteKey);
+            EXPECT_TRUE(View().confirmDelete);
+            Run(EditorCommandIds::kStringTableDeleteCancel);
+            Run(EditorCommandIds::kStringTableDeleteConfirm);
+            EXPECT_TRUE(_model->GetDocument().FindRow("menu.start")) << "nothing was asked any more";
+
+            Run(EditorCommandIds::kStringTableDeleteKey);
+            Run(EditorCommandIds::kStringTableDeleteConfirm);
+
+            EXPECT_FALSE(_model->GetDocument().FindRow("menu.start"));
+            EXPECT_FALSE(View().confirmDelete);
+        }
+
         TEST_F(StringTablePanelModelTest, AChosenLanguageIsTheTablesUntilThePanelIsGone) {
             StartWithFile();
             ASSERT_EQ(View().languages, (Vector<String>{"en", "ru"}));

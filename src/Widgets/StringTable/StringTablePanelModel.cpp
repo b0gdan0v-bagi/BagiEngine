@@ -74,6 +74,7 @@ namespace BECore {
         // The running table was loaded by the game, which may have set strings of its own since: nothing is put there
         Load(false);
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _slot.Register();
     }
 
     TypedRef StringTablePanelModel::GetObject() {
@@ -83,10 +84,15 @@ namespace BECore {
     void StringTablePanelModel::Update() {
         SyncLanguage();
         RebuildRowsIfStale();
+        _view.canSave = _view.dirty || _slot.HasPendingChange();
     }
 
     bool StringTablePanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
+        // A cell that still holds its text goes into the document before a command that reads it; a Revert drops it
+        if (is(EditorCommandIds::kStringTableSave) || is(EditorCommandIds::kStringTableAddKey) || is(EditorCommandIds::kStringTableRenameKey) || is(EditorCommandIds::kStringTableDeleteKey)) {
+            _slot.CommitPending();
+        }
         if (is(EditorCommandIds::kStringTableSelect)) {
             Select(argument);
         } else if (is(EditorCommandIds::kStringTableSave)) {
@@ -98,17 +104,24 @@ namespace BECore {
         } else if (is(EditorCommandIds::kStringTableRenameKey)) {
             RenameSelected();
         } else if (is(EditorCommandIds::kStringTableDeleteKey)) {
-            DeleteSelected();
+            RequestDelete();
+        } else if (is(EditorCommandIds::kStringTableDeleteConfirm)) {
+            if (_view.confirmDelete) {
+                DeleteSelected();
+            }
+        } else if (is(EditorCommandIds::kStringTableDeleteCancel)) {
+            _view.confirmDelete = false;
         } else {
             return false;
         }
-        SyncLanguage();
-        RebuildRowsIfStale();
+        Update();
         return true;
     }
 
     void StringTablePanelModel::OnOpenChanged(bool open) {
         if (!open) {
+            _slot.CommitPending();
+            _view.confirmDelete = false;
             return;
         }
         if (!_document.IsDirty() && HasFileMoved()) {
@@ -182,6 +195,8 @@ namespace BECore {
                 ShowTextInTable(previous);
             }
         }
+        _slot.DropPending();
+        _view.confirmDelete = false;
         _view.dirty = false;
         _view.changedOnDisk = false;
         ++_revision;
@@ -204,9 +219,21 @@ namespace BECore {
             return;
         }
         const Vector<StringTableDocument::Rename> renames = _document.GetRenames();
-        // Asked before the write, whose event the other panels answer
-        const Vector<EditorDocumentState> documents = CoreManager::GetEditorDocuments().Collect();
+        // Asked before the write, whose event the other panels answer. This panel's own row is left out meanwhile (`_saving`):
+        // the first row of a file wins, and it would hide another editor's
         _saving = true;
+        const Vector<EditorDocumentState> documents = CoreManager::GetEditorDocuments().Collect();
+        const auto isHeld = [&documents](StringView path) {
+            return eastl::any_of(documents.begin(), documents.end(), [path](const EditorDocumentState& document) { return document.dirty && StringView{document.path} == path; });
+        };
+        // The write would make that editor drop its edits of the table
+        if (isHeld(kTableFile)) {
+            _saving = false;
+            EditorToastEvent::Emit(
+                ToastLevel::Error,
+                "Not saved: {} has unsaved edits in the Config Editor or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kTableFile));
+            return;
+        }
         const bool saved = _configs->SaveConfigText(Names::config, text);
         _saving = false;
         if (!saved) {
@@ -216,9 +243,6 @@ namespace BECore {
         // The table first: an instance that takes a rewritten node file resolves the new keys
         Load(true);
 
-        const auto isHeld = [&documents](StringView path) {
-            return eastl::any_of(documents.begin(), documents.end(), [path](const EditorDocumentState& document) { return document.dirty && StringView{document.path} == path; });
-        };
         Vector<StringUse> left = RenameStringReferences(*_files, *_configs, renames, isHeld);
         left.erase(eastl::remove_if(left.begin(), left.end(), [](const StringUse& use) { return use.mark == StringUseMark::Rewritten; }), left.end());
         FillPlaces(_view.leftPlaces, _view.hasLeftPlaces, left);
@@ -278,7 +302,17 @@ namespace BECore {
         RefreshSelection();
     }
 
+    void StringTablePanelModel::RequestDelete() {
+        if (!_view.hasReferences) {
+            DeleteSelected();
+            return;
+        }
+        _view.deleteMessage = "Places that name {}: {}. Without the key they have no text."_format(_view.selectedKey, _view.references.size());
+        _view.confirmDelete = true;
+    }
+
     void StringTablePanelModel::DeleteSelected() {
+        _view.confirmDelete = false;
         const Optional<size_t> row = _document.FindRow(_selected);
         if (!row) {
             return;
@@ -317,6 +351,7 @@ namespace BECore {
             return;
         }
         _selected = String{key};
+        _view.confirmDelete = false;
         RefreshSelection();
     }
 
@@ -435,7 +470,7 @@ namespace BECore {
     }
 
     void StringTablePanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
-        if (_document.IsDirty()) {
+        if (_document.IsDirty() && !_saving) {
             out.push_back(MakeConfigDocument(*_configs, EditorDocumentKind::Config, PoolString(Names::config).ToStringView(), true, Names::config));
         }
     }

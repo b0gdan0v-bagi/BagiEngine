@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<PanelAsset id="StringTable" title="String Table" command="view.stringTable" open="false" width="960" height="600">
+  <sources>
+    <item name="strings" model="StringTablePanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelText" id="noTable" bind="strings.message" wrap="true" style="Disabled" visible="!strings.loaded"/>
+    <element type="PanelRow" id="view" visible="strings.loaded">
+      <elements>
+        <element type="PanelCombo" id="language" bind="strings.languageIndex" items="strings.languages" width="7" text="Language" tooltip="The language of the running game; leaving the editor puts back the one it had"/>
+        <element type="PanelCheckbox" id="highlightFit" bind="strings.highlightFit" text="Highlight text that does not fit" tooltip="Outline in the viewport every element whose text does not fit"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="actions" visible="strings.loaded">
+      <elements>
+        <element type="PanelButton" id="save" icon="save" text="Save" command="stringTable.save" enableWhen="strings.canSave" tooltip="Write the edits into the file; a renamed key is renamed in node and screen files too"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="stringTable.revert" enableWhen="strings.canSave" tooltip="Drop the edits and read the file again"/>
+        <element type="PanelText" id="unsaved" text="(unsaved changes)" style="Warning" visible="strings.dirty"/>
+        <element type="PanelText" id="changedOnDisk" text="changed on disk, read again" style="Warning" visible="strings.changedOnDisk"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="filter" visible="strings.loaded">
+      <elements>
+        <element type="PanelInput" id="search" bind="strings.search" width="18" icon="search" hint="Search keys and texts"/>
+        <element type="PanelCheckbox" id="onlyMissing" bind="strings.onlyMissing" text="Missing" tooltip="Only keys that some language has no text for"/>
+        <element type="PanelCheckbox" id="onlyDiffering" bind="strings.onlyDiffering" text="Placeholders differ" tooltip="Only keys whose languages do not name the same {placeholders}"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="keys" visible="strings.loaded">
+      <elements>
+        <element type="PanelInput" id="keyName" bind="strings.keyInput" width="18" hint="Key name" submitCommand="stringTable.addKey"/>
+        <element type="PanelButton" id="add" icon="plus" text="Add" command="stringTable.addKey" tooltip="Add a key of this name"/>
+        <element type="PanelButton" id="rename" icon="pencil" text="Rename" command="stringTable.renameKey" enableWhen="strings.hasSelection" tooltip="Give the selected key this name"/>
+        <element type="PanelButton" id="delete" icon="trash-2" text="Delete" command="stringTable.deleteKey" enableWhen="strings.hasSelection" tooltip="Delete the selected key in every language"/>
+      </elements>
+    </element>
+    <element type="PanelSlot" id="table" name="stringTable" visible="strings.loaded"/>
+    <element type="PanelSeparator" id="selectionLine" visible="strings.hasSelection"/>
+    <element type="PanelText" id="selectedKey" bind="strings.selectedKey" visible="strings.hasSelection"/>
+    <element type="PanelTable" id="references" source="strings.references" borders="true" scrollRows="5" visible="strings.hasReferences">
+      <columns>
+        <item type="Text" id="path" title="Named in" field="path"/>
+        <item type="Text" id="note" title="" field="note"/>
+      </columns>
+    </element>
+    <element type="PanelText" id="unused" text="No content file names it" style="Disabled" visible="strings.hasSelection and !strings.hasReferences"/>
+    <element type="PanelText" id="sources" text="C++ sources are not searched" style="Disabled" visible="strings.hasSelection"/>
+    <element type="PanelText" id="leftTitle" text="Not rewritten by the last Save:" style="Warning" visible="strings.hasLeftPlaces"/>
+    <element type="PanelTable" id="leftPlaces" source="strings.leftPlaces" borders="true" scrollRows="5" visible="strings.hasLeftPlaces">
+      <columns>
+        <item type="Text" id="key" title="Key" field="key"/>
+        <item type="Text" id="path" title="Named in" field="path"/>
+        <item type="Text" id="note" title="" field="note"/>
+      </columns>
+    </element>
+    <element type="PanelPopup" id="deleteConfirm" title="Delete Key" open="strings.confirmDelete" closeCommand="stringTable.deleteCancel">
+      <elements>
+        <element type="PanelText" id="message" bind="strings.deleteMessage"/>
+        <element type="PanelTable" id="named" source="strings.references" header="false" scrollRows="5">
+          <columns>
+            <item type="Text" id="path" field="path"/>
+          </columns>
+        </element>
+        <element type="PanelRow" id="buttons">
+          <elements>
+            <element type="PanelButton" id="confirm" icon="trash-2" text="Delete Anyway" command="stringTable.deleteConfirm"/>
+            <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="stringTable.deleteCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>
