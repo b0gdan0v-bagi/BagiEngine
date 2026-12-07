@@ -20,7 +20,8 @@ namespace BECore {
                                             ControlFlagFields::kWindow,
                                             ControlFlagFields::kDensity,
                                             ControlFlagFields::kBackend,
-                                            ControlFlagFields::kHiddenWindow};
+                                            ControlFlagFields::kHiddenWindow,
+                                            ControlFlagFields::kIdleExit};
 
         /// The paths of the ApplicationConfig fields that are control settings (the names of the attributes)
         bool IsControlField(StringView path) {
@@ -98,8 +99,8 @@ namespace BECore {
         if (const Optional<CommandLineArgument> backend = commandLine.Find(ControlArguments::kBackend)) {
             const Optional<RenderBackendChoice> parsed = ParseRenderBackend(flags._backend);
             if (!parsed) {
-                return std::unexpected(InvalidSetting(Format("{}: '{}' is not a backend: {}, {} or {}", ControlArguments::kBackend, flags._backend, RenderBackendSpelling::kSoftware,
-                                                             RenderBackendSpelling::kSdlGpu, RenderBackendSpelling::kVulkan)));
+                return std::unexpected(InvalidSetting(Format("{}: '{}' is not a backend: {}, {}, {} or {}", ControlArguments::kBackend, flags._backend, RenderBackendSpelling::kSoftware,
+                                                             RenderBackendSpelling::kSdlGpu, RenderBackendSpelling::kVulkan, RenderBackendSpelling::kSdlGpuApi)));
             }
             settings.backend = *parsed;
         }
@@ -135,10 +136,17 @@ namespace BECore {
             return std::unexpected(
                 InvalidSetting(Format("{}={} needs {}: the software renderer is the headless one", ControlArguments::kBackend, RenderBackendSpelling::kSoftware, ControlArguments::kHeadless)));
         }
-        if ((settings.backend == RenderBackendChoice::SdlGpu || settings.backend == RenderBackendChoice::Vulkan) && settings.headless) {
+        if (settings.backend != RenderBackendChoice::Auto && settings.backend != RenderBackendChoice::Software && settings.headless) {
             return std::unexpected(InvalidSetting(
                 Format("{}={} cannot run with {}: the dummy video driver has no GPU surface", ControlArguments::kBackend, RenderBackendName(settings.backend), ControlArguments::kHeadless)));
         }
+
+        if (flags._idleExit && !settings.enabled) {
+            return std::unexpected(InvalidSetting(Format("{} needs {}: it counts the time with no control client", ControlArguments::kIdleExit, ControlArguments::kControl)));
+        }
+        // Nothing on screen shows such a run, so one whose launcher is gone would stay until somebody went looking for it
+        const bool unseen = settings.enabled && (settings.headless || settings.hiddenWindow);
+        settings.idleExitSeconds = flags._idleExit.value_or(unseen ? kDefaultIdleExitSeconds : 0);
 
         if ((settings.windowSize || settings.density) && !settings.headless) {
             return std::unexpected(InvalidSetting(

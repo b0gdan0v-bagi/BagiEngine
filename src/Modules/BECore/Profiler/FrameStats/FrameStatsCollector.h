@@ -14,7 +14,7 @@
 namespace BECore {
 
     /// The timed stages of a frame (CoreManager::OnGameCycle, Scene::Draw, the present in Application::RunFrame). Wait is timed by the
-    /// renderer backend (the fence and the swapchain acquire, between BeginFrame and the game cycle), a sibling of the others, not nested.
+    /// renderer backend (the fence and the swapchain acquire), a sibling of the others: a wait inside the present is taken out of it.
     /// Submit is the batcher's submissions to the backend (IRenderer::Flush), nested inside whichever stage flushed
     CORE_ENUM(FrameStage, uint8_t, Update, SceneUpdate, Render, SceneDraw, Present, Wait, Submit)
 
@@ -33,7 +33,7 @@ namespace BECore {
         bool paused = false;                        // a held frame: the game did not advance (a stepped frame is a game frame)
         double frameMs = 0.0;                       // to the end of this frame, from the end of the one before or of a later LoopWaited (the first: its cpuMs)
         double cpuMs = 0.0;                         // from BeginFrame to EndFrame
-        Array<double, kFrameStageCount> stageMs{};  // by FrameStage; SceneUpdate is inside Update, SceneDraw inside Render, Wait outside all of them, Submit inside any
+        Array<double, kFrameStageCount> stageMs{};  // by FrameStage; SceneUpdate is inside Update, SceneDraw inside Render, Wait part of none of them, Submit inside any
         /// The GPU time of the newest frame the backend saw finish, so some frames older than the rest of these statistics (the GPU runs
         /// behind the CPU); 0: no value
         double gpuMs = 0.0;
@@ -140,6 +140,7 @@ namespace BECore {
         uint64_t _frameBegin = 0;
         uint64_t _lastFrameEnd = 0;
         Array<uint64_t, kFrameStageCount> _stageBegin{};
+        bool _inPresent = false;
         AllocTotals _allocsAtBegin;
         Array<AllocTagTotals, kMemTagCount> _tagsAtBegin{};
     };

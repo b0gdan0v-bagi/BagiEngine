@@ -7,9 +7,11 @@
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLUtils.h>
 #include <CoreSDL/SDLWebCanvas.h>
+#include <CoreSDL/SDLWebTextInput.h>
 #include <CoreSDL/SDLWindowConfig.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/SDLWindowConfig.gen.hpp>
+#include <cmath>
 
 namespace BECore {
 
@@ -21,6 +23,25 @@ namespace BECore {
 
         bool IsSameRect(const Rect& a, const Rect& b) {
             return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+        }
+
+        /// The whole units that cover @p area
+        SDL_Rect CoveringRect(const Rect& area) {
+            const int left = static_cast<int>(std::floor(area.x));
+            const int top = static_cast<int>(std::floor(area.y));
+            return SDL_Rect{left, top, static_cast<int>(std::ceil(area.x + area.w)) - left, static_cast<int>(std::ceil(area.y + area.h)) - top};
+        }
+
+        /// Starts text input for a field that holds one line of names, codes or numbers: the platform must not correct or capitalize it
+        bool StartPlainTextInput(SDL_Window* window, bool digitsOnly) {
+            const SDL_PropertiesID properties = SDL_CreateProperties();
+            SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER, digitsOnly ? SDL_TEXTINPUT_TYPE_NUMBER : SDL_TEXTINPUT_TYPE_TEXT);
+            SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, SDL_CAPITALIZE_NONE);
+            SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
+            SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
+            const bool started = SDL_StartTextInputWithProperties(window, properties);
+            SDL_DestroyProperties(properties);
+            return started;
         }
 
     }  // namespace
@@ -56,7 +77,7 @@ namespace BECore {
             }
         });
 
-        auto opened = OpenDeserializer(configPath);
+        auto opened = OpenDeserializer(configPath, ConfigManager::IsStrictLayout());
         if (!opened) {
             LOG_ERROR("[SDLMainWindow] {}", opened.error());
             return false;
@@ -197,6 +218,42 @@ namespace BECore {
         }
         const String text(title.data(), title.size());  // SDL wants a terminated string
         SDL_SetWindowTitle(_window, text.c_str());
+    }
+
+    void SDLMainWindow::StartTextInput(const TextInputRequest& request) {
+        if (_window == nullptr) {
+            return;
+        }
+        // The kind of keyboard is chosen when text input starts
+        if (SDL_TextInputActive(_window) && request.digitsOnly != _textInputDigits) {
+            SDL_StopTextInput(_window);
+        }
+        // Before the start: Android places its keyboard by the area it finds then
+        const SDL_Rect area = CoveringRect(request.area);
+        SDL_SetTextInputArea(_window, &area, 0);
+#ifdef __EMSCRIPTEN__
+        StartWebTextInput(request);
+#endif
+        if (SDL_TextInputActive(_window)) {
+            return;
+        }
+        _textInputDigits = request.digitsOnly;
+        if (!StartPlainTextInput(_window, request.digitsOnly)) {
+            LOG_WARNING("[SDLMainWindow] cannot start text input: {}", SDL_GetError());
+        }
+    }
+
+    void SDLMainWindow::StopTextInput() {
+        if (_window != nullptr) {
+            SDL_StopTextInput(_window);
+        }
+#ifdef __EMSCRIPTEN__
+        StopWebTextInput();
+#endif
+    }
+
+    bool SDLMainWindow::IsTextInputActive() const {
+        return _window != nullptr && SDL_TextInputActive(_window);
     }
 
     std::expected<void, String> SDLMainWindow::Simulate(const WindowSimulation& simulation) {

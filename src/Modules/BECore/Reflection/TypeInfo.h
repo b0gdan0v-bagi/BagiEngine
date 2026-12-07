@@ -3,6 +3,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/Diff/ValueAccess.h>
 #include <BECore/Reflection/EventFieldInfo.h>
 #include <BECore/Reflection/EventOps.h>
 #include <BECore/Reflection/FactoryTraits.h>
@@ -124,6 +125,8 @@ namespace BECore {
         StringView cppName;
         FieldAttributes attributes;
         const TypeDesc* type = nullptr;
+        /// The value of the field as a diff walks it and a patch replaces it; null exactly when `save` is
+        const ValueAccess* access = nullptr;
         /**
          * @brief `FactoryTraits<Base>::elementName` when the field is a pointer to, or a list of pointers to, a factory base; else empty
          *
@@ -345,6 +348,7 @@ namespace BECore {
             desc.address = &FieldAddress<T, ptr>;
             if constexpr (Ser::HasDataAccessor<Member>) {
                 desc.save = &SaveFieldThunk<T, I>;
+                desc.access = &ValueAccessOf<Member>();
                 // A `TextView` is never read back (`DataAccessor<TextView>`), so a load into a default-made one would empty the field
                 if constexpr (!std::is_same_v<Member, TextView>) {
                     desc.load = &LoadFieldThunk<T, I>;

@@ -53,7 +53,7 @@ namespace BECore {
             }
             pugi::xml_document reference;
             reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(String(ref).c_str());
-            // Expanded here first: the reason reaches the caller, and InstantiateNode has nothing left to refuse and log
+            // Expanded here first: the reason reaches the caller, and InstantiateNode has nothing left to refuse
             pugi::xml_document expanded;
             String error;
             if (!ExpandNodeReference(reference.document_element(), loader, true, expanded, error)) {

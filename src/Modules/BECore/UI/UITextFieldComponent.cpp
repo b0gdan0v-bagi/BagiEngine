@@ -1,0 +1,367 @@
+#include "UITextFieldComponent.h"
+
+#include <BECore/Clipboard/Clipboard.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/IRenderer.h>
+#include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/Utf8.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/Time.h>
+#include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIThemes.h>
+#include <BECore/UI/UIVars.h>
+#include <Generated/UITextFieldComponent.gen.hpp>
+#include <cmath>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr float kFitTolerance = 0.01f;  // canvas units: the rounding of a line height must not fail a field made as high as its line
+        constexpr float kLineSlack = 1.0f;      // canvas units added to the width of the line handed to the painter, so rounding never makes it clip
+
+        int PixelSize(float fontSize, float scale) {
+            return FontAtlasLibrary::QuantizeSize(UITextPainter::EffectiveFontSize(fontSize) * scale);
+        }
+
+        float LineHeight(const Font& font, int pixelSize, float scale) {
+            return font.GetVerticalMetrics(static_cast<float>(pixelSize)).LineHeight() / scale;
+        }
+
+        Color Fade(const Color& color, bool disabled) {
+            return disabled ? WithAlpha(color, kDisabledAlpha) : color;
+        }
+
+    }  // namespace
+
+    Rect UITextFieldComponent::TextArea(const Rect& rect) {
+        return {rect.x + kPadding, rect.y, std::max(0.0f, rect.w - 2.0f * kPadding), rect.h};
+    }
+
+    UITextParams UITextFieldComponent::MakeParams(float fontSize, StringView text) const {
+        UITextParams params;
+        params.text = text;
+        params.font = font;
+        params.fontFamily = fontFamily;
+        params.fontWeight = fontWeight;
+        params.fontSize = fontSize;
+        params.verticalAlign = UIVerticalAlign::Center;
+        params.overflow = TextOverflow::Clip;
+        params.wrap = false;
+        return params;
+    }
+
+    StringView UITextFieldComponent::GetValue() const {
+        return bind.Empty() ? _edit.GetText() : CoreManager::GetUIVars().Get(bind);
+    }
+
+    const UITextEdit& UITextFieldComponent::GetEdit() const {
+        Sync();
+        return _edit;
+    }
+
+    StringView UITextFieldComponent::GetShownPlaceholder() const {
+        return _painter.GetDisplayText(StringView(placeholder));
+    }
+
+    void UITextFieldComponent::Sync() const {
+        if (bind.Empty()) {
+            return;
+        }
+        const UIVars& variables = CoreManager::GetUIVars();
+        if (bind == _seenBind && variables.GetVersion() == _seenVersion) {
+            return;
+        }
+        _seenBind = bind;
+        _seenVersion = variables.GetVersion();
+        _edit.SetText(variables.Get(bind));
+    }
+
+    void UITextFieldComponent::PrepareEdit() {
+        Sync();
+        _edit.SetLimit(maxLength);
+        _edit.SetFilter(filter, StringView(allowed));
+    }
+
+    void UITextFieldComponent::WriteValue() {
+        if (bind.Empty()) {
+            return;
+        }
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set(bind, _edit.GetText());
+        _seenVersion = variables.GetVersion();
+    }
+
+    void UITextFieldComponent::BeginEdit(const UIElement& owner, float canvasX) {
+        _edited = true;
+        SetCaretAt(owner, canvasX, false);
+        _blinkStart = CoreManager::GetTime().GetTotalTime();
+        _blinkVersion = _edit.GetVersion();
+    }
+
+    void UITextFieldComponent::SetCaretAt(const UIElement& owner, float canvasX, bool extend) {
+        PrepareEdit();
+        Font* resolved = _painter.ResolveFont(MakeParams(owner.active.fontSize, {}));
+        if (!resolved) {
+            return;
+        }
+        MeasureLine(*resolved, PixelSize(owner.active.fontSize, _scale));
+        size_t offset = NearestOffset((canvasX - TextArea(owner.rect).x) * _scale + _scroll);
+        if (IsComposing()) {
+            // The shown line holds the composition where the value holds the selection
+            const size_t begin = _edit.GetSelectionBegin();
+            const size_t composed = _edit.GetComposition().size();
+            if (offset > begin + composed) {
+                offset = offset - composed + (_edit.GetSelectionEnd() - begin);
+            } else if (offset > begin) {
+                offset = begin;
+            }
+        }
+        _edit.SetCaret(offset, extend);
+    }
+
+    void UITextFieldComponent::Insert(StringView text) {
+        PrepareEdit();
+        if (_edit.Insert(text)) {
+            WriteValue();
+        }
+    }
+
+    void UITextFieldComponent::SetComposition(StringView text) {
+        Sync();
+        _edit.SetComposition(text);
+    }
+
+    bool UITextFieldComponent::CopySelection() const {
+        return _edit.HasSelection() && CoreManager::GetClipboard().SetText(_edit.GetSelectedText());
+    }
+
+    void UITextFieldComponent::HandleKey(SDL_Keycode key, SDL_Keymod mod) {
+        PrepareEdit();
+        if (IsComposing()) {
+            return;
+        }
+        const bool extend = (mod & SDL_KMOD_SHIFT) != 0;
+        const bool shortcut = (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0 && (mod & SDL_KMOD_ALT) == 0;
+        bool changed = false;
+        switch (key) {
+            case SDLK_BACKSPACE:
+                changed = _edit.Backspace();
+                break;
+            case SDLK_DELETE:
+                changed = _edit.Delete();
+                break;
+            case SDLK_LEFT:
+                _edit.MoveLeft(extend);
+                break;
+            case SDLK_RIGHT:
+                _edit.MoveRight(extend);
+                break;
+            case SDLK_HOME:
+                _edit.MoveHome(extend);
+                break;
+            case SDLK_END:
+                _edit.MoveEnd(extend);
+                break;
+            case SDLK_A:
+                if (shortcut) {
+                    _edit.SelectAll();
+                }
+                break;
+            case SDLK_C:
+                if (shortcut) {
+                    CopySelection();
+                }
+                break;
+            case SDLK_X:
+                // What the clipboard did not take stays in the field
+                changed = shortcut && CopySelection() && _edit.DeleteSelection();
+                break;
+            default:
+                break;
+        }
+        if (changed) {
+            WriteValue();
+        }
+    }
+
+    void UITextFieldComponent::EndEdit() {
+        _edited = false;
+        _edit.SetComposition({});
+        _scroll = 0.0f;
+    }
+
+    void UITextFieldComponent::MeasureLine(Font& measured, int pixelSize) {
+        if (_stopsFont.Get() == &measured && _stopsPixelSize == pixelSize && _stopsVersion == _edit.GetVersion()) {
+            return;
+        }
+        _stopsFont = IntrusivePtr<Font>(&measured);
+        _stopsPixelSize = pixelSize;
+        _stopsVersion = _edit.GetVersion();
+
+        const StringView value = _edit.GetText();
+        const StringView composition = _edit.GetComposition();
+        _line.clear();
+        if (composition.empty()) {
+            _line.append(value.data(), value.size());
+        } else {
+            _line.append(value.data(), _edit.GetSelectionBegin());
+            _line.append(composition.data(), composition.size());
+            _line.append(value.data() + _edit.GetSelectionEnd(), value.size() - _edit.GetSelectionEnd());
+        }
+        // The game may set a value with line breaks or tabs; byte for byte, so the offsets stay those of the value
+        for (char& byte : _line) {
+            if (byte == '\n' || byte == '\r' || byte == '\t') {
+                byte = ' ';
+            }
+        }
+
+        // The pen positions TextLayout gives the glyphs of one line: advances, and the kerning of each pair
+        const float size = static_cast<float>(pixelSize);
+        _stops.clear();
+        float x = 0.0f;
+        uint32_t previous = 0;
+        for (size_t pos = 0; pos < _line.size();) {
+            const size_t start = pos;
+            const uint32_t glyph = measured.ResolveGlyph(Utf8::DecodeNext(StringView(_line), pos));
+            if (start > 0) {
+                x += measured.GetKerning(previous, glyph, size);
+            }
+            _stops.push_back({start, x});
+            x += measured.GetAdvance(glyph, size);
+            previous = glyph;
+        }
+        _stops.push_back({_line.size(), x});
+    }
+
+    float UITextFieldComponent::StopX(size_t offset) const {
+        for (const CaretStop& stop : _stops) {
+            if (stop.offset >= offset) {
+                return stop.x;
+            }
+        }
+        return _stops.empty() ? 0.0f : _stops.back().x;
+    }
+
+    size_t UITextFieldComponent::NearestOffset(float x) const {
+        size_t nearest = 0;
+        float distance = std::numeric_limits<float>::max();
+        for (const CaretStop& stop : _stops) {
+            if (std::abs(stop.x - x) < distance) {
+                distance = std::abs(stop.x - x);
+                nearest = stop.offset;
+            }
+        }
+        return nearest;
+    }
+
+    size_t UITextFieldComponent::ShownCaret() const {
+        return IsComposing() ? _edit.GetSelectionBegin() + _edit.GetComposition().size() : _edit.GetCaret();
+    }
+
+    void UITextFieldComponent::FollowCaret(float visible) {
+        if (!_edited) {
+            _scroll = 0.0f;
+            return;
+        }
+        const float caretWidth = kCaretWidth * _scale;
+        const float caret = StopX(ShownCaret());
+        _scroll = std::max(std::min(_scroll, caret), caret + caretWidth - visible);
+        // A line that got shorter comes back into view
+        _scroll = std::clamp(_scroll, 0.0f, std::max(0.0f, _stops.back().x + caretWidth - visible));
+    }
+
+    void UITextFieldComponent::DrawCaret(IRenderer& renderer, float x, float y, float height) {
+        const double now = CoreManager::GetTime().GetTotalTime();
+        if (_blinkVersion != _edit.GetVersion()) {
+            _blinkVersion = _edit.GetVersion();
+            _blinkStart = now;
+        }
+        const double phase = std::floor((now - _blinkStart) / kCaretBlink);
+        if (std::fmod(phase, 2.0) == 0.0) {
+            renderer.DrawFilledRect(x, y, kCaretWidth, height, caretColor.a > 0 ? Color(caretColor) : Color(textColor));
+        }
+        CoreManager::GetFrameDemand().WakeAtGameTime(_blinkStart + (phase + 1.0) * kCaretBlink);
+    }
+
+    void UITextFieldComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
+        const float scale = renderer.GetViewTransform().scale;
+        if (owner.rect.IsEmpty() || scale <= 0.0f) {
+            return;
+        }
+        Sync();
+        _scale = scale;
+        if (_edited) {
+            const Color caret = caretColor.a > 0 ? Color(caretColor) : Color(textColor);
+            owner.DrawFrame(renderer, focusColor.a > 0 ? Color(focusColor) : WithAlpha(caret, kFocusFrameAlpha), kFocusFrameWidth);
+        }
+        const Rect area = TextArea(owner.rect);
+        const float fontSize = owner.active.fontSize;
+        Font* resolved = area.IsEmpty() ? nullptr : _painter.ResolveFont(MakeParams(fontSize, {}));
+        if (!resolved) {
+            return;
+        }
+        const int pixelSize = PixelSize(fontSize, scale);
+        MeasureLine(*resolved, pixelSize);
+        FollowCaret(area.w * scale);
+
+        // The line the painter centres in the height of the rect: the selection, the underline and the caret are as high
+        const float lineHeight = LineHeight(*resolved, pixelSize, scale);
+        const float lineTop = area.y + std::max(0.0f, area.h - lineHeight) * 0.5f;
+        const float textX = area.x - _scroll / scale;
+        const auto xOf = [&](size_t offset) { return textX + StopX(offset) / scale; };
+
+        renderer.PushClipRect(renderer.GetViewTransform().ToOutput(area.x, area.y, area.w, area.h));
+        if (_edited && !IsComposing() && _edit.HasSelection()) {
+            const float begin = xOf(_edit.GetSelectionBegin());
+            renderer.DrawFilledRect(begin, lineTop, xOf(_edit.GetSelectionEnd()) - begin, lineHeight, selectionColor.a > 0 ? Color(selectionColor) : kSelectionFallback);
+        }
+        const bool disabled = owner.IsDisabled();
+        if (_line.empty()) {
+            const Color color = placeholderColor.a > 0 ? Color(placeholderColor) : WithAlpha(textColor, kPlaceholderAlpha);
+            _painter.Draw(renderer, MakeParams(fontSize, StringView(placeholder)), area, Fade(color, disabled), color);
+        } else {
+            UITextParams params = MakeParams(fontSize, StringView(_line));
+            params.literal = true;
+            _painter.Draw(renderer, params, Rect(textX, area.y, _stops.back().x / scale + kLineSlack, area.h), Fade(textColor, disabled), textColor);
+        }
+        if (IsComposing()) {
+            const float begin = xOf(_edit.GetSelectionBegin());
+            renderer.DrawFilledRect(begin, lineTop + lineHeight - kUnderlineHeight, xOf(ShownCaret()) - begin, kUnderlineHeight, textColor);
+        }
+        if (_edited) {
+            DrawCaret(renderer, xOf(ShownCaret()), lineTop, lineHeight);
+        }
+        renderer.PopClipRect();
+    }
+
+    UIContentFit UITextFieldComponent::CheckContent(const UIElement& owner, float width, float height, float scale) const {
+        UIContentFit fit;
+        const float fontSize = owner.active.fontSize;
+        Font* resolved = scale > 0.0f ? _painter.ResolveFont(MakeParams(fontSize, {})) : nullptr;
+        if (!resolved) {
+            return fit;
+        }
+        fit.hasContent = true;
+        if (LineHeight(*resolved, PixelSize(fontSize, scale), scale) > height + kFitTolerance) {
+            fit.fits = false;
+        } else if (GetValue().empty() && !placeholder.empty()) {
+            fit.fits = _painter.Measure(MakeParams(fontSize, StringView(placeholder)), width, scale).x <= width - 2.0f * kPadding + kFitTolerance;
+            fit.canShrink = true;
+        }
+        return fit;
+    }
+
+    bool UITextFieldComponent::MakesInteractive() const {
+        return true;
+    }
+
+    void UITextFieldComponent::ApplyTheme(UIThemes& themes) {
+        themes.Resolve(textColor);
+        themes.Resolve(placeholderColor);
+        themes.Resolve(selectionColor);
+        themes.Resolve(caretColor);
+        themes.Resolve(focusColor);
+    }
+
+}  // namespace BECore

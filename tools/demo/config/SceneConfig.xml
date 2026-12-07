@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<SceneManager contentVersion="7">
+<SceneManager contentVersion="8">
   <scenes>
     <!-- The scene of BagiDemo, made to be browsed and edited: one group node per kind of component (tools/demo/CLAUDE.md) -->
     <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
@@ -298,11 +298,17 @@
           <components>
             <component type="UICanvasComponent" space="SceneView">
               <elements>
-                <element type="UIPanel" name="ControlsPlate" anchor="TopRight" x="-16" y="16" width="304" height="296" layout="Stack" direction="Vertical" padding="16" spacing="10" crossAlign="Stretch" color="44,56,92,255" cornerRadius="14">
+                <element type="UIPanel" name="ControlsPlate" anchor="TopRight" x="-16" y="16" width="304" height="354" layout="Stack" direction="Vertical" padding="16" spacing="10" crossAlign="Stretch" color="44,56,92,255" cornerRadius="14">
                   <children>
                     <element type="UIElement" name="PanelTitle" height="34" fontSize="26">
                       <components>
                         <component type="UITextComponent" text="Controls" align="Center" verticalAlign="Center" wrap="false" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="NameField" height="48" fontSize="22" color="26,32,54,255" cornerRadius="10">
+                      <components>
+                        <component type="UIInputClicker" />
+                        <component type="UITextFieldComponent" bind="demoName" placeholder="Your name" maxLength="16" />
                       </components>
                     </element>
                     <element type="UIElement" name="Burst" height="56" fontSize="24" color="214,110,52,255" cornerRadius="10">

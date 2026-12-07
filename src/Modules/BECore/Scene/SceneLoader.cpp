@@ -7,8 +7,28 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/NodeFileImages.h>
 
 namespace BECore {
+
+    namespace {
+
+        /// The copy of @p root in @p copy, with what stands beside a document element: a read of strict layout looks there
+        pugi::xml_node CopyWithSiblings(pugi::xml_node root, pugi::xml_document& copy) {
+            if (root.parent().type() != pugi::node_document) {
+                return copy.append_copy(root);
+            }
+            pugi::xml_node copied;
+            for (const pugi::xml_node sibling : root.parent().children()) {
+                const pugi::xml_node added = copy.append_copy(sibling);
+                if (sibling == root) {
+                    copied = added;
+                }
+            }
+            return copied;
+        }
+
+    }  // namespace
 
     IntrusivePtr<SceneManager> LoadSceneManager(const XmlNode& configRoot, NodeFileLoaderRef loader, StringView configName, SceneLoadFindings* findings) {
         auto manager = New<SceneManager>();
@@ -18,18 +38,23 @@ namespace BECore {
 
         // The copy outlives the deserializer; the cached document of ConfigManager stays as it is
         pugi::xml_document expanded;
-        expanded.append_copy(configRoot.GetPugiNode());
-        const NodeExpansion expansion = ExpandNodeReferences(expanded.document_element(), loader, true);
+        const pugi::xml_node root = CopyWithSiblings(configRoot.GetPugiNode(), expanded);
+        const NodeExpansion expansion = ExpandNodeReferences(root, loader, true);
         for (const String& error : expansion.errors) {
             LOG_ERROR("Config '{}': {}", configName, error);
         }
+        for (const String& warning : expansion.warnings) {
+            LOG_WARNING("Config '{}': {}", configName, warning);
+        }
         if (findings != nullptr) {
             findings->expansionErrors = expansion.errors;
+            findings->expansionWarnings = expansion.warnings;
         }
 
         XmlDeserializer deserializer;
         deserializer.SetDiagnostics(ConfigManager::GetDiagnostics());
-        if (deserializer.LoadFromXmlNode(XmlNode{expanded.document_element()})) {
+        deserializer.SetStrictLayout(ConfigManager::IsStrictLayout());
+        if (deserializer.LoadFromXmlNode(XmlNode{root})) {
             // The root's contentVersion is read by CheckContentVersion and ExpandNodeReferences, not by the reflected SceneManager
             deserializer.NoteKnownKey(kContentVersionAttribute);
             manager->Deserialize(deserializer);
@@ -78,16 +103,28 @@ namespace BECore {
         return LoadSceneManagerFromConfig(CoreManager::GetConfigManager(), CoreManager::GetFileSystem());
     }
 
-    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, const FileSystem& fs) {
-        if (configs.IsBinaryConfig(kSceneConfigName)) {
-            const UniquePtr<IDeserializer> reader = configs.CreateDeserializer(kSceneConfigName);
-            if (!reader) {
-                LOG_ERROR("Config '{}' cannot be read", kSceneConfigName);
-                return New<SceneManager>();
+    namespace {
+
+        IntrusivePtr<SceneManager> LoadFromConfig(const ConfigManager& configs, const NodeFileLoader& nodeFiles) {
+            if (configs.IsBinaryConfig(kSceneConfigName)) {
+                const UniquePtr<IDeserializer> reader = configs.CreateDeserializer(kSceneConfigName);
+                if (!reader) {
+                    LOG_ERROR("Config '{}' cannot be read", kSceneConfigName);
+                    return New<SceneManager>();
+                }
+                return LoadSceneManagerFromBinary(*reader, kSceneConfigName);
             }
-            return LoadSceneManagerFromBinary(*reader, kSceneConfigName);
+            return LoadCheckedSceneManager(configs.GetConfig(kSceneConfigName), nodeFiles, kSceneConfigName);
         }
-        return LoadCheckedSceneManager(configs.GetConfig(kSceneConfigName), MakeFileSystemNodeLoader(fs), kSceneConfigName);
+
+    }  // namespace
+
+    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, const FileSystem& fs) {
+        return LoadFromConfig(configs, MakeFileSystemNodeLoader(fs));
+    }
+
+    IntrusivePtr<SceneManager> LoadSceneManagerFromConfig(const ConfigManager& configs, NodeFileImages& images) {
+        return LoadFromConfig(configs, images.MakeLoader());
     }
 
 }  // namespace BECore

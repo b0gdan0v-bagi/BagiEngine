@@ -2,6 +2,8 @@
 
 #include <BECore/ContentValidateFixture.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -39,6 +41,37 @@ namespace BECore::Tests {
         const String message = MessageOf(answer, "Error Dropped ||");
         EXPECT_NE(message.find("nodes/Gone"), String::npos) << message.c_str();
         EXPECT_NE(message.find("a save removes it"), String::npos) << message.c_str();
+    }
+
+    TEST_F(ContentValidateSceneTest, APatchOfAReferenceThatFindsNoTargetIsAWarningAtItsNode) {
+        WriteNodeFile("Hero", R"(<component type="TransformComponent"/>)");
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Hero"><patch-remove at-path="components[type=RectComponent]"/></node>)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(answer.errors, 0u);
+        const String message = MessageOf(answer, "Warning Read Hero||");
+        EXPECT_NE(message.find("nodes/Hero"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("components[type=RectComponent]"), String::npos) << message.c_str();
+    }
+
+    TEST_F(ContentValidateSceneTest, ANestedReferenceThatCannotBeUsedOrApplyIsReportedAtTheNodeOfTheFileThatHoldsIt) {
+        WriteNodeFile("Part", R"(<component type="TransformComponent"/>)");
+        Write("config/nodes/Hero.xml",
+              Format(R"(<node name="Hero" contentVersion="{}"><children><node ref="nodes/Gone"/><node ref="nodes/Part"><patch-remove at-path="children[Nothing]"/></node></children></node>)",
+                     kContentVersion));
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Hero"/><node name="Plain"><children><node ref="nodes/Lost"/></children></node>)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        const String dropped = MessageOf(answer, "Error Dropped Hero||");
+        EXPECT_NE(dropped.find("nodes/Hero"), String::npos) << dropped.c_str();
+        EXPECT_NE(dropped.find("nodes/Gone"), String::npos) << dropped.c_str();
+        const String stale = MessageOf(answer, "Warning Read Hero||");
+        EXPECT_NE(stale.find("nodes/Part"), String::npos) << stale.c_str();
+        EXPECT_NE(stale.find("children[Nothing]"), String::npos) << stale.c_str();
+        const String below = MessageOf(answer, "Error Dropped Plain||");
+        EXPECT_NE(below.find("nodes/Lost"), String::npos) << below.c_str();
     }
 
     TEST_F(ContentValidateSceneTest, WhatTheReaderRefusesOrDoesNotKnowStandsAtTheNodeOfTheFile) {
@@ -82,10 +115,16 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Box"/>)"));
         SceneNode& box = Require(FindNodeBelow(_active->GetRootNode(), "Box"));
         const IntrusivePtr<SceneNode> added = box.AddChild("Added"_intern);
+        // Two new children of one name: no reference can say them
+        box.AddChild("Added"_intern)->SetGenerated(false);
         const IntrusivePtr<SceneNode> nested = added->AddChild("Nested"_intern);
         added->SetGenerated(false);
         nested->SetGenerated(false);
-        nested->SetSourceRef("nodes/Box"_intern);
+        // Nor this instance, whose components are not in the order of its file
+        WriteNodeFile("Pair", R"(<component type="TransformComponent"/><component type="RectComponent"/>)");
+        nested->AddComponent(New<RectComponent>());
+        nested->AddComponent(New<TransformComponent>());
+        nested->SetSourceRef("nodes/Pair"_intern);
 
         const ContentValidateAnswer answer = Validate();
 

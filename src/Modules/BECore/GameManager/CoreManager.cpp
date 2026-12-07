@@ -2,6 +2,7 @@
 
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Application/RunMode.h>
 #include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Assert/CRTDebugHook.h>
 #include <BECore/Audio/AudioControl.h>
@@ -15,6 +16,8 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/PlayControl.h>
 #include <BECore/Device/Device.h>
+#include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -40,6 +43,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlLists.h>
@@ -96,14 +100,15 @@ namespace BECore {
     CoreManager::CoreManager()
         : _frameDemand(MakeUnique<FrameDemand>()),  //
           _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()), _configManager(MakeUnique<ConfigManager>()),
+          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()),
+          _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)), _configManager(MakeUnique<ConfigManager>()),
           _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()),
           _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
-          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _textureLibrary(MakeUnique<TextureLibrary>()),
-          _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()),
-          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()),
-          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
+          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()),
+          _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()),
+          _pause(MakeUnique<GamePause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)),
+          _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -151,6 +156,7 @@ namespace BECore {
         _frameDemand->Reset();
         _controlService->Shutdown();
         _configManager->StopWatching();
+        _nodeFileSync->StopWatching();
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
     }
@@ -246,7 +252,8 @@ namespace BECore {
     void CoreManager::OnApplicationInit(PassKey<Application>) {
         BE_PROFILE_SCOPE("CoreManager::OnApplicationInit");
         _widgetManager->CreateWidgets();
-        _sceneManager = LoadSceneManagerFromConfig();  // SceneConfig, with its node files
+        // SceneConfig with its node files. A build that edits reads them through the images, which then hold what the scenes were made from
+        _sceneManager = kEditorBuilt ? LoadSceneManagerFromConfig(*_configManager, *_nodeFileImages) : LoadSceneManagerFromConfig();
         _sceneManager->Initialize();
     }
 
@@ -254,6 +261,7 @@ namespace BECore {
         if (enabled) {
             _fileWatcher->Start(MakePlatformFileWatchBackend());
             _configManager->StartWatching(*_fileWatcher);
+            _nodeFileSync->StartWatching(*_fileWatcher);
         }
     }
 
@@ -267,12 +275,14 @@ namespace BECore {
                 BE_PROFILE_SCOPE("Input");
                 _eventsProviderManager->ProcessEvents();
                 _clipboard->Update();  // the answers of the reads and the pastes of the page, after the input that asked for them
+                _uiInput->GetTextInput().Update();
                 if (_fileWatcher->Update()) {
                     _frameDemand->Request();  // what a callback changed may take another frame to show
                 }
             }
             _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
             _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
+            _nodeFileSync->Update();                                 // and neither here, after a Stop too
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)
@@ -335,6 +345,7 @@ namespace BECore {
         _eventsProviderManager->ProcessEvents();  // the window keeps answering and a close still quits
         _fileWatcher->Update();                   // a native backend posts from its own thread: without a take the queue would grow while the clock stands still
         _controlService->Drain();
+        _nodeFileSync->Update();
         _audioManager->Update(0.0f);  // the manual clock between steps: the music is still fed, its fades wait for game time
 #if !PLATFORM_WEB
         // Not in a page: it posts its requests from this very thread, so a wait could not be woken and would only hold the page up
@@ -428,9 +439,11 @@ namespace BECore {
     void CoreManager::OnApplicationDeinit(PassKey<Application>) {
         BE_PROFILE_SCOPE("CoreManager::OnApplicationDeinit");
         _tweenManager->Clear();     // no callbacks: the scenes and what the setters point at may be going away
+        _drawWriteLedger->Clear();  // it holds elements of canvases
         _audioManager->Shutdown();  // a backend still open here (none closed it at the clean-up) is closed before the task system goes
         _controlService->Shutdown();
         _configManager->StopWatching();
+        _nodeFileSync->StopWatching();
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
     }

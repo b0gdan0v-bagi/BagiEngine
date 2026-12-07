@@ -183,11 +183,13 @@ namespace BECore {
          * @p reference is a `<node ref=".." name=".." layer="..">` element with the overrides of ApplyNodeOverrides, which a game writes as
          * XML text and loads with XmlDocument. It is expanded by ExpandNodeReference with the source mark, so the new node answers
          * SceneNode::GetSourceRef(), wired as a loaded node is (IComponent::OnAttached of every component) and inserted into
-         * the children of @p parent at @p index; its draw and input order follow from the tree. It has no children of its own. The new
+         * the children of @p parent at @p index; its draw and input order follow from the tree. The new
          * node is generated (SceneNode::IsGenerated()): a game spawns it, so Save does not write it.
          *
          * A reference that cannot be used, a scene that is not initialized and a @p parent that is not a live node of this scene are one
-         * LOG_ERROR that names the scene and the reference; an empty pointer is returned and the scene is not changed.
+         * LOG_ERROR that names the scene and the reference; an empty pointer is returned and the scene is not changed. A patch of the
+         * reference, or of a node file it nests, that is skipped or placed elsewhere is one LOG_WARNING and the node is made; a nested reference
+         * that cannot be used is one LOG_ERROR and the node is made without it.
          *
          * @param loader Reads the node file of the reference
          * @param parent The parent node, the scene's root when null
@@ -251,7 +253,7 @@ namespace BECore {
          *
          * The copy is read from the node's inline XML (AppendNodeElement, DeserializeNode) and wired as InstantiateNode wires a node (`OnAttached` of every
          * component), so it shares nothing with the original. Its name is `Name (copy)`, or `Name (copy 2)` and up while
-         * a sibling has it. The top node keeps SceneNode::GetSourceRef(), so a copied instance is an instance. The copy is authored
+         * a sibling has it. Every copied node keeps SceneNode::GetSourceRef(), so a copied instance and the instances it holds are instances. The copy is authored
          * (not generated, whatever the original is) and leaves out the generated descendants of the original: a component that makes its
          * own children makes them again in the copy's `OnAttached`, so copying them would double them.
          *

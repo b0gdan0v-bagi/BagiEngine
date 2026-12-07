@@ -9,7 +9,7 @@
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/SceneEditor/ComponentDefaults.h>
+#include <Widgets/SceneEditor/ComponentBaseline.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/NumberField.h>

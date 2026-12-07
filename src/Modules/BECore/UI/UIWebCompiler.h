@@ -21,6 +21,7 @@ namespace BECore {
      * | `button` | `UIElement` with `UITextComponent`, `UIInputClicker` and `UITooltipComponent` (`title`); also as a segment of a segmented group |
      * | `button` with `data-icon` | the same, the icon in a child `<N>Icon` (and `<N>Caption` with text); `-be-icon-color` is its `tint` (`ui-controls.md`) |
      * | `img` | `UIElement` with a `UIImageComponent` (`src` is the sprite name) |
+     * | `input` | `UIElement` with `UIInputClicker` and `UITextFieldComponent` (`data-bind`, `data-action`, `placeholder`, `maxlength`, `data-filter`, `data-allowed`) |
      * | any element with `data-widget="segmented"` | `UISegmented` (`data-bind` is `bind`; its `<button data-value>` children are the segments, composed like any button) |
      * | any element with `data-widget="toggle"` | a row `UIElement` with a clicker and `UIToggleComponent`, children `<N>Caption` and `<N>Switch` (`ui-controls.md`) |
      * | any element with `data-widget="slider"` | `UIElement` with `UIInputClicker` (`stateLook="false"`) and `UISliderComponent` |
@@ -34,7 +35,8 @@ namespace BECore {
      * UIElementOverride can. The engine-only `-be-track-color`, `-be-fill-color` and `-be-thumb-color` set `trackColor`, `fillColor` and `thumbColor` of the three widgets, `-be-icon-color` the `tint`
      * of the icon of a button (a toggle's `trackColor` and `thumbColor` that the author left out are written from its text colour, as the migration step does, because the switch cannot see the
      * caption); the states of the widgets are derived, so a state rule on them is reported. `:hover`, `:active`, `:disabled` and `:checked` on a button set its four fills
-     * (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`).
+     * (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three. `caret-color`, `-be-placeholder-color`, `-be-selection-color` and
+     * `-be-focus-color` are the colors of its component.
      *
      * The box (`UIBoxStyle`): `border-radius` and its longhands, `border` / `border-width` / `border-color` / `border-style` (a border is drawn inside the rect and is not layout), `linear-gradient()`
      * of two colors in `background` or `background-image` (a `url()` beside it is the sprite drawn over it), `box-shadow` of one layer (the shadow) or two (the first is the glow, the second the

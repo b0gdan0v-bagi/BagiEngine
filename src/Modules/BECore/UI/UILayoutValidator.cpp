@@ -59,7 +59,7 @@ namespace BECore {
                 }
 
                 const UIContentFit fit = element.CheckContent(element.rect.w, element.rect.h, _resolved.scale);
-                if (fit.hasContent && !fit.fits && !fit.canShrink) {
+                if (fit.hasContent && !fit.fits && (!fit.canShrink || _options.reportCutText)) {
                     Report(UILayoutIssueKind::TextDoesNotFit, element);
                 }
 

@@ -20,6 +20,7 @@ namespace BECore {
     class ContentDocuments;
     class ContentDocumentsHandle;
     class ControlService;
+    class DrawWriteLedger;
     class EventsProviderManager;
     class FileSystem;
     class EditorDocuments;
@@ -43,6 +44,8 @@ namespace BECore {
     class ResourceManager;
     class Scene;
     class NodeFileDocumentSource;
+    class NodeFileImages;
+    class NodeFileSync;
     class SceneDocumentSource;
     class UIFileDocumentSource;
     class SceneEditHistory;
@@ -215,6 +218,21 @@ namespace BECore {
             return *GetInstance()._playSession;
         }
 
+        /// What the draws of the edited scenes wrote, which a save leaves out (`Edit/CLAUDE.md`, "What a draw writes"). Main thread only
+        static DrawWriteLedger& GetDrawWriteLedger() {
+            return *GetInstance()._drawWriteLedger;
+        }
+
+        /// What the node files held when the instances of the loaded scenes were made from them, over the file system of this class. Main thread only
+        static NodeFileImages& GetNodeFileImages() {
+            return *GetInstance()._nodeFileImages;
+        }
+
+        /// Takes changed node files into the loaded scenes while those are edited (`Edit/CLAUDE.md`, "A changed node file"). Main thread only
+        static NodeFileSync& GetNodeFileSync() {
+            return *GetInstance()._nodeFileSync;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
@@ -332,6 +350,8 @@ namespace BECore {
         UniquePtr<ContentDocuments> _contentDocuments;  // before every widget: their handles must not outlive it
         UniquePtr<SceneEditHistory> _sceneEditHistory;  // before every widget, which may record into it; it holds no object of a scene
         UniquePtr<PlaySession> _playSession;            // holds the scenes as data only
+        UniquePtr<NodeFileImages> _nodeFileImages;      // over _fileSystem
+        UniquePtr<NodeFileSync> _nodeFileSync;          // over _nodeFileImages; its watch goes before _fileWatcher
         UniquePtr<ConfigManager> _configManager;
         IntrusivePtr<LoggerManager> _loggerManager;
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;
@@ -351,6 +371,7 @@ namespace BECore {
         UniquePtr<UIThemes> _uiThemes;
         UniquePtr<TutorialHub> _tutorials;
         IntrusivePtr<SceneManager> _sceneManager;
+        UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
         UniquePtr<TextureLibrary> _textureLibrary;
         UniquePtr<FontAtlasLibrary> _fontAtlasLibrary;
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;

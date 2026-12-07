@@ -603,6 +603,10 @@ namespace BECore {
         template <typename T>
         struct DataAccessor<T, std::enable_if_t<!std::is_arithmetic_v<T> && !std::is_enum_v<T> && !::BECore::Detail::IsIntrusivePtr<T> && ::BECore::Detail::HasSerialize<T, ISerializer> &&
                                                 ::BECore::Detail::HasDeserialize<T, IDeserializer>>> {
+            /// Marks the generic accessor of a shape: what it writes is what the value holds, so a diff may walk into it (Reflection/Diff/ValueAccess.h).
+            /// Of an object it also says that a load reads into the value as it is, so a writer may leave members out
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const T& value, eastl::string_view key) {
                 if (s.BeginObject(key)) {
                     value.Serialize(s);
@@ -627,6 +631,8 @@ namespace BECore {
         template <typename Ptr>
         struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::IsIntrusivePtr<Ptr> && !::BECore::Detail::HasInnerFactory<Ptr>>> {
             using T = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+
+            static constexpr bool kWalkable = true;
 
             static void Save(ISerializer& s, const Ptr& ptr, eastl::string_view key) {
                 if (ptr && s.BeginObject(key)) {
@@ -663,6 +669,8 @@ namespace BECore {
         template <typename Ptr>
         struct DataAccessor<Ptr, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
             using T = typename ::BECore::Detail::IntrusivePtrPointeeType<Ptr>::type;
+
+            static constexpr bool kWalkable = true;
 
             static void Save(ISerializer& s, const Ptr& ptr, eastl::string_view key) {
                 if (ptr && s.BeginObject(key)) {
@@ -713,6 +721,8 @@ namespace BECore {
 
         template <typename Ptr, typename Alloc>
         struct DataAccessor<eastl::vector<Ptr, Alloc>, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::vector<Ptr, Alloc>& vec, eastl::string_view key) {
                 Detail::SaveVectorLikeFactory(s, vec, key);
             }
@@ -728,6 +738,8 @@ namespace BECore {
 
         template <typename Elem, typename Alloc>
         struct DataAccessor<eastl::vector<Elem, Alloc>, std::enable_if_t<!::BECore::Detail::HasInnerFactory<Elem>>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::vector<Elem, Alloc>& vec, eastl::string_view key) {
                 Detail::SaveVectorLike(s, vec, key);
             }
@@ -743,6 +755,8 @@ namespace BECore {
 
         template <typename Ptr, size_t N, bool bOverflow, typename Alloc>
         struct DataAccessor<eastl::fixed_vector<Ptr, N, bOverflow, Alloc>, std::enable_if_t<::BECore::Detail::HasInnerFactory<Ptr>>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::fixed_vector<Ptr, N, bOverflow, Alloc>& vec, eastl::string_view key) {
                 Detail::SaveVectorLikeFactory(s, vec, key);
             }
@@ -758,6 +772,8 @@ namespace BECore {
 
         template <typename Elem, size_t N, bool bOverflow, typename Alloc>
         struct DataAccessor<eastl::fixed_vector<Elem, N, bOverflow, Alloc>, std::enable_if_t<!::BECore::Detail::HasInnerFactory<Elem>>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::fixed_vector<Elem, N, bOverflow, Alloc>& vec, eastl::string_view key) {
                 Detail::SaveVectorLike(s, vec, key);
             }
@@ -773,6 +789,8 @@ namespace BECore {
 
         template <typename T, size_t N>
         struct DataAccessor<eastl::array<T, N>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::array<T, N>& arr, eastl::string_view key) {
                 Detail::SaveFixedArray(s, arr, key);
             }
@@ -788,6 +806,8 @@ namespace BECore {
 
         template <typename A, typename B>
         struct DataAccessor<eastl::pair<A, B>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::pair<A, B>& p, eastl::string_view key) {
                 if (s.BeginObject(key)) {
                     DataAccessor<A>::Save(s, p.first, "first");
@@ -813,6 +833,8 @@ namespace BECore {
 
         template <typename T>
         struct DataAccessor<std::optional<T>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const std::optional<T>& opt, eastl::string_view key) {
                 if (opt.has_value())
                     DataAccessor<T>::Save(s, *opt, key);
@@ -842,6 +864,8 @@ namespace BECore {
          */
         template <typename... Ts>
         struct DataAccessor<std::variant<Ts...>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const std::variant<Ts...>& value, StringView key) {
                 if (s.BeginObject(key)) {
                     Detail::SaveVariantBody(s, value);
@@ -889,33 +913,33 @@ namespace BECore {
                 }
             };
 
+            /// The order a hash map's keys are saved in, a matter of their values alone: the order of the buckets differs between two equal maps
+            template <typename K>
+            bool IsKeyBefore(const K& a, const K& b) {
+                if constexpr (std::is_same_v<K, PoolString>) {
+                    return a.ToStringView() < b.ToStringView();
+                } else {
+                    return a < b;
+                }
+            }
+
             template <typename HashMapType>
             void SaveHashMapLike(ISerializer& s, const HashMapType& map, StringView key) {
                 using K = typename HashMapType::key_type;
                 using V = typename HashMapType::mapped_type;
                 size_t count = map.size();
                 if (s.BeginArray(key, "entry", count)) {
-                    if constexpr (requires(const K& a, const K& b) { {a < b}->std::convertible_to<bool>; }) {
-                        Vector<SortedEntry<K, V>> sorted;
-                        sorted.reserve(map.size());
-                        for (const auto& [k, v] : map) {
-                            sorted.push_back({&k, &v});
-                        }
-                        eastl::sort(sorted.begin(), sorted.end(), [](const SortedEntry<K, V>& a, const SortedEntry<K, V>& b) { return *a.key < *b.key; });
-                        for (const SortedEntry<K, V>& entry : sorted) {
-                            if (s.BeginArrayElement()) {
-                                s.WriteAttribute("key", *entry.key);
-                                Detail::SaveElement(s, *entry.value);
-                                s.EndArrayElement();
-                            }
-                        }
-                    } else {
-                        for (const auto& [k, v] : map) {
-                            if (s.BeginArrayElement()) {
-                                s.WriteAttribute("key", k);
-                                Detail::SaveElement(s, v);
-                                s.EndArrayElement();
-                            }
+                    Vector<SortedEntry<K, V>> sorted;
+                    sorted.reserve(map.size());
+                    for (const auto& [k, v] : map) {
+                        sorted.push_back({&k, &v});
+                    }
+                    eastl::sort(sorted.begin(), sorted.end(), [](const SortedEntry<K, V>& a, const SortedEntry<K, V>& b) { return IsKeyBefore(*a.key, *b.key); });
+                    for (const SortedEntry<K, V>& entry : sorted) {
+                        if (s.BeginArrayElement()) {
+                            s.WriteAttribute("key", *entry.key);
+                            Detail::SaveElement(s, *entry.value);
+                            s.EndArrayElement();
                         }
                     }
                     s.EndArray();
@@ -963,6 +987,8 @@ namespace BECore {
 
         template <typename K, typename V, typename Hash, typename Pred, typename Alloc>
         struct DataAccessor<eastl::unordered_map<K, V, Hash, Pred, Alloc>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::unordered_map<K, V, Hash, Pred, Alloc>& map, StringView key) {
                 Detail::SaveHashMapLike(s, map, key);
             }
@@ -976,6 +1002,8 @@ namespace BECore {
         template <typename K, typename V, size_t NodeCount, size_t BucketCount, bool Overflow, typename Hash, typename Pred, bool CacheHashCode, typename OverflowAlloc>
         struct DataAccessor<eastl::fixed_hash_map<K, V, NodeCount, BucketCount, Overflow, Hash, Pred, CacheHashCode, OverflowAlloc>> {
             using Map = eastl::fixed_hash_map<K, V, NodeCount, BucketCount, Overflow, Hash, Pred, CacheHashCode, OverflowAlloc>;
+
+            static constexpr bool kWalkable = true;
 
             static void Save(ISerializer& s, const Map& map, StringView key) {
                 Detail::SaveHashMapLike(s, map, key);
@@ -992,6 +1020,8 @@ namespace BECore {
 
         template <typename K, typename V, typename Cmp, typename Alloc>
         struct DataAccessor<eastl::map<K, V, Cmp, Alloc>> {
+            static constexpr bool kWalkable = true;
+
             static void Save(ISerializer& s, const eastl::map<K, V, Cmp, Alloc>& map, eastl::string_view key) {
                 size_t count = map.size();
                 if (s.BeginArray(key, "entry", count)) {

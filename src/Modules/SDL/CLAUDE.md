@@ -22,8 +22,9 @@ On the web (Emscripten) there is no Vulkan: the window config and the renderer c
 | `SDLWindowConfig` | Window settings (`config/SDLWindowConfig.xml`: size, `windowFlags`, an optional `title`; the shipped file asks for `SDL_WINDOW_HIGH_PIXEL_DENSITY`) |
 | `SDLWebCanvas` | `FitWindowSize()` and `SafeAreaFromInsets()` (pure, every platform) and, Emscripten only, `InstallWebCanvasResize()` and `GetWebSafeArea()`; see "Web build" |
 | `SDLAudioBackend` | `BECore/Audio/CLAUDE.md` |
-| `SDLClipboard` | `SDLClipboardBackend` (`SDL_SetClipboardText` / `SDL_GetClipboardText`, installed by `SDL3ApplicationFabric::Create`) and the pure `IsPasteShortcut`. The service and its rules: `BECore/Clipboard/CLAUDE.md` |
-| `SDLWebPost` | `WebPostStart()` / `WebPostPoll()` (text POST to a path of the page's own origin, answered by polling), `IsWebPostPathValid()` and the limits: pure, every platform; the browser half is Emscripten only, every other build says "unavailable"; see "Web build" |
+| `SDLClipboard` | `SDLClipboardBackend` and the pure `IsPasteShortcut`; `BECore/Clipboard/CLAUDE.md` |
+| `SDLWebPost` | `WebPostStart()` / `WebPostPoll()`: a text POST to a path of the page's own origin, answered by polling; a build outside the browser says "unavailable"; see "Web build" |
+| `SDLWebTextInput` | the browser's keyboard for a field of a touch page; see "Web build" |
 | `SDLWebDownload` | `WebDownloadStart()` (a Blob of a `HEAPU8.slice` copy and a clicked temporary link) and `IsWebDownloadNameValid()`; split as `SDLWebPost` |
 | `SDLUtils` | Shared SDL helpers |
 
@@ -67,7 +68,7 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 
 ## The software present allocates per rotated sprite
 
-`SDL_RenderPresent` of the software renderer allocates **for every rotated sprite in every frame**: `COPY_EX` (`SW_RenderCopyEx`, queued by `SDL_RenderTextureRotated`) clones the source surface, scales or crops it into a second one and rotates it into a third; a sprite with no rotation and no flip is a plain blit. **Nothing cheap on the engine's side:** a flip allocates in `COPY_EX` too and `DrawGeometry` is wrong for a turned texture here (`.claude/rules/rendering-module.md`, "Software rasterizer").
+`SDL_RenderPresent` of the software renderer allocates **for every rotated sprite in every frame** (`COPY_EX`: `SW_RenderCopyEx` makes up to three surfaces); a sprite with no rotation and no flip is a plain blit. **Nothing cheap on the engine's side:** a flip allocates in `COPY_EX` too and `DrawGeometry` is wrong for a turned texture here (`.claude/rules/rendering-module.md`, "Software rasterizer").
 
 ## Input and window metrics
 
@@ -77,18 +78,18 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 |-----------|--------------|-----------------|
 | mouse button down / up, motion, wheel | `MouseButtonDownEvent`, `MouseButtonUpEvent`, `MouseMotionEvent`, `MouseWheelEvent`, **through `UIInput`** (below) | an ImGui context exists and `WantCaptureMouse` |
 | finger down / motion / up (a touch screen of a window) | the same four mouse events, each finger with a `which` of its own (`BECore/Input/CLAUDE.md`, "Pointers and touch"); the mouse events SDL synthesizes from touch (`SDL_TOUCH_MOUSEID`) are dropped while SDL sends finger events | the same |
-| key down / up | `KeyDownEvent` (key, modifiers, repeat), `KeyUpEvent`; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()` | an ImGui context exists and `WantCaptureKeyboard` |
-| text input | `TextInputEvent` (UTF-8, copied: SDL frees its string) | the same keyboard rule; SDL sends it only between `SDL_StartTextInput` and `SDL_StopTextInput`, which nothing calls yet |
+| key down / up | `KeyDownEvent` (key, modifiers, repeat; none while a field has the text focus), `KeyUpEvent`; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()` | an ImGui context exists and `WantCaptureKeyboard` |
+| text input, editing | the text focus (`BECore/Input/CLAUDE.md`, "Text focus"), else `TextInputEvent` (UTF-8, copied) | the same; sent only while text input is on (`StartTextInput`: no autocorrect, no capitals) |
 | window resized, pixel size or display scale changed, moved, focus gained / lost, close requested | `WindowEvent`; a close of the main window also emits `QuitEvent` | |
 | `SDL_EVENT_WINDOW_SAFE_AREA_CHANGED` | `SafeAreaChangedEvent` (no payload: read `IMainWindow::GetSafeArea()`) | |
 | `SDL_EVENT_DISPLAY_ORIENTATION` | `DisplayOrientationChangedEvent` (display id, `SDL_DisplayOrientation`) | |
-| render resets, app events, `SDLK_AC_BACK` | `DeviceResetEvent`; `AppLifecycle` (`mobile/CLAUDE.md`) | |
+| render resets, app events, `SDLK_AC_BACK` | `DeviceResetEvent`; `AppLifecycle` (`mobile/CLAUDE.md`; Back blurs a focused field instead) | |
 
 Mouse positions are in output pixels, not scene units (`Scene::ScreenToSceneX/Y` maps them): SDL reports window units, and the provider multiplies the position of a button, motion (`x`, `y`, `xrel`, `yrel`) and wheel event (`mouse_x`, `mouse_y`; the scroll amount stays) by `IMainWindow::GetPixelDensity()` (1 with no window) before `UIInput` sees it, read per event because a window can move to another display. The raw `SDLEventWrapper` that ImGui reads stays in window units (ImGui scales itself), and so does the viewport-local position of `ViewportWidget` in the editor.
 
 **`UIInput`** (`BECore/Input/UIInput.h`) is the one door for mouse input: the provider and `ViewportWidget` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel` and only an event nobody consumed is emitted for game code. Its rules: `BECore/Input/CLAUDE.md`.
 
-**While the game is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the game-bound branches: mouse (so `UIInput` sees nothing), key and text; dropped, not queued, so such a click never fires later. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` does the same and forgets a press begun before.
+**While the game is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the game-bound branches: mouse (so `UIInput` sees nothing), key and text (a focused field's too); dropped, not queued, so such a click never fires later. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` does the same and forgets a press begun before.
 
 `ViewportWidget` (Editor mode) feeds the same door with viewport-local positions: down only while hovered, up and motion also after the pointer leaves (when the press began there), wheel while hovered.
 
@@ -105,16 +106,15 @@ The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and 
 - **Fullscreen of the page.** The shell asks for fullscreen on `document.documentElement` (`tools/web/CLAUDE.md`), not the canvas and not `SDL_SetWindowFullscreen`. SDL's `fullscreenchange` handler reports the desktop-mode size without resizing the canvas; ours runs after it and puts the page size back (not when the fullscreen element is a `CANVAS`); `orientationchange` fits too.
 - **Safe area.** SDL's driver answers the whole window. `InstallWebCanvasResize` reads `env(safe-area-inset-*)` through the padding of a hidden fixed element (`window.bagiSafeAreaProbe`; the shell's `viewport-fit=cover` makes the insets non-zero) at start and on resize, `fullscreenchange` and `orientationchange`; `GetSafeArea()` answers from the kept values. A change pushes `SDL_EVENT_WINDOW_SAFE_AREA_CHANGED`.
 - **Input.** Fingers as in "Input and window metrics" (`IsDuplicateOfFinger`); the canvas has `touch-action: none`.
+- **Text input.** SDL types a hardware keyboard and opens no on-screen one. Where the pointer is coarse `SDLWebTextInput` focuses a hidden `<input>` over the field, keeps what it types from SDL's window handlers and queues it for the provider (`RouteWebTextEvent`, pure); its listeners wake the loop. Platforms and limits: `.claude/rules/ui-text-field.md`.
 - **Clipboard.** SDL has none on the web: `SDLClipboard.cpp` has `EM_ASM` glue over `navigator.clipboard` and the `paste` event (`BECore/Clipboard/CLAUDE.md`, "Browser").
 - **Posting data.** `SDLWebPost` calls `window.bagiWebPost` (`web/shell.html`): `start` returns an id (0 = refused), `poll` -1 pending, 0 failed, else the HTTP status once; main thread only, the body read from a `HEAPU8.slice` (a view of shared memory is refused). Limits: `SDLWebPost.h`; server end: `serve.py` (`tools/web/CLAUDE.md`).
 - **Tests.** `FitWindowSize` and `SafeAreaFromInsets` run on the desktop (`WebCanvasTest`). EM_ASM code is stringized as written: keep it between `// clang-format off/on`.
-- **Checked** in headless Chromium and Edge (emulated touch and pixel ratio): the canvas fills the window and follows `set_viewport_size`. **Not checked:** the fullscreen, safe area and posting glue (compiled, not run), a real phone, a real GPU, Firefox and Safari.
+- **Checked** in headless Chromium and Edge (emulated touch and pixel ratio): the canvas fills the window and follows `set_viewport_size`. **Not checked:** the fullscreen, safe area and posting glue (compiled, not run), a real phone and its keyboard, a real GPU, Firefox and Safari.
 
 ## ImGui + SDL3
 
-The backends are driven by events, not called from widgets. Per frame: (1) `ImGuiWidget::OnNewFrame` emits `RenderEvents::ImGuiNewFrameEvent`; (2) `SDLRendererBackend::OnImGuiNewFrame` calls `ImGui_ImplSDL3_NewFrame()` and `ImGui_ImplSDLRenderer3_NewFrame()`; (3) `ImGuiWidget` calls `ImGui::NewFrame()`, the widgets build their windows, then `ImGui::Render()` and emits `RenderEvents::ImGuiRenderEvent`, and `SDLRendererBackend::OnImGuiRender` calls `ImGui_ImplSDLRenderer3_RenderDrawData(...)`.
-
-Init and shutdown use `ImGuiInitEvent` / `ImGuiShutdownEvent` the same way. `VulkanRendererBackend` subscribes to the same four events: widget code stays backend-agnostic.
+The backends are driven by events, not called from widgets: `ImGuiWidget` emits `ImGuiInitEvent`, `ImGuiNewFrameEvent` (before its `ImGui::NewFrame()`), `ImGuiRenderEvent` (after its `ImGui::Render()`) and `ImGuiShutdownEvent` of `RenderEvents`, and the renderer backend calls its ImGui backends in their handlers. `VulkanRendererBackend` subscribes to the same four: widget code stays backend-agnostic.
 
 ## Error Handling
 

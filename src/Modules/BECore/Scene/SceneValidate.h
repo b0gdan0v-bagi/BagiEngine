@@ -20,8 +20,9 @@ namespace BECore {
     void ValidateSceneContent(Scene& scene, const ContentCheckSources& sources, ContentFindings& findings);
 
     /**
-     * @brief Adds to @p findings what is wrong with @p text, the text of the node file of @p ref: what a load of it refuses or does not know, broken
-     * references of its nodes and of the screens of their canvases, instances whose node file does not load and, with `cook`, what its cook finds
+     * @brief Adds to @p findings what is wrong with @p text, the text of the node file of @p ref: what a load of it refuses, does not know or drops of the
+     * instances it nests, broken references of its nodes and of the screens of their canvases, instances whose node file does not load and, with `cook`,
+     * what its cook finds
      *
      * Nothing is wired into a scene or written. The `node` of a finding is the path below the file's node and its `id` 0. No canvas is laid out: one
      * `Unchecked` warning when there is one.

@@ -7,7 +7,7 @@ becomes
     <component type="RectComponent" width="64" height="32" pivotX="0"/>
 
 It matches a TransformComponent in the `components` of a `node` (an inline node, a node of `<children>`, a node file, an override of a `<node ref>`).
-A `<node ref>` inside `<children>` is no reference to the engine, which expands none there: it loads as an inline node of what is written, and its node file plays no part. It is
+Up to version 7 a `<node ref>` inside `<children>` is no reference to the engine, which expands none there: it loads as an inline node of what is written, and its node file plays no part. It is
 converted by the rules of a node, with what is below it, and noted, since an instance was probably meant. Every rule below about a `<node ref>` is about the others.
 
 - A node: `width`, `height`, `pivotX` and `pivotY` move into a RectComponent added after the transform, also when none of them is written: a transform without them was a box of 1 by 1
@@ -118,7 +118,7 @@ def _move_in_an_override(components, transform, fields, ctx) -> None:
 
 
 def _is_instance(node) -> bool:
-    """A `<node ref>` the engine expands: one inside `<children>` loads as an inline node of what is written."""
+    """A `<node ref>` the engine of version 6 expands: one inside `<children>` loads as an inline node of what is written."""
     return node.has("ref") and (node.parent is None or node.parent.name != "children")
 
 
@@ -225,7 +225,7 @@ def _nest(node, above, ctx) -> None:
         _note_instance(node, ctx)
         return
     if node.has("ref"):
-        ctx.report(node, f'<node ref="{node.get("ref")}"> inside <children>: the engine expands no reference there, so it is converted as the inline node it loads as. An instance has to stand directly in <nodes>')
+        ctx.report(node, f'<node ref="{node.get("ref")}"> inside <children>: the engine expands no reference there, so it is converted as the inline node it loads as')
     rects = _entries(node, RECT)
     boxes = [_Box(transform, rects[0] if rects else None) for transform in _entries(node, TRANSFORM)]
     if above is not None:

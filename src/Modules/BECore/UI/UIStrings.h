@@ -35,6 +35,13 @@ namespace BECore {
             String key;
         };
 
+        /// A `{#key}` of a text: the bytes [begin, end) and the key between its braces, a view into that text
+        struct Reference {
+            size_t begin = 0;
+            size_t end = 0;
+            StringView key;
+        };
+
         /// Reads `config/UIStrings.xml` through ConfigManager into the table and logs what LoadFromXml() complains about. A missing config is an empty table, with no log
         void Initialize();
 
@@ -43,6 +50,10 @@ namespace BECore {
          * @return false and nothing changed when @p key is empty or contains `}`, or @p language is empty. A value equal to the current one changes nothing (and keeps the version)
          */
         bool Set(PoolString language, StringView key, StringView text);
+
+        /// Drops the string of @p key from @p language; the language stays listed even with no string left. Interns nothing
+        /// @return false and nothing changed (the version too) when there is no such string
+        bool Remove(PoolString language, StringView key);
 
         /// The language a key falls back to. Any id: a default with no strings is a table with no fallback
         void SetDefaultLanguage(PoolString language);
@@ -54,7 +65,7 @@ namespace BECore {
         bool SetLanguage(PoolString language);
         [[nodiscard]] PoolString GetLanguage() const;
 
-        /// The languages that have strings, in the order they were first set
+        /// The languages that got strings, in the order they were first set
         [[nodiscard]] const Vector<PoolString>& GetLanguages() const {
             return _tables.GetIds();
         }
@@ -71,8 +82,17 @@ namespace BECore {
         /// @p text must not point into @p out. Include <BECore/Memory/ArenaAllocator.h> to declare an ArenaString
         void Resolve(StringView text, ArenaString& out);
 
-        /// True when Resolve() could change @p text: a `{#` that is not part of `{{`
-        [[nodiscard]] static bool HasReferences(StringView text);
+        /**
+         * @brief The first `{#key}` of @p text at or after @p from: the one grammar of a reference
+         *
+         * @p from is 0 or the `end` of the reference before, so that a `{{` is never entered in its middle (`{{#x}` is no reference).
+         */
+        [[nodiscard]] static Optional<Reference> FindReference(StringView text, size_t from = 0);
+
+        /// True when Resolve() could change @p text: it has a reference
+        [[nodiscard]] static bool HasReferences(StringView text) {
+            return FindReference(text).has_value();
+        }
 
         /// The keys Resolve() did not find, once per language and key, in the order they were asked for
         [[nodiscard]] const Vector<MissingString>& GetMissing() const {

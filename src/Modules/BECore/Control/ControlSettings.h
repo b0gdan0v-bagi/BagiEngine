@@ -11,6 +11,9 @@ namespace BECore {
 
     inline constexpr uint16_t kDefaultControlPort = 8765;
 
+    /// The idle limit of a run whose window nobody sees: far longer than the pause between two calls of a script or of an agent session
+    inline constexpr uint32_t kDefaultIdleExitSeconds = 30 * 60;
+
     /// The flags of the command line that ResolveControlSettings() reads, as they are spelled; the reader derives each from the name of its
     /// field (CommandLineDeserializer); these name them in the messages of the rules between settings and in the lookups of
     /// CommandLine::Find that ask whether a flag was given
@@ -25,6 +28,7 @@ namespace BECore {
         inline constexpr StringView kDensity = "--density";
         inline constexpr StringView kBackend = "--backend";
         inline constexpr StringView kHiddenWindow = "--hidden-window";
+        inline constexpr StringView kIdleExit = "--idle-exit";
     }  // namespace ControlArguments
 
     struct ApplicationConfigLoad;  // Application/ApplicationConfig.h, which includes this file
@@ -39,8 +43,9 @@ namespace BECore {
         bool replayExit = false;                                  // --replay-exit: the application quits when the replay is over
         Optional<WindowSize> windowSize;                          // --window=WxH: the start size of a headless window, in window units; inside WindowLimits
         Optional<float> density;                                  // --density=D: its output pixels per window unit; inside WindowLimits. Both flags need headless
-        RenderBackendChoice backend = RenderBackendChoice::Auto;  // --backend=software|sdl-gpu|vulkan; Auto is not given. Software needs headless, the others a window
+        RenderBackendChoice backend = RenderBackendChoice::Auto;  // --backend=software|sdl-gpu|vulkan|sdl-gpu-api; Auto is not given. Software needs headless, the others a window
         bool hiddenWindow = false;                                // --hidden-window: the real window is created hidden; needs the API and a window
+        uint32_t idleExitSeconds = 0;                             // --idle-exit=SECONDS: quit after this long with no control client (ControlIdleExit); 0 is never
         /// Findings of the command line that are no error: an argument that looks like a mistyped flag of these settings
         /// (`--contol-port`). The caller logs them; they never stop a start-up
         Vector<DeserializeError> warnings;

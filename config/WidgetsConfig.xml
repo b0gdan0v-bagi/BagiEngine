@@ -33,10 +33,13 @@
         b="50"
         a="255" />
     </widget>
-    <!-- Before the Config Editor, so that its unsaved row of a config wins in editor_state -->
+    <!-- Before the Config Editor, so that their unsaved rows of a config win in editor_state -->
     <widget
       type="AssetPanelWidget"
       asset="FieldHelpPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="StringTablePanel" />
     <widget
       type="AssetPanelWidget"
       asset="ConfigEditorPanel" />

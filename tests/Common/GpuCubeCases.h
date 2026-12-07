@@ -228,4 +228,39 @@ namespace BECore::Tests::GpuCube {
         }
     }
 
+    inline const Color kRect{250, 240, 20, 255};
+
+    inline void ExpectA2DRectDrawnAfterThePassToCoverTheCube(IRenderer& backend) {
+        CubeScene cube(backend);
+        const Vec3 front{0.0f, 0.0f, 1.0f};
+        const Pixel covered = Project(cube.scene.camera, FacePoint(cube.data, front, kQuadrantUvs[0]));
+        const Pixel open = Project(cube.scene.camera, FacePoint(cube.data, front, kQuadrantUvs[3]));
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+            cube.Render(backend);
+            backend.DrawFilledRect(static_cast<float>(covered.x) - 2.0f, static_cast<float>(covered.y) - 2.0f, 5.0f, 5.0f, kRect);
+            backend.DrawFilledRect(4.0f, 4.0f, 8.0f, 8.0f, kRect);
+        });
+        ExpectPixel(image, covered.x, covered.y, kRect);
+        ExpectPixel(image, open.x, open.y, Lit(cube.scene, front, kTexels[3], kWhiteTint));
+        ExpectPixel(image, 8, 8, kRect);
+        ExpectPixel(image, kWidth - 3, kHeight - 3, kBackground);
+    }
+
+    inline void ExpectAnEmptySceneToLeaveThePlain2DPicture(IRenderer& backend) {
+        Renderer3D renderer3D;
+        const Scene3D empty;
+        backend.TakeRenderCounters();
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+            backend.DrawFilledRect(4.0f, 4.0f, 8.0f, 8.0f, kRect);
+            PassDesc pass;
+            pass.clearColor = Color{10, 140, 70, 255};
+            EXPECT_TRUE(renderer3D.Render(backend, empty, pass).has_value());
+            backend.DrawFilledRect(40.0f, 40.0f, 8.0f, 8.0f, kRect);
+        });
+        ExpectPixel(image, 8, 8, kRect);
+        ExpectPixel(image, 44, 44, kRect);
+        ExpectCorners(image, kBackground);
+        EXPECT_EQ(backend.TakeRenderCounters().primitives, 2u);
+    }
+
 }  // namespace BECore::Tests::GpuCube

@@ -33,9 +33,9 @@ namespace BECore {
         uint32_t GetHeight() const override {
             return _height;
         }
-        /// Null: the backend has no ImGui
+        /// The SDL_GPUTexture*, which is what imgui_impl_sdlgpu3 takes; null once the owner is destroyed
         void* GetImGuiTextureId() const override {
-            return nullptr;
+            return GetSdlTexture();
         }
         /// Null once the owner is destroyed
         [[nodiscard]] SDL_GPUTexture* GetSdlTexture() const {

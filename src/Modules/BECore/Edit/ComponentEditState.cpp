@@ -74,6 +74,14 @@ namespace BECore {
         _objects.resize(_objectCount);
     }
 
+    void ComponentEditState::Release() {
+        _component = nullptr;
+        for (Object& object : _objects) {
+            object.element.Reset();
+            object.part.Reset();
+        }
+    }
+
     ComponentEdit ComponentEditState::Diff(IComponent& component) const {
         ComponentEdit edit;
         ASSERT(&component == _component, "Diff of a component that was not captured");

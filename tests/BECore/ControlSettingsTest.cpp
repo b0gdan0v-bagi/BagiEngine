@@ -514,6 +514,9 @@ namespace BECore::Tests {
         const auto vulkan = Resolve({"--backend=vulkan"});
         ASSERT_TRUE(vulkan.has_value());
         EXPECT_EQ(vulkan->backend, RenderBackendChoice::Vulkan);
+        const auto sdlGpuApi = Resolve({"--backend=sdl-gpu-api"});
+        ASSERT_TRUE(sdlGpuApi.has_value());
+        EXPECT_EQ(sdlGpuApi->backend, RenderBackendChoice::SdlGpuApi);
     }
 
     TEST(ControlSettingsTest, ABackendThatIsNotSpelledIsAnErrorNamingTheFlag) {
@@ -541,6 +544,7 @@ namespace BECore::Tests {
         ExpectInvalid(sdlGpu);
         EXPECT_NE(sdlGpu.error().message.find("--backend=sdl-gpu"), String::npos) << sdlGpu.error().message.c_str();
         ExpectInvalid(Resolve({"--control", "--headless", "--backend=vulkan"}));
+        ExpectInvalid(Resolve({"--control", "--headless", "--backend=sdl-gpu-api"}));
         ExpectInvalid(Resolve({"--backend=vulkan"}, R"(<root control="true" headless="true"/>)"));
     }
 
@@ -669,6 +673,43 @@ namespace BECore::Tests {
         EXPECT_EQ(settings->port, kDefaultControlPort);
         ASSERT_EQ(settings->warnings.size(), 1u);
         EXPECT_NE(settings->warnings[0].errorMessage.find("--control-port"), String::npos) << settings->warnings[0].errorMessage.c_str();
+    }
+
+    TEST(ControlSettingsTest, OnlyARunNobodySeesHasAnIdleLimitByDefault) {
+        const auto expectLimit = [](const Args& args, uint32_t seconds, const char* configXml = nullptr) {
+            const auto settings = Resolve(args, configXml);
+            ASSERT_TRUE(settings.has_value()) << settings.error().message.c_str();
+            EXPECT_EQ(settings->idleExitSeconds, seconds);
+        };
+        expectLimit({"--control", "--headless"}, kDefaultIdleExitSeconds);
+        expectLimit({}, kDefaultIdleExitSeconds, R"(<root control="true" headless="true"/>)");
+        expectLimit({"--control", "--hidden-window"}, kDefaultIdleExitSeconds);
+        expectLimit({"--control"}, 0);
+        expectLimit({"--control", "--manual-clock"}, 0);
+        expectLimit({}, 0);
+        expectLimit({"--headless=false"}, 0, R"(<root control="true" headless="true"/>)");
+    }
+
+    TEST(ControlSettingsTest, TheIdleExitFlagHoldsOverTheDefaultWhateverTheWindow) {
+        for (const Args& run : {Args{"--control", "--headless"}, Args{"--control", "--hidden-window"}, Args{"--control"}}) {
+            for (const uint32_t seconds : {0u, 5u}) {
+                Args args = run;
+                args.push_back(Format("--idle-exit={}", seconds));
+                const auto settings = Resolve(args);
+                ASSERT_TRUE(settings.has_value()) << settings.error().message.c_str();
+                EXPECT_EQ(settings->idleExitSeconds, seconds);
+            }
+        }
+    }
+
+    TEST(ControlSettingsTest, ABadIdleExitFlagIsAnErrorNamingTheFlag) {
+        for (const Args& args : {Args{"--idle-exit=5"}, Args{"--idle-exit=0"}, Args{"--control", "--idle-exit"}, Args{"--control", "--idle-exit="}, Args{"--control", "--idle-exit=-1"},
+                                 Args{"--control", "--idle-exit=1.5"}, Args{"--control", "--idle-exit=soon"}}) {
+            SCOPED_TRACE(args.back().c_str());
+            const auto result = Resolve(args);
+            ExpectInvalid(result);
+            EXPECT_NE(result.error().message.find("--idle-exit"), String::npos) << result.error().message.c_str();
+        }
     }
 
     TEST(ControlSettingsTest, ABadAttributeOfTheFileStopsBeforeTheFlagsAreRead) {

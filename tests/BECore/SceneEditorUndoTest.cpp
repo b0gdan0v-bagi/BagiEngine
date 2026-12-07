@@ -2,7 +2,9 @@
 // in an ImGui context with no backend.
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
@@ -17,6 +19,7 @@
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -1227,6 +1230,35 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kEditUndo);
         EXPECT_EQ(UnsavedNodeFiles(), 0u);
         EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, TheRectsThatWaitForTheirNodeFileWaitOnWhenAChangedFileMakesTheirNodeAnew) {
+        const auto writePanel = [this](StringView more) {
+            WriteFile(
+                _dir / "nodes" / "UndoPanel.xml",
+                Format(
+                    R"(<node name="Hud" contentVersion="{}"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component>{}</components></node>)",
+                    kContentVersion, more));
+        };
+        writePanel("");
+        NodeFileImages images(_fileSystem);
+        pugi::xml_document read;
+        String error;
+        ASSERT_TRUE(images.Load("nodes/UndoPanel", read, error)) << error.c_str();
+        NodeFileSync sync(images);
+        CoreManager::GetPlaySession().BeginEditing();
+        MovePanel();
+        const UIRectSpec moved = Panel().style.rect;
+        ASSERT_EQ(UnsavedNodeFiles(), 1u);
+
+        writePanel(R"(<component type="ClickableComponent"/>)");
+        ASSERT_EQ(sync.Apply(), 1u);
+        Settle();
+
+        ASSERT_TRUE(Node("Hud").GetComponent<ClickableComponent>());
+        EXPECT_EQ(Panel().style.rect, moved);
+        EXPECT_TRUE(IsDirty());
+        EXPECT_EQ(UnsavedNodeFiles(), 1u);
     }
 
     TEST_F(SceneEditorUndoTest, SaveIsRefusedAndDisabledWhileTheGamePlays) {

@@ -98,9 +98,7 @@ namespace BECore {
         if (!bytes) {
             return false;
         }
-        const pugi::xml_parse_result result = _doc.load_buffer(bytes->data(), bytes->size(), kParseFlags, pugi::encoding_auto);
-        _hasByteOrderMark = result && StartsWithByteOrderMark(*bytes);
-        return result;
+        return Parse(*bytes, pugi::encoding_auto);
     }
 
     bool XmlDocument::LoadFromString(StringView xmlContent) {
@@ -109,8 +107,21 @@ namespace BECore {
         }
 
         // A StringView is not NUL-terminated: load_string(data()) would read past its end
-        pugi::xml_parse_result result = _doc.load_buffer(xmlContent.data(), xmlContent.size(), kParseFlags, pugi::encoding_utf8);
-        _hasByteOrderMark = result && StartsWithByteOrderMark(xmlContent);
+        return Parse(xmlContent, pugi::encoding_utf8);
+    }
+
+    bool XmlDocument::Parse(StringView text, pugi::xml_encoding encoding) {
+        const pugi::xml_parse_result result = LoadXmlKeepingOuterText(_doc, text.data(), text.size(), encoding, kParseFlags);
+        // The text a fragment keeps is no document without an element
+        if (result.status == pugi::status_no_document_element) {
+            _doc.reset();
+        }
+        _lines.Clear();
+        // The offsets of a text of another encoding are those of its conversion
+        if (result && result.encoding == pugi::encoding_utf8) {
+            _lines.Assign(text);
+        }
+        _hasByteOrderMark = result && StartsWithByteOrderMark(text);
         return result;
     }
 
@@ -172,6 +183,7 @@ namespace BECore {
 
     void XmlDocument::Clear() {
         _doc.reset();
+        _lines.Clear();
         _hasByteOrderMark = false;
     }
 

@@ -45,6 +45,13 @@ namespace BECore {
          */
         [[nodiscard]] SceneNode* Restore(Scene& scene) const;
 
+        /**
+         * @brief Gives @p fresh, a node that was never in a scene and is to take the place of @p old, what no file holds of that one: the runtime ids and
+         * the editor flags, those of @p old to @p fresh and below them those of the n-th authored child of a name to the n-th. A node without a partner
+         * keeps its own
+         */
+        static void HandOver(const SceneNode& old, SceneNode& fresh);
+
     private:
         struct Kept {
             uint64_t id = 0;

@@ -15,6 +15,7 @@
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Time/GamePause.h>
 #include <Common/Printers.h>
+#include <Common/RecordingTextHandler.h>
 #include <Common/Wait.h>
 #include <CoreSDL/SDLEvents.h>
 #include <CoreSDL/SDLEventsProvider.h>
@@ -130,6 +131,21 @@ namespace BECore::Tests {
             void OnQuit() {
                 ++quits;
             }
+        };
+
+        /// A field that holds the global text focus for its own lifetime
+        class ScopedTextField : public RecordingTextHandler {
+        public:
+            ScopedTextField() {
+                CoreManager::GetUIInput().GetTextInput().Focus(*this);
+            }
+
+            ~ScopedTextField() override {
+                CoreManager::GetUIInput().GetTextInput().Release(*this);
+            }
+
+            ScopedTextField(const ScopedTextField&) = delete;
+            ScopedTextField& operator=(const ScopedTextField&) = delete;
         };
 
         /// Registers a handler in the global UIInput for its own lifetime, so a case that returns early leaves no dangling handler behind
@@ -280,6 +296,13 @@ namespace BECore::Tests {
         constexpr SDL_TouchID kScreenTouch = 77;  // a touch screen: neither the trackpad nor the pen id
         constexpr float kWindowWidth = 800.0f;    // DensityWindow
         constexpr float kWindowHeight = 600.0f;
+
+        void PushEditing(const char* composition) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_TEXT_EDITING;
+            event.edit.text = composition;
+            ASSERT_NO_FATAL_FAILURE(PushEvent(event));
+        }
 
         void PushFinger(SDL_EventType type, SDL_FingerID finger, float x, float y, float dx = 0.0f, float dy = 0.0f, SDL_TouchID touch = kScreenTouch, SDL_WindowID window = kWindowId) {
             SDL_Event event{};
@@ -689,6 +712,46 @@ namespace BECore::Tests {
         EXPECT_TRUE(recorder.motions.empty());
     }
 
+    TEST_F(SDLEventsProviderTest, AFocusedFieldTakesTextCompositionAndKeyDownsFromTheGame) {
+        const ScopedTextField field;
+        InputRecorder recorder;
+
+        ASSERT_NO_FATAL_FAILURE(PushText("a"));
+        ASSERT_NO_FATAL_FAILURE(PushEditing("ni"));
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_A));
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_UP, SDLK_A));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(field.texts, (Vector<String>{"a"}));
+        EXPECT_EQ(field.compositions, (Vector<String>{"ni"}));
+        EXPECT_EQ(field.keys, (Vector<SDL_Keycode>{SDLK_A}));
+        EXPECT_TRUE(recorder.texts.empty());
+        EXPECT_TRUE(recorder.keyDowns.empty());
+        // A key held since before the focus must still be released in the game
+        EXPECT_EQ(recorder.keyUps.size(), 1u);
+    }
+
+    TEST_F(SDLEventsProviderTest, APausedGameAndAnImGuiCaptureKeepTextFromAFocusedField) {
+        const ScopedTextField field;
+        const auto pushAll = [this] {
+            ASSERT_NO_FATAL_FAILURE(PushText("a"));
+            ASSERT_NO_FATAL_FAILURE(PushEditing("ni"));
+            ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_A));
+            _provider.ProcessEvents();
+        };
+
+        CoreManager::GetPause().SetPaused(true);
+        ASSERT_NO_FATAL_FAILURE(pushAll());
+        CoreManager::GetPause().SetPaused(false);
+        ImGui::CreateContext();
+        ImGui::GetIO().WantCaptureKeyboard = true;
+        ASSERT_NO_FATAL_FAILURE(pushAll());
+
+        EXPECT_TRUE(field.texts.empty());
+        EXPECT_TRUE(field.compositions.empty());
+        EXPECT_TRUE(field.keys.empty());
+    }
+
     TEST_F(SDLEventsProviderTest, APausedGameGetsNoMouseKeyOrText) {
         CoreManager::GetPause().SetPaused(true);
         InputRecorder recorder;
@@ -887,6 +950,22 @@ namespace BECore::Tests {
         EXPECT_EQ(pastes.pastes, (Vector<String>{"ABC"}));
         ASSERT_EQ(keys.keyDowns.size(), 1u);
         EXPECT_EQ(keys.keyDowns[0].key, SDLK_V);
+    }
+
+    TEST_F(SDLEventsProviderTest, ThePasteShortcutPastesIntoAFocusedField) {
+        auto fake = New<FakeClipboard>("ABC");
+        const ScopedClipboardBackend clipboard{IntrusivePtr<IClipboardBackend>(fake)};
+        const ScopedTextField field;
+        InputRecorder keys;
+        PasteRecorder pastes;
+
+        ASSERT_NO_FATAL_FAILURE(PushKeyWithMod(SDLK_V, kPasteModifier));
+        _provider.ProcessEvents();
+        CoreManager::GetClipboard().Update();
+
+        EXPECT_EQ(field.texts, (Vector<String>{"ABC"}));
+        EXPECT_TRUE(keys.keyDowns.empty());
+        EXPECT_EQ(pastes.pastes, (Vector<String>{"ABC"}));  // the game still hears of the paste
     }
 
     TEST_F(SDLEventsProviderTest, APlainVIsNoPaste) {
@@ -1200,6 +1279,22 @@ namespace BECore::Tests {
         EXPECT_EQ(taken, 1) << "a held key repeats, Back is one press";
         EXPECT_TRUE(recorder.keyDowns.empty());
         EXPECT_TRUE(recorder.keyUps.empty());
+    }
+
+    TEST_F(SDLEventsProviderTest, BackClosesAFocusedFieldBeforeItReachesTheApp) {
+        const ScopedTextField field;
+        QuitRecorder quit;
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_AC_BACK));
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_AC_BACK, true));
+        _provider.ProcessEvents();
+        EXPECT_EQ(field.losses, 1);
+        EXPECT_FALSE(CoreManager::GetUIInput().GetTextInput().HasFocus());
+        EXPECT_EQ(quit.quits, 0);
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_AC_BACK));
+        _provider.ProcessEvents();
+        EXPECT_EQ(quit.quits, 1);
     }
 
     TEST_F(SDLEventsProviderTest, BackWithNoHandlerQuits) {

@@ -11,6 +11,7 @@ namespace BECore::Demo {
         static constexpr auto game = "Demo"_intern;
         static constexpr auto animateVar = "demoAnimate"_intern;
         static constexpr auto emissionVar = "demoEmission"_intern;
+        static constexpr auto nameVar = "demoName"_intern;
         static constexpr auto animateAction = "DemoAnimate"_intern;
         static constexpr auto emissionAction = "DemoEmission"_intern;
         static constexpr auto burstAction = "DemoBurst"_intern;

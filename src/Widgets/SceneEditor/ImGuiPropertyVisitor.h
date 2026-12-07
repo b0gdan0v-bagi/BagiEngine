@@ -36,7 +36,7 @@ namespace BECore {
      * With a ComponentTouches, a top-level field that a client of the control API changed is marked once it is drawn: its flash over it and the line
      * "changed: <client>" under it (a change inside a compound or a list marks the top-level field). An edit of the field removes the mark.
      *
-     * A top-level field named by one of the differences from the default gets DrawDefaultMark beside it once it is drawn; a click of its arrow changes
+     * A top-level field named by one of the differences from a baseline gets DrawDefaultMark beside it once it is drawn; a click of its arrow changes
      * nothing during the walk and is answered by `ResetRequest()`. A field that draws nothing has no mark.
      *
      * Containers (the hooks of `IPropertyVisitor`; the dispatch applies what they ask, after the list, never here):

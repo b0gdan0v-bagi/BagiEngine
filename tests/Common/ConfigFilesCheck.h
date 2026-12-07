@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/Config/XmlNode.h>
 #include <BECore/File/Path.h>
 #include <BECore/Format/Format.h>
@@ -30,33 +31,41 @@ namespace BECore::Tests {
 
         inline String Describe(StringView file, const DeserializeError& message) {
             const StringView path = message.path;
-            return Format("{}: {}{}{}", file, path, path.empty() ? "" : ": ", message.errorMessage);
+            String text = Format("{}: {}{}{}", file, path, path.empty() ? "" : ": ", message.errorMessage);
+            return message.line == 0 ? text : Format("{} (line {})", text, message.line);
         }
 
-        /// Loads `<folder>/<stem>.xml` through @p reader under the mode Error and appends one message per error and per warning.
-        /// A SceneManager root has its node references expanded from the folder first, as the scene loader does.
+        /// Loads `<folder>/<stem>.xml` through @p reader under the mode Error and of strict layout and appends one message per error and per
+        /// warning. A SceneManager root has its node references expanded from the folder first, as the scene loader does.
         inline void ReadOne(const Path& folder, const ConfigReader& reader, Vector<String>& messages) {
             const String file = Format("{}.xml", reader.stem);
             const Path path = folder / file;
-            pugi::xml_document document;
-            if (!document.load_file(path.CStr())) {
+            XmlDocument document;
+            if (!document.LoadFromFile(path)) {
                 messages.push_back(Format("{}: the file does not parse", file));
                 return;
             }
-            if (StringView(document.document_element().name()) == "SceneManager") {
-                const NodeExpansion expansion = LoadSceneDocument(path, document);
+            XmlNode root = document.GetRoot();
+            const XmlLineIndex* lines = &document.GetLines();
+            // The expanded scene is another document: its nodes are copies, so its findings have no line
+            pugi::xml_document expanded;
+            if (root.Name() == kSceneConfigRootName) {
+                const NodeExpansion expansion = LoadSceneDocument(path, expanded);
                 for (const String& error : expansion.errors) {
                     messages.push_back(Format("{}: {}", file, error));
                 }
+                root = XmlNode{expanded.document_element()};
+                lines = nullptr;
             }
 
             XmlDeserializer deserializer;
             deserializer.SetDiagnostics(DiagnosticsMode::Error);
-            if (!deserializer.LoadFromXmlNode(XmlNode{document.document_element()})) {
+            deserializer.SetStrictLayout(true);
+            if (!deserializer.LoadFromXmlNode(root, lines)) {
                 messages.push_back(Format("{}: the document cannot be read", file));
                 return;
             }
-            if (IsContentRoot(document.document_element().name())) {
+            if (IsContentRoot(root.Name())) {
                 deserializer.NoteKnownKey(kContentVersionAttribute);
             }
             reader.read(deserializer);
@@ -75,9 +84,11 @@ namespace BECore::Tests {
      * The findings of the `*.xml` files directly in @p folder (not its subfolders), one message per line `<file>: <path>: <message>`.
      *
      * Each file named in @p readers is read through its type with an XmlDeserializer under the mode Error (unknown keys, a
-     * missing `required` field, a value outside `range`, a malformed value), then `FinishLoad()`. A file in neither list is a
+     * missing `required` field, a value outside `range`, a malformed value) and of strict layout (IDeserializer::SetStrictLayout:
+     * what the read would pass over, with its line except in a scene), then `FinishLoad()`. A file in neither list is a
      * message too (a new config must say how it is read), and so is a reader or an entry of @p byHand with no file.
-     * A `SceneManager` file has its node references expanded from the folder first; a content file's `contentVersion` is known.
+     * A `SceneManager` file has its node references expanded from the folder first (the parse of that expansion keeps no text
+     * outside the root, so such a text is not found there); a content file's `contentVersion` is known.
      * No gtest macros here, so a test can assert the output on a folder it seeded.
      */
     inline Vector<String> FindConfigFindings(const Path& folder, Span<const ConfigReader> readers, Span<const HandReadConfig> byHand) {

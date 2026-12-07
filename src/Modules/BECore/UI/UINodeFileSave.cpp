@@ -133,6 +133,15 @@ namespace BECore {
         return CountWithSourceRef(nodes, ref);
     }
 
+    bool IsInsideNodeInstance(const SceneNode& node) {
+        for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
+            if (!above->GetSourceRef().Empty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     Vector<PoolString> NodeFilesToPatch(Scene& scene, Span<const IntrusivePtr<UIElement>> edited) {
         Vector<SceneNode*> nodes;
         CollectNodes(scene.GetRootNode(), nodes);
@@ -142,7 +151,7 @@ namespace BECore {
             if (ref.Empty() || !HoldsEditedElement(*node, edited) || eastl::find(refs.begin(), refs.end(), ref) != refs.end()) {
                 continue;
             }
-            if (CountWithSourceRef(nodes, ref) == 1 && IsValidNodeRef(ref.ToStringView())) {
+            if (!IsInsideNodeInstance(*node) && CountWithSourceRef(nodes, ref) == 1 && IsValidNodeRef(ref.ToStringView())) {
                 refs.push_back(ref);
             }
         }
@@ -163,6 +172,11 @@ namespace BECore {
             handled.push_back(ref);
             const String refText(ref.ToStringView());
 
+            if (IsInsideNodeInstance(*node)) {
+                report.notes.push_back(
+                    Format("UI '{}': not written to {}: the instance is nested inside another instance, so the edit stays an override in the scene file", node->GetName().ToStringView(), refText));
+                continue;
+            }
             const size_t instances = CountWithSourceRef(nodes, ref);
             if (instances > 1) {
                 report.notes.push_back(

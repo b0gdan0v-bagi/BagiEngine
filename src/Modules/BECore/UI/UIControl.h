@@ -6,17 +6,19 @@ namespace BECore {
 
     class ControlService;
 
-    /// Error codes of `ui_tree` and `ui_click` (the protocol part that is not shared with other methods; the common ones are in ControlErrors)
+    /// Error codes of `ui_tree`, `ui_click` and `ui_type` (the protocol part that is not shared with other methods; the common ones are in ControlErrors)
     namespace UIControlErrors {
         inline constexpr StringView kNoScene = "no_scene";
         inline constexpr StringView kNotFound = "not_found";
         inline constexpr StringView kNotClickable = "not_clickable";
+        inline constexpr StringView kNotTextField = "not_text_field";
+        inline constexpr StringView kNoFocus = "no_focus";
     }  // namespace UIControlErrors
 
     /**
-     * @brief Registers the control API methods that look at the in-game UI and press its buttons: `ui_tree` and `ui_click`.
+     * @brief Registers the control API methods that look at the in-game UI, press its buttons and type into its fields: `ui_tree`, `ui_click` and `ui_type`.
      *
-     * Both work on the canvases (`UICanvasComponent`) of the active scene, by the layout of their last draw, so a client that wants the rects of this
+     * All work on the canvases (`UICanvasComponent`) of the active scene, by the layout of their last draw, so a client that wants the rects of this
      * moment `step`s a frame first. Handlers run at frame stage 1b, before this frame's draw.
      *
      * | Method | Params | Result |
@@ -24,6 +26,8 @@ namespace BECore {
      * | ui_tree  | none | {"scene", "canvases": [Canvas]} |
      * | ui_click | {"name": element name, "canvas": node name (optional), "at": 0..1 (optional)} | {"clicked", "canvas", "x", "y", "consumed", "takenBy", "action"?, "value"?}; errors `no_scene`,
      * `not_found`, `not_clickable`, `invalid_params` |
+     * | ui_type  | {"name"?, "canvas"?, "clear"?: bool, "text"?, "keys"?: [key name]} | {"canvas", "element", "focused", "text"}; errors `no_scene`, `not_found`, `not_clickable`,
+     * `not_text_field`, `no_focus`, `invalid_params` |
      *
      * Canvas: {"node", "space", "visible", "modal", "inputEnabled", "takesInput", "inputOrder", "laidOut"} and, once laid out, "scale" (output pixels per UI
      * unit), "bounds", "safeBounds", "contentBounds" (rects in UI units), "elements" (the tree) and "issues" (the layout validator's findings: {"kind",
@@ -64,6 +68,16 @@ namespace BECore {
      * point still hits the element); the vertical position is always the middle. It sets a slider with one click: 0 asks for the minimum, 1 for the maximum, and the answer's
      * "value" says what that came to. Anything else (a string, null, a number outside 0..1) is `invalid_params`, checked before anything is pressed. `at` also serves the
      * covered-by check. The answer comes after the click: its handlers (an action that switches the scene) have run.
+     *
+     * A text field (an element with a `UITextFieldComponent`) answers in the tree "text" (its value now), "bind", "action" (the component's, emitted by Enter), "disabled", "focused", "caret" (the
+     * code point before which it stands), "anchor" (the other end of a selection, only with one), "composition", "placeholder" (as shown) and "maxLength" (each only when there is one); it has no
+     * "value".
+     *
+     * `ui_type` with a "name" finds the field as `ui_click` does, clicks it as a person would (`not_clickable` when the click gave it no focus) and puts the caret at the end; without one it
+     * types into the field that holds the focus (`no_focus`; "canvas" restricts it to that node). Then "clear" empties it, "text" is typed and "keys" are pressed in order: Backspace, Delete,
+     * Left, Right, Home, End, Enter, Escape, SelectAll, Shift+Left, Shift+Right, Shift+Home, Shift+End. All of it goes through `UITextInput`, as SDL's events do, so the limit and the filter
+     * of the field apply; what comes after the focus was lost (Enter, Escape) is ignored. Every param is checked before anything is clicked. The answer is the field after the last key; Enter's
+     * handlers have run by then.
      *
      * Not seen: the documents of `RmlUiDocumentComponent` have a DOM of their own.
      *

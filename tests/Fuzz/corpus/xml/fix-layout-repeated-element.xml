@@ -1,0 +1,9 @@
+<root>
+  <leaf id="1"/>
+  <leaf id="2"/>
+  <text>1<!-- c -->2<b/></text>
+  <leaves>
+
+    stray<item id="3"/><![CDATA[x]]>
+  </leaves>
+</root>

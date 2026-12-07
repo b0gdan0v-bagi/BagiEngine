@@ -128,6 +128,10 @@ target_include_directories(imgui PRIVATE ${BAGI_ENGINE_DIR}/external/SDL/include
 # Without a platform backend (the tests) a copied text stays in the context, as on macOS: the system clipboard of Windows
 # is shared by the tests that run side by side and by the person at the PC. A window takes its functions from SDL
 target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
+# The renderer backend of the SDL GPU module, named here and not in the vendored file, which stays as it is
+if(ENGINE_WITH_SDL_GPU)
+    target_sources(imgui PRIVATE ${BAGI_ENGINE_DIR}/src/Modules/imgui/backends/imgui_impl_sdlgpu3.cpp)
+endif()
 
 # Group external libraries in IDE
 set_target_properties(SDL3-shared PROPERTIES FOLDER "External")
@@ -385,7 +389,7 @@ endif()
 
 # The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
 # and tests/CMakeLists.txt the tests that include their headers
-set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|PhysicsPanel|PoolStrings|Profiler|RemoteEditor|SceneEditor|TextureEditor|Viewport")
+set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|PhysicsPanel|PoolStrings|Profiler|RemoteEditor|SceneEditor|StringTable|TextureEditor|Viewport")
 
 # =============================================================================
 # Python Virtual Environment Detection
@@ -493,6 +497,9 @@ function(be_link_engine TARGET_NAME)
         )
         if(ENGINE_WITH_VULKAN)
             target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,VulkanModule>)
+        endif()
+        if(TARGET SdlGpuModule)
+            target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,SdlGpuModule>)
         endif()
     endif()
 endfunction()

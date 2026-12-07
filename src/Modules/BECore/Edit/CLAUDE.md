@@ -55,6 +55,45 @@ An undo makes a removed node or component again from data (`SceneSnapshot.h`), t
 
 Tests: `tests/BECore/CommandHistoryTest.cpp` (`EditGesture` too), `ComponentEditStateTest.cpp`, `SceneNodeSnapshotTest.cpp`, `SceneEditHistoryTest.cpp`.
 
+## What a draw writes
+
+A component may set up what it shows while it is drawn (the visibility or the sprite of a canvas element). No edit made such a value, so a save of an edited scene leaves it out. `DrawWriteLedger` (`CoreManager::GetDrawWriteLedger()`) watches values, not an API: `Scene::Draw` compares the authored components across its draw systems (`ComponentEditState`), so a plain assignment counts as a setter does.
+
+- **Only while edited**, and only in authored nodes. A Play and the Game mode save what the objects hold.
+- **Every other write is an edit**, also one a component makes when attached, updated or sent an event: nothing tells it from a tool's edit, and losing a real edit is worse than keeping an extra value. Canvas elements a draw adds, removes or moves stay too: no field write takes that back.
+- **A record** holds the authored and the drawn saved text of one field of a component, a canvas element or a UI component. A later draw over the drawn value keeps the authored one; over any other value, that one is what was authored; a draw that writes the authored value back ends the record.
+- **It applies** while the field holds the drawn value. Another value seen outside a draw supersedes it, so a person who then sets the drawn value is obeyed; only an undo, a redo or a jump that brings that value back turns the record on again.
+- **It follows its target:** an element that a list edit moved, a new object at the same path and name. A component or element gone from its node takes its records with it. A node out of the scene keeps them, through a Play and its Stop too, since only an undo or a restore brings its runtime id back; whoever makes nodes anew from authored data calls `Forget`.
+- **Reading the authored values:** whoever saves or copies the live objects holds an `AuthoredView` of the scene, which writes them in through the hooks of the components and puts the drawn ones back. A reader that must not write asks the ledger (`FindAuthoredText`, `FindAuthoredName`). A control client reads the live values.
+
+Tests: `tests/BECore/DrawWriteLedgerTest.cpp`.
+
+## A changed node file
+
+`NodeFileSync` takes a node file that changed on disk into the instances of the loaded scenes while those are edited. A running game holds objects of the instances, so a request waits for the edit state: a Play takes the change after its Stop, the Game mode never. A generated instance is left to what made it.
+
+- **Asked for** (`Request()`) by a change below the `config` mount point that the `FileWatcher` sees, a changed config, a save of a node file document and a restore of the scenes. `CoreManager` applies it in a frame after the commands and the Play requests, and in an idle cycle of the manual clock; the editor's Save applies at once, between its writes of node files and of the scene.
+- **Made from, not on disk.** `NodeFileImages` (`BECore/Scene/`) keeps per node file the `<node>` the instances were made from, and whatever makes or compares an authored instance of a loaded scene reads through it, so a save ahead of the apply writes no old value as an override. A file that no longer loads keeps its image and counts as unchanged.
+- **The unit** is the first instance on a path from the root, concerned when a changed file is in its live subtree or in what its node file loaded or loads as. Its difference is the reference a save of the authored values would write against the images; that is read with the new files. So an override a scene file writes with the file's own value follows the file.
+- **A unit that cannot take the change keeps all its values**, with one warning: no reference can say its difference and keep every link below, the new files make that reference unusable (a `<component type>` override of a component the file no longer has), an instance nested in it would be dropped, or a `patch-set` or `patch-add` of it would be skipped (its target is gone, or the list holds the key already, as when a file gets back what it lost) and the node made anew would differ. Its next save writes its difference to the new file. A skipped `patch-remove` and a missing anchor only warn, as at a load.
+- **The swap:** every new node is made before the first old one goes, between `ScenesWillRestoreEvent` and `ScenesRestoredEvent`. A new node takes the runtime id and editor flags of the old one it pairs with by name; the rest is new, as after an undo ("What was removed"), and what draws wrote into the old nodes is forgotten.
+- **History:** a replacement drops the steps and keeps the unsaved mark, since a step of a list addresses by index, which may name another element now. A change that gives every unit the data it has replaces nothing and keeps the steps, which is what an editor's own save of a value into a node file does.
+
+Tests: `tests/BECore/NodeFileSyncTest.cpp`.
+
+## What an instance overrides
+
+`InstanceOverrides` lists, for a node of a scene, what it and everything below it differ in from their node files, item by item, with the authored values: what only a draw wrote (`DrawWriteLedger`) is no item. An instance has none exactly when a save writes its reference bare. It reads and never writes the scene.
+
+- **Base and prefab.** A node is read against the node file of the outermost instance at or above it, expanded without overrides from the images ("A changed node file"): what a file overrides in an instance it nests is therefore no item, what the scene writes there is. A child pairs with the prefab's by the n-th of a name, its class and its node file; one without a pair is added, and an added instance is a base of its own. A node under no instance and a generated one have none.
+- **Items** (`InstanceOverrideKind`): an own field of a node; a saved field of a paired component, of a canvas element or of a UI component of one; a UI component, element, component or child node added or removed. A component or child that moved ahead of a kept one is a removal and an addition.
+- **The whole component** is one item where the element lists of a canvas cannot be read item by item: kept ones changed their order, or something differs in a list whose names do not tell its items apart.
+- **Cost:** the prefabs are kept until an image changes, and asking again about an unchanged node allocates nothing. They are objects of the game's types, so the list is a member of whoever shows it.
+- **Revert** (`Revert`, `RevertAll`) is one step of the scene edit history, of an item the node still has. A field takes the prefab's value; what was removed is made again from the prefab, a nested instance as an instance. What draws wrote into the component gives way to the authored values first (`DrawWriteLedger::Release`), so an undo brings back the override and no drawn value.
+- **Refused** (`InstanceOverride::refusal`): a second component of one type, which the history cannot address; an own field of a node but name and layer; what was removed while something added holds its type or name, until that is reverted. `RevertAll` takes the items in an order that gets there and leaves the name of the node it is asked about.
+
+Tests: `tests/BECore/InstanceOverridesTest.cpp`.
+
 ## Play session
 
 A Play runs the game on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) holds the state and does the way both ways; the game is behind `IPlayHost`, since BECore knows no game.

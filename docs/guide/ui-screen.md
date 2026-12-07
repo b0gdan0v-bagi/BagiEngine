@@ -184,6 +184,20 @@ checked: False
 
 The click was taken by the element and it answered with the action name, `SettingsSound`, and a value. The toggle is still unchecked after the frames that followed, because no game code answered it. The demo's own panel does: the file `tools/demo/config/DemoBindings.xml` answers the action of its toggle and sets the variable ([Input actions](input-actions.md) shows it). A screen of your game gets such an answer of your game, in data or in C++; this page has none.
 
+The text field is the one exception: it writes its bound variable itself, at every key, because a caret cannot wait for the game to answer each one. The demo's panel has one:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<element type="UIElement" name="NameField" height="48" fontSize="22" color="26,32,54,255" cornerRadius="10">
+  <components>
+    <component type="UIInputClicker" />
+    <component type="UITextFieldComponent" bind="demoName" placeholder="Your name" maxLength="16" />
+  </components>
+</element>
+```
+
+In HTML the same field is `<input data-bind="demoName" placeholder="Your name" maxlength="16">`. A click gives it the keyboard; `Enter`, `Escape` or a click outside gives it back. With `data-action` (`action` in XML), `Enter` sends that name, and the game reads the variable.
+
 ## Words
 
 Every text on the screen is a `{#key}`. The table of words is a file of the game:
@@ -205,6 +219,8 @@ Every text on the screen is a `{#key}`. The table of words is a file of the game
 ```
 
 From `docs/guide/examples/ui-screen/config/UIStrings.xml`. The file has a second `language`, `ru`, with the same keys. `default` is the language the screen starts in, and the one it falls back to for a key that another language lacks. The names of the languages are written in themselves in both, so a player who has the wrong language on can still find the right button.
+
+The editor can edit this file too: **View > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running game. Its **Save** changes only what you edited, so the order and the comments of the file stay.
 
 In your copy, change `default="en"` to `default="ru"` and run: the title is `Настройки`, the sound is `Звук`, OK is `Готово`. A game changes the language while it runs (`UIStrings::SetLanguage`, which the language buttons ask for with their action `SettingsLanguage`); the file only decides where it starts. Nothing in this example answers `SettingsLanguage`, so its two language buttons do nothing here.
 

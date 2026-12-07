@@ -1,3 +1,5 @@
+#include <CoreSdlGpu/SdlGpuFormats.h>
+#include <CoreSdlGpu/SdlGpuImGuiPipeline.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
@@ -28,6 +30,18 @@ namespace BECore::Tests {
                 ExpectSdlShader(*backend.GetSdlDevice(), driver, SdlGpuShaderStage::Fragment, shader->fragment);
             }
             EXPECT_FALSE(FindSdlGpuShader("NoSuchShader"_intern, driver));
+        });
+    }
+
+    TEST(SdlGpuShaderTest, TheImGuiPipelineIsMadeOnEveryDriver) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver driver) {
+            ASSERT_NE(backend.GetSdlDevice(), nullptr);
+            // The back buffer's format, and the other order of channels a swapchain may have
+            for (const SDL_GPUTextureFormat format : {kSdlGpuColorFormat, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB}) {
+                SDL_GPUGraphicsPipeline* pipeline = CreateSdlGpuImGuiPipeline(*backend.GetSdlDevice(), driver, format);
+                ASSERT_NE(pipeline, nullptr) << SDL_GetError();
+                SDL_ReleaseGPUGraphicsPipeline(backend.GetSdlDevice(), pipeline);
+            }
         });
     }
 

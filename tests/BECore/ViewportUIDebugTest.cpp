@@ -6,6 +6,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIStrings.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -20,12 +21,19 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{800.0f, 600.0f};
 
+        constexpr StringView kKey = "test.viewportUIDebug.label";
+
         constexpr const char* kScenesXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="Hud"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
-        <elements><element type="UIPanel" name="Plate" x="10" y="10" width="200" height="100" color="10,20,30,200"/></elements>
+        <elements>
+          <element type="UIPanel" name="Plate" x="10" y="10" width="200" height="100" color="10,20,30,200"/>
+          <element type="UIElement" name="Label" x="10" y="200" width="120" height="40">
+            <components><component type="UITextComponent" text="{#test.viewportUIDebug.label}" fontSize="20"/></components>
+          </element>
+        </elements>
       </component>
     </components></node>
   </nodes></scene>
@@ -73,7 +81,21 @@ namespace BECore::Tests {
                 overlays.elementRects = true;
                 _overlays.Collect(_manager->GetActiveScene(), [](const SceneNode*) { return true; });
                 const int before = drawList.VtxBuffer.Size;
-                _overlays.Draw(drawList, frame, overlays, false, {});
+                _overlays.Draw(drawList, frame, overlays, false, false, {});
+                const int drawn = drawList.VtxBuffer.Size - before;
+                ImGui::Render();
+                return drawn;
+            }
+
+            /// The vertices the text-fit highlight alone adds, with every overlay off
+            int HighlightVertices() {
+                ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+                ImGui::NewFrame();
+                ImDrawList& drawList = *ImGui::GetBackgroundDrawList();
+                const ViewportFrame frame{.imageMin = {0.0f, 0.0f}, .imageMax = kDisplaySize, .origin = {0.0f, 0.0f}, .end = kDisplaySize};
+                _overlays.Collect(_manager->GetActiveScene(), [](const SceneNode*) { return true; });
+                const int before = drawList.VtxBuffer.Size;
+                _overlays.Draw(drawList, frame, {}, true, false, {});
                 const int drawn = drawList.VtxBuffer.Size - before;
                 ImGui::Render();
                 return drawn;
@@ -98,6 +120,23 @@ namespace BECore::Tests {
 
         Require(Canvas()).SetEnabled(true);
         EXPECT_GT(DrawnVertices(), 0);
+    }
+
+    // A switch of the language runs no layout, so the marks cannot wait for one
+    TEST_F(ViewportUIDebugTest, TheTextFitHighlightFollowsALanguageSwitch) {
+        UIStrings& strings = CoreManager::GetUIStrings();
+        strings.Clear();
+        ASSERT_TRUE(strings.Set("en"_intern, kKey, "Go"));
+        ASSERT_TRUE(strings.Set("ru"_intern, kKey, "A translation far too long for the room of this label"));
+        EXPECT_EQ(HighlightVertices(), 0);
+
+        EXPECT_TRUE(strings.SetLanguage("ru"_intern));
+        EXPECT_GT(HighlightVertices(), 0);
+
+        EXPECT_TRUE(strings.SetLanguage("en"_intern));
+        EXPECT_EQ(HighlightVertices(), 0);
+
+        strings.Clear();
     }
 
 }  // namespace BECore::Tests

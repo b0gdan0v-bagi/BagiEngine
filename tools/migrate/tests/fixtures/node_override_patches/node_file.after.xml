@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!-- The node file the scene config of this folder refers to -->
+<node contentVersion="7" name="Setup">
+  <components>
+    <component type="TransformComponent" x="10" y="20"/>
+    <component type="RectComponent" width="64" height="32"/>
+    <component type="QuadRendererComponent">
+      <color r="10" g="20" b="30" a="255"/>
+    </component>
+    <component type="UICanvasComponent" visible="false">
+      <elements>
+        <element type="UIElement" name="Plate" width="200" height="100">
+          <children>
+            <element type="UIElement" name="Seat" width="10" height="10"/>
+          </children>
+        </element>
+        <element type="UIElement" name="Title" width="50" height="10"/>
+      </elements>
+    </component>
+  </components>
+  <children>
+    <node name="Label">
+      <components>
+        <component type="TransformComponent" x="1" y="2"/>
+      </components>
+    </node>
+  </children>
+</node>

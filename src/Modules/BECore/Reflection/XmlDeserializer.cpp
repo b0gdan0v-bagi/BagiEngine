@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/StrictText.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <EASTL/sort.h>
 
 namespace BECore {
 
@@ -14,7 +15,25 @@ namespace BECore {
         _arrayStack.clear();
         DropScopes();
         ClearPathSegments();
+        DropLines();
         _document.reset();
+    }
+
+    void XmlDeserializer::DropLines() {
+        _ownLines.Clear();
+        _borrowedLines = nullptr;
+    }
+
+    pugi::xml_parse_result XmlDeserializer::ParseDocument(const void* data, size_t size, pugi::xml_encoding encoding) {
+        if (!_strictLayout) {
+            return _document.load_buffer(data, size, pugi::parse_default, encoding);
+        }
+        const pugi::xml_parse_result result = LoadXmlKeepingOuterText(_document, data, size, encoding);
+        // The offsets of a text of another encoding are those of its conversion
+        if (result.encoding == pugi::encoding_utf8) {
+            _ownLines.Assign(StringView(static_cast<const char*>(data), size));
+        }
+        return result;
     }
 
     bool XmlDeserializer::LoadFromFile(const Path& path) {
@@ -33,8 +52,13 @@ namespace BECore {
 
         // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
         const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(path, ReaderLimits::kMaxXmlDocumentBytes);
-        if (!bytes || !_document.load_buffer(bytes->data(), bytes->size(), pugi::parse_default, pugi::encoding_auto)) {
+        if (!bytes) {
             AddError("", "Failed to parse XML file", 0);
+            return false;
+        }
+        const pugi::xml_parse_result result = ParseDocument(bytes->data(), bytes->size(), pugi::encoding_auto);
+        if (!result) {
+            AddError("", "Failed to parse XML file", GetLines().LineAt(result.offset));
             return false;
         }
 
@@ -45,6 +69,7 @@ namespace BECore {
     bool XmlDeserializer::LoadFromVirtualPath(StringView virtualPath) {
         auto realPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
         if (realPath.Empty()) {
+            DropLines();
             AddError("", "Failed to resolve virtual path", 0);
             return false;
         }
@@ -61,9 +86,9 @@ namespace BECore {
 
         // UTF-8 as the engine's strings are: the automatic detection would read a text that starts like a UTF-16 or a UTF-32 mark as words,
         // and a view into the middle of a buffer is not aligned for that
-        pugi::xml_parse_result result = _document.load_buffer(xmlContent.data(), xmlContent.size(), pugi::parse_default, pugi::encoding_utf8);
+        const pugi::xml_parse_result result = ParseDocument(xmlContent.data(), xmlContent.size(), pugi::encoding_utf8);
         if (!result) {
-            AddError("", "Failed to parse XML string", 0);
+            AddError("", "Failed to parse XML string", GetLines().LineAt(result.offset));
             return false;
         }
 
@@ -71,11 +96,12 @@ namespace BECore {
         return true;
     }
 
-    bool XmlDeserializer::LoadFromXmlNode(const XmlNode& node) {
+    bool XmlDeserializer::LoadFromXmlNode(const XmlNode& node, const XmlLineIndex* lines) {
         _nodeStack.clear();
         _arrayStack.clear();
         DropScopes();
         ClearPathSegments();
+        DropLines();
 
         pugi::xml_node pugiNode = node.GetPugiNode();
         if (!pugiNode) {
@@ -83,6 +109,7 @@ namespace BECore {
             return false;
         }
 
+        _borrowedLines = lines;
         _nodeStack.push_back(pugiNode);
         return true;
     }
@@ -135,8 +162,20 @@ namespace BECore {
             return pugi::xml_node();
         }
 
-        NoteAsked(name, false, true);
+        if (Scope* const scope = NoteAsked(name, false, true); scope && _strictLayout) {
+            AddAskedName(scope->readElements, name);
+        }
         return FindXmlChild(_nodeStack.back(), name);
+    }
+
+    pugi::xml_node XmlDeserializer::GetValueElement(StringView name) {
+        const pugi::xml_node node = GetChild(name);
+        if (!node) {
+            ReportError(name, "Element not found");
+        } else if (_strictLayout) {
+            CheckValueElement(name, node);
+        }
+        return node;
     }
 
     pugi::xml_attribute XmlDeserializer::GetAttribute(StringView name) const {
@@ -222,9 +261,9 @@ namespace BECore {
         }
     }
 
-    void XmlDeserializer::NoteAsked(StringView name, bool asAttribute, bool asElement) const {
-        if (GetDiagnostics() == DiagnosticsMode::Off || _nodeStack.empty()) {
-            return;
+    XmlDeserializer::Scope* XmlDeserializer::NoteAsked(StringView name, bool asAttribute, bool asElement) const {
+        if (!IsTrackingScopes() || _nodeStack.empty()) {
+            return nullptr;
         }
         SyncScopes();
         Scope& scope = _scopes.back();
@@ -234,6 +273,7 @@ namespace BECore {
         if (asElement) {
             AddAskedName(scope.askedElements, name);
         }
+        return &scope;
     }
 
     void XmlDeserializer::NoteKnownKey(StringView name) {
@@ -241,23 +281,23 @@ namespace BECore {
     }
 
     void XmlDeserializer::SkipScope() {
-        if (GetDiagnostics() == DiagnosticsMode::Off || _nodeStack.empty()) {
+        if (!IsTrackingScopes() || _nodeStack.empty()) {
             return;
         }
         SyncScopes();
-        _scopes.back().checked = true;
+        _scopes.back().isSkipped = true;
     }
 
-    void XmlDeserializer::OpenScope(bool takesEveryElement) {
-        if (GetDiagnostics() == DiagnosticsMode::Off) {
-            return;
+    XmlDeserializer::Scope* XmlDeserializer::OpenScope() {
+        if (!IsTrackingScopes()) {
+            return nullptr;
         }
         SyncScopes();
-        _scopes.back().takesEveryElement = takesEveryElement;
+        return &_scopes.back();
     }
 
     void XmlDeserializer::CloseScope() {
-        // A scope exists for every open node only while the mode is on: the two stacks stay in step because a node pushed under Off has no scope
+        // A scope exists for every open node only while they are tracked: the two stacks stay in step because a node pushed without tracking has no scope
         if (_scopes.size() != _nodeStack.size()) {
             return;
         }
@@ -273,11 +313,14 @@ namespace BECore {
         return list.size() >= ReaderLimits::kMaxRecordedErrors;
     }
 
-    void XmlDeserializer::ReportUnknown(const Scope& scope, StringView kind, StringView name) {
+    String XmlDeserializer::QuoteName(StringView name) {
         const StringView shown = CutText(name, ReaderLimits::kMaxQuotedValueBytes);
-        const char* const cut = shown.size() < name.size() ? "..." : "";
+        return Format("'{}{}'", shown, shown.size() < name.size() ? "..." : "");
+    }
+
+    void XmlDeserializer::ReportUnknown(const Scope& scope, StringView kind, StringView name) {
         const String hint = MakeDidYouMeanHint(name, {&scope.askedAttributes, &scope.askedElements});
-        ReportFinding(name, Format("Unknown {} '{}{}'{}", kind, shown, cut, hint));
+        ReportFinding(name, Format("Unknown {} {}{}", kind, QuoteName(name), hint));
     }
 
     void XmlDeserializer::CheckScope(Scope& scope) {
@@ -285,7 +328,10 @@ namespace BECore {
             return;
         }
         scope.checked = true;
-        if (GetDiagnostics() == DiagnosticsMode::Off) {
+        if (_strictLayout) {
+            CheckScopeLayout(scope);
+        }
+        if (GetDiagnostics() == DiagnosticsMode::Off || scope.isSkipped) {
             return;
         }
 
@@ -329,15 +375,142 @@ namespace BECore {
 
     void XmlDeserializer::FinishLoad() {
         // Open scopes are the caller's to close: only a balanced load has a root to finish
-        if (GetDiagnostics() == DiagnosticsMode::Off || _nodeStack.size() != 1) {
+        if (!IsTrackingScopes() || _nodeStack.size() != 1) {
             return;
         }
         SyncScopes();
-        CheckScope(_scopes.front());
+        Scope& root = _scopes.front();
+        if (_strictLayout && !root.checked) {
+            CheckAroundRoot(root.node);
+        }
+        CheckScope(root);
     }
 
     void XmlDeserializer::AddError(StringView path, StringView message, int32_t line) {
+        if (line == 0 && _strictLayout) {
+            line = GetLines().LineOf(GetCurrentNode());
+        }
         StoreError(_errors, path, message, line);
+    }
+
+    // =============================================================================
+    // Strict layout
+    // =============================================================================
+
+    void XmlDeserializer::ReportLayout(StringView key, StringView message, pugi::xml_node at) {
+        if (_errors.size() >= ReaderLimits::kMaxRecordedErrors) {
+            return;
+        }
+        const String path = GetCurrentPath(key);
+        const int32_t line = GetLines().LineOf(at);
+        // One element may be two scopes (a Value<T> skips it and opens it again), and each finds the same fault. Compared as stored
+        Vector<DeserializeError> stored;
+        StoreError(stored, path, message, line);
+        for (const DeserializeError& error : _errors) {
+            if (error.line == stored.front().line && error.path == stored.front().path && error.errorMessage == stored.front().errorMessage) {
+                return;
+            }
+        }
+        AddError(path, message, line);
+    }
+
+    void XmlDeserializer::CheckRepeatedAttributes(pugi::xml_node node, StringView elementKey) {
+        size_t count = 0;
+        for (pugi::xml_attribute attribute = node.first_attribute(); attribute; attribute = attribute.next_attribute()) {
+            ++count;
+        }
+        if (count < 2) {
+            return;
+        }
+
+        LinearArena& arena = GetScopeArena();
+        const LinearArena::Mark mark = arena.GetMark();
+        {
+            // Sorted, because the number of attributes is the input's: comparing each with each would be quadratic in it
+            ArenaVector<StringView> names{ArenaAllocator(arena)};
+            names.reserve(count);
+            for (const pugi::xml_attribute attribute : node.attributes()) {
+                names.push_back(attribute.name());
+            }
+            eastl::sort(names.begin(), names.end());
+            for (size_t i = 1; i < names.size(); ++i) {
+                // The second of a run of one name, so a name is reported once
+                if (names[i] != names[i - 1] || (i > 1 && names[i] == names[i - 2])) {
+                    continue;
+                }
+                const String key = elementKey.empty() ? String(names[i].data(), names[i].size()) : Format("{}.{}", elementKey, names[i]);
+                ReportLayout(key, Format("Repeated attribute {}", QuoteName(names[i])), node);
+            }
+        }
+        arena.Rewind(mark);
+    }
+
+    void XmlDeserializer::CheckScopeLayout(const Scope& scope) {
+        CheckRepeatedAttributes(scope.node, {});
+
+        for (const pugi::xml_node child : scope.node.children()) {
+            if (IsXmlText(child)) {
+                ReportLayout({}, "Text between the elements is not read", child);
+                break;
+            }
+        }
+
+        if (scope.isArray) {
+            return;
+        }
+        // The names are those the code asked for, each of which a read has searched the children for already
+        for (const StringView name : scope.readElements) {
+            const pugi::xml_node first = FindXmlChild(scope.node, name);
+            if (const pugi::xml_node second = first ? SkipToElement(first.next_sibling(), name) : pugi::xml_node(); second) {
+                ReportLayout(name, Format("Repeated element {}", QuoteName(name)), second);
+            }
+        }
+    }
+
+    void XmlDeserializer::CheckAroundRoot(pugi::xml_node root) {
+        const pugi::xml_node parent = root.parent();
+        if (parent.type() != pugi::node_document) {
+            return;
+        }
+        pugi::xml_node otherRoot;
+        pugi::xml_node text;
+        for (const pugi::xml_node child : parent.children()) {
+            if (!otherRoot && child != root && child.type() == pugi::node_element) {
+                otherRoot = child;
+            }
+            if (!text && IsXmlText(child)) {
+                text = child;
+            }
+        }
+        if (otherRoot) {
+            ReportLayout({}, Format("More than one root element: {}", QuoteName(otherRoot.name())), otherRoot);
+        }
+        if (text) {
+            ReportLayout({}, "Text outside the root element", text);
+        }
+    }
+
+    void XmlDeserializer::CheckValueElement(StringView name, pugi::xml_node element) {
+        CheckRepeatedAttributes(element, name);
+
+        pugi::xml_node inner;
+        pugi::xml_node laterText;
+        bool hasText = false;
+        for (const pugi::xml_node child : element.children()) {
+            if (child.type() == pugi::node_element) {
+                inner = inner ? inner : child;
+            } else if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
+                // The value is the first text alone, so any other is lost, even a blank one
+                laterText = hasText && !laterText ? child : laterText;
+                hasText = true;
+            }
+        }
+        if (inner) {
+            ReportLayout(name, Format("Element {} inside a value is not read", QuoteName(inner.name())), inner);
+        }
+        if (laterText) {
+            ReportLayout(name, "Text after the first part of a value is not read", laterText);
+        }
     }
 
     template <typename T>
@@ -353,9 +526,8 @@ namespace BECore {
 
     template <typename T>
     bool XmlDeserializer::ReadElementValue(StringView name, T& outValue) {
-        pugi::xml_node node = GetChild(name);
+        const pugi::xml_node node = GetValueElement(name);
         if (!node) {
-            ReportError(name, "Element not found");
             return false;
         }
         if (_strictValues) {
@@ -428,9 +600,8 @@ namespace BECore {
     }
 
     bool XmlDeserializer::Read(StringView name, String& outValue) {
-        pugi::xml_node node = GetChild(name);
+        const pugi::xml_node node = GetValueElement(name);
         if (!node) {
-            ReportError(name, "Element not found");
             return false;
         }
 
@@ -440,9 +611,8 @@ namespace BECore {
     }
 
     bool XmlDeserializer::Read(StringView name, PoolString& outValue) {
-        pugi::xml_node node = GetChild(name);
+        const pugi::xml_node node = GetValueElement(name);
         if (!node) {
-            ReportError(name, "Element not found");
             return false;
         }
 
@@ -550,7 +720,7 @@ namespace BECore {
         }
         _nodeStack.push_back(node);
         PushPathSegment(name);
-        OpenScope(false);
+        OpenScope();
         return true;
     }
 
@@ -594,7 +764,10 @@ namespace BECore {
         _arrayStack.push_back(ctx);
         _nodeStack.push_back(node);
         PushPathSegment(name);
-        OpenScope(filter.empty());
+        if (Scope* const scope = OpenScope()) {
+            scope->isArray = true;
+            scope->takesEveryElement = filter.empty();
+        }
         if (!filter.empty()) {
             // So that the check of the array's scope reports the elements of every other name
             NoteAsked(filter, false, true);
@@ -624,7 +797,7 @@ namespace BECore {
         PushPathArrayIndex(ctx.index++);
         _nodeStack.push_back(ctx.cursor);
         ctx.cursor = SkipToElement(ctx.cursor.next_sibling(), ctx.elementName);
-        OpenScope(false);
+        OpenScope();
         return true;
     }
 

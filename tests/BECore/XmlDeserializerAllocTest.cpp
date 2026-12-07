@@ -107,7 +107,38 @@ namespace BECore::Tests {
             return warn > off ? warn - off : 0;
         }
 
+        /// The allocations of the second load and read of @p document by one deserializer, with strict layout on or off
+        uint64_t LoadAndReadAllocations(const String& document, bool strictLayout) {
+            XmlDeserializer reader;
+            reader.SetStrictLayout(strictLayout);
+            EXPECT_TRUE(reader.LoadFromString(document));
+            LoadGroups(reader);
+            const uint64_t count = CountAllocations([&] {
+                                       EXPECT_TRUE(reader.LoadFromString(document));
+                                       LoadGroups(reader);
+                                   }).count;
+            EXPECT_FALSE(reader.HasErrors());
+            return count;
+        }
+
+        /// What strict layout costs over a load without it for @p document
+        uint64_t StrictLayoutExtra(const String& document) {
+            const uint64_t strict = LoadAndReadAllocations(document, true);
+            const uint64_t off = LoadAndReadAllocations(document, false);
+            return strict > off ? strict - off : 0;
+        }
+
     }  // namespace
+
+    TEST(XmlDeserializerAllocTest, StrictLayoutCostsNoMoreForABiggerDocument) {
+        const uint64_t few = StrictLayoutExtra(MakeDocument(kFewGroups, false));
+        const uint64_t many = StrictLayoutExtra(MakeDocument(kManyGroups, false));
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_LE(many, few + kLoadSlack);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
+    }
 
     TEST(XmlDeserializerAllocTest, ACleanLoadAllocatesNothingPerNodeInEitherMode) {
         const String document = MakeDocument(kManyGroups, false);

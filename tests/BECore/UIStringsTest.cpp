@@ -5,6 +5,7 @@
 #include <BECore/UI/UIVars.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/UITableTestSupport.h>
@@ -179,6 +180,41 @@ namespace BECore::Tests {
 
         strings.Clear();
         EXPECT_GT(strings.GetVersion(), afterDefault);
+    }
+
+    TEST(UIStringsTest, RemoveDropsOneStringOfOneLanguage) {
+        UIStrings strings;
+        strings.Set("en"_intern, "menu.start", "Start");
+        strings.Set("ru"_intern, "menu.start", "Начать");
+        strings.SetLanguage("ru"_intern);
+        const uint64_t version = strings.GetVersion();
+
+        EXPECT_TRUE(strings.Remove("ru"_intern, "menu.start"));
+        EXPECT_GT(strings.GetVersion(), version);
+        EXPECT_EQ(strings.Resolve("{#menu.start}"), "Start") << "the default language answers";
+        EXPECT_EQ(strings.GetLanguage(), "ru"_intern) << "a language with no string left stays";
+
+        const uint64_t after = strings.GetVersion();
+        const String unknown = FreshText("strings.removed");
+        EXPECT_FALSE(strings.Remove("ru"_intern, "menu.start"));
+        EXPECT_FALSE(strings.Remove("de"_intern, "menu.start"));
+        EXPECT_FALSE(strings.Remove("en"_intern, unknown));
+        EXPECT_EQ(strings.GetVersion(), after);
+        EXPECT_FALSE(PoolString::Find(unknown));
+    }
+
+    TEST(UIStringsTest, FindReferenceWalksTheReferencesAndSkipsLiteralBraces) {
+        constexpr StringView kText = "{{#no}} {#a.b}: {score} {#} {#c}{#open";
+
+        const auto first = UIStrings::FindReference(kText);
+        ASSERT_TRUE(first);
+        EXPECT_EQ(first->key, "a.b");
+        EXPECT_EQ(kText.substr(first->begin, first->end - first->begin), "{#a.b}");
+
+        const auto second = UIStrings::FindReference(kText, first->end);
+        ASSERT_TRUE(second);
+        EXPECT_EQ(second->key, "c");
+        EXPECT_FALSE(UIStrings::FindReference(kText, second->end));
     }
 
     TEST(UIStringsTest, ClearDropsEverythingAndTheVersionNeverGoesBack) {
