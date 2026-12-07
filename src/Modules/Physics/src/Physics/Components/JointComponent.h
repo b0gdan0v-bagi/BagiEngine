@@ -28,6 +28,7 @@ namespace BECore {
         void OnAttached() override;
         void OnDetached() override;
         void OnPropertyWritten(StringView field) override;
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
         bool WantsInspectorWrites() const override {
             return true;
         }

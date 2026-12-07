@@ -19,7 +19,7 @@ Positions, sizes, offsets and linear velocities are in scene units (+Y down, as 
 
 - A body needs a `RigidBodyComponent` and a `TransformComponent`. Its origin is the pivot of the node's box in the world.
 - A collider belongs to the body of its node, else of the nearest ancestor with a `RigidBodyComponent`, disabled or refused ones included; with none it takes no part. Its offset is from the centre of its node's box; geometry and offset are scaled by the scales from its node up. A box turned under a body whose scale is uneven becomes a parallelogram; a circle stays round, as large as the larger stretch.
-- Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), made with `b2CreateChain` so a record holds a shape or a chain, and has no mass, so a dynamic body refuses it.
+- Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), and has no mass, so a dynamic body refuses it.
 - A disabled body stays in the world, switched off, and starts with the velocities of its fields when switched on; a disabled collider has no shape. **A dynamic body without mass (no enabled shape with a density) is not pulled by gravity.**
 - Layers are names; a world gives each a bit as a shape first asks for it, and a mask is the layers a shape meets.
 
@@ -49,6 +49,8 @@ A `JointComponent` joins the bodies of two nodes it names by path; its header an
 - A joint is made at a step once both paths lead to a body that is in the world. It goes with either body, with its component or while that is disabled, and is made anew when the paths lead to other bodies. Making or removing one wakes both bodies; without it two that overlap collide again.
 - **The zero** of a joint is how the two bodies are turned against each other as it is made, so what is authored in place stays there.
 - **No joint:** a path to no node, or to one without a `RigidBodyComponent` of its own; both the same body; an anchor or axis Box2D cannot take. A body that is itself refused or not yet made gives no joint and no message of the joint's.
+- A write reaches the joint at the next step, which keeps it (and its zero) unless the bodies changed; anchors are read at every step. What changes a joint, or moves or reshapes one of its bodies, wakes both.
+- Paths are read when ownership is ("A step"): a rename alone re-reads nothing.
 
 ## Pause, step and statistics
 
@@ -78,7 +80,7 @@ A `JointComponent` joins the bodies of two nodes it names by path; its header an
 - One channel for all scenes (`Events/CLAUDE.md`): a subscriber filters on `self.node` or `self.collider`.
 - It comes after the solver, which has already pushed the two shapes apart: a one-sided platform cannot be made with it.
 
-**Contact actions** are the same from data: `enterAction` (a touch or a sensor begins), `exitAction` (it ends) and `hitAction` of a collider name an `InputEvents::ActionEvent` of the same delivery, which Bindings, `burstAction` of an emitter and the control API hear as any other. **Meant for sensors and rare hits, not for thousands of contacts a frame:** every listener filters every one; code that reads many reads the arrays.
+**Contact actions** are the same from data: `enterAction` (a touch or a sensor begins), `exitAction` (it ends) and `hitAction` of a collider name an `InputEvents::ActionEvent` of the same delivery, which Bindings, `burstAction` of an emitter and the control API hear as any other. **Meant for sensors and rare hits, not for thousands of contacts a frame:** every listener filters every one.
 
 - The value is the name of the other side's body node.
 - Each side sends its own (what entered a sensor too), by the rules of the event above, the event first. Neither needs the other: no `reportContacts` for an action.
@@ -92,7 +94,7 @@ A `JointComponent` joins the bodies of two nodes it names by path; its header an
 
 - Layers of the options: shape outlines in Box2D's colours, which tell the body type and sleep apart; contact points and normals; the boxes of the broad phase; joints, however they were made.
 - Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
-- The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing. A headless `screenshot` shows the result.
+- The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing.
 - The editor's switches are "Physics" and its layers in the `Overlays` dropdown of the viewport: the same options, so each side sees what the other set. Nothing turns them off when the editor is left for the Game mode.
 - Not shown: text (separations, masses, names). Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
 - While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.

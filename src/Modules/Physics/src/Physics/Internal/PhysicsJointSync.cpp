@@ -30,22 +30,86 @@ namespace BECore {
             LogPhysicsProblems(*record.component, problems);
         }
 
-        void FillBase(b2JointDef& base, const PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, b2Vec2 anchorA, b2Vec2 anchorB) {
+        /// The frames of a joint in its two bodies
+        struct JointFrames {
+            b2Transform a;
+            b2Transform b;
+        };
+
+        JointFrames MakeFrames(const PhysicsJointRecord& record, b2Vec2 anchorA, b2Vec2 anchorB) {
+            return {{anchorA, b2Rot_identity}, {anchorB, record.reference}};
+        }
+
+        bool IsSame(const b2Transform& left, const b2Transform& right) {
+            return left.p.x == right.p.x && left.p.y == right.p.y && left.q.c == right.q.c && left.q.s == right.q.s;
+        }
+
+        /// Gives the joint of @p record those of @p frames it does not hold yet; true when there were any
+        bool MoveFrames(const PhysicsJointRecord& record, const JointFrames& frames) {
+            bool moved = false;
+            if (!IsSame(b2Joint_GetLocalFrameA(record.joint), frames.a)) {
+                b2Joint_SetLocalFrameA(record.joint, frames.a);
+                moved = true;
+            }
+            if (!IsSame(b2Joint_GetLocalFrameB(record.joint), frames.b)) {
+                b2Joint_SetLocalFrameB(record.joint, frames.b);
+                moved = true;
+            }
+            return moved;
+        }
+
+        /**
+         * @brief Gives the joint of @p record those of its checked numbers it does not hold yet; true when there were any
+         *
+         * Only what differs, since a setter of Box2D may throw away the impulses the solver starts the next step with.
+         */
+        bool ApplyValues(const PhysicsJointRecord& record) {
+            const b2JointId joint = record.joint;
+            const PhysicsJointValues& values = record.values;
+            bool changed = false;
+            const auto give = [joint, &changed](auto held, auto wanted, auto set) {
+                if (held != wanted) {
+                    set(joint, wanted);
+                    changed = true;
+                }
+            };
+            give(b2Joint_GetCollideConnected(joint), record.component->CollidesConnected(), b2Joint_SetCollideConnected);
+            switch (values.kind) {
+                case PhysicsJointKind::Revolute:
+                    give(b2RevoluteJoint_IsLimitEnabled(joint), values.enableLimit, b2RevoluteJoint_EnableLimit);
+                    if (b2RevoluteJoint_GetLowerLimit(joint) != values.lower || b2RevoluteJoint_GetUpperLimit(joint) != values.upper) {
+                        b2RevoluteJoint_SetLimits(joint, values.lower, values.upper);
+                        changed = true;
+                    }
+                    give(b2RevoluteJoint_IsMotorEnabled(joint), values.enableMotor, b2RevoluteJoint_EnableMotor);
+                    give(b2RevoluteJoint_GetTargetMotorSpeed(joint), values.motorSpeed, b2RevoluteJoint_SetTargetMotorSpeed);
+                    give(b2RevoluteJoint_GetMaxMotorTorque(joint), values.maxEffort, b2RevoluteJoint_SetMaxMotorTorque);
+                    give(b2RevoluteJoint_IsSpringEnabled(joint), values.enableSpring, b2RevoluteJoint_EnableSpring);
+                    give(b2RevoluteJoint_GetSpringHertz(joint), values.hertz, b2RevoluteJoint_SetSpringHertz);
+                    give(b2RevoluteJoint_GetSpringDampingRatio(joint), values.dampingRatio, b2RevoluteJoint_SetSpringDampingRatio);
+                    give(b2RevoluteJoint_GetTargetAngle(joint), values.target, b2RevoluteJoint_SetTargetAngle);
+                    break;
+            }
+            return changed;
+        }
+
+        void FillBase(b2JointDef& base, const PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, const JointFrames& frames) {
             base.bodyIdA = bodyA;
             base.bodyIdB = bodyB;
-            base.localFrameA = {anchorA, b2Rot_identity};
-            base.localFrameB = {anchorB, record.reference};
+            base.localFrameA = frames.a;
+            base.localFrameB = frames.b;
             base.collideConnected = record.component->CollidesConnected();
         }
 
         void MakeJoint(PhysicsWorld2DState& state, PhysicsJointRecord& record, b2BodyId bodyA, b2BodyId bodyB, b2Vec2 anchorA, b2Vec2 anchorB) {
             // How the two are turned against each other now is the zero of the joint
             record.reference = b2InvMulRot(b2Body_GetRotation(bodyB), b2Body_GetRotation(bodyA));
+            const JointFrames frames = MakeFrames(record, anchorA, anchorB);
             const PhysicsJointValues& values = record.values;
             switch (values.kind) {
                 case PhysicsJointKind::Revolute: {
                     b2RevoluteJointDef definition = b2DefaultRevoluteJointDef();
-                    FillBase(definition.base, record, bodyA, bodyB, anchorA, anchorB);
+                    FillBase(definition.base, record, bodyA, bodyB, frames);
                     definition.enableLimit = values.enableLimit;
                     definition.lowerAngle = values.lower;
                     definition.upperAngle = values.upper;
@@ -82,7 +146,8 @@ namespace BECore {
                 Withhold(record, PhysicsJointRefusal::None);
                 return;
             }
-            if (record.stale) {
+            const bool written = record.stale;
+            if (written) {
                 CheckValues(record);
             }
             if (record.values.badAxis) {
@@ -101,6 +166,16 @@ namespace BECore {
             }
             if (!b2Joint_IsValid(record.joint)) {
                 MakeJoint(state, record, bodyA.body, bodyB.body, *anchorA, *anchorB);
+                return;
+            }
+            // The anchors are asked of the nodes at every step, since a write of a box or a scale tells the joint nothing
+            bool changed = MoveFrames(record, MakeFrames(record, *anchorA, *anchorB));
+            if (written) {
+                changed |= ApplyValues(record);
+            }
+            // Of a body that was moved or reshaped from outside: waking what touches it does not reach what hangs on it
+            if (changed || bodyA.wake || bodyB.wake) {
+                b2Joint_WakeBodies(record.joint);
             }
         }
 

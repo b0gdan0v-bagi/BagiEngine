@@ -1,7 +1,12 @@
 #include "JointComponent.h"
 
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <Generated/JointComponent.gen.hpp>
+#include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Internal/PhysicsJointBuilder.h>
+#include <Physics/Internal/PhysicsPose.h>
+#include <Physics/Internal/PhysicsRules.h>
 #include <Physics/PhysicsWorld2D.h>
 
 namespace BECore {
@@ -24,6 +29,45 @@ namespace BECore {
         if (_world != nullptr) {
             _world->ApplyChange(*this, field, {});
         }
+    }
+
+    void JointComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
+        PhysicsJointTargets targets;
+        if (Scene* const scene = node.TryGetScene()) {
+            String segmentBuffer;
+            targets = FindPhysicsJointTargets(scene->GetRootNode(), *this, segmentBuffer);
+        } else {
+            // A node file is in no scene and cannot say where the paths of an instance lead
+            targets.refusalA = _bodyA.empty() ? PhysicsJointRefusal::NoNodeA : PhysicsJointRefusal::None;
+            targets.refusalB = _bodyB.empty() ? PhysicsJointRefusal::NoNodeB : PhysicsJointRefusal::None;
+        }
+        for (const PhysicsJointRefusal refusal : {targets.refusalA, targets.refusalB}) {
+            if (refusal != PhysicsJointRefusal::None) {
+                ReportPhysicsJointRefusal(refusal, *this, problems);
+            }
+        }
+        const RigidBodyComponent* const bodyA = targets.bodyA;
+        const RigidBodyComponent* const bodyB = targets.bodyB;
+        if (bodyA != nullptr && bodyB != nullptr && bodyA != bodyB && bodyA->GetBodyType() != RigidBodyType::Dynamic && bodyB->GetBodyType() != RigidBodyType::Dynamic) {
+            problems.Add(ContentSeverity::Warning, {}, "neither body of the joint is dynamic, so the joint moves nothing");
+        }
+
+        PhysicsJointBuilder builder(problems);
+        BuildJoint(builder);
+        if (builder.GetValues().badAxis) {
+            ReportPhysicsJointRefusal(PhysicsJointRefusal::BadAxis, *this, problems);
+        }
+
+        const float unitsPerMeter = FindUnitsPerMeter(node);
+        const auto checkAnchor = [this, unitsPerMeter, &problems](const RigidBodyComponent* body, const Vec3& anchor, PhysicsJointRefusal refusal) {
+            // Without a body there is no scale to take the anchor by, so only its being a number is asked
+            const bool placed = body != nullptr ? PlaceJointAnchor(body->GetNode(), ComposeAbove(body->GetNode()).value_or(PhysicsFrame{}), anchor, unitsPerMeter).has_value() : IsUsableOffset(anchor);
+            if (!placed) {
+                ReportPhysicsJointRefusal(refusal, *this, problems);
+            }
+        };
+        checkAnchor(bodyA, _anchorA, PhysicsJointRefusal::BadAnchorA);
+        checkAnchor(bodyB, _anchorB, PhysicsJointRefusal::BadAnchorB);
     }
 
     void JointComponent::SetBodies(StringView bodyA, StringView bodyB) {
