@@ -11,7 +11,6 @@
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/UI/UIStrings.h>
 #include <Common/AllocCheck.h>
-#include <Common/EvictProbe.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -93,20 +92,8 @@ namespace BECore::Demo::Tests {
             _log.reset();
             _board.Reset();
             DemoSceneFixture::TearDown();
-            _sprites.clear();
             CoreManager::GetUIStrings().Clear();
             CoreManager::GetCommandLine().Set({_arguments.data(), _arguments.size()});
-        }
-
-        /// A sprite of the same name and source for each of the shipped library, so a face the library does not hold stays unknown
-        void GiveTextures() {
-            Vector<SpriteEntry> shipped;
-            for (const SpriteEntry& entry : CoreManager::GetTextureLibrary().GetAll()) {
-                shipped.push_back(entry);
-            }
-            for (const SpriteEntry& entry : shipped) {
-                _sprites.push_back(MakeUnique<BECore::Tests::EvictProbeSprite>(entry.name.ToStringView(), entry.srcRect));
-            }
         }
 
         void Run(int frames) {
@@ -188,7 +175,6 @@ namespace BECore::Demo::Tests {
         }
 
         Vector<String> _arguments;
-        Vector<UniquePtr<BECore::Tests::EvictProbeSprite>> _sprites;
         Optional<BECore::Tests::LogRecorder> _log;
         IntrusivePtr<ItemBoardComponent> _board;
     };

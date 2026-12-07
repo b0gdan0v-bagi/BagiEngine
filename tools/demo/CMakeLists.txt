@@ -6,6 +6,7 @@ be_add_module(Demo LINK
     BECoreModule
     EventsModule
     GamesModule
+    PhysicsModule
 )
 be_add_game_reflection(DemoModule)
 

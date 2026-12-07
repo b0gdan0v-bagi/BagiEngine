@@ -41,7 +41,7 @@ The other windows only show their file, and show it again when it changes on dis
 
 Any other file, a node file too, has a window with no more than the common part.
 
-The Asset Browser is also the place to drag a file onto the viewport: that adds a node made from it. The Game panel shows the actions and the state of a running game that can be controlled, and what it marks for the panel (`BE_REFLECT_FIELD`, `BE_FUNCTION`). Before Play it says `No game is active`. While the demo plays, the panel shows `Demo` with a Reset button, one action that switches to the other scene (`switch_scene scene=BoardScene`), the state, and an empty list of fields, since the demo marks nothing.
+The Asset Browser is also the place to drag a file onto the viewport: that adds a node made from it. The Game panel shows the actions and the state of a running game that can be controlled, and what it marks for the panel (`BE_REFLECT_FIELD`, `BE_FUNCTION`). Before Play it says `No game is active`. While the demo plays, the panel shows `Demo` with a Reset button, an action for each other scene that switches to it (such as `switch_scene scene=BoardScene`), the state, and an empty list of fields, since the demo marks nothing.
 
 There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shift+P`), Pool Strings (the engine's table of names), File changes, Field Help (the texts of the tooltips), Activity (who is talking to the control API), Generate (pictures and sounds from an art service), Export, Attach (to another running game), History (`Edit` menu; section 5), Physics (below) and Preferences (`Ctrl+,`). Each has a `CLAUDE.md` next to its code, in `src/Widgets/`, for the exact rules.
 

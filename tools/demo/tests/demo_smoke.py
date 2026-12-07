@@ -42,7 +42,7 @@ def check_physics_debug_draw(client: BagiControlClient) -> None:
 
 
 def check_physics_pause(client: BagiControlClient) -> None:
-    """The demo has no physics world, so a step of the paused physics is refused as such."""
+    """DemoScene has no physics world, so a step of the paused physics is refused as such."""
     for paused in (True, False):
         answer = client.call("physics_pause", {"paused": paused})
         check(answer["paused"] is paused and answer["built"] is False, f"physics_pause answered {answer} to paused={paused}")

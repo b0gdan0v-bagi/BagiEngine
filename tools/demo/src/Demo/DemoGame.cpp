@@ -24,7 +24,14 @@ namespace BECore::Demo {
     }
 
     PoolString DemoGame::GetSceneName() const {
-        return CoreManager::GetCommandLine().HasFlag(DemoBoardNames::flag) ? PoolString(DemoBoardNames::scene) : PoolString(DemoNames::scene);
+        const auto& commandLine = CoreManager::GetCommandLine();
+        if (commandLine.HasFlag(DemoBoardNames::flag)) {
+            return DemoBoardNames::scene;
+        }
+        if (commandLine.HasFlag(DemoPhysicsNames::flag)) {
+            return DemoPhysicsNames::scene;
+        }
+        return DemoNames::scene;
     }
 
     void DemoGame::Start() {
