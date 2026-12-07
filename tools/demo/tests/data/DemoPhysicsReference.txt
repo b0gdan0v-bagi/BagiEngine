@@ -1,0 +1,32 @@
+# What DemoPhysicsTest expects of the scene DemoPhysics (config/SceneConfig.xml, config/nodes/DemoBall.xml) after one portion by the button and 600 fixed
+# steps: per dynamic and kinematic body, in tree order, the name and the bits (hex) of the local position x and y and of the rotation z and w.
+# Taken on arm64 macOS; every platform must give the same lines. The lines change only when the scene changes on purpose: replace them by hand with the
+# ones the failing test prints. Any other miss is no reason to update the file until its cause is known.
+DemoBall 4456697b 441479b4 bf5bb891 3f035f54
+DemoBall 445b7870 441478df 3f0a100d 3f579474
+DemoBall 41bbf110 44147882 bf26be7c 3f423f92
+DemoBall 43cd646a 44060315 be847498 3f7748f8
+DemoBall 422de3ac 44147caa 3e85e362 3f771791
+DemoBall 427f3f68 44147897 3f523e77 3f120f4e
+DemoBall 43c384d2 4404ed76 be2613f7 3f7c9c52
+DemoBall 43e59557 4405f92d bf367edd 3f3387ee
+DemoBall 43d77c44 4405fe31 3f7e78af 3ddf7877
+DemoBall 444c4e35 44147b93 bf463bc7 3f21fc6d
+DemoBall 43d267d0 44019f01 3f7d1e98 3e192e27
+DemoBall 44473fca 4414814e bf7f70c7 3d8752e8
+DemoBall 44423174 44147b2b be2af25e 3f7c6856
+DemoBall 43de8786 44025f46 3f24237c 3f447473
+DemoBall 43e9f574 44016ba6 3f568484 3f0bb51e
+DemoBall 42a81ff8 44147baf bf2676aa 3f427d22
+DemoBall 445159b4 441481af bee56258 3f64dedc
+DemoBall bfd34d40 441478a9 bf03884e 3f5ba00b
+DemoBall 43efa40c 44059a80 3f4b111e 3f1be254
+DemoBall 43f8b53c 44037bea bf74c581 3e95f8e3
+Windmill 43c30000 43d80000 be8f1517 3f75ccea
+PendulumBob 444e95db 43701a6c 00000000 3f800000
+ChainLink1 4334227c 42c67874 3e280da1 3f7c876b
+ChainLink2 43291cc6 42fe5c5c 3e5679de 3f7a5261
+ChainLink3 431c86f6 431a7ade 3e605ec2 3f79c777
+ChainLink4 430f969e 4335988f 3e63fb96 3f79931a
+ChainLink5 4301b6b3 43503749 3e819e2b 3f77a921
+ChainLink6 42eb109a 436b8306 3e26fab9 3f7c92d0

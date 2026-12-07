@@ -3,11 +3,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/algorithm.h>
 #include <Generated/DemoShapeComponent.gen.hpp>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/Chain2DColliderComponent.h>
+#include <Physics/Components/DistanceJointComponent.h>
 #include <Physics/Components/Polygon2DColliderComponent.h>
 #include <cmath>
 #include <numbers>
@@ -23,9 +26,8 @@ namespace BECore::Demo {
         constexpr size_t kMinPolygonPoints = 3;
         constexpr size_t kMaxPolygonPoints = 8;
 
-        /// The point of the box that the geometry of @p collider is measured from
-        Vec2 ShapeCentre(const NodeBox& box, const ColliderComponent& collider) {
-            const Vec3 offset = collider.GetOffset();
+        /// The point of box space that lies @p offset from the centre of the box: how a collider's offset and a joint's anchor are measured
+        Vec2 FromCentre(const NodeBox& box, Vec3 offset) {
             return box.GetSize() * kHalf + Vec2(offset.x, offset.y);
         }
 
@@ -56,6 +58,9 @@ namespace BECore::Demo {
         if (const auto chain = node.GetComponent<Chain2DColliderComponent>(); chain && chain->IsEnabled()) {
             AddChain(*box, *chain);
         }
+        if (const auto joint = node.GetComponent<DistanceJointComponent>(); joint && joint->IsEnabled()) {
+            AddRod(*joint);
+        }
         if (!_indices.empty()) {
             CoreManager::GetRenderer()->DrawGeometry(nullptr, {_vertices.data(), _vertices.size()}, {_indices.data(), _indices.size()}, 0.0f, 0.0f);
         }
@@ -72,7 +77,7 @@ namespace BECore::Demo {
         const float halfSegment = axis == CapsuleAxis::Z ? 0.0f : eastl::max(0.0f, height * kHalf - radius);
         const Vec2 along = axis == CapsuleAxis::X ? Vec2(1.0f, 0.0f) : Vec2(0.0f, 1.0f);
         const float alongAngle = axis == CapsuleAxis::X ? 0.0f : std::numbers::pi_v<float> * kHalf;
-        const Vec2 centre = ShapeCentre(box, capsule);
+        const Vec2 centre = FromCentre(box, capsule.GetOffset());
 
         const size_t first = _vertices.size();
         // The end ahead along the axis, then the one behind, each a half turn about the end of the segment
@@ -98,7 +103,7 @@ namespace BECore::Demo {
                 leftmost = i;
             }
         }
-        const Vec2 centre = ShapeCentre(box, polygon);
+        const Vec2 centre = FromCentre(box, polygon.GetOffset());
         const size_t first = _vertices.size();
         // Around the hull: from a corner the next one is the point that has every other on one side of the way there
         size_t current = leftmost;
@@ -124,25 +129,47 @@ namespace BECore::Demo {
         if (points.size() < 2) {
             return;
         }
-        const Vec2 centre = ShapeCentre(box, chain);
+        const Vec2 centre = FromCentre(box, chain.GetOffset());
         const size_t segments = chain.IsLoop() ? points.size() : points.size() - 1;
         for (size_t i = 0; i < segments; ++i) {
-            const Vec2 from = box.GetBoxToScene().TransformPoint(centre + points[i]);
-            const Vec2 to = box.GetBoxToScene().TransformPoint(centre + points[(i + 1) % points.size()]);
-            const Vec2 way = to - from;
-            const float length = std::sqrt(SquaredLength(way));
-            if (length <= 0.0f) {
-                continue;
-            }
-            // Half the width to the side, in scene units: the line is as thick however the node is scaled
-            const Vec2 side = Vec2(-way.y, way.x) * (kLineWidth * kHalf / length);
-            const size_t first = _vertices.size();
-            AddVertex(from + side);
-            AddVertex(to + side);
-            AddVertex(to - side);
-            AddVertex(from - side);
-            FillFrom(first);
+            AddLine(box.GetBoxToScene().TransformPoint(centre + points[i]), box.GetBoxToScene().TransformPoint(centre + points[(i + 1) % points.size()]));
         }
+    }
+
+    void DemoShapeComponent::AddRod(const DistanceJointComponent& joint) {
+        const Optional<Vec2> from = FindAnchor(joint.GetBodyA(), joint.GetAnchorA());
+        const Optional<Vec2> to = FindAnchor(joint.GetBodyB(), joint.GetAnchorB());
+        if (from && to) {
+            AddLine(*from, *to);
+        }
+    }
+
+    Optional<Vec2> DemoShapeComponent::FindAnchor(StringView path, Vec3 anchor) {
+        const auto node = FindSceneNodeByPath(GetScene().GetRootNode(), path, _pathSegment);
+        if (!node || *node == nullptr) {
+            return {};
+        }
+        const Optional<NodeBox> box = FindNodeBox(**node);
+        if (!box) {
+            return {};
+        }
+        return box->GetBoxToScene().TransformPoint(FromCentre(*box, anchor));
+    }
+
+    void DemoShapeComponent::AddLine(Vec2 from, Vec2 to) {
+        const Vec2 way = to - from;
+        const float length = std::sqrt(SquaredLength(way));
+        if (length <= 0.0f) {
+            return;
+        }
+        // Half the width to the side, in scene units: the line is as thick however the node is scaled
+        const Vec2 side = Vec2(-way.y, way.x) * (kLineWidth * kHalf / length);
+        const size_t first = _vertices.size();
+        AddVertex(from + side);
+        AddVertex(to + side);
+        AddVertex(to - side);
+        AddVertex(from - side);
+        FillFrom(first);
     }
 
     void DemoShapeComponent::AddVertex(Vec2 scenePoint) {
