@@ -117,7 +117,7 @@ All three serve ImGui, and a config names any of them in `renderer`; Vulkan is t
 - `SDL_Renderer` cannot be replaced: headless QA draws with its software renderer ("Headless runs"), and the web and Android builds have neither GPU backend. On a GPU driver it does much of its work in the present and is the slowest of the three on large counts and many batches.
 - The two GPU backends make the same submissions. Their CPU frames are equal on most sprite loads; on many small batches (`--mix`) SDL GPU is slower in `submit`, since it copies every batch's geometry with two copy commands where Vulkan writes mapped memory. On overdraw SDL GPU's frame is shorter (the GPU side), and on cubes it is no slower.
 - Beyond the table: Vulkan's GPU tests run under the Khronos validation layer; SDL GPU needs no loader of ours and no translation driver on macOS.
-- Which of the two desktop GPU backends stays is **not decided**: it is the owner's choice.
+- **Both desktop GPU backends stay, as equals** (the owner's decision): neither is deprecated or a fallback of the other, so a change of the device contract or of the 2D path is carried out and tested on both. Whether one is ever dropped is decided later, from measurements.
 
 ## Generic GPU interface and 3D
 
@@ -147,9 +147,9 @@ Status: the interface, the 3D renderer (with a shadow of the directional light) 
 
 ### Headless runs
 
-What `--headless` draws with once 2D goes through `IGpuDevice` (`renderer-backends`): **the SDL software renderer stays, as a backend of the 2D subset only**, and keeps saying it has no 3D. QA, screenshots and the control API stay on it. The offscreen Vulkan backend (`tests/Vulkan/`) is for GPU tests and does not replace headless.
+The GPU backends draw 2D through `IGpuDevice`; for `--headless` **the SDL software renderer stays, as a backend of the 2D subset only**, and keeps saying it has no 3D. QA, screenshots and the control API stay on it. The offscreen Vulkan backend (`tests/Vulkan/`) is for GPU tests and does not replace headless.
 
-So step 1 of `renderer-backends` must keep the 2D subset **drawable without engine shaders**: textured, vertex-colored triangles in output pixels, a blend mode, a clip rect, render targets, textures and capture, all of which `SDL_RenderGeometry` and the SDL renderer around it carry out. Constants and shaders that a GPU backend needs for it (the output-size projection) are that backend's own; a 2D feature that needs a shader of the caller has no headless picture.
+So the 2D subset stays **drawable without engine shaders**: textured, vertex-colored triangles in output pixels, a blend mode, a clip rect, render targets, textures and capture, all of which `SDL_RenderGeometry` and the SDL renderer around it carry out. Constants and shaders that a GPU backend needs for it (the output-size projection) are that backend's own; a 2D feature that needs a shader of the caller has no headless picture.
 
 | Option | QA and the control API | `ctest`, 8 entries at once | Cost |
 |--------|------------------------|----------------------------|------|
