@@ -240,7 +240,7 @@ namespace BECore {
         }
         const VkBuffer handle = vkBuffer->GetVkBuffer();
         const VkDeviceSize offset = 0;
-        vkCmdBindVertexBuffers(_cmd, 0, 1, &handle, &offset);
+        vkCmdBindVertexBuffers(_cmd, kVulkanVertexBinding, 1, &handle, &offset);
         _bound.hasVertexBuffer = true;
     }
 
@@ -274,7 +274,7 @@ namespace BECore {
         }
         std::memcpy(allocation.vertices, vertices.data(), vertices.size());
         std::memcpy(allocation.indices, indices.data(), indices.size_bytes());
-        vkCmdBindVertexBuffers(_cmd, 0, 1, &allocation.buffer, &allocation.vertexOffset);
+        vkCmdBindVertexBuffers(_cmd, kVulkanVertexBinding, 1, &allocation.buffer, &allocation.vertexOffset);
         vkCmdBindIndexBuffer(_cmd, allocation.buffer, allocation.indexOffset, VK_INDEX_TYPE_UINT32);
         _bound.hasVertexBuffer = true;
         _bound.indexCapacity = static_cast<uint32_t>(indices.size());

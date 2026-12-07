@@ -10,7 +10,6 @@ namespace BECore {
     namespace {
 
         constexpr uint32_t kIndicesPerTriangle = 3;
-        constexpr uint32_t kVertexBufferSlot = 0;
         constexpr uint32_t kFirstSamplerSlot = 0;
         // SDL clamps the level of detail to this, so it only has to be past the longest chain
         constexpr float kEveryMipLevel = 1000.0f;
@@ -296,7 +295,7 @@ namespace BECore {
             return;
         }
         const SDL_GPUBufferBinding binding{sdlBuffer->GetSdlBuffer(), 0};
-        SDL_BindGPUVertexBuffers(_renderPass, kVertexBufferSlot, &binding, 1);
+        SDL_BindGPUVertexBuffers(_renderPass, kSdlGpuVertexSlot, &binding, 1);
         _bound.hasVertexBuffer = true;
     }
 
@@ -331,7 +330,7 @@ namespace BECore {
             return;
         }
         const SDL_GPUBufferBinding vertexBinding{range->vertices, range->vertexOffset};
-        SDL_BindGPUVertexBuffers(_renderPass, kVertexBufferSlot, &vertexBinding, 1);
+        SDL_BindGPUVertexBuffers(_renderPass, kSdlGpuVertexSlot, &vertexBinding, 1);
         const SDL_GPUBufferBinding indexBinding{range->indices, range->indexOffset};
         SDL_BindGPUIndexBuffer(_renderPass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         _bound.hasVertexBuffer = true;

@@ -1,4 +1,6 @@
+#include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/ShaderInterface.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -211,6 +213,41 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(device.CreatePipeline(tooWide).has_value());
         EXPECT_FALSE(device.CreatePipeline(twice).has_value());
+    }
+
+    TEST(GpuInterfacePipelineTest, AnInstanceLayoutFitsItsStrideAndSharesNoLocation) {
+        RecordingGpuDevice device;
+        PipelineDesc instanced = MakeLitDesc();
+        instanced.instanceLayout.stride = 32;
+        instanced.instanceLayout.AddAttribute(3, VertexFormat::Float4, 0);
+        instanced.instanceLayout.AddAttribute(4, VertexFormat::Float4, 16);
+        PipelineDesc noStride = instanced;
+        noStride.instanceLayout.stride = 0;
+        PipelineDesc tooNarrow = instanced;
+        tooNarrow.instanceLayout.stride = 16;
+        PipelineDesc twice = instanced;
+        twice.instanceLayout.attributes[1].location = 3;
+        PipelineDesc shared = instanced;
+        shared.instanceLayout.attributes[0].location = 0;
+
+        EXPECT_TRUE(device.CreatePipeline(instanced).has_value());
+        EXPECT_FALSE(device.CreatePipeline(noStride).has_value());
+        EXPECT_FALSE(device.CreatePipeline(tooNarrow).has_value());
+        EXPECT_FALSE(device.CreatePipeline(twice).has_value());
+        EXPECT_FALSE(device.CreatePipeline(shared).has_value());
+    }
+
+    TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
+        const ShaderInterface* lit = FindShaderInterface("Lit3D"_intern);
+        ASSERT_NE(lit, nullptr);
+        PipelineDesc desc = MakeLitDesc();
+        // The last attribute of MakeLitDesc(), location 2
+        desc.vertexLayout.attributeCount = 2;
+        EXPECT_FALSE(ValidatePipelineShader(desc, *lit).has_value());
+
+        desc.instanceLayout.stride = 8;
+        desc.instanceLayout.AddAttribute(2, VertexFormat::Float2, 0);
+        EXPECT_TRUE(ValidatePipelineShader(desc, *lit).has_value());
     }
 
     TEST(GpuInterfacePipelineTest, AShaderIsRequired) {

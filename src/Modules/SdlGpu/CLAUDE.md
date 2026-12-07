@@ -21,7 +21,7 @@ The start turns the `IRenderer` batcher on. `SubmitBatch()` is the only 2D draw:
 - **Uploads** go through a command buffer of their own, submitted at once (`UploadToSdlGpu()`), so what is made in the middle of a frame, or of a pass, is filled before the frame's buffer runs.
 - **Textures** are `R8G8B8A8_UNORM_SRGB` with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on Vulkan.
 - **Files:** `SdlGpuTextureLoader` serves image files while this backend is the active renderer. A file it cannot make a texture of gives a failed one without an SDL texture, which `IsOwnedBy()` refuses, so nothing draws or counts it.
-- **What Metal would end the process for** is refused or avoided: a vertex stride or attribute offset that is no multiple of 4 (a pipeline refusal of this backend alone), a buffer copy of another size (the buffer is made larger than asked), a texture past `kSdlGpuMaxTextureSide`.
+- **What Metal would end the process for** is refused or avoided: a vertex stride or attribute offset that is no multiple of 4 (a pipeline refusal of this backend alone), a buffer copy of another size (the buffer is made larger than asked), a texture past `kSdlGpuMaxTextureSide`, a vertex or instance buffer that no input of the shader reads (the pipeline declares only the ones it reads).
 
 ## `SdlGpuDevice`
 

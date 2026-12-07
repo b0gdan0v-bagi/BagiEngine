@@ -184,6 +184,27 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(VulkanGpuResourceTest, PipelinesWithAnInstanceLayoutAreMade) {
+        ForEachGpuResources([](VulkanGpuResources& resources) {
+            // Attributes the shader does not read
+            PipelineDesc unread = Renderer3D::MakeLitPipelineDesc();
+            unread.instanceLayout.stride = 2 * VertexFormatSize(VertexFormat::Float4);
+            unread.instanceLayout.AddAttribute(kVertex3DUvLocation + 1, VertexFormat::Float4, 0);
+            unread.instanceLayout.AddAttribute(kVertex3DUvLocation + 2, VertexFormat::Float4, VertexFormatSize(VertexFormat::Float4));
+            ExpectPipeline(resources, unread);
+
+            // An input the shader reads, taken once per instance
+            PipelineDesc read = Renderer3D::MakeLitPipelineDesc();
+            read.vertexLayout = {};
+            read.vertexLayout.stride = sizeof(Vertex3D);
+            read.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
+            read.vertexLayout.AddAttribute(kVertex3DNormalLocation, VertexFormat::Float3, offsetof(Vertex3D, normal));
+            read.instanceLayout.stride = VertexFormatSize(VertexFormat::Float2);
+            read.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
+            ExpectPipeline(resources, read);
+        });
+    }
+
     TEST(VulkanGpuResourceTest, ARefusedPipelineSaysWhy) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
             PipelineDesc unknown = Renderer3D::MakeLitPipelineDesc();

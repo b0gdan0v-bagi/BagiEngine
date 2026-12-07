@@ -20,19 +20,17 @@ namespace BECore {
             return {};
         }
 
-        GpuValidation ValidateVertexLayout(const VertexLayout& layout) {
+        GpuValidation ValidateVertexLayout(const char* what, const VertexLayout& layout) {
             if (layout.attributeCount > kMaxVertexAttributes) {
-                return std::unexpected(Format("the vertex layout has {} attributes, at most {} are allowed", layout.attributeCount, kMaxVertexAttributes));
+                return std::unexpected(Format("the {} layout has {} attributes, at most {} are allowed", what, layout.attributeCount, kMaxVertexAttributes));
             }
             for (uint32_t i = 0; i < layout.attributeCount; ++i) {
                 const VertexAttribute& attribute = layout.attributes[i];
                 if (attribute.offset + VertexFormatSize(attribute.format) > layout.stride) {
-                    return std::unexpected(Format("the vertex attribute at location {} does not fit the stride of {} bytes", attribute.location, layout.stride));
+                    return std::unexpected(Format("the {} attribute at location {} does not fit the stride of {} bytes", what, attribute.location, layout.stride));
                 }
-                for (uint32_t other = 0; other < i; ++other) {
-                    if (layout.attributes[other].location == attribute.location) {
-                        return std::unexpected(Format("the vertex layout uses location {} twice", attribute.location));
-                    }
+                if (layout.FindAttribute(attribute.location) != &attribute) {
+                    return std::unexpected(Format("the {} layout uses location {} twice", what, attribute.location));
                 }
             }
             return {};
@@ -50,8 +48,17 @@ namespace BECore {
         if (auto draw = ValidateConstantsSize("draw", ConstantsSlot::Draw, desc.drawConstantsSize); !draw) {
             return draw;
         }
-        if (auto layout = ValidateVertexLayout(desc.vertexLayout); !layout) {
+        if (auto layout = ValidateVertexLayout("vertex", desc.vertexLayout); !layout) {
             return layout;
+        }
+        if (auto layout = ValidateVertexLayout("instance", desc.instanceLayout); !layout) {
+            return layout;
+        }
+        for (uint32_t i = 0; i < desc.instanceLayout.attributeCount; ++i) {
+            const uint32_t location = desc.instanceLayout.attributes[i].location;
+            if (desc.vertexLayout.FindAttribute(location) != nullptr) {
+                return std::unexpected(Format("location {} is in both the vertex and the instance layout", location));
+            }
         }
         if ((desc.depthTest || desc.depthWrite) && desc.depthFormat == DepthFormat::None) {
             return std::unexpected(String("the pipeline tests or writes depth but has no depth format"));
@@ -71,10 +78,9 @@ namespace BECore {
             return std::unexpected(Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize, declared.drawConstantsSize,
                                           desc.frameConstantsSize, desc.drawConstantsSize));
         }
-        const auto attributes = desc.vertexLayout.attributes.begin();
         for (const uint32_t location : declared.vertexLocations) {
-            if (std::none_of(attributes, attributes + desc.vertexLayout.attributeCount, [location](const VertexAttribute& attribute) { return attribute.location == location; })) {
-                return std::unexpected(Format("the shader reads location {}, which the vertex layout lacks", location));
+            if (desc.vertexLayout.FindAttribute(location) == nullptr && desc.instanceLayout.FindAttribute(location) == nullptr) {
+                return std::unexpected(Format("the shader reads location {}, which neither the vertex nor the instance layout has", location));
             }
         }
         return {};

@@ -12,6 +12,10 @@ namespace BECore {
 
     class VulkanGpuRenderPasses;
 
+    /// The vertex buffer bindings of a pipeline: the vertices, and the instances of one with an instance layout
+    inline constexpr uint32_t kVulkanVertexBinding = 0;
+    inline constexpr uint32_t kVulkanInstanceBinding = 1;
+
     /// What the pipelines of one owner share
     struct VulkanGpuPipelineContext {
         VkDevice device = VK_NULL_HANDLE;
@@ -29,7 +33,7 @@ namespace BECore {
             : _desc(desc), _textureSlots(textureSlots), _handles(queue, handles) {}
 
         /// A pipeline of @p desc, or why not: ValidatePipelineDesc() refuses it, the build has no such shader, a constants size differs from
-        /// the shader's, the vertex layout lacks a location the shader reads, or Vulkan fails
+        /// the shader's, neither layout has a location the shader reads, or Vulkan fails
         [[nodiscard]] static std::expected<IntrusivePtr<VulkanGpuPipeline>, String> Create(const VulkanGpuPipelineContext& context, VulkanGpuRenderPasses& renderPasses, VulkanRetireQueue& queue,
                                                                                            const PipelineDesc& desc);
 

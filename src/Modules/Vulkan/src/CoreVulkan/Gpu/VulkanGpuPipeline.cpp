@@ -79,22 +79,22 @@ namespace BECore {
         }
 
         // Only the attributes the shader reads: a location it does not read may be beyond what the device has
-        Array<VkVertexInputAttributeDescription, kMaxVertexAttributes> attributes{};
+        Array<VkVertexInputAttributeDescription, 2 * kMaxVertexAttributes> attributes{};
         uint32_t attributeCount = 0;
         for (const uint32_t location : declared.vertexLocations) {
-            for (uint32_t i = 0; i < desc.vertexLayout.attributeCount; ++i) {
-                const VertexAttribute& attribute = desc.vertexLayout.attributes[i];
-                if (attribute.location == location) {
-                    attributes[attributeCount++] = {location, 0, ToVkFormat(attribute.format), attribute.offset};
-                }
+            if (const VertexAttribute* attribute = desc.vertexLayout.FindAttribute(location)) {
+                attributes[attributeCount++] = {location, kVulkanVertexBinding, ToVkFormat(attribute->format), attribute->offset};
+            } else if (const VertexAttribute* perInstance = desc.instanceLayout.FindAttribute(location)) {
+                attributes[attributeCount++] = {location, kVulkanInstanceBinding, ToVkFormat(perInstance->format), perInstance->offset};
             }
         }
 
-        const VkVertexInputBindingDescription binding{0, desc.vertexLayout.stride, VK_VERTEX_INPUT_RATE_VERTEX};
+        const Array<VkVertexInputBindingDescription, 2> bindings{{{kVulkanVertexBinding, desc.vertexLayout.stride, VK_VERTEX_INPUT_RATE_VERTEX},
+                                                                  {kVulkanInstanceBinding, desc.instanceLayout.stride, VK_VERTEX_INPUT_RATE_INSTANCE}}};
         VkPipelineVertexInputStateCreateInfo vertexInput{};
         vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-        vertexInput.vertexBindingDescriptionCount = 1;
-        vertexInput.pVertexBindingDescriptions = &binding;
+        vertexInput.vertexBindingDescriptionCount = desc.IsInstanced() ? 2 : 1;
+        vertexInput.pVertexBindingDescriptions = bindings.data();
         vertexInput.vertexAttributeDescriptionCount = attributeCount;
         vertexInput.pVertexAttributeDescriptions = attributes.data();
 

@@ -14,12 +14,12 @@ namespace BECore {
     using GpuValidation = std::expected<void, String>;
 
     /// The rules every IGpuDevice applies to a description, so the backends and the test double agree: the constant sizes (each at most
-    /// MaxConstantsBytes() of its slot, a multiple of kConstantsAlignment), a vertex layout that fits its stride with distinct locations, depth state only
-    /// with a depth attachment, a depth attachment where there is no color one.
+    /// MaxConstantsBytes() of its slot, a multiple of kConstantsAlignment), vertex and instance layouts that fit their strides with locations distinct
+    /// across both, depth state only with a depth attachment, a depth attachment where there is no color one.
     [[nodiscard]] GpuValidation ValidatePipelineDesc(const PipelineDesc& desc);
 
     /// What a backend that has the shader asks of a description: a colour attachment exactly with a fragment stage, the constant sizes the
-    /// shader declares, and a vertex attribute for every location it reads
+    /// shader declares, and an attribute of one of the two layouts for every location it reads
     [[nodiscard]] GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared);
 
     /// A pipeline is bound only in a pass that agrees with it on both attachments
