@@ -147,6 +147,26 @@ namespace BECore {
         return _layers[layer].fadeDuration > 0.0f;
     }
 
+    bool ModelAnimator::IsMoving() const {
+        for (const Layer& layer : _layers) {
+            if (!(layer.weight > 0.0f)) {
+                continue;
+            }
+            if (layer.fadeDuration > 0.0f) {
+                return true;
+            }
+            const Track& track = layer.current;
+            if (!track.clip || !(track.speed > 0.0f)) {
+                continue;
+            }
+            const float duration = _model->clips[*track.clip].duration;
+            if (duration > 0.0f && (track.loop || track.time < duration)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void ModelAnimator::SetEvents(Span<const ModelClipEvent> events) {
         _events.clear();
         for (const ModelClipEvent& event : events) {

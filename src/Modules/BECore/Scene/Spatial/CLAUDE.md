@@ -13,6 +13,23 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 
 `ModelRendererComponent` is the skeleton of what it shows: it holds a `ModelPose` of its model and what the pose gives, the matrix of every node and the palette of every skin, at rest after a load. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load.
 
+## The animator
+
+`AnimatorComponent` plays the clips of the `ModelRendererComponent` of its node over a `ModelAnimator` (`Model/CLAUDE.md`, "Playing"): a base clip, `layers` over it with a mask, `events`, root motion (off by default).
+
+```xml
+<component type="AnimatorComponent" clip="walk">
+  <layers><item name="upper" clip="wave"><joints><item value="spine"/></joints></item></layers>
+  <events><item clip="walk" time="0.25" event="step"/></events>
+</component>
+```
+
+- **The fields are what plays.** `Play()`, `Stop()` and `SetLayerWeight()` write them, so a swapped model goes on with them, and a save of the scene keeps what code chose. A write by name (`OnPropertyWritten()`, `scene_set`) cross-fades over `fade`.
+- The renderer and its model are looked up at each use, so their order on the node does not matter. A clip, node or layer name that is not there is one error and changes nothing.
+- **Game time** (`SceneUpdateEvent`): a pause, and the editor's Edit, show the model still. It asks for frames only while something moves; a held `DecorativeLoop` does not advance.
+- **Events** are `AnimationEvents::AnimationClipEvent`, sent after the pose and the node are written: a handler may call `Play()` or remove the component or the node, which ends the sending.
+- **Root motion** moves the node's `TransformComponent` through its own turn and scale; without one the model walks on the spot.
+
 ## Coordinates
 
 One `TransformComponent` places both kinds. 3D reads its world matrix: right-handed, **Y up**, in world units that no view size or fit scales; the camera decides how large they look. 2D reads the XY projection of the same numbers with **y down**, in view units. So make a node one or the other: a 3D node under a 2D parent inherits positions meant as pixels. A node without a transform stands where the nearest one above it does. On a node with a `RectComponent` the matrix is that of its box ("Transform hierarchy" in `Scene/CLAUDE.md`): the origin of the mesh is the box's top left corner.

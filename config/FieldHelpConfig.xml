@@ -1,6 +1,15 @@
 <?xml version="1.0"?>
 <root>
   <entries>
+    <item component="AnimatorComponent" field="clip" text="The clip of the model the base layer plays; empty plays nothing. A change cross-fades to it." />
+    <item component="AnimatorComponent" field="events" text="Named moments of clips: each time the animation plays past one, an AnimationClipEvent is sent." />
+    <item component="AnimatorComponent" field="fade" text="How long a change of clip cross-fades, in seconds; 0 cuts." />
+    <item component="AnimatorComponent" field="frameClass" text="How much the frame loop has to be awake for the animation: Interactive runs at the full rate, DecorativeLoop is capped and held while the game is idle." />
+    <item component="AnimatorComponent" field="layers" text="Layers over the base clip, each with a clip of its own, a weight and the joints it moves (those named and all below them; none is every node)." />
+    <item component="AnimatorComponent" field="loop" text="The base clip starts over at its end; off, it holds its last pose." />
+    <item component="AnimatorComponent" field="rootMotion" text="The horizontal movement of the root node moves the node of the scene instead of the model." />
+    <item component="AnimatorComponent" field="rootNode" text="The node of the model root motion takes; empty is the topmost joint of the skin." />
+    <item component="AnimatorComponent" field="speed" text="Clip seconds per second of the base clip; 0 stands still." />
     <item component="AudioSourceComponent" field="bus" text="The bus the sound plays on; each bus has its own volume and mute under the master ones." />
     <item component="AudioSourceComponent" field="clip" text="The sound file to play (.wav or .ogg)." />
     <item component="AudioSourceComponent" field="playAction" text="An action of this name plays the clip; empty means none." />
@@ -30,7 +39,7 @@
     <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox is." />
     <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, or a flat plane that faces +Y." />
     <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z. A change builds a new mesh, so animate the scale." />
-    <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an animator moves it; empty shows nothing." />
+    <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an AnimatorComponent moves it; empty shows nothing." />
     <item component="ParticleEmitterComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />
     <item component="ParticleEmitterComponent" field="effect" text="The particle effect as data: how many particles, where they are born, how they move and look." />
     <item component="ParticleEmitterComponent" field="playOnStart" text="Starts the effect when the component is attached; a one-shot effect then fires at the first update." />

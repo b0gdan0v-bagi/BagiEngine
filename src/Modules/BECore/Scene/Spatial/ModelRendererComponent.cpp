@@ -32,6 +32,7 @@ namespace BECore {
 
     void ModelRendererComponent::ReloadModel() {
         _loadedPath = _model;
+        ++_loadCount;
         IntrusivePtr<ModelResource> loaded;
         if (!_model.Empty()) {
             // The loader or the resource manager logs why a model does not load: a line here would only repeat it

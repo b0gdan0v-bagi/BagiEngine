@@ -72,6 +72,7 @@ For a caller with no event type at compile time (the control API, a script). `BE
 | `RenderEvents.h` | Rendering (`NewFrameEvent`, `RenderPresentEvent`, `ImGui*Event`) |
 | `InputEvents.h` | Input (`ActionEvent`, with `BE_EVENT`: subscribed to and read by name, never made by name, since it has no default constructor) |
 | `SceneEvents.h` | Scene (`SceneUpdateEvent` and `SceneFixedUpdateEvent` carry `deltaTime`), declared with `BE_EVENT`. Global, not per scene: components subscribe with `IComponent::SubscribeInScene`. For the two update events that registers in the scene's `SceneUpdateList`, run by `Scene::Update()` (a hand `Emit()` reaches plain `Subscribe`rs only); for the others only the active scene's react (`BECore/Scene/CLAUDE.md`). Drawing is not an event: `Scene::Draw()` runs the draw system in sorted order: it draws the quad and the sprite itself and calls `IComponent::OnDraw()` of the other components |
+| `AnimationEvents.h` | `AnimationClipEvent` (`event`, `clip`, `layer`, and the node as a plain member): an `AnimatorComponent` played past an authored moment of a clip (`BECore/Scene/Spatial/CLAUDE.md`, "The animator"). Subscribed to by name, never made by name |
 | `ConfigEvents.h` | `ConfigChangedEvent{name, cause}`: a cached config document changed (file edited on disk, `SaveConfig`, `ReloadConfig`, `NotifyConfigChanged`); `ConfigReloadFailedEvent{name, reason}`: the changed file could not be read, the old document is kept; `BECore/Config/CLAUDE.md`, "Hot reload" |
 | `SDL/CoreSDL/SDLEvents.h` | Raw SDL input, defined in the SDL module |
 

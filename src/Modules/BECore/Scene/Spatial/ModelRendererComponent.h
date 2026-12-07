@@ -9,6 +9,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
+#include <cstdint>
 
 namespace BECore {
 
@@ -49,6 +50,11 @@ namespace BECore {
             return _resource;
         }
 
+        /// How often a model was taken (ReloadModel()). Each time the pose is at rest again, so what drives it compares this
+        [[nodiscard]] uint32_t GetLoadCount() const {
+            return _loadCount;
+        }
+
         [[nodiscard]] const ModelPose& GetPose() const {
             return _pose;
         }
@@ -85,6 +91,7 @@ namespace BECore {
         mutable Optional<ModelBounds> _poseBounds;
         mutable bool _arePoseBoundsStale = true;
         SceneSpatialSystem* _system = nullptr;  // set while registered
+        uint32_t _loadCount = 0;
     };
 
 }  // namespace BECore

@@ -82,6 +82,9 @@ namespace BECore {
 
         [[nodiscard]] bool IsFading(uint32_t layer) const;
 
+        /// Another Advance() can change what Evaluate() gives: in a layer of a weight above 0 a fade runs or a clip plays on
+        [[nodiscard]] bool IsMoving() const;
+
         /// Replaces the events. One whose time is outside its clip never fires and is a warning here
         void SetEvents(Span<const ModelClipEvent> events);
 
