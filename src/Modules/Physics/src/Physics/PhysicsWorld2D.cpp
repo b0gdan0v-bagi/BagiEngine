@@ -116,6 +116,8 @@ namespace BECore {
         WritePhysicsBodies(*_state);
         ReadPhysicsContacts(*_state);
         ++_state->stepCount;
+        // Last: a handler may remove anything, the component this step is of included
+        SendPhysicsContacts(*_state);
     }
 
     Span<const PhysicsContact> PhysicsWorld2D::GetContacts(PhysicsContactKind kind) const {

@@ -51,6 +51,14 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 - **Ends of what was removed, disabled or remade come with the next step**, naming the nodes as they were: the sides hold their objects, so a removed node is still readable (ask `TryGetScene()`). A shape that is made anew (a write of a collider, a changed placement) ends and begins its touches in one step. Box2D forgets who a destroyed shape was, so the module keeps that until the events are read (`Internal/PhysicsContactSync`): **every destruction of a shape or a body goes through it**.
 - A chain reports per segment, so one body walking along it begins and ends touches with the same collider.
 
+**`PhysicsContactEvent`** tells a collider with `reportContacts` of its own contacts; code that reads many reads the arrays instead and pays no dispatch.
+
+- Sent as the last act of a step, one per contact and reporting side: ends, then begins, then hits, so what counts touches stays right when a shape is made anew. For a sensor both it and what entered it are told; two sensors that see each other are two entries of the arrays and still told once each.
+- A side is told only if its collider is attached, enabled and in the live tree **at that moment**, so a removed or disabled one hears no end of its own: its partner does.
+- A handler may remove either body or the world node, spawn bodies and write settings. Dropping the world or stepping it from a handler ends the delivery.
+- One channel for all scenes (`Events/CLAUDE.md`): a subscriber filters on `self.node` or `self.collider`.
+- It comes after the solver, which has already pushed the two shapes apart: a one-sided platform cannot be made with it.
+
 ## 3D-ready data
 
 Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so a 3D world can read the same content. The 2D world reads x and y of a vector, z of an angular velocity, and the heading of a rotation.
@@ -85,4 +93,4 @@ The other modules are compiled with floating-point contraction, so a value that 
 
 ## Tests
 
-`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.
+`tests/BECore/Physics/`, in `BagiEngineTests` (suites `Physics*`, `Box2d*`). `PhysicsAllocationTest` pins that a steady step (bodies awake and asleep, a kinematic one, one under a parent, a teleport a step, contacts sent to a subscriber) allocates nothing and makes no Box2D block; the engine's allocations are counted only in `macos-profile`, the blocks in every build.

@@ -11,6 +11,16 @@ namespace BECore {
 
     namespace {
 
+        /// Ends ahead of begins, so that what counts its touches stays right when a shape that was made anew ends and begins one in one step
+        constexpr Array kSendOrder{PhysicsContactKind::EndTouch, PhysicsContactKind::SensorEnd, PhysicsContactKind::BeginTouch, PhysicsContactKind::SensorBegin, PhysicsContactKind::Hit};
+        static_assert(kSendOrder.size() == EnumUtils<PhysicsContactKind>::Count());
+
+        bool IsListening(const PhysicsContactSide& side) {
+            const ColliderComponent& collider = *side.collider;
+            // A component keeps its node in a subtree that was removed, so the node is asked whether it is still in the tree
+            return collider.ReportsContacts() && collider.IsEnabled() && collider.TryGetNode() == side.node.Get() && side.node->TryGetScene() != nullptr;
+        }
+
         /// Who a live shape is: its component is attached for as long as the shape is there
         PhysicsContactSide ReadSide(b2ShapeId shape) {
             ColliderComponent* const collider = static_cast<ColliderComponent*>(b2Shape_GetUserData(shape));
@@ -125,6 +135,31 @@ namespace BECore {
             contacts.clear();
         }
         state.lostShapes.clear();
+    }
+
+    void SendPhysicsContacts(const PhysicsWorld2DState& state) {
+        const uint64_t step = state.stepCount;
+        // A step made by a handler sends its own contacts, and a world that was dropped has none to send
+        const auto current = [&state, step]() { return B2_IS_NON_NULL(state.world) && state.stepCount == step; };
+        for (const PhysicsContactKind kind : kSendOrder) {
+            const bool sensorKind = kind == PhysicsContactKind::SensorBegin || kind == PhysicsContactKind::SensorEnd;
+            const Vector<PhysicsContact>& contacts = state.contacts[static_cast<size_t>(kind)];
+            for (size_t i = 0; current() && i < contacts.size(); ++i) {
+                if (!contacts[i].a.collider->ReportsContacts() && !contacts[i].b.collider->ReportsContacts()) {
+                    continue;
+                }
+                // A copy: a handler may empty the arrays while the event is out
+                const PhysicsContact contact = contacts[i];
+                if (IsListening(contact.a)) {
+                    PhysicsContactEvent::Emit(kind, contact.a, contact.b, contact.point, contact.normal, contact.approachSpeed);
+                }
+                // A sensor that sees a sensor is seen by it too, in an entry of its own, which is where the second one is told
+                if (current() && !(sensorKind && contact.b.sensor) && IsListening(contact.b)) {
+                    const Vec3 normal{-contact.normal.x, -contact.normal.y, -contact.normal.z};
+                    PhysicsContactEvent::Emit(kind, contact.b, contact.a, contact.point, normal, contact.approachSpeed);
+                }
+            }
+        }
     }
 
 }  // namespace BECore

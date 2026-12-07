@@ -17,6 +17,45 @@ namespace BECore::Tests {
         /// The top of kBall at rest on the floor
         constexpr float kOnFloor = 360.0f;
 
+        constexpr StringView kReporting = R"(<component type="SphereColliderComponent" reportContacts="true"/>)";
+
+        constexpr StringView kReportingFloor = R"(<node name="Floor"><components><component type="TransformComponent" x="0" y="400"/><component type="RectComponent" width="800" height="40"/>
+            <component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent" reportContacts="true"/></components></node>)";
+
+        /// A static sensor that reports, with the corner of its box at (@p x, 200)
+        String ReportingZone(StringView name, float x) {
+            return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="200"/><component type="RectComponent" width="200" height="40"/>
+                <component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent" sensor="true" reportContacts="true"/></components></node>)",
+                          name, x);
+        }
+
+        /// Keeps what the events said, as "kind self>other"; `react` runs inside the handler, after that
+        class ContactListener : public SubscriptionHolder {
+        public:
+            ContactListener() {
+                Subscribe<PhysicsContactEvent, &ContactListener::OnContact>(this);
+            }
+
+            /// The events heard since the last call, sorted
+            Vector<String> Take() {
+                Vector<String> taken = eastl::move(heard);
+                heard.clear();
+                eastl::sort(taken.begin(), taken.end());
+                return taken;
+            }
+
+            Vector<String> heard;
+            MoveOnlyFunction<void(const PhysicsContactEvent&)> react;
+
+        private:
+            void OnContact(const PhysicsContactEvent& event) {
+                heard.push_back(Format("{} {}>{}", EnumUtils<PhysicsContactKind>::ToString(event.kind), event.self.node->GetName().CStr(), event.other.node->GetName().CStr()));
+                if (react) {
+                    react(event);
+                }
+            }
+        };
+
         class PhysicsContactTest : public PhysicsSceneTest {
         protected:
             Span<const PhysicsContact> Contacts(PhysicsContactKind kind) const {
@@ -191,6 +230,100 @@ namespace BECore::Tests {
         ASSERT_FALSE(Physics().IsBuilt());
         EXPECT_EQ(Physics().GetStepCount(), steps);
         EXPECT_TRUE(Contacts(PhysicsContactKind::BeginTouch).empty());
+    }
+
+    TEST_F(PhysicsContactTest, OnlyAReportingColliderIsToldAndTheNormalPointsAwayFromIt) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld, kReportingFloor, BallNode("Told", 380.0f, kOnFloor, {}, kReporting), BallNode("Silent", 100.0f, kOnFloor))));
+        ContactListener listener;
+        Vector<float> normals;
+        listener.react = [&normals](const PhysicsContactEvent& event) {
+            if (event.other.node->GetName() != "Silent"_intern && event.self.node->GetName() != "Silent"_intern) {
+                normals.push_back(event.self.node->GetName() == "Told"_intern ? event.normal.y : -event.normal.y);
+            }
+        };
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch, 3));
+        EXPECT_EQ(listener.Take(), (Vector<String>{"BeginTouch Floor>Silent", "BeginTouch Floor>Told", "BeginTouch Told>Floor"}));
+        ASSERT_EQ(normals.size(), 2u);
+        EXPECT_NEAR(normals[0], 1.0f, 1.0e-3f);
+        EXPECT_NEAR(normals[1], 1.0f, 1.0e-3f);
+
+        // The flag is no part of the shape
+        Component<SphereColliderComponent>("Told").OnPropertyWritten("reportContacts");
+        Step();
+        EXPECT_TRUE(listener.Take().empty());
+
+        // A shape made anew is out and in again, in this order
+        Component<SphereColliderComponent>("Silent").OnPropertyWritten("friction");
+        Step();
+        ASSERT_EQ(listener.heard.size(), 2u);
+        EXPECT_EQ(listener.heard[0], "EndTouch Floor>Silent");
+        EXPECT_EQ(listener.heard[1], "BeginTouch Floor>Silent");
+    }
+
+    TEST_F(PhysicsContactTest, ADisabledColliderIsNotToldOfTheEndItMakes) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, kReportingFloor, BallNode("Ball", 380.0f, kOnFloor, {}, kReporting))));
+        ContactListener listener;
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch, 3));
+        listener.Take();
+        Component<SphereColliderComponent>("Ball").SetEnabled(false);
+        Step();
+        EXPECT_EQ(listener.Take(), (Vector<String>{"EndTouch Floor>Ball"}));
+    }
+
+    TEST_F(PhysicsContactTest, ASensorAndWhatEntersItAreEachToldOnceThoughBothAreSensors) {
+        const String inside = BallNode("Inside", 380.0f, 200.0f, R"(bodyType="Static")", kReporting);
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld, ReportingZone("Left", 200.0f), ReportingZone("Right", 390.0f), inside)));
+        ContactListener listener;
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::SensorBegin, 2));
+        // Box2D lets each of two sensors see the other: two entries of the array for that pair
+        EXPECT_EQ(Contacts(PhysicsContactKind::SensorBegin).size(), 4u);
+        EXPECT_EQ(listener.Take(),
+                  (Vector<String>{"SensorBegin Inside>Left", "SensorBegin Inside>Right", "SensorBegin Left>Inside", "SensorBegin Left>Right", "SensorBegin Right>Inside", "SensorBegin Right>Left"}));
+
+        Require(Node("Right").FindTransform()).SetPosition2D({600.0f, 200.0f});
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::SensorEnd, 2));
+        EXPECT_EQ(listener.Take(), (Vector<String>{"SensorEnd Inside>Right", "SensorEnd Left>Right", "SensorEnd Right>Inside", "SensorEnd Right>Left"}));
+    }
+
+    TEST_F(PhysicsContactTest, AHandlerMayRemoveTheOtherBodyWhoseEndThenComesWithTheNextStep) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, ReportingZone("Zone", 300.0f), BallNode("Ball", 380.0f, 200.0f, R"(bodyType="Static")", kReporting))));
+        ContactListener listener;
+        bool outOfTree = false;
+        listener.react = [this, &outOfTree](const PhysicsContactEvent& event) {
+            if (event.kind == PhysicsContactKind::SensorBegin && event.self.node->GetName() == "Zone"_intern) {
+                Main().GetRootNode().RemoveChild(event.other.node.Get());
+            } else if (event.kind == PhysicsContactKind::SensorEnd) {
+                outOfTree = event.other.node->TryGetScene() == nullptr;
+            }
+        };
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::SensorBegin, 2));
+        EXPECT_EQ(listener.Take(), (Vector<String>{"SensorBegin Zone>Ball"})) << "the removed ball is not told";
+        Step();
+        EXPECT_EQ(listener.Take(), (Vector<String>{"SensorEnd Zone>Ball"}));
+        EXPECT_TRUE(outOfTree);
+    }
+
+    TEST_F(PhysicsContactTest, AHandlerThatRemovesItsNodeOrTheWorldHearsNoMore) {
+        const String zones = Format("{}{}", ReportingZone("Left", 200.0f), ReportingZone("Right", 390.0f));
+        const String ball = BallNode("Ball", 380.0f, 200.0f, R"(bodyType="Static")", kReporting);
+        ContactListener listener;
+
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, zones, ball)));
+        listener.react = [this](const PhysicsContactEvent& event) {
+            if (event.self.node->GetName() == "Ball"_intern) {
+                Main().GetRootNode().RemoveChild(event.self.node.Get());
+            }
+        };
+        Step();
+        const Vector<String> heard = listener.Take();
+        EXPECT_EQ(eastl::count_if(heard.begin(), heard.end(), [](const String& line) { return line.find("Ball>") != String::npos; }), 1);
+        EXPECT_GT(heard.size(), 1u) << "the others are still told";
+
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, zones, ball)));
+        listener.react = [this](const PhysicsContactEvent&) { Main().GetRootNode().RemoveChild(&Node("World")); };
+        Step();
+        EXPECT_EQ(listener.Take().size(), 1u);
+        EXPECT_FALSE(Physics().IsBuilt());
     }
 
 }  // namespace BECore::Tests

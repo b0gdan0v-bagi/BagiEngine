@@ -31,8 +31,9 @@ namespace BECore {
 
     }  // namespace
 
-    void ColliderComponent::OnPropertyWritten(StringView /*field*/) {
-        if (_world != nullptr) {
+    void ColliderComponent::OnPropertyWritten(StringView field) {
+        // The shape does not depend on it, and making it anew would end and begin its touches
+        if (_world != nullptr && field != "reportContacts") {
             _world->ApplyChange(*this, {});
         }
     }
