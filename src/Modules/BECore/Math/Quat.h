@@ -10,7 +10,10 @@ namespace BECore {
      * @brief A rotation as a unit quaternion `{x, y, z, w}` (`w` is the scalar part), Hamilton product, right-handed.
      *
      * `a * b` applies `b` first, like `Mat4`. A default-constructed quaternion is the identity. `q` and `-q` are the same rotation but not
-     * equal (`operator==` compares the components). There is no Euler-angle constructor: the order of the three angles is the scene's decision.
+     * equal (`operator==` compares the components).
+     *
+     * Euler angles are a `Vec3` of radians, each about the axis its component names (x pitch, y yaw, z roll), applied as `Ry * Rx * Rz`:
+     * roll first, then pitch, then yaw.
      */
     struct Quat {
         float x = 0.0f;
@@ -34,6 +37,26 @@ namespace BECore {
             const float half = radians * 0.5f;
             const float s = std::sin(half);
             return {unitAxis.x * s, unitAxis.y * s, unitAxis.z * s, std::cos(half)};
+        }
+
+        [[nodiscard]] static Quat FromEuler(const Vec3& radians) {
+            return FromAxisAngle({0.0f, 1.0f, 0.0f}, radians.y) * FromAxisAngle({1.0f, 0.0f, 0.0f}, radians.x) * FromAxisAngle({0.0f, 0.0f, 1.0f}, radians.z);
+        }
+
+        /**
+         * @brief The Euler angles of this (unit) quaternion: pitch in -pi/2..pi/2, yaw and roll in -pi..pi.
+         *
+         * At pitch +-pi/2 only the difference (or the sum) of yaw and roll is defined: the roll is 0 and the yaw carries the whole turn.
+         */
+        [[nodiscard]] Vec3 ToEuler() const {
+            const Mat4 m = ToMat4();
+            const float cosPitch = std::hypot(m(1, 0), m(1, 1));
+            const float roll = cosPitch > kEulerPoleCosine ? std::atan2(m(1, 0), m(1, 1)) : 0.0f;
+            // The yaw is taken against the roll found above, so it stays accurate close to the pole, where its own matrix terms are mostly rounding
+            const float sinRoll = std::sin(roll);
+            const float cosRoll = std::cos(roll);
+            const float yaw = std::atan2(sinRoll * m(2, 1) - cosRoll * m(2, 0), cosRoll * m(0, 0) - sinRoll * m(0, 1));
+            return {std::atan2(-m(1, 2), cosPitch), yaw, roll};
         }
 
         [[nodiscard]] constexpr bool operator==(const Quat&) const = default;
@@ -100,6 +123,10 @@ namespace BECore {
             changed |= v.Visit("w", w);
             return changed;
         }
+
+    private:
+        /// A cosine of the pitch this small is the pole: there the terms that would give the roll are rounding noise
+        static constexpr float kEulerPoleCosine = 1e-5f;
     };
 
     [[nodiscard]] constexpr float Dot(const Quat& a, const Quat& b) {
@@ -139,6 +166,18 @@ namespace BECore {
         }
         return Quat{from.x * fromWeight + target.x * toWeight, from.y * fromWeight + target.y * toWeight, from.z * fromWeight + target.z * toWeight, from.w * fromWeight + target.w * toWeight}
             .Normalized();
+    }
+
+    /// `Slerp` as the `Lerp` of a tween (`Animation/Lerp.h`). The ends are the arguments themselves: `Slerp` normalizes and may negate @p to,
+    /// and a finished tween must leave exactly what it was given
+    [[nodiscard]] inline Quat Lerp(const Quat& from, const Quat& to, float t) {
+        if (t == 0.0f) {
+            return from;
+        }
+        if (t == 1.0f) {
+            return to;
+        }
+        return Slerp(from, to, t);
     }
 
 }  // namespace BECore
