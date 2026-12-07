@@ -103,7 +103,7 @@ namespace BECore::Demo {
         SceneNode& field = GetNode();
         const auto& children = field.GetChildren();
         // Counted from the tree and not from a list of this component's, which a Stop of Play would leave stale
-        for (auto balls = eastl::count_if(children.begin(), children.end(), IsBall); balls > _maxBalls; --balls) {
+        for (auto balls = eastl::count_if(children.begin(), children.end(), IsBall); balls > eastl::max(_maxBalls, 0); --balls) {
             const IntrusivePtr<SceneNode> oldest = *eastl::find_if(children.begin(), children.end(), IsBall);
             field.RemoveChild(oldest.Get());
         }

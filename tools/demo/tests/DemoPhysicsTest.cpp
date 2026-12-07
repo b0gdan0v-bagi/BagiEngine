@@ -190,7 +190,7 @@ namespace BECore::Demo::Tests {
             _renderer->ClearCalls();
             Require(node.GetComponent<DemoShapeComponent>()).OnDraw();
             EXPECT_EQ(_renderer->calls.size(), 1u);
-            return _renderer->calls.front();
+            return BECore::Tests::At(_renderer->calls, 0);
         }
 
         void ExpectNothingLogged() {
