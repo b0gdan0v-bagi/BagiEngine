@@ -72,7 +72,20 @@ add_subdirectory(Fuzz)
 # gives BagiEngineTests (tests/NativePrograms/CMakeLists.txt)
 add_subdirectory(NativePrograms)
 
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet)
+# Box2D's determinism scene, whose golden numbers (determinism.h) are upstream's own, so a new tag brings its own reference. C, without the PCH
+set(BOX2D_SHARED_DIR ${BAGI_ENGINE_DIR}/src/Modules/box2d/box2d/shared)
+add_library(BagiBox2dDeterminismScene STATIC ${BOX2D_SHARED_DIR}/determinism.c)
+set_target_properties(BagiBox2dDeterminismScene PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON FOLDER "Tests")
+target_include_directories(BagiBox2dDeterminismScene PUBLIC ${BOX2D_SHARED_DIR})
+target_link_libraries(BagiBox2dDeterminismScene PUBLIC box2d)
+target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOAT_OPTION})
+
+be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d BagiBox2dDeterminismScene)
+
+# The physics tests build Box2D's inputs with its inline math, so they follow its float rule
+file(GLOB PHYSICS_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/BECore/Physics/*.cpp")
+set_source_files_properties(${PHYSICS_TEST_SOURCES} PROPERTIES COMPILE_OPTIONS "${BE_DETERMINISTIC_FLOAT_OPTION}")
+
 # The tests of the SQLite store look into a database file with SQLite itself
 if(BE_ROOMSTORE_SQLITE_TARGET)
     target_link_libraries(BagiEngineTests PRIVATE ${BE_ROOMSTORE_SQLITE_TARGET})
@@ -145,11 +158,14 @@ if(Python3_FOUND)
     # every header compiles alone (no PCH), and any header that does not fails the test: there is no baseline (CI/scripts/check_headers.py).
     # A fragment by design would be an --exclude here, with its reason in a comment above it; there is none.
     # RmlUiHost is compiled only with ENGINE_UI_RMLUI, so a build without it has no flags for its headers and the check leaves them out;
-    # with the option (macos-rmlui-debug) the same test checks them.
+    # with the option (macos-rmlui-debug) the same test checks them. The same for SdlGpu and ENGINE_WITH_SDL_GPU.
     # 4 compiles at once, so no RUN_SERIAL (it would stop the other slots while it waits and runs).
     set(HEADERS_STANDALONE_EXCLUDE)
     if(NOT ENGINE_UI_RMLUI)
         set(HEADERS_STANDALONE_EXCLUDE --exclude src/Modules/RmlUiHost --exclude tests/RmlUiHost)
+    endif()
+    if(NOT ENGINE_WITH_SDL_GPU)
+        list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude src/Modules/SdlGpu --exclude tests/SdlGpu)
     endif()
     add_test(NAME BagiHeadersStandalone
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_headers.py --root ${BAGI_ENGINE_DIR} --build ${CMAKE_BINARY_DIR}

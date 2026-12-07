@@ -73,6 +73,13 @@ namespace BECore {
             flags &= ~SDL_WINDOW_VULKAN;
         } else if (options.backend == RenderBackendChoice::Vulkan) {
             flags |= SDL_WINDOW_VULKAN;
+        } else if (options.backend == RenderBackendChoice::SdlGpuApi) {
+            // SDL's GPU API draws with Metal on Apple and with Vulkan elsewhere
+#if defined(SDL_PLATFORM_APPLE)
+            flags &= ~SDL_WINDOW_VULKAN;
+#else
+            flags |= SDL_WINDOW_VULKAN;
+#endif
         }
         if (options.hidden) {
             flags |= SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_UTILITY;

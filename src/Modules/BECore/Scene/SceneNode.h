@@ -67,6 +67,9 @@ namespace BECore {
 
         SceneNode* GetParent() const;
 
+        /// The scene whose tree holds this node: null for a node of no scene, once the scene died, and in a subtree RemoveChild() took out, whose scene may be gone
+        [[nodiscard]] Scene* TryGetScene() const;
+
         /// True when @p ancestor is above this node (its parent, the parent's parent, ...); a node is not its own ancestor
         bool IsDescendantOf(const SceneNode& ancestor) const;
         const ChildList& GetChildren() const;
@@ -79,6 +82,9 @@ namespace BECore {
          */
         IntrusivePtr<SceneNode> AddChild(PoolString name);
         void RemoveChild(SceneNode* child);
+
+        /// Makes GetParent() answer below this node in a tree that was read and never wired, attaching nothing; nothing happens to a node of a scene
+        void LinkParents();
 
         /// Gives a node that is in no scene yet the number of the removed node it stands for
         void RestoreRuntimeId(uint64_t id, PassKey<NodeSnapshot>);
@@ -132,6 +138,30 @@ namespace BECore {
         void SetLayer(int32_t layer);
 
         /**
+         * @brief The place of this node among the direct children of a draw group (IsDrawGroup()): in the block of the group a lower key is drawn
+         * first. Under any other node it does nothing
+         *
+         * A run-time value: no file, no Serialize and no copy keeps it. See Scene::Draw().
+         */
+        [[nodiscard]] int32_t GetDrawKey() const;
+        void SetDrawKey(int32_t key);
+
+        /**
+         * @brief False while this node and its subtree are not to be drawn: a pass leaves them out, so they take no pointer input, and ScenePick
+         * passes them over. They keep their draw rank and still update
+         *
+         * A run-time value like the draw key, and apart from EditorFlags::Hidden.
+         */
+        [[nodiscard]] bool IsVisible() const;
+        void SetVisible(bool visible);
+
+        /// True when this node and every node above it is visible
+        [[nodiscard]] bool IsVisibleInTree() const;
+
+        /// True when a component of this node makes its subtree one block of the draw order (IComponent::IsDrawGroup())
+        [[nodiscard]] bool IsDrawGroup() const;
+
+        /**
          * @brief The node file this node was expanded from (`nodes/MahjongHud`), empty for a node written inline
          *
          * Set by the scene loader for every `<node ref>`, at any depth, and by Scene::InstantiateNode; a copy of a node
@@ -175,6 +205,11 @@ namespace BECore {
         void LinkSubtree();
         void AttachSubtree(Scene* scene, SceneNode* parent);
 
+        /// IComponent::OnDetached() of @p component, when it is attached here: one not wired yet, or attached to another node since, is not told
+        void NotifyDetached(IComponent& component) const;
+        /// NotifyDetached() of every component of this node and of those below it, in tree order
+        void NotifyDetachedSubtree();
+
         /// True in a subtree RemoveChild() took out: its nodes still name their scene, which may be gone by now
         [[nodiscard]] bool IsTakenOut() const;
 
@@ -204,9 +239,11 @@ namespace BECore {
         EditorFlags _editorFlags = EditorFlags::None;
         bool _generated = false;
         bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
+        bool _visible = true;
         BE_REFLECT_FIELD PoolString _name;
         BE_REFLECT_FIELD int32_t _layer = 0;
         int32_t _drawRank = 0;  // index of the node in SceneDrawList::items, written by Scene::DrawRanksWritten(); read through Scene::GetDrawRank() only
+        int32_t _drawKey = 0;
         BE_REFLECT_FIELD PoolString _sourceRef;
         Scene* _scene = nullptr;
         SceneNode* _parent = nullptr;

@@ -234,6 +234,31 @@ namespace BECore::Tests {
         EXPECT_DOUBLE_EQ(collector.GetLast()->cpuMs, 6.0);
     }
 
+    TEST(FrameStatsCollectorTest, AWaitInsideThePresentIsNoPartOfIt) {
+        FrameStatsCollector collector;
+        collector.SetClock(FakeNow);
+        g_fakeNow = 0;
+
+        collector.BeginFrame();
+        {
+            const FrameStatsCollector::StageScope present(collector, FrameStage::Present);
+            AdvanceMs(1);
+            {
+                const FrameStatsCollector::StageScope wait(collector, FrameStage::Wait);
+                AdvanceMs(8);
+            }
+            AdvanceMs(2);
+        }
+        {
+            const FrameStatsCollector::StageScope wait(collector, FrameStage::Wait);
+            AdvanceMs(4);
+        }
+        collector.EndFrame({}, AllocTotals{});
+
+        EXPECT_DOUBLE_EQ(collector.GetLast()->GetStageMs(FrameStage::Present), 3.0);
+        EXPECT_DOUBLE_EQ(collector.GetLast()->GetStageMs(FrameStage::Wait), 12.0);
+    }
+
     TEST(FrameStatsCollectorTest, TheGpuTimeBelongsToTheOpenFrameAlone) {
         FrameStatsCollector collector;
         collector.SetClock(FakeNow);

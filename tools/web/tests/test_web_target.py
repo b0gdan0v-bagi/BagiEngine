@@ -285,6 +285,7 @@ class DryRunTest(WebTargetTestCase):
 
 
 SITE_TARGET, SERVICE_TARGET, PLACED_TARGET, EDITOR_TARGET = "game-page", "game-service", "game-placed", "game-editor"
+PREVIEW_TARGET = "game-preview"
 PROJECT = "01234567-89ab-cdef-0123-456789abcdef"
 PUBLISH_TARGETS = {
     SITE_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game", "access": "approved"},
@@ -292,6 +293,7 @@ PUBLISH_TARGETS = {
     PLACED_TARGET: {"game": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test",
                     "project": PROJECT, "environment": "production"},
     EDITOR_TARGET: {"game": "BagiGame", "preset": "web-editor", "service": "studio", "address": "studio.test"},
+    PREVIEW_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game-preview", "access": "owner"},
 }
 SITE_TOKEN = "SITETOKENMARKER-51ac"
 RAILWAY_TOKEN = "RAILWAYTOKENMARKER-77d0"
@@ -517,6 +519,45 @@ class SitePublishTest(PublishTestCase):
         self.assertEqual(done.code, 1)
         self.assertIn("422", done.err)
         self.assertNotIn("published:", done.out)
+
+
+class PreviewPublishTest(PublishTestCase):
+    """An owner-only page is tried while the tests run: no gate, every other refusal."""
+
+    def test_it_goes_up_with_the_owner_rule_and_neither_asks_nor_starts_the_tests(self):
+        for result in (None, False):
+            with self.subTest(result=result):
+                self.uploads.clear()
+                tar = self.tar()
+                done = self.publish(PREVIEW_TARGET, tar, alltests=FakeAlltests(result=result), environ={"TODO_BUILD_SHA": self.head})
+                self.assertEqual(done.code, 0, done.err)
+                self.assertEqual((done.alltests.asked, done.alltests.runs), (0, []))
+                self.assertEqual(self.uploads, [{"site": "site.test", "page": "game-preview", "sha256": site_upload.file_sha256(tar),
+                                                 "token": SITE_TOKEN, "access": "owner"}])
+                self.assertIn("test gate: not asked", done.out)
+                self.assertEqual(done.out.splitlines()[-1], "published: https://site.test/game-preview/")
+
+    def test_it_keeps_the_refusals_of_the_branch_the_commits_and_the_build_commit(self):
+        good = {"engine": self.engine_head, "game": self.head}
+        cases = {
+            "a branch under review": ({}, {"TODO_BUILD_BRANCH": "todo/x"}, "todo/x"),
+            "another commit of the game": ({"commits": {**good, "game": "f" * 40}}, {}, "other commits"),
+            "no commits": ({"commits": {}}, {}, "records no commits"),
+            "built at another commit": ({}, {"TODO_BUILD_SHA": "f" * 40}, "the build was made at"),
+        }
+        for name, (package, environ, word) in cases.items():
+            with self.subTest(name):
+                done = self.publish(PREVIEW_TARGET, self.tar(**package), environ=environ)
+                self.assert_refused(done, word)
+                self.assertEqual((done.alltests.asked, done.alltests.runs), (0, []))
+
+    def test_a_dry_run_says_the_gate_is_not_asked_and_what_the_branch_says(self):
+        done = self.publish(PREVIEW_TARGET, None, "--dry-run", environ={"TODO_BUILD_BRANCH": "todo/x"})
+        self.assertEqual(done.code, 0, done.err)
+        self.assertIn("the test gate is not asked", done.out)
+        self.assertIn("refuses: todo/x", done.out)
+        self.assertIn("PUT https://site.test/api/v1/builds/game-preview, access owner", done.out)
+        self.assertEqual((done.alltests.asked, self.uploads), (0, []))
 
 
 class ServicePublishTest(PublishTestCase):

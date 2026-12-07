@@ -113,13 +113,14 @@ add_subdirectory(${BAGI_ENGINE_DIR}/external/SDL_image)
 message(STATUS "Configuring Vulkan-Headers (vendored)...")
 add_subdirectory(${BAGI_ENGINE_DIR}/external/Vulkan-Headers)
 
-# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs)
+# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d)
 message(STATUS "Configuring vendored libraries...")
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/pugixml)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/imgui)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/fmt)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/stb)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/dr_libs)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/box2d)
 
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.
@@ -127,6 +128,10 @@ target_include_directories(imgui PRIVATE ${BAGI_ENGINE_DIR}/external/SDL/include
 # Without a platform backend (the tests) a copied text stays in the context, as on macOS: the system clipboard of Windows
 # is shared by the tests that run side by side and by the person at the PC. A window takes its functions from SDL
 target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
+# The renderer backend of the SDL GPU module, named here and not in the vendored file, which stays as it is
+if(ENGINE_WITH_SDL_GPU)
+    target_sources(imgui PRIVATE ${BAGI_ENGINE_DIR}/src/Modules/imgui/backends/imgui_impl_sdlgpu3.cpp)
+endif()
 
 # Group external libraries in IDE
 set_target_properties(SDL3-shared PROPERTIES FOLDER "External")
@@ -476,6 +481,7 @@ function(be_link_engine TARGET_NAME)
         $<LINK_LIBRARY:WHOLE_ARCHIVE,BECoreModule>
         $<LINK_LIBRARY:WHOLE_ARCHIVE,EventsModule>
         $<LINK_LIBRARY:WHOLE_ARCHIVE,TaskSystemModule>
+        $<LINK_LIBRARY:WHOLE_ARCHIVE,PhysicsModule>
     )
 
     # The component of the RmlUi host registers in a static initializer too
@@ -491,6 +497,9 @@ function(be_link_engine TARGET_NAME)
         )
         if(ENGINE_WITH_VULKAN)
             target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,VulkanModule>)
+        endif()
+        if(TARGET SdlGpuModule)
+            target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,SdlGpuModule>)
         endif()
     endif()
 endfunction()
@@ -516,12 +525,14 @@ function(be_deploy_runtime_libs TARGET_NAME)
     endif()
 endfunction()
 
-# be_add_headless_executable(<Name> SOURCES <files>... [LINK <targets>...])
+# be_add_headless_executable(<Name> SOURCES <files>... [LINK <targets>...] [NOTICES <file>])
 # A console program on the engine core, with no window and no Application (the room server): its own main(), the engine
 # core with WHOLE_ARCHIVE (be_link_engine without WITH_RUNTIME: no renderer, no SDL runtime) and GamesModule. LINK adds the
 # program's own modules as ordinary static libraries. It reuses the PCH of BECoreModule like every other target.
+# Its third-party notices are <Name>.notices.txt next to it (cmake/BagiNotices.cmake, PER_TARGET: it shares the folder with games).
+# NOTICES (default <top-level source dir>/THIRD_PARTY_NOTICES.md when it exists): the game's own table for that file.
 function(be_add_headless_executable NAME)
-    cmake_parse_arguments(ARG "" "" "SOURCES;LINK" ${ARGN})
+    cmake_parse_arguments(ARG "" "NOTICES" "SOURCES;LINK" ${ARGN})
 
     add_executable(${NAME} ${ARG_SOURCES})
     source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "${NAME}" FILES ${ARG_SOURCES})
@@ -545,6 +556,13 @@ function(be_add_headless_executable NAME)
     endif()
 
     be_deploy_runtime_libs(${NAME})
+
+    be_game_notices_table(_GAME_NOTICES "${CMAKE_SOURCE_DIR}" "${ARG_NOTICES}")
+    set(_NOTICES_ARGS "")
+    if(_GAME_NOTICES)
+        set(_NOTICES_ARGS GAME_NOTICES "${_GAME_NOTICES}")
+    endif()
+    be_add_third_party_notices(${NAME} PER_TARGET ${_NOTICES_ARGS})
 endfunction()
 
 # be_add_native_programs(<target> GENERATOR <tool target> [ARGS <args>...] [DEPENDS <files>...])
@@ -706,10 +724,22 @@ endif()
 # =============================================================================
 # Engine modules
 # =============================================================================
+# For engine code that includes Box2D headers: their inline math compiles in the includer, so it takes the float rule upstream gives the
+# library (src/Modules/box2d/box2d/CMakeLists.txt, "Deterministic math"). Per target or source file, never INTERFACE on box2d: every
+# source of a consumer would take it
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /fp:precise)
+elseif(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /clang:-ffp-contract=off)
+else()
+    set(BE_DETERMINISTIC_FLOAT_OPTION -ffp-contract=off)
+endif()
+
 # BECoreModule должен быть объявлен первым, так как другие модули используют его PCH
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/BECore)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Events)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/TaskSystem)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Physics)
 if(ENGINE_WITH_REMOTE_CONTROL)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RemoteControl)
 endif()
@@ -717,8 +747,13 @@ add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SDL)
 
 # Optional: path to Vulkan SDK (Windows). If set and Lib/vulkan-1.lib exists, used for linking; else vendored external/Vulkan-Loader is used.
 set(VULKAN_SDK "C:/VulkanSDK/1.4.341.1" CACHE PATH "Path to Vulkan SDK (optional; used for loader on Windows)")
+# The shader steps of the two GPU backends
+include(${BAGI_ENGINE_DIR}/cmake/BagiShaders.cmake)
 if(ENGINE_WITH_VULKAN)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Vulkan)
+endif()
+if(ENGINE_WITH_SDL_GPU)
+    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/SdlGpu)
 endif()
 
 # Game infrastructure (IGame, GameManager). Concrete games live outside the engine and register through it.
@@ -778,7 +813,7 @@ endif()
 set(VULKAN_LOADER_ROOT "${BAGI_ENGINE_DIR}/external/Vulkan-Loader")
 
 # be_deploy_vulkan_loader(<target> [<out variable>])
-# Copies the Vulkan loader (vulkan-1.dll / libvulkan.1.dylib) next to an executable that links VulkanModule: on Windows the one of
+# Copies the Vulkan loader (vulkan-1.dll / libvulkan.1.dylib) next to an executable that links VulkanModule (or points SDL's Vulkan driver at it): on Windows the one of
 # VULKAN_SDK/Bin first, else the vendored one; Linux uses the system's. The out variable gets the path of the copied file, or nothing.
 function(be_deploy_vulkan_loader TARGET_NAME)
     set(_LOADER "")
@@ -891,31 +926,20 @@ function(be_add_game_executable NAME)
 
     be_deploy_runtime_libs(${NAME})
 
-    # The licence notices of the release: the engine's table plus the game's own (default <GAME_ROOT>/THIRD_PARTY_NOTICES.md; the
-    # engine's own file is never taken as a game's)
-    if(NOT ARG_NOTICES AND EXISTS "${ARG_GAME_ROOT}/THIRD_PARTY_NOTICES.md")
-        set(ARG_NOTICES "${ARG_GAME_ROOT}/THIRD_PARTY_NOTICES.md")
-    endif()
-    # The ctest verify runs in the binary dir, so a relative NOTICES path must not reach it raw
-    if(ARG_NOTICES)
-        get_filename_component(ARG_NOTICES "${ARG_NOTICES}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-    endif()
+    # The licence notices of the release: the engine's table plus the game's own (default <GAME_ROOT>/THIRD_PARTY_NOTICES.md)
+    be_game_notices_table(_GAME_NOTICES "${ARG_GAME_ROOT}" "${ARG_NOTICES}")
     set(_NOTICES_ARGS "")
-    if(ARG_NOTICES)
-        get_filename_component(_GAME_NOTICES_REAL "${ARG_NOTICES}" REALPATH)
-        get_filename_component(_ENGINE_NOTICES_REAL "${BAGI_ENGINE_DIR}/THIRD_PARTY_NOTICES.md" REALPATH)
-        if(NOT _GAME_NOTICES_REAL STREQUAL _ENGINE_NOTICES_REAL)
-            set(_NOTICES_ARGS GAME_NOTICES "${ARG_NOTICES}")
-        endif()
+    if(_GAME_NOTICES)
+        set(_NOTICES_ARGS GAME_NOTICES "${_GAME_NOTICES}")
     endif()
     be_add_third_party_notices(${NAME} ${_NOTICES_ARGS})
     if(ENGINE_BUILD_TESTS AND Python3_FOUND)
         # Skips (77) while the executable has not been built, like the control smoke test
         be_third_party_notices_file(_NOTICES_FILE ${NAME})
         set(_NOTICES_VERIFY ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py verify
-            --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing)
-        if(_NOTICES_ARGS)
-            list(APPEND _NOTICES_VERIFY --game-notices "${ARG_NOTICES}")
+            --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing ${BE_NOTICES_PLATFORM_ARGS})
+        if(_GAME_NOTICES)
+            list(APPEND _NOTICES_VERIFY --game-notices "${_GAME_NOTICES}")
         endif()
         add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)

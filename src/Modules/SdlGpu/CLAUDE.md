@@ -1,0 +1,99 @@
+# SdlGpu Module
+
+`SdlGpuModule` (`src/CoreSdlGpu/`, included as `<CoreSdlGpu/...>`) is a renderer backend on the **SDL3 GPU API**, one level below `SDL_Renderer`: `--backend=sdl-gpu` is something else, `SDLRendererBackend` on SDL's GPU driver. Built with `ENGINE_WITH_SDL_GPU`; links `BECoreModule`, `EventsModule` and `SDLModule`. SDL types are forward declared in headers. The rules shared with the other backends: `.claude/rules/rendering-module.md`.
+
+## `SdlGpuRendererBackend`
+
+An `IRenderer` chosen by `renderer="SdlGpuRendererBackend"` or `--backend=sdl-gpu-api`; every game executable links the module whole. It draws 2D and makes textures, render targets and an `IGpuDevice`, in a window ("Window", with "ImGui") or without one (`BagiSdlGpuTests`).
+
+## 2D draws
+
+The start turns the `IRenderer` batcher on. `SubmitBatch()` is the only 2D draw: the backend's `GpuPainter2D` records it through the backend's `IGpuDevice` into a render pass that the backend owns, with the clip as the scissor.
+
+- **The 2D pass** is opened by the first draw that needs it (`PrepareDraw()`, which refuses a draw without a frame, inside a pass of the device and under a clip that leaves no pixel) and stays open over batches. It loads what the output has; a back buffer nothing wrote this frame is cleared to the frame colour.
+- **Everything else ends it**, since SDL begins no pass while another is open: `BeginPass()` of the device (after a `Flush()`), the target calls, `Present()` and `Destroy()` (before the command buffer is cancelled). Whatever new records into the frame's command buffer ends it first.
+- **The way in** is `RecordInto2DPass()` of the device (the backend's alone, by `PassKey`). It is no pass of the device: a call from outside between two batches is still refused as one outside a pass, and a draw is not counted, since the renderer counts the batch. What is bound lasts until the backend says the pass is another one.
+- A texture of another backend, or of an earlier start, is refused by `CanDrawTexture()`, so it is not counted. `Destroy()` releases the painter before the device.
+
+## Resources
+
+- **Release:** SDL defers every `SDL_ReleaseGPU*` until the GPU is done with the object, so there is no retire queue, and nothing is cycled. A resource (textures included) keeps its SDL handle in a `SdlGpuOwnedHandles` member; the `SdlGpuObjects` of the backend releases those of the live resources at `Destroy()`, from then on they read null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused before SDL sees it.
+- **Uploads** go through a command buffer of their own, submitted at once (`UploadToSdlGpu()`), so what is made in the middle of a frame, or of a pass, is filled before the frame's buffer runs.
+- **Textures** are `R8G8B8A8_UNORM_SRGB` with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on Vulkan.
+- **Files:** `SdlGpuTextureLoader` serves image files while this backend is the active renderer. A file it cannot make a texture of gives a failed one without an SDL texture, which `IsOwnedBy()` refuses, so nothing draws or counts it.
+- **What Metal would end the process for** is refused or avoided: a vertex stride or attribute offset that is no multiple of 4 (a pipeline refusal of this backend alone), a buffer copy of another size (the buffer is made larger than asked), a texture past `kSdlGpuMaxTextureSide`.
+
+## `SdlGpuDevice`
+
+The backend makes it at its start, since the 2D draws go through it, and a start that cannot make it fails; `Destroy()` takes it, and a caller that still holds it gets nothing from it. Its contract is that of `RecordingGpuDevice` and of the Vulkan device (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Frame integration", "Dropped calls"); a rule both devices need and that needs no GPU type goes into `GpuValidation`.
+
+- Passes are recorded into the frame's command buffer; without one (no `BeginFrame()`) they are skipped silently. A load of a back buffer nothing wrote this frame clears to the frame colour, and one of a depth texture nothing wrote clears too.
+- A depth-only pass opens no colour target, has the size of its depth texture and counts no colour image as written, so a frame of such passes alone is still cleared to the frame colour at `Present()`.
+- A depth texture is sampled in the fragment slots of the textures, through a sampler of the device that is nearest and compares nothing. SDL orders the writes of a pass before the samples of a later one by itself.
+- **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
+- **Frame geometry** (`SdlGpuFrameGeometry`): SDL records no copy inside a render pass, so the copies of a frame go into one command buffer of their own, which `Present()` submits before the frame's. The first set of a frame cycles the vertex, index and transfer buffers and the later ones are written beside it without cycling, since SDL would keep a whole buffer for each cycled set. A full buffer is replaced by one that holds the whole frame.
+- Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
+
+## Targets
+
+`SdlGpuRenderTarget` is a colour attachment for passes and 2D draws that `ImGui::Image` samples: its ImGui id is the `SDL_GPUTexture*`, as that of a texture is its native handle.
+
+- `SetRenderTarget()` clears the target at once, in a pass of its own, with the colour of the last `Clear()`, else opaque black; `Clear()` never fills the back buffer, as on Vulkan. Between frames and inside a pass of the device it binds nothing, since SDL opens no pass inside a pass.
+- A `Load` of a target nothing has written clears it to `PassDesc::clearColor`: it has no frame colour.
+- A target still bound at `Present()` is unbound and said so. One may be released at any time, and held past `Destroy()`, unlike a Vulkan target.
+
+## Shaders
+
+`SdlGpuShaderTable` gives a `ShaderId` in the form of a driver (Metal source on Apple only, SPIR-V everywhere) with the resource counts SDL is told of; what the shader declares is `Render3D/ShaderInterface`, how it is compiled and bound `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+
+- SDL reads none of those counts back from the code: a wrong count shows only when a pipeline is made or a draw reads the resource.
+- SDL numbers uniform slots from 0 per stage, as `ConstantsSlot`; both stages of a shader with a `Draw` block are told of two slots, whether they read both or not.
+- A shader without a fragment stage gets the module's empty one (`shaders/EmptyFragment.slang`).
+- A new shader: its `compile_sdl_shader` lines (`CMakeLists.txt`) and its rows in `SdlGpuShaderTable.cpp`, beside the shared ones (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Shader table").
+
+## Life
+
+- `InitializeOffscreen(width, height, driver)` (`SdlGpuDriver`: `Metal`, `Vulkan`) tells `SdlGpuError::NoDriver`, a fact about the machine (the video system cannot start, or SDL offers no device of that driver), from `Failed`. A failed start leaves nothing behind.
+- The offscreen device is always in SDL's **debug mode**, a window's only without `NDEBUG`.
+- `Destroy()` releases every SDL object the backend made, cancels an open frame, answers a pending capture with an error and gives back its reference on the video subsystem; the backend can start again.
+- **Frames:** `BeginFrame()` waits for the fence of the frame slot (`kMaxFramesInFlight`) and takes a command buffer; `Present()` submits it with a fence. `EndFrame()` submits nothing. A frame that nothing wrote into the back buffer is cleared at `Present()`.
+- **Capture:** the copy of the back buffer goes into the same command buffer; `Present()` waits for its fence and calls back (a stall).
+- **Colour:** the back buffer is `R8G8B8A8_UNORM_SRGB` (red first, so the read-back needs no swizzle), and the clear colour is handed to SDL linear.
+
+## Window
+
+`Initialize(window)` takes an `SDLMainWindow` that is not headless. It drives its frames as the offscreen backend does, except that the application's events call `Present()` and `Destroy()`; `Destroy()` gives the window back, which must still live.
+
+- **Driver:** Metal on Apple, SDL's Vulkan elsewhere (the build has no DXIL, so no D3D12). The window flags follow it (`SDLUtils::ApplyStartOptions`); a Vulkan window of a config that names the renderer is turned into a Metal one by SDL itself.
+- **One back buffer:** the frame is never drawn into the swapchain image; `Present()` copies the back buffer into it. So pipelines have one colour format, and capture and the pixel tests are the same with and without a window. The swapchain is `SDR_LINEAR` (sRGB, the copy changes no value); a window without it fails the start.
+- **Present mode** (`SdlGpuSwapchainPolicy.h`) is chosen as Vulkan's.
+- **Resize:** `BeginFrame()` gives the back buffer the window's pixel size. A minimized or zero-sized window records nothing, keeps a pending capture and sleeps.
+- **The swapchain image** is acquired in `Present()`, last: SDL cancels no command buffer that holds one. The wait for it and for the slot's fence is `FrameStage::Wait`. No image (a window that shows nothing) just submits.
+- A window's capture is opaque.
+- The SDL GPU API has no timestamp queries, so `FrameStats::gpuMs` has no value.
+- No gtest drives a window: `BagiStressControlSmoke` draws in a hidden one.
+
+## ImGui
+
+The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream `imgui_impl_sdlgpu3` (`src/Modules/imgui/`, unedited; `SdlGpuRendererBackendImGui.cpp`). ImGui goes into the back buffer, in a pass after the upload of its draw data, which SDL records outside any pass.
+
+- **Colour:** ImGui means sRGB values and every target here encodes on write, so it is drawn with a pipeline of the engine (`shaders/ImGui.slang`, the upstream shaders with the vertex colour made linear): one for the back buffer, one for the swapchain format of the windows outside the main one.
+- **Those windows** are drawn by a handler of the backend that replaces the upstream `Renderer_RenderWindow`, which knows only the upstream pipeline. It submits before the frame does, so a render target shown there is the one of the last frame, as on Vulkan.
+- `Destroy()` stops ImGui's renderer first, when nothing else has.
+
+## Video and drivers
+
+- A device needs the SDL video subsystem on a video driver that can serve it. The backend takes a reference on it, and starts it when nothing has: on Apple with `SDL_HINT_MAC_BACKGROUND_APP` (no Dock icon, no focus taken), elsewhere on the video driver `offscreen` (not tried on Linux or Windows). The hints are put back afterwards. A process whose video subsystem is already on `dummy` (a `--headless` game) gets `NoDriver`.
+- Metal needs the `cocoa` video driver, so a logged-in macOS session.
+- SDL's Vulkan driver loads the loader itself and does not find the vendored one next to an executable on macOS: whoever wants it names it in `SDL_HINT_VULKAN_LIBRARY` (`tests/SdlGpu/SdlGpuTestSupport.h`).
+
+## Checking by hand
+
+`BagiStressControlSmoke` sees no window on the screen. After a change of the window or of ImGui, run `BagiStress` or `BagiDemo` with `--backend=sdl-gpu-api`:
+
+- The window cases and the editor of `../Vulkan/CLAUDE.md`, "Checking by hand": resize and minimize, a high-density display, a docked panel and a floating window of the same colour, the viewport as bright as the game, Ctrl+Shift+E there and back.
+- Against Vulkan: `tools/control/bagi_backends.py <exe> <scenario> --out <folder> --backends vulkan,sdl-gpu-api` (`tools/control/CLAUDE.md`).
+
+## SDL asserts instead of answering
+
+A call that breaks a rule of the SDL GPU API is an `SDL_assert_release` in debug mode, not an error return: a dialog, or the end of the process with `SDL_ASSERT=abort`. So the backend and its device check **before** they call SDL, and a new call into SDL gets its check in this module.

@@ -15,13 +15,15 @@ namespace BECore {
     class IRenderer;
 
     /**
-     * @brief The 3D renderer, written once for any IGpuDevice: turns a Scene3D into one depth-tested pass.
+     * @brief The 3D renderer, written once for any IGpuDevice: turns a Scene3D into a depth-tested pass, after a depth-only pass that draws the
+     * shadow map when the light casts a shadow (DirectionalLight::shadow).
      *
      * Needs a renderer that has a device to draw a mesh (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
-     * made for the last device it drew on (the lit pipeline, a depth texture of the target's size, a white 1 x 1 texture), and makes it again for
-     * another device. Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the renderer is destroyed.
+     * made for the last device it drew on (the pipelines it has needed, a depth texture of the target's size, the shadow map, a white 1 x 1
+     * texture), and makes it again for another device. Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
+     * renderer is destroyed.
      *
-     * The pass is the 3D pass only and comes before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
+     * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
      */
     class Renderer3D {
     public:
@@ -31,15 +33,22 @@ namespace BECore {
          * A scene without an instance that has a mesh succeeds and asks nothing of the renderer: no pass (so `colorLoadOp` clears nothing either),
          * no pipeline, no depth texture, so a 2D game pays nothing.
          *
-         * @p base says where (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`, `clearColor`);
-         * its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null), cleared to 1.
-         * An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
-         * @return why nothing was drawn (no device, no size, a pipeline or a resource that could not be made)
+         * @p base says where the lit pass draws (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`,
+         * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null),
+         * cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
+         *
+         * With a shadow, every instance with a mesh casts it (whatever the alpha of its tint or texture) and receives it.
+         * @return why nothing was drawn (no device, no size, a shadow of no radius or resolution or of a light without a direction, a pipeline or
+         * a resource that could not be made)
          */
         [[nodiscard]] std::expected<void, String> Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base);
 
         /// Lets go of the device and what was made on it
         void Reset();
+
+        /// `projection * view` of the shadow map of @p light: from the side the light comes from, an orthographic box of side `2 * radius` and as
+        /// deep, with `center` in its middle. @p light must have a direction and @p shadow a radius.
+        [[nodiscard]] static Mat4 LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow);
 
         /// `projection * view` for a target of @p aspect
         [[nodiscard]] static Mat4 ViewProjection(const Camera3D& camera, float aspect);
@@ -53,12 +62,24 @@ namespace BECore {
         /// The description of the lit pipeline (the shader `Lit3D`, the Vertex3D layout)
         [[nodiscard]] static PipelineDesc MakeLitPipelineDesc();
 
+        /// The lit pipeline that reads a shadow map in texture slot 1 (the shader `Lit3DShadowed`, ShadowedFrameConstants)
+        [[nodiscard]] static PipelineDesc MakeShadowedLitPipelineDesc();
+
+        /// The description of the depth-only pipeline of a shadow map (the shader `ShadowDepth3D`, the Vertex3D layout)
+        [[nodiscard]] static PipelineDesc MakeShadowDepthPipelineDesc();
+
     private:
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
+        std::expected<void, String> PrepareShadow(IGpuDevice& device, uint32_t resolution);
+        /// The depth-only pass that draws @p scene as the light sees it into the shadow map
+        void DrawShadowMap(IGpuDevice& device, const Scene3D& scene, const Mat4& lightViewProjection);
 
         IntrusivePtr<IGpuDevice> _device;
         IntrusivePtr<IGpuPipeline> _pipeline;
+        IntrusivePtr<IGpuPipeline> _shadowedPipeline;
+        IntrusivePtr<IGpuPipeline> _shadowDepthPipeline;
         IntrusivePtr<IGpuDepthTexture> _depth;
+        IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
     };
 

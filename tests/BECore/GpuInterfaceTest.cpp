@@ -1,3 +1,4 @@
+#include <BECore/Renderer/IRenderTarget.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -36,6 +37,26 @@ namespace BECore::Tests {
             return Vector<std::byte>(count, std::byte{fill});
         }
 
+        /// MakeLitDesc() without the color attachment
+        PipelineDesc MakeDepthOnlyDesc() {
+            PipelineDesc desc = MakeLitDesc();
+            desc.colorAttachment = false;
+            return desc;
+        }
+
+        class NamedRenderTarget : public IRenderTarget {
+        public:
+            uint32_t GetWidth() const override {
+                return kTargetSize;
+            }
+            uint32_t GetHeight() const override {
+                return kTargetSize;
+            }
+            void* GetImGuiTextureId() const override {
+                return nullptr;
+            }
+        };
+
         /// A device with a pipeline, a vertex and an index buffer and a depth texture, ready to record a pass
         struct Fixture {
             Fixture() {
@@ -68,6 +89,14 @@ namespace BECore::Tests {
             IntrusivePtr<IGpuBuffer> indexBuffer;
             IntrusivePtr<IGpuDepthTexture> depth;
         };
+
+        /// The constant blocks MakeLitDesc() declares, so that a draw has them
+        void SetBlocks(IGpuDevice& device) {
+            const Vector<std::byte> frame = MakeBytes(kFrameBytes, 1);
+            const Vector<std::byte> draw = MakeBytes(kDrawBytes, 2);
+            device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+            device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+        }
 
     }  // namespace
 
@@ -132,15 +161,20 @@ namespace BECore::Tests {
         EXPECT_EQ(device.pipelinesCreated, 0u);
     }
 
-    TEST(GpuInterfacePipelineTest, ConstantsSizeOverTheLimitIsRefused) {
+    TEST(GpuInterfacePipelineTest, EachConstantsSlotHasALimitOfItsOwn) {
         RecordingGpuDevice device;
-        PipelineDesc desc = MakeLitDesc();
-        desc.frameConstantsSize = kMaxConstantsBytes + kConstantsAlignment;
+        PipelineDesc frame = MakeLitDesc();
+        frame.frameConstantsSize = kMaxFrameConstantsBytes + kConstantsAlignment;
+        PipelineDesc draw = MakeLitDesc();
+        draw.drawConstantsSize = kMaxDrawConstantsBytes + kConstantsAlignment;
 
-        EXPECT_FALSE(device.CreatePipeline(desc).has_value());
+        EXPECT_FALSE(device.CreatePipeline(frame).has_value());
+        EXPECT_FALSE(device.CreatePipeline(draw).has_value());
 
-        desc.frameConstantsSize = kMaxConstantsBytes;
-        EXPECT_TRUE(device.CreatePipeline(desc).has_value());
+        frame.frameConstantsSize = kMaxFrameConstantsBytes;
+        draw.drawConstantsSize = kMaxDrawConstantsBytes;
+        EXPECT_TRUE(device.CreatePipeline(frame).has_value());
+        EXPECT_TRUE(device.CreatePipeline(draw).has_value());
     }
 
     TEST(GpuInterfacePipelineTest, DepthStateNeedsADepthFormat) {
@@ -152,6 +186,19 @@ namespace BECore::Tests {
 
         desc.depthTest = false;
         desc.depthWrite = false;
+        EXPECT_TRUE(device.CreatePipeline(desc).has_value());
+    }
+
+    TEST(GpuInterfacePipelineTest, APipelineWithoutAColorAttachmentNeedsADepthFormat) {
+        RecordingGpuDevice device;
+        PipelineDesc desc = MakeDepthOnlyDesc();
+        desc.depthTest = false;
+        desc.depthWrite = false;
+        desc.depthFormat = DepthFormat::None;
+
+        EXPECT_FALSE(device.CreatePipeline(desc).has_value());
+
+        desc.depthFormat = DepthFormat::Depth32Float;
         EXPECT_TRUE(device.CreatePipeline(desc).has_value());
     }
 
@@ -255,6 +302,46 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetPipeline), 0u);
     }
 
+    TEST(GpuInterfacePassTest, APassWithoutAColorAttachmentNeedsADepthAttachmentAndNoTarget) {
+        Fixture f;
+        const IntrusivePtr<NamedRenderTarget> target = New<NamedRenderTarget>();
+        PassDesc noDepth;
+        noDepth.colorAttachment = false;
+        PassDesc withTarget = f.MakeDepthPass();
+        withTarget.colorAttachment = false;
+        withTarget.target = target.Get();
+
+        f.device.BeginPass(noDepth);
+        f.device.BeginPass(withTarget);
+
+        EXPECT_FALSE(f.device.IsPassOpen());
+        EXPECT_EQ(f.device.errors.size(), 2u);
+
+        withTarget.target = nullptr;
+        f.device.BeginPass(withTarget);
+        EXPECT_TRUE(f.device.IsPassOpen());
+        EXPECT_EQ(f.device.errors.size(), 2u);
+    }
+
+    TEST(GpuInterfacePassTest, APipelineIsBoundOnlyInAPassThatAgreesOnTheColorAttachment) {
+        Fixture f;
+        const IntrusivePtr<IGpuPipeline> depthOnly = Require(f.device.CreatePipeline(MakeDepthOnlyDesc()));
+        PassDesc depthPass = f.MakeDepthPass();
+        depthPass.colorAttachment = false;
+
+        f.device.BeginPass(depthPass);
+        f.device.SetPipeline(*f.pipeline);
+        f.device.SetPipeline(*depthOnly);
+        f.device.EndPass();
+        f.device.BeginPass(f.MakeDepthPass());
+        f.device.SetPipeline(*depthOnly);
+
+        EXPECT_EQ(f.device.errors.size(), 2u);
+        const Vector<const GpuCommand*> bound = f.device.CommandsOf(GpuCommandKind::SetPipeline);
+        ASSERT_EQ(bound.size(), 1u);
+        EXPECT_EQ(bound[0]->pipeline, depthOnly.Get());
+    }
+
     TEST(GpuInterfacePassTest, CallsOutsideAPassAreRefused) {
         Fixture f;
 
@@ -313,7 +400,7 @@ namespace BECore::Tests {
     TEST(GpuInterfaceDrawTest, ABlockOverTheLimitIsRefusedAndNotRecorded) {
         Fixture f;
         f.BeginBound();
-        const Vector<std::byte> tooBig = MakeBytes(kMaxConstantsBytes + kConstantsAlignment, 1);
+        const Vector<std::byte> tooBig = MakeBytes(kMaxDrawConstantsBytes + kConstantsAlignment, 1);
 
         f.device.SetConstants(ConstantsSlot::Draw, {tooBig.data(), tooBig.size()});
 
@@ -407,6 +494,138 @@ namespace BECore::Tests {
         EXPECT_EQ(recorded.firstIndex, 3u);
         EXPECT_EQ(recorded.vertexOffset, -2);
         EXPECT_EQ(f.device.errors.size(), 1u);
+    }
+
+    TEST(GpuInterfaceDrawTest, ADepthTextureAnEarlierPassWroteIsKeptWithTheDrawAndSharesTheSlots) {
+        Fixture f;
+        const IntrusivePtr<IGpuDepthTexture> shadow = f.device.CreateDepthTexture(kTargetSize, kTargetSize);
+        const Vector<uint8_t> pixels(4, 255);
+        const IntrusivePtr<RecordedTexture> texture = New<RecordedTexture>(pixels, 1, 1);
+        const Vector<std::byte> frame = MakeBytes(kFrameBytes, 3);
+        const Vector<std::byte> draw = MakeBytes(kDrawBytes, 4);
+        PassDesc write;
+        write.colorAttachment = false;
+        write.depth = PassDepth{shadow.Get(), PassLoadOp::Clear, 1.0f};
+        f.device.BeginPass(write);
+        f.device.EndPass();
+        f.BeginBound();
+        f.device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+        f.device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+
+        f.device.SetTexture(1, *texture);
+        f.device.SetDepthTexture(1, *shadow);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetTexture(1, *texture);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 2u);
+        EXPECT_EQ(f.device.draws[0].depthTextures[1], shadow.Get());
+        EXPECT_EQ(f.device.draws[0].textures[1], nullptr);
+        EXPECT_EQ(f.device.draws[1].depthTextures[1], nullptr);
+        EXPECT_EQ(f.device.draws[1].textures[1], texture.Get());
+        EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetDepthTexture), 1u);
+    }
+
+    TEST(GpuInterfaceDrawTest, ADepthTextureNothingWroteAndTheOpenPassAttachmentCannotBeSampled) {
+        Fixture f;
+        const IntrusivePtr<IGpuDepthTexture> unwritten = f.device.CreateDepthTexture(kTargetSize, kTargetSize);
+        // The depth texture of the fixture is written by an earlier pass, and the attachment of the open one
+        f.device.BeginPass(f.MakeDepthPass());
+        f.device.EndPass();
+        f.device.BeginPass(f.MakeDepthPass());
+
+        f.device.SetDepthTexture(0, *unwritten);
+        f.device.SetDepthTexture(0, *f.depth);
+        f.device.SetDepthTexture(kMaxTextureSlots, *f.depth);
+
+        ASSERT_EQ(f.device.errors.size(), 3u);
+        EXPECT_NE(f.device.errors[0].find("no earlier pass"), String::npos);
+        EXPECT_NE(f.device.errors[1].find("open pass"), String::npos);
+        EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetDepthTexture), 0u);
+    }
+
+    TEST(GpuInterfaceFrameGeometryTest, IsCopiedAndStandsForBothBuffersOfADraw) {
+        Fixture fixture;
+        fixture.device.BeginPass(fixture.MakeDepthPass());
+        fixture.device.SetPipeline(*fixture.pipeline);
+        SetBlocks(fixture.device);
+        Vector<std::byte> vertices = MakeBytes(kVertexStride * 3, 7);
+        Vector<uint32_t> indices{0, 1, 2};
+        fixture.device.SetFrameGeometry(vertices, indices);
+        vertices.assign(vertices.size(), std::byte{9});
+        indices.assign(indices.size(), 2);
+        fixture.device.DrawIndexed(3, 0, 0);
+        fixture.device.EndPass();
+
+        EXPECT_TRUE(fixture.device.errors.empty()) << fixture.device.errors.front().c_str();
+        ASSERT_EQ(fixture.device.draws.size(), 1u);
+        const RecordedDraw& draw = fixture.device.draws[0];
+        EXPECT_EQ(draw.vertexBuffer, nullptr);
+        EXPECT_EQ(draw.indexBuffer, nullptr);
+        EXPECT_EQ(draw.indexType, IndexType::Uint32);
+        EXPECT_EQ(draw.frameVertices, MakeBytes(kVertexStride * 3, 7));
+        EXPECT_EQ(draw.frameIndices, (Vector<uint32_t>{0, 1, 2}));
+    }
+
+    TEST(GpuInterfaceFrameGeometryTest, ABufferCallReplacesItsKindAloneAndTheIndexRangeFollows) {
+        Fixture fixture;
+        fixture.BeginBound();
+        SetBlocks(fixture.device);
+        const Vector<std::byte> vertices = MakeBytes(kVertexStride * 3, 7);
+        const Vector<uint32_t> indices{0, 1, 2};
+        fixture.device.SetFrameGeometry(vertices, indices);
+        fixture.device.DrawIndexed(4, 0, 0);  // past the three frame indices, though the buffer bound before holds more
+        fixture.device.SetVertexBuffer(*fixture.vertexBuffer);
+        fixture.device.DrawIndexed(3, 0, 0);
+        fixture.device.SetIndexBuffer(*fixture.indexBuffer, IndexType::Uint32);
+        fixture.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        fixture.device.EndPass();
+
+        EXPECT_EQ(fixture.device.errors.size(), 1u);
+        ASSERT_EQ(fixture.device.draws.size(), 2u);
+        EXPECT_EQ(fixture.device.draws[0].vertexBuffer, fixture.vertexBuffer.Get());
+        EXPECT_TRUE(fixture.device.draws[0].frameVertices.empty());
+        EXPECT_EQ(fixture.device.draws[0].frameIndices, indices);
+        EXPECT_EQ(fixture.device.draws[1].indexBuffer, fixture.indexBuffer.Get());
+        EXPECT_TRUE(fixture.device.draws[1].frameIndices.empty());
+    }
+
+    TEST(GpuInterfaceFrameGeometryTest, EmptyDataIsRefusedAndLeavesWhatIsBound) {
+        Fixture fixture;
+        fixture.BeginBound();
+        SetBlocks(fixture.device);
+        const Vector<std::byte> vertices = MakeBytes(kVertexStride * 3, 7);
+        const Vector<uint32_t> indices{0, 1, 2};
+        fixture.device.SetFrameGeometry({}, indices);
+        fixture.device.SetFrameGeometry(vertices, {});
+        fixture.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        fixture.device.EndPass();
+
+        EXPECT_EQ(fixture.device.errors.size(), 2u);
+        EXPECT_EQ(fixture.device.CountCommands(GpuCommandKind::SetFrameGeometry), 0u);
+        ASSERT_EQ(fixture.device.draws.size(), 1u);
+        EXPECT_EQ(fixture.device.draws[0].vertexBuffer, fixture.vertexBuffer.Get());
+    }
+
+    TEST(GpuInterfaceFrameGeometryTest, LivesNoLongerThanThePass) {
+        Fixture fixture;
+        const Vector<std::byte> vertices = MakeBytes(kVertexStride * 3, 7);
+        const Vector<uint32_t> indices{0, 1, 2};
+        fixture.device.SetFrameGeometry(vertices, indices);  // no pass is open
+        EXPECT_EQ(fixture.device.errors.size(), 1u);
+
+        fixture.device.BeginPass(fixture.MakeDepthPass());
+        fixture.device.SetFrameGeometry(vertices, indices);
+        fixture.device.EndPass();
+        fixture.device.BeginPass(fixture.MakeDepthPass());
+        fixture.device.SetPipeline(*fixture.pipeline);
+        SetBlocks(fixture.device);
+        fixture.device.DrawIndexed(3, 0, 0);
+        fixture.device.EndPass();
+
+        EXPECT_EQ(fixture.device.errors.size(), 2u);
+        EXPECT_TRUE(fixture.device.draws.empty());
     }
 
     TEST(RendererGpuDeviceTest, ARendererWithoutADeviceAnswersNull) {

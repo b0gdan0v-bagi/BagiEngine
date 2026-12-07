@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What stands between the demo's board and its model, in data (tools/demo/CLAUDE.md). The node BoardBindings of SceneConfig.xml runs it. The grammar:
+     src/Modules/BECore/Bindings/CLAUDE.md. -->
+<Bindings>
+  <context ui="BindingUi" model="DemoBoardComponent" board="ItemBoardComponent" gestures="ItemGesturesComponent"/>
+  <bindings>
+    <binding id="show" on="model.published" call="board.Show" args="model.view"/>
+    <!-- A start over takes no time: what the view takes back would travel there -->
+    <binding id="startOver" on="model.startedOver" call="board.FinishMoves"/>
+    <binding id="select" on="gestures.tapped" when="event.action == 'DemoBoardSelect'" call="model.SelectTile" args="event.key"/>
+    <binding id="discard" on="gestures.dropped" when="event.action == 'DemoBoardDiscard'" call="model.DiscardTile" args="event.key"/>
+    <binding id="movePiece" on="gestures.dropped" when="event.action == 'DemoBoardMovePiece'" call="model.MovePiece" args="event.key, event.targetIndex"/>
+    <!-- Where a sound or a tutorial would hear that an item came to rest: the zone is the value of the action -->
+    <binding id="landed" on="board.itemArrived" call="ui.Act" args="'DemoBoardLanded', event.zone"/>
+  </bindings>
+  <machines>
+    <machine id="table" initial="dealt">
+      <states>
+        <state id="dealt">
+          <enter><action call="board.Show" args="model.view"/></enter>
+        </state>
+      </states>
+    </machine>
+  </machines>
+</Bindings>

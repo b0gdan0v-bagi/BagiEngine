@@ -53,6 +53,20 @@ _RE_IDENT = re.compile(r'[A-Za-z_]\w*$')
 _RE_PURE_VIRTUAL = re.compile(r'\)\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?=\s*0\s*;')
 
 
+def _own_declarations(body: str) -> str:
+    """The class body *body* without what is inside its nested braces: inline bodies and nested types."""
+    kept = []
+    depth = 0
+    for char in body:
+        if char == '}':
+            depth -= 1
+        if depth == 0:
+            kept.append(char)
+        if char == '{':
+            depth += 1
+    return ''.join(kept)
+
+
 def _blank(chunk: str) -> str:
     """Spaces of the same length, newlines kept (so offsets and line numbers survive)."""
     return ''.join(ch if ch == '\n' else ' ' for ch in chunk)
@@ -695,7 +709,7 @@ class RegexParser:
                 namespace=ns,
                 is_factory_base=is_factory_base,
                 is_event=is_event,
-                is_abstract=bool(_RE_PURE_VIRTUAL.search(body)),
+                is_abstract=bool(_RE_PURE_VIRTUAL.search(_own_declarations(body))),
                 parent_class=parent_class,
                 source_file=str(source_path),
                 line=line_no,

@@ -26,7 +26,46 @@ namespace BECore {
      * by definition: it must be used from one thread only.
      */
     class ThreadPool {
+        /// Work that workers join while its owner offers it (RunShared, Fork): it lives in the owner's memory, on the list of the pool while places are left
+        struct SharedWork {
+            FunctionRef<void()> work;
+            size_t places = 0;               // workers that may still join; under _sharedMutex. On the list exactly while not 0
+            std::atomic<size_t> running{0};  // workers inside `work`; grows under _sharedMutex only
+            SharedWork* next = nullptr;      // under _sharedMutex
+        };
+
     public:
+        /**
+         * One piece of work of its owner, forked to the workers of a pool and joined later (Fork, Join). It references its callable, so
+         * both stay alive and unmoved from a Fork until its Join has returned.
+         *
+         * @example
+         * auto job = [&] { BuildTree(); };
+         * ThreadPool::ForkedWork forked(job);
+         * pool.Fork(forked);
+         * Simulate();
+         * pool.Join(forked);
+         */
+        class ForkedWork {
+        public:
+            /** @param work referenced, not copied, so a temporary does not bind */
+            template <typename TWork>
+            explicit ForkedWork(TWork& work) : _shared{.work = work} {}
+
+            ~ForkedWork();
+
+            ForkedWork(const ForkedWork&) = delete;
+            ForkedWork& operator=(const ForkedWork&) = delete;
+            ForkedWork(ForkedWork&&) = delete;
+            ForkedWork& operator=(ForkedWork&&) = delete;
+
+        private:
+            friend class ThreadPool;
+
+            SharedWork _shared;
+            bool _forked = false;  // the owner's side only: no worker reads it
+        };
+
         /// Selects the inline mode (see the class comment).
         struct InlineTag {};
 
@@ -66,6 +105,26 @@ namespace BECore {
          */
         void RunShared(size_t maxHelpers, FunctionRef<void()> work);
 
+        /**
+         * Offers the work of @p forked to the workers and returns at once: one free worker is woken, and a worker takes it before the jobs
+         * of the queues. Queues no job and allocates nothing.
+         *
+         * - The work of each Fork runs exactly once: on one worker, or inside Join on the joining thread when no worker has taken it by then.
+         *   So a pool whose workers are all busy, a Join from a pool job, an inline pool, a pool without workers and a stopped pool all finish.
+         * - The work may start as late as inside Join, so it must not wait for anything its owner does after calling Join, and the owner
+         *   must not call Join while holding a lock the work takes.
+         * - One Join per Fork. Until it returns, the pool, @p forked and its callable stay alive and @p forked is not forked again.
+         *   Several forks may be joined in any order.
+         */
+        void Fork(ForkedWork& forked);
+
+        /**
+         * Returns when the work of the last Fork of @p forked is over and the pool no longer touches the object, which may then be forked
+         * again or destroyed. Runs the work here when no worker took it; while a worker runs it, yields, and never sleeps on a lock or a
+         * condition variable.
+         */
+        void Join(ForkedWork& forked);
+
         /** Idempotent. Joins the workers, each of which first runs what is left in its own queue. */
         void Shutdown();
 
@@ -99,18 +158,17 @@ namespace BECore {
         void SampleProfilerCounters();
 
     private:
-        /// One RunShared call: on the caller's stack, on the list while workers may join it
-        struct SharedWork {
-            FunctionRef<void()> work;
-            size_t places;                   // workers that may still join; under _sharedMutex
-            std::atomic<size_t> running{0};  // workers inside `work`; grows under _sharedMutex only
-            SharedWork* next = nullptr;      // under _sharedMutex
-        };
-
         void RunInline(TaskQueue::TaskFunc task);
         void WorkerLoop(size_t threadIndex);
         void AnnounceWork(size_t workersWanted = 1);
+        /// Lists @p shared with room for @p places workers and wakes as many
+        void OfferShared(SharedWork& shared, size_t places);
+        /// No worker joins @p shared from here on. Returns the places nobody had taken
+        size_t RetractShared(SharedWork& shared);
+        /// Yields until the workers that joined a retracted @p shared have left it
+        static void AwaitRunners(const SharedWork& shared);
         SharedWork* TryJoinSharedWork();
+        void UnlinkSharedWork(const SharedWork& shared);  // under _sharedMutex
         void WaitForWork(uint64_t seenWork);
         void SetWorkerBusy(size_t threadIndex, bool busy);
         bool TryStealTask(size_t thiefIndex, TaskQueue::TaskFunc& task);
@@ -125,7 +183,7 @@ namespace BECore {
         Mutex _idleMutex{BE_LOCK_SITE("Pool idle")};
         ConditionVariable _workAvailable;
 
-        // The RunShared calls that run now, the newest first. The count lets a worker pass an empty list without the lock
+        // The offered works that still have places, the newest first. The count lets a worker pass an empty list without the lock
         Mutex _sharedMutex{BE_LOCK_SITE("Pool shared work")};
         SharedWork* _sharedWork = nullptr;
         std::atomic<size_t> _sharedWorkCount{0};

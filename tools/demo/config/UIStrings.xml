@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The words of the demo's tour (DemoTutorial.xml) and of the two buttons of its screen (assets/ui/tutorial.ui.xml). English is the default. -->
+<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) and of the buttons of the board scene.
+     English is the default. -->
 <UIStrings default="en">
     <language id="en">
         <string key="tutorial.next" text="Next"/>
@@ -10,6 +11,8 @@
         <string key="demo.tour.fountain" text="This fountain is a looping emitter: {rate} particles a second."/>
         <string key="demo.tour.animate" text="The tweens are running. Press Animate to stop them."/>
         <string key="demo.tour.bye" text="The tweens run again. That was the tour."/>
+        <string key="demo.board.step" text="Next move"/>
+        <string key="demo.board.reset" text="Start over"/>
     </language>
     <language id="ru">
         <string key="tutorial.next" text="Дальше"/>
@@ -20,5 +23,7 @@
         <string key="demo.tour.fountain" text="Этот фонтан — зацикленный эмиттер: {rate} частиц в секунду."/>
         <string key="demo.tour.animate" text="Анимации идут. Нажмите Animate, чтобы остановить их."/>
         <string key="demo.tour.bye" text="Анимации снова идут. Тур окончен."/>
+        <string key="demo.board.step" text="Следующий ход"/>
+        <string key="demo.board.reset" text="Сначала"/>
     </language>
 </UIStrings>

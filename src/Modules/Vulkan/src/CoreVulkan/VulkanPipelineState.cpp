@@ -50,16 +50,12 @@ namespace BECore {
 
     }  // namespace
 
-    VkPipeline CreatePipeline2D(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
-                                const VkPipelineVertexInputStateCreateInfo& vertexInput) {
-        return CreateGraphicsPipeline(device, renderPass, layout, vertex, fragment, vertexInput, VulkanRasterState{});
-    }
-
     VkPipeline CreateGraphicsPipeline(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout, const VulkanShaderStage& vertex, const VulkanShaderStage& fragment,
                                       const VkPipelineVertexInputStateCreateInfo& vertexInput, const VulkanRasterState& state) {
+        const bool hasFragment = fragment.code != nullptr;
         VkShaderModule vertModule = CreateShaderModule(device, vertex);
-        VkShaderModule fragModule = CreateShaderModule(device, fragment);
-        if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
+        VkShaderModule fragModule = hasFragment ? CreateShaderModule(device, fragment) : VK_NULL_HANDLE;
+        if (vertModule == VK_NULL_HANDLE || (hasFragment && fragModule == VK_NULL_HANDLE)) {
             vkDestroyShaderModule(device, vertModule, nullptr);
             vkDestroyShaderModule(device, fragModule, nullptr);
             LOG_ERROR("Vulkan: failed to create the shader modules of a pipeline");
@@ -111,7 +107,7 @@ namespace BECore {
 
         VkPipelineColorBlendStateCreateInfo colorBlend{};
         colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-        colorBlend.attachmentCount = 1;
+        colorBlend.attachmentCount = state.colorAttachment ? 1 : 0;
         colorBlend.pAttachments = &blendAttachment;
 
         constexpr VkDynamicState kDynamicStates[] = {
@@ -126,7 +122,7 @@ namespace BECore {
 
         VkGraphicsPipelineCreateInfo pipelineInfo{};
         pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-        pipelineInfo.stageCount = static_cast<uint32_t>(std::size(stages));
+        pipelineInfo.stageCount = hasFragment ? static_cast<uint32_t>(std::size(stages)) : 1;  // the vertex stage is the first
         pipelineInfo.pStages = stages;
         pipelineInfo.pVertexInputState = &vertexInput;
         pipelineInfo.pInputAssemblyState = &inputAssembly;

@@ -1,23 +1,62 @@
 #pragma once
 
+#include <BECore/Math/Rect.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 
 namespace BECore {
 
+    struct ShaderInterface;
+
     using GpuValidation = std::expected<void, String>;
 
     /// The rules every IGpuDevice applies to a description, so the backends and the test double agree: the constant sizes (each at most
-    /// kMaxConstantsBytes, a multiple of kConstantsAlignment), a vertex layout that fits its stride with distinct locations, depth state only
-    /// with a depth attachment.
+    /// MaxConstantsBytes() of its slot, a multiple of kConstantsAlignment), a vertex layout that fits its stride with distinct locations, depth state only
+    /// with a depth attachment, a depth attachment where there is no color one.
     [[nodiscard]] GpuValidation ValidatePipelineDesc(const PipelineDesc& desc);
+
+    /// What a backend that has the shader asks of a description: a colour attachment exactly with a fragment stage, the constant sizes the
+    /// shader declares, and a vertex attribute for every location it reads
+    [[nodiscard]] GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared);
+
+    /// A pipeline is bound only in a pass that agrees with it on both attachments
+    [[nodiscard]] GpuValidation ValidatePipelineInPass(const PipelineDesc& desc, bool passHasColor, bool passHasDepth);
 
     /// A block for @p slot of a pipeline described by @p desc must be exactly the size the description declares
     [[nodiscard]] GpuValidation ValidateConstants(const PipelineDesc& desc, ConstantsSlot slot, size_t byteCount);
 
-    /// The depth clear value is 0 to 1 and a depth attachment names a texture
+    /// A draw needs every block the pipeline declares; @p set says which slots have one
+    [[nodiscard]] GpuValidation ValidateConstantsSet(const PipelineDesc& desc, const Array<bool, kConstantsSlotCount>& set);
+
+    /// The depth clear value is 0 to 1 and a depth attachment names a texture; a pass without a color attachment has a depth one and no target
     [[nodiscard]] GpuValidation ValidatePassDesc(const PassDesc& desc);
+
+    /// Next to a colour target the depth attachment has the size of that target
+    [[nodiscard]] GpuValidation ValidateDepthSize(uint32_t depthWidth, uint32_t depthHeight, uint32_t targetWidth, uint32_t targetHeight);
+
+    /// The geometry of IGpuDevice::SetFrameGeometry() has vertices and indices, and no more of either than a device can place with 32 bits
+    [[nodiscard]] GpuValidation ValidateFrameGeometry(size_t vertexBytes, size_t indexCount);
+
+    /// The indices a draw reads lie in an index buffer of @p capacity indices
+    [[nodiscard]] GpuValidation ValidateIndexRange(uint32_t indexCount, uint32_t firstIndex, uint32_t capacity);
+
+    /// Whole pixels of a target
+    struct GpuPixelRect {
+        uint32_t x = 0;
+        uint32_t y = 0;
+        uint32_t width = 0;
+        uint32_t height = 0;
+    };
+
+    /// The whole pixels @p rect touches inside a target of the given size: the scissor a device is given. Nothing when the rect covers no pixel
+    /// of it, a rect that is not a number included.
+    [[nodiscard]] Optional<GpuPixelRect> ScissorInTarget(const Rect& rect, uint32_t width, uint32_t height);
+
+    /// The part of @p rect inside a target of the given size: the viewport a device is given, which keeps its fractions. Nothing when no area is
+    /// left, a rect that is not a number included.
+    [[nodiscard]] Optional<Rect> ViewportInTarget(const Rect& rect, uint32_t width, uint32_t height);
 
 }  // namespace BECore

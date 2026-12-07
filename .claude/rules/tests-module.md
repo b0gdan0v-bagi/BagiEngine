@@ -13,7 +13,7 @@ Two kinds of tests, in two places:
 
 | Kind | Where | Runs | Use for |
 |------|-------|------|---------|
-| GoogleTest (unit / module) | `tests/` (target `BagiEngineTests`), `tests/Vulkan/` (`BagiVulkanTests`, "GPU tests"), `tools/stress/tests/` (`StressTests`) and `tools/demo/tests/` (`DemoTests`); a game's tests live in its repository | `ctest --preset <preset>`, or the binary directly | Everything that can run without the game loop: containers, reflection, serialization, events, tasks, file system layering, game rules |
+| GoogleTest (unit / module) | `tests/` (target `BagiEngineTests`), `tests/Vulkan/` (`BagiVulkanTests`) and `tests/SdlGpu/` (`BagiSdlGpuTests`, both "GPU tests"), `tools/stress/tests/` (`StressTests`) and `tools/demo/tests/` (`DemoTests`); a game's tests live in its repository | `ctest --preset <preset>`, or the binary directly | Everything that can run without the game loop: containers, reflection, serialization, events, tasks, file system layering, game rules |
 | `ITest` (runtime) | `src/Modules/BECore/Tests/`, listed in `config/TestsConfig.xml` | At game startup, from `CoreManager::OnApplicationPreInit()` | Checks that need the live game engine (window, renderer, scene) |
 
 Default to GoogleTest. Add an `ITest` only when the check cannot run in the test executable.
@@ -27,6 +27,7 @@ tests/
 └── BECore/             # engine tests of every module (+ ReflectionTest.h / ReflectionEventTest.h / SceneEventsTest.h / TimeTest.h: reflected test data)
     └── Rooms/          # the Rooms module and Games' ISeatedGame: FakeSeatedGame, HubHarness (TestClient.h), RoomsScenarioTest.cpp, and the socket tests over `RoomServer`: RoomSocketClient.h, WireJudge.h, ManualClock.h, RoomServerScenarioTest.cpp, RoomHostileTest.cpp, RoomServerHostileTest.cpp, RoomTableDriver.h (src/Modules/Rooms/CLAUDE.md and src/Modules/RoomServer/CLAUDE.md, "Tests"), and the client: FakeRoomTransport.h, HubTransport.h, JudgedTransport.h, RoomClientPlayer.h, RoomClientTest.cpp, RoomClientHubTest.cpp, RoomClientSocketTest.cpp (src/Modules/RoomClient/CLAUDE.md)
 tests/Vulkan/           # BagiVulkanTests ("GPU tests")
+tests/SdlGpu/           # BagiSdlGpuTests (the same section)
 tools/stress/tests/     # StressTests (be_add_game_tests in tools/stress/CMakeLists.txt); a game's tests are in its repository: tests/, built as <Name>Tests
 tools/demo/tests/       # DemoTests, the same way (tools/demo/CMakeLists.txt)
 ```
@@ -77,14 +78,20 @@ ctest --preset macos-debug -j1                                   # one at a time
 - **A case leaves no state for the next one in the same process**: every shard runs many cases in one process, in any order a filter or `--gtest_shuffle` makes. State shared across the process (`PoolString` table, `EventBase<T>` dispatchers, `AbstractFactory<T>`, resource cache, the services of `EngineEnvironment`) is not reset between tests. Tests must clean up after themselves (unsubscribe, clear the cache, give back what they installed in `TearDown`). A case that pins the first `Intern` of a text, or that a refused text was never interned, takes a `FreshText(stem)` (`tests/Common/FreshText.h`); what can happen only once per process (a `StaticPoolString` registration, a queue type's first `Enqueue`) skips itself when it runs again. A leak between cases shows as a case that fails in its shard and passes alone; `bin/<Exe> --gtest_shuffle --gtest_repeat=3` finds one before a shard does.
 - Do not wait with a fixed `sleep`; poll a condition with `WaitUntil` (`tests/Common/Wait.h`), never a poll loop of the file's own.
 
-## GPU tests (`tests/Vulkan/`)
+## GPU tests (`tests/Vulkan/`, `tests/SdlGpu/`)
 
 `BagiVulkanTests` holds what needs a Vulkan driver, over `VulkanModule` without a window. It is an executable of its own (added by the root `CMakeLists.txt` with `ENGINE_WITH_VULKAN`), so that `BagiEngineTests` needs no Vulkan loader; building `BagiEngineTests` builds it too, and it is one `ctest` entry, `BagiVulkanTests.Shard0`.
 
-- `VulkanOffscreenPixelTest` (the 2D calls of `IRenderer`) and `VulkanGpuCubePixelTest` and `VulkanGpuPassTest` (passes of `IGpuDevice`) draw on a backend started without a window and compare captured pixels with a tolerance (drivers round the sRGB conversion differently): sample well inside a shape (`CaptureFrame()` and `ExpectPixel()` of `VulkanTestSupport.h`).
+- `VulkanOffscreenPixelTest` (the 2D calls of `IRenderer`; `SdlGpu2DPixelTest` is its SDL GPU side) and `VulkanGpuCubePixelTest`, `VulkanGpuPassTest` and `VulkanGpuShadowPixelTest` (passes of `IGpuDevice`) draw on a backend started without a window and compare captured pixels with a tolerance (drivers round the sRGB conversion differently): sample well inside a shape (`CaptureFrame()` and `ExpectPixel()` of `tests/Common/FrameCapture.h`, which take any `IRenderer`). A test that builds its own passes takes `QuadData`, `BytesOf` and `DepthPainter` (quads into a depth texture) from `tests/Common/GpuQuads.h`, and `Painter` (flat colours) from `GpuPassCases.h`.
 - A case runs on **every** graphics device of the loader (a driver each: two on a Mac with the SDK's MoltenVK and KosmicKrisp) and prints its name and driver (`ctest -V`).
 - **Skip rule:** only `VulkanDeviceError::NoDriver` skips, with `GTEST_SKIP() << kNoVulkanDriverMessage` (`VulkanTestSupport.h`); any other failure fails. ctest reports the entry Skipped when the output holds that text, whatever the exit code, so nothing else may print it, and every case of the executable needs a driver. `VK_DRIVER_FILES=/nonexistent ctest ... -R BagiVulkanTests` shows the skip.
 - The entry runs with the Khronos validation layer (where it is installed; the Vulkan SDK has it) and fails on a `Validation Error` line of the output, so a case needs no check of its own. By hand: `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation bin/BagiVulkanTests` from the build folder, and read the output. After a change of barriers, passes or frame synchronization add `VK_LAYER_VALIDATE_SYNC=true`: the entry does not check hazards.
+
+`BagiSdlGpuTests` (with `ENGINE_WITH_SDL_GPU`; one entry, `BagiSdlGpuTests.Shard0`; building `BagiEngineTests` builds it) is the same over `SdlGpuModule` (`src/Modules/SdlGpu/CLAUDE.md`). Pictures that both GPU backends must give are written once, as functions over `IRenderer` in `tests/Common/` (`Gpu2DCases.h` for the 2D draws, `GpuCubeCases.h`, `GpuShadowCases.h`, `GpuPassCases.h`), which each executable calls: a change of an expected pixel holds for both, and neither executable links both backends.
+
+- A case runs on **every** SDL GPU driver the machine offers (macOS: `metal` and `vulkan`; elsewhere `vulkan`) through `ForEachSdlGpuBackend()` (`SdlGpuTestSupport.h`), and the output names each (`ctest -V`).
+- **Skip rule:** a driver that answers `SdlGpuError::NoDriver` is passed over, and only a machine where none offers a device skips, with `kNoSdlGpuDeviceMessage`; nothing else may print it, and every case needs a device.
+- The devices are in SDL's debug mode: Metal's validation layer ends the process on a bad call, SDL's own checks are asserts (`SDL_ASSERT=abort` in the entry and set by the support for a run by hand), and the entry fails on a `Validation Error` line of the Vulkan driver's layer.
 
 ## Runtime tests (`ITest`)
 

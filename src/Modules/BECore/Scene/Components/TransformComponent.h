@@ -74,6 +74,10 @@ namespace BECore {
         bool HasOnDraw() const override {
             return false;
         }
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
+
         /// Other components read its fields whatever the flag says
         bool CanBeDisabled() const override {
             return false;

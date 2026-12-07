@@ -1408,6 +1408,45 @@ namespace BECore::Tests {
         EXPECT_EQ(PixelAt(image, 90, 90), AsPixel(green));
     }
 
+    TEST_F(SDLBatchCaptureTest, GeometryBetweenRectsIsByteEqualBatchedBecauseTheSoftwareRendererDrawsItAtOnce) {
+        const IntrusivePtr<ITexture> texture = MakeTexture(MakeQuadrants({kRed, Color{0, 255, 0, 255}, Color{0, 0, 255, 255}, kWhite}));
+        ASSERT_TRUE(texture);
+        const GeometryQuad shade = Quad(40.0f, 40.0f, 100.5f, 100.25f, Color{0, 255, 0, 128});
+        const GeometryQuad picture = Quad(120.0f, 40.0f, 160.0f, 80.0f, kWhite);
+        const auto scene = [&] {
+            renderer->DrawFilledRect(10.0f, 10.0f, 60.0f, 60.0f, kRed);
+            renderer->DrawGeometry(nullptr, {shade.vertices.data(), shade.vertices.size()}, {shade.indices.data(), shade.indices.size()}, 0.0f, 0.0f);
+            renderer->DrawFilledRect(60.0f, 60.0f, 20.0f, 20.0f, kRed);
+            renderer->DrawGeometry(texture.Get(), {picture.vertices.data(), picture.vertices.size()}, {picture.indices.data(), picture.indices.size()}, 0.0f, 0.0f);
+            renderer->DrawFilledRect(150.0f, 70.0f, 20.0f, 20.0f, kRed);
+        };
+        EXPECT_EQ(DifferingPixels(scene), 0u);
+
+        renderer->TakeRenderCounters();
+        Render(true, scene);
+        EXPECT_EQ(renderer->TakeRenderCounters().GetBatchBreaks(BatchBreak::Unbatched), 2u);
+    }
+
+    TEST_F(SDLBatchCaptureTest, GatheredGeometryChoosesTheMipLevelOfEachTriangleAsGeometryDrawnAtOnce) {
+        renderer->SetBatchOnlyExactDraws(false);
+        const IntrusivePtr<ITexture> texture = MakeTexture(MakeBlockPattern());
+        ASSERT_TRUE(texture);
+        const GeometryQuad shrunk = Quad(8.0f, 8.0f, 8.0f + kShrunkSide, 8.0f + kShrunkSide, kWhite);
+        const GeometryQuad whole = Quad(80.0f, 8.0f, 80.0f + kLargeSide, 8.0f + kLargeSide, kWhite);
+        const auto scene = [&] {
+            for (const GeometryQuad* quad : {&shrunk, &whole}) {
+                renderer->DrawGeometry(texture.Get(), {quad->vertices.data(), quad->vertices.size()}, {quad->indices.data(), quad->indices.size()}, 0.0f, 0.0f);
+            }
+        };
+        EXPECT_EQ(DifferingPixels(scene), 0u);
+
+        renderer->TakeRenderCounters();
+        const PixelBuffer image = Render(true, scene);
+        EXPECT_EQ(renderer->TakeRenderCounters().drawCalls, 1u);
+        ASSERT_FALSE(image.rgba.empty());
+        ExpectPatternAverage(image, 8, 8);
+    }
+
     TEST_F(SDLBatchCaptureTest, AClipChangeSplitsTheBatchAndEachPartKeepsItsClip) {
         const size_t differing = DifferingPixels([&] {
             renderer->DrawFilledRect(10.0f, 10.0f, 100.0f, 100.0f, kRed);

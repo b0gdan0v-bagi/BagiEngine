@@ -34,6 +34,11 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoContentTest, TheConfigsAreCleanUnderTheStrictMode) {
         const Vector<BECore::Tests::ConfigReader> readers{
             {"ApplicationConfig", [](IDeserializer& d) { ApplicationConfig{}.Deserialize(d); }},
+            {"DemoBoardBindings",
+             [](IDeserializer& d) {
+                 const ValueLinkScope scope("DemoBoardBindings");
+                 BindingsDocument{}.Deserialize(d);
+             }},
             {"DemoBindings",
              [](IDeserializer& d) {
                  const ValueLinkScope scope("DemoBindings");

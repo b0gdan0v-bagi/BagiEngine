@@ -14,7 +14,8 @@ namespace BECore {
         virtual uint32_t GetWidth() const = 0;
         virtual uint32_t GetHeight() const = 0;
 
-        // The native handle as an ImTextureID: a VkDescriptorSet (ImGui_ImplVulkan_AddTexture()) on Vulkan, an SDL_Texture* on SDL
+        // The native handle as an ImTextureID: a VkDescriptorSet (ImGui_ImplVulkan_AddTexture()) on Vulkan, an SDL_Texture* on SDL, an
+        // SDL_GPUTexture* on SDL GPU
         virtual void* GetImGuiTextureId() const = 0;
     };
 

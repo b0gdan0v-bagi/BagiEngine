@@ -9,7 +9,7 @@
 | `StressSprites` | `sprites` | N spinning sprites, one `IRenderer` call each |
 | `StressEntities` | `entities` | N nodes with a transform and a tween, nothing drawn |
 | `StressUi` | `ui` | one canvas of N text labels, English and Russian |
-| `StressCube` | `cube` | a turning lit cube in 3D with 2D over it; the count changes nothing (no benchmark) |
+| `StressCube` | `cube` | a turning lit cube in 3D, its shadow on a floor, 2D over it; the count changes nothing (no benchmark) |
 | `StressRmlUi` | `rmlui` | N RmlUi documents and a scrollable panel; only with `ENGINE_UI_RMLUI` (`src/Stress/RmlUi/CLAUDE.md`) |
 
 Each scene is 1920 x 1080 and has a node `Field` for the scene's component and a node `Run` (after it) for `StressRunComponent`.
@@ -87,7 +87,7 @@ The field, its component and the loads on top of it (flags of this scene): `src/
 ## Running it
 
 - **The perf runner** drives it through `tools/perf/stress_frames.py` and `.claude/rules/perf-project.md` (`stress-*`, `stress-*-ramp`). `stress-sprites-gpu` / `-vulkan` / `-vulkan-500k` (the stages and GPU time of a heavy frame) and one per load, `stress-sprites-world-vulkan` / `-fill-vulkan` / `-churn-vulkan` / `-mix-vulkan`, run it with `--backend` on a hidden window, skipped where the backend is missing.
-- **The control smoke** is the ctest entry `BagiStressControlSmoke` (`tests/stress_smoke.py`, on the helpers of `smoke.py` and `GameProcess`; its log check needs `smoke.play`'s log path): fresh games on the manual clock per scene, over the reflected surface, as a headless editor (skipped without one) and on a hidden GPU window (skipped where the game logs `is not available on this machine`); no log may hold a Warning or Error. Its XSD check of the engine's `config/*.xml` skips without `xmllint`.
+- **The control smoke** is the ctest entry `BagiStressControlSmoke` (`tests/stress_smoke.py`, on the helpers of `smoke.py` and `GameProcess`; its log check needs `smoke.play`'s log path): fresh games on the manual clock per scene, over the reflected surface, as a headless editor (skipped without one) and in a hidden window on each GPU backend, `sdl-gpu`, `vulkan` and `sdl-gpu-api` (skipped where the game logs `is not available on this machine`); no log may hold a Warning or Error. Its XSD check of the engine's `config/*.xml` skips without `xmllint`.
 - **The frames smoke** is `BagiStressFramesSmoke` (`tools/control/tests/frames_smoke.py`): the `ui` scene on the real clock with `--frames=` (`src/Modules/BECore/Time/CLAUDE.md`, "The loop").
 - **The QA invariants** are `qa/invariants.py` (the module of `tools/qa`, `.claude/rules/qa-project.md`): the state's ranges, a version that moves exactly when the state changes, an action that shows what was asked; `monkey_moves` keeps a walk of `tools/qa/bagi_monkey.py` off counts a Debug build cannot lay out and off `cube`, which logs an error headless by design. They state the rules of "Control API" above, so a change to those rules changes the module and `tools/qa/tests/test_stress_invariants.py`.
 - **The editor's pictures** are `qa/editor_shots.py`, the `command` of the engine's screenshot set (`.claude/rules/qa-project.md`, "Screenshots"; `tools/shots/CLAUDE.md`): a crop per panel of a headless editor, no Save.

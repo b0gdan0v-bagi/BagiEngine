@@ -22,6 +22,7 @@
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
 #include <Widgets/Viewport/ViewportUIShapes.h>
+#include <Widgets/Viewport/ViewportZoneGizmos.h>
 #include <cstdint>
 
 namespace BECore {
@@ -53,6 +54,8 @@ namespace BECore {
     // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent.
     // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
     // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
+    // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
+    // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos).
     // In remote mode (RemoteSessionRegistry::GetRemote) the window is RemoteViewportView's: the attached program's picture, on which a click selects; no scene pass, no input to a game, no drag.
     class ViewportWidget : public IWidget, public IEditorPanel {
         BE_CLASS(ViewportWidget)
@@ -177,6 +180,8 @@ namespace BECore {
         RemoteViewportView _remoteView;
         EditorPanelHandle _panelHandle;
         FocusArrival _focusArrival;
+        ViewportZoneGizmos _zoneGizmos;
+        bool _boardPreviews = false;  // the scenes were edited at the last scene pass, so boards may stand in a preview
     };
 
 }  // namespace BECore

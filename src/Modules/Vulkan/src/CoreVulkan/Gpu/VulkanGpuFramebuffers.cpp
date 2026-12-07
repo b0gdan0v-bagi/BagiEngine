@@ -11,11 +11,18 @@ namespace BECore {
             }
         }
 
-        const Array<VkImageView, 2> views{colorView, depthView};
+        // In the order of the render pass: the colour, then the depth, each only when it is there
+        Array<VkImageView, 2> views{};
+        uint32_t viewCount = 0;
+        for (const VkImageView view : {colorView, depthView}) {
+            if (view != VK_NULL_HANDLE) {
+                views[viewCount++] = view;
+            }
+        }
         VkFramebufferCreateInfo framebufferInfo{};
         framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         framebufferInfo.renderPass = renderPass;
-        framebufferInfo.attachmentCount = depthView != VK_NULL_HANDLE ? 2 : 1;
+        framebufferInfo.attachmentCount = viewCount;
         framebufferInfo.pAttachments = views.data();
         framebufferInfo.width = extent.width;
         framebufferInfo.height = extent.height;

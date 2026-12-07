@@ -1,6 +1,6 @@
 # The web files of the engine
 
-The files the browser build links or packs in (`cmake/BagiWeb.cmake`); they name no game. `config/` is the web overlay of the content (`BAGI_WEB_ROOT`); a game's own goes over it ("A game's overlay"). `targets.json` is not linked or packed: the engine's own named deploy targets (`tools/web/DEPLOY.md`, "Targets"), the one file here that names an executable. The tools that package and serve the page are in `tools/web/CLAUDE.md`.
+The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `licenses/`; they name no game. `config/` is the web overlay of the content (`BAGI_WEB_ROOT`); a game's own goes over it ("A game's overlay"). `targets.json` is not linked or packed: the engine's own named deploy targets (`tools/web/DEPLOY.md`, "Targets"), the one file here that names an executable. The tools that package and serve the page are in `tools/web/CLAUDE.md`.
 
 **Run mode.** The overlay's `ApplicationConfig.xml` replaces every game's `config/` file and says `mode="Game"`. A page built with the editor (preset `web-editor`) uses the same overlay and adds `--editor` to its arguments (`src/main.cpp`): a page has no command line, and a second overlay would replace a game's file twice. Its `LoggerConfig.xml` replaces a game's `config/` one too, so it carries the `LogHistorySink` the editor's Console reads.
 
@@ -11,6 +11,7 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`); they name
 | File | What it is |
 |------|------------|
 | `shell.html` | The page around the wasm (`--shell-file`): canvas, WebGL test, loading bar, error messages, fullscreen, `window.bagiWebPost` (the page of the match upload) |
+| `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
 | `saves.js` | The persistent save folder (`--pre-js`, with `-lidbfs.js`): `/bagi/saves` kept in the site's IndexedDB. The C++ side is `src/Modules/BECore/Save/SaveStorage.*` (`Save/CLAUDE.md`, "In the browser") |
 
 ## `saves.js`

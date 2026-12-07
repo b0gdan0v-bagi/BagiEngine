@@ -75,6 +75,19 @@ def test_pure_virtual_method_makes_the_class_abstract(parse):
     assert only(classes).is_abstract
 
 
+def test_a_pure_virtual_of_a_nested_type_leaves_the_class_concrete(parse):
+    classes, _ = parse("""
+        struct Foo : Bar {
+            BE_CLASS(Foo)
+            struct Listener {
+                virtual void On() = 0;
+            };
+            void Run() { }
+        };
+    """)
+    assert not only(classes).is_abstract
+
+
 def test_final_is_not_recognised_and_warns(parse):
     classes, warnings = parse("""
         class Foo final : public Bar {

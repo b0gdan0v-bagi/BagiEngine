@@ -78,6 +78,10 @@ namespace BECore {
         AnnounceWork();
     }
 
+    ThreadPool::ForkedWork::~ForkedWork() {
+        ASSERT(!_forked, "A ForkedWork is destroyed before its Join: the pool may still run it");
+    }
+
     void ThreadPool::RunShared(size_t maxHelpers, FunctionRef<void()> work) {
         const size_t helpers = std::min(maxHelpers, _threads.size());
         if (helpers == 0 || IsStopped()) {
@@ -85,27 +89,53 @@ namespace BECore {
             return;
         }
 
-        SharedWork shared{.work = work, .places = helpers};
+        SharedWork shared{.work = work};
+        OfferShared(shared, helpers);
+        work();
+        RetractShared(shared);
+        AwaitRunners(shared);
+    }
+
+    void ThreadPool::Fork(ForkedWork& forked) {
+        ASSERT(!forked._forked, "A ForkedWork is forked again before its Join");
+        forked._forked = true;
+        // Offered even with no worker to take it (inline, stopped): the place stays free, which is how Join knows to run the work
+        OfferShared(forked._shared, 1);
+    }
+
+    void ThreadPool::Join(ForkedWork& forked) {
+        ASSERT(forked._forked, "Join of a ForkedWork that is not forked");
+        if (RetractShared(forked._shared) > 0) {
+            forked._shared.work();
+        } else {
+            AwaitRunners(forked._shared);
+        }
+        forked._forked = false;
+    }
+
+    void ThreadPool::OfferShared(SharedWork& shared, size_t places) {
         {
             LockGuard lock(_sharedMutex);
+            shared.places = places;
             shared.next = _sharedWork;
             _sharedWork = &shared;
             _sharedWorkCount.fetch_add(1, std::memory_order_relaxed);
         }
-        AnnounceWork(helpers);
+        AnnounceWork(places);
+    }
 
-        work();
-
-        {
-            // Off the list nobody joins any more, so `running` only falls from here
-            LockGuard lock(_sharedMutex);
-            SharedWork** link = &_sharedWork;
-            while (*link != &shared) {
-                link = &(*link)->next;
-            }
-            *link = shared.next;
-            _sharedWorkCount.fetch_sub(1, std::memory_order_relaxed);
+    size_t ThreadPool::RetractShared(SharedWork& shared) {
+        LockGuard lock(_sharedMutex);
+        const size_t untaken = shared.places;
+        if (untaken > 0) {
+            shared.places = 0;
+            UnlinkSharedWork(shared);
         }
+        return untaken;
+    }
+
+    void ThreadPool::AwaitRunners(const SharedWork& shared) {
+        // Off the list nobody joins any more, so `running` only falls from here
         while (shared.running.load(std::memory_order_acquire) > 0) {
             std::this_thread::yield();
         }
@@ -117,14 +147,23 @@ namespace BECore {
             return nullptr;
         }
         LockGuard lock(_sharedMutex);
-        for (SharedWork* shared = _sharedWork; shared != nullptr; shared = shared->next) {
-            if (shared->places > 0) {
-                --shared->places;
-                shared->running.fetch_add(1, std::memory_order_relaxed);
-                return shared;
+        SharedWork* shared = _sharedWork;
+        if (shared != nullptr) {
+            shared->running.fetch_add(1, std::memory_order_relaxed);
+            if (--shared->places == 0) {
+                UnlinkSharedWork(*shared);
             }
         }
-        return nullptr;
+        return shared;
+    }
+
+    void ThreadPool::UnlinkSharedWork(const SharedWork& shared) {
+        SharedWork** link = &_sharedWork;
+        while (*link != &shared) {
+            link = &(*link)->next;
+        }
+        *link = shared.next;
+        _sharedWorkCount.fetch_sub(1, std::memory_order_relaxed);
     }
 
     void ThreadPool::AnnounceWork(size_t workersWanted) {
@@ -247,7 +286,7 @@ namespace BECore {
             // Before the queues: its caller waits for it inside a frame step
             if (SharedWork* shared = TryJoinSharedWork()) {
                 run(shared->work);
-                // The last touch: the caller's stack frame may be gone right after it
+                // The last touch: the owner may destroy the work right after it
                 shared->running.fetch_sub(1, std::memory_order_release);
                 continue;
             }

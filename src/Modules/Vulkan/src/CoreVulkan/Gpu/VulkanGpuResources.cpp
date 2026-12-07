@@ -4,6 +4,7 @@
 #include <CoreVulkan/Gpu/VulkanGpuBuffer.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/VulkanDevice.h>
+#include <CoreVulkan/VulkanTexturePipeline.h>
 
 namespace BECore {
 
@@ -29,6 +30,24 @@ namespace BECore {
             return layout;
         }
 
+        // How a shader reads a depth texture: the stored values, unfiltered (linear filtering of a depth format is not guaranteed)
+        VkSampler CreateDepthSampler(VkDevice device) {
+            VkSamplerCreateInfo samplerInfo{};
+            samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+            samplerInfo.magFilter = VK_FILTER_NEAREST;
+            samplerInfo.minFilter = VK_FILTER_NEAREST;
+            samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+            samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+
+            VkSampler sampler = VK_NULL_HANDLE;
+            if (vkCreateSampler(device, &samplerInfo, nullptr, &sampler) != VK_SUCCESS) {
+                return VK_NULL_HANDLE;
+            }
+            return sampler;
+        }
+
     }  // namespace
 
     VulkanGpuResources::~VulkanGpuResources() {
@@ -36,17 +55,18 @@ namespace BECore {
     }
 
     bool VulkanGpuResources::Initialize(const Setup& setup) {
-        ASSERT(_setup.device == nullptr && setup.device != nullptr);
+        ASSERT(_setup.device == nullptr && setup.device != nullptr && setup.texturePipeline != nullptr);
         _setup = setup;
         const VkDevice device = setup.device->GetDevice();
 
         _pipelineContext.device = device;
         _pipelineContext.colorFormat = setup.colorFormat;
-        _pipelineContext.textureSetLayout = setup.textureSetLayout;
+        _pipelineContext.textureSetLayout = setup.texturePipeline->GetDescriptorSetLayout();
         _pipelineContext.frameSetLayout = CreateFrameSetLayout(device, 1);
         _pipelineContext.emptySetLayout = CreateFrameSetLayout(device, 0);
-        if (_pipelineContext.frameSetLayout == VK_NULL_HANDLE || _pipelineContext.emptySetLayout == VK_NULL_HANDLE) {
-            LOG_ERROR("Vulkan: the descriptor set layouts of the GPU device could not be made");
+        _depthSampler = CreateDepthSampler(device);
+        if (_pipelineContext.frameSetLayout == VK_NULL_HANDLE || _pipelineContext.emptySetLayout == VK_NULL_HANDLE || _depthSampler == VK_NULL_HANDLE) {
+            LOG_ERROR("Vulkan: the descriptor set layouts and the depth sampler of the GPU device could not be made");
             Destroy();
             return false;
         }
@@ -67,6 +87,8 @@ namespace BECore {
         _renderPasses.Destroy();
         vkDestroyDescriptorSetLayout(device, _pipelineContext.frameSetLayout, nullptr);
         vkDestroyDescriptorSetLayout(device, _pipelineContext.emptySetLayout, nullptr);
+        vkDestroySampler(device, _depthSampler, nullptr);
+        _depthSampler = VK_NULL_HANDLE;
         _pipelineContext = {};
         _setup = {};
     }
@@ -93,7 +115,7 @@ namespace BECore {
         if (_setup.device == nullptr) {
             return {};
         }
-        return VulkanGpuDepthTexture::Create(*_setup.device, _retireQueue, _framebuffers, width, height);
+        return VulkanGpuDepthTexture::Create(*_setup.device, {_setup.texturePipeline, _depthSampler}, _retireQueue, _framebuffers, width, height);
     }
 
 }  // namespace BECore

@@ -32,6 +32,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 17. [The C++ rules](cpp-rules.md): the rules a C++ file of the engine follows, each with its reason and the code that obeys it, and where your Python goes next to the C++.
 18. [Where the data lives](where-the-data-lives.md): where each kind of file is, which file wins when two have the same name, how to change data without code, how a mistake in a file shows, and what the cook does for a release.
 19. [A tutorial](tutorial.md): play the demo's tour, read the steps that describe it, put its screen on a scene, write the C++ that answers for the game, keep the progress, and play the tour from a Python script.
+20. [A board](board.md): play the demo's board of tiles and pieces, read the zones, the node files and the view a game publishes, wire the pointer in data, write a layout of your own, and see what a game does to move onto it.
 
 ## Where to start
 

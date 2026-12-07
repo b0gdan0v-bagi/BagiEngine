@@ -62,13 +62,22 @@ namespace BECore::Tests {
         DepthFormat GetFormat() const override {
             return DepthFormat::Depth32Float;
         }
+        /// A recorded pass had it as its depth attachment
+        bool IsWritten() const {
+            return _written;
+        }
+        void MarkWritten() {
+            _written = true;
+        }
 
     private:
+        bool _written = false;
         uint32_t _width = 0;
         uint32_t _height = 0;
     };
 
-    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetTexture, SetConstants, SetViewport, SetScissor, DrawIndexed)
+    CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetFrameGeometry, SetTexture, SetDepthTexture, SetConstants, SetViewport, SetScissor,
+              DrawIndexed)
 
     /// One call of the recording part of IGpuDevice; only the fields of its kind are set
     struct GpuCommand {
@@ -77,8 +86,11 @@ namespace BECore::Tests {
         const IGpuPipeline* pipeline = nullptr;              ///< SetPipeline
         const IGpuBuffer* buffer = nullptr;                  ///< SetVertexBuffer, SetIndexBuffer
         IndexType indexType = IndexType::Uint32;             ///< SetIndexBuffer
-        uint32_t textureSlot = 0;                            ///< SetTexture
+        Vector<std::byte> frameVertices;                     ///< SetFrameGeometry
+        Vector<uint32_t> frameIndices;                       ///< SetFrameGeometry
+        uint32_t textureSlot = 0;                            ///< SetTexture, SetDepthTexture
         const ITexture* texture = nullptr;                   ///< SetTexture
+        const IGpuDepthTexture* depthTexture = nullptr;      ///< SetDepthTexture
         ConstantsSlot constantsSlot = ConstantsSlot::Frame;  ///< SetConstants
         Vector<std::byte> constants;                         ///< SetConstants: the bytes as they were passed
         Rect rect;                                           ///< SetViewport, SetScissor
@@ -90,11 +102,14 @@ namespace BECore::Tests {
     /// A DrawIndexed() with the state it saw: what a test of a renderer wants to read without replaying the commands
     struct RecordedDraw {
         const IGpuPipeline* pipeline = nullptr;
-        const IGpuBuffer* vertexBuffer = nullptr;
-        const IGpuBuffer* indexBuffer = nullptr;
+        const IGpuBuffer* vertexBuffer = nullptr;  ///< null when the vertices are frame geometry
+        const IGpuBuffer* indexBuffer = nullptr;   ///< null when the indices are frame geometry
         IndexType indexType = IndexType::Uint32;
+        Vector<std::byte> frameVertices;                          ///< the vertices of SetFrameGeometry(), empty with a vertex buffer
+        Vector<uint32_t> frameIndices;                            ///< the indices of SetFrameGeometry(), empty with an index buffer
         Array<Vector<std::byte>, kConstantsSlotCount> constants;  ///< by ConstantsSlot, the last block set (empty when none)
-        Array<const ITexture*, kMaxTextureSlots> textures{};
+        Array<const ITexture*, kMaxTextureSlots> textures{};      ///< null where a depth texture holds the slot
+        Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
         Rect viewport;  ///< as set in the pass; empty when none was (the whole target)
         Rect scissor;
         uint32_t indexCount = 0;
@@ -160,6 +175,11 @@ namespace BECore::Tests {
             _passOpen = true;
             _state = {};
             _passDesc = desc;
+            if (desc.depth) {
+                if (auto* depth = dynamic_cast<RecordedGpuDepthTexture*>(desc.depth->texture)) {
+                    depth->MarkWritten();
+                }
+            }
             GpuCommand command;
             command.kind = GpuCommandKind::BeginPass;
             command.pass = desc;
@@ -186,6 +206,10 @@ namespace BECore::Tests {
                 Fail("the pipeline and the pass disagree about the depth attachment");
                 return;
             }
+            if (_passDesc.colorAttachment != pipeline.GetDesc().colorAttachment) {
+                Fail("the pipeline and the pass disagree about the color attachment");
+                return;
+            }
             _state.pipeline = &pipeline;
             _state.constants = {};  // the layouts of two pipelines may differ
             _state.constantsSet = {};
@@ -204,6 +228,7 @@ namespace BECore::Tests {
                 return;
             }
             _state.vertexBuffer = &buffer;
+            _state.frameVertices.clear();
             GpuCommand command;
             command.kind = GpuCommandKind::SetVertexBuffer;
             command.buffer = &buffer;
@@ -220,10 +245,31 @@ namespace BECore::Tests {
             }
             _state.indexBuffer = &buffer;
             _state.indexType = type;
+            _state.frameIndices.clear();
             GpuCommand command;
             command.kind = GpuCommandKind::SetIndexBuffer;
             command.buffer = &buffer;
             command.indexType = type;
+            commands.push_back(std::move(command));
+        }
+
+        void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override {
+            if (!RequirePass("SetFrameGeometry")) {
+                return;
+            }
+            if (GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
+                Fail(valid.error());
+                return;
+            }
+            _state.vertexBuffer = nullptr;
+            _state.indexBuffer = nullptr;
+            _state.indexType = IndexType::Uint32;
+            _state.frameVertices.assign(vertices.begin(), vertices.end());
+            _state.frameIndices.assign(indices.begin(), indices.end());
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetFrameGeometry;
+            command.frameVertices = _state.frameVertices;
+            command.frameIndices = _state.frameIndices;
             commands.push_back(std::move(command));
         }
 
@@ -236,10 +282,37 @@ namespace BECore::Tests {
                 return;
             }
             _state.textures[slot] = &texture;
+            _state.depthTextures[slot] = nullptr;
             GpuCommand command;
             command.kind = GpuCommandKind::SetTexture;
             command.textureSlot = slot;
             command.texture = &texture;
+            commands.push_back(std::move(command));
+        }
+
+        void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override {
+            if (!RequirePass("SetDepthTexture")) {
+                return;
+            }
+            if (slot >= kMaxTextureSlots) {
+                Fail(Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
+                return;
+            }
+            if (_passDesc.depth && _passDesc.depth->texture == &texture) {
+                Fail("SetDepthTexture got the depth attachment of the open pass");
+                return;
+            }
+            const auto* recorded = dynamic_cast<const RecordedGpuDepthTexture*>(&texture);
+            if (recorded == nullptr || !recorded->IsWritten()) {
+                Fail("SetDepthTexture got a depth texture no earlier pass has written");
+                return;
+            }
+            _state.depthTextures[slot] = &texture;
+            _state.textures[slot] = nullptr;
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetDepthTexture;
+            command.textureSlot = slot;
+            command.depthTexture = &texture;
             commands.push_back(std::move(command));
         }
 
@@ -294,7 +367,7 @@ namespace BECore::Tests {
                 Fail("DrawIndexed without a pipeline");
                 return;
             }
-            if (_state.vertexBuffer == nullptr || _state.indexBuffer == nullptr) {
+            if ((_state.vertexBuffer == nullptr && _state.frameVertices.empty()) || (_state.indexBuffer == nullptr && _state.frameIndices.empty())) {
                 Fail("DrawIndexed without a vertex buffer and an index buffer");
                 return;
             }
@@ -305,13 +378,21 @@ namespace BECore::Tests {
                     return;
                 }
             }
+            const auto indexCapacity = static_cast<uint32_t>(_state.indexBuffer != nullptr ? _state.indexBuffer->GetDesc().size / IndexTypeSize(_state.indexType) : _state.frameIndices.size());
+            if (GpuValidation inside = ValidateIndexRange(indexCount, firstIndex, indexCapacity); !inside) {
+                Fail(inside.error());
+                return;
+            }
             RecordedDraw draw;
             draw.pipeline = _state.pipeline;
             draw.vertexBuffer = _state.vertexBuffer;
             draw.indexBuffer = _state.indexBuffer;
             draw.indexType = _state.indexType;
+            draw.frameVertices = _state.frameVertices;
+            draw.frameIndices = _state.frameIndices;
             draw.constants = _state.constants;
             draw.textures = _state.textures;
+            draw.depthTextures = _state.depthTextures;
             draw.viewport = _state.viewport;
             draw.scissor = _state.scissor;
             draw.indexCount = indexCount;
@@ -360,9 +441,12 @@ namespace BECore::Tests {
             const IGpuBuffer* vertexBuffer = nullptr;
             const IGpuBuffer* indexBuffer = nullptr;
             IndexType indexType = IndexType::Uint32;
+            Vector<std::byte> frameVertices;  // empty unless SetFrameGeometry() bound them
+            Vector<uint32_t> frameIndices;    // the same
             Array<Vector<std::byte>, kConstantsSlotCount> constants;
             Array<bool, kConstantsSlotCount> constantsSet{};
             Array<const ITexture*, kMaxTextureSlots> textures{};
+            Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
             Rect viewport;
             Rect scissor;
         };

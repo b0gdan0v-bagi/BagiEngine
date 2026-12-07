@@ -1,0 +1,85 @@
+#pragma once
+
+#include <BECore/Math/Vec3.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Types/Types.h>
+#include <Physics/PhysicsVec3.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class ColliderShapeBuilder;
+    class PhysicsWorld2D;
+
+    /**
+     * @brief The base of a shape of a body: that of the RigidBodyComponent of its node, else of the nearest node above with one; without one, and
+     * while it is disabled, it takes no part in the physics world
+     *
+     * The geometry is measured from the centre of the node's box moved by `offset`, in the space of the node, and is scaled by its scale and by
+     * those of the nodes up to the body and above it; the scales between its node and the node of the body are even and positive, else no shape
+     * is made. Two shapes meet when the layer of each is in the mask of the other.
+     */
+    class ColliderComponent : public IComponent {
+        BE_CLASS(ColliderComponent, ICON = shapes, CATEGORY = physics)
+    public:
+        ColliderComponent() = default;
+        ~ColliderComponent() override = default;
+
+        void OnAttached() override;
+        void OnDetached() override;
+        void OnPropertyWritten(StringView field) override;
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
+        bool HasOnDraw() const override {
+            return false;
+        }
+
+        [[nodiscard]] Vec3 GetOffset() const {
+            return _offset;
+        }
+        /// In kilograms per square metre: what the mass of a dynamic body is made of
+        [[nodiscard]] float GetDensity() const {
+            return _density;
+        }
+        [[nodiscard]] float GetFriction() const {
+            return _friction;
+        }
+        [[nodiscard]] float GetRestitution() const {
+            return _restitution;
+        }
+        /// True for a shape that pushes nothing and nothing pushes
+        [[nodiscard]] bool IsSensor() const {
+            return _sensor;
+        }
+        /// Empty is the layer "Default"
+        [[nodiscard]] PoolString GetCollisionLayer() const {
+            return _collisionLayer;
+        }
+        /// The layers the shape meets; empty is every one
+        [[nodiscard]] Span<const PoolString> GetCollisionMask() const {
+            return {_collisionMask.data(), _collisionMask.size()};
+        }
+
+        /// Gives @p builder the geometry of the shape
+        virtual void BuildShape(ColliderShapeBuilder& builder) const = 0;
+
+    private:
+        template <typename Record>
+        friend class PhysicsRecords;
+
+        BE_REFLECT_FIELD PhysicsVec3 _offset;
+        BE_REFLECT_FIELD float _density = 1.0f;
+        BE_REFLECT_FIELD float _friction = 0.6f;
+        BE_REFLECT_FIELD float _restitution = 0.0f;
+        BE_REFLECT_FIELD bool _sensor = false;
+        BE_REFLECT_FIELD PoolString _collisionLayer;
+        BE_REFLECT_FIELD Vector<PoolString> _collisionMask;
+        PhysicsWorld2D* _world = nullptr;  // where this component is registered
+        uint32_t _physicsRecord = 0;       // its record there
+    };
+
+}  // namespace BECore

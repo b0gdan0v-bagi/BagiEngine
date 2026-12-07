@@ -9,6 +9,10 @@ HEADER = textwrap.dedent("""\
         BE_CLASS(IThing, FACTORY_BASE)
         virtual void Touch() = 0;
     };
+    struct Middle : IThing {
+        BE_CLASS(Middle)
+        virtual int Weigh() const = 0;
+    };
     struct Plain {
         BE_CLASS(Plain)
         BE_REFLECT_FIELD int count = 0;
@@ -72,7 +76,7 @@ def test_the_file_includes_what_the_registration_uses(generated):
 
 
 def test_every_class_and_event_registers(generated):
-    for name in ("IThing", "Plain", "Thing", "Derived", "Shifted", "Ping"):
+    for name in ("IThing", "Plain", "Thing", "Middle", "Derived", "Shifted", "Ping"):
         assert registration(generated, name).count("TypeRegistry::GetInstance().Register(") == 1
 
 
@@ -88,6 +92,11 @@ def test_a_factory_class_names_the_base_that_gives_it_a_creator(generated):
 def test_an_abstract_factory_base_registers_without_a_factory_base(generated):
     # It registers in no factory, so it has no creator; the type is listed all the same
     assert "MakeTypeInfo<IThing, ::BECore::ReflectedParentOf<IThing>>()" in registration(generated, "IThing")
+
+
+def test_an_abstract_class_below_a_factory_base_gets_no_creator(generated):
+    assert "MakeTypeInfo<Middle, ::BECore::ReflectedParentOf<Middle>>()" in registration(generated, "Middle")
+    assert "_reg_Middle " not in generated
 
 
 def test_an_event_registers_with_no_parent_arguments(generated):
@@ -128,7 +137,7 @@ def test_a_derived_class_lists_only_its_own_event_members(generated):
 
 
 def test_a_class_without_event_members_has_no_event_table(generated):
-    for name in ("IThing", "Plain", "Thing", "Derived", "Shifted", "Ping"):
+    for name in ("IThing", "Plain", "Thing", "Middle", "Derived", "Shifted", "Ping"):
         assert "eventFields" not in traits(generated, name)
 
 

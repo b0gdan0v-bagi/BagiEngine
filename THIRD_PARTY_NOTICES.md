@@ -3,7 +3,9 @@
 BagiEngine itself is under the Beerware licence (`LICENSE`). Everything below was written by others and keeps its own licence. A game
 built on the engine contains the rows marked **ships** (always) or **ships if** (under the condition named); MIT, BSD, zlib, Apache 2.0
 and OFL ask that their notice goes with the binary, so a released game carries the licence files named in the column `Licence file`.
+A row marked **ships on the web** is part of a web page only ("Web builds"): no desktop or Android build contains it.
 The rows marked **build only** are tools or test code that never reach a player.
+What an APK takes from the NDK is in no table: whoever releases one also reads "Android builds".
 
 `CI/scripts/check_third_party_notices.py` (ctest `BagiThirdPartyNotices`) holds this file to the tree: every folder of `external/`,
 every module of `src/Modules/` without a `CLAUDE.md` of its own (the engine's own modules have one), every font of `assets/fonts/` and
@@ -11,9 +13,10 @@ every source file that calls itself vendored in its first lines must have a row,
 file. A new library adds its row here in the same commit.
 
 `CI/scripts/third_party_notices_bundle.py` writes the file a release build carries (`THIRD_PARTY_NOTICES.txt`) from these tables: every
-row except `build only` goes in with its condition, each licence text once; a licence kept in a source file goes in as an excerpt. A
+row except `build only` goes in with its condition, a row marked `ships on the web` only into a web build's file (`--platform web`),
+each licence text once; a licence kept in a source file goes in as an excerpt. A
 game's own `THIRD_PARTY_NOTICES.md` uses the same tables (paths relative to the game root, `In a game` read the same way) and adds its
-rows to the file.
+rows to the file. A row that ships without a licence file is a to-do for "Open points": the bundle only says that no file is included.
 
 ## Libraries
 
@@ -30,6 +33,7 @@ rows to the file.
 | `src/Modules/stb/stb_vorbis.c` | stb_vorbis (Sean Barrett) | 1.24 | public domain or MIT, the user's choice | `src/Modules/stb/stb_vorbis.c` (end of file) | ships |
 | `src/Modules/stb/stb_image.h` | stb_image (Sean Barrett) | 2.32 | public domain or MIT, the user's choice | `src/Modules/stb/stb_image.h` (end of file) | ships |
 | `src/Modules/dr_libs` | dr_flac (David Reid) | 0.13.4 | public domain or MIT No Attribution, the user's choice | `src/Modules/dr_libs/dr_flac.h` (end of file) | ships |
+| `src/Modules/box2d` | Box2D (Erin Catto) | 3.2.0 | MIT | `src/Modules/box2d/box2d/LICENSE` | ships |
 | `src/Modules/tracy` | Tracy Profiler client (Bartosz Taudul) | 0.15.0 | BSD 3-Clause; its `libbacktrace` BSD 3-Clause | `src/Modules/tracy/LICENSE` | ships if `ENGINE_PROFILER_TRACY` (profile builds only) |
 | `src/Widgets/Icons/IconsLucide.h` | IconFontCppHeaders (Juliette Foucaut, Doug Binks) | commit 780f044 | zlib | `src/Widgets/Icons/IconsLucide.h` (its header) | ships with the editor |
 | `external/SDL` | SDL 3 (Sam Lantinga and contributors) | release-3.2.0 | zlib (its `src/hidapi` is used under its BSD option) | `external/SDL/LICENSE.txt` | ships |
@@ -37,13 +41,57 @@ rows to the file.
 | `external/SDL_image/external/libwebp` | libwebp (Google), vendored by SDL_image | 1.3.2 | BSD 3-Clause | `external/SDL_image/external/libwebp/COPYING` | ships on desktop (`SDLIMAGE_WEBP`, off on the web) |
 | `external/SDL_image/external/libtiff` | libtiff, vendored by SDL_image | 4.6.0 | libtiff licence (BSD-like) | `external/SDL_image/external/libtiff/LICENSE.md` | ships on desktop where no system backend reads TIFF (Windows, Linux) |
 | `external/Vulkan-Headers` | Vulkan headers (Khronos) | 1.4.344 | Apache 2.0 or MIT | `external/Vulkan-Headers/LICENSE.md` | compiled in (headers only) |
-| `external/Vulkan-Loader` | Vulkan loader binaries (Khronos / LunarG SDK) | 1.4 (macOS `libvulkan.1.dylib`) | Apache 2.0 | none in the folder: see "Open points" | ships next to the executable with the Vulkan renderer |
+| `external/Vulkan-Loader` | Vulkan loader binaries (Khronos / LunarG SDK) | macOS `libvulkan.1.dylib`: 1.4.363 (LunarG Vulkan SDK 1.4.363.0); Windows `vulkan-1.dll`: from the Vulkan SDK of the build machine | Apache 2.0 | `external/Vulkan-Loader/LICENSE.txt` | ships next to the executable with the Vulkan renderer |
+| `external/Vulkan-Loader` | Parts of the Vulkan loader: cJSON 1.7.18 (Dave Gamble and cJSON contributors), the loader's JSON reader (Khronos, Valve, LunarG), dirent for Windows (Kevlin Henney) | those of the loader 1.4.363 | MIT; HPND (Kevlin Henney) for the Windows directory reader | `external/Vulkan-Loader/LICENSE-parts.txt` | ships inside the loader |
 | `external/googletest` | GoogleTest | 1.17.0 | BSD 3-Clause | `external/googletest/LICENSE` | build only (tests) |
-| `external/emsdk` | Emscripten SDK | 4.0.23 | MIT (Emscripten itself: MIT or University of Illinois NCSA) | `external/emsdk/LICENSE` | build only (the toolchain; its runtime in a web build is under the same licence) |
+| `external/emsdk` | Emscripten SDK | 4.0.23 | MIT (Emscripten itself: MIT or University of Illinois NCSA) | `external/emsdk/LICENSE` | build only (the toolchain; what it links into a web page is in "Web builds") |
+
+## Web builds
+
+What the Emscripten SDK puts into a page besides the code built from this tree. The path is the folder the SDK is installed into; the
+licence files are committed copies of the SDK's own texts (`web/licenses/README.md`).
+
+| Path | Component | Version | Licence | Licence file | In a game |
+|------|-----------|---------|---------|--------------|-----------|
+| `external/emsdk` | Emscripten runtime (Emscripten authors): the JavaScript runtime of the page and Emscripten's own system libraries (OpenGL ES over WebGL, HTML5, sockets, threads, WebSocket, IDBFS, stubs) | emsdk 4.0.23 | MIT or University of Illinois NCSA | `web/licenses/Emscripten-LICENSE.txt` | ships on the web |
+| `external/emsdk` | musl libc (Rich Felker and contributors), the C library as Emscripten builds it | 1.2.5 (emsdk 4.0.23) | MIT, with parts under other permissive terms | `web/licenses/musl-COPYRIGHT.txt` | ships on the web |
+| `external/emsdk` | LLVM runtime libraries: libc++, libc++abi and compiler-rt (the LLVM Project), with the llvm-libc headers libc++ uses | emsdk 4.0.23 | Apache 2.0 with LLVM Exceptions | `web/licenses/LLVM-LICENSE.txt` | ships on the web |
+| `external/emsdk` | dlmalloc (Doug Lea), the memory allocator | 2.8.6 (emsdk 4.0.23) | public domain (CC0) | `web/licenses/dlmalloc-LICENSE.txt` | ships on the web |
+
+## Android builds
+
+What an APK holds from the NDK and from SDL's Android template. This section is prose, not a table: nothing in it goes into a notices
+file. `<ndk>` is the NDK of the build (`mobile/CLAUDE.md`, "Build", says how it is found) and `<host>` its folder for
+the machine that builds (`darwin-x86_64`, `linux-x86_64`, `windows-x86_64`).
+
+From the NDK, linked into the libraries of the APK (the game's `lib<Game>.so`, `libSDL3.so` and `libSDL3_image.so`):
+
+- The LLVM runtime, in `lib<Game>.so` and `libSDL3.so`, each holding the parts it uses: libc++ (the preset `android` links it
+  statically, `c++_static`), libc++abi, libunwind and compiler-rt's builtins. Apache 2.0 with LLVM Exceptions; text:
+  `<ndk>/toolchains/llvm/prebuilt/<host>/NOTICE`.
+- bionic's start and end objects of a shared library, `crtbegin_so.o` and `crtend_so.o`, in all three. Their licence texts are in
+  `<ndk>/toolchains/llvm/prebuilt/<host>/sysroot/NOTICE`.
+
+SDL's build also compiles the NDK's cpufeatures into `libSDL3.so`'s link, where nothing references it under the engine's presets. The
+linker of `android-release` and `android-release-stats` drops it; the NDK does not ask a debug link to drop unused code, so an
+`android-debug` APK holds it in `libSDL3.so`. Its licence texts are the header of `<ndk>/sources/android/cpufeatures/cpu-features.c`
+(BSD-style, asks for the notice with binary distributions) and `<ndk>/sources/android/cpufeatures/NOTICE` (Apache 2.0).
+
+The system libraries that the APK's libraries load (libc, libm, libdl, liblog, libandroid, OpenGL ES, OpenSL ES) belong to the phone and
+are not in the APK.
+
+From SDL's Android template (`external/SDL/android-project`): the Java sources of `app/src/main/java/org/libsdl/app/`, compiled into
+`classes.dex`, and the resources of `app/src/main/res/`, among them the launcher icon `mipmap-*/ic_launcher.png`, which is SDL's logo. They
+have no licence header or file of their own: they are part of SDL, under `external/SDL/LICENSE.txt`, so SDL's row covers them and its
+text is in the APK's notices file.
+
+That file lies in the APK as `assets/THIRD_PARTY_NOTICES.txt`. No screen of the engine shows it (`unzip -p <apk>
+assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and it does not name the NDK's pieces above: whoever releases an APK takes
+the NDK's licence texts along with it, from the files named here.
 
 ## System libraries of the room server
 
-The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. A build with `ENGINE_WITH_POSTGRES` (the Linux image of a room server) also links the system's **libpq**, the client library of PostgreSQL (PostgreSQL Licence). Nothing of either is vendored, so they have no row above, and no game client links them: only a room server, its store check and the engine's tests do. The image of `tools/rooms/` installs both as Debian packages, with the libraries those depend on, under their own licences (`/usr/share/doc/*/copyright` in the image).
+The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. A build with `ENGINE_WITH_POSTGRES` (the Linux image of a room server) also links the system's **libpq**, the client library of PostgreSQL (PostgreSQL Licence). Nothing of either is vendored, so they have no row above, and no game client links them: only a room server, its store check and the engine's tests do. The image of `tools/rooms/` installs both as Debian packages, with the libraries those depend on, under their own licences (`/usr/share/doc/*/copyright` in the image). What these tables list goes with a server as with any headless program (`be_add_headless_executable`): into `<target>.notices.txt` next to it, which the image holds as `/app/THIRD_PARTY_NOTICES.txt`.
 
 ## Fonts
 
@@ -71,9 +119,9 @@ commit; it is never linked, copied into this repository or shipped. The structur
 
 ## Open points for the owner
 
-- **The Vulkan loader binaries** carry no licence file in `external/Vulkan-Loader` and no exact version (the macOS dylib says 1.4.0; the
-  Windows `vulkan-1.lib` none). The loader is Apache 2.0 (KhronosGroup/Vulkan-Loader): its `LICENSE.txt` should be added next to the
-  binaries, with the SDK version they came from.
+- **The Windows Vulkan loader**: the SDK version of the vendored `vulkan-1.lib` is unknown (`external/Vulkan-Loader/README.md`,
+  "Versions and licence"), and a Windows release should check that the loader of its `vulkan-1.dll` matches the parts listed in
+  `external/Vulkan-Loader/LICENSE-parts.txt`.
 - **SDL's `src/hidapi`** has three licence files (`LICENSE-bsd.txt`, `LICENSE-gpl3.txt`, `LICENSE-orig.txt`): it is used under BSD,
   as SDL does; nothing of the GPL option applies.
 - **{fmt}'s exception** lets a binary go without its notice; it is carried anyway with the others.

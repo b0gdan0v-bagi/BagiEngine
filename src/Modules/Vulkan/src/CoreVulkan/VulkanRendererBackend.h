@@ -1,18 +1,16 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
-#include <CoreVulkan/VulkanGeometryBuffer.h>
-#include <CoreVulkan/VulkanGeometryPipeline.h>
 #include <CoreVulkan/VulkanGpuTimer.h>
 #include <CoreVulkan/VulkanOffscreenOutput.h>
 #include <CoreVulkan/VulkanReadback.h>
-#include <CoreVulkan/VulkanRectPipeline.h>
 #include <CoreVulkan/VulkanRenderTarget.h>
 #include <CoreVulkan/VulkanSwapchain.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
@@ -40,6 +38,9 @@ namespace BECore {
      *   RenderPresentEvent -> Present(): open the pass when nothing did (an empty frame still clears) or when the back buffer is not left
      *                         ready to present, end the pass and the command buffer, submit, present
      * A skipped frame records nothing: every draw, SetRenderTarget and the ImGui render check that a frame is open.
+     *
+     * The 2D draws are the shared path over the backend's own IGpuDevice (GpuPainter2D), recorded into the 2D pass that is open: back buffer
+     * or bound render target.
      *
      * The passes of GetGpuDevice() are recorded into the same command buffer. One ends the open 2D pass: what comes after it opens the
      * back-buffer pass again in a form that loads the image, and the pass of a bound render target is resumed the same way when the pass of
@@ -73,11 +74,7 @@ namespace BECore {
         /// The next frame that is submitted copies its image, and its Present() waits for the GPU and calls back before it presents. Calls
         /// back at once with an error when the image cannot be copied (not started, or a surface that does not allow it)
         void RequestCapture(CaptureCallback callback) override;
-        void DrawFilledRect(float x, float y, float w, float h, const Color& color) override;
-        using IRenderer::DrawTexture;
-        void DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) override;
-        void DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) override;
-        /// Made on the first call after a start, so a 2D game makes nothing for it. Null before a start and when the back buffer is not sRGB
+        /// Made at the start, since the 2D draws go through it. Null before a start, and when the back buffer is not sRGB: only 2D works there
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
         using IRenderer::CreateTexture;
@@ -151,20 +148,19 @@ namespace BECore {
         void CountGpuDraw(PassKey<VulkanGpuDevice>, const ITexture* texture, uint64_t triangles) {
             CountDraw(texture, triangles);
         }
+        void CountGpuUpload(PassKey<VulkanGpuDevice>, uint64_t bytes) {
+            CountGeometryUpload(bytes);
+        }
 
     protected:
-        // One geometry draw of the quads gathered by the batcher (IRenderer), at the flush: under the scissor of the clip in effect then
+        // The whole minimum of IRenderer, for a batch and for a draw made at once: the painter records it into the open 2D pass
         void SubmitBatch(const RenderBatch& batch) override;
+        // Opens the 2D pass the draw goes into. False without one (a skipped frame, inside a pass of the GPU device) and for a clip that leaves
+        // nothing of the output
+        [[nodiscard]] bool PrepareDraw() override;
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
 
     private:
-        // The scissor of the next draw: the clip rect cut to the current extent, or the whole extent when nothing is
-        // clipped. False when the clip leaves nothing visible, so the draw is skipped.
-        bool ResolveScissor(VkRect2D& scissor) const;
-
-        // The descriptor set of a draw that has no texture: one white texel, made on first use. Null when it cannot be made.
-        VkDescriptorSet GetWhiteTextureDescriptorSet();
-
         // The back buffer: the current swapchain image, or the offscreen output
         VkRenderPass GetBackBufferRenderPass() const;
         VkFramebuffer GetBackBufferFramebuffer() const;
@@ -176,6 +172,8 @@ namespace BECore {
 
         // What both ways of starting need once the device and the back buffer exist
         bool InitializeFrameResources();
+        // Needs the command pool and the texture pipeline. False (logged) when the shared objects of the device cannot be made
+        bool CreateGpuDevice();
 
         bool CreateCommandPool();
         bool CreateCommandBuffers();
@@ -246,34 +244,22 @@ namespace BECore {
         void OnImGuiNewFrame();
         void OnImGuiRender();
 
-        // Writes the vertices (translation, then view transform, on the CPU; the opacity when @p fade) and the indices into the frame slot's
-        // geometry buffer and records one indexed draw under the scissor of the clip stack. The indices are valid. Returns the triangles drawn,
-        // 0 when the clip leaves nothing or the memory cannot be had.
-        size_t RecordGeometry(VkDescriptorSet descriptorSet, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY, const ViewTransform& view, bool fade);
-
-        // Draws take only straight alpha: logs once, the first time a draw comes with another blend mode, then draws as usual
-        void WarnIfBlendModeIgnored(BlendMode mode);
-
         VulkanDevice _device;
         VulkanSwapchain _swapchain;
         // The back buffer without a window, instead of the swapchain
         VulkanOffscreenOutput _offscreenOutput;
         // The copy of the back buffer for a capture
         VulkanReadback _readback;
-        VulkanRectPipeline _rectPipeline;
         VulkanTexturePipeline _texturePipeline;
-        VulkanGeometryPipeline _geometryPipeline;
-        // Vertices and indices of DrawGeometry(), a set per frame in flight (rewound in AcquireFrame())
-        VulkanGeometryBuffer _geometryBuffer;
-        // Freed in Destroy(), while the descriptor pool of the texture pipeline is still there
-        IntrusivePtr<ITexture> _whiteTexture;
         // FrameStats::gpuMs: a pair of timestamps per frame slot, read in AcquireFrame()
         VulkanGpuTimer _gpuTimer;
 
-        // Null until GetGpuDevice() is asked after a start
+        // From a successful start to Destroy()
         IntrusivePtr<VulkanGpuDevice> _gpuDevice;
-        // The shared objects of the device could not be made: not tried again until the next start
-        bool _gpuDeviceFailed = false;
+        // The 2D path over _gpuDevice. Reset before the device goes: its white texel has a set of the texture pipeline's pool
+        GpuPainter2D _painter;
+        // The open 2D pass is not the one the painter drew into last, or something else was recorded into it since
+        bool _painterNeedsNewPass = true;
         // Between a successful start and Destroy()
         bool _started = false;
 
@@ -296,7 +282,6 @@ namespace BECore {
         CaptureCallback _captureCallback;
         // Set when the submitted frame that Present() is about to finish answers the request: with how to read its copy, or why it has none
         Optional<std::expected<VulkanSwapchainPolicy::CaptureOrder, StringView>> _captureOutcome;
-        bool _blendWarned = false;
 
         VkCommandPool _commandPool = VK_NULL_HANDLE;
         Vector<VkCommandBuffer> _commandBuffers;

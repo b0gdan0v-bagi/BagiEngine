@@ -27,7 +27,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kIndicesPerTriangle = 3;
 
         bool MakeSemaphore(VkDevice device, VkSemaphore& semaphore) {
             VkSemaphoreCreateInfo semInfo{};
@@ -147,19 +146,7 @@ namespace BECore {
         // The render pass is kept for the life of the backend (a recreated swapchain keeps the format), so the colour space is decided once
         _linearColors = IsSrgbFormat(GetBackBufferFormat());
 
-        if (!_rectPipeline.Initialize(_device.GetDevice(), GetBackBufferRenderPass(), _linearColors)) {
-            return false;
-        }
-
-        if (!_texturePipeline.Initialize(_device.GetDevice(), GetBackBufferRenderPass(), _linearColors)) {
-            return false;
-        }
-
-        if (!_geometryPipeline.Initialize(_device.GetDevice(), GetBackBufferRenderPass(), _linearColors, _texturePipeline.GetDescriptorSetLayout())) {
-            return false;
-        }
-
-        if (!_geometryBuffer.Initialize(_device, kMaxFramesInFlight)) {
+        if (!_texturePipeline.Initialize(_device.GetDevice())) {
             return false;
         }
 
@@ -172,36 +159,35 @@ namespace BECore {
         if (!CreateSyncObjects()) {
             return false;
         }
+        if (!CreateGpuDevice()) {
+            return false;
+        }
         _gpuTimer.Initialize(_device, kMaxFramesInFlight);
 
-        // The geometry pipeline draws a batch in one call; the clip is the scissor of that call (SubmitBatch)
+        // The 2D path draws a batch in one call, with the clip as the scissor of that call
         SetBatchingEnabled(true);
         _started = true;
         return true;
     }
 
-    IGpuDevice* VulkanRendererBackend::GetGpuDevice() {
-        // The shaders write linear colours, which only an sRGB attachment encodes
-        if (!_gpuDevice && _started && _linearColors && !_gpuDeviceFailed) {
-            IntrusivePtr<VulkanGpuDevice> device = New<VulkanGpuDevice>();
-            const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), _texturePipeline.GetDescriptorSetLayout(), kMaxFramesInFlight, _currentFrame};
-            if (device->Initialize(*this, setup)) {
-                _gpuDevice = std::move(device);
-            } else {
-                _gpuDeviceFailed = true;
-            }
+    bool VulkanRendererBackend::CreateGpuDevice() {
+        IntrusivePtr<VulkanGpuDevice> device = New<VulkanGpuDevice>();
+        const VulkanGpuResources::Setup setup{&_device, _commandPool, GetBackBufferFormat(), &_texturePipeline, kMaxFramesInFlight, _currentFrame};
+        if (!device->Initialize(*this, setup)) {
+            LOG_ERROR("VulkanRendererBackend: the GPU device, which draws the 2D too, could not be made");
+            return false;
         }
-        return _gpuDevice.Get();
+        _gpuDevice = std::move(device);
+        return true;
+    }
+
+    IGpuDevice* VulkanRendererBackend::GetGpuDevice() {
+        // The 3D shaders write linear colours, which only an sRGB attachment encodes; the painter is told what the 2D pass has
+        return _started && _linearColors ? _gpuDevice.Get() : nullptr;
     }
 
     String VulkanRendererBackend::GetNoGpuDeviceReason() const {
-        if (!_started) {
-            return String("the Vulkan backend is not started");
-        }
-        if (!_linearColors) {
-            return String("the back buffer of the Vulkan backend is not sRGB");
-        }
-        return String("the shared GPU objects of the Vulkan backend could not be made");
+        return String(_started ? "the back buffer of the Vulkan backend is not sRGB" : "the Vulkan backend is not started");
     }
 
     VkRenderPass VulkanRendererBackend::GetBackBufferRenderPass() const {
@@ -269,19 +255,16 @@ namespace BECore {
 
             _gpuTimer.Destroy(vkDevice);
 
-            // Before the texture pipeline, whose set layout its pipelines were made with. A caller may still hold the device: it is inert now
+            // The painter first: what it made is the device's, and its white texel is a texture of this backend. Both before the texture
+            // pipeline, whose set layout and pools they use. A caller may still hold the device: it is inert now
+            _painter.Reset();
             if (_gpuDevice) {
                 _gpuDevice->Destroy();
                 _gpuDevice = {};
             }
 
-            // The white texel's descriptor set belongs to the texture pipeline's pool, so it goes first
-            _whiteTexture = {};
-            _geometryBuffer.Destroy(vkDevice);
             _readback.Destroy(vkDevice);
-            _rectPipeline.Destroy(vkDevice);
             _texturePipeline.Destroy(vkDevice);
-            _geometryPipeline.Destroy(vkDevice);
             // A device without a window has no swapchain extension, so not even a null swapchain may be destroyed on it
             if (_offscreen) {
                 _offscreenOutput.Destroy(vkDevice);
@@ -299,7 +282,6 @@ namespace BECore {
 
         // Nothing is left to record into
         _started = false;
-        _gpuDeviceFailed = false;
         _offscreen = false;
         _frameAcquired = false;
         _frameSubmitted = false;
@@ -446,11 +428,8 @@ namespace BECore {
 
         BE_PROFILE_SCOPE("Vulkan::BeginCommands");
 
-        // The fence of this slot was waited on above, so the GPU is done with the geometry of its last use
-        _geometryBuffer.BeginFrame(frameIdx);
-        if (_gpuDevice) {
-            _gpuDevice->BeginFrame(frameIdx);
-        }
+        // The fence of this slot was waited on above, so the GPU is done with the geometry and the constants of its last use
+        _gpuDevice->BeginFrame(frameIdx);
         _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         VkCommandBuffer cmd = _commandBuffers[frameIdx];
@@ -514,8 +493,8 @@ namespace BECore {
 
         VkRenderPass renderPass = GetBackBufferRenderPass();
         if (_backBufferLayout != VK_IMAGE_LAYOUT_UNDEFINED) {
-            // Only a pass of the GPU device leaves the image written between two of these, so it is there. The form that loads is compatible
-            // with the one that clears: the pipelines and the framebuffer serve both
+            // Only a pass of the GPU device leaves the image written between two of these. The form that loads is compatible with the one
+            // that clears: the pipelines and the framebuffer serve both
             VulkanGpuPassKey key;
             key.colorFormat = GetBackBufferFormat();
             key.colorLoadOp = PassLoadOp::Load;
@@ -547,6 +526,7 @@ namespace BECore {
 
         _currentExtent   = GetBackBufferExtent();
         _inSwapchainPass = true;
+        _painterNeedsNewPass = true;
     }
 
     void VulkanRendererBackend::EndSwapchainPass() {
@@ -559,6 +539,12 @@ namespace BECore {
     }
 
     std::expected<VulkanGpuTarget, StringView> VulkanRendererBackend::FindGpuTarget(PassKey<VulkanGpuDevice>, const PassDesc& desc) const {
+        VulkanGpuTarget target;
+        target.commandBuffer = _commandBuffers[_currentFrame];
+        if (!desc.colorAttachment) {
+            return target;
+        }
+
         VulkanRenderTarget* renderTarget = _boundTarget.Get();
         if (desc.target != nullptr) {
             renderTarget = dynamic_cast<VulkanRenderTarget*>(desc.target);
@@ -567,8 +553,6 @@ namespace BECore {
             }
         }
 
-        VulkanGpuTarget target;
-        target.commandBuffer = _commandBuffers[_currentFrame];
         target.renderTarget = renderTarget;
         // The layout of the content a load would keep, undefined when there is none
         VkImageLayout content = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -602,11 +586,12 @@ namespace BECore {
         } else if (_inOffscreenPass) {
             EndTargetPass();
         }
-        _gpuPassOnBackBuffer = target.renderTarget == nullptr;
+        // A depth-only pass has no colour view: it writes neither the back buffer nor a target
+        _gpuPassOnBackBuffer = target.colorView != VK_NULL_HANDLE && target.renderTarget == nullptr;
         if (target.renderTarget != nullptr) {
             target.renderTarget->MarkWritten(_writeEpoch);
             target.renderTarget->SetGpuDevice(_gpuDevice);
-        } else if (_offscreen && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED) {
+        } else if (_gpuPassOnBackBuffer && _offscreen && _backBufferLayout == VK_IMAGE_LAYOUT_UNDEFINED) {
             _offscreenOutput.RecordFrameBarrier(_commandBuffers[_currentFrame]);
         }
     }
@@ -923,106 +908,12 @@ namespace BECore {
     // Event handlers (translate engine render events to Vulkan calls)
     // =========================================================================
 
-    bool VulkanRendererBackend::ResolveScissor(VkRect2D& scissor) const {
-        scissor = VkRect2D{{0, 0}, _currentExtent};
+    bool VulkanRendererBackend::PrepareDraw() {
+        if (!EnsureDrawPass()) {
+            return false;
+        }
         const Optional<Rect> clip = GetClipRect();
-        if (!clip) {
-            return true;
-        }
-        const Optional<VkRect2D> clipped = ScissorWithin(*clip, _currentExtent);
-        scissor = clipped.value_or(scissor);
-        return clipped.has_value();
-    }
-
-    void VulkanRendererBackend::WarnIfBlendModeIgnored(BlendMode mode) {
-        if (_blendWarned || mode == BlendMode::Alpha) {
-            return;
-        }
-        _blendWarned = true;
-        LOG_WARNING("VulkanRendererBackend: the blend mode {} is not implemented, so straight alpha is used", EnumUtils<BlendMode>::ToString(mode));
-    }
-
-    void VulkanRendererBackend::DrawFilledRect(float x, float y, float w, float h, const Color& color) {
-        if (!EnsureDrawPass()) {
-            return;
-        }
-        WarnIfBlendModeIgnored(GetBlendMode());
-        VkRect2D scissor{};
-        if (!ResolveScissor(scissor)) {
-            return;
-        }
-        if (IsBatchingEnabled()) {
-            BatchRect(x, y, w, h, color);
-            return;
-        }
-        const Rect rect = GetViewTransform().ToOutput(x, y, w, h);
-        _rectPipeline.Draw(_commandBuffers[_currentFrame], rect.x, rect.y, rect.w, rect.h, ApplyOpacity(color), _currentExtent, scissor);
-        CountDraw(nullptr, kQuadTriangles);
-    }
-
-    void VulkanRendererBackend::DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) {
-        if (!EnsureDrawPass()) {
-            return;
-        }
-        WarnIfBlendModeIgnored(GetBlendMode());
-
-        auto* vkTexture = dynamic_cast<VulkanTexture*>(&texture);
-        if (!vkTexture || vkTexture->GetDescriptorSet() == VK_NULL_HANDLE) {
-            return;
-        }
-
-        VkRect2D scissor{};
-        if (!ResolveScissor(scissor)) {
-            return;
-        }
-        if (IsBatchingEnabled()) {
-            BatchTexture(texture, srcRect, dstX, dstY, dstW, dstH, tint);
-            return;
-        }
-
-        float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
-        if (srcRect && !srcRect->IsEmpty()) {
-            const float texW = vkTexture->GetWidth();
-            const float texH = vkTexture->GetHeight();
-            if (texW > 0.0f && texH > 0.0f) {
-                u0 = srcRect->x / texW;
-                v0 = srcRect->y / texH;
-                u1 = (srcRect->x + srcRect->w) / texW;
-                v1 = (srcRect->y + srcRect->h) / texH;
-            }
-        }
-
-        const Rect dst = GetViewTransform().ToOutput(dstX, dstY, dstW, dstH);
-
-        constexpr float kColorScale = 1.0f / 255.0f;
-        const Color faded = ApplyOpacity(tint);
-        VulkanTexturePipeline::PushConstants pc{};
-        pc.dstX    = dst.x;
-        pc.dstY    = dst.y;
-        pc.dstW    = dst.w;
-        pc.dstH    = dst.h;
-        pc.u0      = u0;
-        pc.v0      = v0;
-        pc.u1      = u1;
-        pc.v1      = v1;
-        pc.tintR   = static_cast<float>(faded.r) * kColorScale;
-        pc.tintG   = static_cast<float>(faded.g) * kColorScale;
-        pc.tintB   = static_cast<float>(faded.b) * kColorScale;
-        pc.tintA   = static_cast<float>(faded.a) * kColorScale;
-        pc.screenW = static_cast<float>(_currentExtent.width);
-        pc.screenH = static_cast<float>(_currentExtent.height);
-
-        _texturePipeline.Draw(_commandBuffers[_currentFrame], vkTexture->GetDescriptorSet(), pc, scissor);
-        CountDraw(&texture, kQuadTriangles);
-    }
-
-    VkDescriptorSet VulkanRendererBackend::GetWhiteTextureDescriptorSet() {
-        if (!_whiteTexture) {
-            constexpr uint8_t kWhiteTexel[4] = {255, 255, 255, 255};
-            _whiteTexture = CreateTexture(kWhiteTexel, 1, 1);
-        }
-        const auto* white = static_cast<const VulkanTexture*>(_whiteTexture.Get());
-        return white ? white->GetDescriptorSet() : VK_NULL_HANDLE;
+        return !clip || ScissorWithin(*clip, _currentExtent).has_value();
     }
 
     bool VulkanRendererBackend::CanDrawTexture(const ITexture& texture) const {
@@ -1035,89 +926,13 @@ namespace BECore {
         if (!EnsureDrawPass()) {
             return;
         }
-        WarnIfBlendModeIgnored(batch.blend);
-        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
-        if (batch.texture) {
-            const auto* vkTexture = dynamic_cast<const VulkanTexture*>(batch.texture.Get());
-            descriptorSet = vkTexture ? vkTexture->GetDescriptorSet() : VK_NULL_HANDLE;
-        } else {
-            descriptorSet = GetWhiteTextureDescriptorSet();
-        }
-        if (descriptorSet == VK_NULL_HANDLE) {
-            return;
-        }
-        // The vertices are in output pixels with the opacity applied already
-        RecordGeometry(descriptorSet, {batch.vertices.data(), batch.vertices.size()}, {batch.indices.data(), batch.indices.size()}, 0.0f, 0.0f, ViewTransform{}, false);
-    }
-
-    void VulkanRendererBackend::DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) {
-        Flush(BatchBreak::Unbatched);  // not batched, so the quads before it are drawn first
-        if (!EnsureDrawPass()) {
-            return;
-        }
-        WarnIfBlendModeIgnored(GetBlendMode());
-        if (vertices.empty() || indices.size() < kIndicesPerTriangle) {
-            return;
-        }
-
-        // A texture of another backend draws nothing, as in DrawTexture()
-        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
-        if (texture) {
-            const auto* vkTexture = dynamic_cast<const VulkanTexture*>(texture);
-            descriptorSet = vkTexture ? vkTexture->GetDescriptorSet() : VK_NULL_HANDLE;
-        } else {
-            descriptorSet = GetWhiteTextureDescriptorSet();
-        }
-        if (descriptorSet == VK_NULL_HANDLE) {
-            return;
-        }
-
-        const int vertexCount = static_cast<int>(vertices.size());
-        for (const int index : indices) {
-            if (index < 0 || index >= vertexCount) {
-                LOG_ERROR("VulkanRendererBackend: DrawGeometry got the index {} for {} vertices, so nothing is drawn", index, vertexCount);
-                return;
+        const bool newPass = std::exchange(_painterNeedsNewPass, false);
+        _gpuDevice->RecordInto2DPass({}, _commandBuffers[_currentFrame], _currentExtent, newPass, [this, &batch, newPass] {
+            if (newPass) {
+                _painter.NewPass(_currentExtent.width, _currentExtent.height, _linearColors);
             }
-        }
-
-        if (const size_t triangles = RecordGeometry(descriptorSet, vertices, indices, translateX, translateY, GetViewTransform(), true); triangles > 0) {
-            CountDraw(texture, triangles);
-        }
-    }
-
-    size_t VulkanRendererBackend::RecordGeometry(VkDescriptorSet descriptorSet, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY,
-                                                 const ViewTransform& view, bool fade) {
-        VkRect2D scissor{};
-        if (!ResolveScissor(scissor)) {
-            return 0;
-        }
-
-        // Only whole triangles are drawn, as in the SDL backend
-        const size_t indexCount = indices.size() - indices.size() % kIndicesPerTriangle;
-        VulkanGeometryBuffer::Allocation allocation;
-        const size_t vertexBytes = vertices.size() * sizeof(VulkanGeometryPipeline::Vertex);
-        const size_t indexBytes = indexCount * sizeof(uint32_t);
-        if (!_geometryBuffer.Allocate(_currentFrame, vertexBytes, indexBytes, allocation)) {
-            return 0;
-        }
-
-        auto* out = static_cast<VulkanGeometryPipeline::Vertex*>(allocation.vertices);
-        for (size_t i = 0; i < vertices.size(); ++i) {
-            const GeometryVertex& vertex = vertices[i];
-            const Color color = fade ? ApplyOpacity(vertex.color) : vertex.color;
-            const float x = (vertex.x + translateX) * view.scale + view.offsetX;
-            const float y = (vertex.y + translateY) * view.scale + view.offsetY;
-            out[i] = {x, y, color.r, color.g, color.b, color.a, vertex.u, vertex.v};
-        }
-        auto* outIndices = static_cast<uint32_t*>(allocation.indices);
-        for (size_t i = 0; i < indexCount; ++i) {
-            outIndices[i] = static_cast<uint32_t>(indices[i]);
-        }
-        CountGeometryUpload(vertexBytes + indexBytes);
-
-        _geometryPipeline.Draw(_commandBuffers[_currentFrame], descriptorSet, allocation.buffer, allocation.vertexOffset, allocation.indexOffset, static_cast<uint32_t>(indexCount), _currentExtent,
-                               scissor);
-        return indexCount / kIndicesPerTriangle;
+            _painter.Draw(*this, *_gpuDevice, batch, GetClipRect());
+        });
     }
 
     IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
@@ -1181,21 +996,10 @@ namespace BECore {
             vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
         }
 
-        VkViewport vp{};
-        vp.x        = 0.0f;
-        vp.y        = 0.0f;
-        vp.width    = static_cast<float>(ext.width);
-        vp.height   = static_cast<float>(ext.height);
-        vp.minDepth = 0.0f;
-        vp.maxDepth = 1.0f;
-        vkCmdSetViewport(cmd, 0, 1, &vp);
-
-        VkRect2D scissor{{0, 0}, ext};
-        vkCmdSetScissor(cmd, 0, 1, &scissor);
-
         _boundTarget->MarkWritten(_writeEpoch);
         _currentExtent   = ext;
         _inOffscreenPass = true;
+        _painterNeedsNewPass = true;
     }
 
     void VulkanRendererBackend::EndTargetPass() {
@@ -1301,6 +1105,7 @@ namespace BECore {
             return;
         }
         ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), GetCurrentCommandBuffer());
+        _painterNeedsNewPass = true;  // ImGui bound its own state
     }
 
 }  // namespace BECore

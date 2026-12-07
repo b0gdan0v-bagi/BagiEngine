@@ -35,129 +35,155 @@ namespace BECore {
         return taken;
     }
 
-    void IRenderer::DrawGeometry(ITexture* /*texture*/, Span<const GeometryVertex> /*vertices*/, Span<const int> /*indices*/, float /*translateX*/, float /*translateY*/) {
-        if (!_geometryWarned) {
-            _geometryWarned = true;
-            LOG_WARNING("IRenderer: this backend cannot draw geometry, so what needs it is not drawn");
+    RenderQuad IRenderer::MakeQuad(ITexture* texture, const Rect* srcRect, const Rect& rect, const Color& color, const DrawTransform& transform) const {
+        const ViewTransform& view = _viewTransform;
+        RenderQuad quad;
+        quad.texture = texture;
+        quad.source = srcRect;
+        quad.destination = view.ToOutput(rect.x, rect.y, rect.w, rect.h);
+        quad.color = ApplyOpacity(color);
+        quad.rotation = transform.rotation;
+        quad.pivotX = (transform.pivotX - rect.x) * view.scale;
+        quad.pivotY = (transform.pivotY - rect.y) * view.scale;
+        quad.flipX = transform.flipX;
+        quad.flipY = transform.flipY;
+        quad.unitRect = rect;
+        quad.unitPivot = Vec2{transform.pivotX, transform.pivotY};
+        quad.view = view;
+        return quad;
+    }
+
+    void IRenderer::DrawFilledRect(float x, float y, float w, float h, const Color& color) {
+        if (AcceptsDraws()) {
+            DrawQuad(MakeQuad(nullptr, nullptr, Rect{x, y, w, h}, color, DrawTransform{}));
         }
     }
 
-    namespace {
-        constexpr size_t kQuadCorners = 4;
-
-        constexpr Array<Vec2, 4> kRectUvs = {Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{0.0f, 1.0f}, Vec2{1.0f, 1.0f}};
-
-        Array<Vec2, 4> RectCorners(const Rect& rect) {
-            return {Vec2{rect.x, rect.y}, Vec2{rect.x + rect.w, rect.y}, Vec2{rect.x, rect.y + rect.h}, Vec2{rect.x + rect.w, rect.y + rect.h}};
+    void IRenderer::DrawTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) {
+        if (AcceptsDraws()) {
+            DrawQuad(MakeQuad(&texture, srcRect, Rect{dstX, dstY, dstW, dstH}, tint, DrawTransform{}));
         }
-
-        Array<Vec2, 4> MapToOutput(const Array<Vec2, 4>& corners, const ViewTransform& view) {
-            Array<Vec2, 4> mapped = corners;
-            for (Vec2& corner : mapped) {
-                corner = Vec2{corner.x * view.scale + view.offsetX, corner.y * view.scale + view.offsetY};
-            }
-            return mapped;
-        }
-    }  // namespace
+    }
 
     void IRenderer::DrawTransformedRect(float x, float y, float w, float h, const Color& color, const DrawTransform& transform) {
-        if (transform.IsIdentity()) {
-            DrawFilledRect(x, y, w, h, color);
-            return;
+        if (AcceptsDraws()) {
+            DrawQuad(MakeQuad(nullptr, nullptr, Rect{x, y, w, h}, color, transform));
         }
-        if (_batchingEnabled) {
-            BatchTransformedRect(x, y, w, h, color, transform);
-            return;
-        }
-        const auto corners = MakeTransformedQuad(Rect{x, y, w, h}, transform);
-        const Array<GeometryVertex, 4> vertices = {
-            GeometryVertex{corners[0].x, corners[0].y, color, kRectUvs[0].x, kRectUvs[0].y},
-            GeometryVertex{corners[1].x, corners[1].y, color, kRectUvs[1].x, kRectUvs[1].y},
-            GeometryVertex{corners[2].x, corners[2].y, color, kRectUvs[2].x, kRectUvs[2].y},
-            GeometryVertex{corners[3].x, corners[3].y, color, kRectUvs[3].x, kRectUvs[3].y},
-        };
-        DrawGeometry(nullptr, {vertices.data(), vertices.size()}, {kQuadIndexOrder.data(), kQuadIndexOrder.size()}, 0.0f, 0.0f);
     }
 
     void IRenderer::DrawTransformedTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint, const DrawTransform& transform) {
-        if (transform.IsIdentity()) {
-            DrawTexture(texture, srcRect, dstX, dstY, dstW, dstH, tint);
-            return;
+        if (AcceptsDraws()) {
+            DrawQuad(MakeQuad(&texture, srcRect, Rect{dstX, dstY, dstW, dstH}, tint, transform));
         }
+    }
+
+    void IRenderer::DrawQuad(const RenderQuad& quad) {
         if (_batchingEnabled) {
-            BatchTransformedTexture(texture, srcRect, dstX, dstY, dstW, dstH, tint, transform);
+            if (MayGather(quad)) {
+                AppendQuad(quad);
+                return;
+            }
+            Flush(BatchBreak::Unbatched);
+        }
+        // A native form may draw an upright texture without asking its size; a turned or mirrored one needs it
+        if (quad.texture != nullptr && quad.IsTransformed() && (quad.texture->GetWidth() <= 0.0f || quad.texture->GetHeight() <= 0.0f)) {
             return;
         }
-        const Optional<Array<Vec2, 4>> uvs = MakeQuadUvs(texture, srcRect, transform.flipX, transform.flipY);
+        DrawQuadNow(quad);
+    }
+
+    void IRenderer::DrawQuadNow(const RenderQuad& quad) {
+        const Optional<Array<Vec2, 4>> uvs = quad.MakeUvs();
         if (!uvs) {
             return;
         }
-        const auto corners = MakeTransformedQuad(Rect{dstX, dstY, dstW, dstH}, transform);
-        const Array<GeometryVertex, 4> vertices = {
-            GeometryVertex{corners[0].x, corners[0].y, tint, (*uvs)[0].x, (*uvs)[0].y},
-            GeometryVertex{corners[1].x, corners[1].y, tint, (*uvs)[1].x, (*uvs)[1].y},
-            GeometryVertex{corners[2].x, corners[2].y, tint, (*uvs)[2].x, (*uvs)[2].y},
-            GeometryVertex{corners[3].x, corners[3].y, tint, (*uvs)[3].x, (*uvs)[3].y},
-        };
-        DrawGeometry(&texture, {vertices.data(), vertices.size()}, {kQuadIndexOrder.data(), kQuadIndexOrder.size()}, 0.0f, 0.0f);
+        _immediate.texture = IntrusivePtr<ITexture>(quad.texture);
+        _immediate.blend = _blendMode;
+        _immediate.AddQuad(quad.MakeCorners(), *uvs, quad.color);
+        IRenderer::DrawGeometryNow(_immediate);
+        _immediate.Reset();
     }
 
-    void IRenderer::BatchRect(float x, float y, float w, float h, const Color& color) {
-        AppendQuad(nullptr, RectCorners(GetViewTransform().ToOutput(x, y, w, h)), kRectUvs, color);
-    }
-
-    void IRenderer::BatchTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint) {
-        if (const Optional<Array<Vec2, 4>> uvs = MakeQuadUvs(texture, srcRect, false, false)) {
-            AppendQuad(&texture, RectCorners(GetViewTransform().ToOutput(dstX, dstY, dstW, dstH)), *uvs, tint);
-        }
-    }
-
-    void IRenderer::BatchTransformedRect(float x, float y, float w, float h, const Color& color, const DrawTransform& transform) {
-        AppendQuad(nullptr, MapToOutput(MakeTransformedQuad(Rect{x, y, w, h}, transform), GetViewTransform()), kRectUvs, color);
-    }
-
-    void IRenderer::BatchTransformedTexture(ITexture& texture, const Rect* srcRect, float dstX, float dstY, float dstW, float dstH, const Color& tint, const DrawTransform& transform) {
-        if (const Optional<Array<Vec2, 4>> uvs = MakeQuadUvs(texture, srcRect, transform.flipX, transform.flipY)) {
-            AppendQuad(&texture, MapToOutput(MakeTransformedQuad(Rect{dstX, dstY, dstW, dstH}, transform), GetViewTransform()), *uvs, tint);
-        }
-    }
-
-    void IRenderer::AppendQuad(ITexture* texture, const Array<Vec2, 4>& corners, const Array<Vec2, 4>& uvs, const Color& color) {
-        if (IsClipEmpty()) {
+    void IRenderer::DrawGeometry(ITexture* texture, Span<const GeometryVertex> vertices, Span<const int> indices, float translateX, float translateY) {
+        if (!AcceptsDraws() || vertices.empty() || indices.size() < kIndicesPerTriangle) {
             return;
         }
-        const BlendMode blend = GetBlendMode();
-        const bool open = _batch.quads > 0;
+        const int vertexCount = static_cast<int>(vertices.size());
+        for (const int index : indices) {
+            if (index < 0 || index >= vertexCount) {
+                LOG_ERROR("IRenderer: DrawGeometry got the index {} for {} vertices, so nothing is drawn", index, vertexCount);
+                return;
+            }
+        }
+        const Span<const int> triangles = indices.first(indices.size() - indices.size() % kIndicesPerTriangle);
+
+        if (_batchingEnabled) {
+            if (MayGatherGeometry()) {
+                if (OpenBatch(texture, vertices.size(), 0)) {
+                    AppendTriangles(_batch, vertices, triangles, translateX, translateY);
+                    CountPrimitive(triangles.size() / kIndicesPerTriangle);
+                }
+                return;
+            }
+            Flush(BatchBreak::Unbatched);
+        }
+        _immediate.texture = IntrusivePtr<ITexture>(texture);
+        _immediate.blend = _blendMode;
+        AppendTriangles(_immediate, vertices, triangles, translateX, translateY);
+        DrawGeometryNow(_immediate);
+        _immediate.Reset();
+    }
+
+    void IRenderer::AppendTriangles(RenderBatch& batch, Span<const GeometryVertex> vertices, Span<const int> triangles, float translateX, float translateY) const {
+        const int first = static_cast<int>(batch.vertices.size());
+        for (const GeometryVertex& vertex : vertices) {
+            batch.vertices.push_back(GeometryVertex{(vertex.x + translateX) * _viewTransform.scale + _viewTransform.offsetX, (vertex.y + translateY) * _viewTransform.scale + _viewTransform.offsetY,
+                                                    ApplyOpacity(vertex.color), vertex.u, vertex.v});
+        }
+        for (const int index : triangles) {
+            batch.indices.push_back(first + index);
+        }
+    }
+
+    void IRenderer::DrawGeometryNow(const RenderBatch& draw) {
+        if (draw.texture && !CanDrawTexture(*draw.texture)) {
+            return;
+        }
+        CountDraw(draw.texture.Get(), draw.indices.size() / kIndicesPerTriangle);
+        SubmitBatch(draw);
+    }
+
+    void IRenderer::AppendQuad(const RenderQuad& quad) {
+        const Optional<Array<Vec2, 4>> uvs = quad.MakeUvs();
+        if (uvs && OpenBatch(quad.texture, uvs->size(), 1)) {
+            _batch.AddQuad(quad.MakeCorners(), *uvs, quad.color);
+            CountPrimitive(kQuadTriangles);
+        }
+    }
+
+    bool IRenderer::OpenBatch(ITexture* texture, size_t vertexCount, uint32_t quads) {
+        const BlendMode blend = _blendMode;
+        const bool open = !_batch.IsEmpty();
         const bool sameTexture = open && _batch.texture.Get() == texture;
         const bool sameKey = sameTexture && _batch.blend == blend;
-        // Asked when a quad opens a batch for a texture; a refused quad is dropped without disturbing the batch that is open
+        // Asked when a draw opens a batch for a texture; a refused one is dropped without disturbing the batch that is open
         if (!sameKey && texture != nullptr && !CanDrawTexture(*texture)) {
-            return;
+            return false;
         }
         if (open && !sameKey) {
             Flush(sameTexture ? BatchBreak::Blend : BatchBreak::Texture);
-        } else if (open && _batch.quads >= kMaxBatchQuads) {
+        } else if (open && (_batch.quads + quads > kMaxBatchQuads || _batch.vertices.size() + vertexCount > kMaxBatchVertices)) {
             Flush(BatchBreak::Full);
         }
-        if (_batch.quads == 0) {
+        if (_batch.IsEmpty()) {
             _batch.texture = IntrusivePtr<ITexture>(texture);
             _batch.blend = blend;
         }
-
-        const Color vertexColor = ApplyOpacity(color);
-        const int first = static_cast<int>(_batch.vertices.size());
-        for (size_t i = 0; i < kQuadCorners; ++i) {
-            _batch.vertices.push_back(GeometryVertex{corners[i].x, corners[i].y, vertexColor, uvs[i].x, uvs[i].y});
-        }
-        for (const int index : kQuadIndexOrder) {
-            _batch.indices.push_back(first + index);
-        }
-        ++_batch.quads;
-        CountPrimitive(kQuadTriangles);
+        return true;
     }
 
     void IRenderer::Flush(BatchBreak reason) {
-        if (_batch.quads == 0) {
+        if (_batch.IsEmpty()) {
             return;
         }
         CountSubmission(_batch.texture.Get());

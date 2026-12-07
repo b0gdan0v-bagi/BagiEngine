@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Mat4.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
@@ -26,9 +27,25 @@ namespace BECore {
         Vec4 tint;   ///< linear rgb and the alpha as 0 to 1
     };
 
+    /// ConstantsSlot::Frame of the depth-only pipeline that draws a shadow map; its Draw block is DrawConstants, of which the shader reads the model
+    struct ShadowPassConstants {
+        Mat4 lightViewProjection;  ///< projection * view of the light
+    };
+
+    /// ConstantsSlot::Frame of the shadowed lit pipeline (the shader `Lit3DShadowed`); its Draw block is DrawConstants
+    struct ShadowedFrameConstants {
+        FrameConstants lit;
+        Mat4 lightViewProjection;  ///< the one the shadow map was drawn with
+        Vec4 shadowParams;         ///< x: one texel of the map in UV; y: the depth bias in map depth units, which the shader grows with the slope; z, w: not read
+    };
+
+    static_assert(sizeof(ShadowPassConstants) == 64 && sizeof(ShadowedFrameConstants) == 192, "the layout of the shadow shaders' constants");
+    static_assert(sizeof(ShadowPassConstants) % kConstantsAlignment == 0 && sizeof(ShadowedFrameConstants) % kConstantsAlignment == 0, "a constant block is a multiple of kConstantsAlignment");
+    static_assert(sizeof(ShadowPassConstants) <= kMaxFrameConstantsBytes && sizeof(ShadowedFrameConstants) <= kMaxFrameConstantsBytes, "a Frame block fits its slot");
+    static_assert(std::is_trivially_copyable_v<ShadowPassConstants> && std::is_trivially_copyable_v<ShadowedFrameConstants>, "the bytes are copied to the device");
     static_assert(sizeof(FrameConstants) == 112 && sizeof(DrawConstants) == 80, "the layout of the lit shader's constants");
     static_assert(sizeof(FrameConstants) % kConstantsAlignment == 0 && sizeof(DrawConstants) % kConstantsAlignment == 0, "a constant block is a multiple of kConstantsAlignment");
-    static_assert(sizeof(FrameConstants) <= kMaxConstantsBytes && sizeof(DrawConstants) <= kMaxConstantsBytes, "a constant block fits kMaxConstantsBytes");
+    static_assert(sizeof(FrameConstants) <= kMaxFrameConstantsBytes && sizeof(DrawConstants) <= kMaxDrawConstantsBytes, "a constant block fits its slot");
     static_assert(std::is_trivially_copyable_v<FrameConstants> && std::is_trivially_copyable_v<DrawConstants>, "the bytes are copied to the device");
 
     namespace Details {
@@ -38,6 +55,7 @@ namespace BECore {
         constexpr float kSrgbScale = 1.055f;
         constexpr float kSrgbGamma = 2.4f;
         constexpr float kByteMax = 255.0f;
+        constexpr float kClipToUv = 0.5f;  // clip space is two units wide, UV one
     }  // namespace Details
 
     /// An sRGB byte (0 to 255) as a linear float (0 to 1): the exact piecewise curve of the sRGB standard
@@ -62,6 +80,12 @@ namespace BECore {
     /// must compute the same.
     [[nodiscard]] constexpr float LambertTerm(const Vec3& normal, const Vec3& toLight) {
         return std::max(0.0f, Dot(normal, toLight));
+    }
+
+    /// Where a point of the light's clip space (after the divide by w) lies in the shadow map: u to the right, v from the top row down, since
+    /// clip Y points up. The same on every backend; the shadowed lit Slang shader must compute the same.
+    [[nodiscard]] constexpr Vec2 ShadowMapUv(const Vec3& ndc) {
+        return {Details::kClipToUv + ndc.x * Details::kClipToUv, Details::kClipToUv - ndc.y * Details::kClipToUv};
     }
 
 }  // namespace BECore

@@ -1,0 +1,499 @@
+#include "SdlGpuDevice.h"
+
+#include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <CoreSdlGpu/SdlGpuRendererBackend.h>
+#include <SDL3/SDL_gpu.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr uint32_t kIndicesPerTriangle = 3;
+        constexpr uint32_t kVertexBufferSlot = 0;
+        constexpr uint32_t kFirstSamplerSlot = 0;
+        // SDL clamps the level of detail to this, so it only has to be past the longest chain
+        constexpr float kEveryMipLevel = 1000.0f;
+
+        SDL_GPULoadOp ToSdlLoadOp(PassLoadOp loadOp) {
+            switch (loadOp) {
+                case PassLoadOp::Clear:
+                    return SDL_GPU_LOADOP_CLEAR;
+                case PassLoadOp::Load:
+                    return SDL_GPU_LOADOP_LOAD;
+                case PassLoadOp::DontCare:
+                    return SDL_GPU_LOADOP_DONT_CARE;
+            }
+            return SDL_GPU_LOADOP_CLEAR;
+        }
+
+        // Trilinear and clamped to the edge, as the textures of the Vulkan backend are sampled
+        SDL_GPUSampler* CreateTextureSampler(SDL_GPUDevice& device) {
+            SDL_GPUSamplerCreateInfo info{};
+            info.min_filter = SDL_GPU_FILTER_LINEAR;
+            info.mag_filter = SDL_GPU_FILTER_LINEAR;
+            info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+            info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            info.max_lod = kEveryMipLevel;
+            return SDL_CreateGPUSampler(&device, &info);
+        }
+
+        // Nearest and without a comparison: the shader reads the stored depth and filters and compares itself
+        SDL_GPUSampler* CreateDepthSampler(SDL_GPUDevice& device) {
+            SDL_GPUSamplerCreateInfo info{};
+            info.min_filter = SDL_GPU_FILTER_NEAREST;
+            info.mag_filter = SDL_GPU_FILTER_NEAREST;
+            info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+            info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            return SDL_CreateGPUSampler(&device, &info);
+        }
+
+        void ReleaseSampler(SDL_GPUDevice* device, SDL_GPUSampler*& sampler) {
+            if (sampler) {
+                SDL_ReleaseGPUSampler(device, sampler);
+                sampler = nullptr;
+            }
+        }
+
+    }  // namespace
+
+    bool SdlGpuDevice::Initialize(SdlGpuRendererBackend& backend, SDL_GPUDevice& device, SdlGpuDriver driver, SdlGpuObjects& objects) {
+        _textureSampler = CreateTextureSampler(device);
+        _depthSampler = _textureSampler ? CreateDepthSampler(device) : nullptr;
+        if (!_depthSampler) {
+            LOG_ERROR("SdlGpuDevice: cannot make the samplers: {}", SDL_GetError());
+            ReleaseSampler(&device, _textureSampler);
+            return false;
+        }
+        _frameGeometry.Initialize(device);
+        _backend = &backend;
+        _device = &device;
+        _driver = driver;
+        _objects = &objects;
+        return true;
+    }
+
+    void SdlGpuDevice::Destroy() {
+        // A command buffer with an open pass can be neither submitted nor cancelled
+        if (_pass == SdlGpuPassState::Recording) {
+            SDL_EndGPURenderPass(_renderPass);
+        }
+        _pass = SdlGpuPassState::Closed;
+        _bound = {};
+        _frameGeometry.Destroy();
+        ReleaseSampler(_device, _textureSampler);
+        ReleaseSampler(_device, _depthSampler);
+        _backend = nullptr;
+        _device = nullptr;
+        _objects = nullptr;
+    }
+
+    void SdlGpuDevice::BeginFrame() {
+        _pass = SdlGpuPassState::Closed;
+        _bound = {};
+        _frameGeometry.BeginFrame();
+    }
+
+    void SdlGpuDevice::ClosePassAtPresent() {
+        if (_pass == SdlGpuPassState::Recording) {
+            Report(SdlGpuFault::PassOrder, "Present() found a pass still open (BeginPass() without EndPass()), it is ended");
+            EndPass();
+        }
+        _pass = SdlGpuPassState::Closed;
+    }
+
+    void SdlGpuDevice::RecordInto2DPass(PassKey<SdlGpuRendererBackend>, SDL_GPUCommandBuffer& commands, SDL_GPURenderPass& renderPass, uint32_t width, uint32_t height, bool newPass,
+                                        FunctionRef<void()> record) {
+        ASSERT(_backend != nullptr && _pass == SdlGpuPassState::Closed);
+        _pass = SdlGpuPassState::In2DPass;
+        _commands = &commands;
+        _renderPass = &renderPass;
+        _targetWidth = width;
+        _targetHeight = height;
+        _passHasColor = true;
+        _passDepth = nullptr;
+        if (newPass) {
+            // SDL has begun the pass with the viewport and the scissor of the whole target
+            _viewportEmpty = false;
+            _scissorEmpty = false;
+            _bound = {};
+        }
+        record();
+        _pass = SdlGpuPassState::Closed;
+    }
+
+    IntrusivePtr<IGpuBuffer> SdlGpuDevice::CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) {
+        if (!_backend) {
+            return {};
+        }
+        return SdlGpuBuffer::Create(*_device, *_objects, desc, initial);
+    }
+
+    std::expected<IntrusivePtr<IGpuPipeline>, String> SdlGpuDevice::CreatePipeline(const PipelineDesc& desc) {
+        if (!_backend) {
+            return std::unexpected(String("SDL GPU: the backend of the device is destroyed"));
+        }
+        std::expected<IntrusivePtr<SdlGpuPipeline>, String> pipeline = SdlGpuPipeline::Create(*_device, _driver, *_objects, desc);
+        if (!pipeline) {
+            return std::unexpected(std::move(pipeline.error()));
+        }
+        return IntrusivePtr<IGpuPipeline>(std::move(*pipeline));
+    }
+
+    IntrusivePtr<IGpuDepthTexture> SdlGpuDevice::CreateDepthTexture(uint32_t width, uint32_t height) {
+        if (!_backend) {
+            return {};
+        }
+        return SdlGpuDepthTexture::Create(*_device, *_objects, width, height);
+    }
+
+    void SdlGpuDevice::Report(SdlGpuFault fault, StringView reason) {
+        const uint32_t bit = 1u << +fault;
+        if ((_reportedFaults & bit) == 0) {
+            _reportedFaults |= bit;
+            LOG_ERROR("SdlGpuDevice: {}; the call is dropped (said once for this kind of fault)", reason);
+        }
+    }
+
+    bool SdlGpuDevice::RequirePass(StringView call) {
+        if (_backend != nullptr && _pass == SdlGpuPassState::Closed) {
+            Report(SdlGpuFault::PassOrder, Format("{} outside a pass", call));
+        }
+        return _pass == SdlGpuPassState::Recording || _pass == SdlGpuPassState::In2DPass;
+    }
+
+    void SdlGpuDevice::BeginPass(const PassDesc& desc) {
+        BE_PROFILE_SCOPE("SdlGpuDevice::BeginPass");
+        if (_backend == nullptr) {
+            return;
+        }
+        if (_pass != SdlGpuPassState::Closed) {
+            if (_pass == SdlGpuPassState::Recording) {
+                Report(SdlGpuFault::PassOrder, "BeginPass inside a pass");
+            }
+            return;
+        }
+        _backend->Flush();  // the 2D quads gathered before the pass are drawn before it
+        _backend->EndDrawPass({});
+        SDL_GPUCommandBuffer* commands = _backend->GetFrameCommands({});
+        if (!commands) {
+            _pass = SdlGpuPassState::Skipped;
+            return;
+        }
+        if (const GpuValidation valid = ValidatePassDesc(desc); !valid) {
+            Report(SdlGpuFault::Pass, valid.error());
+            return;
+        }
+        // Stays without a texture and a size in a depth-only pass
+        SdlGpuColorTarget target;
+        if (desc.colorAttachment) {
+            const std::expected<SdlGpuColorTarget, StringView> found = _backend->FindGpuColorTarget({}, desc);
+            if (!found) {
+                Report(SdlGpuFault::Pass, found.error());
+                return;
+            }
+            target = *found;
+        }
+
+        SdlGpuDepthTexture* depth = nullptr;
+        SDL_GPUDepthStencilTargetInfo depthInfo{};
+        if (desc.depth) {
+            depth = dynamic_cast<SdlGpuDepthTexture*>(desc.depth->texture);
+            if (depth == nullptr || !depth->IsOwnedBy(*_objects)) {
+                Report(SdlGpuFault::Pass, "the depth texture of the pass is not one of this device");
+                return;
+            }
+            if (!desc.colorAttachment) {
+                target.width = depth->GetWidth();
+                target.height = depth->GetHeight();
+            } else if (const GpuValidation fits = ValidateDepthSize(depth->GetWidth(), depth->GetHeight(), target.width, target.height); !fits) {
+                Report(SdlGpuFault::Pass, fits.error());
+                return;
+            }
+            // A texture nothing has written has no content to load
+            const bool loadsNothing = desc.depth->loadOp == PassLoadOp::Load && !depth->IsWritten();
+            depthInfo.texture = depth->GetSdlTexture();
+            depthInfo.clear_depth = desc.depth->clearValue;
+            depthInfo.load_op = ToSdlLoadOp(loadsNothing ? PassLoadOp::Clear : desc.depth->loadOp);
+            depthInfo.store_op = SDL_GPU_STOREOP_STORE;
+            depthInfo.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+            depthInfo.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        }
+
+        SDL_GPUColorTargetInfo colorInfo{};
+        colorInfo.texture = target.texture;
+        colorInfo.clear_color = SDL_FColor{target.clearColor.x, target.clearColor.y, target.clearColor.z, target.clearColor.w};
+        colorInfo.load_op = ToSdlLoadOp(target.loadOp);
+        colorInfo.store_op = SDL_GPU_STOREOP_STORE;
+
+        SDL_GPURenderPass* renderPass = SDL_BeginGPURenderPass(commands, desc.colorAttachment ? &colorInfo : nullptr, desc.colorAttachment ? 1 : 0, depth != nullptr ? &depthInfo : nullptr);
+        if (!renderPass) {
+            LOG_ERROR("SdlGpuDevice: cannot begin a pass: {}", SDL_GetError());
+            return;
+        }
+        if (desc.colorAttachment) {
+            _backend->MarkColorWritten({}, target.renderTarget);
+        }
+        if (depth != nullptr) {
+            depth->MarkWritten();
+        }
+        _pass = SdlGpuPassState::Recording;
+        _commands = commands;
+        _renderPass = renderPass;
+        _targetWidth = target.width;
+        _targetHeight = target.height;
+        _passHasColor = desc.colorAttachment;
+        _passDepth = depth;
+        // SDL starts a pass with the viewport and the scissor of the whole target
+        _viewportEmpty = false;
+        _scissorEmpty = false;
+        _bound = {};
+    }
+
+    void SdlGpuDevice::EndPass() {
+        if (_pass == SdlGpuPassState::Skipped) {
+            _pass = SdlGpuPassState::Closed;
+            return;
+        }
+        if (!RequirePass("EndPass")) {
+            return;
+        }
+        SDL_EndGPURenderPass(_renderPass);
+        _pass = SdlGpuPassState::Closed;
+        _bound = {};
+    }
+
+    void SdlGpuDevice::SetPipeline(IGpuPipeline& pipeline) {
+        if (!RequirePass("SetPipeline")) {
+            return;
+        }
+        auto* sdlPipeline = dynamic_cast<SdlGpuPipeline*>(&pipeline);
+        if (sdlPipeline == nullptr || !sdlPipeline->IsOwnedBy(*_objects)) {
+            Report(SdlGpuFault::Pipeline, "the pipeline is not one of this device");
+            return;
+        }
+        if (const GpuValidation fits = ValidatePipelineInPass(sdlPipeline->GetDesc(), _passHasColor, _passDepth != nullptr); !fits) {
+            Report(SdlGpuFault::Pipeline, fits.error());
+            return;
+        }
+        SDL_BindGPUGraphicsPipeline(_renderPass, sdlPipeline->GetSdlPipeline());
+        _bound.pipeline = IntrusivePtr<SdlGpuPipeline>(sdlPipeline);
+        _bound.constantsSet = {};  // SDL keeps what was pushed, the contract does not
+        _bound.staleTextures = true;
+    }
+
+    void SdlGpuDevice::SetVertexBuffer(IGpuBuffer& buffer) {
+        if (!RequirePass("SetVertexBuffer")) {
+            return;
+        }
+        const auto* sdlBuffer = dynamic_cast<const SdlGpuBuffer*>(&buffer);
+        if (sdlBuffer == nullptr || !sdlBuffer->IsOwnedBy(*_objects) || buffer.GetDesc().usage != BufferUsage::Vertex) {
+            Report(SdlGpuFault::Buffer, "SetVertexBuffer got no vertex buffer of this device");
+            return;
+        }
+        const SDL_GPUBufferBinding binding{sdlBuffer->GetSdlBuffer(), 0};
+        SDL_BindGPUVertexBuffers(_renderPass, kVertexBufferSlot, &binding, 1);
+        _bound.hasVertexBuffer = true;
+    }
+
+    void SdlGpuDevice::SetIndexBuffer(IGpuBuffer& buffer, IndexType type) {
+        if (!RequirePass("SetIndexBuffer")) {
+            return;
+        }
+        const auto* sdlBuffer = dynamic_cast<const SdlGpuBuffer*>(&buffer);
+        if (sdlBuffer == nullptr || !sdlBuffer->IsOwnedBy(*_objects) || buffer.GetDesc().usage != BufferUsage::Index) {
+            Report(SdlGpuFault::Buffer, "SetIndexBuffer got no index buffer of this device");
+            return;
+        }
+        const SDL_GPUBufferBinding binding{sdlBuffer->GetSdlBuffer(), 0};
+        SDL_BindGPUIndexBuffer(_renderPass, &binding, type == IndexType::Uint16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        _bound.indexCapacity = buffer.GetDesc().size / IndexTypeSize(type);
+    }
+
+    void SdlGpuDevice::SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) {
+        if (!RequirePass("SetFrameGeometry")) {
+            return;
+        }
+        if (const GpuValidation valid = ValidateFrameGeometry(vertices.size(), indices.size()); !valid) {
+            Report(SdlGpuFault::Buffer, valid.error());
+            return;
+        }
+        const Span<const std::byte> indexBytes{reinterpret_cast<const std::byte*>(indices.data()), indices.size_bytes()};
+        const Optional<SdlGpuFrameGeometry::Range> range = _frameGeometry.Add(vertices, indexBytes);
+        if (!range) {
+            // Logged. A draw that follows is dropped, not made of the geometry bound before
+            _bound.hasVertexBuffer = false;
+            _bound.indexCapacity = 0;
+            return;
+        }
+        const SDL_GPUBufferBinding vertexBinding{range->vertices, range->vertexOffset};
+        SDL_BindGPUVertexBuffers(_renderPass, kVertexBufferSlot, &vertexBinding, 1);
+        const SDL_GPUBufferBinding indexBinding{range->indices, range->indexOffset};
+        SDL_BindGPUIndexBuffer(_renderPass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        _bound.hasVertexBuffer = true;
+        _bound.indexCapacity = static_cast<uint32_t>(indices.size());
+        _backend->CountGpuUpload({}, vertices.size() + indexBytes.size());
+    }
+
+    void SdlGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+        if (!RequirePass("SetTexture")) {
+            return;
+        }
+        if (!CheckSlot(slot)) {
+            return;
+        }
+        auto* sdlTexture = dynamic_cast<SdlGpuTexture*>(&texture);
+        if (sdlTexture == nullptr || !sdlTexture->IsOwnedBy(*_objects)) {
+            Report(SdlGpuFault::Texture, "SetTexture got no loaded texture of this backend");
+            return;
+        }
+        _bound.textures[slot] = IntrusivePtr<SdlGpuTexture>(sdlTexture);
+        _bound.depthTextures[slot] = {};
+        _bound.staleTextures = true;
+    }
+
+    void SdlGpuDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
+        if (!RequirePass("SetDepthTexture") || !CheckSlot(slot)) {
+            return;
+        }
+        auto* depth = dynamic_cast<SdlGpuDepthTexture*>(&texture);
+        if (depth == nullptr || !depth->IsOwnedBy(*_objects)) {
+            Report(SdlGpuFault::Texture, "SetDepthTexture got no depth texture of this device");
+            return;
+        }
+        if (_passDepth == depth) {
+            Report(SdlGpuFault::Texture, "SetDepthTexture got the depth attachment of the open pass");
+            return;
+        }
+        if (!depth->IsWritten()) {
+            Report(SdlGpuFault::Texture, "SetDepthTexture got a depth texture no earlier pass has written");
+            return;
+        }
+        _bound.depthTextures[slot] = IntrusivePtr<SdlGpuDepthTexture>(depth);
+        _bound.textures[slot] = {};
+        _bound.staleTextures = true;
+    }
+
+    void SdlGpuDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {
+        if (!RequirePass("SetConstants")) {
+            return;
+        }
+        if (!_bound.pipeline) {
+            Report(SdlGpuFault::Constants, "SetConstants without a pipeline");
+            return;
+        }
+        if (const GpuValidation valid = ValidateConstants(_bound.pipeline->GetDesc(), slot, bytes.size()); !valid) {
+            Report(SdlGpuFault::Constants, valid.error());
+            return;
+        }
+        if (bytes.empty()) {
+            return;  // the pipeline declares no such block
+        }
+        // A block is read by both stages, and SDL keeps a slot per stage
+        const auto size = static_cast<Uint32>(bytes.size());
+        SDL_PushGPUVertexUniformData(_commands, +slot, bytes.data(), size);
+        SDL_PushGPUFragmentUniformData(_commands, +slot, bytes.data(), size);
+        _bound.constantsSet[+slot] = true;
+    }
+
+    void SdlGpuDevice::SetViewport(const Rect& rect) {
+        if (!RequirePass("SetViewport")) {
+            return;
+        }
+        const Optional<Rect> inside = ViewportInTarget(rect, _targetWidth, _targetHeight);
+        _viewportEmpty = !inside;
+        if (!inside) {
+            return;
+        }
+        const SDL_GPUViewport viewport{inside->x, inside->y, inside->w, inside->h, 0.0f, 1.0f};
+        SDL_SetGPUViewport(_renderPass, &viewport);
+    }
+
+    void SdlGpuDevice::SetScissor(const Rect& rect) {
+        if (!RequirePass("SetScissor")) {
+            return;
+        }
+        // A scissor without a pixel is not handed to SDL: the draws are dropped instead
+        const Optional<GpuPixelRect> inside = ScissorInTarget(rect, _targetWidth, _targetHeight);
+        _scissorEmpty = !inside;
+        if (!inside) {
+            return;
+        }
+        const SDL_Rect scissor{static_cast<int>(inside->x), static_cast<int>(inside->y), static_cast<int>(inside->width), static_cast<int>(inside->height)};
+        SDL_SetGPUScissor(_renderPass, &scissor);
+    }
+
+    bool SdlGpuDevice::CheckSlot(uint32_t slot) {
+        if (slot >= kMaxTextureSlots) {
+            Report(SdlGpuFault::Texture, Format("texture slot {} is past the {} slots", slot, kMaxTextureSlots));
+            return false;
+        }
+        return true;
+    }
+
+    bool SdlGpuDevice::HasAllInputs() {
+        if (const GpuValidation set = ValidateConstantsSet(_bound.pipeline->GetDesc(), _bound.constantsSet); !set) {
+            Report(SdlGpuFault::Draw, set.error());
+            return false;
+        }
+        for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
+            if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
+                Report(SdlGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void SdlGpuDevice::BindTextures() {
+        const uint32_t count = _bound.pipeline->GetTextureSlotCount();
+        if (!_bound.staleTextures || count == 0) {
+            return;
+        }
+        Array<SDL_GPUTextureSamplerBinding, kMaxTextureSlots> bindings{};
+        for (uint32_t slot = 0; slot < count; ++slot) {
+            if (_bound.textures[slot]) {
+                bindings[slot] = {_bound.textures[slot]->GetSdlTexture(), _textureSampler};
+            } else {
+                bindings[slot] = {_bound.depthTextures[slot]->GetSdlTexture(), _depthSampler};
+            }
+        }
+        SDL_BindGPUFragmentSamplers(_renderPass, kFirstSamplerSlot, bindings.data(), count);
+        _bound.staleTextures = false;
+    }
+
+    void SdlGpuDevice::DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) {
+        if (!RequirePass("DrawIndexed")) {
+            return;
+        }
+        if (!_bound.pipeline) {
+            Report(SdlGpuFault::Draw, "DrawIndexed without a pipeline");
+            return;
+        }
+        if (!_bound.hasVertexBuffer || _bound.indexCapacity == 0) {
+            Report(SdlGpuFault::Draw, "DrawIndexed without a vertex buffer and an index buffer");
+            return;
+        }
+        if (!HasAllInputs()) {
+            return;
+        }
+        if (const GpuValidation inside = ValidateIndexRange(indexCount, firstIndex, _bound.indexCapacity); !inside) {
+            Report(SdlGpuFault::Draw, inside.error());
+            return;
+        }
+        if (indexCount == 0 || _viewportEmpty || _scissorEmpty) {
+            return;
+        }
+        BindTextures();
+        SDL_DrawGPUIndexedPrimitives(_renderPass, indexCount, 1, firstIndex, vertexOffset, 0);
+        if (_pass == SdlGpuPassState::Recording) {
+            const ITexture* texture = _bound.pipeline->GetTextureSlotCount() > 0 ? _bound.textures[0].Get() : nullptr;
+            _backend->CountGpuDraw({}, texture, indexCount / kIndicesPerTriangle);
+        }
+    }
+
+}  // namespace BECore

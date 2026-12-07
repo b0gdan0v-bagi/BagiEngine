@@ -9,7 +9,7 @@ namespace BECore {
 
         // A draw that needs more gets a bigger buffer of its own
         constexpr VkDeviceSize kDefaultChunkBytes = 1024 * 1024;
-        // Vertices are 20 bytes and indices 4, so every piece starts on a multiple of 4
+        // What a 32-bit index and the components of a vertex ask of an offset
         constexpr VkDeviceSize kAlignment = 4;
 
         VkDeviceSize AlignUp(VkDeviceSize value) {

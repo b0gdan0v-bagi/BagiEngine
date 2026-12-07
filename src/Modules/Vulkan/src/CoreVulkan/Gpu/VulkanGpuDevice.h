@@ -4,9 +4,13 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/PassKey.h>
+#include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
 #include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
+#include <CoreVulkan/VulkanGeometryBuffer.h>
 #include <CoreVulkan/VulkanTexture.h>
 #include <cstddef>
 #include <cstdint>
@@ -15,21 +19,21 @@
 
 namespace BECore {
 
-    class VulkanGpuDepthTexture;
     class VulkanRendererBackend;
     class VulkanRenderTarget;
 
-    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing
-    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped)
+    /// The pass of a VulkanGpuDevice. Closed: no pass. Skipped: a pass of a frame that records nothing. In2DPass: inside RecordInto2DPass()
+    CORE_ENUM(VulkanGpuPassState, uint8_t, Closed, Recording, Skipped, In2DPass)
 
     /// The kinds of calls a VulkanGpuDevice drops, each logged once
     CORE_ENUM(VulkanGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
 
-    /// The colour attachment a pass of the device draws into, as the backend resolves it for a PassDesc
+    /// The colour attachment a pass of the device draws into, as the backend resolves it for a PassDesc. A depth-only pass has none: only the
+    /// command buffer is set, and the device takes the extent from the depth texture
     struct VulkanGpuTarget {
         VkCommandBuffer commandBuffer = VK_NULL_HANDLE;  ///< of the frame
         VulkanRenderTarget* renderTarget = nullptr;      ///< null for the back buffer
-        VkImageView colorView = VK_NULL_HANDLE;
+        VkImageView colorView = VK_NULL_HANDLE;          ///< null for a depth-only pass
         VkExtent2D extent = {};
         PassLoadOp colorLoadOp = PassLoadOp::Clear;               ///< what the content of the image allows of the one asked for
         VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;  ///< of the image when the pass begins
@@ -59,12 +63,22 @@ namespace BECore {
         /// A pass the caller left open is ended (and said so), before the frame is
         void ClosePassAtPresent();
 
+        /// Calls @p record while the recording calls go into the 2D pass the backend has open in @p cmd, over a target of @p extent: the way in of
+        /// the 2D path (GpuPainter2D). It is no pass of the device, so IsRecordingPass() stays false, and its draws are not counted: the renderer
+        /// counted the batch. @p newPass: it is not the pass of the call before, or something else recorded into it since; then nothing counts as
+        /// bound, and the viewport and the scissor become the whole target
+        void RecordInto2DPass(PassKey<VulkanRendererBackend>, VkCommandBuffer cmd, VkExtent2D extent, bool newPass, FunctionRef<void()> record);
+
         /// True between a BeginPass() and its EndPass() that record
         [[nodiscard]] bool IsRecordingPass() const {
             return _pass == VulkanGpuPassState::Recording;
         }
         [[nodiscard]] VulkanGpuResources& GetResources() {
             return _resources;
+        }
+        /// The bytes of the memory behind SetFrameGeometry(), over every frame slot
+        [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
+            return _frameGeometry.GetCapacity();
         }
 
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override {
@@ -82,7 +96,9 @@ namespace BECore {
         void SetPipeline(IGpuPipeline& pipeline) override;
         void SetVertexBuffer(IGpuBuffer& buffer) override;
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
+        void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
+        void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
         void SetViewport(const Rect& rect) override;
         void SetScissor(const Rect& rect) override;
@@ -93,7 +109,9 @@ namespace BECore {
         struct Bound {
             // Held, so that a release in the middle of a pass leaves no dangling pointer
             IntrusivePtr<VulkanGpuPipeline> pipeline;
+            // A slot holds one of the two at most
             Array<IntrusivePtr<VulkanTexture>, kMaxTextureSlots> textures;
+            Array<IntrusivePtr<VulkanGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
             bool hasVertexBuffer = false;
             uint32_t indexCapacity = 0;  ///< indices the bound index buffer holds; 0 without one
@@ -112,13 +130,17 @@ namespace BECore {
         VulkanRendererBackend* _backend = nullptr;
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
+        VulkanGeometryBuffer _frameGeometry;
+        VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
         uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault
 
         VulkanGpuPassState _pass = VulkanGpuPassState::Closed;
         VkCommandBuffer _cmd = VK_NULL_HANDLE;
         VkExtent2D _extent = {};
-        bool _passHasDepth = false;
+        bool _passHasColor = false;
+        // The depth attachment of the open pass, null without one. Compared with, never read through
+        const IGpuDepthTexture* _passDepth = nullptr;
         // The viewport covers no pixel of the target, so the draws show nothing
         bool _viewportEmpty = false;
         Bound _bound;

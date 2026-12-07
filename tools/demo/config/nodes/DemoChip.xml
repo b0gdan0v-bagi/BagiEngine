@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<!-- A chip of the ring of the board scene -->
+<node contentVersion="8" name="DemoChip">
+  <components>
+    <component type="TransformComponent" x="0" y="0" />
+    <component type="RectComponent" width="40" height="40" />
+    <component type="ItemStatesComponent">
+      <states>
+        <state name="selected" duration="0.2" scale="1.25">
+          <set>
+            <override node="Mark" value="true" />
+          </set>
+        </state>
+        <state name="danger" duration="0.3">
+          <set>
+            <override node="Mark" value="true" />
+            <override node="Mark" component="QuadRendererComponent" property="color" value="230,80,60,190" />
+          </set>
+        </state>
+      </states>
+      <hidden>
+        <node value="Mark" />
+      </hidden>
+    </component>
+  </components>
+  <children>
+    <node name="Shadow" layer="-1">
+      <components>
+        <component type="TransformComponent" x="10" y="32" />
+        <component type="RectComponent" width="26" height="8" />
+        <component type="QuadRendererComponent">
+          <color r="0" g="0" b="0" a="120" />
+        </component>
+      </components>
+    </node>
+    <node name="Mark">
+      <components>
+        <component type="TransformComponent" x="0" y="0" />
+        <component type="RectComponent" width="40" height="40" />
+        <component type="QuadRendererComponent">
+          <color r="255" g="214" b="90" a="170" />
+        </component>
+      </components>
+    </node>
+    <node name="Face">
+      <components>
+        <component type="TransformComponent" x="2" y="2" />
+        <component type="RectComponent" width="36" height="36" />
+        <component type="ItemFaceComponent" spritePrefix="Demo" />
+        <component type="SpriteRendererComponent" fit="Contain" />
+      </components>
+    </node>
+  </children>
+</node>

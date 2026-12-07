@@ -47,6 +47,10 @@ namespace BECore {
         return _parent;
     }
 
+    Scene* SceneNode::TryGetScene() const {
+        return IsTakenOut() ? nullptr : _scene;
+    }
+
     bool SceneNode::IsDescendantOf(const SceneNode& ancestor) const {
         for (const SceneNode* node = _parent; node != nullptr; node = node->_parent) {
             if (node == &ancestor) {
@@ -76,6 +80,10 @@ namespace BECore {
 
         if (reverseIt != _children.rend()) {
             const auto it = _children.begin() + (_children.rend() - reverseIt - 1);
+            // While the subtree still stands where it was; one that was out of the live tree already has been told
+            if ((*it)->TryGetScene() != nullptr) {
+                (*it)->NotifyDetachedSubtree();
+            }
             // The draw list must not outlive the removed subtree, and its components leave the update lists
             if (_scene) {
                 _scene->NodeRemoved(**it, {});
@@ -84,6 +92,16 @@ namespace BECore {
             (*it)->_takenOut = (*it)->_scene != nullptr;
             (*it)->InvalidateWorlds();
             _children.erase(it);
+        }
+    }
+
+    void SceneNode::LinkParents() {
+        if (_scene != nullptr) {
+            return;
+        }
+        for (auto& child : _children) {
+            child->_parent = this;
+            child->LinkParents();
         }
     }
 
@@ -105,7 +123,7 @@ namespace BECore {
         RefreshGeometry();
         InvalidateWorldsFor(*component);
         if (_scene) {
-            _scene->ComponentsChanged({});
+            _scene->ComponentsChanged(*component, {});
         }
         component->Initialize();
         component->OnAttached();
@@ -122,7 +140,7 @@ namespace BECore {
         RefreshGeometry();
         InvalidateWorldsFor(inserted);
         if (_scene) {
-            _scene->ComponentsChanged({});
+            _scene->ComponentsChanged(inserted, {});
         }
         inserted.OnAttached();
         return true;
@@ -142,6 +160,10 @@ namespace BECore {
         if (it != _components.end()) {
             // The component may die with the list's reference, and its destructor must find the node as it is after the removal
             const IntrusivePtr<IComponent> removed = *it;
+            // First, while the node and the update lists are as they were
+            if (TryGetScene() != nullptr) {
+                NotifyDetached(*removed);
+            }
             if (_scene) {
                 _scene->RemoveUpdaters(*removed, {});
             }
@@ -157,7 +179,7 @@ namespace BECore {
                 _transform->InvalidateWorld();
             }
             if (_scene) {
-                _scene->ComponentsChanged({});
+                _scene->ComponentsChanged(*removed, {});
             }
         }
     }
@@ -216,14 +238,17 @@ namespace BECore {
     void SceneNode::AttachSubtree(Scene* scene, SceneNode* parent) {
         _scene = scene;
         _parent = parent;
+        // A child that a component makes here meanwhile is wired by whoever makes it: the walk below ends at the children there are now
+        const size_t childCount = _children.size();
 
         for (auto& comp : _components) {
             comp->_node = this;
             comp->OnAttached();
         }
 
-        for (auto& child : _children) {
-            child->AttachSubtree(scene, this);
+        // By position: an addition may move the list
+        for (size_t i = 0; i < childCount && i < _children.size(); ++i) {
+            _children[i]->AttachSubtree(scene, this);
         }
     }
 
@@ -260,6 +285,21 @@ namespace BECore {
         }
     }
 
+    void SceneNode::NotifyDetached(IComponent& component) const {
+        if (component._node == this) {
+            component.OnDetached();
+        }
+    }
+
+    void SceneNode::NotifyDetachedSubtree() {
+        for (const auto& component : _components) {
+            NotifyDetached(*component);
+        }
+        for (const auto& child : _children) {
+            child->NotifyDetachedSubtree();
+        }
+    }
+
     void SceneNode::Detach(IComponent& component) const {
         if (component._node == this) {
             component._node = nullptr;
@@ -280,9 +320,44 @@ namespace BECore {
 
     void SceneNode::SetLayer(int32_t layer) {
         if (_scene && layer != _layer) {
-            _scene->NodeLayerChanged({});
+            _scene->NodeOrderChanged({});
         }
         _layer = layer;
+    }
+
+    int32_t SceneNode::GetDrawKey() const {
+        return _drawKey;
+    }
+
+    void SceneNode::SetDrawKey(int32_t key) {
+        if (_scene && key != _drawKey) {
+            _scene->NodeOrderChanged({});
+        }
+        _drawKey = key;
+    }
+
+    bool SceneNode::IsVisible() const {
+        return _visible;
+    }
+
+    void SceneNode::SetVisible(bool visible) {
+        if (_scene && visible != _visible) {
+            _scene->NodeVisibilityChanged({});
+        }
+        _visible = visible;
+    }
+
+    bool SceneNode::IsVisibleInTree() const {
+        for (const SceneNode* node = this; node != nullptr; node = node->_parent) {
+            if (!node->_visible) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool SceneNode::IsDrawGroup() const {
+        return eastl::any_of(_components.begin(), _components.end(), [](const IntrusivePtr<IComponent>& component) { return component->IsDrawGroup(); });
     }
 
     PoolString SceneNode::GetSourceRef() const {
@@ -299,7 +374,7 @@ namespace BECore {
 
     void SceneNode::SetEditorFlags(EditorFlags flags) {
         if (_scene && flags != _editorFlags) {
-            _scene->EditorFlagsChanged({});
+            _scene->NodeVisibilityChanged({});
         }
         _editorFlags = flags;
     }

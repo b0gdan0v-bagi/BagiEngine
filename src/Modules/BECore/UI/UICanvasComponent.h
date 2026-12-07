@@ -167,7 +167,8 @@ namespace BECore {
             return _input.GetOrder();
         }
 
-        /// True while the canvas is enabled and shown, has input on and its scene is the active one: the only time it consumes an event. A canvas that is hiding takes none, unless `_transitionInput`
+        /// True while the canvas is enabled and shown, has input on, its node is visible (SceneNode::IsVisibleInTree()) and its scene is the active one: the only time it consumes an event. A canvas
+        /// that is hiding takes none, unless `_transitionInput`
         [[nodiscard]] bool TakesInput() const;
 
         /// The text field of this canvas that is typed into, null for none

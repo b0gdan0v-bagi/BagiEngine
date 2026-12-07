@@ -74,8 +74,9 @@ class LoadTest(TargetsFileTestCase):
         self.assertEqual((target.base, target.area), ("release/1.2", "mahjong"))
 
     def test_a_site_page_takes_an_access_rule_and_defaults_to_open(self):
-        self.write(site_document(access="approved"))
-        self.assertEqual(deploy_targets.load(self.project)["engine-demo"].access, "approved")
+        for access in ("approved", "owner"):
+            self.write(site_document(access=access))
+            self.assertEqual(deploy_targets.load(self.project)["engine-demo"].access, access)
         self.write(site_document())
         self.assertEqual(deploy_targets.load(self.project)["engine-demo"].access, "open")
 
@@ -129,6 +130,12 @@ class ShippedTargetsTest(unittest.TestCase):
         self.assertEqual(targets["engine-demo"].kind, "site")
         self.assertEqual((targets["engine-demo"].game, targets["engine-demo"].site, targets["engine-demo"].page), ("BagiDemo", "engine.bagiz.dev", "demo"))
         self.assertNotIn("engine-editor", targets)
+
+    def test_the_preview_of_the_demo_is_the_same_game_on_a_page_only_the_owner_opens(self):
+        targets = deploy_targets.load(ENGINE_DIR)
+        demo, preview = targets["engine-demo"], targets["engine-demo-preview"]
+        self.assertEqual((preview.game, preview.preset, preview.site), (demo.game, demo.preset, demo.site))
+        self.assertEqual((preview.page, preview.access), ("demo-preview", "owner"))
 
 
 class RefusalTest(TargetsFileTestCase):

@@ -11,7 +11,7 @@ metric). The connection closing during a step is the normal end; every other end
 time limit) is an error with the end of the game's log on stderr and exit code 1. `--trace FILE` passes `--trace=FILE` to the game
 (a profile build), recorded over the whole run: the warm-up is in the trace too.
 
-`--backend sdl-gpu|vulkan` runs the game on that GPU backend in a hidden window (`--hidden-window --backend=<it>` instead of `--headless`;
+`--backend sdl-gpu|sdl-gpu-api|vulkan` runs the game on that GPU backend in a hidden window (`--hidden-window --backend=<it>` instead of `--headless`;
 `software`, the default, is the headless run). A machine without the backend cannot start the game, which logs `BACKEND_UNAVAILABLE_MARKER`
 before it exits: that is not an error here but the line `skip: <the game's own words>` on stdout and exit code 77 (`EXIT_SKIPPED`), which
 `perf.py` reports as a skipped benchmark. Any other early exit stays an error. `--no-batching` passes `--stress-no-batching`, `--budget-ms`
@@ -32,7 +32,7 @@ from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
 from game_process import BACKEND_UNAVAILABLE_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
 
 SCENES = ("sprites", "entities", "ui")
-BACKENDS = ("software", "sdl-gpu", "vulkan")
+BACKENDS = ("software", "sdl-gpu", "sdl-gpu-api", "vulkan")
 DEFAULT_BACKEND = "software"
 LOG_PREFIX_RE = re.compile(r"^\[[^\]]*\]\s*\[[^\]]*\]\s*")  # "[Error] [12:00:00.000] "
 EXIT_SKIPPED = 77  # the convention of the smokes (tools/control/CLAUDE.md); perf.py reads it

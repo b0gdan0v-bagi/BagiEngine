@@ -44,6 +44,18 @@ namespace BECore::Tests {
         EXPECT_EQ(SDLUtils::ApplyStartOptions(kShippedFlags, {.backend = RenderBackendChoice::Vulkan}), kShippedFlags);
     }
 
+    TEST(SDLWindowFlagsTest, TheSdlGpuApiBackendTakesTheViewOfThePlatformsDriver) {
+        const SDL_WindowFlags shipped = SDLUtils::ApplyStartOptions(kShippedFlags, {.backend = RenderBackendChoice::SdlGpuApi});
+        const SDL_WindowFlags bare = SDLUtils::ApplyStartOptions(SDL_WINDOW_RESIZABLE, {.backend = RenderBackendChoice::SdlGpuApi});
+#if defined(SDL_PLATFORM_APPLE)
+        EXPECT_EQ(shipped, kShippedFlags & ~SDL_WINDOW_VULKAN);
+        EXPECT_EQ(bare, SDL_WINDOW_RESIZABLE);
+#else
+        EXPECT_EQ(shipped, kShippedFlags);
+        EXPECT_EQ(bare, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+#endif
+    }
+
     TEST(SDLWindowFlagsTest, TheSoftwareBackendLeavesTheFlagsOfTheConfig) {
         EXPECT_EQ(SDLUtils::ApplyStartOptions(kShippedFlags, {.backend = RenderBackendChoice::Software}), kShippedFlags);
     }

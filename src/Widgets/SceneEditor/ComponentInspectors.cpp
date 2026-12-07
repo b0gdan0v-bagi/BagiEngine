@@ -4,7 +4,6 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/Components/ChangeToRandomColorDebugComponent.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
-#include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <EASTL/unordered_map.h>
@@ -375,8 +374,7 @@ namespace BECore {
                 changed = DrawInspectorNumbers(*component, numbers, visitor);
             } else {
                 changed = component->AcceptPropertyVisitor(visitor);
-                // The visitor writes the fields past the setters, and the place of the node is cached from these two
-                if (changed && (component->Cast<TransformComponent>() != nullptr || component->Cast<RectComponent>() != nullptr)) {
+                if (changed && component->WantsInspectorWrites()) {
                     component->OnPropertyWritten({});
                 }
             }

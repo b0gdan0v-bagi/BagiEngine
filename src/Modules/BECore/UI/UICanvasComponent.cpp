@@ -415,7 +415,7 @@ namespace BECore {
     }
 
     bool UICanvasComponent::TakesInput() const {
-        return IsEnabled() && (_visible || IsLeavingWithInput()) && _inputEnabled && IsSceneActive();
+        return IsEnabled() && (_visible || IsLeavingWithInput()) && _inputEnabled && IsSceneActive() && GetNode().IsVisibleInTree();
     }
 
     UIElement* UICanvasComponent::HitTestOutput(float outputX, float outputY) const {

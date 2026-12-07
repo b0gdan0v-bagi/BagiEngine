@@ -6,6 +6,7 @@
       "src/Modules/BECore/Assert",
       "src/Modules/BECore/Audio",
       "src/Modules/BECore/Bindings",
+      "src/Modules/BECore/Board",
       "src/Modules/BECore/Clipboard",
       "src/Modules/BECore/Config",
       "src/Modules/BECore/Control",
@@ -28,6 +29,8 @@
       "src/Modules/BECore/UI",
       "src/Modules/BECore/Values/Nodes",
       "src/Modules/Events/src/Events",
+      "src/Modules/Physics/src/Physics",
+      "src/Modules/Physics/src/Physics/Components",
       "src/Modules/Rooms/src/Rooms",
       "src/Modules/RoomServer/src/RoomServer",
       "src/Modules/SDL/src/CoreSDL",
@@ -40,6 +43,7 @@
       "src/Modules/BECore/Assert",
       "src/Modules/BECore/Audio",
       "src/Modules/BECore/Bindings",
+      "src/Modules/BECore/Board",
       "src/Modules/BECore/Clipboard",
       "src/Modules/BECore/Config",
       "src/Modules/BECore/Control",
@@ -65,11 +69,14 @@
       "src/Widgets",
       "src/Modules/SDL/src/CoreSDL",
       "src/Modules/Vulkan/src/CoreVulkan",
+      "src/Modules/SdlGpu/src/CoreSdlGpu",
       "src/Modules/Games/src/Games",
+      "src/Modules/Physics/src/Physics",
+      "src/Modules/Physics/src/Physics/Components",
       "src/Modules/Rooms/src/Rooms",
       "src/Modules/RoomServer/src/RoomServer",
       "tests/BECore"
     ],
-    "include_dirs": ["src/Modules", "src", "src/Modules/Games/src", "src/Modules/Rooms/src", "src/Modules/RoomServer/src", "tests"]
+    "include_dirs": ["src/Modules", "src", "src/Modules/Games/src", "src/Modules/Physics/src", "src/Modules/Rooms/src", "src/Modules/RoomServer/src", "tests"]
   }
 }

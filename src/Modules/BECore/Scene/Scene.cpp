@@ -16,6 +16,13 @@
 namespace BECore {
 
     Scene::~Scene() {
+        if (_rootNode) {
+            _rootNode->NotifyDetachedSubtree();
+        }
+        // One at a time from the end: a system made later may use an earlier one
+        while (!_systems.empty()) {
+            _systems.pop_back();
+        }
         const auto forget = [](auto&& self, SceneNode& node) -> void {
             // A node without a scene has no cached place
             if (TransformComponent* const transform = node.FindTransform()) {
@@ -54,12 +61,20 @@ namespace BECore {
         // Read once: a handler that switches the active scene does not cut the pass in progress
         const bool active = IsActive();
         const SceneEvents::SceneFixedUpdateEvent fixedEvent(time.GetFixedDeltaTime());
+        const SceneEvents::SceneSimulationEvent simulationEvent(time.GetFixedDeltaTime());
         for (uint32_t step = 0; step < time.GetFixedStepCount(); ++step) {
-            BE_PROFILE_SCOPE("SceneFixedUpdateEvent");
-            if (active) {
-                _fixedUpdaters.Run(&fixedEvent);
+            {
+                BE_PROFILE_SCOPE("SceneFixedUpdateEvent");
+                if (active) {
+                    _fixedUpdaters.Run(&fixedEvent);
+                }
+                SceneEvents::SceneFixedUpdateEvent::Emit(time.GetFixedDeltaTime());
             }
-            SceneEvents::SceneFixedUpdateEvent::Emit(time.GetFixedDeltaTime());
+            BE_PROFILE_SCOPE("SceneSimulationEvent");
+            if (active) {
+                _simulationUpdaters.Run(&simulationEvent);
+            }
+            SceneEvents::SceneSimulationEvent::Emit(time.GetFixedDeltaTime());
         }
         BE_PROFILE_SCOPE("SceneUpdateEvent");
         if (active) {
@@ -103,14 +118,20 @@ namespace BECore {
 
     namespace {
 
-        // A node is drawn before the target when its layer is lower, or when it has the target's layer and the walk (scene order) reaches it first
+        // A node is drawn before the target when its layer is lower, or when it has the target's layer and the walk (scene order) reaches it first.
+        // A draw group moves whole subtrees, so a walk that meets one gives up.
         struct RankWalk {
             const SceneNode* target = nullptr;
             int32_t targetLayer = 0;
             int32_t rank = 0;
             bool found = false;
+            bool grouped = false;
 
             void Visit(const SceneNode& node) {
+                grouped = grouped || node.IsDrawGroup();
+                if (grouped) {
+                    return;
+                }
                 if (&node == target) {
                     found = true;
                 } else if (node.GetLayer() < targetLayer || (node.GetLayer() == targetLayer && !found)) {
@@ -142,7 +163,12 @@ namespace BECore {
         walk.target = &node;
         walk.targetLayer = node.GetLayer();
         walk.Visit(*_rootNode);
-        return walk.found ? walk.rank : 0;
+        if (!walk.grouped) {
+            return walk.found ? walk.rank : 0;
+        }
+        SceneDrawSystem::BuildItems(*_rootNode, _rankList);
+        const auto at = eastl::find_if(_rankList.items.begin(), _rankList.items.end(), [&node](const SceneDrawItem& item) { return item.node == &node; });
+        return at == _rankList.items.end() ? 0 : static_cast<int32_t>(at - _rankList.items.begin());
     }
 
     int32_t Scene::GetInputOrder(const IComponent& component) const {
@@ -157,17 +183,21 @@ namespace BECore {
         return _drawPass;
     }
 
-    void Scene::NodeLayerChanged(PassKey<SceneNode>) {
+    void Scene::NodeOrderChanged(PassKey<SceneNode>) {
         InvalidateDrawOrder();
     }
 
-    void Scene::ComponentsChanged(PassKey<SceneNode>) {
+    void Scene::ComponentsChanged(const IComponent& component, PassKey<SceneNode>) {
         ASSERT(!_drawing, "A component was added or removed while the scene was drawing");
-        _drawListValid = false;
+        if (component.IsDrawGroup()) {
+            InvalidateDrawOrder();
+        } else {
+            _drawListValid = false;
+        }
     }
 
-    void Scene::EditorFlagsChanged(PassKey<SceneNode>) {
-        ASSERT(!_drawing, "The editor flags of a node were changed while the scene was drawing");
+    void Scene::NodeVisibilityChanged(PassKey<SceneNode>) {
+        ASSERT(!_drawing, "The visibility or the editor flags of a node were changed while the scene was drawing");
         _drawListValid = false;
     }
 
@@ -176,7 +206,7 @@ namespace BECore {
     }
 
     void Scene::InvalidateDrawOrder() {
-        ASSERT(!_drawing, "A node was added, removed, moved or put on another layer while the scene was drawing");
+        ASSERT(!_drawing, "The draw order of the nodes was changed while the scene was drawing");
         _drawRanksValid = false;
         _drawListValid = false;
     }
@@ -411,6 +441,7 @@ namespace BECore {
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), held);
         node._parent = target;
         node.InvalidateWorlds();
+        ++_moveCount;
         return true;
     }
 
@@ -485,19 +516,36 @@ namespace BECore {
 
     void Scene::DropUpdaters(IComponent& component) {
         // The lists scan every entry: a scene with no updating component pays nothing for an edit
-        if (_frameUpdaters.IsEmpty() && _fixedUpdaters.IsEmpty()) {
+        if (_frameUpdaters.IsEmpty() && _fixedUpdaters.IsEmpty() && _simulationUpdaters.IsEmpty()) {
             return;
         }
         _frameUpdaters.Remove(component);
         _fixedUpdaters.Remove(component);
+        _simulationUpdaters.Remove(component);
     }
 
     size_t Scene::GetUpdaterCount(SceneUpdateKind kind) const {
-        return kind == SceneUpdateKind::Frame ? _frameUpdaters.GetCount() : _fixedUpdaters.GetCount();
+        switch (kind) {
+            case SceneUpdateKind::Frame:
+                return _frameUpdaters.GetCount();
+            case SceneUpdateKind::Fixed:
+                return _fixedUpdaters.GetCount();
+            case SceneUpdateKind::Simulation:
+                return _simulationUpdaters.GetCount();
+        }
+        return 0;
     }
 
     SceneUpdateList& Scene::GetUpdateList(SceneUpdateKind kind) {
-        return kind == SceneUpdateKind::Frame ? _frameUpdaters : _fixedUpdaters;
+        switch (kind) {
+            case SceneUpdateKind::Frame:
+                return _frameUpdaters;
+            case SceneUpdateKind::Fixed:
+                return _fixedUpdaters;
+            case SceneUpdateKind::Simulation:
+                break;
+        }
+        return _simulationUpdaters;
     }
 
     void Scene::ReleaseSubtree(SceneNode& node) {

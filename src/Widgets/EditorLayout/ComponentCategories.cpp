@@ -17,7 +17,8 @@ namespace BECore {
 
         // Bright enough to read on the dark surfaces of the theme, and away from its violet accent, which marks a node with no category
         constexpr BuiltInCategory kCategories[] = {
-            {"ui", Color(118, 210, 120, 255)}, {"render", Color(96, 165, 250, 255)}, {"animation", Color(236, 120, 190, 255)}, {"audio", Color(242, 150, 72, 255)}, {"logic", Color(232, 208, 88, 255)},
+            {"ui", Color(118, 210, 120, 255)},   {"render", Color(96, 165, 250, 255)}, {"animation", Color(236, 120, 190, 255)},
+            {"audio", Color(242, 150, 72, 255)}, {"logic", Color(232, 208, 88, 255)},  {"physics", Color(86, 212, 214, 255)},
         };
 
         constexpr bool MatchesBuiltInNames() {
