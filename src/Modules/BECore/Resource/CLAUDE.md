@@ -14,6 +14,7 @@ ResourceManager (CoreManager::GetResourceManager())
          ├── SDLTextureLoader / VulkanTextureLoader / SdlGpuTextureLoader   (images → ITexture of the active renderer, read by `ReadImageFile` of `CoreSDL/ImageFile.h`, never `IMG_Load`: straight alpha on every platform)
          ├── FontLoader          (.ttf/.otf → Font, CPU only; `Text/CLAUDE.md`)
          ├── AudioClipLoader     (.wav/.ogg → AudioClip, decoded whole on the CPU; `Audio/CLAUDE.md`)
+         ├── ModelLoader         (.glb → ModelResource, CPU only; `Model/CLAUDE.md`)
          ├── UIDocumentLoader    (.ui.xml → UIDocument; `UI/CLAUDE.md`)
          └── UIWebDocumentLoader (.ui.html → UIDocument, the web-style front-end; `UI/CLAUDE.md`)
 

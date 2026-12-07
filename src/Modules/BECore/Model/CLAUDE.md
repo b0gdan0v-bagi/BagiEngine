@@ -2,6 +2,8 @@
 
 The CPU side of an animated 3D model, read from binary glTF 2.0. The reader is the engine's own, over `JsonTape`: no vendored library, the engine's types, no exceptions. The conventions of glTF (right-handed, Y up, counter-clockwise front faces) are the engine's (`Math/CLAUDE.md`), so nothing is converted.
 
+A game loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, any `.glb` path, also `LoadAsync`); `ImportGlb()` is the same without files and services. A file that does not load is a `Failed` resource with no content and one log line that says why.
+
 ## Untrusted bytes
 
 A model file is content from anywhere: a bad one is a refusal with a sentence that says why, never an assert. Every length, offset and index is checked against the bytes before it is used, and nothing is allocated from a count before that.
