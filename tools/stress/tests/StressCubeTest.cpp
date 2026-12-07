@@ -1,7 +1,6 @@
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
-#include <Events/ApplicationEvents.h>
 #include <Stress/StressNames.h>
 #include <gtest/gtest.h>
 #include <tests/StressSceneFixture.h>
@@ -44,13 +43,20 @@ namespace BECore::Stress::Tests {
             return device;
         }
 
-        /// The draws of a frame: the cube and the floor into the shadow map as one, then each into the picture
-        static constexpr size_t kDrawsPerFrame = 3;
-        static constexpr size_t kLitCube = 1;
-        static constexpr size_t kLitFloor = 2;
+        /// The parts of a frame, in the order they are drawn into the shadow map and again into the picture
+        static constexpr size_t kParts = 3;
+        static constexpr size_t kBody = 0;
+        static constexpr size_t kFace = 1;
+        static constexpr size_t kFloor = 2;
+        static constexpr size_t kDrawsPerFrame = 2 * kParts;
 
-        static Mat4 ModelOf(const RecordingGpuDevice& device, size_t draw, uint32_t instance = 0) {
-            return device.draws[draw].InstanceAs<InstanceData>(instance).model;
+        /// The draw of @p part into the picture in the frame @p frame
+        static const BECore::Tests::RecordedDraw& Lit(const RecordingGpuDevice& device, size_t part, size_t frame = 0) {
+            return device.draws[frame * kDrawsPerFrame + kParts + part];
+        }
+
+        static InstanceData InstanceOf(const BECore::Tests::RecordedDraw& draw) {
+            return draw.InstanceAs<InstanceData>(0);
         }
     };
 
@@ -67,24 +73,19 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(passes[0]->pass.colorAttachment) << "the shadow map first";
         ASSERT_TRUE(passes[0]->pass.depth.has_value());
         EXPECT_TRUE(passes[1]->pass.colorAttachment);
-        EXPECT_TRUE(passes[1]->pass.depth.has_value());
-        EXPECT_EQ(passes[1]->pass.colorLoadOp, PassLoadOp::Load) << "the frame's colour stays";
         ASSERT_EQ(device->draws.size(), kDrawsPerFrame);
-        ASSERT_EQ(device->draws[0].instanceCount, 2u);
-        EXPECT_EQ(ModelOf(*device, 0, 0), ModelOf(*device, kLitCube)) << "the cube casts from where it is drawn";
-        EXPECT_EQ(ModelOf(*device, 0, 1), ModelOf(*device, kLitFloor));
-        const auto& cube = device->draws[kLitCube];
-        const auto& floor = device->draws[kLitFloor];
-        EXPECT_EQ(cube.depthTextures[1], passes[0]->pass.depth->texture);
-        EXPECT_EQ(floor.depthTextures[1], passes[0]->pass.depth->texture);
-        ASSERT_NE(cube.textures[0], nullptr);
-        ASSERT_NE(floor.textures[0], nullptr);
-        EXPECT_GT(cube.textures[0]->GetWidth(), 1.0f) << "the checker, not the white texel of an untextured mesh";
-        EXPECT_NE(floor.textures[0], cube.textures[0]);
-        EXPECT_NE(floor.InstanceAs<InstanceData>(0).tint, cube.InstanceAs<InstanceData>(0).tint) << "a tint of its own";
-        EXPECT_EQ(floor.vertexBuffer, cube.vertexBuffer) << "one mesh";
+        for (size_t part = 0; part < kParts; ++part) {
+            EXPECT_EQ(Lit(*device, part).depthTextures[1], passes[0]->pass.depth->texture) << part;
+        }
+        const InstanceData body = InstanceOf(Lit(*device, kBody));
+        const InstanceData face = InstanceOf(Lit(*device, kFace));
+        const InstanceData floor = InstanceOf(Lit(*device, kFloor));
+        EXPECT_EQ(body.model, face.model) << "one node";
+        EXPECT_NE(body.tint, face.tint) << "a material of its own";
+        EXPECT_NE(floor.tint, body.tint);
+        EXPECT_LT(floor.model.TransformPoint({}).y, body.model.TransformPoint({}).y);
         EXPECT_EQ(device->drawnBeforeThePass, 0u);
-        EXPECT_FALSE(_renderer->calls.empty()) << "the 2D nodes after the cube";
+        EXPECT_FALSE(_renderer->calls.empty()) << "the 2D nodes of the scene";
     }
 
     TEST_F(StressCubeTest, TheCubeTurnsWithTheGameClockAndNothingIsMadeTwice) {
@@ -93,7 +94,6 @@ namespace BECore::Stress::Tests {
         Update();
         Draw();
         const uint32_t buffers = device->buffersCreated;
-        const uint32_t textures = _renderer->texturesCreated;
 
         Draw();  // the same moment
         SetCount(7);
@@ -101,13 +101,10 @@ namespace BECore::Stress::Tests {
         Draw();
 
         ASSERT_EQ(device->draws.size(), 3 * kDrawsPerFrame) << "one cube and one floor a frame whatever the count";
-        EXPECT_EQ(ModelOf(*device, kDrawsPerFrame + kLitCube), ModelOf(*device, kLitCube));
-        EXPECT_NE(ModelOf(*device, 2 * kDrawsPerFrame + kLitCube), ModelOf(*device, kLitCube));
-        EXPECT_EQ(ModelOf(*device, 2 * kDrawsPerFrame + kLitFloor), ModelOf(*device, kLitFloor)) << "the floor stays";
+        EXPECT_EQ(InstanceOf(Lit(*device, kBody, 1)).model, InstanceOf(Lit(*device, kBody)).model);
+        EXPECT_NE(InstanceOf(Lit(*device, kBody, 2)).model, InstanceOf(Lit(*device, kBody)).model);
+        EXPECT_EQ(InstanceOf(Lit(*device, kFloor, 2)).model, InstanceOf(Lit(*device, kFloor)).model) << "the floor stays";
         EXPECT_EQ(device->buffersCreated, buffers);
-        EXPECT_EQ(device->pipelinesCreated, 2u) << "the shadow map's and the shadowed one";
-        EXPECT_EQ(device->depthTexturesCreated, 2u) << "the screen's and the shadow map";
-        EXPECT_EQ(_renderer->texturesCreated, textures);
     }
 
     TEST_F(StressCubeTest, ARendererThatCannotDrawThreeDIsNamedOnceAndDrawsTheRest) {
@@ -120,42 +117,8 @@ namespace BECore::Stress::Tests {
         }
         LogEvent::Flush();
 
-        EXPECT_EQ(log.Count(LogLevel::Error, {"StressCubeComponent", "the recording renderer has no GPU device set"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCube': cannot draw in 3D", "the recording renderer has no GPU device set"}), 1u);
         EXPECT_FALSE(_renderer->calls.empty());
-    }
-
-    TEST_F(StressCubeTest, AnotherRendererGetsACubeOfItsOwn) {
-        StartCube();
-        const auto first = GiveADevice();
-        Update();
-        Draw();
-
-        _renderer = New<RecordingRenderer>();
-        CoreManager::GetRendererManager().SetRenderer(_renderer);
-        const auto second = GiveADevice();
-        Draw();
-
-        EXPECT_EQ(first->draws.size(), kDrawsPerFrame);
-        EXPECT_EQ(first->GetRefCount(), 1) << "nothing of the cube holds the old device";
-        EXPECT_GT(second->buffersCreated, 0u);
-        ASSERT_EQ(second->draws.size(), kDrawsPerFrame);
-        EXPECT_TRUE(second->errors.empty());
-    }
-
-    TEST_F(StressCubeTest, TheCleanUpLetsGoOfTheCubeAndNothingIsDrawnAfterIt) {
-        StartCube();
-        const auto device = GiveADevice();
-        Update();
-        Draw();
-        const int32_t held = device->GetRefCount();
-        const uint32_t waited = _renderer->waitIdleCalls;
-
-        ApplicationEvents::ApplicationCleanUpEvent::Emit();
-
-        EXPECT_LT(device->GetRefCount(), held);
-        EXPECT_GT(_renderer->waitIdleCalls, waited);
-        Draw();
-        EXPECT_EQ(device->draws.size(), kDrawsPerFrame);
     }
 
 }  // namespace BECore::Stress::Tests

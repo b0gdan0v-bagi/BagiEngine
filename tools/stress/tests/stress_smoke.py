@@ -51,7 +51,7 @@ GPU_SPRITES_COUNT = 500
 CUBE_COUNT = 1  # the cube scene ignores the count
 CUBE_FLAGS = ["--stress-scene=cube", f"--stress-count={CUBE_COUNT}"]
 CUBE_TURN_STEPS = 60  # frames of the game clock after which the cube has visibly turned
-CUBE_NO_3D = "StressCubeComponent: cannot draw in 3D"  # the one error of the cube scene where the renderer has no 3D
+CUBE_NO_3D = "Scene 'StressCube': cannot draw in 3D"  # the one error of the cube scene where the renderer has no 3D
 CUBES_COUNT = 9
 CUBES_DRAW_CALLS = 3
 CUBES_FLAGS = ["--stress-scene=cubes", f"--stress-count={CUBES_COUNT}"]
