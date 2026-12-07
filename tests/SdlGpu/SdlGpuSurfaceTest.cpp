@@ -15,4 +15,9 @@ namespace BECore::Tests {
         ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuPass::ExpectABackFaceToBeLitFromItsOwnSide(backend); });
     }
 
+    TEST(SdlGpuSurfaceTest, RendererThreeDDrawsPlainAndSurfaceMaterialsInOneShadowedPass) {
+        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight,
+                             [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuPass::ExpectRendererThreeDToDrawPlainAndSurfaceMaterialsInOneShadowedPass(backend); });
+    }
+
 }  // namespace BECore::Tests

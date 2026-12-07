@@ -16,4 +16,8 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuPass::ExpectABackFaceToBeLitFromItsOwnSide(backend); });
     }
 
+    TEST(VulkanGpuSurfaceTest, RendererThreeDDrawsPlainAndSurfaceMaterialsInOneShadowedPass) {
+        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) { GpuPass::ExpectRendererThreeDToDrawPlainAndSurfaceMaterialsInOneShadowedPass(backend); });
+    }
+
 }  // namespace BECore::Tests

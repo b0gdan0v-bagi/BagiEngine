@@ -663,6 +663,90 @@ namespace BECore::Tests {
         expectRefused("no direction");
     }
 
+    TEST(Renderer3DSurfaceTest, EachMaterialGetsItsPipelineItsTexturesAndTheFrameConstantsInBothPasses) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = TestShadow();
+        const Array<uint8_t, 4> pixel = {1, 2, 3, 4};
+        const IntrusivePtr<ITexture> normals = f.renderer.CreateDataTexture(pixel.data(), 1, 1);
+        // Each on a mesh of its own, so the draws keep the order of the list
+        const IntrusivePtr<Mesh> mapped = Mesh::Create(*f.device, MakeUnitCube());
+        const IntrusivePtr<Mesh> twoSided = Mesh::Create(*f.device, MakeUnitCube());
+        const IntrusivePtr<Mesh> last = Mesh::Create(*f.device, MakeUnitCube());
+        f.scene.instances.push_back(MeshInstance{mapped.Get(), Material{.normalMap = normals}, Mat4::Identity()});
+        f.scene.instances.push_back(MeshInstance{twoSided.Get(), Material{.doubleSided = true}, Mat4::Identity()});
+        f.scene.instances.push_back(MeshInstance{last.Get(), Material{}, Mat4::Identity()});
+        f.renderer.texturesCreated = 0;
+
+        for (const bool shadowed : {true, false}) {
+            SCOPED_TRACE(shadowed ? "shadowed" : "unshadowed");
+            if (!shadowed) {
+                f.scene.light.shadow.reset();
+            }
+            f.device->draws.clear();
+            ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+            EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+
+            const size_t lit = shadowed ? 4 : 0;
+            ASSERT_EQ(f.device->draws.size(), lit + 4);
+            if (shadowed) {
+                const Array<CullMode, 4> culled{CullMode::Back, CullMode::Back, CullMode::None, CullMode::Back};
+                for (size_t i = 0; i < culled.size(); ++i) {
+                    const RecordedDraw& caster = f.device->draws[i];
+                    EXPECT_EQ(caster.pipeline->GetDesc().shader, ShaderIds::shadowDepth3DInstanced) << i;
+                    EXPECT_EQ(caster.pipeline->GetDesc().cullMode, culled[i]) << i;
+                    EXPECT_EQ(caster.constants[0].size(), sizeof(ShadowPassConstants)) << i;
+                }
+            }
+            const ShaderId plain = shadowed ? ShaderId(ShaderIds::lit3DShadowedInstanced) : ShaderId(ShaderIds::lit3DInstanced);
+            const ShaderId surface = shadowed ? ShaderId(ShaderIds::lit3DSurfaceShadowedInstanced) : ShaderId(ShaderIds::lit3DSurfaceInstanced);
+            const Array<ShaderId, 4> shaders{plain, surface, surface, plain};
+            const Array<CullMode, 4> culled{CullMode::Back, CullMode::Back, CullMode::None, CullMode::Back};
+            for (size_t i = 0; i < shaders.size(); ++i) {
+                SCOPED_TRACE(i);
+                const RecordedDraw& draw = f.device->draws[lit + i];
+                EXPECT_EQ(draw.pipeline->GetDesc().shader, shaders[i]);
+                EXPECT_EQ(draw.pipeline->GetDesc().cullMode, culled[i]);
+                EXPECT_EQ(draw.constants[0].size(), shadowed ? sizeof(ShadowedFrameConstants) : sizeof(FrameConstants));
+                EXPECT_EQ(draw.depthTextures[1] != nullptr, shadowed);
+            }
+            const size_t normalSlot = shadowed ? 2 : 1;
+            const ITexture* white = f.device->draws[lit].textures[0];
+            EXPECT_EQ(f.device->draws[lit + 1].textures[normalSlot], normals.Get());
+            EXPECT_EQ(f.device->draws[lit + 2].textures[normalSlot], white);
+        }
+        // The white texture once; both sets of pipelines are kept
+        EXPECT_EQ(f.renderer.texturesCreated, 1u);
+        EXPECT_EQ(f.device->pipelinesCreated, 8u);
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        EXPECT_EQ(f.device->pipelinesCreated, 8u);
+
+        f.renderer3D.Reset();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        EXPECT_EQ(f.device->pipelinesCreated, 11u);
+    }
+
+    TEST(Renderer3DSurfaceTest, ARefusedSurfacePipelineRecordsNothing) {
+        class NoSurfaces : public RecordingGpuDevice {
+        public:
+            std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override {
+                if (desc.shader == ShaderIds::lit3DSurfaceShadowedInstanced) {
+                    return std::unexpected(String("no such shader"));
+                }
+                return RecordingGpuDevice::CreatePipeline(desc);
+            }
+        };
+        Renderer3DFixture f;
+        const IntrusivePtr<NoSurfaces> device = New<NoSurfaces>();
+        const IntrusivePtr<Mesh> cube = Mesh::Create(*device, MakeUnitCube());
+        f.renderer.SetGpuDevice(device);
+        f.scene.instances[0].mesh = cube.Get();
+        f.scene.instances.push_back(MeshInstance{cube.Get(), Material{.alphaCutoff = 0.5f}, Mat4::Identity()});
+        f.scene.light.shadow = TestShadow();
+
+        EXPECT_FALSE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        EXPECT_TRUE(device->commands.empty());
+    }
+
     TEST(Renderer3DShadowTest, TheMatrixOfTheLightPutsTheSphereIntoTheMap) {
         DirectionalLight light;
         light.direction = Vec3{0.0f, 0.0f, -3.0f};  // need not be unit

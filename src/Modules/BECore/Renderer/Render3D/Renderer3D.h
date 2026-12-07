@@ -38,10 +38,11 @@ namespace BECore {
          * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null),
          * cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
          *
-         * Instances of one mesh and texture are one instanced draw (Scene3D says the order). Their data goes to the device once per call and both
-         * passes draw from it; when the device has no memory for it (it logs why) the passes open and draw nothing.
+         * Instances of one mesh that bind the same textures and want the same pipeline are one instanced draw (Scene3D says the order). Their data
+         * goes to the device once per call and both passes draw from it; when the device has no memory for it (it logs why) the passes open and
+         * draw nothing.
          *
-         * With a shadow, every instance with a mesh casts it (whatever the alpha of its tint or texture) and receives it.
+         * With a shadow, every instance with a mesh casts it (whatever the alpha of its tint or texture, a cutout as a solid) and receives it.
          * @return why nothing was drawn (no device, no size, a shadow of no radius or resolution or of a light without a direction, a pipeline or
          * a resource that could not be made)
          */
@@ -85,15 +86,19 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeInstancedSurfaceShadowedLitPipelineDesc();
 
     private:
+        /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one and that without culling
+        static constexpr size_t kLitVariantCount = 3;
+
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
-        std::expected<void, String> PrepareShadow(IGpuDevice& device, uint32_t resolution);
+        /// Makes the pipelines the built batches need and have not been made
+        std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed);
+        std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
         /// The depth-only pass that draws @p instances of the built batches as the light sees them into the shadow map
         void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const Mat4& lightViewProjection);
 
         IntrusivePtr<IGpuDevice> _device;
-        IntrusivePtr<IGpuPipeline> _pipeline;
-        IntrusivePtr<IGpuPipeline> _shadowedPipeline;
-        IntrusivePtr<IGpuPipeline> _shadowDepthPipeline;
+        Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2> _litPipelines;  ///< by shadowed, then by variant
+        Array<IntrusivePtr<IGpuPipeline>, 2> _shadowDepthPipelines;                   ///< by doubleSided
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;

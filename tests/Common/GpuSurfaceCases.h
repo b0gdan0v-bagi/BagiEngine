@@ -272,4 +272,48 @@ namespace BECore::Tests::GpuPass {
         backend.WaitIdle();
     }
 
+    /// One shadowed Render() of Renderer3D with a double-sided, a plain and a normal-mapped instance: each is drawn with its textures, the
+    /// shadow map stays bound across the changes of pipeline, and a double-sided mesh casts its shadow though its front is turned from the light
+    inline void ExpectRendererThreeDToDrawPlainAndSurfaceMaterialsInOneShadowedPass(IRenderer& backend) {
+        const Color orange{kOrange.r, kOrange.g, kOrange.b, 255};
+        const Color green{kGreen.r, kGreen.g, kGreen.b, 255};
+        const IntrusivePtr<ITexture> plainBase = backend.CreateTexture(Array<uint8_t, kPixelChannels>{orange.r, orange.g, orange.b, orange.a}.data(), 1, 1);
+        const IntrusivePtr<ITexture> mappedBase = backend.CreateTexture(Array<uint8_t, kPixelChannels>{green.r, green.g, green.b, green.a}.data(), 1, 1);
+        const IntrusivePtr<ITexture> leaningGreen = MakeFlatDataTexture(backend, kLeaningGreen);
+        ASSERT_TRUE(plainBase && mappedBase && leaningGreen);
+        IGpuDevice* device = backend.GetGpuDevice();
+        ASSERT_NE(device, nullptr);
+
+        // Two squares that face the camera, and above them a bar turned away from camera and light whose shadow falls on their lower halves
+        const IntrusivePtr<Mesh> left = Mesh::Create(*device, QuadData(-2.5f, -1.0f, -0.5f, 1.0f, 0.0f));
+        const IntrusivePtr<Mesh> right = Mesh::Create(*device, QuadData(0.5f, -1.0f, 2.5f, 1.0f, 0.0f));
+        const IntrusivePtr<Mesh> bar = Mesh::Create(*device, QuadData(-3.0f, -0.5f, 3.0f, 0.5f, 0.0f));
+        Scene3D scene;
+        scene.light.direction = Vec3{0.0f, -1.0f, -1.0f};
+        scene.light.intensity = kSurfaceLight;
+        scene.light.shadow = DirectionalShadow{.radius = 5.0f, .resolution = 256};
+        scene.ambient.intensity = kSurfaceAmbient;
+        scene.instances.push_back(MeshInstance{bar.Get(), Material{.doubleSided = true}, Mat4::Translation(Vec3{0.0f, 1.5f, 2.0f}) * Mat4::RotationY(std::numbers::pi_v<float>)});
+        scene.instances.push_back(MeshInstance{left.Get(), Material{.texture = plainBase}, Mat4::Identity()});
+        scene.instances.push_back(MeshInstance{right.Get(), Material{.texture = mappedBase, .normalMap = leaningGreen}, Mat4::Identity()});
+
+        Renderer3D renderer3D;
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+            PassDesc pass;
+            pass.colorLoadOp = PassLoadOp::Load;
+            const std::expected<void, String> drawn = renderer3D.Render(backend, scene, pass);
+            EXPECT_TRUE(drawn.has_value()) << drawn.error().c_str();
+        });
+
+        const Vec3 toLight = -scene.light.direction.Normalized();
+        const float plain = kSurfaceAmbient + kSurfaceLight * LambertTerm(Vec3{0.0f, 0.0f, 1.0f}, toLight);
+        const float mapped = kSurfaceAmbient + kSurfaceLight * LambertTerm(DecodeNormalTexel(kLeaningGreen).Normalized(), toLight);
+        ExpectPixel(image, 19, 19, Lit(orange, kUntinted, plain));
+        ExpectPixel(image, 19, 28, Lit(orange, kUntinted, kSurfaceAmbient));
+        ExpectPixel(image, 44, 19, Lit(green, kUntinted, mapped));
+        ExpectPixel(image, 44, 28, Lit(green, kUntinted, kSurfaceAmbient));
+        backend.WaitIdle();
+        renderer3D.Reset();
+    }
+
 }  // namespace BECore::Tests::GpuPass

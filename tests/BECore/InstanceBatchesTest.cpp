@@ -47,6 +47,9 @@ namespace BECore::Tests {
                     EXPECT_EQ(actual[i].texture, expected[i].texture);
                     EXPECT_EQ(actual[i].firstInstance, expected[i].firstInstance);
                     EXPECT_EQ(actual[i].instanceCount, expected[i].instanceCount);
+                    EXPECT_EQ(actual[i].normalMap, expected[i].normalMap);
+                    EXPECT_EQ(actual[i].surface, expected[i].surface);
+                    EXPECT_EQ(actual[i].doubleSided, expected[i].doubleSided);
                 }
             }
 
@@ -171,9 +174,62 @@ namespace BECore::Tests {
         EXPECT_TRUE(_batches.ShadowDraws().empty());
     }
 
+    TEST_F(InstanceBatchesTest, SurfaceMaterialsSplitTheLitDrawsAndOnlySidednessSplitsTheShadowDraws) {
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        _list[1].material.doubleSided = true;
+        Add(_cube, _wood);
+        _list[2].material.normalMap = _stone;
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        _list[4].material.doubleSided = true;
+        Add(_cube, _wood, kTranslucent);  // a cutout is opaque whatever its tint
+        _list[5].material.alphaCutoff = 0.5f;
+        Add(_cube, _wood, kTranslucent);
+        _list[6].material.normalMap = _stone;
+        Build();
+
+        EXPECT_EQ(Order(), (Vector<int>{0, 3, 2, 5, 1, 4, 6}));
+        Mesh* cube = _cube.Get();
+        ITexture* wood = _wood.Get();
+        ITexture* stone = _stone.Get();
+        ExpectDraws(_batches.LitDraws(),
+                    {{cube, wood, 0, 2}, {cube, wood, 2, 1, stone, true}, {cube, wood, 3, 1, nullptr, true}, {cube, wood, 4, 2, nullptr, true, true}, {cube, wood, 6, 1, stone, true}});
+        ExpectDraws(_batches.ShadowDraws(), {{cube, nullptr, 0, 4}, {cube, nullptr, 4, 2, nullptr, false, true}, {cube, nullptr, 6, 1}});
+    }
+
+    TEST_F(InstanceBatchesTest, ParamsSayTheNormalScaleAndTheCutoffAndTheirValuesRegroupNothing) {
+        Add(_cube);
+        Add(_cube);
+        Add(_cube);
+        _list[0].material.normalScale = 0.5f;  // without a normal map
+        _list[1].material.normalMap = _stone;
+        _list[1].material.normalScale = 0.5f;
+        _list[2].material.alphaCutoff = 0.25f;
+        Build();
+        ASSERT_EQ(Order(), (Vector<int>{0, 1, 2}));
+        EXPECT_EQ(_batches.Instances()[0].params, Vec4{});
+        EXPECT_EQ(_batches.Instances()[1].params, Vec4(0.0f, 0.5f, 0.0f, 0.0f));
+        EXPECT_EQ(_batches.Instances()[2].params, Vec4(0.0f, 0.0f, 0.25f, 0.0f));
+
+        _list[1].material.normalScale = 2.0f;
+        _list[2].material.alphaCutoff = 0.75f;
+        EXPECT_FALSE(Build());
+        EXPECT_EQ(_batches.Instances()[1].params.y, 2.0f);
+        EXPECT_EQ(_batches.Instances()[2].params.z, 0.75f);
+
+        _list[2].material.alphaCutoff = 0.0f;
+        EXPECT_TRUE(Build());
+        _list[1].material.normalMap = {};
+        EXPECT_TRUE(Build());
+        _list[0].material.doubleSided = true;
+        EXPECT_TRUE(Build());
+    }
+
     TEST_F(InstanceBatchesTest, ASteadyBuildAllocatesNothing) {
         for (int i = 0; i < 32; ++i) {
             Add(i % 2 == 0 ? _cube : _other, i % 3 == 0 ? _wood : _stone, i % 5 == 0 ? kTranslucent : kOpaque);
+            _list.back().material.doubleSided = i % 7 == 0;
         }
         Build();
 

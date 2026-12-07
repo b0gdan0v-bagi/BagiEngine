@@ -19,9 +19,9 @@ namespace BECore {
     /**
      * @brief Everything one 3D pass draws: a camera, the lights and the instances.
      *
-     * The list order is not the draw order: instances with an opaque tint are drawn first, gathered by mesh and texture (InstanceBatches), then
-     * those with a tint alpha below 255 in list order. So an instance whose texels are translucent and that must keep its place in the list needs
-     * a tint alpha below 255.
+     * The list order is not the draw order: instances with an opaque tint or an alpha cutoff are drawn first, gathered by mesh and what their
+     * material binds (InstanceBatches), then those with a tint alpha below 255 and no cutoff in list order. So an instance whose texels are
+     * translucent and that must keep its place in the list needs a tint alpha below 255.
      */
     struct Scene3D {
         Camera3D camera;
