@@ -25,6 +25,7 @@ namespace BECore::Fuzz {
             {"UiGeometry", &FuzzUiGeometry, "ui_geometry", 8},
             {"AudioWav", &FuzzAudioWav, "audio_wav", 1},
             {"AudioFlac", &FuzzAudioFlac, "audio_flac", 1},
+            {"Glb", &FuzzGlb, "glb", 1},
         };
         return targets;
     }

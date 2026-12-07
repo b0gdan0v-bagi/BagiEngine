@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes sample_rig.glb, the animated model of the engine's tests: the same bytes on every run.
+"""Writes sample_rig.glb, the animated model of the engine's tests, and the seeds of tests/Fuzz/corpus/glb: the same bytes on every run.
 
     python3 tests/BECore/ModelData/make_sample_glb.py
 
@@ -230,8 +230,113 @@ def sample_rig() -> bytes:
     return glb.bytes()
 
 
+def triangle() -> bytes:
+    """No normals and no indices: the importer makes both."""
+    glb = Glb()
+    positions = glb.accessor("VEC3", FLOAT, [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)])
+    glb.add("meshes", {"primitives": [{"attributes": {"POSITION": positions}}]})
+    glb.add("nodes", {"mesh": 0})
+    return glb.bytes()
+
+
+def interleaved() -> bytes:
+    """One strided view with small normalized components, a child listed before its parent, a node given by a matrix, a skin without inverse
+    bind matrices and a mesh that a node without a skin shows too."""
+    glb = Glb()
+    vertex = struct.Struct("<3f2H4B4B")
+    corners = (((0.0, 0.0, 0.0), (0, 0)), ((1.0, 0.0, 0.0), (65535, 0)), ((0.0, 1.0, 0.0), (0, 65535)))
+    view = glb.view(b"".join(vertex.pack(*position, *uv, 0, 1, 7, 7, 128, 127, 0, 0) for position, uv in corners), ARRAY_BUFFER, vertex.size)
+
+    def member(offset: int, component: int, kind: str, normalized: bool) -> int:
+        return glb.add("accessors", {"bufferView": view, "byteOffset": offset, "componentType": component, "count": len(corners), "type": kind, "normalized": normalized})
+
+    attributes = {
+        "POSITION": member(0, FLOAT, "VEC3", False),
+        "TEXCOORD_0": member(12, UNSIGNED_SHORT, "VEC2", True),
+        "JOINTS_0": member(16, UNSIGNED_BYTE, "VEC4", False),
+        "WEIGHTS_0": member(20, UNSIGNED_BYTE, "VEC4", True),
+    }
+    indices = glb.accessor("SCALAR", UNSIGNED_BYTE, [0, 1, 2], ELEMENT_ARRAY_BUFFER)
+    glb.add("meshes", {"primitives": [{"attributes": attributes, "indices": indices}, {"attributes": attributes, "mode": 1}]})
+    glb.add("nodes", {"name": "child", "translation": [0.0, 1.0, 0.0], "rotation": [0.0, 0.0, 1.0, 1.0], "scale": [2.0, 2.0, 2.0]})
+    glb.add("nodes", {"name": "parent", "children": [0]})
+    glb.add("nodes", {"mesh": 0, "skin": 0, "matrix": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 3.0, 0.0, 0.0, 1.0]})
+    glb.add("nodes", {"mesh": 0})
+    glb.add("skins", {"joints": [1, 0]})
+    return glb.bytes()
+
+
+def clips() -> bytes:
+    """Every interpolation, a rotation in normalized shorts, an animation without a name and the channels that are skipped."""
+    glb = Glb()
+    glb.add("nodes", {"name": "a", "children": [1]})
+    glb.add("nodes", {"name": "b"})
+    times = glb.accessor("SCALAR", FLOAT, [0.25, 0.5], bounds=True)
+    turns = glb.accessor("VEC4", SHORT, [(0, 0, 0, 32767), (0, 23170, 0, 23170)], normalized=True)
+    steps = glb.accessor("VEC3", FLOAT, [(0.0, 0.0, 0.0), (1.0, 2.0, 3.0)])
+    spline = glb.accessor("VEC3", FLOAT, [(1.0, 1.0, 1.0), (1.0, 1.0, 1.0), (4.0, 0.0, 0.0), (0.0, 4.0, 0.0), (2.0, 2.0, 2.0), (1.0, 1.0, 1.0)])
+    samplers = [
+        {"input": times, "output": turns},
+        {"input": times, "output": steps, "interpolation": "STEP"},
+        {"input": times, "output": spline, "interpolation": "CUBICSPLINE"},
+    ]
+    channels = [
+        {"sampler": 0, "target": {"node": 1, "path": "rotation"}},
+        {"sampler": 1, "target": {"node": 0, "path": "translation"}},
+        {"sampler": 2, "target": {"node": 1, "path": "scale"}},
+        {"sampler": 0, "target": {"node": 0, "path": "weights"}},
+        {"sampler": 0, "target": {"path": "rotation"}},
+    ]
+    glb.add("animations", {"samplers": samplers, "channels": channels})
+    glb.add("animations", {"name": "empty", "samplers": [], "channels": []})
+    return glb.bytes()
+
+
+def materials() -> bytes:
+    """Textures that share an image, an image by uri, one of another format, and every member of a material."""
+    glb = Glb()
+    glb.add("images", {"bufferView": glb.view(png(2, 2, base_color))})
+    glb.add("images", {"uri": "elsewhere.png"})
+    glb.add("images", {"bufferView": glb.view(b"neither a PNG nor a JPEG")})
+    glb.add("images", {"bufferView": glb.view(b"\xff\xd8\xff\xe0 the start of a JPEG")})
+    for source in (0, 0, 1, 2, 3):
+        glb.add("textures", {"source": source})
+    glb.add("textures", {})
+    glb.add("materials", {
+        "pbrMetallicRoughness": {"baseColorFactor": [0.5, 2.0, -1.0, 0.5], "baseColorTexture": {"index": 0, "texCoord": 1}},
+        "normalTexture": {"index": 1, "scale": 0.5},
+        "alphaMode": "MASK",
+        "alphaCutoff": 0.25,
+        "doubleSided": True,
+    })
+    for texture in (2, 3, 4, 5):
+        glb.add("materials", {"pbrMetallicRoughness": {"baseColorTexture": {"index": texture}}, "alphaMode": "BLEND"})
+    return glb.bytes()
+
+
+def fix_extension_name() -> bytes:
+    """A required extension whose name is long and has line breaks: the refusal repeats it."""
+    glb = Glb()
+    glb.document["extensionsRequired"] = ["EXT\n[Error] not a line of the engine\t\u00e9" + "x" * 300]
+    return glb.bytes()
+
+
+SEEDS = {
+    "sample_rig": sample_rig,
+    "triangle": triangle,
+    "interleaved": interleaved,
+    "clips": clips,
+    "materials": materials,
+    "fix-extension-name": fix_extension_name,
+}
+
+
 def main() -> None:
     (HERE / "sample_rig.glb").write_bytes(sample_rig())
+    corpus = HERE.parents[1] / "Fuzz" / "corpus" / "glb"
+    corpus.mkdir(parents=True, exist_ok=True)
+    for name, make in SEEDS.items():
+        (corpus / f"{name}.glb").write_bytes(make())
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
 #include <BECore/Model/GltfJson.h>
 #include <BECore/Model/GltfMeshes.h>
 #include <BECore/Model/GltfSkeleton.h>
+#include <BECore/UI/UITidyMessage.h>
 
 namespace BECore {
 
@@ -213,7 +214,8 @@ namespace BECore {
             }
             String name;
             (*required->Items().begin()).ReadText(name);
-            return std::unexpected(Format("the file requires the extension '{}', and none is supported", name));
+            // The name is the file's and the caller logs the refusal
+            return std::unexpected(Format("the file requires the extension '{}', and none is supported", UIText::Excerpt(name)));
         }
 
     }  // namespace

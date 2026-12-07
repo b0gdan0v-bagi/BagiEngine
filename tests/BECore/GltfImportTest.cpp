@@ -191,6 +191,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(Import(GlbBuilder().Build(R"("extensionsUsed":["KHR_materials_unlit"])")).has_value());
     }
 
+    TEST(GltfImportTest, ARefusalThatRepeatsTheFileIsStillOneShortLine) {
+        const auto result = Import(GlbBuilder().Build(Format(R"("extensionsRequired":["EXT\nforged line{}"])", String(1000, 'x'))));
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(result.error().find('\n'), String::npos) << result.error().c_str();
+        EXPECT_LT(result.error().size(), 200u);
+    }
+
     TEST(GltfImportTest, PrimitivesThatShareAnAccessorShareOneBudget) {
         GlbBuilder builder;
         // Each primitive fits the budget alone, the two do not

@@ -99,6 +99,10 @@ namespace BECore::Fuzz {
     /// samples read as a stream, and a lossless round trip through EncodeWav
     void FuzzAudioFlac(const uint8_t* data, size_t size);
 
+    /// ImportGlb (BECore/Model): an accepted model is whole (every index in range, parents first, influences inside their skin, keys and values that
+    /// agree) and its clips sample; a refusal is a line for the log; the same bytes give the same answer
+    void FuzzGlb(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 

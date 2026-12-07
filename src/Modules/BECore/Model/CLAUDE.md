@@ -6,7 +6,7 @@ A game loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, 
 
 ## Untrusted bytes
 
-A model file is content from anywhere: a bad one is a refusal with a sentence that says why, never an assert. Every length, offset and index is checked against the bytes before it is used, and nothing is allocated from a count before that.
+A model file is content from anywhere: a bad one is a refusal with a sentence that says why, never an assert. Every length, offset and index is checked against the bytes before it is used, and nothing is allocated from a count before that. The sentence is one short line, so text of the file in it is cut (`UIText::Excerpt`). Fuzzed by `Glb` (`tests/Fuzz/CLAUDE.md`).
 
 | File | Does |
 |------|------|
