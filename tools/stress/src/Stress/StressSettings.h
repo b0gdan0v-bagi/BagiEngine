@@ -10,9 +10,9 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Cubes, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Cubes)
 #endif
     /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame (CLAUDE.md, "Fixed mode")
     CORE_ENUM(StressMeasure, uint8_t, Work, Cpu)
@@ -48,6 +48,7 @@ namespace BECore::Stress {
         inline constexpr StringView kBudgetMs = "--stress-budget-ms";
         inline constexpr StringView kInterleave = "--stress-interleave";
         inline constexpr StringView kNoBatching = "--stress-no-batching";
+        inline constexpr StringView kNoShadow = "--stress-no-shadow";
         inline constexpr StringView kAtlases = "--stress-atlases";
         inline constexpr StringView kLanguage = "--stress-language";
         inline constexpr StringView kSpriteSize = "--stress-sprite-size";
@@ -76,6 +77,7 @@ namespace BECore::Stress {
         double budgetMs = kDefaultRampBudgetMs;  // the frame time the ramp holds its measure to
         bool interleave = false;                 // a new atlas and blend mode on every sprite instead of runs (the worst case for a batcher)
         bool noBatching = false;                 // the renderer's 2D batcher is turned off at the first update: the comparison of a GPU backend with and without it
+        bool noShadow = false;                   // the scene `cubes` draws no shadow map
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -91,7 +93,7 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, cubes, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
@@ -100,6 +102,7 @@ namespace BECore::Stress {
      * | --stress-budget-ms= | a decimal from kMinRampBudgetMs to kMaxRampBudgetMs |
      * | --stress-interleave | bare flag |
      * | --stress-no-batching | bare flag |
+     * | --stress-no-shadow | bare flag |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |

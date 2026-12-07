@@ -1,0 +1,186 @@
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <Common/AllocCheck.h>
+#include <Common/LogRecorder.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Stress/StressNames.h>
+#include <gtest/gtest.h>
+#include <tests/StressSceneFixture.h>
+
+namespace BECore::Stress::Tests {
+
+    namespace {
+
+        using BECore::Tests::GpuCommandKind;
+        using BECore::Tests::RecordingGpuDevice;
+        using BECore::Tests::RecordingRenderer;
+
+        constexpr size_t kCount = 5;
+        constexpr size_t kInstances = kCount + 1;  // the cubes, then the floor
+        constexpr size_t kShadowedDraws = 2 * kInstances;
+
+    }  // namespace
+
+    class StressCubesTest : public StressSceneFixture {
+    protected:
+        void StartCubes(const Vector<String>& more = {}) {
+            Vector<String> arguments{"--stress-scene=cubes", "--stress-count=5"};
+            arguments.insert(arguments.end(), more.begin(), more.end());
+            StartGame(arguments);
+            ASSERT_EQ(_manager->GetActiveScene()->GetName(), StressNames::cubes);
+        }
+
+        IntrusivePtr<RecordingGpuDevice> GiveADevice() {
+            IntrusivePtr<RecordingGpuDevice> device = New<RecordingGpuDevice>();
+            _renderer->SetGpuDevice(device);
+            return device;
+        }
+
+        /// The draws of one more frame
+        size_t DrawsOfAFrame(const RecordingGpuDevice& device) {
+            const size_t before = device.draws.size();
+            Update();
+            Draw();
+            return device.draws.size() - before;
+        }
+
+        static Mat4 ModelOf(const RecordingGpuDevice& device, size_t draw) {
+            return device.draws[draw].ConstantsAs<DrawConstants>(ConstantsSlot::Draw).model;
+        }
+    };
+
+    TEST_F(StressCubesTest, EveryCubeAndTheFloorIsDrawnIntoTheShadowMapAndThenIntoThePicture) {
+        StartCubes();
+        const auto device = GiveADevice();
+
+        Update();
+        Draw();
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        const auto passes = device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 2u);
+        EXPECT_FALSE(passes[0]->pass.colorAttachment) << "the shadow map first";
+        EXPECT_TRUE(passes[1]->pass.colorAttachment);
+        ASSERT_EQ(device->draws.size(), kShadowedDraws);
+        for (size_t i = 0; i < kInstances; ++i) {
+            EXPECT_EQ(ModelOf(*device, i), ModelOf(*device, kInstances + i)) << "casts from where it is drawn";
+        }
+        for (const auto& draw : device->draws) {
+            EXPECT_EQ(draw.vertexBuffer, device->draws.front().vertexBuffer) << "one mesh";
+        }
+        EXPECT_TRUE(_renderer->calls.empty()) << "no 2D: the counters of a run are the 3D draws alone";
+    }
+
+    TEST_F(StressCubesTest, WithoutTheShadowThereIsNoMap) {
+        StartCubes({"--stress-no-shadow"});
+        const auto device = GiveADevice();
+
+        EXPECT_EQ(DrawsOfAFrame(*device), kInstances);
+
+        EXPECT_EQ(device->CommandsOf(GpuCommandKind::BeginPass).size(), 1u);
+        EXPECT_EQ(device->depthTexturesCreated, 1u) << "the screen's alone";
+    }
+
+    TEST_F(StressCubesTest, TheDrawsFollowTheCountAndNothingIsMadeTwice) {
+        StartCubes();
+        const auto device = GiveADevice();
+        EXPECT_EQ(DrawsOfAFrame(*device), kShadowedDraws);
+        const uint32_t buffers = device->buffersCreated;
+        const uint32_t pipelines = device->pipelinesCreated;
+        const uint32_t depthTextures = device->depthTexturesCreated;
+        const uint32_t textures = _renderer->texturesCreated;
+
+        for (const uint32_t count : {9u, 2u, 0u}) {
+            SetCount(count);
+            EXPECT_EQ(DrawsOfAFrame(*device), 2 * (count + 1)) << count;
+        }
+
+        EXPECT_TRUE(device->errors.empty());
+        EXPECT_EQ(device->buffersCreated, buffers);
+        EXPECT_EQ(device->pipelinesCreated, pipelines);
+        EXPECT_EQ(device->depthTexturesCreated, depthTextures);
+        EXPECT_EQ(_renderer->texturesCreated, textures);
+    }
+
+    TEST_F(StressCubesTest, TheCubesTurnWithTheGameClockAndTheFloorStays) {
+        StartCubes();
+        const auto device = GiveADevice();
+        Update();
+        Draw();
+
+        Draw();  // the same moment
+        Update();
+        Draw();
+
+        ASSERT_EQ(device->draws.size(), 3 * kShadowedDraws);
+        for (size_t i = 0; i < kCount; ++i) {
+            EXPECT_EQ(ModelOf(*device, kShadowedDraws + i), ModelOf(*device, i));
+            EXPECT_NE(ModelOf(*device, 2 * kShadowedDraws + i), ModelOf(*device, i));
+        }
+        EXPECT_EQ(ModelOf(*device, 2 * kShadowedDraws + kCount), ModelOf(*device, kCount));
+    }
+
+    TEST_F(StressCubesTest, EveryCubeIsInThePicture) {
+        StartCubes({"--stress-no-shadow"});
+        const auto device = GiveADevice();
+
+        for (const uint32_t count : {1u, 4u, 400u}) {
+            SetCount(count);
+            const size_t first = device->draws.size();
+            Update();
+            Draw();
+            for (size_t draw = first; draw < first + count; ++draw) {
+                const Mat4 toClip = device->draws[draw].ConstantsAs<FrameConstants>(ConstantsSlot::Frame).viewProjection * ModelOf(*device, draw);
+                for (int corner = 0; corner < 8; ++corner) {
+                    const Vec4 clip = toClip * Vec4{(corner & 1) != 0 ? 0.5f : -0.5f, (corner & 2) != 0 ? 0.5f : -0.5f, (corner & 4) != 0 ? 0.5f : -0.5f, 1.0f};
+                    ASSERT_GT(clip.w, 0.0f);
+                    ASSERT_LE(std::abs(clip.x), clip.w) << draw - first << " of " << count;
+                    ASSERT_LE(std::abs(clip.y), clip.w) << draw - first << " of " << count;
+                }
+            }
+        }
+    }
+
+    TEST_F(StressCubesTest, ASteadyUpdateAllocatesNothing) {
+        StartCubes();
+        const auto device = GiveADevice();
+        Update();
+        Draw();  // the draw is the recording device's: it allocates per command
+
+        BECore::Tests::ExpectNoAllocations([&] {
+            for (int frame = 0; frame < 16; ++frame) {
+                Update();
+            }
+        });
+    }
+
+    TEST_F(StressCubesTest, ARendererThatCannotDrawThreeDIsNamedOnceAndDrawsNothing) {
+        StartCubes();
+        BECore::Tests::LogRecorder log;
+
+        for (int frame = 0; frame < 3; ++frame) {
+            Update();
+            Draw();
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"StressCubesComponent", "the recording renderer has no GPU device set"}), 1u);
+        EXPECT_TRUE(_renderer->calls.empty());
+    }
+
+    TEST_F(StressCubesTest, AnotherRendererGetsCubesOfItsOwnAtItsFirstDraw) {
+        StartCubes();
+        const auto first = GiveADevice();
+        Update();
+        Draw();
+
+        _renderer = New<RecordingRenderer>();
+        CoreManager::GetRendererManager().SetRenderer(_renderer);
+        const auto second = GiveADevice();
+        Draw();
+
+        EXPECT_EQ(first->GetRefCount(), 1) << "nothing of the cubes holds the old device";
+        EXPECT_EQ(second->draws.size(), kShadowedDraws);
+        EXPECT_TRUE(second->errors.empty());
+    }
+
+}  // namespace BECore::Stress::Tests

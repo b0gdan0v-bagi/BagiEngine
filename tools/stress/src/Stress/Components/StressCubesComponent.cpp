@@ -1,0 +1,97 @@
+#include "StressCubesComponent.h"
+
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Time/Time.h>
+#include <Events/SceneEvents.h>
+#include <Generated/StressCubesComponent.gen.hpp>
+#include <Stress/StressGame.h>
+#include <Stress/StressNames.h>
+#include <numbers>
+
+namespace BECore::Stress {
+
+    namespace {
+
+        // The camera, the light and the shadow hold the whole field, whatever the count
+        constexpr Vec3 kCameraPosition{0.0f, 9.5f, 10.5f};
+        constexpr Vec3 kCameraTarget{0.0f, -0.5f, 0.0f};
+        constexpr Vec3 kLightDirection{0.5f, -1.0f, -0.3f};
+        constexpr Vec3 kShadowCenter{0.0f, 0.0f, 0.0f};
+        constexpr float kShadowRadius = 9.0f;
+        constexpr uint32_t kShadowResolution = 2048;
+        constexpr float kShadowBias = 0.03f;
+        constexpr float kFloorSide = kCubeFieldSide + 2.0f;
+        constexpr float kFloorThickness = 0.2f;
+        constexpr Color kFloorTint{150, 175, 205, 255};
+        constexpr double kFullTurnRadians = 2.0 * std::numbers::pi;
+
+    }  // namespace
+
+    void StressCubesComponent::OnAttached() {
+        _stage.ReleaseAtCleanUp();
+        SubscribeInScene<SceneEvents::SceneUpdateEvent, &StressCubesComponent::OnUpdate>(this);
+    }
+
+    void StressCubesComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
+        if (Refresh() != nullptr) {
+            Turn(CoreManager::GetTime().GetTotalTime());
+        }
+    }
+
+    void StressCubesComponent::OnDraw() {
+        if (IRenderer* const renderer = Refresh()) {
+            _stage.Render(*renderer, StressNames::cubes);
+        }
+    }
+
+    IRenderer* StressCubesComponent::Refresh() {
+        const StressGame* game = StressGame::GetActive();
+        if (game == nullptr) {
+            return nullptr;
+        }
+        IRenderer* const renderer = _stage.Prepare();
+        if (renderer == nullptr) {
+            return nullptr;
+        }
+        // No instance: nothing was built yet, or the stage let go of what it had for another renderer
+        if (_stage.GetScene().instances.empty() || game->GetState().Version() != _builtVersion) {
+            _builtVersion = game->GetState().Version();
+            Build(game->GetState().GetCount(), !game->GetSettings().noShadow);
+        }
+        return renderer;
+    }
+
+    void StressCubesComponent::Build(uint32_t count, bool shadow) {
+        Scene3D& scene = _stage.GetScene();
+        scene.camera.position = kCameraPosition;
+        scene.camera.target = kCameraTarget;
+        scene.light.direction = kLightDirection;
+        if (shadow) {
+            scene.light.shadow = DirectionalShadow{.center = kShadowCenter, .radius = kShadowRadius, .resolution = kShadowResolution, .bias = kShadowBias};
+        }
+
+        _cubes.clear();
+        _cubes.reserve(count);
+        scene.instances.clear();
+        scene.instances.reserve(count + 1);
+        for (uint32_t i = 0; i < count; ++i) {
+            const CubePlacement cube = PlaceCube(i, count);
+            _cubes.push_back(cube);
+            scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.texture = _stage.GetChecker(), .tint = cube.tint}});
+        }
+        const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{kFloorSide, kFloorThickness, kFloorSide});
+        scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.tint = kFloorTint}, .model = floor});
+        Turn(CoreManager::GetTime().GetTotalTime());
+    }
+
+    void StressCubesComponent::Turn(double seconds) {
+        Vector<MeshInstance>& instances = _stage.GetScene().instances;
+        for (size_t i = 0; i < _cubes.size(); ++i) {
+            const CubePlacement& cube = _cubes[i];
+            // Cut to one turn in double: a float of the whole angle would move in steps after hours of play
+            const float angle = static_cast<float>(std::fmod(cube.phase + seconds * cube.rate, kFullTurnRadians));
+            instances[i].model = Mat4::Translation(cube.position) * Mat4::RotationY(angle) * Mat4::Scale(Vec3{cube.side, cube.side, cube.side});
+        }
+    }
+
+}  // namespace BECore::Stress

@@ -1,6 +1,6 @@
 # The sources of BagiStress
 
-The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, and the scene `cube`.
+The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, and the 3D scenes `cube` and `cubes`.
 
 ## The `sprites` scene
 
@@ -23,3 +23,11 @@ A load is a flag of this scene, not a scene of its own: they combine, and the co
 
 - **No 3D** (the SDL renderers, so headless and the browser): one `LOG_ERROR` per renderer and the 2D alone. The smoke expects that line and the QA monkey stays off the scene.
 - **Lifetimes** are `StressStage3D`'s (the `Renderer3D`, the scene, the mesh, the checker and the one error), which a 3D scene of the app holds instead of making its own: what was made belongs to the renderer of that `GetId()`; it goes, after `WaitIdle()`, for another renderer, with the component, and on `ApplicationCleanUpEvent`, which comes before the renderer's own `Destroy()`. The instances go with it, so the component fills an empty scene again.
+
+## The `cubes` scene
+
+The 3D load: `count` cubes over a floor, so a frame has `count + 1` lit draws and as many into the shadow map, all of one mesh and (but the floor) one texture, with a tint and a model matrix per draw. It is what instancing is to be compared with. `--stress-no-shadow` leaves the map and its draws out. There is no 2D node, so the draw counters of a run are the 3D draws alone.
+
+- **`CubeField` (pure)** stands the cubes on a square grid inside a fixed square of the floor: the cubes shrink as the count grows, and camera, light and shadow radius stay, so every cube is always in the picture and the count changes the draws, not what is looked at.
+- **Two stages of a run:** `StressCubesComponent` writes the model matrices in the scene update (`updateMs`) and records the passes in `OnDraw()` (`drawMs`). The instances are made again only when the state's version moved or the stage let go of them; a steady update allocates nothing.
+- **No 3D** and **lifetimes:** as the scene `cube`, without any 2D behind.
