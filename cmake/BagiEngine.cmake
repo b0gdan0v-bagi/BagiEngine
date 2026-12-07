@@ -113,13 +113,14 @@ add_subdirectory(${BAGI_ENGINE_DIR}/external/SDL_image)
 message(STATUS "Configuring Vulkan-Headers (vendored)...")
 add_subdirectory(${BAGI_ENGINE_DIR}/external/Vulkan-Headers)
 
-# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs)
+# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d)
 message(STATUS "Configuring vendored libraries...")
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/pugixml)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/imgui)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/fmt)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/stb)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/dr_libs)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/box2d)
 
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.
@@ -476,6 +477,7 @@ function(be_link_engine TARGET_NAME)
         $<LINK_LIBRARY:WHOLE_ARCHIVE,BECoreModule>
         $<LINK_LIBRARY:WHOLE_ARCHIVE,EventsModule>
         $<LINK_LIBRARY:WHOLE_ARCHIVE,TaskSystemModule>
+        $<LINK_LIBRARY:WHOLE_ARCHIVE,PhysicsModule>
     )
 
     # The component of the RmlUi host registers in a static initializer too
@@ -715,10 +717,22 @@ endif()
 # =============================================================================
 # Engine modules
 # =============================================================================
+# For engine code that includes Box2D headers: their inline math compiles in the includer, so it takes the float rule upstream gives the
+# library (src/Modules/box2d/box2d/CMakeLists.txt, "Deterministic math"). Per target or source file, never INTERFACE on box2d: every
+# source of a consumer would take it
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /fp:precise)
+elseif(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(BE_DETERMINISTIC_FLOAT_OPTION /clang:-ffp-contract=off)
+else()
+    set(BE_DETERMINISTIC_FLOAT_OPTION -ffp-contract=off)
+endif()
+
 # BECoreModule должен быть объявлен первым, так как другие модули используют его PCH
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/BECore)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Events)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/TaskSystem)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Physics)
 if(ENGINE_WITH_REMOTE_CONTROL)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/RemoteControl)
 endif()

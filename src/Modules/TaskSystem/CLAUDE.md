@@ -11,7 +11,7 @@ Coroutine-based asynchronous tasks (C++20 coroutines, no exceptions: results are
 | `Task<T>` | coroutine return type; move-only, not thread-safe |
 | `TaskHandle<T>` | track and cancel; `GetResult()` returns `std::expected`. `Wait()` blocks on a condition variable and also returns on cancel; completion is signalled from `final_suspend`. `GetStatus()` reads a done task as `Completed`; `Cancel()` on a finished task is a no-op that keeps its result (both decided under the completion's mutex). A copyable result can be read again; a move-only one is handed out once |
 | `TaskManager` | singleton: `Run()` (default `Normal` on `Background`), `RunOnMainThread()`, `RunDelayed()` (wall clock), `RunDelayedGameTime()` (game time, default `MainThread`). The scheduled job holds the handle and the handle keeps itself alive until the coroutine ends, so **dropping the returned handle is safe** (fire and forget). `SetFrameBudget()` / `ShouldYield()`: "Frame budget" |
-| `ThreadPool` | workers with work stealing; an idle worker waits on the pool, so a job of any queue wakes it; `ThreadPool(InlineTag{})` is the inline pool of a single-thread build |
+| `ThreadPool` | workers with work stealing; an idle worker waits on the pool, so a job of any queue wakes it; `ThreadPool(InlineTag{})` is the inline pool of a single-thread build; `Fork` / `Join` of a `ForkedWork` (section "Fork and join") |
 | `ParallelFor` | `ParallelFor(pool, count, minChunk, body)` / `TaskManager::ParallelFor`: a fork-join of `body(begin, end)` over chunks of `[0, count)` on the workers and the caller; no task, no handle (section "ParallelFor") |
 | `TaskScheduler` | priority queues, the cooperative queue, delayed tasks on two clocks (`WallClock`: `steady_clock`; `GameTime`: moved only by `AdvanceGameTime`, which ignores NaN, infinity and negative steps) |
 | `TaskLabel` | `BE_TASK_LABEL("name")`, last argument of `Run*` / `SwitchTo*`: names the profiler zone of the slice (`Profiler/CLAUDE.md`) |
@@ -87,6 +87,14 @@ For data-parallel work inside one frame step (the particle geometry, `BECore/Par
 - **Inline cases:** `count == 0` (nothing), the inline pool of a single-thread build, a pool with no worker, a stopped pool and fewer than `2 * minChunk` indices run `body(0, count)` once on the caller and ask no worker; `TaskManager::ParallelFor` does the same before `Initialize` and after `Shutdown`. The result is the same everywhere.
 - **Lifetime.** The call's state is on the caller's stack, in a list of the pool that a free worker looks at before the queues. The caller takes it off the list before it waits, so a late worker finds nothing. **No helper jobs in the queues:** one per worker and call outlives a call the workers were late for, so on a loaded machine they pile up without a bound and the queues grow in a steady frame. A call allocates nothing, the first one and one with every worker busy included (`ParallelForTest`; the counts need `macos-profile`).
 - Each chunk is the zone `ParallelFor chunk`, so a trace shows them on the worker threads.
+
+## Fork and join
+
+For work that starts now and is needed later on the same path, where the join must not depend on a free worker (Box2D's task callbacks in the `Physics` module). Contract in `ThreadPool.h`; what the code does not say:
+
+- **Why not `Submit` and a flag.** A queued job cannot be taken back: a join that waits for it deadlocks on a busy pool or from a pool job, and a "claim flag" that lets the joiner do the work leaves stale jobs that pile up in the queues.
+- **One mechanism with `ParallelFor`.** `RunShared` and `Fork` offer a record in the owner's memory on one list, listed while it has places left; whoever takes the last place, or the owner who retracts it, unlinks it. Workers look there before their queues, the newest offer first.
+- **Shutdown** leaves the offers listed: a worker that is leaving takes none of them any more, and their `Join` runs them.
 
 ## Best Practices
 
