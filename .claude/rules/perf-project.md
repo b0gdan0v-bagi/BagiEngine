@@ -231,6 +231,45 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
       }
     },
     {
+      "name": "stress-cubes-vulkan",
+      "about": "The 3D load: BagiStress cubes on Vulkan, 5000 lit turning cubes over a floor, one draw each and as many into the shadow map, 300 frames after 30 of warm-up in a hidden window with the present uncapped, a run of a few seconds; skipped where the backend or a display is missing. update_ms_p50 is the model matrices, draw_ms_p50 the recording of the two passes, gpu_ms_p50 the GPU's time; draw_calls is exact (the cubes and the floor, once per pass), so it is what instancing changes (tools/stress/src/Stress/CLAUDE.md, The cubes scene)",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "vulkan"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "vulkan", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower"},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false},
+        "gpu_ms_p50": {"source": "json", "key": "gpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-cubes-sdl-gpu-api",
+      "about": "stress-cubes-vulkan on the SDL GPU API (Metal on macOS), the same scene and counts, without a GPU time (the API has no timestamp queries); skipped where the backend or a display is missing",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "cubes", "--count", "5000", "--frames", "300", "--warmup", "30", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower"},
+        "draw_calls": {"source": "json", "key": "drawCalls", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "primitives": {"source": "json", "key": "primitives", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_switches": {"source": "json", "key": "textureSwitches", "unit": "per frame", "better": "lower", "thresholdPercent": 0},
+        "texture_upload_bytes": {"source": "json", "key": "textureUploadBytes", "unit": "bytes/frame", "better": "lower", "thresholdPercent": 0},
+        "cpu_ms_p50": {"source": "json", "key": "cpuMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "frame_ms_p50": {"source": "json", "key": "frameMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
       "name": "stress-entities",
       "about": "BagiStress entities without a window: 30000 nodes with a transform and a looping tween each, nothing drawn, 3000 frames after 120 of warm-up. On a Mac16,7 (M4 Pro), macos-release, three runs on a machine loaded by other loops: work_ms_p50 0.49 to 0.50 ms, p99 0.52 to 0.55 (with every tween restarted from onComplete, runs alternated with these: 0.51 to 0.53, p99 0.70 to 0.72)",
       "fast": true,
@@ -513,8 +552,8 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
 ## Notes
 
 - Headless, the present of the SDL software renderer is most of a frame whatever the scene draws; `work_ms` (the frame without the present) is the number that moves with scene and UI code.
-- The `stress-*` benchmarks run `BagiStress` (`tools/stress/CLAUDE.md`) through `tools/perf/stress_frames.py`; the game measures itself (`work_ms` is the CPU time of a frame without the present, nearest-rank percentiles) and the ramp is a number per scene and machine (the scenes do not compare with one another). The stress scenes are the engine's frame benchmarks; the engine has no game of its own. Their baseline is the owner's word, like every other. `stress-sprites-gpu` and `stress-sprites-vulkan` run the same scene on a GPU backend in a hidden window (`--backend`, `--hidden-window`: `tools/stress/CLAUDE.md`), `stress-sprites-vulkan-500k` at a count where the frame is long enough to read its stages and GPU time (its times inform only), and the loads of the `sprites` scene have one each, their times informing only too: `stress-sprites-world-vulkan` (culling), `-fill-vulkan` (overdraw), `-churn-vulkan` (despawn and spawn) and `-mix-vulkan` (broken batches); all of these skip where the backend is missing (`tools/perf/CLAUDE.md`, exit codes); a machine under load of other workers moves their cpu and frame numbers, not the counts.
-- **Exact counts gate at 0 %:** `draw_calls`, `primitives`, `texture_switches` and `texture_upload_bytes` of the benchmarks of the `sprites`, `ui` and `entities` scenes (the ramps and `editor-frame` aside) are what the renderer was asked to do on the manual clock, so any change of one is a change of the scene, of the engine's draws or of the batcher: no repeat with more runs makes it noise, and a change on purpose becomes the baseline on the owner's word. `batch_break_<reason>` and `geometry_upload_bytes` of the GPU benchmarks inform: they say why a gated count moved (`.claude/skills/perf-render/SKILL.md`).
+- The `stress-*` benchmarks run `BagiStress` (`tools/stress/CLAUDE.md`) through `tools/perf/stress_frames.py`; the game measures itself (`work_ms` is the CPU time of a frame without the present, nearest-rank percentiles) and the ramp is a number per scene and machine (the scenes do not compare with one another). The stress scenes are the engine's frame benchmarks; the engine has no game of its own. Their baseline is the owner's word, like every other. `stress-sprites-gpu` and `stress-sprites-vulkan` run the same scene on a GPU backend in a hidden window (`--backend`, `--hidden-window`: `tools/stress/CLAUDE.md`), `stress-sprites-vulkan-500k` at a count where the frame is long enough to read its stages and GPU time (its times inform only), and the loads of the `sprites` scene have one each, their times informing only too: `stress-sprites-world-vulkan` (culling), `-fill-vulkan` (overdraw), `-churn-vulkan` (despawn and spawn) and `-mix-vulkan` (broken batches); `stress-cubes-vulkan` and `stress-cubes-sdl-gpu-api` are the 3D ones; all of these skip where the backend is missing (`tools/perf/CLAUDE.md`, exit codes); a machine under load of other workers moves their cpu and frame numbers, not the counts.
+- **Exact counts gate at 0 %:** `draw_calls`, `primitives`, `texture_switches` and `texture_upload_bytes` of the benchmarks of the `sprites`, `ui`, `entities` and `cubes` scenes (the ramps and `editor-frame` aside) are what the renderer was asked to do on the manual clock, so any change of one is a change of the scene, of the engine's draws or of the batcher: no repeat with more runs makes it noise, and a change on purpose becomes the baseline on the owner's word. `batch_break_<reason>` and `geometry_upload_bytes` of the GPU benchmarks inform: they say why a gated count moved (`.claude/skills/perf-render/SKILL.md`).
 - `value-get` has a line per case and type (`ValueBench <type> <case> ns_per_get=<x>`: `plain`, `const`, `slot`, `tree_field`, `tree_slot`, then `formula_plain`, `formula_tree`, `formula_program`, `formula_native`, `formula_run` (printed, not in the set: `Run` without the look for a bound function), `formula_unfused`, `formula_cached` and `madd_plain`, `madd_program`, `madd_native`, `madd_unfused`; the `Vec3` `madd` program is fused like the numbers), then `ValueBench mask_<case>` with no type (`mask_plain`, `mask_program`, `mask_run` (printed, not in the set), `mask_native`), then `ValueBench derived_hit_1`, `derived_hit_2`, `derived_hit_sources` and `derived_hand` (a `Derived` hit over one level, two levels and one source counter against the hand-kept compare, no type), then `ValueBench trigger_plain` and `trigger_script` (a script of a cell over `RunEffects` against C++, no type), then `ValueBench int32_t list_<op>_<case>` and `ValueBench bool list_<op>_<case>` (`list_count`, `list_any`, `list_any_early`, `list_sum` and `list_nested`, each as `_plain`, `_program` and `_native`: a formula with a loop over a hand's lists against a C++ loop). Nothing in it gates. Only the ratios of one run mean anything, and a loaded machine (other worker loops) moves every one: take the lowest of several runs.
 - `editor-frame` names its own `preset` (`macos-release-editor`), so a run that selects it builds the editor too (a full editor build the first time), which is why it is not `fast`; its baseline is the owner's word like every other.
 - The sentinel (`todo-merge`): `ask`. Its commands: the fast run `python3 <engine>/tools/perf/perf.py --fast --json <scratchpad>/sentinel-<branch-id>.json` after the preflight of `.claude/skills/perf/SKILL.md` step 1; the repeat of the regressed ones `--only <names> --repetitions 10 --no-build`; the investigate command an entry ends with: `/perf-investigate <benchmark>`. A report whose baseline is unavailable (`baselineError`: no store) compared nothing: say that, never "no regression".

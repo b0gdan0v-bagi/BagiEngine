@@ -7,6 +7,7 @@
 #include <Generated/StressGame.gen.hpp>
 #include <Stress/RampController.h>
 #include <Stress/StressNames.h>
+#include <Stress/StressPage.h>
 
 namespace BECore::Stress {
 
@@ -23,6 +24,8 @@ namespace BECore::Stress {
                     return StressNames::ui;
                 case StressScene::Cube:
                     return StressNames::cube;
+                case StressScene::Cubes:
+                    return StressNames::cubes;
 #ifdef STRESS_WITH_RMLUI
                 case StressScene::RmlUi:
                     return StressNames::rmlui;
@@ -31,11 +34,13 @@ namespace BECore::Stress {
             return StressNames::sprites;
         }
 
-        /// The settings of the command line; a bad flag is logged once and the defaults stand
+        /// The settings of the command line and of a page's address; a bad flag is logged once and the defaults stand
         StressSettings LoadSettings() {
-            auto settings = ParseStressSettings(CoreManager::GetCommandLine());
+            auto settings = ParseStressSettings(WithPageArguments(CoreManager::GetCommandLine()));
             if (!settings) {
                 LOG_WARNING("Stress: {}; starting with the defaults", settings.error());
+                // A phone shows no console, and a typo in the address would leave a scene that never measures
+                ShowOnPage(settings.error());
                 return StressSettings{};
             }
             if (settings->ramp) {

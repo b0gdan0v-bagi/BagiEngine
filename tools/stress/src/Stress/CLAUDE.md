@@ -1,6 +1,6 @@
 # The sources of BagiStress
 
-The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, and the scene `cube`.
+The app, its flags, scenes, control API and the two measuring modes: `tools/stress/CLAUDE.md`. Here: the scene `sprites` with the loads on top of it, the scene `ui`, a browser's page, and the 3D scenes `cube` and `cubes`.
 
 ## The `sprites` scene
 
@@ -17,9 +17,32 @@ A load is a flag of this scene, not a scene of its own: they combine, and the co
 - **Churn** (`--stress-churn=K`, key `churn`): every update removes the `K` oldest sprites (all of them when `K` exceeds the count) and appends `K` new ones, so the count stays; sprite `i` of the field is then `Place` of a serial that the churn moves on. All are removed before the new ones are made, so the pools hand the same blocks out again and a steady churn frame allocates nothing. What it costs: the node and component pools; `SceneNode::RemoveChild`, which searches the flat child list from its tail and shifts what follows (the oldest child is the worst case of both); the update list's removal scan; and a full draw list rebuild. Each sprite node gets a child `Life` with a `StressLifeComponent`, so the update list churns as the draw list does; a child and not a fourth component, because a node keeps three without a heap block. The draw list therefore holds two nodes per sprite. Compare `K` with 1 for the price of spawning, 1 with 0 for the price of rebuilding at all.
 - **Mix** (`--stress-mix`, key `mix`): `count` stays the count of the objects, and `MixKindOf` makes `kMixSpriteParts` of `kMixParts` of them sprites and the rest texts, hexagons (`StressShapeComponent`) and looping particle emitters on the atlases; `MixLayerOf` puts each node on one of `kMixLayers` layers, so every layer holds all kinds in scene order. Only the sprites spin, follow the atlas runs and are covered by culling: the others draw themselves, off screen too. What breaks a batch: a text's glyphs are quads of the font atlas, so they batch only with neighbouring texts, and a `DrawGeometry` (a shape, an emitter) is gathered like a quad, so only another texture or blend mode breaks at it; a backend that draws geometry at once (the headless one, `.claude/rules/rendering-module.md`, "Batching") submits what is open instead. An emitter's live particles stay where they were born, so in a world larger than the view they do not follow the emulated camera. A steady mixed frame allocates nothing; a mixed churn frame does (the text and the particle pools are made per spawn, and neither component is pooled), and an emitter connects to two event channels when it is attached, which searches their listeners.
 
+## The `ui` scene
+
+`UiField` (pure) lays N labels on a grid and picks their texts, both from the index and the count alone. The columns follow the aspect of the view and `kUiCellAspect` (a label is a sentence, so a cell stays wide whatever the count), the font size follows the row (14..28), and the grid always fits the view. The text of label `i` is a view of a static table: the even labels are English sentences, the odd ones Russian, from pools of 16 each (so the glyph atlas stays small), every 8th is a `{#stress.label.<k>}` key of `config/UIStrings.xml` (the labels a language switch rewords) and the 5th and the 8th of every eight name a `{count}` or `{last}` variable. `{last}` (the index of the last label) stands where a per-label `{index}` would: `UIVars` are global, so one value cannot be a label's own index.
+
+`StressUiComponent` sits on the node `Field` beside its `UICanvasComponent` (`Screen`, `ScaleWithScreen` 1920 x 1080, no elements in the file) and adds `UIElement` + `UITextComponent` children of the canvas root when `StressState::Version()` moved: append or remove at the tail, and a count change gives every kept label its cell again, because the grid changes with the count. One `Invalidate()` per change, the variables set with the count (an equal value re-expands nothing). A language change is one `UIStrings::SetLanguage`: the strings' own version rewords the key labels at the next draw, no label is touched. A steady frame does nothing in the component; the cost is the canvas's layout cache, the text layout cache and the glyph quads, which is what the scene measures. The text is `wrap="false"` with the default ellipsis: a cell that is too small shows less, and the layout validator would report such findings, which is expected for a stress field and never asserted.
+
 ## The `cube` scene
 
 `StressCubeComponent` renders a `Scene3D` of a cube above a floor (`Renderer3D`, one mesh for both, a checker texture made in code, the light casting a shadow) from its `OnDraw()`, the cube's angle from the game clock. The lit pass **loads** the colour and covers the whole output, not the scene's view: what the 2D nodes of the scene put over the picture comes after `Field` in the draw order. There is no engine step that renders a scene's meshes yet (`scene-3d`), which is why a component does it from the draw list.
 
 - **No 3D** (the SDL renderers, so headless and the browser): one `LOG_ERROR` per renderer and the 2D alone. The smoke expects that line and the QA monkey stays off the scene.
-- **Lifetimes:** what was made belongs to the renderer of that `GetId()`; it goes, after `WaitIdle()`, for another renderer, with the component, and on `ApplicationCleanUpEvent`, which comes before the renderer's own `Destroy()`.
+- **Lifetimes** are `StressStage3D`'s (the `Renderer3D`, the scene, the mesh, the checker and the one error), which a 3D scene of the app holds instead of making its own: what was made belongs to the renderer of that `GetId()`; it goes, after `WaitIdle()`, for another renderer, with the component, and on `ApplicationCleanUpEvent`, which comes before the renderer's own `Destroy()`. The instances go with it, so the component fills an empty scene again.
+
+## The `cubes` scene
+
+The 3D load: `count` cubes over a floor, so a frame has `count + 1` lit draws and as many into the shadow map, all of one mesh and (but the floor) one texture, with a tint and a model matrix per draw. It is what instancing is to be compared with. `--stress-no-shadow` leaves the map and its draws out. There is no 2D node, so the draw counters of a run are the 3D draws alone.
+
+- **`CubeField` (pure)** stands the cubes on a square grid inside a fixed square of the floor: the cubes shrink as the count grows, and camera, light and shadow radius stay, so every cube is always in the picture and the count changes the draws, not what is looked at.
+- **Two stages of a run:** `StressCubesComponent` writes the model matrices in the scene update (`updateMs`) and records the passes in `OnDraw()` (`drawMs`). The instances are made again only when the state's version moved or the stage let go of them; a steady update allocates nothing.
+- **No 3D** and **lifetimes:** as the scene `cube`, without any 2D behind.
+
+## In a browser's page
+
+A page has no command line, no stdout a phone can show and nothing to quit to (`StressPage`).
+
+- The flags are the `stress-*` parameters of the address. The app reads them, not `web/shell.html`: no game's page changes, and an address cannot pass an engine flag.
+- Where a desktop run quits (its line, or the refusal of `cubes`) the page goes on and shows the text over itself with the user agent, which names the device. A wrong flag is shown the same way: it would otherwise leave a scene that never measures.
+- `Present` on a page can wait out the refresh, so `cpu` of a light scene is already a whole interval: devices are compared with the measure `frame`.
+

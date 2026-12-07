@@ -26,6 +26,7 @@ namespace BECore::Stress::Tests {
                                          "allocTracking",
                                          "allocsPerFrame",
                                          "atlases",
+                                         "backend",
                                          "batchBreakBlend",
                                          "batchBreakBoundary",
                                          "batchBreakClip",
@@ -52,10 +53,12 @@ namespace BECore::Stress::Tests {
                                          "interleave",
                                          "manualClock",
                                          "mix",
+                                         "platform",
                                          "presentMs",
                                          "presentMsP50",
                                          "primitives",
                                          "scene",
+                                         "shadow",
                                          "spriteSize",
                                          "submitMs",
                                          "submitMsP50",
@@ -85,6 +88,7 @@ namespace BECore::Stress::Tests {
             context.load.world = 4;
             context.load.churn = 12;
             context.load.mix = true;
+            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true};
             return context;
         }
 
@@ -334,6 +338,14 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(writer.Finish(), R"({"a":false,"b":7,"c":1.5000,"d":"ramp"})");
     }
 
+    TEST(StressRecorderTest, ABackendIsNamedAsTheFlagSpellsIt) {
+        EXPECT_EQ(BackendNameOf("SDLRendererBackend", GeometryDetail::Reduced), "software");
+        EXPECT_EQ(BackendNameOf("SDLRendererBackend", GeometryDetail::Full), "sdl-gpu");
+        EXPECT_EQ(BackendNameOf("VulkanRendererBackend", GeometryDetail::Full), "vulkan");
+        EXPECT_EQ(BackendNameOf("SdlGpuRendererBackend", GeometryDetail::Full), "sdl-gpu-api");
+        EXPECT_EQ(BackendNameOf("OtherRenderer", GeometryDetail::Full), "OtherRenderer");
+    }
+
     TEST(StressRecorderTest, TheLineIsOneJsonObjectWithEveryKeyInSortedOrder) {
         const String line = FormatJsonLine(RecorderOf(100).Summarize(), Context());
 
@@ -397,6 +409,9 @@ namespace BECore::Stress::Tests {
         const BECore::Tests::JsonDoc parsed(FormatJsonLine(RecorderOf(100).Summarize(), Context()));
         ASSERT_TRUE(parsed.IsParsed());
         EXPECT_EQ(GetParamString(parsed.Root(), "scene").value_or(""), "ui");
+        EXPECT_EQ(GetParamString(parsed.Root(), "backend").value_or(""), "sdl-gpu-api");
+        EXPECT_EQ(GetParamString(parsed.Root(), "platform").value_or(""), "macOS");
+        EXPECT_EQ(GetParamBool(parsed.Root(), "shadow"), Optional(true));
         EXPECT_EQ(GetParamInt(parsed.Root(), "count").value_or(0), 300);
         EXPECT_EQ(GetParamInt(parsed.Root(), "frames").value_or(0), 100);
         EXPECT_EQ(GetParamInt(parsed.Root(), "warmup").value_or(0), 30);

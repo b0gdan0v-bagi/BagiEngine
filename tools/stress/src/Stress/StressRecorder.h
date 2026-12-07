@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Renderer/GeometryDetail.h>
 #include <BECore/Types/Types.h>
 #include <Stress/StressSettings.h>
 #include <cstddef>
@@ -115,6 +116,19 @@ namespace BECore::Stress {
         size_t _limit = 0;
     };
 
+    /// What a run measured on, for the line of either mode
+    struct RunTarget {
+        StringView backend;   // as `--backend` spells it (BackendNameOf)
+        StringView platform;  // SDL_GetPlatform()
+        bool shadow = false;  // the run drew a shadow map (the scene `cubes` unless `--stress-no-shadow`)
+    };
+
+    /**
+     * @brief The `--backend` spelling of a renderer: @p rendererType is the type name of its class and @p detail tells the two forms of
+     *        SDLRendererBackend apart (Reduced is the software one). A renderer the app does not know keeps @p rendererType.
+     */
+    StringView BackendNameOf(StringView rendererType, GeometryDetail detail);
+
     /// The run the line describes (what the summary alone does not say)
     struct StressRunContext {
         StressScene scene = StressScene::Sprites;
@@ -126,6 +140,7 @@ namespace BECore::Stress {
         bool manualClock = false;  // `frameMs` of a manual-clock run includes the idle between steps: it is reported, nothing gates on it
         bool allocTracking = false;
         StressLoad load;
+        RunTarget target;
     };
 
     /// A number as a plain decimal (`12.3457`, never `1e-05`, `nan` or `inf`: a value that is not finite is 0)
@@ -133,7 +148,7 @@ namespace BECore::Stress {
 
     /**
      * @brief Writes the one-level JSON object of a run's line: the members in the order they are added, so a caller adds them sorted by key.
-     *        Not a JSON library: the keys and the texts are the app's own words, written as they are, with no escaping.
+     *        Not a JSON library: the keys and the texts are plain words (the app's, a type name, SDL's platform), written as they are, with no escaping.
      */
     class JsonLineWriter {
     public:

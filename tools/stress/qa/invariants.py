@@ -24,8 +24,8 @@ RESET_KIND = "reset"
 RESET_METHOD = "reset"
 PERFORM_ACTION = "perform_action"
 RMLUI_SCENE = "rmlui"
-# A headless game cannot draw 3D, so the scene `cube` logs an error there by design, which a walk would report: no move goes to it
-CUBE_SCENE = "cube"
+# A headless game cannot draw 3D, so the 3D scenes log an error there by design, which a walk would report: no move goes to them
+SCENES_IN_3D = frozenset({"cube", "cubes"})
 # Kind `click`: the runner makes a `click` move with `session.call` and follows it with a `step`, which the wheel and the reload need before they show
 CLICK_KIND = "click"
 WHEEL_METHOD = "wheel_at"
@@ -96,11 +96,11 @@ def check_action(action, result, before, after):
 
 
 def monkey_moves(answer, moves):
-    """The generic moves without a `set_count` above `MONKEY_MAX_COUNT` and without a move to the scene `cube`, plus a `reset` to each other scene at `MONKEY_RESET_COUNT`; on the scene `rmlui` also a wheel over its panel and the reload of its documents."""
+    """The generic moves without a `set_count` above `MONKEY_MAX_COUNT` and without a move to a 3D scene, plus a `reset` to each other scene at `MONKEY_RESET_COUNT`; on the scene `rmlui` also a wheel over its panel and the reload of its documents."""
     state = answer.get("state") if isinstance(answer, dict) else None
     scenes = state.get("scenes") if isinstance(state, dict) else None
-    kept = [move for move in moves if not _too_big(move) and move.params.get("scene") != CUBE_SCENE]
-    reachable = [scene for scene in scenes if isinstance(scene, str) and scene != CUBE_SCENE] if isinstance(scenes, list) else []
+    kept = [move for move in moves if not _too_big(move) and move.params.get("scene") not in SCENES_IN_3D]
+    reachable = [scene for scene in scenes if isinstance(scene, str) and scene not in SCENES_IN_3D] if isinstance(scenes, list) else []
     added = [Move(RESET_KIND, RESET_METHOD, {"scene": scene, "count": MONKEY_RESET_COUNT}, f"reset {scene}") for scene in reachable]
     if isinstance(state, dict) and state.get("scene") == RMLUI_SCENE:
         added += _rmlui_moves()

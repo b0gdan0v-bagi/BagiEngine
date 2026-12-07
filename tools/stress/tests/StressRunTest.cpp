@@ -1,7 +1,11 @@
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <Common/JsonDoc.h>
+#include <Common/LogRecorder.h>
+#include <Common/RecordingGpuDevice.h>
 #include <Events/ApplicationEvents.h>
+#include <SDL3/SDL_platform.h>
 #include <Stress/Components/StressRunComponent.h>
 #include <Stress/RampController.h>
 #include <Stress/StressNames.h>
@@ -59,14 +63,37 @@ namespace BECore::Stress::Tests {
             Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
         }
 
+        /// A measuring run of the 3D scene `cubes` with @p mode (`--stress-ramp` or `--stress-frames=`)
+        void StartCubesRun(const String& mode) {
+            StartGame({"--stress-scene=cubes", Format("--stress-count={}", kCount), Format("--stress-warmup={}", kWarmup), mode});
+            _sceneName = "StressCubes";
+            Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
+        }
+
+        /// The renderer of the fixture has no GPU device: no line, one error of the run and one quit
+        void ExpectCubesRunRefused(const String& mode) {
+            BECore::Tests::LogRecorder log;
+            StartCubesRun(mode);
+
+            for (int frame = 0; frame < 3; ++frame) {
+                Frame(kFastMs);
+            }
+            LogEvent::Flush();
+
+            EXPECT_TRUE(_lines.empty());
+            EXPECT_EQ(_quit.count, 1);
+            EXPECT_TRUE(Run().IsDone());
+            EXPECT_EQ(log.Count(LogLevel::Error, {"StressRunComponent", "no measurement without 3D"}), 1u);
+        }
+
         StressRunComponent& Run() const {
-            for (const auto& node : GetScene("StressEntities").GetRootNode().GetChildren()) {
+            for (const auto& node : GetScene(_sceneName).GetRootNode().GetChildren()) {
                 if (node->GetName() == "Run"_intern) {
                     return *node->GetComponent<StressRunComponent>();
                 }
             }
             ADD_FAILURE() << "no node Run";
-            return *Field("StressEntities").GetComponent<StressRunComponent>();
+            return *Field(_sceneName).GetComponent<StressRunComponent>();
         }
 
         /// One frame as Application::RunFrame makes it: opened, the scene updated inside it, closed with a present of @p presentMs and a total of @p cpuMs
@@ -110,9 +137,33 @@ namespace BECore::Stress::Tests {
             return frames;
         }
 
+        const char* _sceneName = "StressEntities";
         Vector<String> _lines;
         QuitCounter _quit;
     };
+
+    TEST_F(StressRunTest, ARampOfCubesWithoutThreeDEndsWithoutANumber) {
+        ExpectCubesRunRefused("--stress-ramp");
+    }
+
+    TEST_F(StressRunTest, AFixedRunOfCubesWithoutThreeDEndsWithoutANumber) {
+        ExpectCubesRunRefused(Format("--stress-frames={}", kFrames));
+    }
+
+    TEST_F(StressRunTest, ACubesRunOnADeviceSaysWhatItMeasuredOn) {
+        StartCubesRun(Format("--stress-frames={}", kFrames));
+        _renderer->SetGpuDevice(New<BECore::Tests::RecordingGpuDevice>());
+
+        FramesUntilDone(kFastMs);
+
+        ASSERT_EQ(_lines.size(), 1u);
+        const BECore::Tests::JsonDoc parsed(_lines[0]);
+        ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
+        EXPECT_EQ(GetParamString(parsed.Root(), "scene").value_or(""), "cubes");
+        EXPECT_EQ(GetParamString(parsed.Root(), "backend").value_or(""), _renderer->GetTypeMeta().typeName) << "a renderer the app does not know";
+        EXPECT_EQ(GetParamString(parsed.Root(), "platform").value_or(""), SDL_GetPlatform());
+        EXPECT_EQ(GetParamBool(parsed.Root(), "shadow"), Optional(true));
+    }
 
     TEST_F(StressRunTest, TheWarmUpAndTheBuildingFrameAreNotRecorded) {
         StartRun();
@@ -398,6 +449,18 @@ namespace BECore::Stress::Tests {
         ASSERT_TRUE(parsed.IsParsed());
         EXPECT_EQ(GetParamInt(parsed.Root(), "objectsAt60fps").value_or(-1), 0) << "a present of 50 ms is over the budget at any count";
         EXPECT_EQ(GetParamString(parsed.Root(), "measure").value_or(""), "cpu");
+    }
+
+    TEST_F(StressRunTest, AFrameRampOnAManualClockSaysItsNumberIsNotTheDisplays) {
+        BECore::Tests::LogRecorder log;
+        CoreManager::GetControlService().SetManualClock(true);
+        StartRamp({"--stress-measure=frame"});
+        Frame(kFastMs);
+        Frame(kFastMs);
+        CoreManager::GetControlService().SetManualClock(false);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"manual clock"}), 1u);
     }
 
     TEST_F(StressRunTest, TheRampWinsOverTheFramesFlag) {

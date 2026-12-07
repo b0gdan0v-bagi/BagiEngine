@@ -122,6 +122,7 @@ namespace BECore::Stress {
         bool allocTracking = false;
         double budgetMs = kDefaultRampBudgetMs;
         StressLoad load;
+        RunTarget target;
     };
 
     /**
