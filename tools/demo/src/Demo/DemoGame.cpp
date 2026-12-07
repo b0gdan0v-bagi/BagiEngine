@@ -4,7 +4,9 @@
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Demo/DemoNames.h>
+#include <Events/InputEvents.h>
 #include <Generated/DemoGame.gen.hpp>
 
 namespace BECore::Demo {
@@ -23,6 +25,30 @@ namespace BECore::Demo {
 
     PoolString DemoGame::GetSceneName() const {
         return CoreManager::GetCommandLine().HasFlag(DemoBoardNames::flag) ? PoolString(DemoBoardNames::scene) : PoolString(DemoNames::scene);
+    }
+
+    void DemoGame::Start() {
+        _control.NoteChange();
+        Subscribe<InputEvents::ActionEvent, &DemoGame::OnAction>(this);
+    }
+
+    void DemoGame::Stop() {
+        UnsubscribeAll();
+    }
+
+    void DemoGame::SwitchScene(PoolString name) {
+        SceneManager& scenes = CoreManager::GetSceneManager();
+        const Scene* shown = scenes.GetActiveScene();
+        scenes.SetActiveScene(name);
+        if (scenes.GetActiveScene() != shown) {
+            _control.NoteChange();
+        }
+    }
+
+    void DemoGame::OnAction(const InputEvents::ActionEvent& e) {
+        if (e.action == DemoSwitcherNames::action) {
+            SwitchScene(e.value);
+        }
     }
 
 }  // namespace BECore::Demo

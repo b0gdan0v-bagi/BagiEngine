@@ -3,12 +3,15 @@
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Bindings/BindingsComponent.h>
 #include <BECore/Bindings/BindingsLibrary.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
+#include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/Time.h>
@@ -26,9 +29,9 @@
 namespace BECore::Demo::Tests {
 
     /**
-     * The shipped scene file of BagiDemo, with its sprite library, in a scene manager on a RecordingRenderer, the DemoGame active and showing the
-     * scene the command line asks for. The demo's assets are not mounted in the test environment and the renderer loads no texture from a path:
-     * a sprite draws only with a texture a case gives it.
+     * The shipped scene file of BagiDemo, with its node files and sprite library, in a scene manager on a RecordingRenderer, the DemoGame active and
+     * showing the scene the command line asks for. The demo's assets are mounted over the engine's, for its screen documents; the renderer loads no
+     * texture from a path, so a sprite draws only with a texture a case gives it.
      */
     class DemoSceneFixture : public ::testing::Test {
     protected:
@@ -59,13 +62,17 @@ namespace BECore::Demo::Tests {
             CoreManager::GetUIVars().Clear();
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             LoadSpriteLibrary(CoreManager::GetTextureLibrary());
+            ASSERT_TRUE(CoreManager::GetFileSystem().Mount("assets"_intern, DemoRoot() / "assets"));
 
-            XmlDeserializer deserializer;
             const Path file = sceneFile.Empty() ? DemoRoot() / "config" / "SceneConfig.xml" : sceneFile;
-            ASSERT_TRUE(deserializer.LoadFromFile(file)) << file.CStr();
-            _manager = New<SceneManager>();
-            _manager->Deserialize(deserializer);
-            ASSERT_FALSE(deserializer.HasErrors());
+            XmlDocument document;
+            ASSERT_TRUE(document.LoadFromFile(file)) << file.CStr();
+            const NodeFileLoader loader = MakeDirectoryNodeLoader(file.Parent());
+            SceneLoadFindings findings;
+            _manager = LoadSceneManager(document.GetRoot(), loader, kSceneConfigName, &findings);
+            ASSERT_TRUE(findings.expansionErrors.empty()) << findings.expansionErrors.front().c_str();
+            ASSERT_TRUE(findings.errors.empty()) << file.CStr();
+            ASSERT_TRUE(findings.warnings.empty()) << file.CStr();
             _manager->Initialize();
             BECore::Tests::EngineEnvironment::UseSceneManager(_manager);
             ASSERT_NO_FATAL_FAILURE(UseBindings());
