@@ -14,7 +14,8 @@ reachable or not started, a generator error, no image), 2 a refusal before anyth
 preset; nothing is written), 130 cancelled.
 
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
-the run ends, whatever the end; one an earlier job left (its pid file is ours) is used and stopped too; one started by hand is used and
+the run ends (a `finally`: success, failure, Ctrl+C; a CI cancel or timeout kills the step, so none runs, and the next run stops
+what survived); one an earlier job left (its pid file is ours) is used and stopped too; one started by hand is used and
 left. `--keep-comfyui` leaves what this run started. Nothing is ever installed from here.
 
 A paid provider (one with no `local_setup`: Gemini) is refused whatever the generator: a page must not spend money, and the CI
@@ -104,7 +105,7 @@ ComfyUIProbe = namedtuple("ComfyUIProbe", "state reason url root")
 
 
 def comfyui_status(args):
-    """What ComfyUI says of itself (`artgen.py status`), with the address asked and the local install root; the tests' seam."""
+    """What ComfyUI says of itself (`ComfyUIGenerator.status()` from `make_providers`), with the address asked and the local install root; the tests' seam."""
     generator = artgen_providers.make_providers("comfyui", args.url).get("comfyui")
     status = generator.status()
     return ComfyUIProbe(status.state, status.reason, generator.url, generator.install_root)
