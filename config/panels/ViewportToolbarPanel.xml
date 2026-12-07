@@ -40,6 +40,7 @@
             </element>
           </elements>
         </element>
+        <element type="PanelButton" id="capture" icon="camera" command="viewport.capture" tooltip="Save the image as a PNG at the size of the size picker, without the editor's drawing: into Pictures/Bagi Captures, or into the editor's folder in a run no person watches. Hotkey: F9 by default"/>
         <element type="PanelButton" id="play" text="Play" icon="gamepad-2" visible="tb.inputMode == Play" enableWhen="!tb.inputModeForced" command="viewport.inputMode" tooltip="Where a click on the image goes: Play sends it to the game as the window would, Edit keeps it for the editor (the game gets nothing). Hold Alt (Option) for the other one for one click. Hotkey: F8 by default. While the scenes are edited it is Edit"/>
         <element type="PanelButton" id="edit" text="Edit" icon="mouse-pointer-2" visible="tb.inputMode == Edit" enableWhen="!tb.inputModeForced" command="viewport.inputMode" tooltip="Where a click on the image goes: Play sends it to the game as the window would, Edit keeps it for the editor (the game gets nothing). Hold Alt (Option) for the other one for one click. Hotkey: F8 by default. While the scenes are edited it is Edit"/>
         <element type="PanelText" id="zoom" bind="tb.zoomText" style="Disabled" mono="true" tooltip="The size of the image on the screen. Wheel: zoom about the pointer, middle button or Space + left button: pan, F: frame the selection (Edit input mode)"/>

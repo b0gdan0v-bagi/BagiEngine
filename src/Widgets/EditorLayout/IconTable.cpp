@@ -15,6 +15,7 @@ namespace BECore {
             {"arrow-up", ICON_LC_ARROW_UP},
             {"box", ICON_LC_BOX},
             {"bug", ICON_LC_BUG},
+            {"camera", ICON_LC_CAMERA},
             {"check", ICON_LC_CHECK},
             {"check-check", ICON_LC_CHECK_CHECK},
             {"chevron-down", ICON_LC_CHEVRON_DOWN},

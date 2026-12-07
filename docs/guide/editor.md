@@ -41,6 +41,8 @@ The other windows only show their file, and show it again when it changes on dis
 
 Any other file, a node file too, has a window with no more than the common part.
 
+The camera button in the viewport's toolbar, or `F9`, saves the picture of the viewport as a PNG, for a bug report or a post. The file has the size that the size picker gives the picture. It holds what the game draws: no grid, handles or outlines, and not the zoom or pan you set in `Edit`. It goes into the folder `Bagi Captures` in your Pictures folder, with the date and time in its name, and a note says the name. A run with no window on your screen, or with `BAGI_EDITOR_DIR` set, writes into `captures` of the editor's folder instead, so that a script never fills your pictures.
+
 The Asset Browser is also the place to drag a file onto the viewport: that adds a node made from it. The Game panel shows what a running game marks for it (`BE_REFLECT_FIELD`, `BE_FUNCTION`). Before Play it says `No game is active`. The demo marks nothing, so while it plays the panel says `Demo (not controllable)`, with a Reset button and an empty list of fields.
 
 There are more windows, and each is one menu item away: the Profiler (`Ctrl+Shift+P`), Pool Strings (the engine's table of names), File changes, Field Help (the texts of the tooltips), Activity (who is talking to the control API), Generate (pictures and sounds from an art service), Export, Attach (to another running game), History (`Edit` menu; section 5) and Preferences (`Ctrl+,`). Each has a `CLAUDE.md` next to its code, in `src/Widgets/`, for the exact rules.
@@ -94,6 +96,7 @@ The chords worth knowing:
 | `Ctrl+Shift+L`, `Ctrl+Shift+G`, `Ctrl+Shift+P` | the Console, the Game panel, the Profiler |
 | `F6`, `F7` | while the game plays: pause or resume it, step one paused frame |
 | `F8` | where a click on the viewport goes: `Edit` keeps it for the editor, `Play` sends it to the game |
+| `F9` | save the picture of the viewport as a PNG (section 2) |
 | `Alt+Left`, `Alt+Right` | the previous and the next node you selected |
 
 Play and Stop have no chord of their own; Preferences can give them one. On a Mac, `Ctrl` in this table is `Cmd`, except in `Ctrl+Shift+E` and `Ctrl+Shift+P`, which are the real Ctrl key. A hotkey needs `Ctrl` or `Alt`, or is an F key, so typing in a text field never runs a command. In the hierarchy, `F2` renames the node, `Delete` deletes it, `Ctrl+D` duplicates it and `Ctrl+F` goes to the search; in the viewport (Edit mode) `W`, `E` and `R` pick the move, rotate and scale handles and `F` frames the selection.
@@ -121,7 +124,7 @@ What is different. The writer built the page (`web-editor`) and drove it in a he
 - **Where an edit lives.** The page has a file system in memory. Seen: a node added in the hierarchy made the Scene Editor say `(unsaved changes)`; the Save button wrote `Scene saved` and cleared it; after a reload the node was gone. Nothing in the docs offers a download, so to keep a change from a browser you copy it out by hand. The editor's own layout and preferences live in the same memory.
 - **The game waits for Play**, as in the desktop editor: until then the scene stands as its file has it. Not observed.
 - **The same panels** of the `Scene` workspace, in a page 1600 pixels wide. Seen: the Scene Editor is narrow there and its Inspector is cut off at the right; drag the border between the panels to give it room.
-- **Hidden:** Generate, Export, File changes and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. Preferences has no "Open files with".
+- **Hidden:** Generate, Export, File changes and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. The viewport has no camera button, because a file that a page writes is gone at the next reload. Preferences has no "Open files with".
 - **The keys.** `Ctrl` or `Cmd` with `S`, `P`, `,` and the other chords of the table above work, and the page stops the browser's own reaction to them (so `Cmd+S` does not open the browser's save dialog). On a Mac page `Cmd` is the editor's `Ctrl`: in the run, a press of `Control+S` did nothing, and the Save button worked. `Ctrl+C`, `V` and `X` are left to the browser, because it allows the clipboard only after a gesture of yours. `Ctrl+W`, `T`, `N` and `Q` belong to the browser and cannot be hotkeys.
 - **File > Quit** ends the game and leaves the page stopped until you reload it. A phone is not a target.
 

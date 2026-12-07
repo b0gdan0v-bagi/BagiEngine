@@ -1,0 +1,100 @@
+#include "ViewportCapture.h"
+
+#include <BECore/File/File.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/MainWindowManager.h>
+#include <CoreSDL/SDLScreenshot.h>
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_time.h>
+#include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/Feedback/ToastEvents.h>
+#include <cstdlib>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kPicturesFolderName = "Bagi Captures";
+        constexpr StringView kEditorFolderName = "captures";
+        constexpr uint32_t kSecondOfAName = 2;  // the first file of a second carries no number
+        constexpr size_t kBytesPerPixel = 4;
+        constexpr size_t kAlphaOffset = 3;
+        constexpr uint8_t kOpaque = 255;
+
+        Path& PicturesOverride() {
+            static Path directory;
+            return directory;
+        }
+
+        Path PicturesDirectory() {
+            if (!PicturesOverride().Empty()) {
+                return PicturesOverride();
+            }
+            const char* const pictures = SDL_GetUserFolder(SDL_FOLDER_PICTURES);
+            return pictures != nullptr ? Path(pictures) : Path();
+        }
+
+        std::expected<Path, String> WriteCapture(PixelBuffer& image) {
+            const Path directory = ViewportCaptureDirectory();
+            if (directory.Empty()) {
+                return std::unexpected(String("there is no folder to save into"));
+            }
+            SDL_Time now = 0;
+            SDL_DateTime local{};
+            if (!SDL_GetCurrentTime(&now) || !SDL_TimeToDateTime(now, &local, true)) {
+                return std::unexpected("no local time: {}"_format(SDL_GetError()));
+            }
+            for (size_t alpha = kAlphaOffset; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
+                image.rgba[alpha] = kOpaque;
+            }
+            const std::expected<PngImage, String> png = EncodePng(image, 0);
+            if (!png) {
+                return std::unexpected(png.error());
+            }
+            Path file = FreeViewportCapturePath(directory, local);
+            if (const auto written = WriteFileAtomically(file, Span<const uint8_t>{png->bytes.data(), png->bytes.size()}); !written) {
+                return std::unexpected(written.error());
+            }
+            return file;
+        }
+
+    }  // namespace
+
+    Path ViewportCaptureDirectory() {
+        const char* const overridden = std::getenv(kEditorDirectoryEnvironmentVariable);
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        if ((overridden == nullptr || overridden[0] == '\0') && window && !window->IsUnattended()) {
+            if (const Path pictures = PicturesDirectory(); !pictures.Empty()) {
+                return pictures / kPicturesFolderName;
+            }
+        }
+        const Path editor = EditorUserDirectory();
+        return editor.Empty() ? Path() : editor / kEditorFolderName;
+    }
+
+    Path FreeViewportCapturePath(const Path& directory, const SDL_DateTime& time) {
+        const String stem = "viewport-{:04}{:02}{:02}-{:02}{:02}{:02}"_format(time.year, time.month, time.day, time.hour, time.minute, time.second);
+        Path file = directory / "{}.png"_format(stem);
+        for (uint32_t number = kSecondOfAName; GetFileInfo(file); ++number) {
+            file = directory / "{}-{}.png"_format(stem, number);
+        }
+        return file;
+    }
+
+    void SaveViewportCapture(CaptureResult result) {
+        const std::expected<Path, String> saved = result ? WriteCapture(*result) : std::unexpected(result.error());
+        if (!saved) {
+            LOG_ERROR("Viewport image not saved: {}", saved.error());
+            EditorToastEvent::Emit(ToastLevel::Error, "No image saved: {}"_format(saved.error()));
+            return;
+        }
+        LOG_INFO("Viewport image saved: {}", saved->View());
+        // A toast is one line cut at its end, so the name goes before the folder
+        EditorToastEvent::Emit(ToastLevel::Success, "{} saved in {}"_format(PathFilename(saved->View()), PathParent(saved->View())));
+    }
+
+    void SetViewportCapturePicturesDirectory(Path directory) {
+        PicturesOverride() = std::move(directory);
+    }
+
+}  // namespace BECore

@@ -57,6 +57,8 @@ namespace BECore {
     // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
     // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos).
     // In remote mode (RemoteSessionRegistry::GetRemote) the window is RemoteViewportView's: the attached program's picture, on which a click selects; no scene pass, no input to a game, no drag.
+    // viewport.capture saves the target of the next scene pass (SaveViewportCapture), which holds what the game draws and nothing of the editor's drawing over the image. An Update without a
+    // scene pass refuses the request with a toast: a request kept would save a picture later, when nobody expects it.
     class ViewportWidget : public IWidget, public IEditorPanel {
         BE_CLASS(ViewportWidget)
     public:
@@ -81,6 +83,9 @@ namespace BECore {
         bool _open = true;  // the window's close button and its `view.*` command; a closed panel is skipped like a hidden dock tab
         /// The "Viewport" window: toolbar, image, overlays and input
         void DrawViewportWindow();
+
+        /// Drops a capture that this Update's drawing did not serve, with a toast that says @p reason; nothing when none is asked for
+        void RefuseCapture(StringView reason);
 
         /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo or UI drag is cancelled, held presses are forgotten
         void DropLocalInput();
@@ -172,9 +177,10 @@ namespace BECore {
         ViewportCamera _camera;  // the editor camera; the image is drawn with it while the input mode is Edit
         ViewportCameraInput _cameraInput;
         ViewportGizmos _gizmos;
-        ViewportUIShapes _uiShapes;    // the selected element in the shapes of the devices the toolbar checked
-        ViewportUIGizmos _uiGizmos;    // handles and anchor petals of the selected canvas element; before _gizmos in a frame, which it disables while it drags or is pointed at
-        bool _frameRequested = false;  // viewport.frameSelected, answered in the next Update (it needs the panel size)
+        ViewportUIShapes _uiShapes;      // the selected element in the shapes of the devices the toolbar checked
+        ViewportUIGizmos _uiGizmos;      // handles and anchor petals of the selected canvas element; before _gizmos in a frame, which it disables while it drags or is pointed at
+        bool _frameRequested = false;    // viewport.frameSelected, answered in the next Update (it needs the panel size)
+        bool _captureRequested = false;  // viewport.capture, taken by the next scene pass
         ViewportBoxSelect _boxSelect;
         ViewportPointer _pointer;  // the held presses and where each goes
         RemoteViewportView _remoteView;

@@ -329,6 +329,14 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("viewBounds"), nullptr);
     }
 
+    TEST_F(ViewportToolbarAssetTest, TheCameraButtonRunsTheCaptureCommand) {
+        const CommandRecorder recorder;
+
+        ASSERT_NO_FATAL_FAILURE(Click("capture"));
+
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kViewportCapture), 1u);
+    }
+
     TEST_F(ViewportToolbarAssetTest, ADeviceSwitchOfTheOverlaysChecksItsShape) {
         const Span<const PreviewDevice> devices = UIPreview::GetDevices();
         ASSERT_FALSE(devices.empty());
