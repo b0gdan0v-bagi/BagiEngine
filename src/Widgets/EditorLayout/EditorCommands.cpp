@@ -17,6 +17,7 @@ namespace BECore {
         constexpr KeyChord kF6{ImGuiKey_F6, 0};
         constexpr KeyChord kF7{ImGuiKey_F7, 0};
         constexpr KeyChord kF8{ImGuiKey_F8, 0};
+        constexpr KeyChord kF9{ImGuiKey_F9, 0};
         constexpr KeyChord kAltLeft{ImGuiKey_LeftArrow, kChordModAlt};
         constexpr KeyChord kAltRight{ImGuiKey_RightArrow, kChordModAlt};
         constexpr KeyChord kCtrlZ{ImGuiKey_Z, kChordModCtrl};
@@ -55,6 +56,7 @@ namespace BECore {
                 {kViewportSnap, "Viewport Snap: On / Off", std::nullopt, true},
                 {kViewportFrameSelected, "Viewport: Frame Selection", std::nullopt, true},
                 {kViewportCameraReset, "Viewport: Reset Camera", std::nullopt, true},
+                {kViewportCapture, "Viewport: Save Image As PNG", kF9, true},
                 {kModeToggle, "Switch Game and Editor", kCtrlShiftE, false},
                 {kViewProfiler, "Profiler", kCtrlShiftP, false},
                 {kProfilerTrace, "Profiler: Chrome Trace (record, restart, write)", std::nullopt, true},

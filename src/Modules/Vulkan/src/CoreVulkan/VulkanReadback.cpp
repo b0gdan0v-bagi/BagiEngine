@@ -31,11 +31,12 @@ namespace BECore {
             return false;
         }
 
-        // The source stage is one of the dependency after a render pass, so the layout change of the pass comes before this one
+        // The colour output stage is one of the dependency after a render pass, so the layout change of the pass comes before this one. A
+        // render target may have been sampled since (ImGui::Image), which the change here must not overtake
         VkImageMemoryBarrier toSource = MakeLayoutBarrier(image, layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         toSource.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         toSource.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toSource);
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toSource);
 
         VkBufferImageCopy region{};
         region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -43,8 +44,9 @@ namespace BECore {
         region.imageExtent = {extent.width, extent.height, 1};
         vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, _buffer.buffer, 1, &region);
 
-        // Whatever comes next, the present or the pass of the next frame, waits for the change back
-        const VkImageMemoryBarrier back = MakeLayoutBarrier(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, layout);
+        // Whatever comes next, the present, the pass of the next frame or a sample of a target, waits for the change back
+        VkImageMemoryBarrier back = MakeLayoutBarrier(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, layout);
+        back.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &back);
 
         // A signaled fence alone does not make the copy visible to the host

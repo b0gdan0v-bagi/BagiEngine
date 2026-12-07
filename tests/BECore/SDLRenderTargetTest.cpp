@@ -40,6 +40,20 @@ namespace BECore::Tests {
             return {image.rgba[offset], image.rgba[offset + 1], image.rgba[offset + 2], image.rgba[offset + 3]};
         }
 
+        /// A target that no renderer made
+        class ForeignTarget : public IRenderTarget {
+        public:
+            uint32_t GetWidth() const override {
+                return kTargetSize;
+            }
+            uint32_t GetHeight() const override {
+                return kTargetSize;
+            }
+            void* GetImGuiTextureId() const override {
+                return nullptr;
+            }
+        };
+
         /// A headless window with the SDL renderer on it; a machine without the dummy video driver skips the test
         class SDLRenderTargetTest : public ::testing::Test {
         protected:
@@ -87,6 +101,19 @@ namespace BECore::Tests {
                     return {};
                 }
                 return std::move(**captured);
+            }
+
+            /// A target of 64 by 32 filled with @p color by a draw of this frame
+            IntrusivePtr<IRenderTarget> MakeFilledTarget(const Color& color) {
+                auto target = renderer->CreateRenderTarget(64, 32);
+                if (!target) {
+                    ADD_FAILURE() << "no render target: " << SDL_GetError();
+                    return {};
+                }
+                renderer->SetRenderTarget(target.Get());
+                renderer->DrawFilledRect(0.0f, 0.0f, 64.0f, 32.0f, color);
+                renderer->UnsetRenderTarget();
+                return target;
             }
 
             IntrusivePtr<SDLMainWindow> window;
@@ -293,6 +320,122 @@ namespace BECore::Tests {
         EXPECT_EQ(PixelAt(image, kShownAtX + 10.0f, kShownAtY + 10.0f), AsPixel(kGreen));
         EXPECT_EQ(PixelAt(image, kShownAtX + 100.0f + 10.0f, kShownAtY + 10.0f), AsPixel(kBlue));
         EXPECT_EQ(PixelAt(image, kShownAtX + 100.0f + 70.0f, kShownAtY + 10.0f), AsPixel(kBlue)) << "the wider target keeps its whole width";
+    }
+
+    TEST_F(SDLRenderTargetTest, ATargetCaptureIsTheTargetAsTheFrameLeavesItAtItsOwnSize) {
+        const auto target = renderer->CreateRenderTarget(64, 32);
+        ASSERT_TRUE(target);
+        const Color translucent{40, 80, 120, 128};
+        Optional<CaptureResult> captured;
+
+        renderer->BeginFrame(kGreen);
+        renderer->RequestTargetCapture(target, [&captured](CaptureResult result) { captured = std::move(result); });
+        renderer->Clear(translucent);
+        renderer->SetRenderTarget(target.Get());
+        renderer->DrawFilledRect(0.0f, 0.0f, 16.0f, 16.0f, kRed);  // after the request: the picture is the one at the present
+        EXPECT_FALSE(captured.has_value());
+        renderer->Present();  // the pass is still open
+
+        ASSERT_TRUE(captured.has_value());
+        ASSERT_TRUE(captured->has_value()) << captured->error().c_str();
+        const PixelBuffer& image = **captured;
+        EXPECT_EQ(image.width, 64u);
+        EXPECT_EQ(image.height, 32u);
+        EXPECT_EQ(image.rgba.size(), 64u * 32u * 4u);
+        EXPECT_EQ(PixelAt(image, 8.0f, 8.0f), AsPixel(kRed));
+        EXPECT_EQ(PixelAt(image, 40.0f, 24.0f), AsPixel(translucent)) << "the alpha is the one the target holds";
+    }
+
+    TEST_F(SDLRenderTargetTest, ATargetCaptureLeavesTheBackBufferBoundAndAsDrawn) {
+        renderer->BeginFrame(kGreen);
+        const auto target = MakeFilledTarget(kRed);
+        const float windowWidth = renderer->GetOutputWidth();
+        Optional<Pixel> backBuffer;
+        float widthAtAnswer = 0.0f;
+
+        // The answer comes before the present, so the back buffer can still be read from it
+        renderer->RequestTargetCapture(target, [this, &backBuffer, &widthAtAnswer](CaptureResult result) {
+            EXPECT_TRUE(result.has_value());
+            widthAtAnswer = renderer->GetOutputWidth();
+            const SDL_Rect corner{0, 0, 1, 1};
+            if (SDL_Surface* surface = SDL_RenderReadPixels(renderer->GetSDLRenderer(), &corner)) {
+                Pixel pixel{};
+                SDL_ReadSurfacePixel(surface, 0, 0, &pixel[0], &pixel[1], &pixel[2], &pixel[3]);
+                SDL_DestroySurface(surface);
+                backBuffer = pixel;
+            }
+        });
+        renderer->Present();
+
+        EXPECT_EQ(widthAtAnswer, windowWidth);
+        ASSERT_TRUE(backBuffer.has_value());
+        EXPECT_EQ(*backBuffer, AsPixel(kGreen));
+    }
+
+    TEST_F(SDLRenderTargetTest, ATargetRequestAndABackBufferRequestReplaceEachOther) {
+        renderer->BeginFrame(kGreen);
+        const auto target = MakeFilledTarget(kRed);
+        Optional<CaptureResult> first;
+        Optional<CaptureResult> second;
+        Optional<CaptureResult> third;
+
+        renderer->RequestTargetCapture(target, [&first](CaptureResult result) { first = std::move(result); });
+        renderer->RequestCapture([&second](CaptureResult result) { second = std::move(result); });
+        ASSERT_TRUE(first.has_value());
+        EXPECT_FALSE(first->has_value());
+        renderer->Present();
+        ASSERT_TRUE(second.has_value());
+        ASSERT_TRUE(second->has_value());
+        EXPECT_GT((*second)->width, 64u) << "the window, not the target of the replaced request";
+
+        renderer->BeginFrame(kGreen);
+        second.reset();
+        renderer->RequestCapture([&second](CaptureResult result) { second = std::move(result); });
+        renderer->RequestTargetCapture(target, [&third](CaptureResult result) { third = std::move(result); });
+        ASSERT_TRUE(second.has_value());
+        EXPECT_FALSE(second->has_value());
+        renderer->Present();
+        ASSERT_TRUE(third.has_value());
+        ASSERT_TRUE(third->has_value());
+        EXPECT_EQ((*third)->width, 64u);
+    }
+
+    TEST_F(SDLRenderTargetTest, APendingTargetCaptureKeepsTheTargetAlive) {
+        renderer->BeginFrame(kGreen);
+        auto target = MakeFilledTarget(kRed);
+        Optional<CaptureResult> captured;
+
+        renderer->RequestTargetCapture(target, [&captured](CaptureResult result) { captured = std::move(result); });
+        target.Reset();
+        renderer->Present();
+
+        ASSERT_TRUE(captured.has_value());
+        ASSERT_TRUE(captured->has_value()) << captured->error().c_str();
+        EXPECT_EQ(PixelAt(**captured, 8.0f, 8.0f), AsPixel(kRed));
+    }
+
+    TEST_F(SDLRenderTargetTest, ACaptureOfNoTargetOfThisRendererIsAnError) {
+        const auto released = MakeFilledTarget(kRed);
+        int errors = 0;
+        const auto count = [&errors](CaptureResult result) { errors += result.has_value() ? 0 : 1; };
+
+        renderer->RequestTargetCapture({}, count);
+        renderer->RequestTargetCapture(New<ForeignTarget>(), count);
+        renderer->Destroy();
+        renderer->RequestTargetCapture(released, count);
+
+        EXPECT_EQ(errors, 3);
+    }
+
+    TEST_F(SDLRenderTargetTest, DestroyDropsAPendingTargetCapture) {
+        auto target = MakeFilledTarget(kRed);
+        int calls = 0;
+        renderer->RequestTargetCapture(target, [&calls](CaptureResult) { ++calls; });
+
+        renderer->Destroy();
+
+        EXPECT_EQ(calls, 0);
+        EXPECT_EQ(target->GetImGuiTextureId(), nullptr);
     }
 
 }  // namespace BECore::Tests

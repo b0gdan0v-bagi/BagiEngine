@@ -66,6 +66,14 @@ namespace BECore {
         EndDrawPass();
     }
 
+    void SdlGpuRendererBackend::OnImGuiShutdown() {
+        // The widget that showed the target is gone with the UI, so nobody waits for its picture
+        if (_capture.target) {
+            _capture.Answer(std::unexpected(String("ImGui was shut down before the capture was taken")));
+        }
+        ShutdownImGui();
+    }
+
     void SdlGpuRendererBackend::ShutdownImGui() {
         if (!_imguiStarted) {
             return;

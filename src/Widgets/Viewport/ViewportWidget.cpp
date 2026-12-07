@@ -17,9 +17,12 @@
 #include <BECore/UI/UIPreviewOverlay.h>
 #include <Generated/ViewportEvents.gen.hpp>
 #include <Generated/ViewportWidget.gen.hpp>
+#include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
@@ -27,6 +30,7 @@
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
+#include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
@@ -171,6 +175,9 @@ namespace BECore {
             _frameRequested = true;  // the panel size and the base zoom are known in Update
         } else if (event.commandId == EditorCommandIds::kViewportCameraReset) {
             _camera.Reset();
+        } else if (event.commandId == EditorCommandIds::kViewportCapture) {
+            // A chord reaches the command also in a host that offers no button for it
+            _captureRequested = IsEditorCommandAvailable(event.commandId.ToStringView());
         }
     }
 
@@ -189,17 +196,26 @@ namespace BECore {
         }
         if (!_open) {
             _focusArrival.Reset();
+            RefuseCapture("the Viewport is closed");
             return;
         }
         if (remote != nullptr) {
             DrawRemoteWindow(*remote);
+            RefuseCapture("the Viewport shows an attached program");
             return;
         }
         DrawViewportWindow();
+        RefuseCapture("the Viewport is not on the screen");
         // Its own window, so it can be docked beside the viewport; drawn from the findings the viewport's pass just made
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
         if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow()) {
             toolbar.ClearFindingsOverlay();
+        }
+    }
+
+    void ViewportWidget::RefuseCapture(StringView reason) {
+        if (std::exchange(_captureRequested, false)) {
+            EditorToastEvent::Emit(ToastLevel::Warning, "No image saved: {}"_format(reason));
         }
     }
 
@@ -306,13 +322,21 @@ namespace BECore {
             if (activeScene) {
                 activeScene->SetViewOverride(toolbar.GetForcedView(activeScene));
             }
+            // A world paints the physics debug draw (the toolbar's Overlays) inside the pass, not over the image, so the pass a capture takes goes without it
+            bool& physicsDebugDraw = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
+            const bool physicsDebugDrawWanted = physicsDebugDraw;
+            physicsDebugDraw = physicsDebugDrawWanted && !_captureRequested;
             CoreManager::GetSceneManager().DrawAll();
+            physicsDebugDraw = physicsDebugDrawWanted;
             if (activeScene) {
                 activeScene->SetViewOverride(std::nullopt);
             }
             uiEnvironment.SetSafeAreaOverride(std::nullopt);
             uiEnvironment.SetPixelDensityOverride(std::nullopt);
             renderer->UnsetRenderTarget();
+            if (std::exchange(_captureRequested, false)) {
+                renderer->RequestTargetCapture(_renderTarget, &SaveViewportCapture);
+            }
 
             // The image is drawn by the draw list at the camera's rect, so the item the layout sees is the hit area over the un-zoomed rect, centered when the shape leaves
             // room on one side. It is an item with an id of its own: the press is always seen (an Image has no id, its hover is fragile) and never starts a window move

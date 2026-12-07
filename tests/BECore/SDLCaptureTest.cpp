@@ -1,5 +1,6 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/DecodePng.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -154,31 +155,7 @@ namespace BECore::Tests {
             return {read(16), read(20)};
         }
 
-        /// The pixels of a PNG file in memory, as the engine's RGBA layout; empty when SDL cannot read it
-        PixelBuffer DecodePng(const Vector<uint8_t>& png) {
-            PixelBuffer image;
-            SDL_Surface* loaded = IMG_Load_IO(SDL_IOFromConstMem(png.data(), png.size()), true);
-            if (loaded == nullptr) {
-                return image;
-            }
-            SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
-            SDL_DestroySurface(loaded);
-            if (rgba == nullptr) {
-                return image;
-            }
-            image.width = static_cast<uint32_t>(rgba->w);
-            image.height = static_cast<uint32_t>(rgba->h);
-            const size_t rowBytes = static_cast<size_t>(rgba->w) * 4;
-            image.rgba.resize(rowBytes * static_cast<size_t>(rgba->h));
-            for (int row = 0; row < rgba->h; ++row) {
-                const auto* source = static_cast<const uint8_t*>(rgba->pixels) + static_cast<size_t>(row) * static_cast<size_t>(rgba->pitch);
-                std::copy_n(source, rowBytes, image.rgba.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(row) * rowBytes));
-            }
-            SDL_DestroySurface(rgba);
-            return image;
-        }
-
-        /// A renderer that draws nothing and keeps the default RequestCapture, like a backend that cannot read its output back
+        /// A renderer that draws nothing and keeps the default captures, like a backend that cannot read its output back
         class BlindRenderer : public RecordingRenderer {
         public:
             BlindRenderer() {
@@ -1026,6 +1003,17 @@ namespace BECore::Tests {
         Optional<CaptureResult> captured;
 
         renderer.RequestCapture([&captured](CaptureResult result) { captured = std::move(result); });
+
+        ASSERT_TRUE(captured.has_value());
+        ASSERT_FALSE(captured->has_value());
+        EXPECT_FALSE(captured->error().empty());
+    }
+
+    TEST(RendererCaptureDefaultTest, ARendererThatCannotReadATargetAnswersWithAnError) {
+        BlindRenderer renderer;
+        Optional<CaptureResult> captured;
+
+        renderer.RequestTargetCapture({}, [&captured](CaptureResult result) { captured = std::move(result); });
 
         ASSERT_TRUE(captured.has_value());
         ASSERT_FALSE(captured->has_value());

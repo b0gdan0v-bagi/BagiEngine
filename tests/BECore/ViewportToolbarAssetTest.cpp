@@ -336,6 +336,14 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("viewBounds"), nullptr);
     }
 
+    TEST_F(ViewportToolbarAssetTest, TheCameraButtonRunsTheCaptureCommand) {
+        const CommandRecorder recorder;
+
+        ASSERT_NO_FATAL_FAILURE(Click("capture"));
+
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kViewportCapture), 1u);
+    }
+
     TEST_F(ViewportToolbarAssetTest, ThePhysicsSwitchOfTheOverlaysTurnsTheDebugDrawOnAndShowsItsLayers) {
         const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
         ASSERT_NO_FATAL_FAILURE(Click("overlays"));

@@ -108,6 +108,31 @@ namespace BECore {
             return ChooseDrawLevel(texture, texelsPerPixel, spanX, spanY, wholeTexels);
         }
 
+        // The pixels of whatever @p renderer has bound, the back buffer or a target
+        CaptureResult ReadBoundPixels(SDL_Renderer* renderer) {
+            SDL_Surface* surface = SDL_RenderReadPixels(renderer, nullptr);
+            if (!surface) {
+                return std::unexpected(Format("SDL_RenderReadPixels failed: {}", SDL_GetError()));
+            }
+            SDL_Surface* rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+            SDL_DestroySurface(surface);
+            if (!rgba) {
+                return std::unexpected(Format("converting the captured pixels failed: {}", SDL_GetError()));
+            }
+
+            PixelBuffer image;
+            image.width = static_cast<uint32_t>(rgba->w);
+            image.height = static_cast<uint32_t>(rgba->h);
+            const size_t rowBytes = static_cast<size_t>(rgba->w) * 4;
+            image.rgba.resize(rowBytes * static_cast<size_t>(rgba->h));
+            const auto* source = static_cast<const uint8_t*>(rgba->pixels);
+            for (int row = 0; row < rgba->h; ++row) {  // the surface may pad its rows
+                std::copy_n(source + static_cast<size_t>(row) * static_cast<size_t>(rgba->pitch), rowBytes, image.rgba.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(row) * rowBytes));
+            }
+            SDL_DestroySurface(rgba);
+            return image;
+        }
+
     }  // namespace
 
     bool SDLRendererBackend::Initialize(IMainWindow& window) {
@@ -233,9 +258,9 @@ namespace BECore {
     }
 
     void SDLRendererBackend::Destroy() {
-        DiscardBatch();              // its texture and its target go with the renderer
-        _captureCallback = nullptr;  // nothing will be presented any more
-        ReleaseTargets();            // before the renderer: SDL frees a texture with its renderer, and a target must not free it a second time
+        DiscardBatch();    // its texture and its target go with the renderer
+        _capture = {};     // nothing will be presented any more
+        ReleaseTargets();  // before the renderer: SDL frees a texture with its renderer, and a target must not free it a second time
         if (_renderer) {
             SDL_DestroyRenderer(_renderer);
             _renderer = nullptr;
@@ -571,7 +596,7 @@ namespace BECore {
         Flush();  // before the capture reads the pixels and before the present
         _frameOpen = false;
         if (_renderer) {
-            // The window is what is presented and what a capture reads: a pass left open on a target ends here
+            // The window is what is presented and what RequestCapture() reads: a pass left open on a target ends here
             UnsetRenderTarget();
             ServeCapture();  // the pixels have to be read before the present: after it the back buffer is undefined
             // The software renderer has no driver below: what SDL's rasterizer allocates stays in the frame's count
@@ -581,43 +606,36 @@ namespace BECore {
     }
 
     void SDLRendererBackend::RequestCapture(CaptureCallback callback) {
-        if (_captureCallback) {
-            CaptureCallback superseded = std::move(_captureCallback);
-            superseded(std::unexpected(String("the capture was replaced by a newer request")));
+        _capture.Replace(std::move(callback), {});
+    }
+
+    void SDLRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
+        const auto* sdlTarget = dynamic_cast<const SDLRenderTarget*>(target.Get());
+        if (!sdlTarget || sdlTarget->_owner != this) {  // a destroyed renderer has taken itself out of its targets
+            if (callback) {
+                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            }
+            return;
         }
-        _captureCallback = std::move(callback);
+        _capture.Replace(std::move(callback), std::move(target));
     }
 
     void SDLRendererBackend::ServeCapture() {
         BE_PROFILE_SCOPE("SDLRenderer::ServeCapture");
-        if (!_captureCallback) {
-            return;
+        if (_capture.callback) {
+            _capture.Answer(_capture.target ? ReadTargetPixels(*_capture.target) : ReadBoundPixels(_renderer));
         }
-        CaptureCallback callback = std::move(_captureCallback);
+    }
 
-        SDL_Surface* surface = SDL_RenderReadPixels(_renderer, nullptr);
-        if (!surface) {
-            callback(std::unexpected(Format("SDL_RenderReadPixels failed: {}", SDL_GetError())));
-            return;
+    CaptureResult SDLRendererBackend::ReadTargetPixels(const IRenderTarget& target) {
+        SDL_Texture* handle = static_cast<const SDLRenderTarget&>(target).GetSDLTexture();
+        // Null after a device reset that could not make the target again
+        if (!handle || !SDL_SetRenderTarget(_renderer, handle)) {
+            return std::unexpected(Format("cannot bind the render target to read it: {}", handle ? SDL_GetError() : "it has no texture"));
         }
-        SDL_Surface* rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
-        SDL_DestroySurface(surface);
-        if (!rgba) {
-            callback(std::unexpected(Format("converting the captured pixels failed: {}", SDL_GetError())));
-            return;
-        }
-
-        PixelBuffer image;
-        image.width = static_cast<uint32_t>(rgba->w);
-        image.height = static_cast<uint32_t>(rgba->h);
-        const size_t rowBytes = static_cast<size_t>(rgba->w) * 4;
-        image.rgba.resize(rowBytes * static_cast<size_t>(rgba->h));
-        const auto* source = static_cast<const uint8_t*>(rgba->pixels);
-        for (int row = 0; row < rgba->h; ++row) {  // the surface may pad its rows
-            std::copy_n(source + static_cast<size_t>(row) * static_cast<size_t>(rgba->pitch), rowBytes, image.rgba.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(row) * rowBytes));
-        }
-        SDL_DestroySurface(rgba);
-        callback(std::move(image));
+        CaptureResult result = ReadBoundPixels(_renderer);
+        SDL_SetRenderTarget(_renderer, nullptr);
+        return result;
     }
 
     void SDLRendererBackend::OnImGuiInit() {
