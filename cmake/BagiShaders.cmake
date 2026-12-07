@@ -1,25 +1,28 @@
-# The shader build steps the GPU backends share: slangc, and the embedding of what a compiler wrote into a header
+# The shader build steps the GPU backends share: slangc, spirv-cross, and the embedding of what a compiler wrote into a header
 # (.claude/rules/cmake-rules.md, "Shaders"). Included by cmake/BagiEngine.cmake before the backend modules; functions only.
 include_guard(GLOBAL)
 
-# be_find_slangc(<out var>)
-# slangc of VULKAN_SDK, else of PATH. A configure error without either.
-function(be_find_slangc OUT_VAR)
-    if(WIN32 AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Bin/slangc.exe")
-        set(_SLANGC "${VULKAN_SDK}/Bin/slangc.exe")
-    elseif(UNIX AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/bin/slangc")
-        set(_SLANGC "${VULKAN_SDK}/bin/slangc")
+# be_find_shader_tool(<out var> <name>)
+# <name> (slangc, spirv-cross) of VULKAN_SDK, else of PATH. A configure error without either. The tool runs on the build machine, so a cross
+# toolchain (Emscripten), which searches its sysroot alone, is told not to.
+function(be_find_shader_tool OUT_VAR NAME)
+    if(CMAKE_HOST_WIN32 AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Bin/${NAME}.exe")
+        set(_TOOL "${VULKAN_SDK}/Bin/${NAME}.exe")
+    elseif(NOT CMAKE_HOST_WIN32 AND VULKAN_SDK AND EXISTS "${VULKAN_SDK}/bin/${NAME}")
+        set(_TOOL "${VULKAN_SDK}/bin/${NAME}")
     else()
-        # Do not pre-set _SLANGC to "": find_program() treats an already set variable as "found" and skips the search
-        find_program(_SLANGC slangc)
+        # A cache variable per tool: find_program() takes a variable that is set for "found" and skips the search
+        string(MAKE_C_IDENTIFIER "BE_SHADER_TOOL_${NAME}" _CACHE_VAR)
+        find_program(${_CACHE_VAR} ${NAME} NO_CMAKE_FIND_ROOT_PATH)
+        set(_TOOL "${${_CACHE_VAR}}")
     endif()
 
-    if(NOT _SLANGC)
+    if(NOT _TOOL)
         message(FATAL_ERROR
-            "slangc not found. Set VULKAN_SDK to your Vulkan SDK installation "
-            "(a current SDK carries slangc) or ensure slangc is on the system PATH.")
+            "${NAME} not found. Set VULKAN_SDK to your Vulkan SDK installation "
+            "(a current SDK carries ${NAME}) or ensure ${NAME} is on the system PATH.")
     endif()
-    set(${OUT_VAR} "${_SLANGC}" PARENT_SCOPE)
+    set(${OUT_VAR} "${_TOOL}" PARENT_SCOPE)
 endfunction()
 
 # be_compile_slang(<spirv|metal> SOURCE <file.slang> ENTRY <name> OUTPUT <file> [PROFILE <spirv profile>] [DEFINES <macro>...]
@@ -48,7 +51,7 @@ function(be_compile_slang FORM)
         list(APPEND _DEFINES "-D${_DEFINE}")
     endforeach()
 
-    be_find_slangc(_SLANGC_PATH)
+    be_find_shader_tool(_SLANGC_PATH slangc)
     get_filename_component(_SOURCE_NAME "${ARG_SOURCE}" NAME)
     get_filename_component(_OUTPUT_NAME "${ARG_OUTPUT}" NAME)
     add_custom_command(
@@ -61,16 +64,46 @@ function(be_compile_slang FORM)
     )
 endfunction()
 
-# be_embed_shader(<spirv|metal> <input> <header> <variable>)
-# The header declares <variable> and <variable>Size, the bytes of the code: SPIR-V as an array of uint32_t, Metal source as the bytes of a
-# text closed by a zero that <variable>Size does not count.
+# be_translate_glsl_es(<vert|frag> <input.spv> <output.glsl>)
+# The SPIR-V of one stage as GLSL ES 3.00 (WebGL 2). Clip space becomes GL's: depth -w to w, and Y turned over, so that row 0 of a framebuffer
+# is the top of the picture, as in an uploaded texture. A push constant becomes a uniform block. ES 3.00 matches what one stage hands the next
+# by name, which slangc derives from the stage, so both sides are renamed by location.
+# A trap: spirv-cross writes a storage buffer as a `buffer` block, which ES 3.00 lacks, without an error; only the browser's compiler says so.
+function(be_translate_glsl_es STAGE INPUT OUTPUT)
+    if(STAGE STREQUAL "vert")
+        set(_SIDE out)
+    elseif(STAGE STREQUAL "frag")
+        set(_SIDE in)
+    else()
+        message(FATAL_ERROR "be_translate_glsl_es: the stage is vert or frag, not '${STAGE}'")
+    endif()
+    set(_VARYINGS "")
+    foreach(_LOCATION RANGE 15)
+        list(APPEND _VARYINGS --rename-interface-variable ${_SIDE} ${_LOCATION} bagiVarying${_LOCATION})
+    endforeach()
+
+    be_find_shader_tool(_SPIRV_CROSS_PATH spirv-cross)
+    get_filename_component(_OUTPUT_NAME "${OUTPUT}" NAME)
+    add_custom_command(
+        OUTPUT "${OUTPUT}"
+        COMMAND "${_SPIRV_CROSS_PATH}" "${INPUT}" --es --version 300 --flip-vert-y --fixup-clipspace
+            --glsl-emit-push-constant-as-ubo ${_VARYINGS} --output "${OUTPUT}"
+        DEPENDS "${INPUT}"
+        COMMENT "Translating ${_OUTPUT_NAME}"
+        VERBATIM
+    )
+endfunction()
+
+# be_embed_shader(<spirv|metal|glsl> <input> <header> <variable>)
+# The header declares <variable> and <variable>Size, the bytes of the code: SPIR-V as an array of uint32_t, a source (Metal, GLSL) as the
+# bytes of a text closed by a zero that <variable>Size does not count.
 function(be_embed_shader FORM INPUT HEADER VAR_NAME)
     if(FORM STREQUAL "spirv")
         set(_SCRIPT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/SpvToHeader.cmake")
-    elseif(FORM STREQUAL "metal")
+    elseif(FORM STREQUAL "metal" OR FORM STREQUAL "glsl")
         set(_SCRIPT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TextToHeader.cmake")
     else()
-        message(FATAL_ERROR "be_embed_shader: the form is spirv or metal, not '${FORM}'")
+        message(FATAL_ERROR "be_embed_shader: the form is spirv, metal or glsl, not '${FORM}'")
     endif()
     get_filename_component(_HEADER_NAME "${HEADER}" NAME)
     add_custom_command(

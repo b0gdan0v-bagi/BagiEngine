@@ -1,6 +1,6 @@
 # TextToHeader.cmake
 #
-# Embeds a text file (the Metal source of a shader) into a C++ header as an array of its bytes closed by a zero; <VAR_NAME>Size does not
+# Embeds a text file (the Metal or GLSL source of a shader) into a C++ header as an array of its bytes closed by a zero; <VAR_NAME>Size does not
 # count the zero. Bytes and not a string literal: a literal has a length limit on some compilers.
 #
 # Usage (from CMake add_custom_command):

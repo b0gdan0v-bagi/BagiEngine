@@ -6,6 +6,7 @@
 #   ENGINE_WITH_VULKAN          ON   VulkanModule: the Vulkan renderer backend and its loader library.
 #   ENGINE_WITH_SDL_GPU         =    SdlGpuModule: the SDL3 GPU renderer (it needs slangc). The default is the value of
 #                                    ENGINE_WITH_VULKAN, the builds that need slangc already.
+#   ENGINE_WITH_WEBGL           ON   Web only, forced OFF elsewhere. WebGlModule: the WebGL 2 renderer (it needs slangc and spirv-cross).
 #   ENGINE_WITH_REMOTE_CONTROL  ON   The sockets of the engine: RemoteControlModule (the WebSocket server of the control API and the WebSocket
 #                                    client) with its start in Application, RoomServer, and the desktop transport of RoomClient. RoomClient
 #                                    itself is built without it (the browser transport is its web half). Forced OFF on the web.
@@ -50,6 +51,7 @@ set(ENGINE_TARGET_MOBILE ${ENGINE_TARGET_ANDROID})
 
 option(ENGINE_WITH_VULKAN "Build the Vulkan renderer backend (VulkanModule)" ON)
 option(ENGINE_WITH_SDL_GPU "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" ${ENGINE_WITH_VULKAN})
+option(ENGINE_WITH_WEBGL "Build the WebGL 2 renderer (WebGlModule; web only, needs slangc and spirv-cross)" ${ENGINE_TARGET_WEB})
 option(ENGINE_WITH_REMOTE_CONTROL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" ON)
 option(ENGINE_WITH_POSTGRES "Build the Postgres backend of the room server's store (RoomStore; needs libpq)" OFF)
 option(ENGINE_STATIC_SDL "Build SDL3 and SDL3_image as static libraries" OFF)
@@ -121,6 +123,15 @@ if(ENGINE_WITH_SDL_GPU)
     message(STATUS "SDL GPU: ENABLED (ENGINE_WITH_SDL_GPU)")
 else()
     message(STATUS "SDL GPU: DISABLED (ENGINE_WITH_SDL_GPU)")
+endif()
+
+if(NOT ENGINE_TARGET_WEB)
+    set(ENGINE_WITH_WEBGL OFF CACHE BOOL "Build the WebGL 2 renderer (WebGlModule; web only, needs slangc and spirv-cross)" FORCE)
+endif()
+if(ENGINE_WITH_WEBGL)
+    message(STATUS "WebGL: ENABLED (ENGINE_WITH_WEBGL)")
+else()
+    message(STATUS "WebGL: DISABLED (ENGINE_WITH_WEBGL)")
 endif()
 
 if(ENGINE_WITH_REMOTE_CONTROL)
