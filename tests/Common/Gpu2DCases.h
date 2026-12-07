@@ -219,6 +219,32 @@ namespace BECore::Tests::Gpu2D {
         ExpectPixel(image, 8, 32, AddedOverGrey());
     }
 
+    inline void ExpectThe2DDrawsAfterAPassToKeepTheirBlendAndClip(IRenderer& backend, uint32_t framesInFlight) {
+        const GpuPass::Painter painter(backend);
+        ASSERT_TRUE(painter.device);
+        const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kWidth, kHeight);
+        const IntrusivePtr<Mesh> middle = painter.Quad(-0.25f, -0.5f, 0.25f, 0.5f);
+
+        for (uint32_t frame = 0; frame <= framesInFlight; ++frame) {
+            SCOPED_TRACE(::testing::Message() << "frame " << frame);
+            const PixelBuffer image = CaptureFrame(backend, kGrey, [&] {
+                backend.PushClipRect(Rect{0.0f, 0.0f, 20.0f, static_cast<float>(kHeight)});
+                DrawRect(backend, {0.0f, 0.0f, 32.0f, 12.0f}, kAdded, BlendMode::Add);
+                painter.Paint(GpuPass::LoadingPass(depth.Get()), *middle, kGreen);
+                // The blend mode and the clip of the draw before the pass, on a command buffer the pass has bound its own state in
+                DrawRect(backend, {0.0f, 36.0f, 32.0f, 12.0f}, kAdded, BlendMode::Add);
+                backend.PopClipRect();
+                DrawRect(backend, {48.0f, 36.0f, 16.0f, 12.0f}, kFactor, BlendMode::Multiply);
+            });
+            ExpectPixel(image, 8, 6, AddedOverGrey());
+            ExpectPixel(image, 26, 6, kGrey);
+            ExpectPixel(image, 32, 24, kGreen);
+            ExpectPixel(image, 8, 42, AddedOverGrey());
+            ExpectPixel(image, 26, 42, kGrey);
+            ExpectPixel(image, 56, 42, MultipliedGrey());
+        }
+    }
+
     /// @p readTarget gives the pixels of a render target of the backend
     inline void ExpectATargetAndTheBackBufferToTakeTheDrawsInTheirOwnPixels(IRenderer& backend, uint32_t framesInFlight, FunctionRef<PixelBuffer(IRenderTarget&)> readTarget) {
         const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);

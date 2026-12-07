@@ -64,49 +64,7 @@ namespace BECore::Tests {
 
     TEST(SdlGpuTargetTest, AnExplicitTargetIsDrawnWithoutBeingBoundAndKeepsItsContent) {
         ForEachTargetBackend([](SdlGpuRendererBackend& backend) {
-            const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
-            const IntrusivePtr<IRenderTarget> bound = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
-            const Painter painter(backend);
-            ASSERT_TRUE(target && bound && painter.device);
-            const IntrusivePtr<IGpuDepthTexture> depth = painter.device->CreateDepthTexture(kTargetWidth, kTargetHeight);
-            const IntrusivePtr<Mesh> leftHalf = painter.Quad(-1.0f, -1.0f, 0.0f, 1.0f);
-            const IntrusivePtr<Mesh> bottomRight = painter.Quad(0.0f, -1.0f, 1.0f, 0.0f);
-            const IntrusivePtr<Mesh> topRight = painter.Quad(0.5f, 0.5f, 1.0f, 1.0f);
-            PassDesc pass = LoadingPass(depth.Get());
-            pass.target = target.Get();
-            // Nothing has been drawn into the target, so the first load clears it to this
-            pass.clearColor = kPurple;
-
-            const PixelBuffer back = CaptureFrame(backend, kBackground, [&] {
-                painter.Paint(pass, *leftHalf, kGreen);
-                ExpectOutputSize(backend, kWidth, kHeight);
-            });
-            ExpectPixel(back, 12, 30, kBackground);
-            PixelBuffer drawn = ReadSdlGpuTarget(backend, *target);
-            ExpectPixel(drawn, 8, 16, kGreen);
-            ExpectPixel(drawn, 40, 16, kPurple);
-
-            pass.clearColor = kGrey;
-            CaptureFrame(backend, kBackground, [&] { painter.Paint(pass, *bottomRight, kOrange); });
-            drawn = ReadSdlGpuTarget(backend, *target);
-            ExpectPixel(drawn, 8, 16, kGreen);
-            ExpectPixel(drawn, 40, 8, kPurple);
-            ExpectPixel(drawn, 40, 24, kOrange);
-
-            // While another target is bound: a pass goes where it says, and one that names nothing into the bound one
-            CaptureFrame(backend, kBackground, [&] {
-                backend.Clear(kGrey);
-                backend.SetRenderTarget(bound.Get());
-                painter.Paint(pass, *topRight, kYellow);
-                painter.Paint(LoadingPass(depth.Get()), *leftHalf, kOrange);
-                backend.UnsetRenderTarget();
-            });
-            drawn = ReadSdlGpuTarget(backend, *target);
-            ExpectPixel(drawn, 44, 3, kYellow);
-            ExpectPixel(drawn, 8, 16, kGreen);
-            const PixelBuffer other = ReadSdlGpuTarget(backend, *bound);
-            ExpectPixel(other, 8, 16, kOrange);
-            ExpectPixel(other, 44, 3, kGrey);
+            ExpectAnExplicitTargetToBeDrawnWithoutBeingBoundAndKeepItsContent(backend, [&backend](IRenderTarget& target) { return ReadSdlGpuTarget(backend, target); });
         });
     }
 

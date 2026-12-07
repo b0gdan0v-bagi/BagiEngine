@@ -11,6 +11,28 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(SdlGpuPassTest, APassIntoTheBoundTargetKeepsItsClearColourAndThe2DDrawsAroundIt) {
+        ForEachPassBackend([](SdlGpuRendererBackend& backend) {
+            GpuPass::ExpectAPassIntoTheBoundTargetToKeepItsClearColourAndThe2DDrawsAroundIt(backend, SdlGpuRendererBackend::kMaxFramesInFlight,
+                                                                                            [&backend](IRenderTarget& target) { return ReadSdlGpuTarget(backend, target); });
+        });
+    }
+
+    TEST(SdlGpuPassTest, A3DPassThatLoadsKeepsThe2DDrawsBeforeItAndTakesTheOnesAfter) {
+        ForEachPassBackend([](SdlGpuRendererBackend& backend) { GpuPass::ExpectA3DPassThatLoadsToKeepThe2DDrawsBeforeItAndTakeTheOnesAfter(backend, SdlGpuRendererBackend::kMaxFramesInFlight); });
+    }
+
+    TEST(SdlGpuPassTest, ADepthOnlyPassKeepsThe2DDrawsAroundItOnTheBackBuffer) {
+        ForEachPassBackend([](SdlGpuRendererBackend& backend) { GpuPass::ExpectADepthOnlyPassToKeepThe2DDrawsAroundItOnTheBackBuffer(backend, SdlGpuRendererBackend::kMaxFramesInFlight); });
+    }
+
+    TEST(SdlGpuPassTest, ADepthOnlyPassKeepsTheBoundTargetAndTheColorPassThatLoadsAfterIt) {
+        ForEachPassBackend([](SdlGpuRendererBackend& backend) {
+            GpuPass::ExpectADepthOnlyPassToKeepTheBoundTargetAndTheColorPassThatLoadsAfterIt(backend, SdlGpuRendererBackend::kMaxFramesInFlight,
+                                                                                             [&backend](IRenderTarget& target) { return ReadSdlGpuTarget(backend, target); });
+        });
+    }
+
     TEST(SdlGpuPassTest, PassesThatShareADepthTextureAndLoadItHideWhatIsBehind) {
         ForEachPassBackend([](SdlGpuRendererBackend& backend) { GpuPass::ExpectPassesThatShareADepthTextureToHideWhatIsBehind(backend); });
     }

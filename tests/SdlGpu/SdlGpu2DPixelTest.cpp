@@ -55,6 +55,10 @@ namespace BECore::Tests {
         ForEach2DBackend([](SdlGpuRendererBackend& backend) { ExpectTheBlendModeOfADrawToCombineItInLinearLight(backend); });
     }
 
+    TEST(SdlGpu2DPixelTest, The2DDrawsAfterAPassOfTheDeviceKeepTheirBlendAndClip) {
+        ForEach2DBackend([](SdlGpuRendererBackend& backend) { ExpectThe2DDrawsAfterAPassToKeepTheirBlendAndClip(backend, SdlGpuRendererBackend::kMaxFramesInFlight); });
+    }
+
     TEST(SdlGpu2DPixelTest, ARenderTargetAndTheBackBufferEachTakeThe2DDrawsInTheirOwnPixels) {
         ForEach2DBackend([](SdlGpuRendererBackend& backend) {
             ExpectATargetAndTheBackBufferToTakeTheDrawsInTheirOwnPixels(backend, SdlGpuRendererBackend::kMaxFramesInFlight,
