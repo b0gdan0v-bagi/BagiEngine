@@ -10,7 +10,7 @@
 | `StressEntities` | `entities` | N nodes with a transform and a tween, nothing drawn |
 | `StressUi` | `ui` | one canvas of N text labels, English and Russian |
 | `StressCube` | `cube` | a turning lit cube in 3D, its shadow on a floor, 2D over it; the count changes nothing (no benchmark) |
-| `StressCubes` | `cubes` | N lit turning cubes in 3D, one draw each, with a shadow map (`--stress-no-shadow` drops it; `src/Stress/CLAUDE.md`) |
+| `StressCubes` | `cubes` | N lit turning cubes in 3D, instanced, with a shadow map (`--stress-no-shadow` drops it; `src/Stress/CLAUDE.md`) |
 | `StressRmlUi` | `rmlui` | N RmlUi documents and a scrollable panel; only with `ENGINE_UI_RMLUI` (`src/Stress/RmlUi/CLAUDE.md`) |
 
 Each scene is 1920 x 1080 and has a node `Field` for the scene's component and a node `Run` (after it) for `StressRunComponent`.

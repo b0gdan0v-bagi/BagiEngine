@@ -44,14 +44,13 @@ namespace BECore::Stress::Tests {
             return device;
         }
 
-        /// The draws of a frame: the cube and the floor into the shadow map, then both into the picture
-        static constexpr size_t kDrawsPerFrame = 4;
-        static constexpr size_t kLitCube = 2;
-        static constexpr size_t kLitFloor = 3;
+        /// The draws of a frame: the cube and the floor into the shadow map as one, then each into the picture
+        static constexpr size_t kDrawsPerFrame = 3;
+        static constexpr size_t kLitCube = 1;
+        static constexpr size_t kLitFloor = 2;
 
-        /// The model matrix of draw @p draw
-        static Mat4 ModelOf(const RecordingGpuDevice& device, size_t draw) {
-            return device.draws[draw].ConstantsAs<DrawConstants>(ConstantsSlot::Draw).model;
+        static Mat4 ModelOf(const RecordingGpuDevice& device, size_t draw, uint32_t instance = 0) {
+            return device.draws[draw].InstanceAs<InstanceData>(instance).model;
         }
     };
 
@@ -71,8 +70,9 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(passes[1]->pass.depth.has_value());
         EXPECT_EQ(passes[1]->pass.colorLoadOp, PassLoadOp::Load) << "the frame's colour stays";
         ASSERT_EQ(device->draws.size(), kDrawsPerFrame);
-        EXPECT_EQ(ModelOf(*device, 0), ModelOf(*device, kLitCube)) << "the cube casts from where it is drawn";
-        EXPECT_EQ(ModelOf(*device, 1), ModelOf(*device, kLitFloor));
+        ASSERT_EQ(device->draws[0].instanceCount, 2u);
+        EXPECT_EQ(ModelOf(*device, 0, 0), ModelOf(*device, kLitCube)) << "the cube casts from where it is drawn";
+        EXPECT_EQ(ModelOf(*device, 0, 1), ModelOf(*device, kLitFloor));
         const auto& cube = device->draws[kLitCube];
         const auto& floor = device->draws[kLitFloor];
         EXPECT_EQ(cube.depthTextures[1], passes[0]->pass.depth->texture);
@@ -81,7 +81,7 @@ namespace BECore::Stress::Tests {
         ASSERT_NE(floor.textures[0], nullptr);
         EXPECT_GT(cube.textures[0]->GetWidth(), 1.0f) << "the checker, not the white texel of an untextured mesh";
         EXPECT_NE(floor.textures[0], cube.textures[0]);
-        EXPECT_NE(floor.ConstantsAs<DrawConstants>(ConstantsSlot::Draw).tint, cube.ConstantsAs<DrawConstants>(ConstantsSlot::Draw).tint) << "a tint of its own";
+        EXPECT_NE(floor.InstanceAs<InstanceData>(0).tint, cube.InstanceAs<InstanceData>(0).tint) << "a tint of its own";
         EXPECT_EQ(floor.vertexBuffer, cube.vertexBuffer) << "one mesh";
         EXPECT_EQ(device->drawnBeforeThePass, 0u);
         EXPECT_FALSE(_renderer->calls.empty()) << "the 2D nodes after the cube";

@@ -20,16 +20,21 @@ namespace BECore {
         }
         Release(_vertices);
         Release(_indices);
+        Release(_instances);
+        ReleaseOutgrown();
         _device = nullptr;
     }
 
+    void SdlGpuFrameGeometry::BeginFrame() {
+        _vertices.used = 0;
+        _indices.used = 0;
+        _instances.used = 0;
+        ReleaseOutgrown();
+    }
+
     Optional<SdlGpuFrameGeometry::Range> SdlGpuFrameGeometry::Add(Span<const std::byte> vertices, Span<const std::byte> indices) {
-        if (!_copies) {
-            _copies = SDL_AcquireGPUCommandBuffer(_device);
-        }
-        SDL_GPUCopyPass* pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
+        SDL_GPUCopyPass* pass = BeginCopyPass();
         if (!pass) {
-            LOG_ERROR("SDL GPU: the frame geometry cannot be copied: {}", SDL_GetError());
             return {};
         }
         const Optional<uint32_t> vertexOffset = Append(*pass, _vertices, SDL_GPU_BUFFERUSAGE_VERTEX, vertices);
@@ -39,6 +44,30 @@ namespace BECore {
             return {};
         }
         return Range{_vertices.buffer, *vertexOffset, _indices.buffer, *indexOffset};
+    }
+
+    Optional<SdlGpuFrameGeometry::InstanceRange> SdlGpuFrameGeometry::AddInstances(Span<const std::byte> bytes) {
+        SDL_GPUCopyPass* pass = BeginCopyPass();
+        if (!pass) {
+            return {};
+        }
+        const Optional<uint32_t> offset = Append(*pass, _instances, SDL_GPU_BUFFERUSAGE_VERTEX, bytes);
+        SDL_EndGPUCopyPass(pass);
+        if (!offset) {
+            return {};
+        }
+        return InstanceRange{_instances.buffer, *offset};
+    }
+
+    SDL_GPUCopyPass* SdlGpuFrameGeometry::BeginCopyPass() {
+        if (!_copies) {
+            _copies = SDL_AcquireGPUCommandBuffer(_device);
+        }
+        SDL_GPUCopyPass* pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
+        if (!pass) {
+            LOG_ERROR("SDL GPU: the frame geometry cannot be copied: {}", SDL_GetError());
+        }
+        return pass;
     }
 
     void SdlGpuFrameGeometry::Submit() {
@@ -99,8 +128,13 @@ namespace BECore {
             Release(bigger);
             return false;
         }
-        // The sets already in the old ones are still drawn: SDL destroys them only when no command buffer uses them
-        Release(stream);
+        // What is already in the old ones is still drawn: SDL destroys a released buffer only when no command buffer uses it, but it must not be
+        // bound after the release, which a block of instances may still be
+        if (&stream == &_instances && stream.buffer) {
+            _outgrown.push_back(stream);
+        } else {
+            Release(stream);
+        }
         stream = bigger;
         return true;
     }
@@ -113,6 +147,13 @@ namespace BECore {
             SDL_ReleaseGPUTransferBuffer(_device, stream.source);
         }
         stream = {};
+    }
+
+    void SdlGpuFrameGeometry::ReleaseOutgrown() {
+        for (Stream& stream : _outgrown) {
+            Release(stream);
+        }
+        _outgrown.clear();
     }
 
 }  // namespace BECore

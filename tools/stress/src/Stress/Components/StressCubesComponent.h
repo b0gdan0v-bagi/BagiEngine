@@ -15,8 +15,8 @@ namespace BECore::SceneEvents {
 namespace BECore::Stress {
 
     /**
-     * @brief The scene `StressCubes`: `StressState::GetCount()` lit cubes (`CubeField`) that turn with the game clock above a floor, one draw
-     * each, all of the mesh of the StressStage3D, with a shadow map unless `--stress-no-shadow`.
+     * @brief The scene `StressCubes`: `StressState::GetCount()` lit cubes (`CubeField`) that turn with the game clock above a floor, all
+     * instances of the mesh of the StressStage3D, with a shadow map unless `--stress-no-shadow`.
      *
      * The instances are made again only when `StressState::Version()` moved. The model matrices are written in the scene update and the 3D
      * passes recorded in OnDraw(), so a measured run tells the two apart (`updateMs`, `drawMs`). A renderer that cannot draw 3D draws nothing.

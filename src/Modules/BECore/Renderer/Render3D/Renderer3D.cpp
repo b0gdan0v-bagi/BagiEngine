@@ -32,6 +32,14 @@ namespace BECore {
             return {};
         }
 
+        PipelineDesc MakeInstanced(PipelineDesc desc, ShaderId shader) {
+            desc.shader = shader;
+            desc.instanceLayout = MakeInstanceDataLayout();
+            desc.drawConstantsSize = 0;
+            desc.debugName = shader;
+            return desc;
+        }
+
         std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
             if (!(shadow.radius > 0.0f)) {
                 return std::unexpected(Format("Renderer3D: a shadow needs a radius above 0, not {}", shadow.radius));
@@ -45,19 +53,18 @@ namespace BECore {
             return {};
         }
 
-        /// One draw for every instance with a mesh; @p bind adds what a pass binds besides the mesh and the Draw block
+        /// One instanced draw per batch of @p draws over @p instances; @p bind adds what a pass binds besides the mesh and the instances
         template <typename Bind>
-        void DrawInstances(IGpuDevice& device, const Scene3D& scene, Bind bind) {
-            for (const MeshInstance& instance : scene.instances) {
-                if (instance.mesh == nullptr) {
-                    continue;
-                }
-                device.SetVertexBuffer(instance.mesh->GetVertexBuffer());
-                device.SetIndexBuffer(instance.mesh->GetIndexBuffer(), Mesh::GetIndexType());
-                bind(instance);
-                const DrawConstants draw = Renderer3D::MakeDrawConstants(instance);
-                device.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
-                device.DrawIndexed(instance.mesh->IndexCount(), 0, 0);
+        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, Span<const InstanceBatch> draws, Bind bind) {
+            if (instances.Empty()) {
+                return;
+            }
+            for (const InstanceBatch& draw : draws) {
+                device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
+                device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
+                device.SetFrameInstances(instances, draw.firstInstance);
+                bind(draw);
+                device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, draw.instanceCount);
             }
         }
 
@@ -101,6 +108,18 @@ namespace BECore {
         desc.drawConstantsSize = sizeof(DrawConstants);
         desc.debugName = ShaderIds::shadowDepth3D;
         return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedLitPipelineDesc() {
+        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedShadowedLitPipelineDesc() {
+        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DShadowedInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedShadowDepthPipelineDesc() {
+        return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DInstanced);
     }
 
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
@@ -162,10 +181,10 @@ namespace BECore {
     }
 
     std::expected<void, String> Renderer3D::PrepareShadow(IGpuDevice& device, uint32_t resolution) {
-        if (std::expected<void, String> made = EnsurePipeline(device, MakeShadowDepthPipelineDesc(), _shadowDepthPipeline); !made) {
+        if (std::expected<void, String> made = EnsurePipeline(device, MakeInstancedShadowDepthPipelineDesc(), _shadowDepthPipeline); !made) {
             return made;
         }
-        if (std::expected<void, String> made = EnsurePipeline(device, MakeShadowedLitPipelineDesc(), _shadowedPipeline); !made) {
+        if (std::expected<void, String> made = EnsurePipeline(device, MakeInstancedShadowedLitPipelineDesc(), _shadowedPipeline); !made) {
             return made;
         }
         if (!_shadowMap || _shadowMap->GetWidth() != resolution) {
@@ -177,7 +196,7 @@ namespace BECore {
         return {};
     }
 
-    void Renderer3D::DrawShadowMap(IGpuDevice& device, const Scene3D& scene, const Mat4& lightViewProjection) {
+    void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const Mat4& lightViewProjection) {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
@@ -186,7 +205,7 @@ namespace BECore {
         device.SetPipeline(*_shadowDepthPipeline);
         const ShadowPassConstants frame{lightViewProjection};
         device.SetConstants(ConstantsSlot::Frame, BytesOf(frame));
-        DrawInstances(device, scene, [](const MeshInstance&) {});
+        DrawBatches(device, instances, _batches.ShadowDraws(), [](const InstanceBatch&) {});
         device.EndPass();
     }
 
@@ -215,17 +234,21 @@ namespace BECore {
             return prepared;
         }
         // Everything is made before the first pass, so that a failure records nothing
-        std::expected<void, String> made = shadow ? PrepareShadow(gpu, shadow->resolution) : EnsurePipeline(gpu, MakeLitPipelineDesc(), _pipeline);
+        std::expected<void, String> made = shadow ? PrepareShadow(gpu, shadow->resolution) : EnsurePipeline(gpu, MakeInstancedLitPipelineDesc(), _pipeline);
         if (!made) {
             return made;
         }
+
+        _batches.Build({scene.instances.data(), scene.instances.size()});
+        const Span<const InstanceData> data = _batches.Instances();
+        const GpuFrameInstances instances = gpu.AddFrameInstances({reinterpret_cast<const std::byte*>(data.data()), data.size() * sizeof(InstanceData)}, sizeof(InstanceData));
 
         ShadowedFrameConstants frame;
         frame.lit = MakeFrameConstants(scene, width / height);
         if (shadow) {
             frame.lightViewProjection = LightViewProjection(scene.light, *shadow);
             frame.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
-            DrawShadowMap(gpu, scene, frame.lightViewProjection);
+            DrawShadowMap(gpu, instances, frame.lightViewProjection);
         }
 
         PassDesc pass = base;
@@ -236,7 +259,7 @@ namespace BECore {
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
         }
-        DrawInstances(gpu, scene, [this, &gpu](const MeshInstance& instance) { gpu.SetTexture(kLitTextureSlot, instance.material.texture ? *instance.material.texture : *_white); });
+        DrawBatches(gpu, instances, _batches.LitDraws(), [this, &gpu](const InstanceBatch& draw) { gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white); });
         gpu.EndPass();
         return {};
     }

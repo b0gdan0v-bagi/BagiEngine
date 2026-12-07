@@ -116,8 +116,8 @@ namespace BECore {
         void MarkColorWritten(PassKey<SdlGpuDevice>, SdlGpuRenderTarget* renderTarget) {
             MarkWritten(renderTarget);
         }
-        void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles) {
-            CountDraw(texture, triangles);
+        void CountGpuDraw(PassKey<SdlGpuDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
+            CountInstancedDraw(texture, triangles, instances);
         }
         void CountGpuUpload(PassKey<SdlGpuDevice>, uint64_t bytes) {
             CountGeometryUpload(bytes);

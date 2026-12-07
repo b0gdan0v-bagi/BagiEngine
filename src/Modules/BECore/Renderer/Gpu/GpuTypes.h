@@ -24,6 +24,10 @@ namespace BECore {
         static constexpr auto shadowDepth3D = "ShadowDepth3D"_intern;  ///< Render3D/Shaders/ShadowDepth3D.slang: the vertex stage alone, for a pass without colour
         static constexpr auto lit3DShadowed = "Lit3DShadowed"_intern;  ///< Lit3D.slang compiled with SHADOWED: the shadow map is texture slot 1
         static constexpr auto draw2D = "Draw2D"_intern;                ///< Render3D/Shaders/Draw2D.slang: the 2D path (GpuPainter2D)
+        // The sources above compiled with INSTANCED: InstanceData per instance instead of a Draw block
+        static constexpr auto lit3DInstanced = "Lit3DInstanced"_intern;
+        static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;
+        static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;
     };
 
     /// The type of one vertex attribute
@@ -100,7 +104,7 @@ namespace BECore {
         uint32_t offset = 0;  ///< bytes from the start of the vertex
     };
 
-    /// One vertex buffer of vertices @p stride bytes apart, read as @p attributeCount attributes
+    /// One vertex buffer of elements (vertices or instances) @p stride bytes apart, read as @p attributeCount attributes
     struct VertexLayout {
         uint32_t stride = 0;
         Array<VertexAttribute, kMaxVertexAttributes> attributes{};
@@ -114,6 +118,16 @@ namespace BECore {
             attributes[attributeCount++] = VertexAttribute{location, format, offset};
             return true;
         }
+
+        /// The attribute at @p location, null when the layout has none
+        [[nodiscard]] const VertexAttribute* FindAttribute(uint32_t location) const {
+            for (uint32_t i = 0; i < attributeCount; ++i) {
+                if (attributes[i].location == location) {
+                    return &attributes[i];
+                }
+            }
+            return nullptr;
+        }
     };
 
     /// All the state of a pipeline; the device makes it from this and a shader of the build. The color format is not here: it is the one of
@@ -123,6 +137,9 @@ namespace BECore {
         ShaderId shader;
         bool colorAttachment = true;  ///< false: a depth-only pipeline; it needs a depth format, and `blend` is not read
         VertexLayout vertexLayout;
+        /// A second vertex buffer that advances once per instance instead of once per vertex; stride 0 and no attributes: the pipeline is not
+        /// instanced. A location belongs to one of the two layouts.
+        VertexLayout instanceLayout;
         CullMode cullMode = CullMode::None;
         bool depthTest = false;
         bool depthWrite = false;
@@ -132,6 +149,10 @@ namespace BECore {
         uint32_t frameConstantsSize = 0;              ///< bytes of ConstantsSlot::Frame, 0 for none
         uint32_t drawConstantsSize = 0;               ///< bytes of ConstantsSlot::Draw, 0 for none
         PoolString debugName;
+
+        [[nodiscard]] bool IsInstanced() const {
+            return instanceLayout.stride != 0;
+        }
 
         [[nodiscard]] uint32_t ConstantsSize(ConstantsSlot slot) const {
             return slot == ConstantsSlot::Frame ? frameConstantsSize : drawConstantsSize;
@@ -157,6 +178,19 @@ namespace BECore {
         Color clearColor{0, 0, 0, 255};
         Optional<PassDepth> depth;  ///< none: no depth attachment
         PoolString debugName;
+    };
+
+    /// Per-instance data that IGpuDevice::AddFrameInstances() copied: valid in the frame it was added in. Empty by default.
+    struct GpuFrameInstances {
+        uint32_t count = 0;  ///< instances in the block
+        uint32_t stride = 0;
+        uint32_t index = 0;  ///< the device's: which block of its frame
+        uint64_t frame = 0;  ///< the device's: the frame the block was added in
+
+        [[nodiscard]] bool Empty() const {
+            return count == 0;
+        }
+        bool operator==(const GpuFrameInstances&) const = default;
     };
 
     struct BufferDesc {

@@ -53,6 +53,7 @@ CUBE_FLAGS = ["--stress-scene=cube", f"--stress-count={CUBE_COUNT}"]
 CUBE_TURN_STEPS = 60  # frames of the game clock after which the cube has visibly turned
 CUBE_NO_3D = "StressCubeComponent: cannot draw in 3D"  # the one error of the cube scene where the renderer has no 3D
 CUBES_COUNT = 9
+CUBES_DRAW_CALLS = 3
 CUBES_FLAGS = ["--stress-scene=cubes", f"--stress-count={CUBES_COUNT}"]
 CUBES_NO_3D = "StressCubesComponent: cannot draw in 3D"
 RMLUI_COUNTER_PREFIX = "Stress rmlui "
@@ -208,11 +209,12 @@ def scenario_cubes(client: BagiControlClient) -> None:
 
 
 def scenario_gpu_cubes(client: BagiControlClient) -> None:
-    """A draw per cube and for the floor, into the shadow map and into the picture, which moves with the game clock."""
+    """The cubes and the floor are one draw into the shadow map and one each into the picture, which moves with the game clock."""
     check_state(client, "cubes", CUBES_COUNT)
-    draws = 2 * (CUBES_COUNT + 1)
+    primitives = 2 * (CUBES_COUNT + 1)
     frame = settle(client)
-    check(frame["drawCalls"] == draws, f"{CUBES_COUNT} cubes and a floor made {frame['drawCalls']} draw calls, not {draws}")
+    check(frame["drawCalls"] == CUBES_DRAW_CALLS, f"{CUBES_COUNT} cubes and a floor made {frame['drawCalls']} draw calls, not {CUBES_DRAW_CALLS}")
+    check(frame["primitives"] == primitives, f"{CUBES_COUNT} cubes and a floor in two passes are {frame['primitives']} primitives, not {primitives}")
     first = check_not_flat(client, "the cubes")
     client.call("step", {"frames": CUBE_TURN_STEPS})
     check(check_not_flat(client, "the turned cubes").rows != first.rows, f"the picture of the cubes did not change in {CUBE_TURN_STEPS} frames")

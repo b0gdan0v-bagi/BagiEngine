@@ -277,7 +277,7 @@ namespace BECore::Tests {
         Renderer3DFixture f;
         ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
         const PipelineDesc& desc = f.device->draws[0].pipeline->GetDesc();
-        EXPECT_EQ(desc.shader, "Lit3D"_intern);
+        EXPECT_EQ(desc.shader, "Lit3DInstanced"_intern);
         EXPECT_TRUE(desc.depthTest);
         EXPECT_TRUE(desc.depthWrite);
         EXPECT_EQ(desc.depthCompare, DepthCompare::Less);
@@ -285,9 +285,10 @@ namespace BECore::Tests {
         EXPECT_EQ(desc.cullMode, CullMode::Back);
         EXPECT_EQ(desc.blend, BlendMode::Alpha);
         EXPECT_EQ(desc.frameConstantsSize, 112u);
-        EXPECT_EQ(desc.drawConstantsSize, 80u);
+        EXPECT_EQ(desc.drawConstantsSize, 0u);
         EXPECT_EQ(desc.vertexLayout.stride, sizeof(Vertex3D));
         EXPECT_EQ(desc.vertexLayout.attributeCount, 3u);
+        EXPECT_EQ(desc.instanceLayout.stride, sizeof(InstanceData));
     }
 
     TEST(Renderer3DRenderTest, FrameConstantsHoldTheCameraAndTheLight) {
@@ -312,28 +313,68 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->draws[0].constants[0].size(), sizeof(FrameConstants));
     }
 
-    TEST(Renderer3DRenderTest, TwoInstancesAreTwoDrawsAndOneFrameBlock) {
+    TEST(Renderer3DRenderTest, InstancesOfOneMeshAndTextureAreOneDraw) {
         Renderer3DFixture f;
         const Mat4 second = Mat4::Translation(Vec3{2.0f, 0.0f, 0.0f}) * Mat4::RotationY(0.5f);
         f.scene.instances[0].model = Mat4::Translation(Vec3{-2.0f, 0.0f, 0.0f});
         f.scene.instances[0].material.tint = Color{255, 0, 0, 255};
-        f.scene.instances.push_back(MeshInstance{f.cube.Get(), Material{{}, Color{0, 255, 0, 51}}, second});
+        f.scene.instances.push_back(MeshInstance{f.cube.Get(), Material{{}, Color{0, 255, 0, 255}}, second});
+        f.scene.instances.push_back(MeshInstance{f.cube.Get(), Material{{}, Color{0, 0, 255, 51}, Rect{0.5f, 0.0f, 0.5f, 1.0f}}, Mat4::Identity()});
         ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
 
-        ASSERT_EQ(f.device->draws.size(), 2u);
-        size_t frameBlocks = 0;
-        for (const GpuCommand* command : f.device->CommandsOf(GpuCommandKind::SetConstants)) {
-            frameBlocks += command->constantsSlot == ConstantsSlot::Frame ? 1 : 0;
-        }
-        EXPECT_EQ(frameBlocks, 1u);
-        const DrawConstants first = f.device->draws[0].ConstantsAs<DrawConstants>(ConstantsSlot::Draw);
-        const DrawConstants other = f.device->draws[1].ConstantsAs<DrawConstants>(ConstantsSlot::Draw);
-        ExpectNear(first.model, Mat4::Translation(Vec3{-2.0f, 0.0f, 0.0f}));
-        ExpectNear(first.tint, Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-        ExpectNear(other.model, second);
-        ExpectNear(other.tint, Vec4(0.0f, 1.0f, 0.0f, 0.2f));
-        // Both draws saw the same frame block
-        EXPECT_EQ(f.device->draws[0].constants[0], f.device->draws[1].constants[0]);
+        EXPECT_TRUE(f.device->errors.empty());
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        const RecordedDraw& draw = f.device->draws[0];
+        ASSERT_EQ(draw.instanceCount, 3u);
+        ExpectNear(draw.InstanceAs<InstanceData>(0).model, Mat4::Translation(Vec3{-2.0f, 0.0f, 0.0f}));
+        ExpectNear(draw.InstanceAs<InstanceData>(0).tint, Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+        ExpectNear(draw.InstanceAs<InstanceData>(1).model, second);
+        ExpectNear(draw.InstanceAs<InstanceData>(1).tint, Vec4(0.0f, 1.0f, 0.0f, 1.0f));
+        ExpectNear(draw.InstanceAs<InstanceData>(2).tint, Vec4(0.0f, 0.0f, 1.0f, 0.2f));
+        ExpectNear(draw.InstanceAs<InstanceData>(2).uvRect, Vec4(0.5f, 0.0f, 0.5f, 1.0f));
+    }
+
+    TEST(Renderer3DRenderTest, BothPassesDrawFromOneInstanceBlockAddedBeforeThem) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = DirectionalShadow{};
+        const Array<uint8_t, 4> pixel = {1, 2, 3, 4};
+        IntrusivePtr<ITexture> own = f.renderer.CreateTexture(pixel.data(), 1, 1);
+        f.scene.instances.push_back(MeshInstance{f.cube.Get(), Material{own}, Mat4::Translation(Vec3{2.0f, 0.0f, 0.0f})});
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        EXPECT_TRUE(f.device->errors.empty());
+        ASSERT_EQ(f.device->CountCommands(GpuCommandKind::AddFrameInstances), 1u);
+        EXPECT_EQ(f.device->commands.front().kind, GpuCommandKind::AddFrameInstances);
+        // The textures do not split the shadow pass's draw; they do split the lit pass's
+        ASSERT_EQ(f.device->draws.size(), 3u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, 2u);
+        EXPECT_EQ(f.device->draws[1].instanceCount, 1u);
+        EXPECT_EQ(f.device->draws[2].instanceCount, 1u);
+        EXPECT_EQ(f.device->draws[1].instances, f.device->draws[0].instances);
+        EXPECT_EQ(f.device->draws[2].instances, f.device->draws[0].instances);
+        ExpectNear(f.device->draws[2].InstanceAs<InstanceData>(0).model, f.device->draws[0].InstanceAs<InstanceData>(1).model);
+    }
+
+    TEST(Renderer3DRenderTest, ADeviceWithoutMemoryForTheInstancesOpensThePassesAndDrawsNothing) {
+        class NoInstanceMemory : public RecordingGpuDevice {
+        public:
+            GpuFrameInstances AddFrameInstances(Span<const std::byte>, uint32_t) override {
+                return {};
+            }
+        };
+        Renderer3DFixture f;
+        const IntrusivePtr<NoInstanceMemory> device = New<NoInstanceMemory>();
+        const IntrusivePtr<Mesh> cube = Mesh::Create(*device, MakeUnitCube());
+        f.renderer.SetGpuDevice(device);
+        f.scene.instances[0].mesh = cube.Get();
+        f.scene.light.shadow = DirectionalShadow{};
+
+        EXPECT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        EXPECT_TRUE(device->errors.empty());
+        EXPECT_TRUE(device->draws.empty());
+        EXPECT_EQ(device->CountCommands(GpuCommandKind::BeginPass), 2u);
+        EXPECT_EQ(device->CountCommands(GpuCommandKind::EndPass), 2u);
     }
 
     TEST(Renderer3DRenderTest, AnInstanceWithoutATextureGetsOneSharedWhiteTexture) {
@@ -345,20 +386,20 @@ namespace BECore::Tests {
         f.renderer.texturesCreated = 0;
         ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
 
-        ASSERT_EQ(f.device->draws.size(), 3u);
+        ASSERT_EQ(f.device->draws.size(), 2u);
         EXPECT_EQ(f.renderer.texturesCreated, 1u);  // the white one, once
         const ITexture* white = f.device->draws[0].textures[0];
         ASSERT_NE(white, nullptr);
         EXPECT_EQ(static_cast<const RecordedTexture*>(white)->GetPixels(), (Vector<uint8_t>{255, 255, 255, 255}));
         EXPECT_EQ(f.device->draws[1].textures[0], own.Get());
-        EXPECT_EQ(f.device->draws[2].textures[0], white);
     }
 
     TEST(Renderer3DRenderTest, AnInstanceWithoutAMeshIsSkipped) {
         Renderer3DFixture f;
         f.scene.instances.push_back(MeshInstance{nullptr, Material{}, Mat4::Identity()});
         ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
-        EXPECT_EQ(f.device->draws.size(), 1u);
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, 1u);
         EXPECT_TRUE(f.device->errors.empty());
     }
 
@@ -518,25 +559,25 @@ namespace BECore::Tests {
         ASSERT_TRUE(litPass.depth.has_value());
         EXPECT_EQ(litPass.depth->texture->GetWidth(), kOutputWidth);
 
-        ASSERT_EQ(f.device->draws.size(), 4u);
+        ASSERT_EQ(f.device->draws.size(), 2u);
         const Mat4 lightViewProjection = Renderer3D::LightViewProjection(f.scene.light, *f.scene.light.shadow);
-        for (size_t i = 0; i < 2; ++i) {
-            const RecordedDraw& caster = f.device->draws[i];
-            EXPECT_EQ(caster.pipeline->GetDesc().shader, ShaderIds::shadowDepth3D);
-            EXPECT_EQ(caster.pipeline->GetDesc().cullMode, CullMode::Back);
-            EXPECT_TRUE(caster.pipeline->GetDesc().depthWrite);
-            ExpectNear(caster.ConstantsAs<ShadowPassConstants>(ConstantsSlot::Frame).lightViewProjection, lightViewProjection);
+        const RecordedDraw& caster = f.device->draws[0];
+        EXPECT_EQ(caster.pipeline->GetDesc().shader, ShaderIds::shadowDepth3DInstanced);
+        EXPECT_EQ(caster.pipeline->GetDesc().cullMode, CullMode::Back);
+        EXPECT_TRUE(caster.pipeline->GetDesc().depthWrite);
+        ExpectNear(caster.ConstantsAs<ShadowPassConstants>(ConstantsSlot::Frame).lightViewProjection, lightViewProjection);
 
-            const RecordedDraw& receiver = f.device->draws[2 + i];
-            EXPECT_EQ(receiver.pipeline->GetDesc().shader, ShaderIds::lit3DShadowed);
-            EXPECT_EQ(receiver.depthTextures[1], shadowPass.depth->texture);
-            EXPECT_NE(receiver.textures[0], nullptr);
-            EXPECT_EQ(receiver.constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(ShadowedFrameConstants));
+        const RecordedDraw& receiver = f.device->draws[1];
+        EXPECT_EQ(receiver.pipeline->GetDesc().shader, ShaderIds::lit3DShadowedInstanced);
+        EXPECT_EQ(receiver.depthTextures[1], shadowPass.depth->texture);
+        EXPECT_NE(receiver.textures[0], nullptr);
+        EXPECT_EQ(receiver.constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(ShadowedFrameConstants));
+        for (const RecordedDraw& draw : f.device->draws) {
+            ASSERT_EQ(draw.instanceCount, 2u);
+            ExpectNear(draw.InstanceAs<InstanceData>(1).model, second);
         }
-        ExpectNear(f.device->draws[1].ConstantsAs<DrawConstants>(ConstantsSlot::Draw).model, second);
-        ExpectNear(f.device->draws[3].ConstantsAs<DrawConstants>(ConstantsSlot::Draw).model, second);
 
-        const ShadowedFrameConstants frame = f.device->draws[2].ConstantsAs<ShadowedFrameConstants>(ConstantsSlot::Frame);
+        const ShadowedFrameConstants frame = receiver.ConstantsAs<ShadowedFrameConstants>(ConstantsSlot::Frame);
         const FrameConstants unshadowed = Renderer3D::MakeFrameConstants(f.scene, kOutputAspect);
         ExpectNear(frame.lit.viewProjection, unshadowed.viewProjection);
         ExpectNear(frame.lit.lightDirection, unshadowed.lightDirection);
@@ -565,7 +606,7 @@ namespace BECore::Tests {
         const size_t first = f.device->commands.size();
         render();
         EXPECT_EQ(KindsFrom(*f.device, first), unshadowed);
-        EXPECT_EQ(Back(f.device->draws).pipeline->GetDesc().shader, ShaderIds::lit3D);
+        EXPECT_EQ(Back(f.device->draws).pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
         EXPECT_EQ(Back(f.device->draws).depthTextures[1], nullptr);
         f.scene.light.shadow = TestShadow();
         render();

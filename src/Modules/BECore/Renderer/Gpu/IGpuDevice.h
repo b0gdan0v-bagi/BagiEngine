@@ -3,6 +3,7 @@
 #include <BECore/Math/Rect.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Gpu/IGpuBuffer.h>
 #include <BECore/Renderer/Gpu/IGpuDepthTexture.h>
 #include <BECore/Renderer/Gpu/IGpuPipeline.h>
@@ -25,6 +26,10 @@ namespace BECore {
      * **Constants.** A draw reads two blocks, ConstantsSlot::Frame and ConstantsSlot::Draw. Each is at most MaxConstantsBytes() of its slot and
      * a multiple of kConstantsAlignment; the pipeline declares the size of each, and SetConstants() takes exactly that many bytes. Constants live until the pass
      * ends or the next SetPipeline() (the layouts of two pipelines may differ), and a draw needs every declared block set.
+     *
+     * **Instances.** A pipeline with an instance layout reads a second vertex buffer, one element per instance, from a block of
+     * AddFrameInstances() that SetFrameInstances() binds. A block is added once and may be bound in every later pass of its frame. A draw takes
+     * no base instance (WebGL2 has none): where it starts in the block is part of the bind (ValidateInstancedDraw()).
      *
      * **Conventions.** Front faces are counter-clockwise as seen from the camera; clip space has depth 0 to 1 and Y up (the Vulkan backend flips
      * the viewport, no matrix has a variant per backend); the viewport and the scissor default to the whole target at the start of a pass.
@@ -54,6 +59,12 @@ namespace BECore {
         virtual void BeginPass(const PassDesc& desc) = 0;
         virtual void EndPass() = 0;
 
+        /// Copies per-instance data, elements @p stride bytes apart, into memory of the device that lives for this frame: valid inside a pass or
+        /// outside one, between BeginFrame() and EndFrame() of the renderer. Every call has memory of its own, which the device keeps for later
+        /// frames, so a steady frame makes none. The bytes count as geometry upload, once. Empty without a word in a skipped frame, empty and
+        /// logged when the memory cannot be had, empty and reported for data ValidateFrameInstances() refuses.
+        [[nodiscard]] virtual GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) = 0;
+
         // The calls below are valid inside a pass.
         virtual void SetPipeline(IGpuPipeline& pipeline) = 0;
         virtual void SetVertexBuffer(IGpuBuffer& buffer) = 0;
@@ -63,6 +74,9 @@ namespace BECore {
         /// @p indices. Every call has memory of its own, which the device keeps for later frames. Refused and reported
         /// (ValidateFrameGeometry()): no vertices or no indices.
         virtual void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) = 0;
+        /// Binds the instances of @p instances from @p firstInstance on, until the pass ends or the next call; SetPipeline() keeps them. An empty
+        /// block gives up what was bound. Refused and reported: a block of an earlier frame, a first instance the block does not hold.
+        virtual void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) = 0;
         /// Binds @p texture to @p slot (below kMaxTextureSlots); it stays bound until replaced or the pass ends
         virtual void SetTexture(uint32_t slot, ITexture& texture) = 0;
         /// Binds what an earlier pass wrote into @p texture to @p slot, the slots of SetTexture(): the later call owns the slot, and the binding
@@ -73,8 +87,13 @@ namespace BECore {
         /// In pixels of the target, depth range 0 to 1
         virtual void SetViewport(const Rect& rect) = 0;
         virtual void SetScissor(const Rect& rect) = 0;
-        /// Draws triangles of the bound pipeline and buffers. @p firstIndex is in indices (not bytes), @p vertexOffset is added to every index.
-        virtual void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) = 0;
+        /// Draws @p instanceCount instances of the triangles of the bound pipeline and buffers. @p firstIndex is in indices (not bytes),
+        /// @p vertexOffset is added to every index. An instance count of 0 draws nothing.
+        virtual void DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) = 0;
+        /// DrawIndexedInstanced() of one instance
+        void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) {
+            DrawIndexedInstanced(indexCount, firstIndex, vertexOffset, 1);
+        }
     };
 
 }  // namespace BECore

@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
@@ -37,6 +38,9 @@ namespace BECore {
          * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null),
          * cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
          *
+         * Instances of one mesh and texture are one instanced draw (Scene3D says the order). Their data goes to the device once per call and both
+         * passes draw from it; when the device has no memory for it (it logs why) the passes open and draw nothing.
+         *
          * With a shadow, every instance with a mesh casts it (whatever the alpha of its tint or texture) and receives it.
          * @return why nothing was drawn (no device, no size, a shadow of no radius or resolution or of a light without a direction, a pipeline or
          * a resource that could not be made)
@@ -56,7 +60,7 @@ namespace BECore {
         /// The frame constants of @p scene for a target of @p aspect (width over height)
         [[nodiscard]] static FrameConstants MakeFrameConstants(const Scene3D& scene, float aspect);
 
-        /// The draw constants of one instance
+        /// The Draw block of one instance, for a caller's own draw with the single-draw pipelines below
         [[nodiscard]] static DrawConstants MakeDrawConstants(const MeshInstance& instance);
 
         /// The description of the lit pipeline (the shader `Lit3D`, the Vertex3D layout)
@@ -68,11 +72,17 @@ namespace BECore {
         /// The description of the depth-only pipeline of a shadow map (the shader `ShadowDepth3D`, the Vertex3D layout)
         [[nodiscard]] static PipelineDesc MakeShadowDepthPipelineDesc();
 
+        /// The instanced forms of the three above (the shaders `Lit3DInstanced`, `Lit3DShadowedInstanced`, `ShadowDepth3DInstanced`): InstanceData
+        /// per instance in place of the Draw block. Render() draws with these.
+        [[nodiscard]] static PipelineDesc MakeInstancedLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();
+
     private:
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
         std::expected<void, String> PrepareShadow(IGpuDevice& device, uint32_t resolution);
-        /// The depth-only pass that draws @p scene as the light sees it into the shadow map
-        void DrawShadowMap(IGpuDevice& device, const Scene3D& scene, const Mat4& lightViewProjection);
+        /// The depth-only pass that draws @p instances of the built batches as the light sees them into the shadow map
+        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const Mat4& lightViewProjection);
 
         IntrusivePtr<IGpuDevice> _device;
         IntrusivePtr<IGpuPipeline> _pipeline;
@@ -81,6 +91,7 @@ namespace BECore {
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
+        InstanceBatches _batches;
     };
 
 }  // namespace BECore
