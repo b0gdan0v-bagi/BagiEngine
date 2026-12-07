@@ -662,5 +662,235 @@
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
+    <!-- The scene of BagiDemo's physics flag: a closed field with obstacles of every collider shape and a windmill (tools/demo/CLAUDE.md) -->
+    <scene type="Scene" name="DemoPhysics" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="PhysicsSky" layer="-1">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="1280" height="720" />
+            <component type="QuadRendererComponent">
+              <color r="24" g="30" b="50" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="PhysicsWorld">
+          <components>
+            <component type="PhysicsWorld2DComponent" />
+          </components>
+        </node>
+        <node name="PhysicsField" layer="-1">
+          <components>
+            <component type="TransformComponent" x="40" y="80" />
+            <component type="RectComponent" width="900" height="616" />
+            <component type="QuadRendererComponent">
+              <color r="34" g="43" b="70" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Walls">
+          <children>
+            <node name="WallTop">
+              <components>
+                <component type="TransformComponent" x="24" y="64" />
+                <component type="RectComponent" width="932" height="16" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="WallBottom">
+              <components>
+                <component type="TransformComponent" x="24" y="696" />
+                <component type="RectComponent" width="932" height="16" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="WallLeft">
+              <components>
+                <component type="TransformComponent" x="24" y="80" />
+                <component type="RectComponent" width="16" height="616" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="WallRight">
+              <components>
+                <component type="TransformComponent" x="940" y="80" />
+                <component type="RectComponent" width="16" height="616" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+          </children>
+        </node>
+        <node name="Obstacles">
+          <children>
+            <node name="PlankLeft">
+              <components>
+                <component type="TransformComponent" x="90" y="322">
+                  <rotation x="0" y="0" z="0.173648" w="0.984808" />
+                </component>
+                <component type="RectComponent" width="260" height="16" />
+                <component type="QuadRendererComponent">
+                  <color r="214" g="110" b="52" a="255" />
+                </component>
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="PlankRight">
+              <components>
+                <component type="TransformComponent" x="630" y="372">
+                  <rotation x="0" y="0" z="-0.173648" w="0.984808" />
+                </component>
+                <component type="RectComponent" width="260" height="16" />
+                <component type="QuadRendererComponent">
+                  <color r="214" g="110" b="52" a="255" />
+                </component>
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="Peg1">
+              <components>
+                <component type="TransformComponent" x="425" y="180" />
+                <component type="RectComponent" width="40" height="40" />
+                <component type="SpriteRendererComponent" spriteId="DemoOrb" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="SphereColliderComponent" radius="16.875" />
+              </components>
+            </node>
+            <node name="Peg2">
+              <components>
+                <component type="TransformComponent" x="515" y="180" />
+                <component type="RectComponent" width="40" height="40" />
+                <component type="SpriteRendererComponent" spriteId="DemoOrb" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="SphereColliderComponent" radius="16.875" />
+              </components>
+            </node>
+            <node name="Peg3">
+              <components>
+                <component type="TransformComponent" x="380" y="245" />
+                <component type="RectComponent" width="40" height="40" />
+                <component type="SpriteRendererComponent" spriteId="DemoRing" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="SphereColliderComponent" radius="17.5" />
+              </components>
+            </node>
+            <node name="Peg4">
+              <components>
+                <component type="TransformComponent" x="470" y="245" />
+                <component type="RectComponent" width="40" height="40" />
+                <component type="SpriteRendererComponent" spriteId="DemoRing" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="SphereColliderComponent" radius="17.5" />
+              </components>
+            </node>
+            <node name="Peg5">
+              <components>
+                <component type="TransformComponent" x="560" y="245" />
+                <component type="RectComponent" width="40" height="40" />
+                <component type="SpriteRendererComponent" spriteId="DemoRing" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="SphereColliderComponent" radius="17.5" />
+              </components>
+            </node>
+            <node name="Capsule">
+              <components>
+                <component type="TransformComponent" x="175" y="466">
+                  <rotation x="0" y="0" z="-0.121869" w="0.992546" />
+                </component>
+                <component type="RectComponent" width="150" height="28" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="CapsuleColliderComponent" axis="X" />
+                <component type="DemoShapeComponent">
+                  <color r="120" g="200" b="160" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="Rock">
+              <components>
+                <component type="TransformComponent" x="700" y="485" />
+                <component type="RectComponent" width="120" height="70" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="Polygon2DColliderComponent">
+                  <points>
+                    <item x="-60" y="15" />
+                    <item x="-35" y="-25" />
+                    <item x="15" y="-35" />
+                    <item x="60" y="-5" />
+                    <item x="42" y="30" />
+                    <item x="-30" y="32" />
+                  </points>
+                </component>
+                <component type="DemoShapeComponent">
+                  <color r="170" g="130" b="220" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="Bowl">
+              <components>
+                <component type="TransformComponent" x="370" y="580" />
+                <component type="RectComponent" width="240" height="60" />
+                <component type="RigidBodyComponent" bodyType="Static" />
+                <component type="Chain2DColliderComponent">
+                  <points>
+                    <item x="-120" y="-30" />
+                    <item x="-90" y="5" />
+                    <item x="-40" y="28" />
+                    <item x="40" y="28" />
+                    <item x="90" y="5" />
+                    <item x="120" y="-30" />
+                  </points>
+                </component>
+                <component type="DemoShapeComponent">
+                  <color r="200" g="214" b="244" a="255" />
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
+        <node name="Windmill">
+          <components>
+            <component type="TransformComponent" x="390" y="432" />
+            <component type="RectComponent" width="200" height="16" />
+            <component type="QuadRendererComponent">
+              <color r="236" g="200" b="90" a="255" />
+            </component>
+            <component type="RigidBodyComponent" bodyType="Kinematic">
+              <angularVelocity x="0" y="0" z="1.2" />
+            </component>
+            <component type="BoxColliderComponent" />
+          </components>
+          <children>
+            <node name="WindmillBlade">
+              <components>
+                <component type="TransformComponent" x="92" y="-92" />
+                <component type="RectComponent" width="16" height="200" />
+                <component type="QuadRendererComponent">
+                  <color r="236" g="200" b="90" a="255" />
+                </component>
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+          </children>
+        </node>
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
   </scenes>
 </SceneManager>

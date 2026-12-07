@@ -56,6 +56,12 @@ namespace BECore::Demo {
         static constexpr auto ring = "Ring"_intern;
     };
 
+    /// The names of the physics scene: shared by the command line, its content and the tests
+    struct DemoPhysicsNames {
+        static constexpr auto scene = "DemoPhysics"_intern;
+        static constexpr StringView flag = "--physics";
+    };
+
     /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
     struct DemoSwitcherNames {
         static constexpr auto element = "SceneSwitcher"_intern;
