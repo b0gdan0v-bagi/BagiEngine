@@ -94,6 +94,25 @@ namespace BECore::Tests {
         EXPECT_EQ(BECore::Format(RuntimeFormat(named), FormatArg("x", 9)), "9/9");
     }
 
+    TEST(FormatTest, FormatKeepsATextLongerThanItsStackBufferAndItsHeapUseIsCounted) {
+        constexpr size_t kLongerThanTheBuffer = 1000;
+        const String value(kLongerThanTheBuffer, 'x');
+        String expected(kLongerThanTheBuffer + 2, 'x');
+        expected.front() = '<';
+        expected.back() = '>';
+
+        String text;
+        const AllocCount allocated = CountAllocations([&] { text = BECore::Format("<{}>", value); });
+        EXPECT_EQ(text, expected);
+
+        if constexpr (!AllocTracker::kEnabled) {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
+        // The grown buffer and the String, each of the whole text at least
+        EXPECT_GE(allocated.count, 2U);
+        EXPECT_GE(allocated.bytes, 2 * expected.size());
+    }
+
     TEST(FormatTest, FormatToNCutsAtTheBufferAndAllocatesNothing) {
         constexpr size_t kCapacity = 16;
         char buffer[kCapacity];

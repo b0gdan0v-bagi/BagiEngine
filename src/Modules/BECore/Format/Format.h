@@ -7,9 +7,10 @@
 #include <cstdio>
 #include <fmt/format.h>
 #include <iterator>
+#include <memory>
 #include <string_view>
 
-// String (of any allocator) and StringView are format arguments of fmt, and so of this layer.
+// String (of any allocator), StringView and std::byte are format arguments of fmt, and so of this layer.
 template <typename Allocator>
 struct fmt::formatter<eastl::basic_string<char, Allocator>> : formatter<std::string_view> {
     auto format(const eastl::basic_string<char, Allocator>& s, format_context& ctx) const {
@@ -21,6 +22,14 @@ template <>
 struct fmt::formatter<BECore::StringView> : formatter<std::string_view> {
     auto format(BECore::StringView s, format_context& ctx) const {
         return formatter<std::string_view>::format(BECore::ToStd(s), ctx);
+    }
+};
+
+// fmt has this one only in <fmt/std.h>, too heavy for a header of the PCH. A full specialization, so that a file that includes both compiles.
+template <>
+struct fmt::formatter<std::byte, char> : formatter<unsigned> {
+    auto format(std::byte value, format_context& ctx) const {
+        return formatter<unsigned>::format(std::to_integer<unsigned>(value), ctx);
     }
 };
 
@@ -59,7 +68,8 @@ namespace BECore {
         /// Formats into a String. A short result allocates nothing but the string itself.
         template <typename... Args>
         [[nodiscard]] inline String Format(FormatString<Args...> fmt, Args&&... args) {
-            fmt::basic_memory_buffer<char, 256> buffer;
+            // fmt's own allocator calls malloc, which AllocTracker does not see
+            fmt::basic_memory_buffer<char, 256, std::allocator<char>> buffer;
             fmt::format_to(std::back_inserter(buffer), fmt, std::forward<Args>(args)...);
             return String{buffer.data(), buffer.size()};
         }
