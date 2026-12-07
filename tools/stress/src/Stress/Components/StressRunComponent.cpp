@@ -51,7 +51,7 @@ namespace BECore::Stress {
 
     bool StressRunComponent::RefuseWithout3D(const StressGame& game) {
         const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
-        if (game.GetState().GetScene() != StressScene::Cubes || !renderer) {
+        if (!IsLoadIn3D(game.GetState().GetScene()) || !renderer) {
             return false;
         }
         const std::expected<IGpuDevice*, String> device = RequireGpuDevice(*renderer);
@@ -126,7 +126,7 @@ namespace BECore::Stress {
             target.backend = BackendNameOf(renderer->GetTypeMeta().typeName, renderer->GetGeometryDetail());
         }
         target.platform = SDL_GetPlatform();
-        target.shadow = game.GetState().GetScene() == StressScene::Cubes && !game.GetSettings().noShadow;
+        target.shadow = IsLoadIn3D(game.GetState().GetScene()) && !game.GetSettings().noShadow;
         return target;
     }
 

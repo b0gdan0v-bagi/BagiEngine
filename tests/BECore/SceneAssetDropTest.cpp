@@ -205,9 +205,10 @@ namespace BECore::Tests {
 
     TEST_F(SceneAssetDropTest, ADropThatCannotBeANodeAddsNothingAndSaysWhy) {
         const SceneAssetDrop refused[] = {
-            DropOf(AssetKind::Node, "config/nodes/Missing.xml"_intern), DropOf(AssetKind::Node, "config/nodes/not a ref.xml"_intern),
-            DropOf(AssetKind::Node, "assets/nodes/Box.xml"_intern),     SceneAssetDrop{AssetKind::Texture, "assets/drop_probe_broken.png"_intern, kAt, Vec2{}},
-            DropOf(AssetKind::Scene, "config/SceneConfig.xml"_intern),  DropOf(AssetKind::UiDocument, "assets/ui/drop_probe.ui.xml"_intern),
+            DropOf(AssetKind::Node, "config/nodes/Missing.xml"_intern),      DropOf(AssetKind::Node, "config/nodes/not a ref.xml"_intern),
+            DropOf(AssetKind::Node, "assets/nodes/Box.xml"_intern),          SceneAssetDrop{AssetKind::Texture, "assets/drop_probe_broken.png"_intern, kAt, Vec2{}},
+            DropOf(AssetKind::Scene, "config/SceneConfig.xml"_intern),       DropOf(AssetKind::UiDocument, "assets/ui/drop_probe.ui.xml"_intern),
+            DropOf(AssetKind::Model, "assets/models/drop_probe.glb"_intern),
         };
         for (const SceneAssetDrop& drop : refused) {
             const auto added = Add(drop);

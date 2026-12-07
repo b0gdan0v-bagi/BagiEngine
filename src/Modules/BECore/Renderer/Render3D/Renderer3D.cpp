@@ -9,6 +9,19 @@ namespace BECore {
 
         constexpr uint32_t kLitTextureSlot = 0;
         constexpr uint32_t kShadowTextureSlot = 1;
+        constexpr uint32_t kNormalMapSlot = 1;
+        constexpr uint32_t kShadowedNormalMapSlot = 2;
+        // The places of the lit variants (Renderer3D::kLitVariantCount)
+        constexpr size_t kPlainVariant = 0;
+        constexpr size_t kSurfaceVariant = 1;
+        constexpr size_t kDoubleSidedVariant = 2;
+        constexpr size_t kSkinnedVariant = 3;
+        constexpr size_t kSkinnedDoubleSidedVariant = 4;
+        // The places of the shadow variants (Renderer3D::kShadowVariantCount)
+        constexpr size_t kPlainShadowVariant = 0;
+        constexpr size_t kDoubleSidedShadowVariant = 1;
+        constexpr size_t kSkinnedShadowVariant = 2;
+        constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
         constexpr Vec3 kWorldUp{0.0f, 1.0f, 0.0f};
         constexpr Vec3 kSteepLightUp{0.0f, 0.0f, 1.0f};
         constexpr float kSteepLightY = 0.99f;  // a light nearer to the vertical than this has no use for the world's up
@@ -20,10 +33,12 @@ namespace BECore {
             return {reinterpret_cast<const std::byte*>(&value), sizeof(T)};
         }
 
-        std::expected<void, String> EnsurePipeline(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline) {
-            if (pipeline) {
-                return {};
-            }
+        template <typename T>
+        Span<const std::byte> BytesOfAll(Span<const T> values) {
+            return {reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(T)};
+        }
+
+        std::expected<void, String> MakePipeline(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline) {
             std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(desc);
             if (!made) {
                 return std::unexpected(Format("Renderer3D: the pipeline {} was refused: {}", desc.shader.ToStringView(), made.error()));
@@ -53,17 +68,87 @@ namespace BECore {
             return {};
         }
 
-        /// One instanced draw per batch of @p draws over @p instances; @p bind adds what a pass binds besides the mesh and the instances
+        std::expected<void, String> CheckPoses(Span<const MeshInstance> instances) {
+            for (const MeshInstance& instance : instances) {
+                if (instance.mesh != nullptr && instance.joints.size() < instance.mesh->JointCount()) {
+                    return std::unexpected(Format("Renderer3D: a skinned mesh of {} joints got {} joint matrices", instance.mesh->JointCount(), instance.joints.size()));
+                }
+            }
+            return {};
+        }
+
+        size_t LitVariantOf(const InstanceBatch& draw) {
+            if (draw.skinned) {
+                return draw.doubleSided ? kSkinnedDoubleSidedVariant : kSkinnedVariant;
+            }
+            if (draw.doubleSided) {
+                return kDoubleSidedVariant;
+            }
+            return draw.surface ? kSurfaceVariant : kPlainVariant;
+        }
+
+        PipelineDesc MakeLitVariantDesc(bool shadowed, size_t variant) {
+            if (variant == kPlainVariant) {
+                return shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
+            }
+            PipelineDesc desc;
+            if (variant == kSkinnedVariant || variant == kSkinnedDoubleSidedVariant) {
+                desc = shadowed ? Renderer3D::MakeSkinnedShadowedLitPipelineDesc() : Renderer3D::MakeSkinnedLitPipelineDesc();
+            } else {
+                desc = shadowed ? Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() : Renderer3D::MakeInstancedSurfaceLitPipelineDesc();
+            }
+            if (variant == kDoubleSidedVariant || variant == kSkinnedDoubleSidedVariant) {
+                desc.cullMode = CullMode::None;
+            }
+            return desc;
+        }
+
+        size_t ShadowVariantOf(const InstanceBatch& draw) {
+            if (draw.skinned) {
+                return draw.doubleSided ? kSkinnedDoubleSidedShadowVariant : kSkinnedShadowVariant;
+            }
+            return draw.doubleSided ? kDoubleSidedShadowVariant : kPlainShadowVariant;
+        }
+
+        /// Sets the pipeline of the draws of a pass, and with it the Frame block, which a change of pipeline drops
+        class PassPipeline {
+        public:
+            PassPipeline(IGpuDevice& device, Span<const std::byte> frameConstants) : _device(device), _frameConstants(frameConstants) {}
+
+            void Use(IGpuPipeline& pipeline) {
+                if (_bound == &pipeline) {
+                    return;
+                }
+                _device.SetPipeline(pipeline);
+                _device.SetConstants(ConstantsSlot::Frame, _frameConstants);
+                _bound = &pipeline;
+            }
+
+        private:
+            IGpuDevice& _device;
+            Span<const std::byte> _frameConstants;
+            const IGpuPipeline* _bound = nullptr;
+        };
+
+        /// One instanced draw per batch of @p draws over @p instances and, for the skinned ones, @p joints; @p bind sets what a batch needs
+        /// besides its mesh and instances
         template <typename Bind>
-        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, Span<const InstanceBatch> draws, Bind bind) {
+        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceBatch> draws, Bind bind) {
             if (instances.Empty()) {
                 return;
             }
+            if (!joints.Empty()) {
+                device.SetFrameStorage(joints);
+            }
             for (const InstanceBatch& draw : draws) {
+                // Without memory for the joint matrices a skinned mesh has no pose to be drawn in
+                if (draw.skinned && joints.Empty()) {
+                    continue;
+                }
+                bind(draw);
                 device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
                 device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
                 device.SetFrameInstances(instances, draw.firstInstance);
-                bind(draw);
                 device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, draw.instanceCount);
             }
         }
@@ -122,6 +207,35 @@ namespace BECore {
         return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DInstanced);
     }
 
+    PipelineDesc Renderer3D::MakeInstancedSurfaceLitPipelineDesc() {
+        return MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() {
+        return MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeSkinnedLitPipelineDesc() {
+        PipelineDesc desc = MakeInstanced(MakeLitPipelineDesc(), ShaderIds::lit3DSkinned);
+        desc.vertexLayout = MakeSkinnedVertex3DLayout();
+        desc.storageStride = kJointStorageStride;
+        return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeSkinnedShadowedLitPipelineDesc() {
+        PipelineDesc desc = MakeInstanced(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSkinnedShadowed);
+        desc.vertexLayout = MakeSkinnedVertex3DLayout();
+        desc.storageStride = kJointStorageStride;
+        return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeSkinnedShadowDepthPipelineDesc() {
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DSkinned);
+        desc.vertexLayout = MakeSkinnedVertex3DLayout();
+        desc.storageStride = kJointStorageStride;
+        return desc;
+    }
+
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
         const Vec3 direction = light.direction.Normalized();
         const Vec3 up = std::abs(direction.y) < kSteepLightY ? kWorldUp : kSteepLightUp;
@@ -153,9 +267,8 @@ namespace BECore {
         _white = {};
         _shadowMap = {};
         _depth = {};
-        _shadowDepthPipeline = {};
-        _shadowedPipeline = {};
-        _pipeline = {};
+        _shadowDepthPipelines = {};
+        _litPipelines = {};
         _device = {};
     }
 
@@ -180,13 +293,36 @@ namespace BECore {
         return {};
     }
 
-    std::expected<void, String> Renderer3D::PrepareShadow(IGpuDevice& device, uint32_t resolution) {
-        if (std::expected<void, String> made = EnsurePipeline(device, MakeInstancedShadowDepthPipelineDesc(), _shadowDepthPipeline); !made) {
-            return made;
+    std::expected<void, String> Renderer3D::PreparePipelines(IGpuDevice& device, bool shadowed) {
+        if (shadowed) {
+            for (const InstanceBatch& draw : _batches.ShadowDraws()) {
+                IntrusivePtr<IGpuPipeline>& pipeline = _shadowDepthPipelines[ShadowVariantOf(draw)];
+                if (pipeline) {
+                    continue;
+                }
+                PipelineDesc desc = draw.skinned ? MakeSkinnedShadowDepthPipelineDesc() : MakeInstancedShadowDepthPipelineDesc();
+                if (draw.doubleSided) {
+                    desc.cullMode = CullMode::None;
+                }
+                if (std::expected<void, String> made = MakePipeline(device, desc, pipeline); !made) {
+                    return made;
+                }
+            }
         }
-        if (std::expected<void, String> made = EnsurePipeline(device, MakeInstancedShadowedLitPipelineDesc(), _shadowedPipeline); !made) {
-            return made;
+        for (const InstanceBatch& draw : _batches.LitDraws()) {
+            const size_t variant = LitVariantOf(draw);
+            IntrusivePtr<IGpuPipeline>& pipeline = _litPipelines[shadowed ? 1 : 0][variant];
+            if (pipeline) {
+                continue;
+            }
+            if (std::expected<void, String> made = MakePipeline(device, MakeLitVariantDesc(shadowed, variant), pipeline); !made) {
+                return made;
+            }
         }
+        return {};
+    }
+
+    std::expected<void, String> Renderer3D::PrepareShadowMap(IGpuDevice& device, uint32_t resolution) {
         if (!_shadowMap || _shadowMap->GetWidth() != resolution) {
             _shadowMap = device.CreateDepthTexture(resolution, resolution);
             if (!_shadowMap) {
@@ -196,16 +332,15 @@ namespace BECore {
         return {};
     }
 
-    void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const Mat4& lightViewProjection) {
+    void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection) {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
         pass.debugName = ShaderIds::shadowDepth3D;
         device.BeginPass(pass);
-        device.SetPipeline(*_shadowDepthPipeline);
         const ShadowPassConstants frame{lightViewProjection};
-        device.SetConstants(ConstantsSlot::Frame, BytesOf(frame));
-        DrawBatches(device, instances, _batches.ShadowDraws(), [](const InstanceBatch&) {});
+        PassPipeline pipeline(device, BytesOf(frame));
+        DrawBatches(device, instances, joints, _batches.ShadowDraws(), [this, &pipeline](const InstanceBatch& draw) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]); });
         device.EndPass();
     }
 
@@ -218,6 +353,9 @@ namespace BECore {
             if (std::expected<void, String> checked = CheckShadow(scene.light, *shadow); !checked) {
                 return checked;
             }
+        }
+        if (std::expected<void, String> checked = CheckPoses({scene.instances.data(), scene.instances.size()}); !checked) {
+            return checked;
         }
         std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {
@@ -233,33 +371,45 @@ namespace BECore {
         if (std::expected<void, String> prepared = Prepare(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height)); !prepared) {
             return prepared;
         }
-        // Everything is made before the first pass, so that a failure records nothing
-        std::expected<void, String> made = shadow ? PrepareShadow(gpu, shadow->resolution) : EnsurePipeline(gpu, MakeInstancedLitPipelineDesc(), _pipeline);
-        if (!made) {
+        _batches.Build({scene.instances.data(), scene.instances.size()});
+        // Everything is made before anything is recorded, so that a failure records nothing
+        if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value()); !made) {
             return made;
         }
+        if (shadow) {
+            if (std::expected<void, String> made = PrepareShadowMap(gpu, shadow->resolution); !made) {
+                return made;
+            }
+        }
 
-        _batches.Build({scene.instances.data(), scene.instances.size()});
-        const Span<const InstanceData> data = _batches.Instances();
-        const GpuFrameInstances instances = gpu.AddFrameInstances({reinterpret_cast<const std::byte*>(data.data()), data.size() * sizeof(InstanceData)}, sizeof(InstanceData));
+        const GpuFrameInstances instances = gpu.AddFrameInstances(BytesOfAll(_batches.Instances()), sizeof(InstanceData));
+        const Span<const Mat4> poses = _batches.Joints();
+        const GpuFrameStorage joints = poses.empty() ? GpuFrameStorage{} : gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
 
         ShadowedFrameConstants frame;
         frame.lit = MakeFrameConstants(scene, width / height);
         if (shadow) {
             frame.lightViewProjection = LightViewProjection(scene.light, *shadow);
             frame.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
-            DrawShadowMap(gpu, instances, frame.lightViewProjection);
+            DrawShadowMap(gpu, instances, joints, frame.lightViewProjection);
         }
 
         PassDesc pass = base;
         pass.depth = PassDepth{_depth.Get(), PassLoadOp::Clear, 1.0f};
         gpu.BeginPass(pass);
-        gpu.SetPipeline(shadow ? *_shadowedPipeline : *_pipeline);
-        gpu.SetConstants(ConstantsSlot::Frame, shadow ? BytesOf(frame) : BytesOf(frame.lit));
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
         }
-        DrawBatches(gpu, instances, _batches.LitDraws(), [this, &gpu](const InstanceBatch& draw) { gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white); });
+        const auto& pipelines = _litPipelines[shadow ? 1 : 0];
+        const uint32_t normalMapSlot = shadow ? kShadowedNormalMapSlot : kNormalMapSlot;
+        PassPipeline pipeline(gpu, shadow ? BytesOf(frame) : BytesOf(frame.lit));
+        DrawBatches(gpu, instances, joints, _batches.LitDraws(), [&](const InstanceBatch& draw) {
+            pipeline.Use(*pipelines[LitVariantOf(draw)]);
+            gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
+            if (draw.surface) {
+                gpu.SetTexture(normalMapSlot, draw.normalMap != nullptr ? *draw.normalMap : *_white);
+            }
+        });
         gpu.EndPass();
         return {};
     }

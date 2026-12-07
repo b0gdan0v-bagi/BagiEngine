@@ -1,6 +1,8 @@
 // The lit pipeline of Renderer3D (the ShaderId "Lit3D"), and with SHADOWED defined the one that reads a shadow map ("Lit3DShadowed"): one
 // source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
-// as InstanceData, and there is no Draw block.
+// as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
+// surface has a normal map, may be cut out by its alpha and has two sides: params of InstanceData says how. With SKINNED besides both
+// ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 
 #include "ShaderBindings.slangh"
 
@@ -32,9 +34,20 @@ BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
 #ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 #endif
+#ifdef SKINNED
+#include "Skinning.slangh"
+#endif
 BAGI_TEXTURE(0) Sampler2D baseColor;
 #ifdef SHADOWED
 BAGI_TEXTURE(1) Sampler2D shadowMap;  // the stored depth in r, unfiltered
+#endif
+#ifdef SURFACE
+// Behind the others: Metal numbers the textures in declaration order, which must be the order of the slots
+#ifdef SHADOWED
+BAGI_TEXTURE(2) Sampler2D normalMap;
+#else
+BAGI_TEXTURE(1) Sampler2D normalMap;
+#endif
 #endif
 
 // The locations of Vertex3D (Vertex3D.h), with INSTANCED those of InstanceData (Renderer3DConstants.h) behind them
@@ -51,6 +64,13 @@ struct VertexInput {
     [[vk::location(7)]] float4 tint : TEXCOORD5;    // linear rgb and alpha
     [[vk::location(8)]] float4 uvRect : TEXCOORD6;  // xy: where the part of the texture starts, zw: its size
 #endif
+#ifdef SURFACE
+    [[vk::location(9)]] float4 params : TEXCOORD7;  // x: the first joint matrix, y: the scale of the normal map, z: the alpha cutoff, 0 for none
+#endif
+#ifdef SKINNED
+    [[vk::location(10)]] uint4 joints : BLENDINDICES;
+    [[vk::location(11)]] float4 weights : BLENDWEIGHT;
+#endif
 };
 
 struct VertexOutput {
@@ -63,15 +83,34 @@ struct VertexOutput {
 #ifdef INSTANCED
     [[vk::location(3)]] nointerpolation float4 tint : TEXCOORD2;
 #endif
+#ifdef SURFACE
+    [[vk::location(4)]] float3 world : TEXCOORD3;
+    [[vk::location(5)]] nointerpolation float4 params : TEXCOORD4;
+#endif
 };
+
+#ifdef SKINNED
+// Moves a vertex and its normal from the mesh at rest to the model in the pose
+void Skin(VertexInput input, inout float3 position, inout float3 normal) {
+    float4 columns[4];
+    BlendJoints(uint(input.params.x), input.joints, input.weights, columns);
+    position = (columns[0] * position.x + columns[1] * position.y + columns[2] * position.z + columns[3]).xyz;
+    normal = (columns[0] * normal.x + columns[1] * normal.y + columns[2] * normal.z).xyz;
+}
+#endif
 
 [shader("vertex")]
 VertexOutput vsMain(VertexInput input) {
     VertexOutput output;
+    float3 position = input.position;
+    float3 normal = input.normal;
+#ifdef SKINNED
+    Skin(input, position, normal);
+#endif
 #ifdef INSTANCED
-    const float4 world = input.model0 * input.position.x + input.model1 * input.position.y + input.model2 * input.position.z + input.model3;
+    const float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
 #else
-    const float4 world = mul(draw.model, float4(input.position, 1.0));
+    const float4 world = mul(draw.model, float4(position, 1.0));
 #endif
     output.position = mul(frame.lit.viewProjection, world);
 #ifdef SHADOWED
@@ -79,11 +118,15 @@ VertexOutput vsMain(VertexInput input) {
 #endif
     // The model matrix, not its inverse transpose: a non-uniform scale tilts the normal
 #ifdef INSTANCED
-    output.normal = (input.model0 * input.normal.x + input.model1 * input.normal.y + input.model2 * input.normal.z).xyz;
+    output.normal = (input.model0 * normal.x + input.model1 * normal.y + input.model2 * normal.z).xyz;
     output.uv = input.uvRect.xy + input.uv * input.uvRect.zw;
     output.tint = input.tint;
+#ifdef SURFACE
+    output.world = world.xyz;
+    output.params = input.params;
+#endif
 #else
-    output.normal = mul(draw.model, float4(input.normal, 0.0)).xyz;
+    output.normal = mul(draw.model, float4(normal, 0.0)).xyz;
     output.uv = input.uv;
 #endif
     return output;
@@ -118,22 +161,71 @@ float ShadowShare(float4 lightPosition, float lambert) {
 }
 #endif
 
+#ifdef SURFACE
+// The normal a texel of the normal map gives, in world space. A mesh has no tangents: how the world position and the UV change from pixel to
+// pixel says which way u and v grow on the surface. Green points to decreasing v, as in glTF.
+float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float scale) {
+    const float3 dp1 = ddx(world);
+    const float3 dp2 = ddy(world);
+    const float2 duv1 = ddx(uv);
+    const float2 duv2 = ddy(uv);
+    const float3 dp2perp = cross(dp2, surface);
+    const float3 dp1perp = cross(surface, dp1);
+    // Without this sign the result would depend on how the screen's axes lie on the surface, which differs by API and by the side seen
+    const float handedness = dot(dp1, dp2perp) < 0.0 ? -1.0 : 1.0;
+    const float3 tangent = (dp2perp * duv1.x + dp1perp * duv2.x) * handedness;
+    const float3 bitangent = (dp2perp * duv1.y + dp1perp * duv2.y) * handedness;
+    const float longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
+    if (!(longest > 0.0)) {
+        return surface;  // UVs that do not change over the surface
+    }
+    const float3 map = texel * 2.0 - 1.0;
+    const float2 lean = float2(map.x, -map.y) * (scale * rsqrt(longest));
+    return normalize(tangent * lean.x + bitangent * lean.y + surface * map.z);
+}
+#endif
+
 // The texel is already linear (an sRGB texture) and the target encodes on write, so all of this is linear light
 [shader("fragment")]
-float4 fsMain(VertexOutput input) : SV_Target {
-    // LambertTerm() of Renderer3DConstants.h
-    const float lambert = max(0.0, dot(normalize(input.normal), frame.lit.lightDirection.xyz));
-#ifdef SHADOWED
-    const float shadow = ShadowShare(input.lightPosition, lambert);
+#ifdef SURFACE
+float4 fsMain(VertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target {
 #else
-    const float shadow = 1.0;
+float4 fsMain(VertexOutput input) : SV_Target {
 #endif
-    const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
     const float4 texel = baseColor.Sample(input.uv);
 #ifdef INSTANCED
     const float4 tint = input.tint;
 #else
     const float4 tint = draw.tint;
 #endif
-    return float4(texel.rgb * tint.rgb * light, texel.a * tint.a);
+    float3 surface = normalize(input.normal);
+    float alpha = texel.a * tint.a;
+#ifdef SURFACE
+    float3 normal = MappedNormal(surface, input.world, input.uv, normalMap.Sample(input.uv).rgb, input.params.y);
+    // The back of a surface is lit from its own side
+    if (!frontFace) {
+        surface = -surface;
+        normal = -normal;
+    }
+    // Behind every read that needs derivatives, which a discarded pixel no longer gives its neighbours
+    const float cutoff = input.params.z;
+    if (cutoff > 0.0) {
+        if (alpha < cutoff) {
+            discard;
+        }
+        alpha = 1.0;
+    }
+#else
+    const float3 normal = surface;
+#endif
+    // LambertTerm() of Renderer3DConstants.h
+    const float lambert = max(0.0, dot(normal, frame.lit.lightDirection.xyz));
+#ifdef SHADOWED
+    // The bias follows the surface as the map holds it, not the normal of the normal map
+    const float shadow = ShadowShare(input.lightPosition, max(0.0, dot(surface, frame.lit.lightDirection.xyz)));
+#else
+    const float shadow = 1.0;
+#endif
+    const float3 light = frame.lit.ambientColor.rgb + frame.lit.lightColor.rgb * lambert * shadow;
+    return float4(texel.rgb * tint.rgb * light, alpha);
 }

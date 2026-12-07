@@ -260,7 +260,7 @@ namespace BECore::Tests {
             EXPECT_EQ(TakenBy(reply, text), "node");
             EXPECT_EQ(actions.LastAction().ToStringView(), "Hand");
         }
-        ExpectRefused("Row", "no mesh of its own");
+        ExpectRefused("Row", "no mesh or model of its own");
         const ControlReply heap = Click("Heap");
         ASSERT_TRUE(heap.IsOk()) << heap.Text().data();
         EXPECT_EQ(TakenBy(heap, text), "none");

@@ -180,11 +180,11 @@ The Generate panel's own buttons record nothing, `artgen_accept_set` touches no 
 Clicks a node by name through `UIInput`, as `click_at` clicks a point: a point of the screen needs no method of its own, `click_at` reaches the 3D pointer targets too (`Scene/Spatial/CLAUDE.md`, "Pointer targets").
 
 - `button` and `which` are those of `click_at`.
-- **The meshes of the node** are the mesh renderers on it and below it, but for those a 3D pointer target below it has as its own. Only the shown ones with a size that draws count.
-- **The point** is the first of the projected middles and face middles of their boxes, then of points drawn in from the corners, that is on the output and whose nearest mesh is one of them. A node that shows only elsewhere is refused: nothing else is tried.
-- `takenBy`: `node` (the 3D pointer target of the mesh there took the press), `other` (a handler above it: a canvas, a 2D target) or `none` (nobody, so the game got the raw mouse events).
+- **The renderers of the node** are the mesh and model renderers on it and below it, but for those a 3D pointer target below it has as its own. Only the shown ones that draw something count.
+- **The point** is the first of the projected middles and face middles of their boxes (a model has one per joint, `Scene/Spatial/CLAUDE.md`, "Picking"), then of points drawn in from the corners, that is on the output and whose nearest renderer is one of them. A node that shows only elsewhere is refused: nothing else is tried.
+- `takenBy`: `node` (the 3D pointer target of what is there took the press), `other` (a handler above it: a canvas, a 2D target) or `none` (nobody, so the game got the raw mouse events).
 - It reads the camera and the output of the scene's last `Draw()` (`step` a frame first) and needs no GPU device, so it works headless.
-- `not_clickable` (the message says why: no mesh, hidden, no camera, never drawn, off screen, facing away or outside the near and far planes, covered by which node): nothing is pressed.
+- `not_clickable` (the message says why: no mesh or model, hidden, no camera, never drawn, off screen, facing away or outside the near and far planes, covered by which node): nothing is pressed.
 
 ## Saving (`scene_save`)
 

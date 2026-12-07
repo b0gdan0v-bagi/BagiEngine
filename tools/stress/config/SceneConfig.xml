@@ -60,6 +60,51 @@
       </nodes>
     </scene>
     <!-- A lit cube in 3D with 2D over it. The 3D is drawn before every 2D node. A camera looks and a light travels along the -Z of its node; the shadow box is centred on the light's node -->
+    <scene type="Scene" name="StressCrowd" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- The camera, the light and the shadow hold the whole field, whatever the count -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="9.5" z="10.5">
+              <rotation x="-0.37139068" y="0" z="0" w="0.92847669" />
+            </component>
+            <component type="Camera3DComponent" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="9" shadowResolution="2048" shadowBias="0.03" />
+          </components>
+        </node>
+        <node name="Floor">
+          <components>
+            <component type="TransformComponent" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="14" y="0" z="14" />
+              <material>
+                <tint r="150" g="175" b="205" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" />
+            <component type="StressCrowdComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
     <scene type="Scene" name="StressCube" viewWidth="1920" viewHeight="1080">
       <nodes>
         <!-- Above and in front of the cube, pitched down to a point under it -->

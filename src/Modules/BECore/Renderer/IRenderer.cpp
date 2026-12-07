@@ -21,6 +21,14 @@ namespace BECore {
         return String("this renderer backend has no GPU device");
     }
 
+    std::expected<PixelBuffer, String> IRenderer::DecodeImage(Span<const uint8_t> /*encoded*/, uint32_t /*maxSide*/) {
+        return std::unexpected(Format("{} decodes no images", GetTypeMeta().typeName));
+    }
+
+    IntrusivePtr<ITexture> IRenderer::CreateDataTexture(const uint8_t* /*rgba*/, uint32_t /*width*/, uint32_t /*height*/) {
+        return {};
+    }
+
     std::expected<IGpuDevice*, String> RequireGpuDevice(IRenderer& renderer) {
         if (IGpuDevice* device = renderer.GetGpuDevice()) {
             return device;

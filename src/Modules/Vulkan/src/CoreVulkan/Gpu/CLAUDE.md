@@ -11,6 +11,7 @@ The Vulkan side of the generic GPU interface (`BECore/Renderer/Gpu/`; the contra
 | `VulkanGpuRenderPasses` | every render pass of the backend, the 2D ones too, by `VulkanGpuPassKey` |
 | `VulkanGpuFramebuffers` | the framebuffers of GPU passes, by colour view and depth view |
 | `VulkanGpuUniformRing` | the memory of the `Frame` blocks, per frame in flight |
+| `VulkanGpuStorageSets` | set 0 of a pipeline that reads frame storage, per frame in flight |
 | `VulkanRetireQueue` | when a released object is destroyed |
 
 ## Bindings
@@ -18,10 +19,13 @@ The Vulkan side of the generic GPU interface (`BECore/Renderer/Gpu/`; the contra
 | Interface | Vulkan |
 |-----------|--------|
 | `ConstantsSlot::Frame` | set 0, binding 0, a **dynamic** uniform buffer (vertex and fragment). A shader without the block gets an empty set 0 layout, so the texture sets keep their numbers |
+| frame storage | set 0, binding 1, a storage buffer of the vertex stage, in a layout of set 0 of its own |
 | `ConstantsSlot::Draw` | the push constant range (vertex and fragment) |
 | texture slot n | set 1 + n, binding 0, a combined image sampler of the fragment stage |
 
 A texture set layout is `VulkanTexturePipeline`'s own, so the descriptor set a `VulkanTexture` already has binds as it is, with the 2D sampler. A depth texture gets a set of the same layout from the same pools when it is made, with the nearest sampler of `VulkanGpuResources`, so `SetDepthTexture()` fills the same slots; the set is freed through the retire queue with the image. A shader declares it as a plain `Sampler2D` and reads `.r`. A shader has at most `kVulkanMaxTextureSlots` slots (below `kMaxTextureSlots` of the interface): each is a bound set, and a device guarantees only 4. A shader that samples in the vertex stage needs another layout.
+
+The storage block shares set 0 because textures fill the other guaranteed ones, so one set names a uniform chunk and a block: it is written the first time a frame binds that pair and not again before the slot comes round, which keeps the update away from sets that recorded draws use.
 
 ## Shader table
 
@@ -45,8 +49,8 @@ A depth texture starts in the undefined layout, and every pass leaves it read-on
 - **The 2D draws** record into the pass the backend has open, through `RecordInto2DPass()` (the backend's alone, by `PassKey`). It is no pass of the device: `IsRecordingPass()` stays false, so a call from outside between two batches is still refused as one outside a pass, and a draw is not counted, since the renderer counts the batch (the geometry bytes are counted by `SetFrameGeometry()` alone). The bound state lasts from one batch to the next until the backend says the pass is new, which also sets the viewport and the scissor to the whole target: it says so after every 2D pass it opens and every native recording into one.
 - **A pass** is recorded into the frame's command buffer. `BeginPass` flushes the 2D batch and ends the open 2D pass (`BeginGpuTarget()`), and the first pass of a frame on the back buffer, 2D or 3D, is the one ordered after the image's earlier use: the acquire semaphore at the colour output stage, `RecordFrameBarrier()` offscreen. The backend tracks the layout the back buffer is in (undefined: nothing wrote it, and a `Load` then clears to the colour of `BeginFrame()`). A GPU pass leaves it a colour attachment, so a 2D pass must follow, at the latest the loading one `Present()` opens, which brings it to the layout it is presented or read back in.
 - **Frame geometry** is a `VulkanGeometryBuffer` of the device's own: `SetFrameGeometry()` writes into the mapped memory of the frame slot, which `BeginFrame(slot)` rewinds after that slot's fence. When no memory is to be had, the buffers bound before are given up, so the draw that follows is dropped.
-- **Instance blocks** lie in the same `VulkanGeometryBuffer`, whose chunks never move, so a block is a buffer and an offset of the frame slot. The device lists the blocks of the frame, which `BeginFrame(slot)` drops with the slot's memory. Adding one records nothing into the command buffer.
-- **Recording** state (`_bound`) lasts one pass (for the 2D draws: until the pass is said to be new). The viewport has a negative height, so Y points up and counter-clockwise is the front; viewport and scissor are cut to the target, and a viewport with no pixel left drops the draws. The `Frame` block goes into the ring at `SetConstants()` and is bound at once; the `Draw` block is pushed; textures are bound at the draw, when the pipeline's layout is known.
+- **Instance and storage blocks** lie in the same `VulkanGeometryBuffer` (storage ones aligned to `minStorageBufferOffsetAlignment`), whose chunks never move, so a block is a buffer and an offset of the frame slot. The device lists the blocks of the frame, which `BeginFrame(slot)` drops with the slot's memory. Adding one records nothing into the command buffer.
+- **Recording** state (`_bound`) lasts one pass (for the 2D draws: until the pass is said to be new). The viewport has a negative height, so Y points up and counter-clockwise is the front; viewport and scissor are cut to the target, and a viewport with no pixel left drops the draws. The `Frame` block goes into the ring at `SetConstants()`; the `Draw` block is pushed; set 0 (the `Frame` block, with the storage block) and the textures are bound at the draw, when the pipeline's layout and both blocks are known.
 - **Dropped calls.** What `RecordingGpuDevice` rejects is dropped and logged once per `VulkanGpuFault`, and so are a draw without a texture the shader reads, an index range past the buffer and a resource of another device. In a skipped frame everything is dropped without a word. A pass still open at `Present()` is ended and said so; a 2D draw inside a pass is dropped by the backend.
 - A framebuffer goes with either of its views: the depth texture drops its own when released, a render target does for the device that drew into it (`SetGpuDevice()`), and a rebuilt swapchain drops all of them.
 

@@ -14,14 +14,20 @@ namespace BECore {
         Mesh* mesh = nullptr;  ///< not owned; alive during Renderer3D::Render()
         Material material;
         Mat4 model;  ///< model to world
+        /// The pose of a skinned mesh: the matrix of each of its joints, from the mesh at rest to the model, which `model` follows. At least
+        /// Mesh::JointCount() of them; not read for a static mesh. Not owned; alive and unchanged during Renderer3D::Render().
+        Span<const Mat4> joints{};
     };
 
     /**
      * @brief Everything one 3D pass draws: a camera, the lights and the instances.
      *
-     * The list order is not the draw order: instances with an opaque tint are drawn first, gathered by mesh and texture (InstanceBatches), then
-     * those with a tint alpha below 255 in list order. So an instance whose texels are translucent and that must keep its place in the list needs
-     * a tint alpha below 255.
+     * The list order is not the draw order: instances with an opaque tint or an alpha cutoff are drawn first, gathered by mesh and what their
+     * material binds (InstanceBatches), then those with a tint alpha below 255 and no cutoff in list order. So an instance whose texels are
+     * translucent and that must keep its place in the list needs a tint alpha below 255.
+     *
+     * Instances of a skinned mesh are grouped by the same rules, so a crowd of one character is one draw in as many poses. Those next to each
+     * other in the list that name the same joints (the meshes of one character) send them to the GPU once.
      */
     struct Scene3D {
         Camera3D camera;

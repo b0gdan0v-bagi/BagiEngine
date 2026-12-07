@@ -10,9 +10,9 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Cubes, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Cubes, Crowd, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Cubes)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Cubes, Crowd)
 #endif
     /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame, `frame` the interval from the
     /// frame before, which is what a vsynced display shows (CLAUDE.md, "Fixed mode")
@@ -80,7 +80,7 @@ namespace BECore::Stress {
         double budgetMs = kDefaultRampBudgetMs;  // the frame time the ramp holds its measure to
         bool interleave = false;                 // a new atlas and blend mode on every sprite instead of runs (the worst case for a batcher)
         bool noBatching = false;                 // the renderer's 2D batcher is turned off at the first update: the comparison of a GPU backend with and without it
-        bool noShadow = false;                   // the scene `cubes` draws no shadow map
+        bool noShadow = false;                   // the scenes `cubes` and `crowd` draw no shadow map
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -96,7 +96,7 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, cubes, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, cubes, crowd, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
@@ -122,6 +122,9 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressScene scene);
     StringView ToFlagValue(StressMeasure measure);
     StringView ToFlagValue(StressLanguage language);
+
+    /// A scene whose load is 3D alone, with a shadow map: without 3D there is nothing to measure
+    [[nodiscard]] bool IsLoadIn3D(StressScene scene);
 
     /// The value as the flag and the control API spell it (any case); nullopt for anything else
     Optional<StressScene> ParseScene(StringView text);

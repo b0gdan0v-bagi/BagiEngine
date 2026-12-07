@@ -23,6 +23,11 @@ namespace BECore {
         Release(_indices);
         Release(_instances);
         ReleaseOutgrown();
+        for (Stream& stream : _storage) {
+            Release(stream);
+        }
+        _storage.clear();
+        _storageUsed = 0;
         _device = nullptr;
     }
 
@@ -30,6 +35,7 @@ namespace BECore {
         _vertices.used = 0;
         _indices.used = 0;
         _instances.used = 0;
+        _storageUsed = 0;
         ReleaseOutgrown();
     }
 
@@ -56,6 +62,31 @@ namespace BECore {
             return {};
         }
         return InstanceRange{_instances.buffer, *offset};
+    }
+
+    SDL_GPUBuffer* SdlGpuFrameGeometry::AddStorage(Span<const std::byte> bytes) {
+        SDL_GPUCopyPass* pass = EnsureCopyPass();
+        if (!pass) {
+            return nullptr;
+        }
+        if (_storageUsed == _storage.size()) {
+            _storage.emplace_back();
+        }
+        Stream& stream = _storage[_storageUsed];
+        stream.used = 0;  // the buffer is this block's alone, so the copy cycles it
+        if (!Append(*pass, stream, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, bytes)) {
+            return nullptr;
+        }
+        ++_storageUsed;
+        return stream.buffer;
+    }
+
+    uint64_t SdlGpuFrameGeometry::GetCapacity() const {
+        uint64_t total = uint64_t{_vertices.capacity} + _indices.capacity + _instances.capacity;
+        for (const Stream& stream : _storage) {
+            total += stream.capacity;
+        }
+        return total;
     }
 
     SDL_GPUCopyPass* SdlGpuFrameGeometry::EnsureCopyPass() {

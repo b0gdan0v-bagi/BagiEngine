@@ -9,8 +9,10 @@ namespace BECore {
 
         // Far below what 32 bits count, so a device may add the sets of a frame and double its buffers without overflow
         constexpr size_t kMaxFrameGeometryBytes = size_t{1} << 30;
-        // What the components of an instance and a bind offset ask for
-        constexpr uint32_t kInstanceStrideAlignment = 4;
+        // What the components of an instance or a storage element, and a bind offset, ask for
+        constexpr uint32_t kElementStrideAlignment = 4;
+        // The smallest largest range of a storage buffer a Vulkan device may offer
+        constexpr size_t kMaxFrameStorageBytes = size_t{1} << 27;
 
         GpuValidation ValidateConstantsSize(const char* what, ConstantsSlot slot, uint32_t size) {
             if (size > MaxConstantsBytes(slot)) {
@@ -34,6 +36,19 @@ namespace BECore {
                 if (layout.FindAttribute(attribute.location) != &attribute) {
                     return std::unexpected(Format("the {} layout uses location {} twice", what, attribute.location));
                 }
+            }
+            return {};
+        }
+
+        GpuValidation ValidateFrameElements(const char* what, size_t byteCount, uint32_t stride, size_t maxBytes) {
+            if (stride == 0 || stride % kElementStrideAlignment != 0) {
+                return std::unexpected(Format("the {} stride of {} bytes is not a multiple of {}", what, stride, kElementStrideAlignment));
+            }
+            if (byteCount == 0 || byteCount % stride != 0) {
+                return std::unexpected(Format("{} bytes of {} data are not a whole number of strides of {} bytes", byteCount, what, stride));
+            }
+            if (byteCount > maxBytes) {
+                return std::unexpected(Format("the {} data of {} bytes is over {} bytes", what, byteCount, maxBytes));
             }
             return {};
         }
@@ -68,6 +83,13 @@ namespace BECore {
         if (!desc.colorAttachment && desc.depthFormat == DepthFormat::None) {
             return std::unexpected(String("the pipeline has neither a color attachment nor a depth format"));
         }
+        if (desc.storageStride % kElementStrideAlignment != 0) {
+            return std::unexpected(Format("the storage stride of {} bytes is not a multiple of {}", desc.storageStride, kElementStrideAlignment));
+        }
+        // The backends number the storage block behind the Frame block
+        if (desc.storageStride != 0 && desc.frameConstantsSize == 0) {
+            return std::unexpected(String("the pipeline reads storage and has no frame constants"));
+        }
         return {};
     }
 
@@ -79,6 +101,9 @@ namespace BECore {
         if (desc.frameConstantsSize != declared.frameConstantsSize || desc.drawConstantsSize != declared.drawConstantsSize) {
             return std::unexpected(Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize, declared.drawConstantsSize,
                                           desc.frameConstantsSize, desc.drawConstantsSize));
+        }
+        if (desc.storageStride != declared.storageStride) {
+            return std::unexpected(Format("the shader reads storage elements of {} bytes, the description says {}", declared.storageStride, desc.storageStride));
         }
         for (const uint32_t location : declared.vertexLocations) {
             if (desc.vertexLayout.FindAttribute(location) == nullptr && desc.instanceLayout.FindAttribute(location) == nullptr) {
@@ -156,14 +181,22 @@ namespace BECore {
     }
 
     GpuValidation ValidateFrameInstances(size_t byteCount, uint32_t stride) {
-        if (stride == 0 || stride % kInstanceStrideAlignment != 0) {
-            return std::unexpected(Format("the instance stride of {} bytes is not a multiple of {}", stride, kInstanceStrideAlignment));
+        return ValidateFrameElements("instance", byteCount, stride, kMaxFrameGeometryBytes);
+    }
+
+    GpuValidation ValidateFrameStorage(size_t byteCount, uint32_t stride) {
+        return ValidateFrameElements("storage", byteCount, stride, kMaxFrameStorageBytes);
+    }
+
+    GpuValidation ValidateStorageDraw(const PipelineDesc& desc, const GpuFrameStorage& bound) {
+        if (desc.storageStride == 0) {
+            return {};
         }
-        if (byteCount == 0 || byteCount % stride != 0) {
-            return std::unexpected(Format("{} bytes of instances are not a whole number of strides of {} bytes", byteCount, stride));
+        if (bound.Empty()) {
+            return std::unexpected(String("a draw with a pipeline that reads storage and no storage set"));
         }
-        if (byteCount > kMaxFrameGeometryBytes) {
-            return std::unexpected(Format("the instances of {} bytes are over {} bytes", byteCount, kMaxFrameGeometryBytes));
+        if (bound.stride != desc.storageStride) {
+            return std::unexpected(Format("the storage elements are {} bytes apart, the pipeline reads them {} apart", bound.stride, desc.storageStride));
         }
         return {};
     }

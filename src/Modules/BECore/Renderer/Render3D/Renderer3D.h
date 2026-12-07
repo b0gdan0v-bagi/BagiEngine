@@ -38,12 +38,16 @@ namespace BECore {
          * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null),
          * cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
          *
-         * Instances of one mesh and texture are one instanced draw (Scene3D says the order). Their data goes to the device once per call and both
-         * passes draw from it; when the device has no memory for it (it logs why) the passes open and draw nothing.
+         * Instances of one mesh that bind the same textures and want the same pipeline are one instanced draw (Scene3D says the order). Their data
+         * goes to the device once per call and both passes draw from it; when the device has no memory for it (it logs why) the passes open and
+         * draw nothing.
          *
-         * With a shadow, every instance with a mesh casts it (whatever the alpha of its tint or texture) and receives it.
-         * @return why nothing was drawn (no device, no size, a shadow of no radius or resolution or of a light without a direction, a pipeline or
-         * a resource that could not be made)
+         * A skinned mesh is drawn in the pose of its instance's joints, in both passes. The matrices go to the device once per call too; when it
+         * has no memory for them (it logs why) the skinned meshes are left out and the rest is drawn.
+         *
+         * With a shadow, every instance with a mesh casts it (whatever the alpha of its tint or texture, a cutout as a solid) and receives it.
+         * @return why nothing was drawn (no device, no size, a shadow of no radius or resolution or of a light without a direction, a skinned
+         * mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
          */
         [[nodiscard]] std::expected<void, String> Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base);
 
@@ -78,16 +82,34 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();
 
+        /// The instanced lit pipelines of a surface with a normal map (the shaders `Lit3DSurfaceInstanced` and `Lit3DSurfaceShadowedInstanced`):
+        /// the normal map is the texture slot behind those of the plain form, InstanceData::params says its scale and the alpha cutoff, and a
+        /// back face is lit from its own side where the pipeline's cull mode lets it be drawn.
+        [[nodiscard]] static PipelineDesc MakeInstancedSurfaceLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedSurfaceShadowedLitPipelineDesc();
+
+        /// The surface pipelines of skinned meshes (the shaders `Lit3DSkinned` and `Lit3DSkinnedShadowed`) and that of their shadow map
+        /// (`ShadowDepth3DSkinned`): the SkinnedVertex3D layout, and in the storage block the joint matrices, from InstanceData::params.x on
+        [[nodiscard]] static PipelineDesc MakeSkinnedLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeSkinnedShadowedLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeSkinnedShadowDepthPipelineDesc();
+
     private:
+        /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one, that without culling, and
+        /// the skinned one with and without culling
+        static constexpr size_t kLitVariantCount = 5;
+        static constexpr size_t kShadowVariantCount = 4;  ///< static and skinned, each with and without culling
+
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
-        std::expected<void, String> PrepareShadow(IGpuDevice& device, uint32_t resolution);
+        /// Makes the pipelines the built batches need and have not been made
+        std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed);
+        std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
         /// The depth-only pass that draws @p instances of the built batches as the light sees them into the shadow map
-        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const Mat4& lightViewProjection);
+        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection);
 
         IntrusivePtr<IGpuDevice> _device;
-        IntrusivePtr<IGpuPipeline> _pipeline;
-        IntrusivePtr<IGpuPipeline> _shadowedPipeline;
-        IntrusivePtr<IGpuPipeline> _shadowDepthPipeline;
+        Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2> _litPipelines;  ///< by shadowed, then by variant
+        Array<IntrusivePtr<IGpuPipeline>, kShadowVariantCount> _shadowDepthPipelines;
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;

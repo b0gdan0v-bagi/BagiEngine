@@ -72,7 +72,7 @@ namespace BECore::Tests {
 
     TEST_F(AssetCatalogTest, TheNameOfAFileSaysItsKind) {
         for (const char* name : {"assets/a.png", "assets/b.JPG", "assets/c.jpeg", "assets/d.bmp", "assets/e.ttf", "assets/f.otf", "assets/g.wav", "assets/h.ogg", "assets/i.flac", "assets/hud.ui.xml",
-                                 "assets/page.ui.html", "assets/data.xml", "assets/page.css", "assets/page.rcss", "assets/page.rml", "assets/sheet.json"}) {
+                                 "assets/page.ui.html", "assets/data.xml", "assets/page.css", "assets/page.rcss", "assets/page.rml", "assets/sheet.json", "assets/hero.glb", "assets/BOSS.GLB"}) {
             Engine(name);
         }
         Engine("config/menu.ui.xml");
@@ -96,6 +96,8 @@ namespace BECore::Tests {
         EXPECT_EQ(KindOf("assets/page.rcss"), AssetKind::Other);
         EXPECT_EQ(KindOf("assets/page.rml"), AssetKind::Other);
         EXPECT_EQ(KindOf("assets/sheet.json"), AssetKind::Other);
+        EXPECT_EQ(KindOf("assets/hero.glb"), AssetKind::Model);
+        EXPECT_EQ(KindOf("assets/BOSS.GLB"), AssetKind::Model);
     }
 
     TEST_F(AssetCatalogTest, AnXmlUnderConfigIsToldByItsContent) {
@@ -185,9 +187,11 @@ namespace BECore::Tests {
         Engine("assets/board.png");
         Engine("assets/sounds/board.wav");
         Engine("assets/sounds/click.wav");
+        Engine("assets/models/board.glb");
 
         Rebuild();
 
+        EXPECT_EQ(Shown("assets", {}, AssetTypeFilter::Model), Vector<String>{"assets/models/board.glb"});
         EXPECT_EQ(Shown("assets", {}, AssetTypeFilter::Sound), (Vector<String>{"assets/sounds/board.wav", "assets/sounds/click.wav"}));
         EXPECT_EQ(Shown("assets", "board", AssetTypeFilter::Sound), Vector<String>{"assets/sounds/board.wav"});
         EXPECT_TRUE(Shown("assets", {}, AssetTypeFilter::Font).empty());

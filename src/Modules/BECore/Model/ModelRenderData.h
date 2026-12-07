@@ -1,0 +1,69 @@
+#pragma once
+
+#include <BECore/Math/Mat4.h>
+#include <BECore/Model/ModelData.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Renderer/Render3D/Material.h>
+#include <BECore/Renderer/Render3D/Mesh.h>
+#include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Types/Types.h>
+#include <cstdint>
+#include <expected>
+#include <utility>
+
+namespace BECore {
+
+    class IRenderer;
+
+    /// The widest and the highest image of a model that is decoded
+    inline constexpr uint32_t kMaxModelImageSide = 8192;
+    /// The texels of the images of one model together
+    inline constexpr uint64_t kMaxModelTexels = uint64_t{1} << 26;
+
+    /// A ModelPrimitive on the GPU: the forms of it that some node draws, and what it looks like
+    struct ModelRenderPrimitive {
+        IntrusivePtr<Mesh> rigid;    ///< moved as a whole by its node; null when no node draws it so
+        IntrusivePtr<Mesh> skinned;  ///< moved by the joints of its node's skin; null when no node does
+        Material material;
+    };
+
+    /**
+     * @brief The meshes and textures of a ModelData on one renderer, to be shared by everything that shows the model.
+     *
+     * Main thread. Release it before the renderer dies, and with textures only after IRenderer::WaitIdle().
+     */
+    class ModelRenderData : public RefCounted {
+    public:
+        using Primitives = Vector<ModelRenderPrimitive>;
+
+        explicit ModelRenderData(Vector<Primitives> meshes) : _meshes(std::move(meshes)) {}
+
+        /**
+         * @brief Decodes the images of @p model and uploads them and its meshes.
+         *
+         * An image that cannot be decoded or does not fit the limits above is a warning in the log, and its materials go without it.
+         * @return why there is nothing: a renderer without a GPU device, or a mesh that could not be uploaded
+         */
+        [[nodiscard]] static std::expected<IntrusivePtr<ModelRenderData>, String> Create(IRenderer& renderer, const ModelData& model);
+
+        /// Parallel to ModelData::meshes, and each to the primitives of its mesh
+        [[nodiscard]] const Vector<Primitives>& Meshes() const {
+            return _meshes;
+        }
+
+        /**
+         * @brief Appends what draws the model in a pose, the primitives of one node next to each other.
+         *
+         * @param model the one this was made from
+         * @param world ComputeWorldMatrices() of the pose: one per node
+         * @param palettes ComputeSkinPalette() of the pose: one per skin. The instances point into them (MeshInstance::joints)
+         * @param modelMatrix model to world, for the whole model
+         */
+        void AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances) const;
+
+    private:
+        Vector<Primitives> _meshes;
+    };
+
+}  // namespace BECore

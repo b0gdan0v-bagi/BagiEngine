@@ -123,6 +123,14 @@ namespace BECore {
             return CreateTexture(rgba, width, height, TextureMips::Full());
         }
 
+        // The pixels of a PNG or JPEG held in memory (a model's image), straight alpha; a side above @p maxSide is refused before the pixels
+        // are allocated. Decoded by the renderer because BECore links no decoder: the default, for a renderer without one, is an error.
+        [[nodiscard]] virtual std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide);
+
+        // A texture whose bytes are numbers and not colours (a normal map): the layout of CreateTexture(), sampled as it is, with the whole
+        // mip chain averaged as numbers (TexelContent::Data). Empty as there, and from the default: only a renderer with 3D reads such data.
+        [[nodiscard]] virtual IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height);
+
         // Offscreen target shown via ImGui::Image: SetRenderTarget() before drawing the content, UnsetRenderTarget() after.
         // Only while no other render pass is active (before the first draw into the back buffer).
         BE_FUNCTION virtual IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) = 0;

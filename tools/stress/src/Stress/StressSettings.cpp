@@ -7,9 +7,9 @@ namespace BECore::Stress {
     namespace {
 
 #ifdef STRESS_WITH_RMLUI
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "cubes", "rmlui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "cubes", "crowd", "rmlui"};
 #else
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "cubes"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "cubes", "crowd"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
         constexpr StringView kMeasureNames[] = {"work", "cpu", "frame"};
@@ -155,6 +155,10 @@ namespace BECore::Stress {
 
     StringView ToFlagValue(StressLanguage language) {
         return kLanguageNames[static_cast<size_t>(language)];
+    }
+
+    bool IsLoadIn3D(StressScene scene) {
+        return scene == StressScene::Cubes || scene == StressScene::Crowd;
     }
 
     Optional<StressScene> ParseScene(StringView text) {

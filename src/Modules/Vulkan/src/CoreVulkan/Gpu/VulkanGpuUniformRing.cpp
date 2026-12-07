@@ -49,7 +49,7 @@ namespace BECore {
         const uint32_t offset = (frame.used % kBlocksPerChunk) * _stride;
         std::memcpy(chunk.mapped + offset, bytes.data(), bytes.size());
         ++frame.used;
-        return Block{chunk.set, offset};
+        return Block{chunk.set, chunk.buffer, offset};
     }
 
     bool VulkanGpuUniformRing::AddChunk(FrameSlot& slot) {

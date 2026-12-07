@@ -31,6 +31,10 @@ namespace BECore {
      * AddFrameInstances() that SetFrameInstances() binds. A block is added once and may be bound in every later pass of its frame. A draw takes
      * no base instance (WebGL2 has none): where it starts in the block is part of the bind (ValidateInstancedDraw()).
      *
+     * **Frame storage.** A pipeline with a storageStride reads an array of such elements in its vertex stage, from a block of
+     * AddFrameStorage() that SetFrameStorage() binds. A block is added once and may be bound in every later pass of its frame; the shader reads
+     * it from its element 0, so a draw that wants a part of it says where in its instance data.
+     *
      * **Conventions.** Front faces are counter-clockwise as seen from the camera; clip space has depth 0 to 1 and Y up (the Vulkan backend flips
      * the viewport, no matrix has a variant per backend); the viewport and the scissor default to the whole target at the start of a pass.
      *
@@ -65,6 +69,9 @@ namespace BECore {
         /// logged when the memory cannot be had, empty and reported for data ValidateFrameInstances() refuses.
         [[nodiscard]] virtual GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) = 0;
 
+        /// AddFrameInstances() for a storage block, with its lifetime, memory, counting and answers; ValidateFrameStorage() has the data rules
+        [[nodiscard]] virtual GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) = 0;
+
         // The calls below are valid inside a pass.
         virtual void SetPipeline(IGpuPipeline& pipeline) = 0;
         virtual void SetVertexBuffer(IGpuBuffer& buffer) = 0;
@@ -77,6 +84,10 @@ namespace BECore {
         /// Binds the instances of @p instances from @p firstInstance on, until the pass ends or the next call; SetPipeline() keeps them. An empty
         /// block gives up what was bound. Refused and reported: a block of an earlier frame, a first instance the block does not hold.
         virtual void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) = 0;
+        /// Binds @p storage for the vertex stage, until the pass ends or the next call; SetPipeline() keeps it. An empty block gives up what was
+        /// bound. Refused and reported: a block of an earlier frame. A draw whose pipeline reads storage needs a block of that stride
+        /// (ValidateStorageDraw()).
+        virtual void SetFrameStorage(const GpuFrameStorage& storage) = 0;
         /// Binds @p texture to @p slot (below kMaxTextureSlots); it stays bound until replaced or the pass ends
         virtual void SetTexture(uint32_t slot, ITexture& texture) = 0;
         /// Binds what an earlier pass wrote into @p texture to @p slot, the slots of SetTexture(): the later call owns the slot, and the binding

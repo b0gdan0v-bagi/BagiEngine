@@ -23,6 +23,8 @@ namespace BECore {
         VkDescriptorSetLayout frameSetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader with a Frame block: one dynamic uniform buffer at binding 0
         VkDescriptorSetLayout emptySetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader without one, so that the texture sets keep their numbers
         VkDescriptorSetLayout textureSetLayout = VK_NULL_HANDLE;  ///< set 1 + slot: the layout of a VulkanTexture's own set
+        /// set 0 of a shader that reads frame storage: the buffer of frameSetLayout and a storage buffer of the vertex stage at binding 1
+        VkDescriptorSetLayout frameStorageSetLayout = VK_NULL_HANDLE;
     };
 
     /// A pipeline of a PipelineDesc and a shader of the build, with dynamic viewport and scissor. The Draw block is a push constant range of

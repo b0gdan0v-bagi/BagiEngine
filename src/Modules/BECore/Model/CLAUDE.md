@@ -1,0 +1,64 @@
+# Model: 3D models from `.glb`
+
+An animated 3D model, read from binary glTF 2.0: its data on the CPU and its form on the GPU ("On the GPU"). The reader is the engine's own, over `JsonTape`: no vendored library, the engine's types, no exceptions. The conventions of glTF (right-handed, Y up, counter-clockwise front faces) are the engine's (`Math/CLAUDE.md`), so nothing is converted.
+
+A game loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, any `.glb` path, also `LoadAsync`); `ImportGlb()` is the same without files and services. A file that does not load is a `Failed` resource with no content and one log line that says why.
+
+## Untrusted bytes
+
+A model file is content from anywhere: a bad one is a refusal with a sentence that says why, never an assert. Every length, offset and index is checked against the bytes before it is used, and nothing is allocated from a count before that. The sentence is one short line, so text of the file in it is cut (`UIText::Excerpt`). Fuzzed by `Glb` (`tests/Fuzz/CLAUDE.md`).
+
+| File | Does |
+|------|------|
+| `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, clips in `GltfAnimations.cpp` |
+| `GlbContainer.h` | Splits the file into its JSON and BIN chunks; a chunk of an unknown type is skipped |
+| `GltfJson.h` | Checked reads of a member: absent is the default of glTF, a wrong kind is a refusal |
+| `GltfAccessor.h` | `GltfBuffers` over the BIN chunk. An accessor is opened only when every element lies inside its view; its reads then check no bounds, and copy bytes (a file need not align them) |
+
+Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a second buffer, a sparse accessor, an accessor without a `bufferView`, a float that is not finite.
+
+## What a file becomes (`ModelData.h`)
+
+- Meshes keep the order and number of the file's, so an index of the file names the same mesh; one may end up with no primitive.
+- A primitive is a `MeshData` the 3D renderer takes, with its skin influences beside it (the layout of `Vertex3D` is a GPU format and does not grow for skins). Without normals it gets flat ones, so its vertices are no longer shared.
+- A material is its base colour and normal map; metallic, roughness, emissive and occlusion are not read. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
+- `nodes` is the whole hierarchy of the file with **every parent before its children**, so one pass composes it. This is not the file's order: whatever names a node (a skin, a channel) is remapped on import. A file's `scenes` are not read.
+- A skin has at most `kMaxSkinJoints` joints, because its matrices go to a vertex shader in one block and phones and WebGL2 keep those small. A mesh and its skin meet on a node, where the influences are checked against the joints; a skin's joints stay in the file's order, since the influences index that list.
+- A clip animates the translation, rotation and scale of nodes, never one whose transform is a `matrix`. Clips, skins and meshes keep the file's order.
+- Refused: any `extensionsRequired` (the file says it is wrong without it), an index out of range, nodes that are not a forest, an inverse bind matrix count that differs from the joints' (glTF allows more), key times that do not increase. Also a model over `kMaxModelVertices` / `kMaxModelIndices` / `kMaxModelKeys` and images that add up to more than the binary chunk (only overlapping views can): these bound the memory a small file can ask for.
+- A warning, not a refusal, for what only looks different: a primitive that is not a triangle list or has no positions, morph targets, `JOINTS_1`, texture coordinates outside 0 to 1 (engine textures clamp), a second set of texture coordinates, an image given by `uri` or in another format, an animation of morph weights or without a node.
+
+## Posing (`ModelPose.h`)
+
+A pose is a local translation, rotation and scale per node. `ResetToRest()`, then any number of `SampleClip()` (each writes only what its clip animates, so a later one wins where two meet), `ComputeWorldMatrices()`, `ComputeSkinPalette()` per skin. A joint's matrix is `world[joint] * inverseBind`: the transform of the node that holds the skinned mesh is left out, as glTF says, so whoever draws a skin puts the model's own matrix before the palette and not that node's.
+
+`BlendPose()` moves one pose toward another, optionally only the nodes of a mask (`MakeNodeMask()`: nodes by name, each with everything below it).
+
+## Playing (`ModelAnimator.h`)
+
+A `ModelAnimator` turns calls and time steps into a `ModelPose`. It needs only a `ModelData`, so a preview or a test plays clips without a scene. Clips are given by index (`FindClip()`), speeds are 0 or more.
+
+- **Layers** are put over the rest pose in order. A layer covers what is below only where its clip has a channel, by its weight and inside its mask; the rest shows through and goes on moving. Layer 0 is the base and takes no mask.
+- **Cross-fade:** `Play()` or `Stop()` with a `fade` mixes what the layer showed into what comes, linearly in time. The outgoing clip goes on playing; from or to no clip the fade is against what is below.
+- **An interrupted fade** (`Play()` or `Stop()` while one runs) comes from the layer as it was at that moment, kept still, so nothing jumps. Not so `Play()` of the clip the layer plays already (it takes the loop and speed only, unless `restart`) and `Stop()` of a layer that is fading out: both leave the fade running, so code may call them every frame.
+- A looping time wraps; a one-shot holds its last pose and `IsFinished()`.
+- **Events** (`SetEvents()`: clip, seconds, name) are what `Advance()` passed: after the old time up to and including the new one, the start too in the first step of a play, both ends across a wrap; each at most once per step, in the order passed. Only a layer's current clip reports, never one that fades out or was stopped, nor a layer of weight 0. `SetTime()` is a seek and reports nothing.
+- **Root motion** is off until `SetRootMotion()` names a node (`FindRootJoint()` when content names none). On, that node's movement along X and Z of the model is held at rest in the pose and `Advance()` returns it instead, loop wraps included, for whoever places the model to apply. Only the base layer walks: the two clips of its fade by their shares, a pose kept still not at all. Height and rotation stay in the pose.
+
+## Boxes for picking (`ModelPickBounds.h`)
+
+Picking tests boxes, not triangles, so it needs no GPU and costs little: `ComputeMeshBounds()` takes them from the vertices at rest once (a `ModelResource` is made with them) and `VisitPosedBounds()` places them in a pose by the rules of `AppendInstances()` ("On the GPU"; `ComputePosedBounds()` is the one box around them all). A joint's box holds the vertices the joint moves at all, so the boxes of two neighbours overlap where the skin blends.
+
+## On the GPU (`ModelRenderData.h`)
+
+One `ModelRenderData` per model and renderer holds the meshes and textures; everything that shows the model shares it, and `AppendInstances()` turns a pose into the `MeshInstance`s of a `Scene3D`. Release it before the renderer dies, and with textures only after `IRenderer::WaitIdle()`. Images are decoded and their mips built where it is made, on the main thread.
+
+- A primitive gets only the forms its nodes ask for: skinned for a node with a skin, rigid for a node without one (and for a primitive without influences). A skinned instance takes the model's matrix and its skin's palette, a rigid one the model's matrix times its node's.
+- `Opaque` ignores alpha: the tint's is 255, and so is that of an image only opaque materials show (one that a masked or blended material shows too keeps its own). `Mask` is a cutout, and one with a cutoff of 0 is `Opaque`. `Blend` has a tint alpha below 255, so it is drawn in list order, unsorted.
+- A cutout casts a solid shadow, and textures clamp to the edge, like every engine texture.
+- Images: at most `kMaxModelImageSide` a side and `kMaxModelTexels` together. One that fails or does not fit is a logged warning and its material goes without it; after one that does not fit nothing more is decoded.
+- A node whose matrix mirrors (a negative determinant) shows its rigid mesh inside out: neither the import nor the renderer turns the winding round.
+
+## Tests and the sample
+
+Tests build their files with `tests/Common/GlbBuilder.h`. `tests/BECore/ModelData/sample_rig.glb` is a model to load, draw and preview: the engine's own work under its licence, written by `make_sample_glb.py` beside it, so it is changed there and never in a tool.

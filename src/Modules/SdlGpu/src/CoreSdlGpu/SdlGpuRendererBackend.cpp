@@ -6,6 +6,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
@@ -23,7 +24,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kBytesPerPixel = 4;
         constexpr uint8_t kOpaqueAlpha = 255;
         // SDL checks the calls of the device (and Metal's own layer is on): a broken one stops the process instead of drawing something else.
         // A game in a window pays for that only in a build with asserts
@@ -664,6 +664,10 @@ namespace BECore {
         return target;
     }
 
+    std::expected<PixelBuffer, String> SdlGpuRendererBackend::DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) {
+        return DecodePngOrJpegImage(encoded, maxSide);
+    }
+
     IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         return CreateFileTexture(TexturePaths::memory, rgba, width, height, mips);
     }
@@ -672,7 +676,14 @@ namespace BECore {
         if (!_device) {
             return {};
         }
-        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, width, height, mips);
+        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, width, height, mips, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuTexture::Create(*this, *_device, _objects, TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
     }
 
     IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {

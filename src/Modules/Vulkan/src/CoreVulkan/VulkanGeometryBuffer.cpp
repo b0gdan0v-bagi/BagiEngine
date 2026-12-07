@@ -12,8 +12,8 @@ namespace BECore {
         // What a 32-bit index and the components of a vertex ask of an offset
         constexpr VkDeviceSize kAlignment = 4;
 
-        VkDeviceSize AlignUp(VkDeviceSize value) {
-            return (value + kAlignment - 1) / kAlignment * kAlignment;
+        VkDeviceSize AlignUp(VkDeviceSize value, VkDeviceSize alignment = kAlignment) {
+            return (value + alignment - 1) / alignment * alignment;
         }
 
     }  // namespace
@@ -51,15 +51,18 @@ namespace BECore {
         slot.current = 0;
     }
 
-    bool VulkanGeometryBuffer::Allocate(uint32_t frameIndex, VkDeviceSize vertexBytes, VkDeviceSize indexBytes, Allocation& allocation) {
+    bool VulkanGeometryBuffer::Allocate(uint32_t frameIndex, VkDeviceSize vertexBytes, VkDeviceSize indexBytes, Allocation& allocation, VkDeviceSize alignment) {
         ASSERT(frameIndex < _slots.size());
         FrameSlot& slot = _slots[frameIndex];
 
         const VkDeviceSize vertexSize = AlignUp(vertexBytes);
         const VkDeviceSize needed = vertexSize + AlignUp(indexBytes);
 
+        // A power of two of at least kAlignment is a multiple of it
+        const VkDeviceSize offsetAlignment = std::max(alignment, kAlignment);
+
         // Move on to the first chunk with room; a chunk that cannot take this piece stays full for the rest of the frame
-        while (slot.current < slot.chunks.size() && slot.chunks[slot.current].capacity - slot.chunks[slot.current].used < needed) {
+        while (slot.current < slot.chunks.size() && slot.chunks[slot.current].capacity < AlignUp(slot.chunks[slot.current].used, offsetAlignment) + needed) {
             ++slot.current;
         }
         if (slot.current == slot.chunks.size() && !CreateChunk(slot, needed)) {
@@ -68,12 +71,13 @@ namespace BECore {
 
         Chunk& chunk = slot.chunks[slot.current];
         auto* base = static_cast<uint8_t*>(chunk.mapped);
+        const VkDeviceSize offset = AlignUp(chunk.used, offsetAlignment);
         allocation.buffer = chunk.buffer;
-        allocation.vertexOffset = chunk.used;
-        allocation.indexOffset = chunk.used + vertexSize;
+        allocation.vertexOffset = offset;
+        allocation.indexOffset = offset + vertexSize;
         allocation.vertices = base + allocation.vertexOffset;
         allocation.indices = base + allocation.indexOffset;
-        chunk.used += needed;
+        chunk.used = offset + needed;
         return true;
     }
 
@@ -95,7 +99,7 @@ namespace BECore {
         VkBufferCreateInfo bufferInfo{};
         bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         bufferInfo.size = chunk.capacity;
-        bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+        bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         if (vkCreateBuffer(device, &bufferInfo, nullptr, &chunk.buffer) != VK_SUCCESS) {
             LOG_ERROR("VulkanGeometryBuffer: failed to create a buffer");

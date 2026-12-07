@@ -140,6 +140,16 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(MipChainTest, DataIsAveragedAsItsBytesWhateverTheAlpha) {
+        // 4 x 2: the left block has no alpha at all, the right one differs from texel to texel
+        const Vector<uint8_t> pixels = Pixels({{10, 20, 30, 0}, {10, 20, 30, 0}, {0, 100, 255, 0}, {255, 100, 0, 255}, {10, 20, 30, 0}, {10, 20, 30, 0}, {0, 100, 255, 0}, {255, 100, 0, 255}});
+        const MipChain chain(pixels.data(), 4, 2, TextureMips::Limited(2), TexelContent::Data);
+
+        // The left texel takes nothing from its neighbour, which colour would bleed into it
+        ExpectColor(Texel(chain, 1, 0, 0), {10, 20, 30, 0});
+        ExpectColor(Texel(chain, 1, 1, 0), {128, 100, 128, 128});
+    }
+
     TEST(MipChainTest, APictureShownAtMoreThanHalfItsSizeStaysOnLevelZero) {
         EXPECT_EQ(MipChain::ChooseLevel(0.25f, 7), 0u);
         EXPECT_EQ(MipChain::ChooseLevel(1.0f, 7), 0u);

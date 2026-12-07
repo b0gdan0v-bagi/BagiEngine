@@ -7,9 +7,9 @@
 namespace BECore {
 
     /**
-     * @brief A 3D node that emits InputEvents::ActionEvent(_actionName) when one of its meshes is pressed: a ClickableComponent of 3D
+     * @brief A 3D node that emits InputEvents::ActionEvent(_actionName) when one of its meshes or models is pressed: a ClickableComponent of 3D
      *
-     * It holds the press as that does, so game code gets no raw down on the mesh. With an empty action it takes nothing.
+     * It holds the press as that does, so game code gets no raw down on it. With an empty action it takes nothing.
      */
     class Clickable3DComponent : public PointerTarget3DComponent {
         BE_CLASS(Clickable3DComponent, ICON = mouse - pointer - click, CATEGORY = logic)

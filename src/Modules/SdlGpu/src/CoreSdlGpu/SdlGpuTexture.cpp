@@ -49,17 +49,17 @@ namespace BECore {
     }  // namespace
 
     IntrusivePtr<SdlGpuTexture> SdlGpuTexture::Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height,
-                                                      TextureMips mips) {
+                                                      TextureMips mips, TexelContent content) {
         BE_PROFILE_SCOPE("SdlGpuTexture::Create");
         if (!rgba || width == 0 || height == 0 || width > kSdlGpuMaxTextureSide || height > kSdlGpuMaxTextureSide) {
             LOG_ERROR("SDL GPU: no texture of {} x {} can be made from these pixels", width, height);
             return {};
         }
-        const MipChain chain(rgba, width, height, mips);
+        const MipChain chain(rgba, width, height, mips, content);
 
         SDL_GPUTextureCreateInfo info{};
         info.type = SDL_GPU_TEXTURETYPE_2D;
-        info.format = kSdlGpuColorFormat;
+        info.format = content == TexelContent::Data ? SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM : kSdlGpuColorFormat;
         info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
         info.width = width;
         info.height = height;

@@ -28,11 +28,19 @@ namespace BECore {
         static constexpr auto lit3DInstanced = "Lit3DInstanced"_intern;
         static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;
         static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;
+        // Lit3D.slang compiled with SURFACE and INSTANCED: a normal map (the last texture slot), an alpha cutoff, both sides lit
+        static constexpr auto lit3DSurfaceInstanced = "Lit3DSurfaceInstanced"_intern;
+        static constexpr auto lit3DSurfaceShadowedInstanced = "Lit3DSurfaceShadowedInstanced"_intern;
+        // Lit3D.slang compiled with SKINNED, SURFACE and INSTANCED: the vertices follow the joint matrices of the frame storage block
+        static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
+        static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
+        static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
     };
 
     /// The type of one vertex attribute
     CORE_ENUM(VertexFormat, uint8_t, Float2, Float3, Float4,
-              Unorm8x4  ///< four bytes read as 0 to 1 (a Color)
+              Unorm8x4,  ///< four bytes read as 0 to 1 (a Color)
+              Uint8x4    ///< four bytes read as unsigned integers (joint indices)
     )
 
     CORE_ENUM(IndexType, uint8_t, Uint16, Uint32)
@@ -73,6 +81,7 @@ namespace BECore {
     constexpr size_t kConstantsSlotCount = 2;
     constexpr uint32_t kFloatBytes = sizeof(float);
     constexpr uint32_t kUnorm8x4Bytes = 4;
+    constexpr uint32_t kUint8x4Bytes = 4;
 
     /// The largest block @p slot takes, in bytes
     [[nodiscard]] constexpr uint32_t MaxConstantsBytes(ConstantsSlot slot) {
@@ -90,6 +99,8 @@ namespace BECore {
                 return 4 * kFloatBytes;
             case VertexFormat::Unorm8x4:
                 return kUnorm8x4Bytes;
+            case VertexFormat::Uint8x4:
+                return kUint8x4Bytes;
         }
         return 0;
     }
@@ -148,6 +159,9 @@ namespace BECore {
         DepthFormat depthFormat = DepthFormat::None;  ///< the depth attachment the pipeline is used with; a pass with another one cannot bind it
         uint32_t frameConstantsSize = 0;              ///< bytes of ConstantsSlot::Frame, 0 for none
         uint32_t drawConstantsSize = 0;               ///< bytes of ConstantsSlot::Draw, 0 for none
+        /// Bytes of one element of the storage block the vertex shader reads (IGpuDevice::SetFrameStorage()), 0 for none. A pipeline with one
+        /// declares a Frame block
+        uint32_t storageStride = 0;
         PoolString debugName;
 
         [[nodiscard]] bool IsInstanced() const {
@@ -191,6 +205,19 @@ namespace BECore {
             return count == 0;
         }
         bool operator==(const GpuFrameInstances&) const = default;
+    };
+
+    /// Elements for the vertex stage that IGpuDevice::AddFrameStorage() copied: valid in the frame they were added in. Empty by default.
+    struct GpuFrameStorage {
+        uint32_t count = 0;  ///< elements in the block
+        uint32_t stride = 0;
+        uint32_t index = 0;  ///< the device's: which block of its frame
+        uint64_t frame = 0;  ///< the device's: the frame the block was added in
+
+        [[nodiscard]] bool Empty() const {
+            return count == 0;
+        }
+        bool operator==(const GpuFrameStorage&) const = default;
     };
 
     struct BufferDesc {

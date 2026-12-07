@@ -1,6 +1,7 @@
 #include "ImageFile.h"
 
 #include <BECore/Profiler/Alloc/AllocRouting.h>
+#include <BECore/Renderer/JpegSides.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -109,13 +110,7 @@ namespace BECore {
             return image;
         }
 
-        std::expected<RgbaImage, String> DecodeThroughSdlImage(const char* utf8Path, uint32_t maxSide) {
-            SDL_Surface* loaded = IMG_Load(utf8Path);
-            if (loaded == nullptr) {
-                return std::unexpected(Format("cannot read the image: {}", SDL_GetError()));
-            }
-            ScopeGuard loadedGuard([loaded]() { SDL_DestroySurface(loaded); });
-
+        std::expected<RgbaImage, String> ConvertToRgba(SDL_Surface* loaded, uint32_t maxSide) {
             if (auto sides = CheckSides(loaded->w, loaded->h, maxSide); !sides) {
                 return std::unexpected(std::move(sides.error()));
             }
@@ -147,6 +142,38 @@ namespace BECore {
             return image;
         }
 
+        std::expected<RgbaImage, String> DecodeThroughSdlImage(const char* utf8Path, uint32_t maxSide) {
+            SDL_Surface* loaded = IMG_Load(utf8Path);
+            if (loaded == nullptr) {
+                return std::unexpected(Format("cannot read the image: {}", SDL_GetError()));
+            }
+            ScopeGuard loadedGuard([loaded]() { SDL_DestroySurface(loaded); });
+            return ConvertToRgba(loaded, maxSide);
+        }
+
+        std::expected<RgbaImage, String> DecodeJpeg(Span<const uint8_t> bytes, uint32_t maxSide) {
+            const auto header = ReadJpegSides(bytes);
+            if (!header) {
+                return std::unexpected(header.error());
+            }
+            // Before the decoder, which allocates by these sides
+            if (auto sides = CheckSides(header->width, header->height, maxSide); !sides) {
+                return std::unexpected(std::move(sides.error()));
+            }
+
+            SDL_IOStream* stream = SDL_IOFromConstMem(bytes.data(), bytes.size());
+            if (stream == nullptr) {
+                return std::unexpected(Format("cannot read the JPEG: {}", SDL_GetError()));
+            }
+            ScopeGuard streamGuard([stream]() { SDL_CloseIO(stream); });
+            SDL_Surface* loaded = IMG_LoadJPG_IO(stream);
+            if (loaded == nullptr) {
+                return std::unexpected(Format("cannot decode the JPEG: {}", SDL_GetError()));
+            }
+            ScopeGuard loadedGuard([loaded]() { SDL_DestroySurface(loaded); });
+            return ConvertToRgba(loaded, maxSide);
+        }
+
     }  // namespace
 
     std::expected<RgbaImage, String> ReadImageFile(const Path& file, uint32_t maxSide) {
@@ -168,6 +195,19 @@ namespace BECore {
             return std::unexpected(String("the data is no PNG"));
         }
         return DecodePng(bytes.data(), bytes.size(), maxSide);
+    }
+
+    std::expected<PixelBuffer, String> DecodePngOrJpegImage(Span<const uint8_t> bytes, uint32_t maxSide) {
+        std::expected<RgbaImage, String> image = std::unexpected(String("the data is neither PNG nor JPEG"));
+        if (IsPng(bytes.data(), bytes.size())) {
+            image = DecodePng(bytes.data(), bytes.size(), maxSide);
+        } else if (IsJpeg(bytes)) {
+            image = DecodeJpeg(bytes, maxSide);
+        }
+        if (!image) {
+            return std::unexpected(std::move(image.error()));
+        }
+        return PixelBuffer{image->width, image->height, std::move(image->pixels)};
     }
 
 }  // namespace BECore

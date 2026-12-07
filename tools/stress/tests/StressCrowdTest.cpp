@@ -1,0 +1,185 @@
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Spatial/AnimatorComponent.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <Common/AllocCheck.h>
+#include <Common/LogRecorder.h>
+#include <Common/RecordingGpuDevice.h>
+#include <CoreSDL/ImageFile.h>
+#include <Stress/Components/StressCrowdComponent.h>
+#include <Stress/CrowdField.h>
+#include <Stress/StressNames.h>
+#include <gtest/gtest.h>
+#include <tests/StressSceneFixture.h>
+
+namespace BECore::Stress::Tests {
+
+    namespace {
+
+        using BECore::Tests::RecordingGpuDevice;
+
+        constexpr uint32_t kCount = 5;
+        // The draws of a frame: the crowd and the floor, each into the shadow map and into the picture
+        constexpr size_t kShadowedDraws = 4;
+        constexpr size_t kUnshadowedDraws = 2;
+        constexpr float kAspect = 16.0f / 9.0f;
+
+    }  // namespace
+
+    class StressCrowdTest : public StressSceneFixture {
+    protected:
+        void TearDown() override {
+            StressSceneFixture::TearDown();
+            CoreManager::GetResourceManager().ClearCache();
+        }
+
+        void StartCrowd(const Vector<String>& more = {}) {
+            CoreManager::GetResourceManager().ClearCache();
+            Vector<String> arguments{"--stress-scene=crowd", Format("--stress-count={}", kCount)};
+            arguments.insert(arguments.end(), more.begin(), more.end());
+            StartGame(arguments);
+            ASSERT_EQ(_manager->GetActiveScene()->GetName(), StressNames::crowd);
+            _device = New<RecordingGpuDevice>();
+            _renderer->SetGpuDevice(_device);
+            _renderer->SetImageDecoder(&DecodePngOrJpegImage);
+            // The app's own content is not mounted in the test environment: the figure is read from the sources
+            const Path model = ShippedSceneConfig().Parent().Parent() / "assets" / "models" / "crowd_figure.glb";
+            Field("StressCrowd").GetComponent<StressCrowdComponent>()->SetModelSource(PoolString::Intern(model.View()));
+        }
+
+        auto Characters() const {
+            return Field("StressCrowd").GetChildren();
+        }
+
+        SceneSpatialSystem& System() const {
+            return *GetScene("StressCrowd").FindSystem<SceneSpatialSystem>();
+        }
+
+        size_t DrawsOfAFrame() {
+            const size_t before = _device->draws.size();
+            Update();
+            Draw();
+            return _device->draws.size() - before;
+        }
+
+        IntrusivePtr<RecordingGpuDevice> _device;
+    };
+
+    TEST_F(StressCrowdTest, TheWholeCrowdIsOneDrawInEachPass) {
+        StartCrowd();
+
+        ASSERT_EQ(DrawsOfAFrame(), kShadowedDraws);
+
+        EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
+        size_t crowdDraws = 0;
+        for (const auto& draw : _device->draws) {
+            crowdDraws += draw.instanceCount == kCount ? 1 : 0;
+        }
+        EXPECT_EQ(crowdDraws, 2u);
+        EXPECT_TRUE(_renderer->calls.empty()) << "no 2D: the counters of a run are the 3D draws alone";
+    }
+
+    TEST_F(StressCrowdTest, WithoutTheShadowThereIsNoMap) {
+        StartCrowd({"--stress-no-shadow"});
+
+        EXPECT_EQ(DrawsOfAFrame(), kUnshadowedDraws);
+    }
+
+    TEST_F(StressCrowdTest, TheCharactersAndTheirPosesFollowTheCount) {
+        StartCrowd();
+        Update();
+        Draw();
+        const uint32_t buffers = _device->buffersCreated;
+        const uint32_t textures = _renderer->texturesCreated;
+
+        for (const uint32_t count : {9u, 2u}) {
+            SetCount(count);
+            Update();
+            Draw();
+            EXPECT_EQ(Characters().size(), count);
+            const Vector<MeshInstance>& instances = System().GetFilledScene().instances;
+            ASSERT_EQ(instances.size(), count + 1) << "and the floor";
+            Vector<const Mat4*> palettes;
+            for (const MeshInstance& instance : instances) {
+                if (!instance.joints.empty()) {
+                    palettes.push_back(instance.joints.data());
+                }
+            }
+            ASSERT_EQ(palettes.size(), count);
+            EXPECT_NE(palettes[0], palettes[1]) << "a pose of its own";
+        }
+
+        EXPECT_TRUE(_device->errors.empty());
+        EXPECT_EQ(_device->buffersCreated, buffers);
+        EXPECT_EQ(_renderer->texturesCreated, textures);
+    }
+
+    TEST_F(StressCrowdTest, EveryCharacterPlaysWhatItsPlaceSaysWithinItsReach) {
+        BECore::Tests::LogRecorder log;
+        StartCrowd();
+        Update();
+
+        for (int frame = 0; frame < 64; ++frame) {
+            Update();
+            for (uint32_t i = 0; i < kCount; ++i) {
+                const auto renderer = Characters()[i]->GetComponent<ModelRendererComponent>();
+                const auto& bounds = renderer->GetPoseBounds();
+                ASSERT_TRUE(bounds.has_value()) << i;
+                constexpr float kSlack = 0.1f;  // a foot that swings dips a little under the floor
+                EXPECT_LE(std::max({-bounds->min.x, bounds->max.x, -bounds->min.z, bounds->max.z}), kCrowdFigureReach) << i;
+                EXPECT_GE(bounds->min.y, -kSlack) << i;
+                EXPECT_LE(bounds->max.y, kCrowdFigureHeight) << i;
+            }
+        }
+
+        for (uint32_t i = 0; i < kCount; ++i) {
+            const auto animator = Characters()[i]->GetComponent<AnimatorComponent>();
+            const CrowdPlacement placement = PlaceCharacter(i, kCount);
+            EXPECT_EQ(animator->_clip, placement.walks ? PoolString("walk"_intern) : PoolString("idle"_intern)) << i;
+            ASSERT_EQ(animator->_layers.size(), placement.waves ? 1u : 0u) << i;
+        }
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u) << "every clip and joint named is in the figure";
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
+    }
+
+    TEST_F(StressCrowdTest, TheCameraSeesTheWholeCrowdWhateverItsSize) {
+        StartCrowd();
+        Update();
+        Draw();
+        const Camera3D& camera = System().GetFilledScene().camera;
+        const Mat4 viewProjection = camera.ProjectionMatrix(kAspect) * camera.ViewMatrix();
+
+        for (const uint32_t count : {1u, 4u, 50u, 2000u}) {
+            for (uint32_t i = 0; i < count; ++i) {
+                const CrowdPlacement placement = PlaceCharacter(i, count);
+                const float reach = placement.scale * kCrowdFigureReach;
+                for (uint32_t corner = 0; corner < 8; ++corner) {
+                    const Vec3 offset{(corner & 1) != 0 ? reach : -reach, (corner & 2) != 0 ? placement.scale * kCrowdFigureHeight : 0.0f, (corner & 4) != 0 ? reach : -reach};
+                    const Vec3 point = placement.position + offset;
+                    const Vec4 clip = viewProjection * Vec4{point.x, point.y, point.z, 1.0f};
+                    ASSERT_GT(clip.w, 0.0f);
+                    ASSERT_LE(std::abs(clip.x), clip.w) << count << " " << i;
+                    ASSERT_LE(std::abs(clip.y), clip.w) << count << " " << i;
+                }
+            }
+        }
+    }
+
+    TEST_F(StressCrowdTest, ASteadyFrameAllocatesNothing) {
+        StartCrowd();
+        Update();
+        Draw();  // the draw is the recording device's: it allocates per command
+        Update();
+        System().Fill(*_renderer);
+
+        BECore::Tests::ExpectNoAllocations([&] {
+            for (int frame = 0; frame < 64; ++frame) {
+                Update();
+                System().Fill(*_renderer);
+            }
+        });
+    }
+
+}  // namespace BECore::Stress::Tests

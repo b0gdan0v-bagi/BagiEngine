@@ -19,7 +19,7 @@ The start turns the `IRenderer` batcher on. `SubmitBatch()` is the only 2D draw:
 
 - **Release:** SDL defers every `SDL_ReleaseGPU*` until the GPU is done with the object, so there is no retire queue, and nothing is cycled. A resource (textures included) keeps its SDL handle in a `SdlGpuOwnedHandles` member; the `SdlGpuObjects` of the backend releases those of the live resources at `Destroy()`, from then on they read null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused before SDL sees it.
 - **Uploads** go through a command buffer of their own, submitted at once (`UploadToSdlGpu()`), so what is made in the middle of a frame, or of a pass, is filled before the frame's buffer runs.
-- **Textures** are `R8G8B8A8_UNORM_SRGB` with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on Vulkan.
+- **Textures** are `R8G8B8A8_UNORM_SRGB` (`R8G8B8A8_UNORM` for a data texture) with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on Vulkan.
 - **Files:** `SdlGpuTextureLoader` serves image files while this backend is the active renderer. A file it cannot make a texture of gives a failed one without an SDL texture, which `IsOwnedBy()` refuses, so nothing draws or counts it.
 - **What Metal would end the process for** is refused or avoided: a vertex stride or attribute offset that is no multiple of 4 (a pipeline refusal of this backend alone), a buffer copy of another size (the buffer is made larger than asked), a texture past `kSdlGpuMaxTextureSide`, a vertex or instance buffer that no input of the shader reads (the pipeline declares only the ones it reads).
 
@@ -33,6 +33,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 - **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
 - **Frame geometry** (`SdlGpuFrameGeometry`): SDL records no copy inside a render pass, so the copies of a frame go into one command buffer of their own, which `Present()` submits before the frame's, in one copy pass: a pass per set is a blit encoder per 2D batch on Metal. The first set of a frame cycles the vertex, index and transfer buffers and the later ones are written beside it without cycling, since SDL would keep a whole buffer for each cycled set. A full buffer is replaced by one that holds the whole frame.
 - **Instance blocks** go the same way, into a stream of their own. A set is bound as soon as it is copied, a block at any later time of its frame, so an outgrown instance buffer is released only at the next `BeginFrame()`.
+- **Storage blocks:** SDL binds a storage buffer from its start, so each block of a frame is a buffer of its own, filled in the same copy pass, kept for the later frames and cycled. It is bound at the draw, and **again after a pipeline change**: SDL's Metal driver puts it behind the uniform slots of the bound pipeline and does not rebind it by itself, so the second block of another pipeline takes its place.
 - **The vendored SDL (3.2.0) and instancing:** its Metal driver binds the wrong buffer in an `SDL_BindGPUVertexBuffers()` call that starts past slot 0, so the instances are bound at the draw, in one call with the vertices. It takes `instance_step_rate` as the divisor, so the pipeline says 1; a later SDL reserves the field and asks for 0.
 - Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
 
@@ -50,6 +51,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 - SDL reads none of those counts back from the code: a wrong count shows only when a pipeline is made or a draw reads the resource.
 - SDL numbers uniform slots from 0 per stage, as `ConstantsSlot`; both stages of a shader with a `Draw` block are told of two slots, whether they read both or not.
+- A storage buffer of the SPIR-V 1.0 form is a `BufferBlock` of the `Uniform` class, as `slangc` writes a `StructuredBuffer`: the `StorageBuffer` class would need an extension SDL's Vulkan instance does not enable.
 - A shader without a fragment stage gets the module's empty one (`shaders/EmptyFragment.slang`).
 - A new shader: its `compile_sdl_shader` lines (`CMakeLists.txt`) and its rows in `SdlGpuShaderTable.cpp`, beside the shared ones (`../Vulkan/src/CoreVulkan/Gpu/CLAUDE.md`, "Shader table").
 

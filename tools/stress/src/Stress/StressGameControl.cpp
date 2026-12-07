@@ -20,7 +20,7 @@ namespace BECore::Stress {
             const auto name = GetParamString(object, key);
             const auto scene = name ? ParseScene(*name) : std::nullopt;
             if (!scene) {
-                return InvalidParams(Format("'{}' has to be one of: sprites, entities, ui, cube", key));
+                return InvalidParams(Format("'{}' has to be one of: sprites, entities, ui, cube, cubes, crowd", key));
             }
             return *scene;
         }

@@ -49,17 +49,19 @@ def test_a_load_of_the_sprites_scene_is_passed_only_when_asked_for():
     assert not any(flag.startswith(("--stress-sprite-size", "--stress-world", "--stress-churn", "--stress-mix")) for flag in stress_frames.stress_flags(make_args()))
 
 
-def test_the_cubes_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out():
+@pytest.mark.parametrize("scene", ["cubes", "crowd"])
+def test_a_3d_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out(scene):
     for backend in stress_frames.BACKENDS_3D:
-        flags = stress_frames.stress_flags(make_args("--scene=cubes", f"--backend={backend}", "--no-shadow"))
-        assert "--stress-scene=cubes" in flags and "--stress-no-shadow" in flags
-    assert "--stress-no-shadow" not in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan"))
+        flags = stress_frames.stress_flags(make_args(f"--scene={scene}", f"--backend={backend}", "--no-shadow"))
+        assert f"--stress-scene={scene}" in flags and "--stress-no-shadow" in flags
+    assert "--stress-no-shadow" not in stress_frames.stress_flags(make_args(f"--scene={scene}", "--backend=vulkan"))
 
 
+@pytest.mark.parametrize("scene", ["cubes", "crowd"])
 @pytest.mark.parametrize("backend", ["software", "sdl-gpu"])
-def test_the_cubes_scene_is_refused_on_a_backend_without_3d(backend, capsys):
+def test_a_3d_scene_is_refused_on_a_backend_without_3d(scene, backend, capsys):
     with pytest.raises(SystemExit):
-        make_args("--scene=cubes", f"--backend={backend}")
+        make_args(f"--scene={scene}", f"--backend={backend}")
     assert f"--backend {backend} has none" in capsys.readouterr().err
 
 

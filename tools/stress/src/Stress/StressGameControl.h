@@ -14,10 +14,10 @@ namespace BECore::Stress {
      *
      * WriteState() and WriteActions() allocate nothing once the caller's text has grown.
      *
-     * State: {"scene", "count", "language", "maxCount", "scenes": ["sprites", "entities", "ui", "cube", "cubes"]}, the names as the flags spell them.
+     * State: {"scene", "count", "language", "maxCount", "scenes": ["sprites", "entities", "ui", "cube", "cubes", "crowd"]}, the names as the flags spell them.
      *
      * Actions (each is accepted by PerformAction as it is):
-     * - {"type": "set_scene", "scene": "sprites|entities|ui|cube|cubes"}, listed for the scenes that are not active;
+     * - {"type": "set_scene", "scene": "sprites|entities|ui|cube|cubes|crowd"}, listed for the scenes that are not active;
      * - {"type": "set_count", "count": N}, listed for the half and the double of the current count inside 1..maxCount;
      * - {"type": "set_language", "language": "en|ru"}, listed for the other language.
      *

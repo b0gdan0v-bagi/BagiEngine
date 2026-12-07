@@ -14,7 +14,8 @@ namespace BECore {
 
     /**
      * The geometry of one frame of SdlGpuDevice: a vertex, an index and an instance buffer, each behind a transfer buffer, which the sets and the
-     * blocks of instances of a frame are appended to.
+     * blocks of instances of a frame are appended to, and a buffer of its own for each storage block of a frame, since SDL binds a storage buffer
+     * from its start. The buffer of a block is cycled, so a frame in flight keeps what it reads.
      *
      * SDL records no copy inside a render pass, so the copies of a frame go into a command buffer of their own, which Submit() hands to the GPU
      * before the frame's one. They share one copy pass, open until then: a pass per set is an encoder of the driver per 2D batch.
@@ -56,13 +57,15 @@ namespace BECore {
         /// Copies a block of instances; nothing (logged) when SDL fails. The range holds until the next BeginFrame()
         [[nodiscard]] Optional<InstanceRange> AddInstances(Span<const std::byte> bytes);
 
+        /// Copies a storage block into a buffer it has to itself until the next BeginFrame(), from its first byte on; null (logged) when SDL
+        /// fails
+        [[nodiscard]] SDL_GPUBuffer* AddStorage(Span<const std::byte> bytes);
+
         /// Hands the copies of the frame to the GPU; called before the command buffer whose draws read them is submitted
         void Submit();
 
-        /// The bytes of the vertex, the index and the instance buffer
-        [[nodiscard]] uint64_t GetCapacity() const {
-            return uint64_t{_vertices.capacity} + _indices.capacity + _instances.capacity;
-        }
+        /// The bytes of the vertex, the index, the instance and the storage buffers
+        [[nodiscard]] uint64_t GetCapacity() const;
 
     private:
         /// One buffer and the transfer buffer of the same size that fills it
@@ -91,6 +94,8 @@ namespace BECore {
         Stream _indices;
         Stream _instances;
         Vector<Stream> _outgrown;  // instance buffers a block of this frame may still be bound from
+        Vector<Stream> _storage;   // one per storage block of a frame, as many as the frame with the most had
+        size_t _storageUsed = 0;   // the ones this frame has taken
     };
 
 }  // namespace BECore

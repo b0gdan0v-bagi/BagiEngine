@@ -50,7 +50,7 @@ namespace BECore::Tests::Gpu2D {
         backend.DrawFilledRect(rect.x, rect.y, rect.w, rect.h, color);
     }
 
-    inline IntrusivePtr<ITexture> MakeLargeTexture(IRenderer& backend, FunctionRef<Color(uint32_t column, uint32_t row)> texel) {
+    inline Vector<uint8_t> MakeLargePixels(FunctionRef<Color(uint32_t column, uint32_t row)> texel) {
         Vector<uint8_t> pixels;
         pixels.reserve(size_t{kLargeSide} * kLargeSide * kPixelChannels);
         for (uint32_t row = 0; row < kLargeSide; ++row) {
@@ -59,6 +59,11 @@ namespace BECore::Tests::Gpu2D {
                 pixels.insert(pixels.end(), {color.r, color.g, color.b, color.a});
             }
         }
+        return pixels;
+    }
+
+    inline IntrusivePtr<ITexture> MakeLargeTexture(IRenderer& backend, FunctionRef<Color(uint32_t column, uint32_t row)> texel) {
+        const Vector<uint8_t> pixels = MakeLargePixels(texel);
         return backend.CreateTexture(pixels.data(), kLargeSide, kLargeSide);
     }
 
@@ -129,6 +134,29 @@ namespace BECore::Tests::Gpu2D {
         const Color half{188, 0, 187, 255};
         ExpectPixel(image, 9, 9, half);
         ExpectPixel(image, 12, 12, half);
+    }
+
+    inline void ExpectADataTextureToBeSampledAsItsValues(IRenderer& backend) {
+        constexpr Color kHalf{128, 128, 128, 255};
+        const Vector<uint8_t> flat = MakeLargePixels([&](uint32_t, uint32_t) { return kHalf; });
+        // Averaged as numbers a checker of 0 and 255 is kHalf; averaged as a colour, in linear light, its levels would hold 188
+        const Vector<uint8_t> checker = MakeLargePixels([](uint32_t column, uint32_t row) { return (column + row) % 2 == 0 ? Color{255, 255, 255, 255} : Color{0, 0, 0, 255}; });
+        const IntrusivePtr<ITexture> data = backend.CreateDataTexture(flat.data(), kLargeSide, kLargeSide);
+        const IntrusivePtr<ITexture> color = backend.CreateTexture(flat.data(), kLargeSide, kLargeSide);
+        const IntrusivePtr<ITexture> shrunk = backend.CreateDataTexture(checker.data(), kLargeSide, kLargeSide);
+        ASSERT_TRUE(data && color && shrunk);
+
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+            backend.DrawTexture(*data, nullptr, 8.0f, 8.0f, 16.0f, 16.0f);
+            backend.DrawTexture(*color, nullptr, 32.0f, 8.0f, 16.0f, 16.0f);
+            backend.DrawTexture(*shrunk, nullptr, 8.0f, 32.0f, kShrunkSide, kShrunkSide);
+        });
+        // A value reaches the sRGB target as light and is encoded there; a colour is decoded first and comes back as it was
+        const uint8_t encoded = Encode(static_cast<float>(kHalf.r) / 255.0f);
+        const Color lighter{encoded, encoded, encoded, 255};
+        ExpectPixel(image, 16, 16, lighter);
+        ExpectPixel(image, 40, 16, kHalf);
+        ExpectPixel(image, 12, 36, lighter);
     }
 
     inline void ExpectATriangleOfDrawGeometryToFillItsHalfOfTheSquare(IRenderer& backend) {

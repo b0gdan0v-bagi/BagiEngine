@@ -14,19 +14,33 @@ namespace BECore {
             return reinterpret_cast<uintptr_t>(pointer);
         }
 
-        /// Adds the instance at @p position to the last draw of @p draws, or starts one
-        void Append(Vector<InstanceBatch>& draws, Mesh* mesh, ITexture* texture, uint32_t position) {
-            if (!draws.empty() && draws.back().mesh == mesh && draws.back().texture == texture) {
-                ++draws.back().instanceCount;
-                return;
+        /// Adds the instance at @p position to the last draw of @p draws when that binds what @p draw does, or starts one with it
+        void Append(Vector<InstanceBatch>& draws, InstanceBatch draw, uint32_t position) {
+            if (!draws.empty()) {
+                InstanceBatch& last = draws.back();
+                if (last.mesh == draw.mesh && last.texture == draw.texture && last.normalMap == draw.normalMap && last.surface == draw.surface && last.doubleSided == draw.doubleSided) {
+                    ++last.instanceCount;
+                    return;
+                }
             }
-            draws.push_back(InstanceBatch{mesh, texture, position, 1});
+            draw.firstInstance = position;
+            draw.instanceCount = 1;
+            draws.push_back(draw);
         }
 
     }  // namespace
 
     InstanceBatches::Key InstanceBatches::KeyOf(const MeshInstance& instance) {
-        return Key{instance.mesh, instance.material.texture.Get(), instance.material.tint.a == kOpaqueAlpha};
+        const Material& material = instance.material;
+        const bool cutout = material.alphaCutoff > 0.0f;
+        const bool skinned = instance.mesh != nullptr && instance.mesh->JointCount() != 0;
+        return Key{.mesh = instance.mesh,
+                   .texture = material.texture.Get(),
+                   .normalMap = material.normalMap.Get(),
+                   .surface = skinned || cutout || material.normalMap || material.doubleSided,
+                   .doubleSided = material.doubleSided,
+                   .opaque = cutout || material.tint.a == kOpaqueAlpha,
+                   .skinned = skinned};
     }
 
     bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances) const {
@@ -52,38 +66,35 @@ namespace BECore {
             }
         }
 
-        // Equal meshes and textures are brought together to learn where each appears first, then put in that order
+        // Equal groups are brought together to learn where each appears first, then put in that order
         eastl::sort(_gathered.begin(), _gathered.end(), [](const Gathered& a, const Gathered& b) {
             if (a.key.mesh != b.key.mesh) {
                 return AddressOf(a.key.mesh) < AddressOf(b.key.mesh);
             }
+            if (a.key.doubleSided != b.key.doubleSided) {
+                return b.key.doubleSided;
+            }
             if (a.key.texture != b.key.texture) {
                 return AddressOf(a.key.texture) < AddressOf(b.key.texture);
             }
+            if (a.key.normalMap != b.key.normalMap) {
+                return AddressOf(a.key.normalMap) < AddressOf(b.key.normalMap);
+            }
+            if (a.key.surface != b.key.surface) {
+                return b.key.surface;
+            }
             return a.index < b.index;
         });
-        for (size_t begin = 0; begin < _gathered.size();) {
-            size_t end = begin;
-            uint32_t meshFirst = _gathered[begin].index;
-            uint32_t textureFirst = _gathered[begin].index;
-            for (; end < _gathered.size() && _gathered[end].key.mesh == _gathered[begin].key.mesh; ++end) {
-                Gathered& entry = _gathered[end];
-                if (end != begin && entry.key.texture != _gathered[end - 1].key.texture) {
-                    textureFirst = entry.index;
-                }
-                entry.textureFirst = textureFirst;
-                meshFirst = eastl::min(meshFirst, entry.index);
-            }
-            for (; begin < end; ++begin) {
-                _gathered[begin].meshFirst = meshFirst;
-            }
-        }
+        FindFirsts();
         eastl::sort(_gathered.begin(), _gathered.end(), [](const Gathered& a, const Gathered& b) {
             if (a.meshFirst != b.meshFirst) {
                 return a.meshFirst < b.meshFirst;
             }
-            if (a.textureFirst != b.textureFirst) {
-                return a.textureFirst < b.textureFirst;
+            if (a.sideFirst != b.sideFirst) {
+                return a.sideFirst < b.sideFirst;
+            }
+            if (a.groupFirst != b.groupFirst) {
+                return a.groupFirst < b.groupFirst;
             }
             return a.index < b.index;
         });
@@ -102,8 +113,58 @@ namespace BECore {
         _shadowDraws.clear();
         for (uint32_t position = 0; position < _order.size(); ++position) {
             const Key& key = _keys[_order[position]];
-            Append(_litDraws, key.mesh, key.texture, position);
-            Append(_shadowDraws, key.mesh, nullptr, position);
+            Append(_litDraws, InstanceBatch{.mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned},
+                   position);
+            Append(_shadowDraws, InstanceBatch{.mesh = key.mesh, .doubleSided = key.doubleSided, .skinned = key.skinned}, position);
+        }
+    }
+
+    void InstanceBatches::FindFirsts() {
+        // Sorted so that each group is a run, with the groups of a side and the sides of a mesh next to each other
+        const size_t count = _gathered.size();
+        for (size_t mesh = 0; mesh < count;) {
+            size_t side = mesh;
+            uint32_t meshFirst = _gathered[mesh].index;
+            while (side < count && _gathered[side].key.mesh == _gathered[mesh].key.mesh) {
+                size_t end = side;
+                uint32_t sideFirst = _gathered[side].index;
+                uint32_t groupFirst = _gathered[side].index;
+                for (; end < count && _gathered[end].key.mesh == _gathered[side].key.mesh && _gathered[end].key.doubleSided == _gathered[side].key.doubleSided; ++end) {
+                    Gathered& entry = _gathered[end];
+                    // Every gathered element is opaque, so equal keys are one group; in list order, so its first element has its first index
+                    if (end != side && entry.key != _gathered[end - 1].key) {
+                        groupFirst = entry.index;
+                    }
+                    entry.groupFirst = groupFirst;
+                    sideFirst = eastl::min(sideFirst, entry.index);
+                }
+                meshFirst = eastl::min(meshFirst, sideFirst);
+                for (; side < end; ++side) {
+                    _gathered[side].sideFirst = sideFirst;
+                }
+            }
+            for (; mesh < side; ++mesh) {
+                _gathered[mesh].meshFirst = meshFirst;
+            }
+        }
+    }
+
+    void InstanceBatches::GatherJoints(Span<const MeshInstance> instances) {
+        _joints.clear();
+        _firstJoints.assign(instances.size(), 0);
+        Span<const Mat4> copied;
+        uint32_t copiedAt = 0;
+        for (size_t i = 0; i < instances.size(); ++i) {
+            const MeshInstance& instance = instances[i];
+            if (instance.mesh == nullptr || instance.mesh->JointCount() == 0) {
+                continue;
+            }
+            if (instance.joints.data() != copied.data() || instance.joints.size() != copied.size()) {
+                copied = instance.joints;
+                copiedAt = static_cast<uint32_t>(_joints.size());
+                _joints.insert(_joints.end(), copied.begin(), copied.end());
+            }
+            _firstJoints[i] = copiedAt;
         }
     }
 
@@ -112,11 +173,16 @@ namespace BECore {
         if (reorder) {
             MakeOrder(instances);
         }
+        GatherJoints(instances);
         _data.resize(_order.size());
         for (size_t position = 0; position < _order.size(); ++position) {
             const MeshInstance& instance = instances[_order[position]];
-            const Rect& uv = instance.material.uvRect;
-            _data[position] = InstanceData{instance.model, ColorToLinear(instance.material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}};
+            const Material& material = instance.material;
+            const Rect& uv = material.uvRect;
+            // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
+            const float firstJoint = static_cast<float>(_firstJoints[_order[position]]);
+            const Vec4 params{firstJoint, material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), 0.0f};
+            _data[position] = InstanceData{instance.model, ColorToLinear(material.tint), Vec4{uv.x, uv.y, uv.w, uv.h}, params};
         }
         return reorder;
     }
