@@ -85,6 +85,10 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeInstancedSurfaceLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedSurfaceShadowedLitPipelineDesc();
 
+        /// The surface pipeline of skinned meshes (the shader `Lit3DSkinned`, unshadowed): the SkinnedVertex3D layout, and in the storage block
+        /// the joint matrices, from InstanceData::params.x on
+        [[nodiscard]] static PipelineDesc MakeSkinnedLitPipelineDesc();
+
     private:
         /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one and that without culling
         static constexpr size_t kLitVariantCount = 3;

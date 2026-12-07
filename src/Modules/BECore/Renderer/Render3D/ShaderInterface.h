@@ -17,6 +17,7 @@ namespace BECore {
         Span<const uint32_t> vertexLocations;  ///< the vertex inputs the shader reads
         uint32_t textureSlots = 0;             ///< textures the fragment stage reads, in slots from 0 without a gap
         bool fragmentStage = true;             ///< false: a shader of a depth-only pipeline, and of no other
+        uint32_t storageStride = 0;            ///< bytes of an element of the storage block the vertex stage reads, 0 for none
     };
 
     /// The interface of the shader @p id, or null when the build has no shader of that name

@@ -22,6 +22,9 @@ namespace BECore {
         constexpr Array<uint32_t, 10> kLit3DSurfaceInstancedLocations{kVertex3DPositionLocation,  kVertex3DNormalLocation,    kVertex3DUvLocation,        kInstanceModelLocation,
                                                                       kInstanceModelLocation + 1, kInstanceModelLocation + 2, kInstanceModelLocation + 3, kInstanceTintLocation,
                                                                       kInstanceUvRectLocation,    kInstanceParamsLocation};
+        constexpr Array<uint32_t, 12> kLit3DSkinnedLocations{kVertex3DPositionLocation,  kVertex3DNormalLocation,    kVertex3DUvLocation,        kInstanceModelLocation,
+                                                             kInstanceModelLocation + 1, kInstanceModelLocation + 2, kInstanceModelLocation + 3, kInstanceTintLocation,
+                                                             kInstanceUvRectLocation,    kInstanceParamsLocation,    kVertex3DJointsLocation,    kVertex3DWeightsLocation};
         constexpr Array<uint32_t, 5> kShadowDepth3DInstancedLocations{kVertex3DPositionLocation, kInstanceModelLocation, kInstanceModelLocation + 1, kInstanceModelLocation + 2,
                                                                       kInstanceModelLocation + 3};
         constexpr Array<uint32_t, 3> kDraw2DVertexLocations{kDraw2DPositionLocation, kDraw2DColorLocation, kDraw2DUvLocation};
@@ -68,6 +71,12 @@ namespace BECore {
             .vertexLocations = {kLit3DSurfaceInstancedLocations.data(), kLit3DSurfaceInstancedLocations.size()},
             .textureSlots = kLit3DSurfaceShadowedTextureSlots,
         };
+        static const ShaderInterface lit3DSkinned{
+            .frameConstantsSize = sizeof(FrameConstants),
+            .vertexLocations = {kLit3DSkinnedLocations.data(), kLit3DSkinnedLocations.size()},
+            .textureSlots = kLit3DSurfaceTextureSlots,
+            .storageStride = kJointStorageStride,
+        };
         static const ShaderInterface shadowDepth3DInstanced{
             .frameConstantsSize = sizeof(ShadowPassConstants),
             .vertexLocations = {kShadowDepth3DInstancedLocations.data(), kShadowDepth3DInstancedLocations.size()},
@@ -98,6 +107,9 @@ namespace BECore {
         }
         if (id == ShaderIds::lit3DSurfaceShadowedInstanced) {
             return &lit3DSurfaceShadowedInstanced;
+        }
+        if (id == ShaderIds::lit3DSkinned) {
+            return &lit3DSkinned;
         }
         if (id == ShaderIds::shadowDepth3DInstanced) {
             return &shadowDepth3DInstanced;

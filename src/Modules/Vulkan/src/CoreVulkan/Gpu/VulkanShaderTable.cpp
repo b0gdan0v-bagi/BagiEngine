@@ -9,6 +9,8 @@
 #include <lit3d_shadowed_instanced_frag_spv.h>
 #include <lit3d_shadowed_instanced_vert_spv.h>
 #include <lit3d_shadowed_vert_spv.h>
+#include <lit3d_skinned_frag_spv.h>
+#include <lit3d_skinned_vert_spv.h>
 #include <lit3d_surface_instanced_frag_spv.h>
 #include <lit3d_surface_instanced_vert_spv.h>
 #include <lit3d_surface_shadowed_instanced_frag_spv.h>
@@ -54,6 +56,11 @@ namespace BECore {
             .vertex = {kLit3DSurfaceShadowedInstancedVertSpv, kLit3DSurfaceShadowedInstancedVertSpvSize},
             .fragment = {kLit3DSurfaceShadowedInstancedFragSpv, kLit3DSurfaceShadowedInstancedFragSpvSize},
         };
+        static const VulkanShaderInfo lit3DSkinned{
+            .declared = FindShaderInterface(ShaderIds::lit3DSkinned),
+            .vertex = {kLit3DSkinnedVertSpv, kLit3DSkinnedVertSpvSize},
+            .fragment = {kLit3DSkinnedFragSpv, kLit3DSkinnedFragSpvSize},
+        };
         static const VulkanShaderInfo shadowDepth3DInstanced{
             .declared = FindShaderInterface(ShaderIds::shadowDepth3DInstanced),
             .vertex = {kShadowDepth3DInstancedVertSpv, kShadowDepth3DInstancedVertSpvSize},
@@ -83,6 +90,9 @@ namespace BECore {
         }
         if (id == ShaderIds::lit3DSurfaceShadowedInstanced) {
             return &lit3DSurfaceShadowedInstanced;
+        }
+        if (id == ShaderIds::lit3DSkinned) {
+            return &lit3DSkinned;
         }
         if (id == ShaderIds::shadowDepth3DInstanced) {
             return &shadowDepth3DInstanced;

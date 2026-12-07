@@ -1,5 +1,6 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
@@ -117,6 +118,34 @@ namespace BECore::Tests {
             device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
             device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
         }
+
+        constexpr uint32_t kStorageStride = 16;
+
+        /// A Fixture whose pipeline reads frame storage
+        struct StorageFixture : Fixture {
+            StorageFixture() {
+                PipelineDesc desc = MakeLitDesc();
+                desc.storageStride = kStorageStride;
+                auto made = device.CreatePipeline(desc);
+                EXPECT_TRUE(made.has_value());
+                pipeline = Require(made);
+            }
+
+            /// A block of @p count elements, every byte @p value
+            GpuFrameStorage Add(uint32_t count, uint8_t value) {
+                const Vector<std::byte> bytes(size_t{count} * kStorageStride, std::byte{value});
+                return device.AddFrameStorage({bytes.data(), bytes.size()}, kStorageStride);
+            }
+
+            void BeginSet() {
+                BeginBound();
+                SetBlocks(device);
+            }
+
+            void Draw() {
+                device.DrawIndexed(kCubeIndexCount, 0, 0);
+            }
+        };
 
         /// A Fixture whose draws are instanced
         struct InstancedFixture : Fixture {
@@ -800,6 +829,94 @@ namespace BECore::Tests {
         f.device.SetFrameInstances(fresh, 0);
         f.Draw(2);
         EXPECT_EQ(f.device.draws.size(), 1u);
+    }
+
+    TEST(GpuInterfaceStorageTest, ABlockAddedOutsideAPassIsSeenInEveryLaterOneAndKeptOverAPipeline) {
+        StorageFixture f;
+        const GpuFrameStorage first = f.Add(2, 1);
+        const GpuFrameStorage second = f.Add(3, 2);
+        ASSERT_EQ(second.count, 3u);
+
+        f.BeginSet();
+        f.device.SetFrameStorage(first);
+        f.Draw();
+        f.device.EndPass();
+        f.BeginSet();
+        f.device.SetFrameStorage(second);
+        f.device.SetPipeline(*f.pipeline);
+        SetBlocks(f.device);
+        f.Draw();
+        f.device.EndPass();
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 2u);
+        EXPECT_EQ(f.device.draws[0].storageBytes, Vector<std::byte>(2 * kStorageStride, std::byte{1}));
+        EXPECT_EQ(f.device.draws[1].storageBytes, Vector<std::byte>(3 * kStorageStride, std::byte{2}));
+    }
+
+    TEST(GpuInterfaceStorageTest, ADrawOfAPipelineThatReadsStorageNeedsABlockOfItsStride) {
+        StorageFixture f;
+        const GpuFrameStorage block = f.Add(2, 1);
+        const Vector<std::byte> narrowBytes = MakeBytes(32, 1);
+        const GpuFrameStorage narrow = f.device.AddFrameStorage({narrowBytes.data(), narrowBytes.size()}, 8);
+        f.BeginSet();
+
+        f.Draw();  // nothing set
+        f.device.SetFrameStorage(narrow);
+        f.Draw();
+        f.device.SetFrameStorage(block);
+        f.device.SetFrameStorage({});  // gives up the block
+        f.Draw();
+        f.device.SetFrameStorage(block);
+        f.device.EndPass();
+        f.BeginSet();
+        f.Draw();  // the binding ended with the pass
+
+        EXPECT_EQ(f.device.errors.size(), 4u);
+        EXPECT_TRUE(f.device.draws.empty());
+    }
+
+    TEST(GpuInterfaceStorageTest, APipelineWithoutStorageDrawsWithABlockBound) {
+        Fixture f;
+        const Vector<std::byte> bytes = MakeBytes(32, 1);
+        const GpuFrameStorage block = f.device.AddFrameStorage({bytes.data(), bytes.size()}, kStorageStride);
+        f.BeginBound();
+        SetBlocks(f.device);
+        f.device.SetFrameStorage(block);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 1u);
+        EXPECT_TRUE(f.device.draws[0].storageBytes.empty());
+    }
+
+    TEST(GpuInterfaceStorageTest, ABlockOfAnEarlierFrameAndDataOfNoWholeElementsAreRefused) {
+        StorageFixture f;
+        const GpuFrameStorage stale = f.Add(2, 1);
+        f.device.NewFrame();
+        const Vector<std::byte> bytes = MakeBytes(24, 1);
+        EXPECT_TRUE(f.device.AddFrameStorage({}, kStorageStride).Empty());
+        EXPECT_TRUE(f.device.AddFrameStorage({bytes.data(), bytes.size()}, kStorageStride).Empty());
+        f.BeginSet();
+
+        f.device.SetFrameStorage(stale);
+        f.Draw();
+
+        EXPECT_EQ(f.device.errors.size(), 4u);
+        EXPECT_TRUE(f.device.draws.empty());
+    }
+
+    TEST(GpuInterfaceStorageTest, StorageComesWithAFrameBlockAndTheStrideTheShaderReads) {
+        PipelineDesc desc = Renderer3D::MakeSkinnedLitPipelineDesc();
+        const ShaderInterface* declared = FindShaderInterface(desc.shader);
+        ASSERT_NE(declared, nullptr);
+        EXPECT_TRUE(ValidatePipelineDesc(desc));
+        EXPECT_TRUE(ValidatePipelineShader(desc, *declared));
+
+        desc.storageStride *= 2;
+        EXPECT_FALSE(ValidatePipelineShader(desc, *declared));
+        desc.frameConstantsSize = 0;
+        EXPECT_FALSE(ValidatePipelineDesc(desc));
     }
 
     TEST(RendererGpuDeviceTest, ARendererWithoutADeviceAnswersNull) {

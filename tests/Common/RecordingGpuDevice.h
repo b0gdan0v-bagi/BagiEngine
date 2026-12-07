@@ -78,9 +78,9 @@ namespace BECore::Tests {
 
     /// DrawIndexed is a draw of any instance count
     CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetFrameGeometry, SetTexture, SetDepthTexture, SetConstants, SetViewport, SetScissor,
-              DrawIndexed, AddFrameInstances, SetFrameInstances)
+              DrawIndexed, AddFrameInstances, SetFrameInstances, AddFrameStorage, SetFrameStorage)
 
-    /// One call of AddFrameInstances(), or of the recording part of IGpuDevice; only the fields of its kind are set
+    /// One call of AddFrameInstances() or AddFrameStorage(), or of the recording part of IGpuDevice; only the fields of its kind are set
     struct GpuCommand {
         GpuCommandKind kind = GpuCommandKind::BeginPass;
         PassDesc pass;                                       ///< BeginPass
@@ -101,6 +101,7 @@ namespace BECore::Tests {
         uint32_t instanceCount = 0;                          ///< DrawIndexed
         GpuFrameInstances instances;                         ///< AddFrameInstances, SetFrameInstances
         uint32_t firstInstance = 0;                          ///< SetFrameInstances
+        GpuFrameStorage storage;                             ///< AddFrameStorage, SetFrameStorage
     };
 
     /// A DrawIndexed() with the state it saw: what a test of a renderer wants to read without replaying the commands
@@ -122,6 +123,8 @@ namespace BECore::Tests {
         uint32_t instanceCount = 0;
         GpuFrameInstances instances;      ///< the block bound at the draw, empty when none was
         Vector<std::byte> instanceBytes;  ///< what the draw read of it: instanceCount strides from the first instance, empty without an instance layout
+        GpuFrameStorage storage;          ///< the storage block bound at the draw, empty when none was
+        Vector<std::byte> storageBytes;   ///< the whole block, empty when the pipeline reads no storage
 
         /// The instance @p index of the draw read back as a @p T (zero past the last)
         template <typename T>
@@ -195,8 +198,23 @@ namespace BECore::Tests {
             return handle;
         }
 
+        GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override {
+            if (GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
+                Fail(valid.error());
+                return {};
+            }
+            const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
+            _storageBlocks.push_back({handle, {bytes.begin(), bytes.end()}});
+            GpuCommand command;
+            command.kind = GpuCommandKind::AddFrameStorage;
+            command.storage = handle;
+            commands.push_back(std::move(command));
+            return handle;
+        }
+
         /// What a backend does in BeginFrame(): the blocks of the frame before name nothing any more
         void NewFrame() {
+            _storageBlocks.clear();
             _instanceBlocks.clear();
             ++_frame;
         }
@@ -334,6 +352,21 @@ namespace BECore::Tests {
             commands.push_back(std::move(command));
         }
 
+        void SetFrameStorage(const GpuFrameStorage& storage) override {
+            if (!RequirePass("SetFrameStorage")) {
+                return;
+            }
+            if (!storage.Empty() && (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage)) {
+                Fail("SetFrameStorage got a block this frame did not add");
+                return;
+            }
+            _state.storage = storage;
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetFrameStorage;
+            command.storage = storage;
+            commands.push_back(std::move(command));
+        }
+
         void SetTexture(uint32_t slot, ITexture& texture) override {
             if (!RequirePass("SetTexture")) {
                 return;
@@ -448,6 +481,10 @@ namespace BECore::Tests {
                 Fail(fits.error());
                 return;
             }
+            if (GpuValidation fits = ValidateStorageDraw(desc, _state.storage); !fits) {
+                Fail(fits.error());
+                return;
+            }
             if (instanceCount == 0) {
                 return;
             }
@@ -458,6 +495,10 @@ namespace BECore::Tests {
                 const Vector<std::byte>& block = _instanceBlocks[_state.instances.index].bytes;
                 const auto first = block.begin() + size_t{_state.firstInstance} * _state.instances.stride;
                 draw.instanceBytes.assign(first, first + size_t{instanceCount} * _state.instances.stride);
+            }
+            draw.storage = _state.storage;
+            if (desc.storageStride != 0) {
+                draw.storageBytes = _storageBlocks[_state.storage.index].bytes;
             }
             draw.pipeline = _state.pipeline;
             draw.vertexBuffer = _state.vertexBuffer;
@@ -527,6 +568,12 @@ namespace BECore::Tests {
             Rect scissor;
             GpuFrameInstances instances;
             uint32_t firstInstance = 0;
+            GpuFrameStorage storage;
+        };
+
+        struct StorageBlock {
+            GpuFrameStorage handle;
+            Vector<std::byte> bytes;
         };
 
         struct InstanceBlock {
@@ -549,6 +596,7 @@ namespace BECore::Tests {
         PassDesc _passDesc;
         BoundState _state;
         Vector<InstanceBlock> _instanceBlocks;
+        Vector<StorageBlock> _storageBlocks;
         uint64_t _frame = 0;
     };
 

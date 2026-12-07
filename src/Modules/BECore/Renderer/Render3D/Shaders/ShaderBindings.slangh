@@ -1,21 +1,25 @@
-// Where the shaders of the build bind their constant blocks and textures. Without a define: SPIR-V for the engine's Vulkan backend (Metal
-// source takes no notice of these and numbers blocks and textures in declaration order). With BAGI_SDL_VERTEX or BAGI_SDL_FRAGMENT, the
-// one of the stage being compiled: SPIR-V for SDL's GPU API, which fixes the sets of each stage (SDL_CreateGPUShader in SDL_gpu.h) and
-// takes the Draw block as a uniform buffer.
+// Where the shaders of the build bind their constant blocks, textures and storage buffer. Without a define: SPIR-V for the engine's Vulkan
+// backend (Metal source takes no notice of these and numbers buffers and textures in declaration order). With BAGI_SDL_VERTEX or
+// BAGI_SDL_FRAGMENT, the one of the stage being compiled: SPIR-V for SDL's GPU API, which fixes the sets of each stage (SDL_CreateGPUShader
+// in SDL_gpu.h) and takes the Draw block as a uniform buffer.
 //
-// A shader declares its Frame block before its Draw block, and its textures in slot order without a gap: that is what numbers them in
-// Metal source.
+// A shader declares its Frame block before its Draw block, its storage buffer (read by the vertex stage alone) after both, and its textures
+// in slot order without a gap: that is what numbers them in Metal source.
 
 #if defined(BAGI_SDL_VERTEX)
 #define BAGI_FRAME_BLOCK [[vk::binding(0, 1)]]
 #define BAGI_DRAW_BLOCK [[vk::binding(1, 1)]]
 #define BAGI_TEXTURE(slot) [[vk::binding(slot, 0)]]
+#define BAGI_STORAGE_BUFFER [[vk::binding(0, 0)]]
 #elif defined(BAGI_SDL_FRAGMENT)
 #define BAGI_FRAME_BLOCK [[vk::binding(0, 3)]]
 #define BAGI_DRAW_BLOCK [[vk::binding(1, 3)]]
 #define BAGI_TEXTURE(slot) [[vk::binding(slot, 2)]]
+// The fragment stage reads none: any binding no texture takes
+#define BAGI_STORAGE_BUFFER [[vk::binding(8, 2)]]
 #else
 #define BAGI_FRAME_BLOCK [[vk::binding(0, 0)]]
 #define BAGI_DRAW_BLOCK [[vk::push_constant]]
 #define BAGI_TEXTURE(slot) [[vk::binding(0, 1 + slot)]]
+#define BAGI_STORAGE_BUFFER [[vk::binding(1, 0)]]
 #endif

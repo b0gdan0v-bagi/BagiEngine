@@ -19,6 +19,8 @@ namespace BECore {
                     return VK_FORMAT_R32G32B32A32_SFLOAT;
                 case VertexFormat::Unorm8x4:
                     return VK_FORMAT_R8G8B8A8_UNORM;
+                case VertexFormat::Uint8x4:
+                    return VK_FORMAT_R8G8B8A8_UINT;
             }
             return VK_FORMAT_UNDEFINED;
         }
@@ -99,7 +101,11 @@ namespace BECore {
         vertexInput.pVertexAttributeDescriptions = attributes.data();
 
         Array<VkDescriptorSetLayout, 1 + kVulkanMaxTextureSlots> setLayouts{};
-        setLayouts[0] = declared.frameConstantsSize != 0 ? context.frameSetLayout : context.emptySetLayout;
+        if (declared.storageStride != 0) {
+            setLayouts[0] = context.frameStorageSetLayout;
+        } else {
+            setLayouts[0] = declared.frameConstantsSize != 0 ? context.frameSetLayout : context.emptySetLayout;
+        }
         for (uint32_t slot = 0; slot < declared.textureSlots; ++slot) {
             setLayouts[1 + slot] = context.textureSetLayout;
         }

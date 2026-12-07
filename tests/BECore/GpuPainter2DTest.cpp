@@ -81,6 +81,10 @@ namespace BECore::Tests {
                 return {};
             }
             void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
+            GpuFrameStorage AddFrameStorage(Span<const std::byte>, uint32_t) override {
+                return {};
+            }
+            void SetFrameStorage(const GpuFrameStorage&) override {}
             void SetConstants(ConstantsSlot, Span<const std::byte>) override {}
             void SetViewport(const Rect&) override {}
             void SetScissor(const Rect&) override {}

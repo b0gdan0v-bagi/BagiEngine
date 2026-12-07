@@ -23,6 +23,8 @@ namespace BECore {
                     return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
                 case VertexFormat::Unorm8x4:
                     return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
+                case VertexFormat::Uint8x4:
+                    return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4;
             }
             return SDL_GPU_VERTEXELEMENTFORMAT_INVALID;
         }

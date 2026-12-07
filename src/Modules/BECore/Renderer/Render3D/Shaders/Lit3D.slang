@@ -1,7 +1,8 @@
 // The lit pipeline of Renderer3D (the ShaderId "Lit3D"), and with SHADOWED defined the one that reads a shadow map ("Lit3DShadowed"): one
 // source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
 // as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
-// surface has a normal map, may be cut out by its alpha and has two sides: params of InstanceData says how.
+// surface has a normal map, may be cut out by its alpha and has two sides: params of InstanceData says how. With SKINNED besides both
+// ("Lit3DSkinned") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 
 #include "ShaderBindings.slangh"
 
@@ -33,6 +34,10 @@ BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
 #ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 #endif
+#ifdef SKINNED
+// The joint matrices of the frame, four columns each. Not a matrix type, whose layout in a buffer differs by target
+BAGI_STORAGE_BUFFER StructuredBuffer<float4> jointColumns;
+#endif
 BAGI_TEXTURE(0) Sampler2D baseColor;
 #ifdef SHADOWED
 BAGI_TEXTURE(1) Sampler2D shadowMap;  // the stored depth in r, unfiltered
@@ -61,7 +66,11 @@ struct VertexInput {
     [[vk::location(8)]] float4 uvRect : TEXCOORD6;  // xy: where the part of the texture starts, zw: its size
 #endif
 #ifdef SURFACE
-    [[vk::location(9)]] float4 params : TEXCOORD7;  // y: the scale of the normal map, z: the alpha cutoff, 0 for none
+    [[vk::location(9)]] float4 params : TEXCOORD7;  // x: the first joint matrix, y: the scale of the normal map, z: the alpha cutoff, 0 for none
+#endif
+#ifdef SKINNED
+    [[vk::location(10)]] uint4 joints : BLENDINDICES;
+    [[vk::location(11)]] float4 weights : BLENDWEIGHT;
 #endif
 };
 
@@ -81,13 +90,34 @@ struct VertexOutput {
 #endif
 };
 
+#ifdef SKINNED
+// Moves a vertex and its normal from the mesh at rest to the model in the pose: the weighted sum of the matrices of its joints
+void Skin(VertexInput input, inout float3 position, inout float3 normal) {
+    float4 columns[4] = { float4(0.0), float4(0.0), float4(0.0), float4(0.0) };
+    const uint first = uint(input.params.x);
+    for (uint influence = 0; influence < 4; ++influence) {
+        const uint start = (first + input.joints[influence]) * 4;
+        for (uint column = 0; column < 4; ++column) {
+            columns[column] += jointColumns[start + column] * input.weights[influence];
+        }
+    }
+    position = (columns[0] * position.x + columns[1] * position.y + columns[2] * position.z + columns[3]).xyz;
+    normal = (columns[0] * normal.x + columns[1] * normal.y + columns[2] * normal.z).xyz;
+}
+#endif
+
 [shader("vertex")]
 VertexOutput vsMain(VertexInput input) {
     VertexOutput output;
+    float3 position = input.position;
+    float3 normal = input.normal;
+#ifdef SKINNED
+    Skin(input, position, normal);
+#endif
 #ifdef INSTANCED
-    const float4 world = input.model0 * input.position.x + input.model1 * input.position.y + input.model2 * input.position.z + input.model3;
+    const float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
 #else
-    const float4 world = mul(draw.model, float4(input.position, 1.0));
+    const float4 world = mul(draw.model, float4(position, 1.0));
 #endif
     output.position = mul(frame.lit.viewProjection, world);
 #ifdef SHADOWED
@@ -95,7 +125,7 @@ VertexOutput vsMain(VertexInput input) {
 #endif
     // The model matrix, not its inverse transpose: a non-uniform scale tilts the normal
 #ifdef INSTANCED
-    output.normal = (input.model0 * input.normal.x + input.model1 * input.normal.y + input.model2 * input.normal.z).xyz;
+    output.normal = (input.model0 * normal.x + input.model1 * normal.y + input.model2 * normal.z).xyz;
     output.uv = input.uvRect.xy + input.uv * input.uvRect.zw;
     output.tint = input.tint;
 #ifdef SURFACE
@@ -103,7 +133,7 @@ VertexOutput vsMain(VertexInput input) {
     output.params = input.params;
 #endif
 #else
-    output.normal = mul(draw.model, float4(input.normal, 0.0)).xyz;
+    output.normal = mul(draw.model, float4(normal, 0.0)).xyz;
     output.uv = input.uv;
 #endif
     return output;

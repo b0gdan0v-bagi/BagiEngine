@@ -86,6 +86,10 @@ namespace BECore {
         IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override;
 
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override;
+        GpuFrameStorage AddFrameStorage(Span<const std::byte>, uint32_t) override {
+            return {};
+        }
+        void SetFrameStorage(const GpuFrameStorage&) override {}
 
         void BeginPass(const PassDesc& desc) override;
         void EndPass() override;

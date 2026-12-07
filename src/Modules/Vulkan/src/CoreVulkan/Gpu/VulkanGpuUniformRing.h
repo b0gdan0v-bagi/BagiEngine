@@ -17,9 +17,10 @@ namespace BECore {
      */
     class VulkanGpuUniformRing {
     public:
-        /// Where a block lies: bind `set` with the dynamic offset `offset`
+        /// Where a block lies: bind `set` with the dynamic offset `offset`, or a set of another layout that names `buffer` at its binding 0
         struct Block {
             VkDescriptorSet set = VK_NULL_HANDLE;
+            VkBuffer buffer = VK_NULL_HANDLE;
             uint32_t offset = 0;
         };
 

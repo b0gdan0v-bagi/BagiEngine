@@ -9,6 +9,7 @@
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
+#include <CoreVulkan/Gpu/VulkanGpuStorageSets.h>
 #include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
 #include <CoreVulkan/VulkanGeometryBuffer.h>
 #include <CoreVulkan/VulkanTexture.h>
@@ -76,7 +77,7 @@ namespace BECore {
         [[nodiscard]] VulkanGpuResources& GetResources() {
             return _resources;
         }
-        /// The bytes of the memory behind SetFrameGeometry() and AddFrameInstances(), over every frame slot
+        /// The bytes of the memory behind SetFrameGeometry(), AddFrameInstances() and AddFrameStorage(), over every frame slot
         [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
             return _frameGeometry.GetCapacity();
         }
@@ -92,6 +93,7 @@ namespace BECore {
         }
 
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override;
+        GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override;
 
         void BeginPass(const PassDesc& desc) override;
         void EndPass() override;
@@ -100,6 +102,7 @@ namespace BECore {
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
         void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
+        void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -115,6 +118,14 @@ namespace BECore {
             VkDeviceSize offset = 0;
         };
 
+        /// Where a block of AddFrameStorage() lies in the memory of the frame slot
+        struct StorageBlock {
+            GpuFrameStorage handle;  ///< as it was given out
+            VkBuffer buffer = VK_NULL_HANDLE;
+            VkDeviceSize offset = 0;
+            VkDeviceSize size = 0;
+        };
+
         /// What is bound in the open pass
         struct Bound {
             // Held, so that a release in the middle of a pass leaves no dangling pointer
@@ -128,6 +139,9 @@ namespace BECore {
             GpuFrameInstances instances;  ///< empty without one
             uint32_t firstInstance = 0;
             Array<bool, kConstantsSlotCount> constantsSet{};
+            VulkanGpuUniformRing::Block frameConstants;  ///< the last Frame block, valid while constantsSet says so
+            GpuFrameStorage storage;                     ///< empty without one
+            bool staleFrameSet = false;                  ///< the next draw has to bind set 0
         };
 
         /// True when a recording call may record: false in a skipped frame, and (reported) outside a pass
@@ -135,6 +149,8 @@ namespace BECore {
         void Report(VulkanGpuFault fault, StringView reason);
         /// False (reported) when a constant block or a texture the pipeline reads is not set
         [[nodiscard]] bool HasAllInputs();
+        /// Binds set 0 as the bound pipeline reads it: the Frame block, with the storage block beside it. False when no set can be had
+        [[nodiscard]] bool BindFrameSet();
         void SetWholeTarget();
         void ApplyViewport(const Rect& rect);
 
@@ -142,9 +158,12 @@ namespace BECore {
         VulkanRendererBackend* _backend = nullptr;
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
-        // Holds the instance blocks too
+        VulkanGpuStorageSets _storageSets;
+        // Holds the instance and storage blocks too
         VulkanGeometryBuffer _frameGeometry;
         Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded
+        Vector<StorageBlock> _storageBlocks;    // the same
+        VkDeviceSize _storageAlignment = 1;     // of the offset of a storage buffer descriptor
         uint64_t _frame = 0;                    // counts BeginFrame(), which dates a block
         VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
