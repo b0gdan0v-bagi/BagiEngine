@@ -2,7 +2,7 @@
 
 ## Overview
 
-2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (`src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and a bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsSimulation.h`, `ColliderHandles.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## World (`PhysicsWorld2D`)
 
@@ -19,7 +19,7 @@ Positions, sizes, offsets and linear velocities are in scene units (+Y down, as 
 
 - A body needs a `RigidBodyComponent` and a `TransformComponent`. Its origin is the pivot of the node's box in the world.
 - A collider belongs to the body of its node, else of the nearest ancestor with a `RigidBodyComponent`, disabled or refused ones included; with none it takes no part. Its offset is from the centre of its node's box; geometry and offset are scaled by the scales from its node up. A box turned under a body whose scale is uneven becomes a parallelogram; a circle stays round, as large as the larger stretch.
-- Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), made with `b2CreateChain` so a record holds a shape or a chain, and has no mass, so a dynamic body refuses it. A mirroring scale reverses the order of a chain's points to keep the solid side.
+- Shapes (`Internal/ColliderShapeBuilder` holds the geometry; the headers say what each field means): a capsule is a circle along Z or when short; a polygon is the convex hull of its points; a chain is **2D only**, one-sided (the side is in its header), made with `b2CreateChain` so a record holds a shape or a chain, and has no mass, so a dynamic body refuses it.
 - A disabled body stays in the world, switched off, and starts with the velocities of its fields when switched on; a disabled collider has no shape. **A dynamic body without mass (no enabled shape with a density) is not pulled by gravity.**
 - Layers are names; a world gives each a bit as a shape first asks for it, and a mask is the layers a shape meets.
 
@@ -32,15 +32,23 @@ No number of a file or a client reaches Box2D unchecked (`Internal/PhysicsRules`
 
 ## A step
 
-In the simulation pass (after the fixed one): what came and went (a world just built takes bodies, then shapes, in **tree order**, later ones in the order they registered), then **writes from outside**, `b2World_Step`, the move events write the transforms of the bodies that moved, and the contacts of the step are copied out ("Contacts").
+In the simulation pass (after the fixed one): what came and went (a world just built takes bodies, then shapes, then joints, in **tree order**, later ones in the order they registered), then **writes from outside**, `b2World_Step`, the move events write the transforms of the bodies that moved, and the contacts of the step are copied out ("Contacts").
 
 - Writes from outside are found by comparing: a body keeps what it last took from its node or wrote into it (local pose, pivot, the composed pose above), a shape where it was last put (`ColliderPlacement`). So a setter, a tween, a drag or an undo needs no hook, and what nobody touched is neither remade nor rewritten.
 - The body's own transform or box changed: a **teleport**, velocity kept. Only a parent moved: a static or dynamic body teleports, a kinematic one is **driven** there (`b2Body_SetTargetTransform`) on top of its own velocity, which it gets back after the step; a way too long for Box2D's speed cap is a teleport. What touched a teleported or reshaped body wakes, before and after the step.
 - Parents are read ahead of the step, so a **static or kinematic child of a body that moves in the step follows one step later**.
-- Ownership is read again when a body or a collider comes or leaves, a body type is written, or `Scene::GetMoveCount()` moved.
+- Ownership and the targets of joints are read again when a body or a collider comes or leaves, a body type is written, a joint comes or is repathed, or `Scene::GetMoveCount()` moved.
 - Fields are not compared: a write reaches the live world through a setter or `OnPropertyWritten(field)`; with no field named, a body applies only the fields that differ from what it last took, so an inspector edit of the damping keeps the velocity reached.
 - A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A kinematic body writes nothing it has no velocity for: its node is the exact statement of where it was carried.
-- A component that leaves takes its body or shape at once; what is added waits for the step.
+- A component that leaves takes its body, shape or joint at once; what is added waits for the step.
+
+## Joints
+
+A `JointComponent` joins the bodies of two nodes it names by path; its header and those of the kinds say what the fields mean and their units (`Internal/PhysicsJointSync`).
+
+- A joint is made at a step once both paths lead to a body that is in the world. It goes with either body, with its component or while that is disabled, and is made anew when the paths lead to other bodies. Making or removing one wakes both bodies; without it two that overlap collide again.
+- **The zero** of a joint is how the two bodies are turned against each other as it is made, so what is authored in place stays there.
+- **No joint:** a path to no node, or to one without a `RigidBodyComponent` of its own; both the same body; an anchor or axis Box2D cannot take. A body that is itself refused or not yet made gives no joint and no message of the joint's.
 
 ## Pause, step and statistics
 
@@ -99,7 +107,7 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 
 ## 3D-ready data
 
-Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so a 3D world can read the same content. The 2D world reads x and y of a vector, z of an angular velocity, and the heading of a rotation.
+Every vector field and accessor of a component is 3D (`PhysicsVec3`: a zero z is not written), so a 3D world can read the same content. The 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
 
 ## Hooks (`Box2dRuntime`)
 
