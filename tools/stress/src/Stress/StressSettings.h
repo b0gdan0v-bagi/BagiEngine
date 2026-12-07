@@ -10,13 +10,15 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics)
 #endif
     /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame (CLAUDE.md, "Fixed mode")
     CORE_ENUM(StressMeasure, uint8_t, Work, Cpu)
     CORE_ENUM(StressLanguage, uint8_t, En, Ru)
+    /// What the balls of the scene `physics` do: settled, they rest and fall asleep; shaken, the box moves and none sleeps
+    CORE_ENUM(StressPhysicsMode, uint8_t, Settled, Shaken)
 
     /// The largest object count the app builds (`--stress-count`, `set_count`)
     inline constexpr uint32_t kMaxCount = 4000000;
@@ -36,6 +38,8 @@ namespace BECore::Stress {
     inline constexpr uint32_t kMaxSpriteSize = 1080;
     /// The largest world `--stress-world` takes, in views per side
     inline constexpr uint32_t kMaxWorld = 8;
+    /// The most threads `--stress-physics-threads` takes: Box2D's limit of workers
+    inline constexpr uint32_t kMaxPhysicsThreads = 32;
 
     /// The names of the flags of the command line (the whole spelling, so a message and a test quote it as typed)
     namespace StressFlags {
@@ -54,14 +58,18 @@ namespace BECore::Stress {
         inline constexpr StringView kWorld = "--stress-world";
         inline constexpr StringView kChurn = "--stress-churn";
         inline constexpr StringView kMix = "--stress-mix";
+        inline constexpr StringView kPhysicsMode = "--stress-physics-mode";
+        inline constexpr StringView kPhysicsThreads = "--stress-physics-threads";
     }  // namespace StressFlags
 
-    /// What loads the `sprites` scene beyond its plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
+    /// What loads the `sprites` and `physics` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
     struct StressLoad {
         uint32_t spriteSize = 0;  // the side of every sprite (1..kMaxSpriteSize); 0: each has its own, from the spread of SpriteField
         uint32_t world = 1;       // the field is this many views wide and tall (1..kMaxWorld); above 1 an emulated camera moves over it
         uint32_t churn = 0;       // so many of the oldest sprites are replaced by new ones every update (up to kMaxCount; all when it exceeds the count)
         bool mix = false;         // the objects of the field are sprites, texts, shapes and particle emitters (SpriteField's MixKindOf) on several layers
+        StressPhysicsMode physicsMode = StressPhysicsMode::Shaken;
+        uint32_t physicsThreads = 0;  // the threads the physics world asks for (1..kMaxPhysicsThreads); 0: the engine's own setting
     };
 
     /// What a run is asked to do; the defaults are what a plain `BagiStress` shows
@@ -91,7 +99,7 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, physics, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
@@ -106,6 +114,8 @@ namespace BECore::Stress {
      * | --stress-world= | 1..kMaxWorld |
      * | --stress-churn= | 1..kMaxCount |
      * | --stress-mix | bare flag |
+     * | --stress-physics-mode= | settled, shaken |
+     * | --stress-physics-threads= | 1..kMaxPhysicsThreads |
      *
      * A flag that is wrong (a bad or empty value, a value on a bare flag, no value on a valued one) is an error that names the flag;
      * the caller decides what to do with it, nothing is defaulted silently. Flags of other parts of the program are ignored.
@@ -116,6 +126,7 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressScene scene);
     StringView ToFlagValue(StressMeasure measure);
     StringView ToFlagValue(StressLanguage language);
+    StringView ToFlagValue(StressPhysicsMode mode);
 
     /// The value as the flag and the control API spell it (any case); nullopt for anything else
     Optional<StressScene> ParseScene(StringView text);

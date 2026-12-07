@@ -96,6 +96,74 @@
         </node>
       </nodes>
     </scene>
+    <!-- Balls in a box. Field has the physics world and the component that makes the balls; the walls of Box are one kinematic body, which that component shakes, around the inside that BallField names -->
+    <scene type="Scene" name="StressPhysics" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="PhysicsWorld2DComponent" />
+            <component type="StressPhysicsComponent" />
+          </components>
+        </node>
+        <node name="Box">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RigidBodyComponent" bodyType="Kinematic" />
+          </components>
+          <children>
+            <node name="Left">
+              <components>
+                <component type="TransformComponent" x="120" y="90" />
+                <component type="RectComponent" width="40" height="900" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="Right">
+              <components>
+                <component type="TransformComponent" x="1760" y="90" />
+                <component type="RectComponent" width="40" height="900" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="Top">
+              <components>
+                <component type="TransformComponent" x="160" y="90" />
+                <component type="RectComponent" width="1600" height="40" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+            <node name="Floor">
+              <components>
+                <component type="TransformComponent" x="160" y="950" />
+                <component type="RectComponent" width="1600" height="40" />
+                <component type="QuadRendererComponent">
+                  <color r="90" g="104" b="150" a="255" />
+                </component>
+                <component type="BoxColliderComponent" />
+              </components>
+            </node>
+          </children>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
     <!-- Many RmlUi contexts, each with text at several font sizes (many contexts), and a scrollable panel; only a build with ENGINE_UI_RMLUI lists it and fills it (the component does nothing without) -->
     <scene type="Scene" name="StressRmlUi" viewWidth="1920" viewHeight="1080">
       <nodes>
