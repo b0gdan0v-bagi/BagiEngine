@@ -19,7 +19,6 @@ namespace BECore {
             static constexpr auto pass = "ModelPreview"_intern;
         };
 
-        constexpr StringView kNotLoaded = "The model could not be loaded; the log says why";
         constexpr StringView kNoMesh = "The model has no mesh to draw";
         constexpr StringView kNoTarget = "The renderer cannot make a target to draw the model into";
 

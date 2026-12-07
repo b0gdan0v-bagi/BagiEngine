@@ -28,6 +28,7 @@ namespace BECore {
     class ModelPreview {
     public:
         static constexpr uint32_t kSide = 1024;  ///< of the target, in pixels
+        static constexpr StringView kNotLoaded = "The model could not be loaded; the log says why";
 
         explicit ModelPreview(PoolString path);
         ModelPreview(const ModelPreview&) = delete;
