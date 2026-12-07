@@ -21,7 +21,7 @@ if(ENGINE_BUILD_TESTS)
         SOURCES ${DEMO_TEST_SOURCES}
         WHOLE_ARCHIVE DemoModule
     )
-    be_add_game_control_tests(BagiDemo)
+    be_add_game_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
     be_add_game_cook_test(BagiDemo)
     # BagiDemoScenario.title: sets the title text over the control API and compares the picture with references/title.png
     # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-a-game.md excerpts.

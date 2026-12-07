@@ -1,5 +1,6 @@
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIStrings.h>
 #include <Common/Printers.h>
 #include <tests/DemoSceneFixture.h>
 
@@ -14,6 +15,12 @@ namespace BECore::Demo::Tests {
     /// The scene dropdown of the shipped scenes: what it lists and that a choice, made with the pointer, changes the scene
     class DemoSceneSwitchTest : public DemoSceneFixture {
     protected:
+        void TearDown() override {
+            DemoSceneFixture::TearDown();
+            // The board scene's panel was drawn with no string table, and the keys it missed are recorded for the whole process
+            CoreManager::GetUIStrings().Clear();
+        }
+
         UICanvasComponent& Switcher() const {
             return Component<UICanvasComponent>(kSwitcherNode);
         }

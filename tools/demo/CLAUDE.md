@@ -1,6 +1,6 @@
 # BagiDemo: the engine's demo scene
 
-`BagiDemo` is an executable of the engine repository with an `IGame` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, or with `--board` on `BoardScene`; a dropdown in every scene switches between them. It is **not a benchmark** and nothing measures it (that is `BagiStress`, `tools/stress/CLAUDE.md`), so it is free to change what it shows. How a game plugs into the engine: `src/Modules/Games/CLAUDE.md`.
+`BagiDemo` is an executable of the engine repository with an `IGame` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, or with `--board` on `BoardScene`; a dropdown in every scene switches between them, and so does the control API. It is **not a benchmark** and nothing measures it (that is `BagiStress`, `tools/stress/CLAUDE.md`), so it is free to change what it shows. How a game plugs into the engine: `src/Modules/Games/CLAUDE.md`.
 
 ## Running it
 
@@ -40,6 +40,10 @@ The example of `src/Modules/BECore/Board/`: a board assembled in data that stand
 
 Every scene of `config/SceneConfig.xml`, a new one too, ends with `<node ref="nodes/SceneSwitcher" />`, or there is no way out of it. The dropdown is in the screen document `assets/ui/demo_scene_switcher.ui.xml` and not in `elements` of the node file: its options are made while it runs, and inline elements are saved, so a Save would write them and turn the reference into an inline node. The options appear at the first scene update, so the editor before a Play shows the placeholder. A choice is an action that `DemoGame` answers, so it switches only while the game is active.
 
+## Control API
+
+`DemoGameControl` (`AsControllable()`, owned by `DemoGame`): state `{"scene", "scenes"}`, one action `switch_scene` per scene that does not show; the contract is on the class. The dropdown and the API go through `DemoGame::SwitchScene`, so either moves the state version; a call of `SceneManager::SetActiveScene` past it moves none.
+
 ## The components (`src/Demo/Components/`)
 
 The contract of each is on its class.
@@ -61,5 +65,5 @@ The contract of each is on its class.
 
 - `DemoTests` (`tests/`): `DemoSceneFixture.h` is the shipped scene, sprite library and bindings (from the source folder: the test environment mounts no config of the demo) on a `RecordingRenderer` the size of the view, with clicks on the panel through `UIInput`; the configs are checked here and not in `BagiEngineTests`, which does not link the demo's classes. `DemoGuideTweenTest` loads the example scene of the tween page (`docs/guide/examples/tween/`) and pins where its three movers are after a fixed time. `DemoGuideActionTest` loads the example of the input page (`docs/guide/examples/input-actions/`): a press on its pad bursts the emitter, one beside the pad does not. `DemoTutorialTest` plays the tour to its end over the shipped scene, giving the component the library and the strings from the source folder (`DemoTutorialComponent::Use`: the test environment mounts no config of the demo). `DemoBoardTest` plays the board scene through its buttons and with the pointer, giving the board a loader of the node files in the source folder and every sprite a texture that needs no asset. `DemoSaveTest` saves a copy of the shipped scene file after a title edit: the diff is that line alone, so a component that changes a reflected field while it runs, or at attach, shows there.
 - `DemoSceneSwitchTest` (in `DemoTests`) holds every shipped scene to having the switcher and switches there and back with clicks.
-- `BagiDemoControlSmoke` is the engine's generic control smoke (`tools/control/tests/smoke.py`), `BagiDemoCookVerify` cooks the demo's content.
+- `BagiDemoControlSmoke` (`tests/demo_smoke.py`) is the engine's generic control smoke (`tools/control/tests/smoke.py`) and a switch of the scene there and back; `DemoGameControlTest` holds the control API. `BagiDemoCookVerify` cooks the demo's content.
 - `BagiDemoScenario.title` (`tests/scenarios/title.jsonl`) pins the title text written over `scene_set` and what the first frames draw: the screenshot is compared with `references/title.png` at `threshold` 24 and `maxShare` 0.2%, chosen to absorb another machine's anti-aliasing (taken and checked on macOS only) and to fail a changed word; `bagi_play.py <exe> <file> --update` retakes it and the PNG is reviewed like code. `BagiDemoScenario.board` steps the script, reads `board_state` and clicks a tile at the place it answered. `BagiDemoGuideScript.<name>` run the Python of the guide (`docs/guide/scripts/`).

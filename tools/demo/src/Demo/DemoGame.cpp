@@ -28,6 +28,7 @@ namespace BECore::Demo {
     }
 
     void DemoGame::Start() {
+        _control.NoteChange();
         Subscribe<InputEvents::ActionEvent, &DemoGame::OnAction>(this);
     }
 
@@ -36,7 +37,12 @@ namespace BECore::Demo {
     }
 
     void DemoGame::SwitchScene(PoolString name) {
-        CoreManager::GetSceneManager().SetActiveScene(name);
+        SceneManager& scenes = CoreManager::GetSceneManager();
+        const Scene* shown = scenes.GetActiveScene();
+        scenes.SetActiveScene(name);
+        if (scenes.GetActiveScene() != shown) {
+            _control.NoteChange();
+        }
     }
 
     void DemoGame::OnAction(const InputEvents::ActionEvent& e) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Demo/DemoGameControl.h>
 #include <Events/SubscriptionHolder.h>
 #include <Games/IGame.h>
 
@@ -11,7 +12,8 @@ namespace BECore::Demo {
 
     /**
      * @brief The IGame of BagiDemo: no rules and no state, only which scene shows: at the start the demo's own or with DemoBoardNames::flag the board's,
-     * then the one its dropdown asks for. Everything else the demo does is a component of a scene, so what a person edits in the editor is what runs.
+     * then the one its dropdown or the control API asks for. Everything else the demo does is a component of a scene, so what a person edits in the
+     * editor is what runs.
      */
     class DemoGame : public IGame, public SubscriptionHolder {
         BE_CLASS(DemoGame)
@@ -23,12 +25,17 @@ namespace BECore::Demo {
         PoolString GetSceneName() const override;
         void Start() override;
         void Stop() override;
+        IControllableGame* AsControllable() override {
+            return &_control;
+        }
 
         /// Shows the loaded scene @p name; the one that shows already changes nothing
         void SwitchScene(PoolString name);
 
     private:
         void OnAction(const InputEvents::ActionEvent& e);
+
+        DemoGameControl _control{*this};
     };
 
 }  // namespace BECore::Demo
