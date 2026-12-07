@@ -331,6 +331,41 @@ namespace BECore {
         return ok;
     }
 
+    bool ConfigManager::SaveConfigText(PoolString name, StringView text) {
+        BE_PROFILE_SCOPE("ConfigManager::SaveConfigText");
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text);
+        {
+            LockGuard lock(_writeMutex);
+            auto it = _configs.find(name);
+            if (it == _configs.end() || it->second.binary || !doc) {
+                const StringView reason = it == _configs.end() ? "is not found" : it->second.binary ? "is a binary file" : "would not parse";
+                LOG_ERROR("[ConfigManager] SaveConfigText: config '{}' {}, nothing is written", name.ToStringView(), reason);
+                return false;
+            }
+            auto& entry = it->second;
+            const Path target = GetFileSystem().WriteTarget(entry.filePath);
+            // The rename that ends an atomic write would put a plain file in the place of a link, so the bytes go to the file it names.
+            // The entry keeps the link: the watcher and GetConfigFilePath know the config by that path
+            Path destination = target;
+            if (IsSymbolicLink(target)) {
+                if (auto linked = CanonicalPath(target)) {
+                    destination = Path(eastl::move(*linked));
+                }
+            }
+            if (const auto written = WriteFileAtomically(destination.View(), text); !written) {
+                LOG_ERROR("[ConfigManager] Failed to save config '{}' to {}: {}", name.ToStringView(), destination.View(), written.error());
+                return false;
+            }
+            entry.doc = doc;
+            entry.filePath = target;
+            entry.fileHash = HashFileOnDisk(entry.filePath);
+            LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
+        }
+        ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Saved);  // the lock is released: a subscriber may call the manager
+        return true;
+    }
+
     bool ConfigManager::ReloadConfig(PoolString name) {
         BE_PROFILE_SCOPE("ConfigManager::ReloadConfig");
         ASSERT(_initialized.load(std::memory_order_acquire));

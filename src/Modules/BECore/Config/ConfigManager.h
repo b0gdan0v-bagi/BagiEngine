@@ -34,7 +34,7 @@ namespace BECore {
      * editor calls: `Config/CLAUDE.md`.
      *
      * A `.bin` is a stamped binary document (`CheckContentStamp`), read through CreateDeserializer() only. What is XML-only for it:
-     * GetConfig() (an invalid node), SaveConfig(), ReloadConfig() and the hot reload of a changed file.
+     * GetConfig() (an invalid node), SaveConfig(), SaveConfigText(), ReloadConfig() and the hot reload of a changed file.
      */
     class ConfigManager {
     public:
@@ -114,6 +114,14 @@ namespace BECore {
         /// Writes the cached document back to the file it was loaded from, then emits ConfigEvents::ConfigChangedEvent; a `.bin` config is read-only: false, one `LOG_ERROR`
         bool SaveConfig(PoolString name);
 
+        /**
+         * @brief SaveConfig for a caller that wrote the file's text itself: the file gets @p text byte for byte (into the content overlay, when there is one)
+         *
+         * The cached document becomes the parse of @p text and ConfigEvents::ConfigChangedEvent is emitted with the cause `Saved`. False, one `LOG_ERROR` and nothing changed for an unknown or a
+         * `.bin` config, a text that does not parse and a failed write.
+         */
+        bool SaveConfigText(PoolString name, StringView text);
+
         /// Replaces the cached document with the file's current content and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before is stale after it. A `.bin` config is not reloaded: false,
         /// one `LOG_ERROR`
         bool ReloadConfig(PoolString name);
@@ -136,7 +144,7 @@ namespace BECore {
         struct ConfigEntry {
             IntrusivePtr<XmlDocument> doc;  ///< null for a `.bin`
             Path filePath;
-            uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, SaveConfig and ReloadConfig
+            uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, SaveConfig, SaveConfigText and ReloadConfig
             BinaryContent content;  ///< a `.bin`: the validated file, never replaced; a deserializer borrows its `bytes` and `strings` (a `Vector`'s block stays when the entry is moved)
             bool binary = false;
         };

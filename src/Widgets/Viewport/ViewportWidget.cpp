@@ -140,9 +140,14 @@ namespace BECore {
         Subscribe<EditorCommandEvent, &ViewportWidget::OnCommand>(this);
         Subscribe<SceneSelectionChangedEvent, &ViewportWidget::OnSelectionChanged>(this);
         Subscribe<UIElementSelectedEvent, &ViewportWidget::OnUIElementSelected>(this);
+        Subscribe<ViewportTextFitHighlightEvent, &ViewportWidget::OnTextFitHighlight>(this);
         Subscribe<ScenesWillRestoreEvent, &ViewportWidget::OnScenesWillRestore>(this);
         _panelHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kViewport, *this);
         return true;
+    }
+
+    void ViewportWidget::OnTextFitHighlight(const ViewportTextFitHighlightEvent& event) {
+        _highlightTextFit = event.enabled;
     }
 
     void ViewportWidget::OnUIElementSelected(const UIElementSelectedEvent& event) {
@@ -501,16 +506,18 @@ namespace BECore {
             }
         }
 
-        // The UI debug overlays go over the touch targets; nothing is collected or validated while all four are off
-        const bool uiDebug = scene && ViewportUIDebug::AnyOn(overlays);
+        // The UI debug overlays go over the touch targets; nothing is collected or validated while all four and the text-fit highlight are off
+        const bool anyOverlay = scene && ViewportUIDebug::AnyOn(overlays);
+        const bool uiDebug = anyOverlay || (scene && _highlightTextFit);
         if (uiDebug) {
-            _uiDebug.Collect(scene, [&toolbar](const SceneNode* node) { return toolbar.IsCanvasEnabled(node); });
-            _uiDebug.Draw(*drawList, frame, overlays, hovered, mouse);
+            // The canvas switches belong to the four overlays: with none on they are out of sight and switch nothing off
+            _uiDebug.Collect(scene, [&toolbar, anyOverlay](const SceneNode* node) { return !anyOverlay || toolbar.IsCanvasEnabled(node); });
+            _uiDebug.Draw(*drawList, frame, overlays, _highlightTextFit, hovered, mouse);
         } else {
             _uiDebug.Release();
         }
         // An empty list while the four are off: the Overlays popup lists the canvases only while one of them is on
-        toolbar.PublishCanvases(scene, _uiDebug.GetCanvasRows());
+        toolbar.PublishCanvases(scene, anyOverlay ? _uiDebug.GetCanvasRows() : Span<const CanvasSwitchRow>{});
 
         // The selected element in the shapes checked in the popup, nothing is probed while none is
         _uiShapes.SetShapes(toolbar.GetShapeMask(), toolbar.IsLandscapeShapes());

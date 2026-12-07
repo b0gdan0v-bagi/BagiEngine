@@ -85,6 +85,71 @@ namespace BECore::Tests {
         EXPECT_EQ(String(_manager.GetConfig(kHot).GetPugiNode().attribute("extra").as_string()), "saved");
     }
 
+    TEST_F(ConfigHotReloadTest, SaveConfigTextWritesTheBytesGivenAndItsEchoEmitsNothing) {
+        StartOnFake();
+        ChangeRecorder recorder;
+        constexpr StringView kText = "<?xml version='1.0'?>\r\n<!-- kept -->\r\n<HotConfig   value='written' />";
+
+        ASSERT_TRUE(_manager.SaveConfigText(kHot, kText));
+
+        EXPECT_EQ(ReadFile(HotPath()), kText);
+        EXPECT_EQ(HotValue(), "written");
+        ASSERT_EQ(recorder.causes.size(), 1u);
+        EXPECT_EQ(recorder.causes[0], ConfigEvents::ConfigChangeCause::Saved);
+        PostAndSettle(HotPath());
+        EXPECT_EQ(recorder.names.size(), 1u) << "the echo of the save";
+    }
+
+    TEST_F(ConfigHotReloadTest, SaveConfigTextRefusesAnUnknownNameAndATextThatDoesNotParse) {
+        ChangeRecorder recorder;
+        const LogRecorder log;
+
+        EXPECT_FALSE(_manager.SaveConfigText("NoSuchConfig"_intern, kHotText));
+        EXPECT_FALSE(_manager.SaveConfigText(kHot, "<HotConfig value=\"broken\">"));
+
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"SaveConfigText"}), 2u);
+        EXPECT_EQ(ReadFile(HotPath()), kHotText);
+        EXPECT_EQ(HotValue(), "one");
+        EXPECT_TRUE(recorder.names.empty());
+    }
+
+    TEST_F(ConfigHotReloadTest, SaveConfigTextThroughASymbolicLinkKeepsTheLinkAsTheConfigsFile) {
+        const TestTempFolder elsewhere("cfg_hot_linked");
+        const Path linked(elsewhere.Write("linked.xml", String(kHotText)));
+        const auto removed = RemoveFile(HotPath());
+        ASSERT_TRUE(removed) << removed.error().c_str();
+        CreateSymlink(HotPath(), linked);
+        StartOnFake();
+        ChangeRecorder recorder;
+
+        ASSERT_TRUE(_manager.SaveConfigText(kHot, "<HotConfig value=\"saved\"/>\n"));
+
+        EXPECT_TRUE(IsSymbolicLink(HotPath()));
+        EXPECT_EQ(ReadFile(linked), "<HotConfig value=\"saved\"/>\n");
+        EXPECT_EQ(_manager.GetConfigFilePath(kHot), HotPath());
+        PostAndSettle(HotPath());
+        WriteFile(HotPath(), "<HotConfig value=\"two\"/>\n");
+        PostAndSettle(HotPath());
+        EXPECT_EQ(HotValue(), "two");
+        EXPECT_EQ(recorder.names.size(), 2u) << "the save and the later edit";
+    }
+
+    TEST_F(ConfigHotReloadTest, SaveConfigTextWritesIntoTheContentOverlay) {
+        const Path overlay = TestTempDirectory("cfg_hot_overlay");
+        MakeEmptyDirectory(overlay);
+        const auto set = _fileSystem.SetContentOverlay(overlay);
+        ASSERT_TRUE(set) << set.error().c_str();
+
+        ASSERT_TRUE(_manager.SaveConfigText(kHot, "<HotConfig value=\"overlaid\"/>"));
+
+        EXPECT_EQ(ReadFile(HotPath()), kHotText);
+        const Path written = _manager.GetConfigFilePath(kHot);
+        EXPECT_NE(written, HotPath());
+        EXPECT_EQ(ReadFile(written), "<HotConfig value=\"overlaid\"/>");
+        RemoveDirectory(overlay);
+    }
+
     TEST_F(ConfigHotReloadTest, ARewriteWithTheSameTextEmitsNothing) {
         StartOnFake();
         ChangeRecorder recorder;

@@ -5,6 +5,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UILayoutValidator.h>
+#include <BECore/UI/UIStrings.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
@@ -201,9 +202,13 @@ namespace BECore {
         state.elementsValid = true;
     }
 
-    void ViewportUIDebug::RefreshFindings(CanvasState& state, float minTouchSize) const {
+    bool ViewportUIDebug::IsDrawn(const FindingMark& mark) const {
+        return _allFindings || mark.kind == UILayoutIssueKind::TextDoesNotFit;
+    }
+
+    void ViewportUIDebug::RefreshFindings(CanvasState& state) const {
         const UICanvasLayout& layout = state.canvas->GetLayout();
-        const Vector<UILayoutIssue>& issues = state.findings.Get(layout, minTouchSize);
+        const Vector<UILayoutIssue>& issues = state.findings.Get(layout, _query);
         if (state.findingsValid && state.findingRuns == state.findings.GetValidationRuns()) {
             return;
         }
@@ -229,12 +234,14 @@ namespace BECore {
         }
     }
 
-    void ViewportUIDebug::Draw(ImDrawList& drawList, const ViewportFrame& frame, const PreviewOverlays& overlays, bool hovered, const ImVec2& mouse) {
+    void ViewportUIDebug::Draw(ImDrawList& drawList, const ViewportFrame& frame, const PreviewOverlays& overlays, bool textFit, bool hovered, const ImVec2& mouse) {
         _hoverElement.reset();
         _hoverFinding.reset();
         const Optional<HoverFinding> listHover = _listHover;
         _listHover.reset();
-        _minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
+        _query = {CoreManager::GetUIEnvironment().GetSettings().minTouchSize, CoreManager::GetUIStrings().GetVersion(), textFit};
+        _allFindings = overlays.findings;
+        const bool findings = overlays.findings || textFit;
         const bool elements = overlays.elementRects || overlays.anchors;
 
         for (CanvasState& state : _states) {
@@ -244,15 +251,15 @@ namespace BECore {
             if (elements) {
                 RefreshElements(state);
             }
-            if (overlays.findings) {
-                RefreshFindings(state, _minTouchSize);
+            if (findings) {
+                RefreshFindings(state);
             }
         }
 
         if (hovered && elements) {
             FindHoverElement(frame, mouse);
         }
-        if (hovered && overlays.findings) {
+        if (hovered && findings) {
             // The smallest finding under the pointer, so one inside another stays reachable
             const Vec2 target = frame.ToTarget(mouse);
             const float slop = kFindingHitSlop / frame.scale;
@@ -265,7 +272,7 @@ namespace BECore {
                 for (size_t index = 0; index < state.findingMarks.size(); ++index) {
                     const Rect& rect = state.findingMarks[index].rect;
                     const float area = rect.w * rect.h;
-                    if (Contains(rect, target, slop) && (!_hoverFinding || area < smallest)) {
+                    if (IsDrawn(state.findingMarks[index]) && Contains(rect, target, slop) && (!_hoverFinding || area < smallest)) {
                         _hoverFinding = HoverFinding{canvas, index};
                         smallest = area;
                     }
@@ -287,7 +294,7 @@ namespace BECore {
         if (_hoverElement) {
             DrawHoveredElement(drawList, frame, overlays.anchors);
         }
-        if (overlays.findings) {
+        if (findings) {
             for (size_t index = 0; index < _states.size(); ++index) {
                 const CanvasState& state = _states[index];
                 if (IsShown(state) && state.findingsValid) {
@@ -339,6 +346,9 @@ namespace BECore {
     void ViewportUIDebug::DrawFindings(ImDrawList& drawList, const ViewportFrame& frame, const CanvasState& state, int64_t hoveredIndex) const {
         for (size_t index = 0; index < state.findingMarks.size(); ++index) {
             const FindingMark& mark = state.findingMarks[index];
+            if (!IsDrawn(mark)) {
+                continue;
+            }
             const ImU32 color = kFindingColors[static_cast<size_t>(mark.kind)];
             const auto [min, max] = Corners(frame, mark.rect);
             drawList.AddRectFilled(min, max, WithAlpha(color, kFindingFillAlpha));
@@ -360,7 +370,7 @@ namespace BECore {
                 continue;
             }
             any = true;
-            const Vector<UILayoutIssue>& issues = state.findings.Get(state.canvas->GetLayout(), _minTouchSize);
+            const Vector<UILayoutIssue>& issues = state.findings.Get(state.canvas->GetLayout(), _query);
             const char* const name = state.name.Empty() ? kUnnamed : state.name.CStr();
             ImGui::PushID(state.node);
             if (ImGui::TreeNodeEx("##canvas", ImGuiTreeNodeFlags_DefaultOpen, "%s (%zu)", name, issues.size())) {
@@ -396,7 +406,7 @@ namespace BECore {
         }
         CanvasState& state = _states[_hoverFinding->canvas];
         // The cache answers again without validating: nothing changed since Draw()
-        const Vector<UILayoutIssue>& issues = state.findings.Get(state.canvas->GetLayout(), _minTouchSize);
+        const Vector<UILayoutIssue>& issues = state.findings.Get(state.canvas->GetLayout(), _query);
         if (_hoverFinding->index >= issues.size()) {
             return false;
         }

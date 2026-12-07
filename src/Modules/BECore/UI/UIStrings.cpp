@@ -61,6 +61,14 @@ namespace BECore {
         return true;
     }
 
+    bool UIStrings::Remove(PoolString language, StringView key) {
+        if (!_tables.Remove(language, key)) {
+            return false;
+        }
+        _tables.Touch();
+        return true;
+    }
+
     void UIStrings::SetDefaultLanguage(PoolString language) {
         if (_tables.SetDefault(language)) {
             SyncLanguageView();
@@ -88,8 +96,8 @@ namespace BECore {
         return text ? Optional<StringView>(StringView(text->data(), text->size())) : std::nullopt;
     }
 
-    bool UIStrings::HasReferences(StringView text) {
-        for (size_t i = 0; i < text.size(); ++i) {
+    Optional<UIStrings::Reference> UIStrings::FindReference(StringView text, size_t from) {
+        for (size_t i = from; i < text.size(); ++i) {
             if (text[i] != '{') {
                 continue;
             }
@@ -97,11 +105,12 @@ namespace BECore {
                 ++i;  // `{{` is a literal brace, and a `#` after it is not a reference
                 continue;
             }
-            if (ReferenceEnd(text, i) != StringView::npos) {
-                return true;
+            const size_t close = ReferenceEnd(text, i);
+            if (close != StringView::npos) {
+                return Reference{i, close + 1, text.substr(i + 2, close - i - 2)};
             }
         }
-        return false;
+        return std::nullopt;
     }
 
     void UIStrings::RecordMissing(StringView key) {
@@ -117,31 +126,18 @@ namespace BECore {
     template <typename TString>
     void UIStrings::ResolveInto(StringView text, TString& result) {
         result.clear();
-        for (size_t i = 0; i < text.size(); ++i) {
-            const char c = text[i];
-            if (c != '{') {
-                result += c;
-                continue;
-            }
-            if (i + 1 < text.size() && text[i + 1] == '{') {
-                result.append("{{");  // left for the variable step
-                ++i;
-                continue;
-            }
-            const size_t close = ReferenceEnd(text, i);
-            if (close == StringView::npos) {
-                result += c;
-                continue;
-            }
-            const StringView key = text.substr(i + 2, close - i - 2);
-            if (const auto found = Find(key)) {
+        size_t copied = 0;
+        while (const auto reference = FindReference(text, copied)) {
+            result.append(text.data() + copied, reference->begin - copied);
+            if (const auto found = Find(reference->key)) {
                 result.append(found->data(), found->size());
             } else {
-                RecordMissing(key);
-                result.append(key.data(), key.size());
+                RecordMissing(reference->key);
+                result.append(reference->key.data(), reference->key.size());
             }
-            i = close;
+            copied = reference->end;
         }
+        result.append(text.data() + copied, text.size() - copied);
     }
 
     String UIStrings::Resolve(StringView text) {

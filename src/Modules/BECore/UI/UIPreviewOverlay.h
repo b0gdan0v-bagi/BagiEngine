@@ -118,6 +118,17 @@ namespace BECore {
         [[nodiscard]] static Rect ContentBounds(const UICanvasResolved& resolved);
     };
 
+    /// What the issues of a canvas depend on besides its layout
+    struct UIFindingsQuery {
+        float minTouchSize = 32.0f;
+        /// `UIStrings::GetVersion()`: a switch of the language changes the texts and runs no layout
+        uint64_t stringsVersion = 0;
+        /// `UILayoutValidatorOptions::reportCutText`
+        bool reportCutText = false;
+
+        [[nodiscard]] bool operator==(const UIFindingsQuery&) const = default;
+    };
+
     /**
      * @brief The validator's issues of one canvas, kept until something that they depend on changes, so a steady frame validates nothing.
      *
@@ -126,8 +137,12 @@ namespace BECore {
      */
     class UIFindingsCache {
     public:
-        /// The issues of @p canvas for @p minTouchSize; empty for a canvas that has no layout yet. The reference is valid until the next call.
-        [[nodiscard]] const Vector<UILayoutIssue>& Get(const UICanvasLayout& canvas, float minTouchSize);
+        /// The issues of @p canvas for @p query; empty for a canvas that has no layout yet. The reference is valid until the next call.
+        [[nodiscard]] const Vector<UILayoutIssue>& Get(const UICanvasLayout& canvas, const UIFindingsQuery& query);
+
+        [[deprecated("use Get(canvas, UIFindingsQuery)")]] [[nodiscard]] const Vector<UILayoutIssue>& Get(const UICanvasLayout& canvas, float minTouchSize) {
+            return Get(canvas, UIFindingsQuery{.minTouchSize = minTouchSize});
+        }
 
         /// Forgets the issues, so the next Get() validates
         void Reset();
@@ -140,7 +155,7 @@ namespace BECore {
     private:
         const UICanvasLayout* _canvas = nullptr;
         uint32_t _layoutRuns = 0;
-        float _minTouchSize = 0.0f;
+        UIFindingsQuery _query;
         bool _hasIssues = false;
         uint32_t _validationRuns = 0;
         Vector<UILayoutIssue> _issues;

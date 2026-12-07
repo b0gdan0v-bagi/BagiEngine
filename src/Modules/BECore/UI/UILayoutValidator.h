@@ -40,6 +40,8 @@ namespace BECore {
         /// descendants are not looked at. Meant for an `extendToOutput` canvas: on any other canvas `viewBounds` is `bounds`, so everything overlaps. The caller names the
         /// elements (a screen test lists its bar row), the element has no flag of its own. Empty (the default): not checked.
         Vector<PoolString> keepOffView;
+        /// Report TextDoesNotFit for a content that is cut or shrunk to its limit too, which by design is no defect: a translator wants to see it
+        bool reportCutText = false;
     };
 
     /**
