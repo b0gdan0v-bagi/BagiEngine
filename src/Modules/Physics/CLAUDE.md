@@ -2,7 +2,7 @@
 
 ## Overview
 
-2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
+2D physics over Box2D (vendored in `src/Modules/box2d/`): the components of a scene's physics world, and under them the process-wide hooks and the bridge from Box2D's tasks to a `ThreadPool`. **Only this module includes Box2D** (and its tests). BECore knows nothing of it, and a game uses `PhysicsWorld2D.h`, `PhysicsContacts.h`, `PhysicsDebugDraw.h`, `PhysicsVec3.h` and `Components/`, which include no `box2d/` header (`box2d` is linked `PRIVATE`); the headers that do are in `Internal/`, for the sources of this module and its tests. Links `BECoreModule` and `TaskSystemModule`; `RuntimeModule` links it, and every executable of `be_link_engine` links it `WHOLE_ARCHIVE`.
 
 ## World (`PhysicsWorld2D`)
 
@@ -73,6 +73,7 @@ In the simulation pass (after the fixed one): what came and went (a world just b
 
 - Layers of the options: shape outlines in Box2D's colours, which tell the body type and sleep apart; contact points and normals; the boxes of the broad phase; joints, however they were made.
 - Box2D's callbacks fill a buffer of triangles that the world keeps (`Internal/PhysicsDebugGeometry`), drawn by one `DrawGeometry()` call outside the draw counters, so the frame statistics stay those of the scene.
+- The control method `physics_debug_draw {enabled?, shapes?, bounds?, contacts?, joints?}` (`PhysicsDebugControl`, registered by `Application`) sets what is given and answers every option; a given one that is no boolean is `invalid_params` and changes nothing. A headless `screenshot` shows the result.
 - Not shown: text (separations, masses, names). Box2D finds bodies by their shapes in the render output, so a joint or a contact of bodies with none there is left out.
 - While a scene has no Box2D world (never stepped, or dropped) the `shapes` layer outlines the colliders from the components, placed by the functions of the step; what a world would refuse is left out and nothing is logged or changed. There are no contacts, AABBs, joints or sleep state then, and a dynamic body shows as awake.
 

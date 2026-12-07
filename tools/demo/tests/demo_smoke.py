@@ -1,7 +1,7 @@
 """Control smoke test of BagiDemo (the ctest entry BagiDemoControlSmoke, `be_add_game_control_tests`).
 
 The scenarios of tools/control/tests/smoke.py and one of the demo's own on the manual clock: the dropdown switches to the board scene, `perform_action`
-switches back, and neither leaves a Warning or Error in the log. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+switches back, the physics debug draw goes on and off, and none of it leaves a Warning or Error in the log. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import os
@@ -33,6 +33,14 @@ def check_shown(client: BagiControlClient, scene: str, element: str) -> None:
     check(switcher is not None and switcher["selectedValue"] == scene, f"the dropdown of {scene} does not have it chosen: {switcher}")
 
 
+def check_physics_debug_draw(client: BagiControlClient) -> None:
+    """The method is registered in a real executable; what it draws is the engine tests' business."""
+    for enabled in (True, False):
+        answer = client.call("physics_debug_draw", {"enabled": enabled})
+        check(answer["enabled"] is enabled, f"physics_debug_draw answered {answer} to enabled={enabled}")
+        client.call("step")
+
+
 def check_scene_switch(client: BagiControlClient, headless: bool) -> None:
     mark = client.call("log_mark")["mark"]
     client.call("step", {"frames": 2})
@@ -51,6 +59,7 @@ def check_scene_switch(client: BagiControlClient, headless: bool) -> None:
     client.call("step")
     check_state_push(client, back)
     check_shown(client, DEMO_SCENE, DEMO_BUTTON)
+    check_physics_debug_draw(client)
 
     log = client.call("log_since", {"mark": mark})
     check(not log["lines"] and not log["dropped"], f"the switch of scenes logged: {log['lines']}")

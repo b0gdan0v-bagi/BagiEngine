@@ -38,6 +38,7 @@
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
 #include <Games/ReplayControl.h>
+#include <Physics/PhysicsDebugControl.h>
 #include <TaskSystem/TaskManager.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/WebSocketServer.h>
@@ -231,6 +232,9 @@ namespace BECore {
                 play.RequestPlay();
             }
         }
+
+        // Here and not in CoreManager with the other methods: BECore knows nothing of the physics
+        RegisterPhysicsDebugControl(CoreManager::GetControlService());
 
         // After OnApplicationInit: the game reads its configs and registers control methods.
         GameManager::GetInstance().Initialize();

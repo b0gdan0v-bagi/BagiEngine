@@ -9,11 +9,12 @@ namespace BECore {
     struct PhysicsDebugDrawOptions {
         BE_CLASS(PhysicsDebugDrawOptions)
 
-        BE_REFLECT_FIELD bool enabled = false;  // nothing below is drawn without it
-        BE_REFLECT_FIELD bool shapes = true;
+        // In key order: this is also the answer of `physics_debug_draw`, written as declared
         BE_REFLECT_FIELD bool bounds = false;   // the boxes the broad phase tests
         BE_REFLECT_FIELD bool contacts = true;  // points and normals
+        BE_REFLECT_FIELD bool enabled = false;  // nothing of the others is drawn without it
         BE_REFLECT_FIELD bool joints = true;
+        BE_REFLECT_FIELD bool shapes = true;
     };
 
     /// The options of the process, the same for every scene and across a Play and a Stop; not saved. Main thread only
