@@ -7,6 +7,7 @@
     python3 <engine>/tools/arena/arena.py [--root DIR] threads <run> <n>
     python3 <engine>/tools/arena/arena.py [--root DIR] list [--json]
     python3 <engine>/tools/arena/arena.py [--root DIR] report <run>
+    python3 <engine>/tools/arena/arena.py [--root DIR] pack <run>
 
 Exit code: 0 done, 2 refused (wrong arguments, an invalid task, a refused command; nothing was changed), 1 an error
 (also `schema --check` of a stale schema file).
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import arena_host  # noqa: E402
 import arena_list  # noqa: E402
+import arena_pack  # noqa: E402
 import arena_project  # noqa: E402
 import arena_run  # noqa: E402
 import arena_schema  # noqa: E402
@@ -102,6 +104,11 @@ def command_report(options) -> int:
     return EXIT_DONE
 
 
+def command_pack(options) -> int:
+    say(str(arena_pack.pack(arena_worker.run_folder(project_of(options), options.id))))
+    return EXIT_DONE
+
+
 def command_worker(options) -> int:
     return arena_worker.work(Path(options.folder))
 
@@ -135,6 +142,9 @@ def parser() -> argparse.ArgumentParser:
     report = commands.add_parser("report", help="print the report of a run")
     report.add_argument("id", metavar="run")
     report.set_defaults(run=command_report)
+    packed = commands.add_parser("pack", help="write the small result pack of a run, to take elsewhere; prints its folder")
+    packed.add_argument("id", metavar="run")
+    packed.set_defaults(run=command_pack)
     worker = commands.add_parser("_worker")  # what `start` and `resume` run from a run's own copy of the runner
     worker.add_argument("folder")
     worker.set_defaults(run=command_worker)
