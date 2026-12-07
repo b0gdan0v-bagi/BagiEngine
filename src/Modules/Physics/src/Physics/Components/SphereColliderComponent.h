@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec2.h>
+#include <BECore/Memory/Pooled.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <EASTL/algorithm.h>
 #include <Physics/Components/ColliderComponent.h>
@@ -11,6 +12,8 @@ namespace BECore {
     class SphereColliderComponent : public ColliderComponent {
         BE_CLASS(SphereColliderComponent, ICON = circle, CATEGORY = physics)
     public:
+        BE_POOLED_SINGLE_THREAD(SphereColliderComponent)
+
         SphereColliderComponent() = default;
         ~SphereColliderComponent() override = default;
 

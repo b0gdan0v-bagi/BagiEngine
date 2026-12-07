@@ -4,9 +4,12 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scene/Scene.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressRunComponent.gen.hpp>
+#include <Physics/PhysicsSimulation.h>
+#include <Physics/PhysicsWorld2D.h>
 #include <Stress/StressGame.h>
 
 namespace BECore::Stress {
@@ -47,30 +50,52 @@ namespace BECore::Stress {
         }
     }
 
-    const FrameStats* StressRunComponent::TakeNewFrame() {
+    PhysicsNumbers StressRunComponent::ReadPhysics() {
+        const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
+        PhysicsNumbers physics;
+        // Box2D keeps the time of its last step, which is of this frame only when the frame stepped
+        physics.stepMs = report.steps != _seenSteps ? static_cast<double>(report.stepMs) : 0.0;
+        physics.contacts = report.contacts;
+        physics.awakeBodies = report.awakeBodies;
+        _seenSteps = report.steps;
+        return physics;
+    }
+
+    Optional<StressSample> StressRunComponent::TakeNewSample() {
+        // The statistics seen now are of the frame of the update before, so the physics read then goes with them
+        const PhysicsNumbers physics = eastl::exchange(_physics, ReadPhysics());
         const FrameStats* last = CoreManager::GetFrameStats().GetLast();
         if (last == nullptr || last->frame == _lastTaken) {
-            return nullptr;
+            return std::nullopt;
         }
         _lastTaken = last->frame;
-        return last->paused ? nullptr : last;
+        // A held frame is one the game did not advance in
+        if (last->paused || last->frame < _firstMeasured) {
+            return std::nullopt;
+        }
+        StressSample sample = SampleOf(*last);
+        sample.physics = physics;
+        return sample;
     }
 
     void StressRunComponent::UpdateFixed(const StressGame& game) {
         const StressSettings& settings = game.GetSettings();
         const StressState& state = game.GetState();
-        if (state.Version() != _seenVersion) {
-            // The frame that notices a change is the one that builds what it changed (this update runs inside the frame after the last finished
-            // one); the warm-up runs after it. The samples taken so far were of another scene or count: they go, and the buffer is made once
-            // (a Reserve that has the room allocates nothing)
+        const bool changed = state.Version() != _seenVersion;
+        if (changed) {
+            // The samples taken so far were of another scene or count: they go, and the buffer is made once (a Reserve that has the room
+            // allocates nothing)
             _seenVersion = state.Version();
-            _firstMeasured = CoreManager::GetFrameStats().GetFrameCount() + 1 + settings.warmup + 1;
             _recorder.Reserve(settings.frames);
         }
+        if (changed || !game.IsReadyToMeasure()) {
+            // The frame that notices a change is the one that builds what it changed (this update runs inside the frame after the last finished
+            // one); the warm-up runs after it, and after the last frame of a scene that is not ready yet
+            _firstMeasured = CoreManager::GetFrameStats().GetOpenFrameNumber() + settings.warmup + 1;
+        }
 
-        const FrameStats* frame = TakeNewFrame();
-        if (frame != nullptr && frame->frame >= _firstMeasured) {
-            _recorder.Add(SampleOf(*frame));
+        if (const Optional<StressSample> sample = TakeNewSample()) {
+            _recorder.Add(*sample);
         }
         if (_recorder.Size() >= settings.frames) {
             FinishFixed(game);
@@ -82,16 +107,24 @@ namespace BECore::Stress {
         if (!_ramp) {
             _ramp.emplace(settings.measure, settings.budgetMs);  // the state already shows kRampStart (StressGame)
         }
-        const FrameStats* frame = TakeNewFrame();
-        if (frame == nullptr) {
+        if (!game.IsReadyToMeasure()) {
+            _firstMeasured = CoreManager::GetFrameStats().GetOpenFrameNumber() + 1;
+        }
+        const Optional<StressSample> sample = TakeNewSample();
+        if (!sample) {
             return;
         }
-        const RampNext next = _ramp->OnFrame(SampleOf(*frame));
+        const RampNext next = _ramp->OnFrame(*sample);
         if (next.done) {
             FinishRamp(game);
         } else {
             game.GetState().SetCount(next.count);  // the scene builds it in this frame or the next; the settle frames cover that
         }
+    }
+
+    uint32_t StressRunComponent::GetPhysicsThreads() const {
+        const PhysicsWorld2D* const physics = GetScene().FindSystem<PhysicsWorld2D>();
+        return physics != nullptr ? physics->GetThreadCount() : 0;
     }
 
     bool StressRunComponent::IsManualClock() {
@@ -111,6 +144,7 @@ namespace BECore::Stress {
         context.batching = renderer && renderer->IsBatchingEnabled();
         context.manualClock = IsManualClock();
         context.allocTracking = AllocTracker::kEnabled;
+        context.physicsThreads = GetPhysicsThreads();
         context.load = settings.load;
         Print(FormatJsonLine(_recorder.Summarize(), context));
         ApplicationEvents::QuitEvent::Emit();
@@ -126,6 +160,7 @@ namespace BECore::Stress {
         context.manualClock = IsManualClock();
         context.allocTracking = AllocTracker::kEnabled;
         context.budgetMs = settings.budgetMs;
+        context.physicsThreads = GetPhysicsThreads();
         context.load = settings.load;
         Print(FormatRampLine(_ramp->GetResult(), settings.measure, context));
         ApplicationEvents::QuitEvent::Emit();

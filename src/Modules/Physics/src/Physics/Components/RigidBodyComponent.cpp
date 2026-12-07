@@ -93,6 +93,11 @@ namespace BECore {
         }
     }
 
+    void RigidBodyComponent::SetSleepAllowed(bool allowed) {
+        _sleepAllowed = allowed;
+        OnPropertyWritten("sleepAllowed");
+    }
+
     bool RigidBodyComponent::IsAwake() const {
         return _world != nullptr && _world->IsAwake(*this, {});
     }
