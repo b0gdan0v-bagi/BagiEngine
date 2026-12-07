@@ -7,6 +7,7 @@
 #   ENGINE_WITH_SDL_GPU         =    SdlGpuModule: the SDL3 GPU renderer (it needs slangc). The default is the value of
 #                                    ENGINE_WITH_VULKAN, the builds that need slangc already.
 #   ENGINE_WITH_WEBGL           ON   Web only, forced OFF elsewhere. WebGlModule: the WebGL 2 renderer (it needs slangc and spirv-cross).
+#   ENGINE_WEB_GL_TESTS         OFF  Web only: GoogleTest and BagiWebGlTests (tests/WebGl/), the cases a browser runs. Needs ENGINE_WITH_WEBGL.
 #   ENGINE_WITH_REMOTE_CONTROL  ON   The sockets of the engine: RemoteControlModule (the WebSocket server of the control API and the WebSocket
 #                                    client) with its start in Application, RoomServer, and the desktop transport of RoomClient. RoomClient
 #                                    itself is built without it (the browser transport is its web half). Forced OFF on the web.
@@ -52,6 +53,7 @@ set(ENGINE_TARGET_MOBILE ${ENGINE_TARGET_ANDROID})
 option(ENGINE_WITH_VULKAN "Build the Vulkan renderer backend (VulkanModule)" ON)
 option(ENGINE_WITH_SDL_GPU "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" ${ENGINE_WITH_VULKAN})
 option(ENGINE_WITH_WEBGL "Build the WebGL 2 renderer (WebGlModule; web only, needs slangc and spirv-cross)" ${ENGINE_TARGET_WEB})
+option(ENGINE_WEB_GL_TESTS "Build BagiWebGlTests, the gtest cases of the WebGL 2 renderer that a browser runs (web only)" OFF)
 option(ENGINE_WITH_REMOTE_CONTROL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" ON)
 option(ENGINE_WITH_POSTGRES "Build the Postgres backend of the room server's store (RoomStore; needs libpq)" OFF)
 option(ENGINE_STATIC_SDL "Build SDL3 and SDL3_image as static libraries" OFF)
@@ -132,6 +134,9 @@ if(ENGINE_WITH_WEBGL)
     message(STATUS "WebGL: ENABLED (ENGINE_WITH_WEBGL)")
 else()
     message(STATUS "WebGL: DISABLED (ENGINE_WITH_WEBGL)")
+endif()
+if(ENGINE_WEB_GL_TESTS AND NOT ENGINE_WITH_WEBGL)
+    message(FATAL_ERROR "ENGINE_WEB_GL_TESTS needs a web build with ENGINE_WITH_WEBGL=ON")
 endif()
 
 if(ENGINE_WITH_REMOTE_CONTROL)

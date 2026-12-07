@@ -1,0 +1,390 @@
+#include "WebGlRendererBackend.h"
+
+#include <BECore/Logger/LogEvent.h>
+#include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <CoreSDL/SDLMainWindow.h>
+#include <CoreWebGl/WebGlProgram.h>
+#include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
+#include <GLES3/gl3.h>
+#include <Generated/WebGlRendererBackend.gen.hpp>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_video.h>
+#include <emscripten/html5_webgl.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr int kEsMajorVersion = 3;
+        constexpr int kEsMinorVersion = 0;
+        // Emscripten's loop leaves requestAnimationFrame for a timer on an interval of 0
+        constexpr int kVsyncInterval = 1;
+        constexpr int kNoVsyncInterval = 0;
+        constexpr const char* kOffscreenWindowTitle = "BagiEngine offscreen";
+        constexpr uint8_t kOpaqueAlpha = 255;
+        constexpr size_t kBytesPerPixel = 4;
+        constexpr GLsizei kPresentVertexCount = 3;
+
+        // One triangle that covers the canvas. The canvas has its row 0 at the bottom, the back buffer at the top of the picture
+        constexpr const char* kPresentVertexSource = R"glsl(#version 300 es
+out vec2 uv;
+void main() {
+    vec2 position = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0);
+    uv = vec2(0.5 + position.x * 0.5, 0.5 - position.y * 0.5);
+    gl_Position = vec4(position, 0.0, 1.0);
+}
+)glsl";
+
+        // The sampler decodes the sRGB texel and the canvas stores what it is given (WebGL has no sRGB default framebuffer): encode again
+        constexpr const char* kPresentFragmentSource = R"glsl(#version 300 es
+precision highp float;
+uniform highp sampler2D image;
+in vec2 uv;
+out vec4 color;
+void main() {
+    vec3 value = texture(image, uv).rgb;
+    vec3 low = value * 12.92;
+    vec3 high = 1.055 * pow(value, vec3(1.0 / 2.4)) - 0.055;
+    color = vec4(mix(high, low, vec3(lessThanEqual(value, vec3(0.0031308)))), 1.0);
+}
+)glsl";
+
+        // A canvas gives a later context the state the one before it left, so nothing is assumed to be as GL starts it
+        void ResetState() {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glBindVertexArray(0);
+            glUseProgram(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            glBindBuffer(GL_UNIFORM_BUFFER, 0);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glDisable(GL_BLEND);
+            glDisable(GL_CULL_FACE);
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_SCISSOR_TEST);
+            glDisable(GL_STENCIL_TEST);
+            glDisable(GL_DITHER);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthMask(GL_TRUE);
+            // The shaders turn Y over (row 0 of a framebuffer is the top of the picture), which turns the winding on the target round too
+            glFrontFace(GL_CW);
+        }
+
+        void ClearFramebuffer(GLuint framebuffer, const Vec4& linearColor) {
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            // A clear obeys the scissor
+            glDisable(GL_SCISSOR_TEST);
+            glClearColor(linearColor.x, linearColor.y, linearColor.z, linearColor.w);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+
+    }  // namespace
+
+    bool WebGlRendererBackend::Initialize(IMainWindow& window) {
+        BE_PROFILE_SCOPE("WebGl::Initialize");
+        if (_context) {
+            LOG_ERROR("WebGlRendererBackend: already started");
+            return false;
+        }
+        auto* sdlWindow = dynamic_cast<SDLMainWindow*>(&window);
+        if (!sdlWindow || sdlWindow->IsHeadless() || !sdlWindow->GetSDLWindow()) {
+            LOG_ERROR("WebGlRendererBackend: it needs an SDL window that is not headless");
+            return false;
+        }
+        SDL_Window* nativeWindow = sdlWindow->GetSDLWindow();
+        int width = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(nativeWindow, &width, &height);
+        if (!StartVideo() || !CreateContext(*nativeWindow) || !CreateFrameResources(static_cast<uint32_t>(std::max(width, 1)), static_cast<uint32_t>(std::max(height, 1)))) {
+            Destroy();
+            return false;
+        }
+        _window = nativeWindow;
+        if (!SDL_GL_SetSwapInterval(_uncapped ? kNoVsyncInterval : kVsyncInterval)) {
+            LOG_WARNING("WebGlRendererBackend: cannot set the swap interval: {}", SDL_GetError());
+        }
+
+        Subscribe<RenderEvents::RenderPresentEvent, &WebGlRendererBackend::Present>(this);
+        Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &WebGlRendererBackend::Destroy>(this);
+
+        LOG_INFO("WebGlRendererBackend: Initialized, {} x {}", _width, _height);
+        return true;
+    }
+
+    bool WebGlRendererBackend::InitializeOffscreen(uint32_t width, uint32_t height) {
+        BE_PROFILE_SCOPE("WebGl::InitializeOffscreen");
+        if (_context) {
+            LOG_ERROR("WebGlRendererBackend: already started");
+            return false;
+        }
+        if (width == 0 || height == 0) {
+            LOG_ERROR("WebGlRendererBackend: a back buffer of {} x {} has no pixels", width, height);
+            return false;
+        }
+        if (!StartVideo()) {
+            return false;
+        }
+        _offscreenWindow = SDL_CreateWindow(kOffscreenWindowTitle, static_cast<int>(width), static_cast<int>(height), SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+        if (!_offscreenWindow) {
+            LOG_ERROR("WebGlRendererBackend: cannot make a window for the context: {}", SDL_GetError());
+            Destroy();
+            return false;
+        }
+        if (!CreateContext(*_offscreenWindow) || !CreateFrameResources(width, height)) {
+            Destroy();
+            return false;
+        }
+        LOG_INFO("WebGlRendererBackend: Initialized offscreen, {} x {}", width, height);
+        return true;
+    }
+
+    bool WebGlRendererBackend::StartVideo() {
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+            LOG_ERROR("WebGlRendererBackend: cannot start the video system: {}", SDL_GetError());
+            return false;
+        }
+        _holdsVideo = true;
+        return true;
+    }
+
+    bool WebGlRendererBackend::CreateContext(SDL_Window& window) {
+        SDL_GL_ResetAttributes();
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, kEsMajorVersion);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, kEsMinorVersion);
+        // An opaque canvas without buffers of its own: everything is drawn into framebuffers of the backend
+        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+        SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+        _context = SDL_GL_CreateContext(&window);
+        if (!_context) {
+            LOG_ERROR("WebGlRendererBackend: no WebGL 2 context: {}", SDL_GetError());
+            return false;
+        }
+        ResetState();
+        return true;
+    }
+
+    bool WebGlRendererBackend::CreateFrameResources(uint32_t width, uint32_t height) {
+        return CreateBackBuffer(width, height) && CreatePresentPass();
+    }
+
+    bool WebGlRendererBackend::CreateBackBuffer(uint32_t width, uint32_t height) {
+        GLuint texture = 0;
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_SRGB8_ALPHA8, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
+        // It has one level, which the default filter (a mipmapped one) cannot sample
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindTexture(GL_TEXTURE_2D, 0);
+
+        GLuint framebuffer = 0;
+        glGenFramebuffers(1, &framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            LOG_ERROR("WebGlRendererBackend: cannot make a back buffer of {} x {}", width, height);
+            glDeleteFramebuffers(1, &framebuffer);
+            glDeleteTextures(1, &texture);
+            return false;
+        }
+        ReleaseBackBuffer();
+        _backBufferTexture = texture;
+        _backBufferFramebuffer = framebuffer;
+        _width = width;
+        _height = height;
+        return true;
+    }
+
+    void WebGlRendererBackend::ReleaseBackBuffer() {
+        // GL ignores the name 0
+        glDeleteFramebuffers(1, &_backBufferFramebuffer);
+        glDeleteTextures(1, &_backBufferTexture);
+        _backBufferFramebuffer = 0;
+        _backBufferTexture = 0;
+    }
+
+    bool WebGlRendererBackend::CreatePresentPass() {
+        // The sampler stays on texture unit 0, where a uniform starts
+        const std::expected<uint32_t, String> program = LinkWebGlProgram({kPresentVertexSource, kPresentFragmentSource});
+        if (!program) {
+            LOG_ERROR("WebGlRendererBackend: the present pass: {}", program.error());
+            return false;
+        }
+        _presentProgram = *program;
+        glGenVertexArrays(1, &_presentVertexArray);
+        return true;
+    }
+
+    void WebGlRendererBackend::Destroy() {
+        // The open batch is not submitted; dropping it releases its texture while the context is there
+        DiscardBatch();
+        if (_context) {
+            glDeleteProgram(_presentProgram);
+            glDeleteVertexArrays(1, &_presentVertexArray);
+            _presentProgram = 0;
+            _presentVertexArray = 0;
+            ReleaseBackBuffer();
+            SDL_GL_DestroyContext(_context);
+            _context = nullptr;
+        }
+        _window = nullptr;
+        if (_offscreenWindow) {
+            SDL_DestroyWindow(_offscreenWindow);
+            _offscreenWindow = nullptr;
+        }
+        if (_holdsVideo) {
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            _holdsVideo = false;
+        }
+        _width = 0;
+        _height = 0;
+        _inFrame = false;
+        _targetClearColor.reset();
+
+        // Last: the callback may call the renderer
+        AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
+    }
+
+    void WebGlRendererBackend::BeginFrame(const Color& clearColor) {
+        Flush();  // quads of the frame before never land in this one
+        if (!_context) {
+            return;
+        }
+        if (!_inFrame) {
+            if (_window && !FollowWindow()) {
+                return;
+            }
+            _inFrame = true;
+        }
+        _frameClearColor = ColorToLinear(clearColor);
+    }
+
+    bool WebGlRendererBackend::FollowWindow() {
+        int width = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(_window, &width, &height);
+        // No sleep, which would block the page: a hidden tab gets no frames from the browser anyway
+        if (width <= 0 || height <= 0) {
+            return false;
+        }
+        const auto pixelWidth = static_cast<uint32_t>(width);
+        const auto pixelHeight = static_cast<uint32_t>(height);
+        return (pixelWidth == _width && pixelHeight == _height) || CreateBackBuffer(pixelWidth, pixelHeight);
+    }
+
+    void WebGlRendererBackend::EndFrame() {
+        Flush();
+    }
+
+    void WebGlRendererBackend::Clear(const Color& color) {
+        Flush();
+        _targetClearColor = ColorToLinear(color);
+    }
+
+    void WebGlRendererBackend::Present() {
+        BE_PROFILE_SCOPE("WebGl::Present");
+        Flush();
+        if (!_inFrame) {
+            return;
+        }
+        _inFrame = false;
+        ClearFramebuffer(_backBufferFramebuffer, _frameClearColor);
+        Optional<CaptureResult> captured;
+        if (_captureCallback) {
+            captured = ReadCapture();
+        }
+        if (_window) {
+            DrawToCanvas();
+            SDL_GL_SwapWindow(_window);
+        }
+        // Last: the callback may call the renderer
+        if (captured) {
+            AnswerCapture(std::move(*captured));
+        }
+    }
+
+    void WebGlRendererBackend::DrawToCanvas() {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, static_cast<GLsizei>(_width), static_cast<GLsizei>(_height));
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glUseProgram(_presentProgram);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, _backBufferTexture);
+        glBindVertexArray(_presentVertexArray);
+        glDrawArrays(GL_TRIANGLES, 0, kPresentVertexCount);
+        glBindVertexArray(0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+
+    void WebGlRendererBackend::RequestCapture(CaptureCallback callback) {
+        if (!_context) {
+            if (callback) {
+                callback(std::unexpected(String("the WebGL backend is not started")));
+            }
+            return;
+        }
+        // The new request is in place before the old callback runs, which may ask again
+        CaptureCallback superseded = std::move(_captureCallback);
+        _captureCallback = std::move(callback);
+        if (superseded) {
+            superseded(std::unexpected(String("the capture was replaced by a newer request")));
+        }
+    }
+
+    CaptureResult WebGlRendererBackend::ReadCapture() const {
+        BE_PROFILE_SCOPE("WebGl::ReadCapture");
+        if (emscripten_is_webgl_context_lost(emscripten_webgl_get_current_context())) {
+            return std::unexpected(String("the WebGL context is lost"));
+        }
+        PixelBuffer image;
+        image.width = _width;
+        image.height = _height;
+        image.rgba.resize(static_cast<size_t>(_width) * _height * kBytesPerPixel);
+        glBindFramebuffer(GL_FRAMEBUFFER, _backBufferFramebuffer);
+        // The stored sRGB bytes, the top row of the picture first
+        glReadPixels(0, 0, static_cast<GLsizei>(_width), static_cast<GLsizei>(_height), GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+        // What the alpha of a window's picture holds is not on the screen: the canvas is opaque
+        if (_window) {
+            for (size_t alpha = kBytesPerPixel - 1; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
+                image.rgba[alpha] = kOpaqueAlpha;
+            }
+        }
+        return image;
+    }
+
+    void WebGlRendererBackend::AnswerCapture(CaptureResult result) {
+        if (CaptureCallback callback = std::move(_captureCallback)) {
+            callback(std::move(result));
+        }
+    }
+
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateTexture(const uint8_t* /*rgba*/, uint32_t /*width*/, uint32_t /*height*/, TextureMips /*mips*/) {
+        return {};
+    }
+
+    IntrusivePtr<IRenderTarget> WebGlRendererBackend::CreateRenderTarget(uint32_t /*width*/, uint32_t /*height*/) {
+        return {};
+    }
+
+    void WebGlRendererBackend::SetRenderTarget(IRenderTarget* /*target*/) {
+        Flush();
+    }
+
+    void WebGlRendererBackend::UnsetRenderTarget() {
+        Flush();
+    }
+
+    void WebGlRendererBackend::SubmitBatch(const RenderBatch& /*batch*/) {}
+
+}  // namespace BECore

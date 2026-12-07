@@ -2,6 +2,16 @@
 
 `WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2** (OpenGL ES 3.0). It exists in a web build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
 
+## `WebGlRendererBackend`
+
+An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the one of the SDL GPU backend (`../SdlGpu/CLAUDE.md`, "Life", "Window"), with these differences. It is tested by `BagiWebGlTests` in a browser (`.claude/rules/tests-module.md`, "GPU tests").
+
+- **One context:** a page has one canvas, and a canvas hands a later context the very object of the one before, with the state it was left in. So a start sets every state the backend relies on, and `Destroy()` deletes every object it made. `InitializeOffscreen(width, height)` needs the canvas too, through a window of its own.
+- **Back buffer:** a framebuffer of the backend's own (`SRGB8_ALPHA8`), so blending is linear as on the other GPU backends. The canvas has no sRGB form and starts its rows at the bottom: `Present()` draws the back buffer into it with a pass that encodes and turns it over.
+- **Row 0 is the top** of every other framebuffer, as in an uploaded texture, because the shaders are built with Y turned over. So scissor, viewport, `readPixels` and sampling need no flip, and the front face is `GL_CW`.
+- **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
+- The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
+
 ## Shaders
 
 The build turns every shader of `ShaderIds`, ImGui's and the empty fragment shader into GLSL ES 3.00 and embeds the text (`CMakeLists.txt`; the binding names and the storage texture: `rendering-module.md`). `FindWebGlShader()` (`WebGlShaderTable.h`) gives the two stages of a `ShaderId` with its `ShaderInterface`; a shader that declares no fragment stage gets the empty one, since GL links no program without. ImGui's program has no `ShaderId`.

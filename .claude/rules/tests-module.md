@@ -78,7 +78,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - **A case leaves no state for the next one in the same process**: every shard runs many cases in one process, in any order a filter or `--gtest_shuffle` makes. State shared across the process (`PoolString` table, `EventBase<T>` dispatchers, `AbstractFactory<T>`, resource cache, the services of `EngineEnvironment`) is not reset between tests. Tests must clean up after themselves (unsubscribe, clear the cache, give back what they installed in `TearDown`). A case that pins the first `Intern` of a text, or that a refused text was never interned, takes a `FreshText(stem)` (`tests/Common/FreshText.h`); what can happen only once per process (a `StaticPoolString` registration, a queue type's first `Enqueue`) skips itself when it runs again. A leak between cases shows as a case that fails in its shard and passes alone; `bin/<Exe> --gtest_shuffle --gtest_repeat=3` finds one before a shard does.
 - Do not wait with a fixed `sleep`; poll a condition with `WaitUntil` (`tests/Common/Wait.h`), never a poll loop of the file's own.
 
-## GPU tests (`tests/Vulkan/`, `tests/SdlGpu/`)
+## GPU tests (`tests/Vulkan/`, `tests/SdlGpu/`, `tests/WebGl/`)
 
 `BagiVulkanTests` holds what needs a Vulkan driver, over `VulkanModule` without a window. It is an executable of its own (added by the root `CMakeLists.txt` with `ENGINE_WITH_VULKAN`), so that `BagiEngineTests` needs no Vulkan loader; building `BagiEngineTests` builds it too, and it is one `ctest` entry, `BagiVulkanTests.Shard0`.
 
@@ -92,6 +92,17 @@ ctest --preset macos-debug -j1                                   # one at a time
 - A case runs on **every** SDL GPU driver the machine offers (macOS: `metal` and `vulkan`; elsewhere `vulkan`) through `ForEachSdlGpuBackend()` (`SdlGpuTestSupport.h`), and the output names each (`ctest -V`).
 - **Skip rule:** a driver that answers `SdlGpuError::NoDriver` is passed over, and only a machine where none offers a device skips, with `kNoSdlGpuDeviceMessage`; nothing else may print it, and every case needs a device.
 - The devices are in SDL's debug mode: Metal's validation layer ends the process on a bad call, SDL's own checks are asserts (`SDL_ASSERT=abort` in the entry and set by the support for a run by hand), and the entry fails on a `Validation Error` line of the Vulkan driver's layer.
+
+`BagiWebGlTests` (`tests/WebGl/`, over `WebGlModule`) is gtest compiled by Emscripten into a page, so it needs the SDK and a browser and **no ctest preset runs it**: run it after a change of that module, of `Render3D/Shaders/`, of `IGpuDevice` or of the shared cases. From the engine root, with a Python that has Playwright (`tools/web/tests/CLAUDE.md`):
+
+```bash
+cmake --preset web-release-single-thread -B build/web-gl-tests -DENGINE_WEB_GL_TESTS=ON
+cmake --build build/web-gl-tests --target BagiWebGlTests
+python tools/web/tests/web_gl_tests.py --build build/web-gl-tests/bin
+```
+
+- The page preloads the engine's `config/` and `assets/`, and all cases share one program and one canvas, so one WebGL context object serves them all: a case destroys what it starts (`WithWebGlBackend()` of `WebGlTestSupport.h`).
+- The runner also fails on a WebGL warning about an `INVALID_*` call, which a case does not see unless it asks `glGetError()`.
 
 ## Runtime tests (`ITest`)
 

@@ -215,7 +215,7 @@ if(NOT ENGINE_TEST_SHARDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "ENGINE_TEST_SHARDS must be a positive integer, not '${ENGINE_TEST_SHARDS}'")
 endif()
 
-if(ENGINE_BUILD_TESTS)
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
     if(NOT EXISTS "${BAGI_ENGINE_DIR}/external/googletest/CMakeLists.txt")
         message(FATAL_ERROR "GoogleTest submodule is missing. Run: git submodule update --init external/googletest "
                             "(or configure with -DENGINE_BUILD_TESTS=OFF to skip the tests).")
@@ -974,11 +974,13 @@ endfunction()
 # =============================================================================
 # Game tests
 # =============================================================================
+# BagiEngineTestSupport: main(), the engine environment and the assert bridge shared by every gtest executable
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
+    add_subdirectory(${BAGI_ENGINE_DIR}/tests/Common)
+endif()
+
 if(ENGINE_BUILD_TESTS)
     include(GoogleTest)
-
-    # BagiEngineTestSupport: main(), the engine environment and the assert bridge shared by every gtest executable
-    add_subdirectory(${BAGI_ENGINE_DIR}/tests/Common)
 
     # The .claude/settings.json of the top-level checkout against the engine's SessionStart hook, registered here so that a game
     # has the check too. extended: a game that takes a new engine fails the full run, not the everyday one, until it copies the entry.

@@ -14,6 +14,7 @@ Python tools for the browser build (entry `web-build` of the todo store; the CMa
 | `web_game.py` | A packaged web Debug page started like a game executable (`BAGI_WEB_DIST`): it runs the control bridge and a headless Chromium or WebKit, so `bagi_play.py`, the QA tools and `tests/web_control_smoke.py` drive a browser game (`.claude/rules/control-web-link.md`) |
 | `Dockerfile` | `python:3.12-slim`, `COPY serve.py` and `dist/`, `CMD ["python", "serve.py", "--root", "dist"]` with no isolation switch (the default does it), user `nobody` (the volume of the match store: "Match logs"). The Railway settings of a service are not in this folder (`DEPLOY.md`) |
 | `tests/web_smoke.py` | The browser smoke: serves a `dist/` with `serve.py` (the real isolation decision, `serve.decide_cross_origin_isolation(None, None, root)`), opens it headless in Chromium or Edge through Playwright and checks that the game starts and answers. The checks, options and exit codes are in its docstring, the venv and what each check proves in `tests/CLAUDE.md` |
+| `tests/web_gl_tests.py` | Runs the page of the WebGL renderer's gtest cases in that browser (`tests/CLAUDE.md`) |
 | `tests/` | `unittest` ("Tests"): a `test_<script>.py` per tool above and per deploy script (`test_match_upload.py` the match endpoint, `test_ticket.py` `ACCESS.md`, `test_site_upload.py` a local server on port 0, `test_web_target.py` and `test_setup_emsdk.py` a fake runner), `test_cmake_web.py` (+ `check_bagi_web.cmake` under `cmake -P`; skipped without cmake), `test_shell.py`, `test_saves_js.py` (`web/saves.js` under node; skipped without it), `test_web_smoke.py` (the browser-free parts; its `RealBrowserTest` cases skip without Playwright or the browser), `web_fixtures.py` |
 
 ## The package
@@ -85,7 +86,7 @@ The other messages of the shell: "WebGL is not available" (after `kWebGLReloads`
 
 ## Deploying
 
-`DEPLOY.md` holds it: a hand run (the SDK, the Railway CLI, the staging, the gate), the named targets of `<project>/web/targets.json` (`--target`, which refuses every free option), the checkout of its own at `origin/<base>` (`--fetch`) and the git commands it never runs, the gate that starts the full test run itself, the progress file (`--status-file`), `commits` in the manifest and what stays the owner's. The tests and the loop deploy nothing.
+`DEPLOY.md` holds it: a hand run, the named targets of `<project>/web/targets.json`, the test gate, the progress file, `commits` in the manifest and what stays the owner's. The tests and the loop deploy nothing.
 
 **The `.data` package and relinks.** The content is packed into `<game>.data` at **link time**. `be_web_configure_target` lists every content file in `LINK_DEPENDS` (globbed with `CONFIGURE_DEPENDS`; a missing `<game>/web/config` too) and, per folder, a stamp `web-content/<target>_bagi_<layer>_<folder>.txt` with the sorted list (`be_web_content_inputs`, written with `file(CONFIGURE)`, so only when the list changes). An edit relinks because the file is newer than the package; an added or deleted file because the stamp changes (a deleted file alone leaves no other trace).
 

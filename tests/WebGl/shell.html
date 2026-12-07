@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BagiWebGlTests</title>
+<style>body { margin: 0; }</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+  // tools/web/tests/web_gl_tests.py reads the console: gtest's output and one line when the program ends. Each ?arg= is one of its arguments
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    arguments: new URLSearchParams(location.search).getAll('arg'),
+    onExit: function (code) { console.log('BagiWebGlTests: exit ' + code); },
+    onAbort: function (what) { console.log('BagiWebGlTests: abort ' + what); },
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

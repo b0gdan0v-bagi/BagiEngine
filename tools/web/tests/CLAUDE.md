@@ -1,6 +1,10 @@
-# The browser smoke and the tests of `tools/web`
+# The browser smoke, the WebGL tests' runner and the tests of `tools/web`
 
 Loaded when `web_smoke.py` or a test of `tools/web` is worked on; the tools themselves are in `../CLAUDE.md`. `python -m unittest discover tools/web/tests` runs the tests from the engine root (the path form `unittest tools/web/tests/x.py` fails at import: `web_fixtures` puts `tools/web` on `sys.path`).
+
+## The runner of the WebGL tests
+
+`web_gl_tests.py --build <folder>` runs `BagiWebGlTests` (how it is built and what it holds: `.claude/rules/tests-module.md`, "GPU tests") in the same headless Chromium on SwiftShader as the smoke; its verdicts and exit codes are in its docstring. The program's arguments reach it as `?arg=` of the address, and it tells its end by a console line of `tests/WebGl/shell.html`.
 
 ## The browser smoke
 
