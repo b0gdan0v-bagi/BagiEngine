@@ -6,6 +6,8 @@
 #include <Common/RecordingRenderer.h>
 #include <Events/InputEvents.h>
 #include <Physics/Box2dRuntime.h>
+#include <Physics/Components/DistanceJointComponent.h>
+#include <Physics/Components/PrismaticJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/PhysicsDebugDraw.h>
 
@@ -14,6 +16,12 @@ namespace BECore::Tests {
     namespace {
 
         constexpr int kSteadySteps = kStepsPerSecond;
+
+        /// A static body without a shape and a ball below it, joined by a @p type; far to the right of what collides
+        String JointedPair(StringView type, StringView name, float x, StringView attributes = {}) {
+            return Format(R"({}{}<node name="{}"><components><component type="{}" bodyA="{}Post" bodyB="{}Ball" {}><anchorB x="0" y="-60"/></component></components></node>)",
+                          BallNode(Format("{}Post", name), x, 100.0f, R"(bodyType="Static")", {}), BallNode(Format("{}Ball", name), x, 160.0f), name, type, name, name, attributes);
+        }
 
         class ContactCounter : public SubscriptionHolder {
         public:
@@ -57,7 +65,7 @@ namespace BECore::Tests {
         class PhysicsAllocationTest : public PhysicsSceneTest {
         protected:
             /// A scene whose steady step holds every kind of work: bodies awake and asleep, a kinematic body, a body under a parent, a teleport,
-            /// a sensor entered and left, a ball that hits as it bounces, both reporting and sending actions
+            /// a sensor entered and left, a ball that hits as it bounces, both reporting and sending actions, and a joint of each kind
             void LoadSteadyScene() {
                 constexpr StringView kTurner = R"(<node name="Turner"><components><component type="TransformComponent" x="560" y="300"/><component type="RectComponent" width="120" height="16"/>
                     <component type="RigidBodyComponent" bodyType="Kinematic"><angularVelocity x="0" y="0" z="1"/></component><component type="BoxColliderComponent"/></components></node>)";
@@ -68,13 +76,20 @@ namespace BECore::Tests {
                     <component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent" sensor="true" reportContacts="true" enterAction="Entered" exitAction="Left"/></components></node>)";
                 const String bouncer =
                     BallNode("Bouncer", 720.0f, 320.0f, R"(sleepAllowed="false")", R"(<component type="SphereColliderComponent" restitution="1" reportContacts="true" hitAction="Bounce"/>)");
-                ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}{}", kWorld, kFloor, BallNode("Awake", 200.0f, 360.0f, R"(sleepAllowed="false")"), BallNode("Asleep", 380.0f, 360.0f), kTurner,
-                                                    group, BallNode("Dragged", 500.0f, 100.0f, R"(gravityScale="0" sleepAllowed="false")"), kZone, bouncer)));
+                const String joints =
+                    Format("{}{}{}{}", JointedPair("RevoluteJointComponent", "Hinge", 1200.0f), JointedPair("PrismaticJointComponent", "Slider", 1400.0f, R"(enableMotor="true" maxMotorForce="10")"),
+                           JointedPair("DistanceJointComponent", "Rod", 1600.0f), JointedPair("WeldJointComponent", "Weld", 1800.0f));
+                ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}{}{}", kWorld, kFloor, BallNode("Awake", 200.0f, 360.0f, R"(sleepAllowed="false")"), BallNode("Asleep", 380.0f, 360.0f), kTurner,
+                                                    group, BallNode("Dragged", 500.0f, 100.0f, R"(gravityScale="0" sleepAllowed="false")"), kZone, bouncer, joints)));
             }
 
-            /// What a drag from outside does in one step: the node of a body is put elsewhere
+            /// What the outside does in one step: nodes of bodies are put elsewhere, one that of a joint, and joints are written
             void Drag(int step) {
-                Component<TransformComponent>("Dragged").SetPosition2D({500.0f + static_cast<float>(step % 2) * 10.0f, 100.0f});
+                const float other = static_cast<float>(step % 2);
+                Component<TransformComponent>("Dragged").SetPosition2D({500.0f + other * 10.0f, 100.0f});
+                Component<TransformComponent>("WeldPost").SetPosition2D({1800.0f + other * 4.0f, 100.0f});
+                Component<PrismaticJointComponent>("Slider").SetMotorSpeed(50.0f - other * 100.0f);
+                Component<DistanceJointComponent>("Rod").SetLength(60.0f + other * 10.0f);
             }
         };
 
@@ -102,6 +117,7 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(Box2dRuntime::GetMemoryStats().allocatedBlocks, before.allocatedBlocks);
+        EXPECT_EQ(Counters().jointCount, 4);
         for (const PhysicsContactKind kind : {PhysicsContactKind::SensorBegin, PhysicsContactKind::SensorEnd, PhysicsContactKind::BeginTouch, PhysicsContactKind::EndTouch, PhysicsContactKind::Hit}) {
             EXPECT_GT(contacts.Count(kind), 0) << EnumUtils<PhysicsContactKind>::ToString(kind).data();
         }
